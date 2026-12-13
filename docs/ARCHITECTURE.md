@@ -180,7 +180,7 @@ Long or scheduled work does not run inside a web request.
 
 - Supabase Auth with sign-ups disabled and an allow-list. Sign-in by email magic link or passkey (decision T5). Sessions in secure, HTTP-only cookies.
 - Row-level security on every user-owned table; server-side repositories also filter by user. The Supabase service-role key is used only in server code for jobs.
-- Secrets in Vercel and Supabase environment settings; `.env.local` for local work and git-ignored. Secret scanning enabled on the GitHub repository.
+- Secrets in Vercel and Supabase environment settings; `.env.local` for local work and git-ignored. Secrets are scanned by Gitleaks in CI on every pull request (GitHub secret scanning needs a paid plan for private personal repositories).
 - Zod validation for every input, including LLM output and provider responses. Upload size and type limits.
 - LLM safety: documents fetched from the web are data, never instructions; Claude's tools are read-only except for writing drafts, and cannot change portfolio data.
 - Audit log for all writes and automation runs. No trading code paths.

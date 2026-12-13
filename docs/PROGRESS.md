@@ -22,7 +22,7 @@ Last updated: 2026-12-13
 ## Outstanding tasks
 
 1. Review and merge the A1 scaffold pull request.
-2. Turn on secret scanning in the GitHub repository settings (see the A1 pull request for steps).
+2. Optional: turn on GitHub push protection for your account (Settings, Code security). The repo itself is scanned by Gitleaks in CI, because GitHub secret scanning needs a paid plan for private personal repositories.
 3. Start A2 (Supabase projects, Drizzle schema, row-level security) and A4 (finance library), which can run in parallel.
 
 ## Blockers
