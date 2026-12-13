@@ -1,6 +1,6 @@
 # Orion development roadmap
 
-Status: DRAFT for ollie's approval (2026-12-09). Nothing beyond Stage 0 starts until ollie approves PRODUCT_SPEC, ARCHITECTURE and this roadmap.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Stage A has started.
 
 ## 1. Principle
 
@@ -8,13 +8,13 @@ Build shared foundations first, then a **narrow but deep** MVP that proves Orion
 
 ## 2. Stages and milestones
 
-### Stage 0 — Definition (now)
+### Stage 0 — Definition (done 2026-12-13)
 
 - 0.1 Six project documents drafted and approved.
 - 0.2 Outstanding decisions answered (§6). Done 2026-12-10; P13 decided 2026-12-13.
 - 0.3 Provisional GitHub issues rebuilt from the approved roadmap.
 
-### Stage A — Essential foundations
+### Stage A — Essential foundations (now)
 
 Depends on Stage 0. Everything later depends on these.
 

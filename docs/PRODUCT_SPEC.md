@@ -1,6 +1,6 @@
 # Orion product specification
 
-Status: DRAFT for ollie's approval (2026-12-09; ollie's decisions of 2026-12-10 applied). Source: ollie's "Master product vision, architecture and development directive" (2026-12-09). Supersedes the earlier tracker-style draft.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged; decisions of 2026-12-10 applied). Source: ollie's "Master product vision, architecture and development directive" (2026-12-09). Supersedes the earlier tracker-style draft.
 
 Which features ship when is in `ROADMAP.md`; how they are built is in `ARCHITECTURE.md`. This document says what Orion must do.
 
