@@ -50,6 +50,9 @@ jobs:
     # scans every commit instead.
     name: Secret scan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read # Gitleaks lists the PR's commits to decide what to scan
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
