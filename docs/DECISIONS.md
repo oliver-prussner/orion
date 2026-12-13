@@ -1,0 +1,112 @@
+# Orion decision record
+
+Each entry: decision, reason, alternatives, trade-offs, date, status. Status is **Decided** (ollie confirmed) or **Proposed** (awaiting ollie's approval). Never edit a decided entry's substance; supersede it with a new entry.
+
+---
+
+## D-001 Single user first, multi-user later
+- **Decision:** Orion serves ollie only, with no public registration. All user data is owned by a user record from day one so multi-user needs no redesign.
+- **Why:** Keeps scope and data licensing cheap now without blocking growth.
+- **Alternatives:** Just one user forever (simpler, but a rewrite later); public product from v1 (needs sign-up, business licences, legal review).
+- **Trade-offs:** Slight extra work on user scoping and row-level security now.
+- **Date:** 2026-12-09. **Status:** Decided (ollie, decision card; reaffirmed in the directive).
+
+## D-002 Project documents are the source of truth
+- **Decision:** CLAUDE.md and docs/PRODUCT_SPEC, ARCHITECTURE, ROADMAP, DECISIONS and PROGRESS live in the repository and are kept current.
+- **Why:** Work continues across Claude sessions without losing context.
+- **Alternatives:** Context in chat history or external docs only.
+- **Trade-offs:** Documentation upkeep each session.
+- **Date:** 2026-12-09. **Status:** Decided (directive §19).
+
+## D-003 No automatic trading
+- **Decision:** No code path places trades or moves money. Integrations are read-only.
+- **Why:** Safety and scope. Any future execution needs a new decision with human approval, risk controls and audit.
+- **Date:** 2026-12-09. **Status:** Decided (directive §10.3, §17).
+
+## D-004 Deterministic financial calculations
+- **Decision:** All financial maths lives in a pure, tested TypeScript finance library using exact decimal arithmetic. The LLM never computes figures that software can compute.
+- **Why:** Reproducibility and correctness (directive §7.6).
+- **Alternatives:** Python numeric stack (better libraries, second language); letting the AI compute (unreliable).
+- **Trade-offs:** Must implement IRR, DCF, etc. ourselves with tests.
+- **Date:** 2026-12-09. **Status:** Proposed (principle decided by directive; implementation choice proposed).
+
+## D-005 Modular monolith
+- **Decision:** One Next.js application with module folders and shared core services; modules never import each other.
+- **Why:** Independent modules with shared data, minimal operational complexity.
+- **Alternatives:** Microservices (far more complex), separate apps per module (duplication).
+- **Trade-offs:** Boundaries must be enforced by lint rules and review.
+- **Date:** 2026-12-09. **Status:** Proposed.
+
+## D-006 Technology stack
+- **Decision:** Next.js, TypeScript, Tailwind CSS, Supabase (Postgres, Auth, Storage), Claude API, GitHub, Vercel, plus Drizzle ORM, Zod, a decimal library, Vitest and Playwright. PWA for desktop and mobile Chrome.
+- **Why:** One typed language end to end, few vendors, strong AI SDK, low starting cost. See ARCHITECTURE §11.
+- **Alternatives:** Python API + Next.js (better quant libraries, two languages and deploys); Python only (weaker UI).
+- **Trade-offs:** Quant libraries weaker in TypeScript; a Python service can be added later if needed.
+- **Date:** 2026-12-09. **Status:** Decided 2026-12-10 (ollie approved).
+
+## D-007 Evidence model
+- **Decision:** Every material statement is stored as a claim with one of eight evidence categories and a traceable source; research, valuations, forecasts and theses are immutable versions.
+- **Why:** Directive §6 and §13; prevents hindsight rewriting.
+- **Trade-offs:** More structure and storage; UI must show categories clearly.
+- **Date:** 2026-12-09. **Status:** Proposed.
+
+## D-008 Research and Chat share one store via tools
+- **Decision:** Chat reads Orion's research, portfolio and valuation data through tools on the AI gateway rather than its own memory. Database first; vector search only if measured as needed.
+- **Why:** Single source of truth; no duplicate "chat memory".
+- **Alternatives:** Vector database for all text from day one (extra service, harder to keep consistent).
+- **Date:** 2026-12-09. **Status:** Decided 2026-12-10 (ollie approved).
+
+## D-009 Provider-independent market data, no subscription yet
+- **Decision:** Providers sit behind adapter interfaces with raw-response storage and licence tags. No paid subscription until a Stage A evaluation against ASX and US companies.
+- **Why:** Directive §16; no single provider covers ASX prices, fundamentals, corporate actions and announcements well.
+- **Date:** 2026-12-09. **Status:** Decided 2026-12-10 (ollie approved).
+
+## D-010 Background work in a Postgres job queue
+- **Decision:** Long and scheduled work runs as idempotent steps from a Postgres `jobs` table triggered by a scheduler, not inside web requests.
+- **Why:** Research runs and automations exceed request time limits (Vercel: 300 s Hobby, 800 s Pro).
+- **Alternatives:** Managed durable workflow service (another vendor); always-on worker server (more ops).
+- **Date:** 2026-12-09. **Status:** Decided 2026-12-10 (ollie approved).
+
+## D-011 Paid database tier before real data
+- **Decision:** Use Supabase Pro (from US$25/month) for production once real portfolio data is stored.
+- **Why:** Free projects pause after 7 days of inactivity and have no backups.
+- **Date:** 2026-12-09. **Status:** Superseded by D-015 (2026-12-10).
+
+## D-012 Markets, currency and asset types
+- **Decision:** ASX and US equities and ETFs. Reporting currency AUD. No options, futures or crypto in the MVP.
+- **Why:** Matches ollie's holdings and research interests.
+- **Date:** 2026-12-10. **Status:** Decided (ollie).
+
+## D-013 Getting CommSec data in automatically
+- **Decision:** CommSec has no public API, so Orion uses three free routes: (1) a one-off CommSec Transactions CSV for full trade history; (2) automatic import of new trades from CommSec trade confirmation (contract note) emails, auto-forwarded by a Gmail rule to an address Orion reads, or read from a Gmail label with read-only access; (3) the CommSec Holdings CSV as a reconciliation check that flags any difference between Orion's derived holdings and CommSec's. Manual entry remains the fallback.
+- **Why:** ollie wants it automatic and free. Established trackers (Sharesight, Navexa) use the same contract-note email approach for CommSec.
+- **Alternatives:** Holdings snapshots only (no trade dates, so no true performance history); paid aggregator (cost, and none offers a CommSec API either); scraping CommSec (breaks terms and stores credentials: rejected).
+- **Trade-offs:** Email formats can change; the parser must fail loudly and the reconciliation check catches misses. Dividends and corporate actions are not in contract notes and come from market data (corporate actions) plus the Transactions CSV.
+- **Date:** 2026-12-10. **Status:** Decided in principle (ollie asked for automation); needs a Transactions CSV and one sample contract-note email.
+
+## D-014 Cost basis by parcel, oldest first
+- **Decision:** Every purchase is kept as its own parcel. When shares are sold, Orion uses the oldest parcels first by default (first in, first out). A per-sale choice of parcels can be added later.
+- **Why:** Keeps exact purchase dates and prices, which accurate performance and any later tax view need. CommSec's "Purchase $" is an average across parcels and loses this detail.
+- **Alternatives:** Average cost only (simpler, but loses parcel history).
+- **Date:** 2026-12-10. **Status:** Decided (ollie, 2026-12-10).
+
+## D-015 Free first; spend only when justified
+- **Decision:** Build on free tiers and free workarounds. A paid service is added only when there is no adequate free option and the feature is automated and earning its keep. No fixed monthly budget. Free-tier risks are handled as follows: Supabase free projects pause after 7 days idle, so the nightly job keeps the database active; free projects have no backups, so a scheduled GitHub Actions job exports the database nightly to private storage (restore rehearsed before relying on it). Market data starts on free tiers. The Claude API has no free tier, so AI features need a small capped spend (decision P13).
+- **Why:** ollie: "we build first, try and find workarounds spending money then spend if we have to"; only spend more "if it's automated and I'm making a profit".
+- **Trade-offs:** Free tiers limit how many securities can be refreshed daily and how much AI research runs. Orion cannot guarantee profits, so "earning its keep" is judged by ollie case by case.
+- **Date:** 2026-12-10. **Status:** Decided (ollie). Supersedes D-011.
+
+## D-016 Research is published by ollie
+- **Decision:** AI-generated research stays in draft until ollie reviews and publishes it; published versions are immutable.
+- **Date:** 2026-12-10. **Status:** Decided (ollie).
+
+## D-017 Sign-in method
+- **Decision:** Supabase Auth with email magic link plus passkey, sign-ups disabled, allow-list of one user.
+- **Date:** 2026-12-10. **Status:** Decided (ollie).
+
+## D-018 No Claude API spend during the build
+- **Decision:** No Claude API key or spend for now. A Claude Pro or Max subscription does not include API usage: the API is billed separately per use through the Claude Console. Until automation is wanted, research is produced in ollie's Claude subscription sessions (manually triggered, personal use) following Orion's research template, saved as a structured file, and imported into Orion through the same validation and evidence checks as API output. The AI gateway is still built so switching on the API later needs no redesign.
+- **Why:** ollie prefers free workarounds first (D-015) and already pays for Claude Pro (may move to Max).
+- **Alternatives:** Small capped API spend (enables automated research and in-app Chat); no AI until the MVP works (delays the core purpose).
+- **Trade-offs:** No automated research runs, no in-app Chat answers and no AI automations until an API key is added. Imports are manual steps.
+- **Date:** 2026-12-13. **Status:** Decided (ollie).
