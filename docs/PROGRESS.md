@@ -25,7 +25,7 @@ Last updated: 2026-12-13
 ## Blockers
 
 - Approval of the specification and roadmap.
-- For B3: trade history before 1 July 2025 (CommSec Transactions CSV or the FY2025 statement), and an explanation of the WA8 position (bought July 2025, absent from later holdings with no sale recorded; likely a corporate action or transfer).
+- None for B3: full trade history is now available (FY2025 and FY2026 statements plus confirmation emails).
 
 ## Known problems and risks
 
@@ -47,3 +47,5 @@ After approval: start Stage A with A1 (repository scaffold) and A2 (database fou
 - CommSec trade confirmation emails (checked 2026-12-13, read-only): sender `bounceback@commsec.com.au`, subject pattern `CommSec - Bought <units> units of <CODE>` (sells expected as `Sold`), PDF trade confirmation attached. PDF fields: buy/sell, company, code, trade date, as-at date, confirmation no., order no., units, price, average price, consideration (AUD), brokerage and costs incl. GST, GST, total cost, settlement date. ollie's mailbox holds confirmations from July 2025 onward; earlier trades must come from another source.
 - Reconciliation test (2026-12-13): FY2026 EOFY statement + FY2027 confirmation emails reproduce the December 2026 Holdings CSV units for WA1 exactly, which supports the email-import design (D-013).
 - CommSec EOFY statement (PDF) holds: portfolio valuation at 30 June, transaction summary per security (date, type, quantity, unit price, trade value, brokerage, GST, confirmation no.), estimated dividends with franking split, interest. It notes that corporate actions, transfers and off-market trades are not included, so those need registry statements or manual entry.
+- Full history reconciled (2026-12-13): first trade April 2025; FY2025 statement, FY2026 statement, confirmation emails since July 2025 and the WA8 takeover together reproduce every unit in the December 2026 Holdings CSV.
+- WA8 (Warriedar Resources) was acquired by Capricorn Metals (CMM) under a scheme implemented around 25 November 2025 at 1 CMM share per 52.75 WA8 shares; 10,000 WA8 became 190 CMM after rounding. CommSec statements do not show this, so Orion must support scrip-for-scrip takeovers (old holding closed, new parcel created with the cost carried over and the original acquisition date recorded) in the MVP. Source: [scheme implementation report](https://www-web.itiger.com/news/2586241173); confirm the exact date from the registry holding statement.

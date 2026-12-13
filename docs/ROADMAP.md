@@ -37,7 +37,7 @@ The smallest version that is genuinely useful for both research and portfolio ma
 | # | Milestone | Depends on |
 | --- | --- | --- |
 | B1 | Security search and security page (price history, key facts, research status) | A5 |
-| B2 | Accounts and manual transactions (buy, sell, deposit, withdrawal, dividend with franking, fee, split) | A3, A4 |
+| B2 | Accounts and manual transactions (buy, sell, deposit, withdrawal, dividend with franking, fee, split, scrip-for-scrip takeover with cost carried over) | A3, A4 |
 | B3 | CommSec import: (a) one-off Transactions CSV for history, (b) automatic contract-note email import for new trades, (c) Holdings CSV reconciliation that flags differences; all with preview, validation and duplicate detection | B2, A7 |
 | B4 | Portfolio engine: lots, cost basis, cash, realised and unrealised gains, daily valuations in AUD, TWR and IRR (golden tests) | B2, A4, A5 |
 | B5 | Portfolio screens: holdings, performance over any period, allocation, sector, country, currency and concentration | B4 |
@@ -60,7 +60,7 @@ Deliberately not in the MVP: comparisons, comparables valuation, automations bey
 - C4 Alerts with materiality rules and evidence; PWA notifications.
 - C5 Results monitoring and retrospectives: forecast vs outcome, lessons, research template updates.
 - C6 Announcement monitoring (requires a licensed announcements source; decision needed).
-- C7 Corporate actions beyond splits (rights, bonus, DRP, capital returns, mergers).
+- C7 Corporate actions beyond splits and scrip takeovers (rights, bonus, DRP, capital returns, demergers).
 - C8 Configurable dashboard.
 - C9 Research refresh workflow and "review due" scheduling.
 
