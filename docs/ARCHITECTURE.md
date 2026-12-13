@@ -1,6 +1,6 @@
 # Orion technical architecture
 
-Status: DRAFT for ollie's approval (2026-12-09). Decisions referenced as D-xxx live in `DECISIONS.md`; open choices as P/T numbers are listed in `ROADMAP.md` §6.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Decisions referenced as D-xxx live in `DECISIONS.md`; decided choices as P/T numbers are listed in `ROADMAP.md` §6.
 
 ## 1. Shape of the system
 

@@ -6,8 +6,22 @@
 # Dependencies and build output
 node_modules/
 .next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+.vercel/
+
+# Tests
 coverage/
+playwright-report/
+test-results/
+blob-report/
+
+# Logs
+npm-debug.log*
 
 # OS files
 .DS_Store
 Thumbs.db
+*.pem

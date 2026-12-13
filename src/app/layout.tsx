@@ -1,0 +1,33 @@
+import type { Metadata, Viewport } from "next";
+import Link from "next/link";
+import { ModuleNav } from "./_shell/module-nav";
+import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
+import "./globals.css";
+
+export const metadata: Metadata = {
+  title: { default: "Orion", template: "%s · Orion" },
+  description: "Investment research, valuation and portfolio management.",
+  applicationName: "Orion",
+  robots: { index: false, follow: false },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0f172a",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en-AU" className="h-full antialiased">
+      <body className="flex min-h-full flex-col md:flex-row">
+        <aside className="border-b border-border md:w-56 md:shrink-0 md:border-r md:border-b-0">
+          <Link href="/" className="block px-6 pt-4 text-lg font-semibold tracking-tight md:pt-6">
+            Orion
+          </Link>
+          <ModuleNav />
+        </aside>
+        <main className="flex-1">{children}</main>
+        <ServiceWorkerRegistration />
+      </body>
+    </html>
+  );
+}
