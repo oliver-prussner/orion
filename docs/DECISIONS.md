@@ -152,3 +152,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Lighthouse accessibility score (coarser, and harder to point at the failing element); manual audits only (easy to forget).
 - **Trade-offs:** Automated rules find roughly a third to a half of real accessibility problems; keyboard and screen-reader checks by hand are still needed for new interactive screens. Not shipped to the browser.
 - **Date:** 2026-12-16. **Status:** Accepted.
+
+## D-026 Offline: a plain offline page, never cached figures
+- **Decision:** The service worker caches exactly one file, `/offline.html`, which contains no data. When a page load fails because there is no connection, it shows that page ("You're offline", with a Try again button). Every page, API response and figure still comes from the network. The manifest gains a stable `id`, scope, language and shortcuts to Portfolio, Research and Watchlists.
+- **Why:** Without it, an installed Orion shows the browser's generic error when offline, which looks broken. Caching pages or figures would risk showing yesterday's prices or holdings as if current, which A1 ruled out.
+- **Alternatives:** full offline caching of recent pages with an "as at" banner (more useful offline, but stale figures are easy to misread and every page would need date labelling); no offline handling (current state).
+- **Trade-offs:** Nothing is readable offline. The cache name carries a version; changing the offline page means bumping it.
+- **Date:** 2026-12-16. **Status:** Accepted. Refines the A1 rule that the service worker caches nothing.
