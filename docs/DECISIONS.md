@@ -131,3 +131,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** EODHD or FMP for FX and US statements (call limits on free plans, paid tiers for depth); ECB rates only (cross rates, different time of day).
 - **Trade-offs:** Companies tag the same line with different SEC concepts, so the adapter keeps a list of alternatives per line and leaves out lines a company does not tag rather than calculating them. The RBA file covers 2023 onwards; older rates need the RBA historical files. The RBA's USD series is sourced from WM/Reuters, so it is stored with a personal-use licence.
 - **Date:** 2026-12-16. **Status:** Proposed.
+
+## D-022 PDF text extraction with unpdf
+- **Decision:** Broker PDFs (CommSec trade confirmations now, statements and company reports later) are read with unpdf, a packaging of Mozilla's pdf.js for server runtimes. `src/core/sources/pdf-text.ts` returns each text run with its page and position and groups runs into visual lines; parsers match labels to values on the same line.
+- **Why:** Plain text extraction loses layout: on a CommSec confirmation every label comes out before every value, so values cannot be matched reliably. pdf.js gives positions, has no native code (runs on Vercel), is maintained by Mozilla, and unpdf is MIT licensed with no other dependencies.
+- **Alternatives:** pdf-parse (plain text only, unmaintained core); pdfjs-dist directly (same engine, more setup for Node and serverless); poppler `pdftotext -layout` (native binary, not available on Vercel); asking Claude to read PDFs (D-018: no API spend, and an LLM must not transcribe financial figures software can read).
+- **Trade-offs:** Adds about 3 MB to server dependencies. Scanned PDFs with no text layer are refused rather than OCR'd.
+- **Date:** 2026-12-16. **Status:** Proposed.
