@@ -9,6 +9,7 @@ import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
 import { deleteTransactionAction } from "./actions";
+import { HoldingsCheckForm } from "./holdings-check-form";
 import { ImportForm } from "./import-form";
 import { TransactionForm } from "./transaction-form";
 
@@ -83,6 +84,11 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
           </p>
         )}
         {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />}
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Check against CommSec</h3>
+        <HoldingsCheckForm accountId={account.id} />
       </div>
 
       <div>

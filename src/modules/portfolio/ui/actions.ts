@@ -6,6 +6,7 @@ import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
+import { LedgerError } from "@/core/finance";
 import { PdfTextError } from "@/core/sources/pdf-text";
 import { StatementError } from "../import/commsec-statement";
 import { TradeConfirmationError } from "../import/commsec-trade-confirmation";
@@ -15,6 +16,8 @@ import {
   previewCommsecImport,
   type CommsecFile,
 } from "../services/commsec-import";
+import { checkHoldings } from "../services/holdings-check";
+import { HoldingsCsvError, MAX_HOLDINGS_CSV_BYTES, parseCommsecHoldingsCsv } from "../import/commsec-holdings-csv";
 import { addManualTransaction, ManualEntryError, ManualTransactionInput } from "../services/manual-entry";
 
 export interface FormState {
@@ -173,4 +176,58 @@ export async function deleteTransactionAction(form: FormData): Promise<void> {
   if (!user || !id.success) return;
   await portfolioRepository(getDb(), user.id).deleteTransaction(id.data);
   revalidatePath("/portfolio");
+}
+
+export interface HoldingsCheckRowView {
+  code: string;
+  brokerUnits: string | null;
+  orionUnits: string | null;
+  brokerAverageCost: string | null;
+  orionAverageCost: string | null;
+  status: "match" | "units_differ" | "only_at_broker" | "only_in_orion";
+}
+
+export type HoldingsCheckState =
+  | { status: "idle" | "error"; message: string }
+  | { status: "checked"; message: string; asOf: string; rows: HoldingsCheckRowView[] };
+
+const HoldingsInput = z.object({
+  accountId: z.uuid(),
+  file: z
+    .instanceof(File, { message: "Choose the CSV file." })
+    .refine((f) => f.size > 0 && f.size <= MAX_HOLDINGS_CSV_BYTES, "That file is empty or too large to be a holdings download.")
+    .refine((f) => f.name.toLowerCase().endsWith(".csv"), "Choose a .csv file."),
+});
+
+export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormData): Promise<HoldingsCheckState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = HoldingsInput.safeParse({ accountId: form.get("accountId"), file: form.get("file") });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    const broker = parseCommsecHoldingsCsv(await parsed.data.file.text());
+    const check = await checkHoldings(deps(user.id), parsed.data.accountId, broker);
+    const fixed = (d: { toFixed: (n: number) => string } | null, n: number) => (d ? d.toFixed(n) : null);
+    const differ = check.rows.filter((r) => r.status !== "match").length;
+    return {
+      status: "checked",
+      asOf: check.asOf,
+      message: check.allUnitsMatch
+        ? `Every holding matches CommSec as of ${check.asOf}.`
+        : `${differ} holding${differ === 1 ? " differs" : "s differ"} from CommSec as of ${check.asOf}.`,
+      rows: check.rows.map((r) => ({
+        code: r.code,
+        status: r.status,
+        brokerUnits: fixed(r.brokerUnits, 0),
+        orionUnits: fixed(r.orionUnits, 0),
+        brokerAverageCost: fixed(r.brokerAverageCost, 3),
+        orionAverageCost: fixed(r.orionAverageCost, 3),
+      })),
+    };
+  } catch (error) {
+    if (error instanceof HoldingsCsvError) return { status: "error", message: error.message };
+    if (error instanceof LedgerError) return { status: "error", message: `Orion's holdings cannot be worked out yet: ${error.message}` };
+    console.error(error);
+    return { status: "error", message: "The check could not be run." };
+  }
 }
