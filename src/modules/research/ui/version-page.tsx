@@ -51,9 +51,14 @@ function VersionView({ view, hasPublished }: { view: VersionView; hasPublished: 
   return (
     <article className="flex flex-col gap-8">
       <header className="flex flex-col gap-2">
-        <Link href="/research" className="text-sm text-muted underline">
-          Research library
-        </Link>
+        <nav className="flex gap-3 text-sm text-muted">
+          <Link href="/research" className="underline">
+            Research library
+          </Link>
+          <Link href={`/research/security/${security.id}`} className="underline">
+            Thesis, decisions and notes
+          </Link>
+        </nav>
         <h1 className="text-2xl font-semibold tracking-tight">
           {security.name} <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
         </h1>

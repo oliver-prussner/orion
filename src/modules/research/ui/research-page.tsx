@@ -75,7 +75,10 @@ function ReportTable({ reports, today }: { reports: ReportListItem[]; today: str
           {reports.map(({ report, security, versions }) => (
             <tr key={report.id} className="border-t border-border align-top">
               <td className="py-2 pr-3">
-                <span className="font-medium">{security.ticker}</span> <span className="text-muted">{security.exchange}</span>
+                <Link href={`/research/security/${security.id}`} className="font-medium underline">
+                  {security.ticker}
+                </Link>{" "}
+                <span className="text-muted">{security.exchange}</span>
                 <div className="text-xs text-muted">{security.name}</div>
               </td>
               <td className="py-2 pr-3 whitespace-nowrap">{statusOf(versions, today)}</td>
