@@ -1,0 +1,46 @@
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { automationsRepository } from "@/core/db/repositories/automations";
+import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import type * as schema from "@/core/db/schema";
+import type { AutomationRunDeps } from "./run";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/** Wires an automation run for one user to the database. */
+export function automationRunDeps(db: Database, userId: string): AutomationRunDeps {
+  const watchlists = watchlistsRepository(db, userId);
+  const securities = securityMasterRepository(db);
+  const prices = pricesRepository(db);
+  const portfolio = portfolioRepository(db, userId);
+  const fxRates = fxRatesRepository(db);
+  return {
+    automations: automationsRepository(db, userId),
+    prices,
+    async watchlistSecurities(watchlistId) {
+      return [...new Set((await watchlists.listItems(watchlistId)).map((i) => i.security.id))];
+    },
+    async securityLabels(ids) {
+      const rows = await securities.findByIds(ids);
+      return new Map([...rows].map(([id, s]) => [id, { id, ticker: s.ticker, name: s.name }]));
+    },
+    // The valuation store (B9) does not publish intrinsic values yet; margin-of-safety
+    // rules report "No published valuation yet" until it does.
+    async intrinsicValue() {
+      return null;
+    },
+    portfolio: {
+      account: (accountId) => portfolio.getAccount(accountId),
+      transactions: (accountId) => portfolio.listTransactions(accountId),
+      closesBetween: (ids, from, to) => prices.closesBetween(ids, from, to),
+      ratesBetween: (base, quotes, from, to) => fxRates.ratesBetween(base, quotes, from, to),
+      async securityTickers(ids) {
+        const rows = await securities.findByIds(ids);
+        return new Map([...rows].map(([id, s]) => [id, s.ticker]));
+      },
+    },
+  };
+}

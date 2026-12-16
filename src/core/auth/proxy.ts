@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isE2eAuthBypass, isPublicPath, readAuthConfig } from "./config";
+import { isAllowedEmail, isE2eAuthBypass, isPublicPath, readAuthConfig } from "./config";
 
 /**
  * Runs before every request (src/proxy.ts): refreshes the Supabase session cookie
@@ -36,7 +36,11 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
 
   // getClaims verifies the token; never trust getSession() on the server.
   const { data } = await supabase.auth.getClaims();
-  if (!data?.claims && !isPublicPath(request.nextUrl.pathname)) {
+  // The allow-list is checked on every request, not only when a magic link is
+  // sent, so a session from any other sign-in method (passkeys) is held to it too.
+  const email = data?.claims?.email;
+  const allowed = typeof email === "string" && isAllowedEmail(config, email);
+  if (!allowed && !isPublicPath(request.nextUrl.pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
