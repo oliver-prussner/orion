@@ -25,3 +25,29 @@ test("profile shows the sign-in email and preferences save", async ({ page }) =>
   await prefs.getByRole("button", { name: "Save preferences" }).click();
   await expect(prefs.getByRole("status")).toHaveText("Saved your name and time zone.");
 });
+
+test("the audit log lists changes and filters by record type", async ({ page }) => {
+  // Make a change so the log has at least one profile entry.
+  await page.goto("/settings");
+  const prefs = page.getByRole("region", { name: "Preferences" });
+  await prefs.getByLabel("Your name (optional)").fill(`Audit ${Date.now()}`);
+  await prefs.getByRole("button", { name: "Save preferences" }).click();
+  await expect(prefs.getByRole("status")).toHaveText("Saved your name.");
+
+  await page.getByRole("link", { name: "Open the audit log" }).click();
+  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
+  await page.getByLabel("Record type").selectOption("users");
+  await page.getByRole("button", { name: "Show" }).click();
+  await expect(page).toHaveURL(/type=users/);
+  const table = page.getByRole("table", { name: "Audit log entries" });
+  const latest = table.getByRole("row").nth(1);
+  await expect(latest).toContainText("Changed profile");
+  await expect(latest).toContainText("settings: preferences");
+  await latest.getByText("1 field").click();
+  await expect(latest).toContainText("displayName");
+
+  await page.goto("/settings");
+  await prefs.getByLabel("Your name (optional)").fill("");
+  await prefs.getByRole("button", { name: "Save preferences" }).click();
+  await expect(prefs.getByRole("status")).toHaveText("Saved your name.");
+});
