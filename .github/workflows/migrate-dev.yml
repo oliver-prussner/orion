@@ -36,18 +36,6 @@ jobs:
           case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) echo "::error::The secret must start with postgresql:// (check for a leading space or quote)."; problems=1;; esac
           case "$DATABASE_URL" in *"["*|*"]"*) echo "::error::The secret still contains [ or ]. Replace [YOUR-PASSWORD] including the brackets."; problems=1;; esac
           case "$DATABASE_URL" in *" "*|*'"'*|*"'"*) echo "::error::The secret contains a space or quote mark. Paste only the URI."; problems=1;; esac
-          ats=$(printf '%s' "$DATABASE_URL" | tr -cd '@' | wc -c)
-          if [ "$ats" -ne 1 ]; then echo "::error::The secret has $ats @ signs; it should have exactly 1. If the password contains @, # or / reset it to one with letters and numbers only."; problems=1; fi
-          if ! node -e 'new URL(process.env.DATABASE_URL)' 2>/dev/null; then echo "::error::The secret is not a valid URL. A password with special characters (# / ? % @) breaks it; reset the database password to letters and numbers only."; problems=1; fi
-          # Describe the shape without printing the secret: lengths and any unusual characters per part.
-          node -e '
-            const u = process.env.DATABASE_URL.trim();
-            const m = /^([a-z]+):\/\/([^:@]*)(?::([^@]*))?@([^:/?#]*)(?::([^/?#]*))?(\/[^?#]*)?(\?.*)?$/.exec(u);
-            if (!m) { console.log("Shape: does not match scheme://user:password@host:port/database"); process.exit(0); }
-            const odd = (s) => [...new Set((s || "").replace(/[A-Za-z0-9._-]/g, ""))].map((c) => JSON.stringify(c)).join(" ") || "none";
-            console.log(`Shape: scheme=${m[1]} user(len ${m[2].length}, unusual ${odd(m[2])}) password(len ${(m[3]||"").length}, unusual ${odd(m[3])}) host=${m[4]} port=${m[5] ?? "none"} path=${m[6] ?? "none"} query(len ${(m[7]||"").length})`);
-            console.log(`Total length ${process.env.DATABASE_URL.length}, trimmed ${u.length}`);
-          ' || true
           exit $problems
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -55,6 +43,16 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - name: Check the connection string parses
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+        run: |
+          # Passwords with characters such as # & , are percent-encoded automatically (src/lib/database-url.ts).
+          url=$(node scripts/db/print-database-url.ts)
+          if ! URL="$url" node -e 'new URL(process.env.URL)' 2>/dev/null; then
+            echo "::error::The secret is not a valid postgresql:// URL even after encoding the password. Paste the Session pooler URI from Supabase again."
+            exit 1
+          fi
       - name: Apply migrations
         env:
           DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}

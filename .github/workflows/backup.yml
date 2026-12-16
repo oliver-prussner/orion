@@ -70,6 +70,14 @@ jobs:
           fi
           [ "$SOURCE" = "self-test" ] || echo "::add-mask::$passphrase"
           printf '%s' "$passphrase" > "$RUNNER_TEMP/passphrase"
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Encode the password if needed
+        run: |
+          url=$(node scripts/db/print-database-url.ts)
+          [ "$SOURCE" = "self-test" ] || echo "::add-mask::$url"
+          echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
       - name: Install Postgres 17 client
         run: |
           sudo apt-get update -q && sudo apt-get install -yq postgresql-common
