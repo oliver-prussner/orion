@@ -39,6 +39,15 @@ jobs:
           ats=$(printf '%s' "$DATABASE_URL" | tr -cd '@' | wc -c)
           if [ "$ats" -ne 1 ]; then echo "::error::The secret has $ats @ signs; it should have exactly 1. If the password contains @, # or / reset it to one with letters and numbers only."; problems=1; fi
           if ! node -e 'new URL(process.env.DATABASE_URL)' 2>/dev/null; then echo "::error::The secret is not a valid URL. A password with special characters (# / ? % @) breaks it; reset the database password to letters and numbers only."; problems=1; fi
+          # Describe the shape without printing the secret: lengths and any unusual characters per part.
+          node -e '
+            const u = process.env.DATABASE_URL.trim();
+            const m = /^([a-z]+):\/\/([^:@]*)(?::([^@]*))?@([^:/?#]*)(?::([^/?#]*))?(\/[^?#]*)?(\?.*)?$/.exec(u);
+            if (!m) { console.log("Shape: does not match scheme://user:password@host:port/database"); process.exit(0); }
+            const odd = (s) => [...new Set((s || "").replace(/[A-Za-z0-9._-]/g, ""))].map((c) => JSON.stringify(c)).join(" ") || "none";
+            console.log(`Shape: scheme=${m[1]} user(len ${m[2].length}, unusual ${odd(m[2])}) password(len ${(m[3]||"").length}, unusual ${odd(m[3])}) host=${m[4]} port=${m[5] ?? "none"} path=${m[6] ?? "none"} query(len ${(m[7]||"").length})`);
+            console.log(`Total length ${process.env.DATABASE_URL.length}, trimmed ${u.length}`);
+          ' || true
           exit $problems
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
