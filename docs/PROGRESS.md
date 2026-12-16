@@ -4,7 +4,7 @@ Last updated: 2026-12-16
 
 ## Current stage
 
-**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is merged; ollie created the Supabase dev project on 2026-12-16. A5 (market data) is in progress.
+**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is merged; ollie created the Supabase dev project on 2026-12-16. A5 (market data) is in progress; A7 (job runner) is in review.
 
 ## Completed
 
@@ -23,6 +23,8 @@ Last updated: 2026-12-16
 - 2026-12-16 A2 database foundations built (issues #7, #8, #9): Drizzle schema and migrations for users, audit log, exchanges, securities, provider identifiers, daily prices and FX rates; row-level security on every table; append-only audit log; tests run in an in-process Postgres; CI checks migrations match the schema; a workflow applies migrations to Supabase dev when they reach `main`.
 - 2026-12-16 A4 (PR 51) and A2 (PR 52) merged. First migration run failed because the saved secret still contained `[YOUR-PASSWORD]`; ollie asked to correct it. PR 53 makes the workflow explain such problems.
 - 2026-12-16 A5 market data interfaces (issue #15): price, FX, statements and corporate-action provider interfaces, typed provider errors, validation of adapter output, and an in-memory fake provider.
+- 2026-12-16 A5 raw-response store (issue #16): `provider_responses` table and `fetchRawFirst` read-through cache.
+- 2026-12-16 A7 job runner (issue #17): `jobs`, `job_steps`, `job_runs` tables; claim with `FOR UPDATE SKIP LOCKED`, retries with backoff (1, 4, 16 minutes), saved steps skipped on retry, abandoned jobs reclaimed after 15 minutes, daily jobs keyed by Sydney date; `/api/cron/run-jobs` protected by `CRON_SECRET`; `vercel.json` cron at 22:00 UTC (09:00 Sydney, after the US close and before the ASX open).
 
 ## Outstanding tasks
 
@@ -52,6 +54,7 @@ Merge A4 and A2, then A3 (sign-in).
 - A1 scaffold: Node 24 (`.nvmrc`), Next.js 16.5 with Cache Components on (create-next-app default). Module boundaries are enforced by `no-restricted-imports` rules in `eslint.config.mjs` and checked by `tests/unit/lint-boundaries.test.ts`; when a module is added, add it to the list there and in `src/app/_shell/modules.ts`. The service worker in `public/sw.js` deliberately caches nothing (stale prices would mislead); offline caching needs a decision first.
 - A4 finance library (`src/core/finance`): every value goes through `toDecimal`, which rejects fractional JavaScript numbers (pass strings). Arithmetic keeps 40 significant digits; nothing is rounded until `roundMoney` (half-up by default, D-019). FX rates read "1 base = rate quote"; `convert` divides when the rate is quoted the other way round, so round trips are exact. Period start dates are base dates: a return runs from the close on `start` to the close on `end` (YTD starts 31 December).
 - A2 database (`src/core/db`, migrations in `drizzle/`): change the schema in `src/core/db/schema`, run `npm run db:generate`, commit the new migration; never edit an applied migration. Custom SQL (triggers) goes in `drizzle-kit generate --custom` migrations. Supabase owns the `auth` schema and roles, so drizzle-kit only manages `public`. `tests/integration/db/supabase-stub.sql` imitates Supabase's roles and `auth.uid()` so RLS tests run in PGlite. Reference tables are readable by signed-in users and writable only by server code. `audit_log` rejects update, delete and truncate, and its user foreign key is RESTRICT. Use the Supabase Session pooler URI from GitHub Actions (runners have no IPv6 for the direct connection).
+- A7 jobs (`src/core/jobs`): register handlers and daily jobs in `registry.ts`. Use `ctx.step(key, fn)` for each unit of work; step results must be JSON and steps idempotent. Throw `PermanentJobError` for failures a retry cannot fix. When Vercel is set up, add a `CRON_SECRET` of at least 32 random characters to its environment; the route refuses to run without one. Vercel Hobby allows one cron run per day.
 
 - Repository `oliver-prussner/orion` was empty on 2026-12-09. Local folder `C:\Claude\Projects\Orion` contained only an empty `.git`.
 - Earlier provisional MVP issue list (26 items) is superseded; reassessment in ROADMAP §3. Nothing was created on GitHub.
