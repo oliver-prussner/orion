@@ -1,4 +1,4 @@
-import { compareDates, isAfter, isBefore, type PlainDate } from "@/core/finance";
+import { compareDates, isAfter, isBefore, periodLength, PeriodLengthError, standardLine, type PlainDate } from "@/core/finance";
 import { ProviderError } from "./errors";
 import type { CorporateAction, DateRange, FinancialStatement, FxQuote, PriceBar, ProviderId } from "./types";
 
@@ -51,6 +51,24 @@ export function validateStatements(provider: ProviderId, statements: readonly Fi
     if (isAfter(s.periodStart, s.periodEnd)) fail(provider, `statement ${s.fiscalPeriod}: period starts after it ends`);
     if (!s.unit.isPositive() || s.unit.isZero()) fail(provider, `statement ${s.fiscalPeriod}: unit must be positive`);
     if (s.lineItems.some((li) => li.label.trim() === "")) fail(provider, `statement ${s.fiscalPeriod}: line item without a label`);
+    if (s.type !== "balance_sheet") {
+      try {
+        const length = periodLength(s.periodStart, s.periodEnd);
+        if (length !== s.periodLength) fail(provider, `statement ${s.fiscalPeriod}: dates make it ${length}, not ${s.periodLength}`);
+      } catch (error) {
+        if (error instanceof PeriodLengthError) fail(provider, `statement ${s.fiscalPeriod}: ${error.message}`);
+        throw error;
+      }
+    }
+    const codes = new Set<string>();
+    for (const li of s.lineItems) {
+      if (li.code === null) continue;
+      const line = standardLine(li.code);
+      if (!line) fail(provider, `statement ${s.fiscalPeriod}: unknown line code ${li.code}`);
+      if (line.statement !== s.type) fail(provider, `statement ${s.fiscalPeriod}: ${li.code} belongs on the ${line.statement} statement`);
+      if (codes.has(li.code)) fail(provider, `statement ${s.fiscalPeriod}: ${li.code} appears twice`);
+      codes.add(li.code);
+    }
   }
   return [...statements];
 }

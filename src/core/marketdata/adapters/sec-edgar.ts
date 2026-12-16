@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, plainDate, toDecimal } from "@/core/finance";
+import { daysBetween, plainDate, toDecimal, type Decimal, type StandardLineCode } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -27,19 +27,51 @@ import { validateStatements } from "../validation";
 export const SEC_PROVIDER_ID = "sec-edgar";
 
 interface LineDefinition {
-  readonly code: string;
+  /** Orion standard line code (core/finance STANDARD_LINES). */
+  readonly code: StandardLineCode;
   readonly label: string;
   readonly statement: StatementType;
-  readonly concepts: readonly string[];
+  /**
+   * Tried in order; for each fiscal year the first with a value wins. An array
+   * alternative adds its concepts' values and needs its first concept present.
+   */
+  readonly concepts: readonly (string | readonly string[])[];
+  /** XBRL unit of the facts: US dollars, or a share count. */
+  readonly unit?: "USD" | "shares";
 }
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"] },
   { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
   { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
+  { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"] },
+  {
+    statement: "income",
+    code: "pretax_income",
+    label: "Income before income taxes",
+    concepts: [
+      "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+      "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments",
+    ],
+  },
+  { statement: "income", code: "income_tax", label: "Income taxes", concepts: ["IncomeTaxExpenseBenefit"] },
   { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss"] },
+  { statement: "income", code: "diluted_shares", label: "Diluted weighted average shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], unit: "shares" },
   { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
+  { statement: "balance_sheet", code: "current_assets", label: "Total current assets", concepts: ["AssetsCurrent"] },
   { statement: "balance_sheet", code: "total_assets", label: "Total assets", concepts: ["Assets"] },
+  { statement: "balance_sheet", code: "current_liabilities", label: "Total current liabilities", concepts: ["LiabilitiesCurrent"] },
+  {
+    statement: "balance_sheet",
+    code: "current_debt",
+    label: "Current debt (short-term borrowings, commercial paper and current maturities)",
+    concepts: [
+      "DebtCurrent",
+      ["LongTermDebtCurrent", "CommercialPaper", "ShortTermBorrowings", "OtherShortTermBorrowings"],
+      ["LongTermDebtAndCapitalLeaseObligationsCurrent", "CommercialPaper", "ShortTermBorrowings", "OtherShortTermBorrowings"],
+    ],
+  },
+  { statement: "balance_sheet", code: "long_term_debt", label: "Long-term debt", concepts: ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"] },
   { statement: "balance_sheet", code: "total_liabilities", label: "Total liabilities", concepts: ["Liabilities"] },
   {
     statement: "balance_sheet",
@@ -48,6 +80,12 @@ export const SEC_LINES: readonly LineDefinition[] = [
     concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   },
   { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities"] },
+  {
+    statement: "cash_flow",
+    code: "depreciation_amortization",
+    label: "Depreciation and amortization",
+    concepts: ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet"],
+  },
   { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment"] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
@@ -104,25 +142,38 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
   }
   const gaap = parsed.facts["us-gaap"] ?? {};
-  const annualFacts = (concept: string) => (gaap[concept]?.units.USD ?? []).filter(isAnnual);
-  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flatMap(annualFacts)));
+  const annualFacts = (concept: string, unit: "USD" | "shares" = "USD") => (gaap[concept]?.units[unit] ?? []).filter(isAnnual);
+  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flat().flatMap((c) => annualFacts(c, line.unit))));
 
   // statement type -> period end -> { start, items by code }
   const periods = new Map<StatementType, Map<string, { start: string; items: Map<string, StatementLineItem> }>>();
   for (const line of SEC_LINES) {
-    for (const concept of line.concepts) {
-      const latestByPeriod = new Map<string, Fact>();
-      for (const f of annualFacts(concept)) {
-        const previous = latestByPeriod.get(f.end);
-        if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
+    for (const alternative of line.concepts) {
+      // An alternative is one concept, or several whose values are added (e.g. current maturities + commercial
+      // paper). The first concept anchors it: a year counts only when that concept has a value, so a partial
+      // sum never hides a later, complete alternative.
+      const parts = typeof alternative === "string" ? [alternative] : alternative;
+      const sums = new Map<string, { start: string; value: Decimal }>();
+      for (const concept of parts) {
+        const latestByPeriod = new Map<string, Fact>();
+        for (const f of annualFacts(concept, line.unit)) {
+          const previous = latestByPeriod.get(f.end);
+          if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
+        }
+        for (const [end, f] of latestByPeriod) {
+          const current = sums.get(end);
+          const value = toDecimal(String(f.val));
+          sums.set(end, { start: current?.start ?? f.start ?? end, value: current ? current.value.plus(value) : value });
+        }
       }
-      for (const [end, f] of latestByPeriod) {
+      const anchored = [...sums].filter(([end]) => annualFacts(parts[0]!, line.unit).some((f) => f.end === end));
+      for (const [end, sum] of anchored) {
         const byEnd = periods.get(line.statement) ?? new Map();
         periods.set(line.statement, byEnd);
-        const period = byEnd.get(end) ?? { start: f.start ?? end, items: new Map<string, StatementLineItem>() };
+        const period = byEnd.get(end) ?? { start: sum.start, items: new Map<string, StatementLineItem>() };
         byEnd.set(end, period);
         if (!period.items.has(line.code)) {
-          period.items.set(line.code, { label: line.label, code: line.code, value: toDecimal(String(f.val)) });
+          period.items.set(line.code, { label: line.label, code: line.code, value: sum.value });
         }
       }
     }
@@ -136,6 +187,8 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
         fiscalPeriod: labels.get(end) ?? `FY${end.slice(0, 4)}`,
         periodStart: plainDate(period.start),
         periodEnd: plainDate(end),
+        periodLength: "annual",
+        accountingStandard: "us_gaap",
         currency: "USD",
         unit: toDecimal(1),
         lineItems: SEC_LINES.filter((line) => period.items.has(line.code)).map((line) => period.items.get(line.code)!),
