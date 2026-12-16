@@ -1,5 +1,6 @@
 import { currency, dateFromParts, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { extractPdfCells, groupIntoLines, type PdfTextLine } from "@/core/sources/pdf-text";
+import { commsecReference, type TradeTransactionDraft } from "./trade-draft";
 
 /**
  * Parser for CommSec trade confirmations (contract notes): the one-page PDF
@@ -173,20 +174,6 @@ export function parseCommsecTradeConfirmation(lines: readonly PdfTextLine[]): Co
   };
 }
 
-/** The fields of a buy or sell ledger transaction, before the security is matched to the security master. */
-export interface TradeTransactionDraft {
-  type: "buy" | "sell";
-  code: string;
-  tradeDate: PlainDate;
-  settlementDate: PlainDate;
-  quantity: string;
-  price: string;
-  amount: string;
-  fees: string;
-  currency: CurrencyCode;
-  externalReference: string;
-}
-
 /**
  * Maps a confirmation to ledger fields: amount is the consideration, fees the
  * brokerage including GST, price the average price, and the confirmation number
@@ -203,7 +190,7 @@ export function toTradeTransactionDraft(note: CommsecTradeConfirmation): TradeTr
     amount: note.consideration.toFixed(2),
     fees: note.brokerage.toFixed(2),
     currency: note.currency,
-    externalReference: `commsec:${note.confirmationNumber}`,
+    externalReference: commsecReference(note.confirmationNumber),
   };
 }
 
