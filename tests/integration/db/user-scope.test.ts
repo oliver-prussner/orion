@@ -1,0 +1,74 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Issue #12: user scope is enforced in every user-owned repository function and
+// in the database. New user-owned repositories add a case here.
+
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+});
+
+describe("user scope", () => {
+  it("every table with a user_id column has row-level security and own-row policies", async () => {
+    const tables = await client.query<{ table_name: string; rls: boolean; policies: number }>(`
+      select c.table_name, cls.relrowsecurity as rls,
+        (select count(*)::int from pg_policies p where p.schemaname = 'public' and p.tablename = c.table_name
+           and (p.qual like '%auth.uid()%' or p.with_check like '%auth.uid()%')) as policies
+      from information_schema.columns c
+      join pg_class cls on cls.relname = c.table_name
+      join pg_namespace n on n.oid = cls.relnamespace and n.nspname = 'public'
+      where c.table_schema = 'public' and c.column_name = 'user_id'
+      order by c.table_name`);
+    expect(tables.rows.length).toBeGreaterThanOrEqual(5);
+    for (const t of tables.rows) {
+      expect(t.rls, t.table_name).toBe(true);
+      expect(t.policies, t.table_name).toBeGreaterThan(0);
+    }
+  });
+
+  it("evidence repository functions never return another user's rows", async () => {
+    const alice = evidenceRepository(db, ALICE);
+    const bob = evidenceRepository(db, BOB);
+    const source = await alice.insertSource({
+      type: "news",
+      title: "t",
+      publisher: "p",
+      url: "https://example.com/x",
+      retrievedAt: new Date(),
+      contentSha256: "a".repeat(64),
+    });
+    await alice.insertClaim({ text: "Assume 5% growth.", category: "orion_assumption", securityId: null });
+    expect(await bob.getSource(source.id)).toBeNull();
+    expect(await bob.findSourceByHash("a".repeat(64))).toBeNull();
+    expect(await alice.findSourceByHash("a".repeat(64))).not.toBeNull();
+  });
+
+  it("AI run repository functions never return another user's runs or spend", async () => {
+    const alice = aiRunsRepository(db, ALICE);
+    const bob = aiRunsRepository(db, BOB);
+    const now = new Date();
+    const run = await alice.record({
+      origin: "api",
+      model: "claude-opus-5-5",
+      promptId: "test.x",
+      promptVersion: 1,
+      status: "succeeded",
+      costUsd: "0.5",
+      startedAt: now,
+      finishedAt: now,
+    });
+    expect(await bob.get(run.id)).toBeNull();
+    expect(await bob.spendSince(new Date(0))).toBe("0");
+    expect(await alice.spendSince(new Date(0))).toBe("0.5");
+  });
+});

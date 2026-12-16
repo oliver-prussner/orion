@@ -4,7 +4,7 @@ Last updated: 2026-12-16
 
 ## Current stage
 
-**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is merged; ollie created the Supabase dev project on 2026-12-16. A5 (market data) is in progress; A7 (job runner) is in review.
+**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is merged; ollie created the Supabase dev project on 2026-12-16. A5 (market data) is in progress; A7, A8 and A9 are merged; A3 (sign-in) is in review.
 
 ## Completed
 
@@ -27,6 +27,7 @@ Last updated: 2026-12-16
 - 2026-12-16 A7 job runner (issue #17): `jobs`, `job_steps`, `job_runs` tables; claim with `FOR UPDATE SKIP LOCKED`, retries with backoff (1, 4, 16 minutes), saved steps skipped on retry, abandoned jobs reclaimed after 15 minutes, daily jobs keyed by Sydney date; `/api/cron/run-jobs` protected by `CRON_SECRET`; `vercel.json` cron at 22:00 UTC (09:00 Sydney, after the US close and before the ASX open).
 - 2026-12-16 A9 evidence store (issue #22): `sources` and `claims` tables with the eight evidence categories, document validation (type, size, real PDF signature), de-duplication by SHA-256 and a user-scoped repository.
 - 2026-12-16 A8 AI gateway skeleton (issue #21): `ai_runs` log (append-only), versioned prompt definitions with Zod output schemas, cost table for Claude Opus 5.5 and Haiku 5.5, per-run and monthly budget caps (zero while D-018 applies), a disabled model client, and a manual-import path for research produced in Claude subscription sessions.
+- 2026-12-16 A3 sign-in (issues #11, #12): email magic link through Supabase Auth with `shouldCreateUser: false`, server-side allow-list (`ORION_ALLOWED_EMAILS`), Orion user row and audit entry on first sign-in, every page behind a verified session (`src/proxy.ts`), fails closed when not configured. User-scope test covers every table with `user_id`. Passkeys deferred: Supabase passkeys are experimental (API may change), so they follow once ollie enables them.
 
 ## Outstanding tasks
 
@@ -59,6 +60,7 @@ Merge A4 and A2, then A3 (sign-in).
 - A7 jobs (`src/core/jobs`): register handlers and daily jobs in `registry.ts`. Use `ctx.step(key, fn)` for each unit of work; step results must be JSON and steps idempotent. Throw `PermanentJobError` for failures a retry cannot fix. When Vercel is set up, add a `CRON_SECRET` of at least 32 random characters to its environment; the route refuses to run without one. Vercel Hobby allows one cron run per day.
 - A9 evidence store: `sources` and `claims` are user-owned. Factual categories (1-5) must cite a source (database check); a claim cannot cite another user's source (trigger). Documents go in the private Supabase Storage bucket `sources` at `<user_id>/<sha256>.<ext>` (bucket and policies created by migration 0004 only where Supabase Storage exists). The Supabase Storage adapter for `DocumentStorage` comes with the Supabase client in A3. `sha256Hex` lives in `src/lib/sha256.ts`.
 - A8 AI gateway (`src/core/ai`): no Anthropic SDK installed yet. When API spend is approved, add `@anthropic-ai/sdk`, implement `ModelClient` with it (structured outputs via `output_config.format`, refusal handling), set real budget caps, and re-check prices in `models.ts` (recorded 2026-11-03). Every run, including blocked and invalid ones, is written to `ai_runs`; manual imports have cost 0 by database check.
+- A3 sign-in: settings in `.env.example`. Supabase dashboard must have sign-ups off, the Magic Link email template pointing at `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email`, and the site URL and redirect URLs set. Use `getClaims()` on the server, never `getSession()`. E2E tests set `ORION_E2E_AUTH_BYPASS=1`, which only works off Vercel and without a Supabase URL; CI also runs a second server without it to prove pages return 503. New user-owned repositories must add a case to `tests/integration/db/user-scope.test.ts`.
 
 - Repository `oliver-prussner/orion` was empty on 2026-12-09. Local folder `C:\Claude\Projects\Orion` contained only an empty `.git`.
 - Earlier provisional MVP issue list (26 items) is superseded; reassessment in ROADMAP §3. Nothing was created on GitHub.
