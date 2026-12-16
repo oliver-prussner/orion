@@ -83,7 +83,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
 
 function ConclusionPanel({ conclusion, label }: { conclusion: Conclusion; label: Map<string, string> }) {
   return (
-    <div aria-labelledby="conclusion" className="rounded border border-border p-4">
+    <section aria-labelledby="conclusion" className="rounded border border-border p-4">
       <h2 id="conclusion" className="text-lg font-semibold">
         Conclusion <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-xs font-normal">Analytical inference</span>
       </h2>
@@ -109,7 +109,7 @@ function ConclusionPanel({ conclusion, label }: { conclusion: Conclusion; label:
         Rules: the most recent aligned financial year; a metric counts only when every company has it; a company is named only when at least {DEFAULT_ASSESSMENT_RULES.minDimensions} areas and{" "}
         {DEFAULT_ASSESSMENT_RULES.minMetrics} metrics are comparable and it leads more than half of the areas. Small differences count as ties. This is software applying fixed rules to reported figures, not advice.
       </p>
-    </div>
+    </section>
   );
 }
 
