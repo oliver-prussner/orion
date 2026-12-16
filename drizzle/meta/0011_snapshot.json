@@ -1,5 +1,5 @@
 {
-  "id": "359d2777-2523-4a4a-b550-81b11a19a1c7",
+  "id": "2578a765-1ce9-42f6-b83d-3391f7c6d3d1",
   "prevId": "302f14f5-89e7-431c-8ba2-971e2bb4fc8f",
   "version": "7",
   "dialect": "postgresql",
@@ -3340,363 +3340,6 @@
       },
       "isRLSEnabled": true
     },
-    "public.investment_decisions": {
-      "name": "investment_decisions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "action": {
-          "name": "action",
-          "type": "decision_action",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "decided_on": {
-          "name": "decided_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reasons": {
-          "name": "reasons",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "research_version_id": {
-          "name": "research_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "thesis_id": {
-          "name": "thesis_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "investment_decisions_user_security_idx": {
-          "name": "investment_decisions_user_security_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "decided_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "investment_decisions_user_id_users_id_fk": {
-          "name": "investment_decisions_user_id_users_id_fk",
-          "tableFrom": "investment_decisions",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "investment_decisions_security_id_securities_id_fk": {
-          "name": "investment_decisions_security_id_securities_id_fk",
-          "tableFrom": "investment_decisions",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "investment_decisions_research_version_id_research_versions_id_fk": {
-          "name": "investment_decisions_research_version_id_research_versions_id_fk",
-          "tableFrom": "investment_decisions",
-          "tableTo": "research_versions",
-          "columnsFrom": [
-            "research_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "investment_decisions_thesis_id_theses_id_fk": {
-          "name": "investment_decisions_thesis_id_theses_id_fk",
-          "tableFrom": "investment_decisions",
-          "tableTo": "theses",
-          "columnsFrom": [
-            "thesis_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "investment_decisions_select_own": {
-          "name": "investment_decisions_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
-        },
-        "investment_decisions_insert_own": {
-          "name": "investment_decisions_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
-        },
-        "investment_decisions_update_own": {
-          "name": "investment_decisions_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
-        },
-        "investment_decisions_delete_own": {
-          "name": "investment_decisions_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "investment_decisions_reasons_not_blank": {
-          "name": "investment_decisions_reasons_not_blank",
-          "value": "length(btrim(reasons)) > 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.research_notes": {
-      "name": "research_notes",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "research_version_id": {
-          "name": "research_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "research_notes_user_security_idx": {
-          "name": "research_notes_user_security_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "research_notes_user_id_users_id_fk": {
-          "name": "research_notes_user_id_users_id_fk",
-          "tableFrom": "research_notes",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "research_notes_security_id_securities_id_fk": {
-          "name": "research_notes_security_id_securities_id_fk",
-          "tableFrom": "research_notes",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "research_notes_research_version_id_research_versions_id_fk": {
-          "name": "research_notes_research_version_id_research_versions_id_fk",
-          "tableFrom": "research_notes",
-          "tableTo": "research_versions",
-          "columnsFrom": [
-            "research_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "research_notes_select_own": {
-          "name": "research_notes_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"research_notes\".\"user_id\" = (select auth.uid())"
-        },
-        "research_notes_insert_own": {
-          "name": "research_notes_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"research_notes\".\"user_id\" = (select auth.uid())"
-        },
-        "research_notes_update_own": {
-          "name": "research_notes_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"research_notes\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"research_notes\".\"user_id\" = (select auth.uid())"
-        },
-        "research_notes_delete_own": {
-          "name": "research_notes_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"research_notes\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "research_notes_body_not_blank": {
-          "name": "research_notes_body_not_blank",
-          "value": "length(btrim(body)) > 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.research_reports": {
       "name": "research_reports",
       "schema": "",
@@ -4273,8 +3916,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.theses": {
-      "name": "theses",
+    "public.alerts": {
+      "name": "alerts",
       "schema": "",
       "columns": {
         "id": {
@@ -4290,33 +3933,72 @@
           "primaryKey": false,
           "notNull": true
         },
+        "automation_id": {
+          "name": "automation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "security_id": {
           "name": "security_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "version_number": {
-          "name": "version_number",
-          "type": "integer",
+        "materiality": {
+          "name": "materiality",
+          "type": "materiality",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
         },
-        "statement": {
-          "name": "statement",
+        "title": {
+          "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "would_change_my_mind": {
-          "name": "would_change_my_mind",
+        "reason": {
+          "name": "reason",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "research_version_id": {
-          "name": "research_version_id",
-          "type": "uuid",
+        "figures": {
+          "name": "figures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "evidence": {
+          "name": "evidence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
         },
@@ -4326,11 +4008,18 @@
           "primaryKey": false,
           "notNull": true,
           "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
         }
       },
       "indexes": {
-        "theses_user_security_version_uq": {
-          "name": "theses_user_security_version_uq",
+        "alerts_user_dedupe_uq": {
+          "name": "alerts_user_dedupe_uq",
           "columns": [
             {
               "expression": "user_id",
@@ -4339,13 +4028,7 @@
               "nulls": "last"
             },
             {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version_number",
+              "expression": "dedupe_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4355,12 +4038,33 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "alerts_user_created_idx": {
+          "name": "alerts_user_created_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
-        "theses_user_id_users_id_fk": {
-          "name": "theses_user_id_users_id_fk",
-          "tableFrom": "theses",
+        "alerts_user_id_users_id_fk": {
+          "name": "alerts_user_id_users_id_fk",
+          "tableFrom": "alerts",
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
@@ -4371,9 +4075,477 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "theses_security_id_securities_id_fk": {
-          "name": "theses_security_id_securities_id_fk",
-          "tableFrom": "theses",
+        "alerts_automation_id_automations_id_fk": {
+          "name": "alerts_automation_id_automations_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automations",
+          "columnsFrom": [
+            "automation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "alerts_run_id_automation_runs_id_fk": {
+          "name": "alerts_run_id_automation_runs_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automation_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "alerts_security_id_securities_id_fk": {
+          "name": "alerts_security_id_securities_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "alerts_select_own": {
+          "name": "alerts_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_insert_own": {
+          "name": "alerts_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_update_own": {
+          "name": "alerts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_delete_own": {
+          "name": "alerts_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "alerts_title_length": {
+          "name": "alerts_title_length",
+          "value": "char_length(title) between 1 and 200"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.automation_runs": {
+      "name": "automation_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "automation_id": {
+          "name": "automation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "automation_trigger",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_date": {
+          "name": "run_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "automation_run_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "results": {
+          "name": "results",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "alerts_raised": {
+          "name": "alerts_raised",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "automation_runs_automation_idx": {
+          "name": "automation_runs_automation_idx",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "automation_runs_scheduled_uq": {
+          "name": "automation_runs_scheduled_uq",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"automation_runs\".\"trigger\" = 'schedule'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "automation_runs_user_id_users_id_fk": {
+          "name": "automation_runs_user_id_users_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_automation_id_automations_id_fk": {
+          "name": "automation_runs_automation_id_automations_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "automations",
+          "columnsFrom": [
+            "automation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_job_id_jobs_id_fk": {
+          "name": "automation_runs_job_id_jobs_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "automation_runs_select_own": {
+          "name": "automation_runs_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_insert_own": {
+          "name": "automation_runs_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_update_own": {
+          "name": "automation_runs_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_delete_own": {
+          "name": "automation_runs_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "automation_runs_cost": {
+          "name": "automation_runs_cost",
+          "value": "cost_usd >= 0"
+        },
+        "automation_runs_finished": {
+          "name": "automation_runs_finished",
+          "value": "(status = 'running') = (finished_at is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.automations": {
+      "name": "automations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "automation_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "watchlist_id": {
+          "name": "watchlist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config": {
+          "name": "config",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "schedule": {
+          "name": "schedule",
+          "type": "automation_schedule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'daily'"
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_materiality": {
+          "name": "min_materiality",
+          "type": "materiality",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'notable'"
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "automations_user_idx": {
+          "name": "automations_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "automations_user_id_users_id_fk": {
+          "name": "automations_user_id_users_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_security_id_securities_id_fk": {
+          "name": "automations_security_id_securities_id_fk",
+          "tableFrom": "automations",
           "tableTo": "securities",
           "columnsFrom": [
             "security_id"
@@ -4384,69 +4556,86 @@
           "onDelete": "no action",
           "onUpdate": "no action"
         },
-        "theses_research_version_id_research_versions_id_fk": {
-          "name": "theses_research_version_id_research_versions_id_fk",
-          "tableFrom": "theses",
-          "tableTo": "research_versions",
+        "automations_watchlist_id_watchlists_id_fk": {
+          "name": "automations_watchlist_id_watchlists_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "watchlists",
           "columnsFrom": [
-            "research_version_id"
+            "watchlist_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "restrict",
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_account_id_accounts_id_fk": {
+          "name": "automations_account_id_accounts_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "theses_select_own": {
-          "name": "theses_select_own",
+        "automations_select_own": {
+          "name": "automations_select_own",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "authenticated"
           ],
-          "using": "\"theses\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "theses_insert_own": {
-          "name": "theses_insert_own",
+        "automations_insert_own": {
+          "name": "automations_insert_own",
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
             "authenticated"
           ],
-          "withCheck": "\"theses\".\"user_id\" = (select auth.uid())"
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "theses_update_own": {
-          "name": "theses_update_own",
+        "automations_update_own": {
+          "name": "automations_update_own",
           "as": "PERMISSIVE",
           "for": "UPDATE",
           "to": [
             "authenticated"
           ],
-          "using": "\"theses\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"theses\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "theses_delete_own": {
-          "name": "theses_delete_own",
+        "automations_delete_own": {
+          "name": "automations_delete_own",
           "as": "PERMISSIVE",
           "for": "DELETE",
           "to": [
             "authenticated"
           ],
-          "using": "\"theses\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
         }
       },
       "checkConstraints": {
-        "theses_version_positive": {
-          "name": "theses_version_positive",
-          "value": "version_number > 0"
+        "automations_name_length": {
+          "name": "automations_name_length",
+          "value": "char_length(btrim(name)) between 1 and 80"
         },
-        "theses_text_not_blank": {
-          "name": "theses_text_not_blank",
-          "value": "length(btrim(statement)) > 0 and length(btrim(would_change_my_mind)) > 0"
+        "automations_one_target": {
+          "name": "automations_one_target",
+          "value": "num_nonnulls(security_id, watchlist_id, account_id) <= 1"
+        },
+        "automations_weekday": {
+          "name": "automations_weekday",
+          "value": "(schedule = 'weekly') = (weekday is not null) and (weekday is null or weekday between 1 and 7)"
         }
       },
       "isRLSEnabled": true
@@ -4614,17 +4803,6 @@
         "takeover"
       ]
     },
-    "public.decision_action": {
-      "name": "decision_action",
-      "schema": "public",
-      "values": [
-        "buy",
-        "sell",
-        "hold",
-        "watch",
-        "pass"
-      ]
-    },
     "public.research_section_key": {
       "name": "research_section_key",
       "schema": "public",
@@ -4645,6 +4823,51 @@
       "values": [
         "draft",
         "published"
+      ]
+    },
+    "public.automation_kind": {
+      "name": "automation_kind",
+      "schema": "public",
+      "values": [
+        "price_threshold",
+        "price_move",
+        "margin_of_safety",
+        "portfolio_summary"
+      ]
+    },
+    "public.automation_run_status": {
+      "name": "automation_run_status",
+      "schema": "public",
+      "values": [
+        "running",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "public.automation_schedule": {
+      "name": "automation_schedule",
+      "schema": "public",
+      "values": [
+        "daily",
+        "weekdays",
+        "weekly"
+      ]
+    },
+    "public.automation_trigger": {
+      "name": "automation_trigger",
+      "schema": "public",
+      "values": [
+        "schedule",
+        "manual"
+      ]
+    },
+    "public.materiality": {
+      "name": "materiality",
+      "schema": "public",
+      "values": [
+        "info",
+        "notable",
+        "material"
       ]
     }
   },
