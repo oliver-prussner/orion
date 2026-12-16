@@ -4,7 +4,7 @@ Last updated: 2026-12-16
 
 ## Current stage
 
-**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is in review; ollie created the Supabase dev project on 2026-12-16.
+**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is merged; ollie created the Supabase dev project on 2026-12-16. A5 (market data) is in progress.
 
 ## Completed
 
@@ -21,6 +21,8 @@ Last updated: 2026-12-16
 - 2026-12-13 A1 merged (PR 50); issues #2 to #6 closed 2026-12-16.
 - 2026-12-16 A4 finance library core built (issues #13, #14): decimal money with currency checks, rounding, storage shape, FX conversion (direct, inverse, cross rates), plain dates and the 1M, 3M, YTD, 1Y and ALL periods, all with hand-checked golden tests.
 - 2026-12-16 A2 database foundations built (issues #7, #8, #9): Drizzle schema and migrations for users, audit log, exchanges, securities, provider identifiers, daily prices and FX rates; row-level security on every table; append-only audit log; tests run in an in-process Postgres; CI checks migrations match the schema; a workflow applies migrations to Supabase dev when they reach `main`.
+- 2026-12-16 A4 (PR 51) and A2 (PR 52) merged. First migration run failed because the saved secret still contained `[YOUR-PASSWORD]`; ollie asked to correct it. PR 53 makes the workflow explain such problems.
+- 2026-12-16 A5 market data interfaces (issue #15): price, FX, statements and corporate-action provider interfaces, typed provider errors, validation of adapter output, and an in-memory fake provider.
 
 ## Outstanding tasks
 
