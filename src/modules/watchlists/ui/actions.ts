@@ -7,7 +7,10 @@ import { signedInUser } from "@/core/auth/server";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { getDb } from "@/core/db/server";
-import { addToWatchlist, AddItemInput, WatchlistInputError } from "../services/watchlist-items";
+import { MAX_WATCHLIST_CSV_BYTES, parseCommsecWatchlistCsv, WatchlistCsvError } from "../import/commsec-watchlist-csv";
+import { parsePastedList, PastedListError } from "../import/pasted-list";
+import { WATCHLIST_EXCHANGES, type WatchlistEntry } from "../import/watchlist-entry";
+import { addToWatchlist, AddItemInput, importEntries, ItemFieldsInput, previewImport, WatchlistInputError, type ImportPreviewRow } from "../services/watchlist-items";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -49,11 +52,14 @@ export async function addItemAction(_prev: FormState, form: FormData): Promise<F
   if (!user) return { status: "error", message: "Please sign in again." };
   const parsed = AddItemInput.safeParse({
     watchlistId: form.get("watchlistId"),
+    exchange: optionalText(form.get("exchange")),
     code: form.get("code"),
     securityName: optionalText(form.get("securityName")),
     note: optionalText(form.get("note")),
+    entryPrice: optionalText(form.get("entryPrice")),
+    targetPrice: optionalText(form.get("targetPrice")),
   });
-  const values = Object.fromEntries(["code", "securityName", "note"].map((k) => [k, String(form.get(k) ?? "")]));
+  const values = Object.fromEntries(["exchange", "code", "securityName", "note", "entryPrice", "targetPrice"].map((k) => [k, String(form.get(k) ?? "")]));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form.", values };
   const db = getDb();
   try {
@@ -82,14 +88,27 @@ export async function addSearchResultAction(form: FormData): Promise<void> {
   redirect(`/watchlists?list=${parsed.data.watchlistId}`);
 }
 
-export async function updateNoteAction(form: FormData): Promise<void> {
+export async function updateItemAction(_prev: FormState, form: FormData): Promise<FormState> {
   const user = await signedInUser();
-  const parsed = z
-    .object({ id: z.uuid(), note: z.string().trim().max(500).optional() })
-    .safeParse({ id: form.get("id"), note: optionalText(form.get("note")) });
-  if (!user || !parsed.success) return;
-  await watchlistsRepository(getDb(), user.id).updateItemNote(parsed.data.id, parsed.data.note ?? null);
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = ItemFieldsInput.safeParse({
+    id: form.get("id"),
+    note: optionalText(form.get("note")),
+    entryPrice: optionalText(form.get("entryPrice")),
+    targetPrice: optionalText(form.get("targetPrice")),
+  });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { id, note, entryPrice, targetPrice } = parsed.data;
+  const hasPrice = Boolean(entryPrice || targetPrice);
+  const row = await watchlistsRepository(getDb(), user.id).updateItem(id, {
+    note: note ?? null,
+    entryPrice: entryPrice ?? null,
+    targetPrice: targetPrice ?? null,
+    ...(hasPrice ? {} : { priceCurrency: null }),
+  });
+  if (!row) return { status: "error", message: "That item is no longer on the watchlist." };
   revalidatePath("/watchlists");
+  return { status: "ok", message: "Saved." };
 }
 
 export async function removeItemAction(form: FormData): Promise<void> {
@@ -107,4 +126,83 @@ export async function deleteWatchlistAction(form: FormData): Promise<void> {
   await watchlistsRepository(getDb(), user.id).deleteWatchlist(id.data);
   revalidatePath("/watchlists");
   redirect("/watchlists");
+}
+
+export type ImportState =
+  | { status: "idle" | "error" | "done"; message: string }
+  | { status: "preview"; message: string; rows: ImportPreviewRow[] };
+
+const ImportInput = z.discriminatedUnion("source", [
+  z.object({
+    watchlistId: z.uuid(),
+    source: z.literal("csv"),
+    file: z
+      .instanceof(File, { message: "Choose the CSV file." })
+      .refine((f) => f.size > 0, "The file is empty.")
+      .refine((f) => f.size <= MAX_WATCHLIST_CSV_BYTES, "The file is larger than 256 KB.")
+      .refine((f) => f.name.toLowerCase().endsWith(".csv") || f.type === "text/csv", "Choose a .csv file."),
+  }),
+  z.object({
+    watchlistId: z.uuid(),
+    source: z.literal("paste"),
+    text: z.string().max(20_000, "Paste at most 20,000 characters at a time."),
+    exchange: z.enum(WATCHLIST_EXCHANGES),
+  }),
+]);
+
+/**
+ * Imports a CommSec watchlist CSV or a pasted list into one watchlist: preview
+ * first (writes nothing), then commit. The file or text is read again on commit.
+ */
+export async function importAction(_prev: ImportState, form: FormData): Promise<ImportState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = ImportInput.safeParse({
+    watchlistId: form.get("watchlistId"),
+    source: form.get("source"),
+    file: form.get("file") ?? undefined,
+    text: form.get("text") ?? "",
+    exchange: form.get("exchange") ?? "ASX",
+  });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  const input = parsed.data;
+
+  let entries: WatchlistEntry[];
+  let context: string;
+  try {
+    if (input.source === "csv") {
+      entries = parseCommsecWatchlistCsv(await input.file.text());
+      context = `CommSec watchlist import ${input.file.name}`;
+    } else {
+      entries = parsePastedList(input.text, input.exchange);
+      context = "pasted watchlist import";
+    }
+  } catch (error) {
+    if (error instanceof WatchlistCsvError || error instanceof PastedListError) return { status: "error", message: error.message };
+    throw error;
+  }
+
+  const db = getDb();
+  const deps = { watchlists: watchlistsRepository(db, user.id), securities: securityMasterRepository(db) };
+  try {
+    if (form.get("step") === "commit") {
+      const { added, skipped } = await importEntries(deps, user.id, input.watchlistId, entries, context);
+      revalidatePath("/watchlists");
+      return { status: "done", message: `Added ${added} ${added === 1 ? "security" : "securities"}${skipped ? `; ${skipped} already on the list` : ""}.` };
+    }
+    const rows = await previewImport(deps, input.watchlistId, entries);
+    const fresh = rows.filter((r) => r.status === "new").length;
+    const unnamed = rows.filter((r) => r.status === "needs_name").length;
+    return {
+      status: "preview",
+      message: unnamed
+        ? `${unnamed} ${unnamed === 1 ? "code needs" : "codes need"} a company name before importing.`
+        : `${fresh} ${fresh === 1 ? "security" : "securities"} to add.`,
+      rows,
+    };
+  } catch (error) {
+    if (error instanceof WatchlistInputError) return { status: "error", message: error.message };
+    if (error instanceof WatchlistNotFoundError) return { status: "error", message: "That watchlist no longer exists." };
+    throw error;
+  }
 }

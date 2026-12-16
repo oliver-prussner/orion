@@ -4,6 +4,7 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { usersRepository } from "@/core/db/repositories/users";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -89,6 +90,13 @@ describe("user scope", () => {
     expect(await bob.listTransactions(account.id)).toEqual([]);
     expect(await bob.deleteTransaction(t.id)).toBe(false);
     expect(await alice.listTransactions(account.id)).toHaveLength(1);
+  });
+
+  it("users repository functions only read and change the user's own row", async () => {
+    await usersRepository(db, BOB).updatePreferences({ displayName: "Bob", reportingCurrency: "USD", timeZone: "UTC" });
+    const alice = await usersRepository(db, ALICE).get();
+    expect(alice).toMatchObject({ email: "alice@example.com", displayName: null, reportingCurrency: "AUD" });
+    expect(await usersRepository(db, BOB).get()).toMatchObject({ email: "bob@example.com", displayName: "Bob" });
   });
 
   it("watchlist repository functions never return another user's watchlists or items", async () => {
