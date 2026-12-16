@@ -1,0 +1,147 @@
+import { sql } from "drizzle-orm";
+import { check, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { authenticatedRole, authUid } from "drizzle-orm/supabase";
+import { aiRuns } from "./ai";
+import { id, timestamps } from "./columns";
+import { users } from "./core";
+import { claims } from "./evidence";
+import { securities } from "./market";
+
+// Research store (ARCHITECTURE §3-4, PRODUCT_SPEC §4, issues #41 and #42).
+// One report per security per user; each import is a new version. A version
+// starts as a draft and becomes immutable once ollie publishes it (D-016);
+// database triggers refuse any change to a published version, its sections or
+// its claim links. User-owned: row-level security limits a user to their rows.
+
+const ownRows = (table: string, userId: unknown) => {
+  const own = sql`${userId} = ${authUid}`;
+  return [
+    pgPolicy(`${table}_select_own`, { for: "select", to: authenticatedRole, using: own }),
+    pgPolicy(`${table}_insert_own`, { for: "insert", to: authenticatedRole, withCheck: own }),
+    pgPolicy(`${table}_update_own`, { for: "update", to: authenticatedRole, using: own, withCheck: own }),
+    pgPolicy(`${table}_delete_own`, { for: "delete", to: authenticatedRole, using: own }),
+  ];
+};
+
+export const researchReports = pgTable(
+  "research_reports",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    ...timestamps(),
+  },
+  (t) => [uniqueIndex("research_reports_user_security_uq").on(t.userId, t.securityId), ...ownRows("research_reports", t.userId)],
+).enableRLS();
+
+export const researchVersionStatusEnum = pgEnum("research_version_status", ["draft", "published"]);
+
+export const researchVersions = pgTable(
+  "research_versions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => researchReports.id, { onDelete: "restrict" }),
+    /** 1, 2, 3... per report, in import order. */
+    versionNumber: integer("version_number").notNull(),
+    status: researchVersionStatusEnum("status").notNull().default("draft"),
+    /** Research file format version and template version it was written to. */
+    formatVersion: integer("format_version").notNull(),
+    templateVersion: integer("template_version").notNull(),
+    /** Date the research reflects. */
+    asOf: date("as_of").notNull(),
+    summary: text("summary").notNull(),
+    /** The overall assessment: ratings per dimension and the conclusion. */
+    assessment: jsonb("assessment").notNull(),
+    /** e.g. "claude.ai, Claude Opus 5.5". */
+    producedBy: text("produced_by").notNull(),
+    /** The AI run (manual import or API) that produced it. */
+    aiRunId: uuid("ai_run_id").references(() => aiRuns.id, { onDelete: "restrict" }),
+    /** SHA-256 of the imported file, so the same file is not imported twice. */
+    fileSha256: text("file_sha256").notNull(),
+    /** What changed since the previous published version, and why. Required to publish a later version. */
+    changeSummary: text("change_summary"),
+    publishedAt: timestamp("published_at", { withTimezone: true }),
+    /** When the published research should be looked at again. */
+    reviewDueOn: date("review_due_on"),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("research_versions_report_number_uq").on(t.reportId, t.versionNumber),
+    uniqueIndex("research_versions_user_file_uq").on(t.userId, t.fileSha256),
+    index("research_versions_user_status_idx").on(t.userId, t.status),
+    check("research_versions_number_positive", sql`version_number > 0`),
+    check("research_versions_sha256_format", sql`file_sha256 ~ '^[0-9a-f]{64}$'`),
+    check("research_versions_published_at", sql`(status = 'published') = (published_at is not null)`),
+    check("research_versions_change_summary", sql`change_summary is null or length(btrim(change_summary)) > 0`),
+    ...ownRows("research_versions", t.userId),
+  ],
+).enableRLS();
+
+export const researchSectionKeyEnum = pgEnum("research_section_key", [
+  "business",
+  "competitive_advantages",
+  "management",
+  "financials",
+  "industry",
+  "growth_and_risks",
+  "why_this_could_fail",
+  "assessment",
+]);
+
+export const researchSections = pgTable(
+  "research_sections",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    versionId: uuid("version_id")
+      .notNull()
+      .references(() => researchVersions.id, { onDelete: "cascade" }),
+    key: researchSectionKeyEnum("key").notNull(),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    /** Markdown with claim markers such as [C3]. */
+    body: text("body").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("research_sections_version_key_uq").on(t.versionId, t.key),
+    ...ownRows("research_sections", t.userId),
+  ],
+).enableRLS();
+
+/** Which claims a research section uses, under the marker its text cites them by (ARCHITECTURE §4). */
+export const claimLinks = pgTable(
+  "claim_links",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claims.id, { onDelete: "restrict" }),
+    researchSectionId: uuid("research_section_id")
+      .notNull()
+      .references(() => researchSections.id, { onDelete: "cascade" }),
+    /** The marker the section text uses, e.g. C3. */
+    ref: text("ref").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("claim_links_section_ref_uq").on(t.researchSectionId, t.ref),
+    index("claim_links_claim_idx").on(t.claimId),
+    check("claim_links_ref_format", sql`ref ~ '^C[0-9]{1,4}$'`),
+    ...ownRows("claim_links", t.userId),
+  ],
+).enableRLS();
