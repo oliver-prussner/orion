@@ -89,7 +89,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
                   <td className={td}>
                     {j.status}
                     {j.attempts > 1 && ` after ${j.attempts} attempts`}
-                    {j.lastError && <div className="text-xs text-red-600">{j.lastError.slice(0, 200)}</div>}
+                    {j.lastError && <div className="text-xs text-red-600 dark:text-red-400">{j.lastError.slice(0, 200)}</div>}
                   </td>
                   <td className={td}>{formatTime(j.finishedAt, timeZone)}</td>
                 </tr>
@@ -114,7 +114,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         <ul className="flex flex-col gap-1 text-sm" aria-label="Server settings">
           {configurationStatus(process.env).map((c) => (
             <li key={c.name}>
-              <span className={c.present ? "" : c.required ? "text-red-600" : "text-muted"}>{c.present ? "Set" : "Not set"}</span>
+              <span className={c.present ? "" : c.required ? "text-red-600 dark:text-red-400" : "text-muted"}>{c.present ? "Set" : "Not set"}</span>
               {": "}
               {c.name} <span className="text-muted">({c.purpose})</span>
             </li>
@@ -167,7 +167,7 @@ function StoreTable({
                   <td className={td}>{r.series}</td>
                   <td className={td}>{r.rows}</td>
                   <td className={td}>{r.latestDate ?? "None"}</td>
-                  <td className={`${td} ${state === "behind" ? "text-red-600" : ""}`}>{FRESHNESS_TEXT[state]}</td>
+                  <td className={`${td} ${state === "behind" ? "text-red-600 dark:text-red-400" : ""}`}>{FRESHNESS_TEXT[state]}</td>
                   <td className={td}>{formatTime(r.lastRetrievedAt, timeZone)}</td>
                 </tr>
               );
