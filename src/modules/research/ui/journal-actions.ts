@@ -1,0 +1,69 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { signedInUser } from "@/core/auth/server";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { getDb } from "@/core/db/server";
+
+export type JournalState = { status: "idle" | "ok" | "error"; message: string };
+
+const optionalId = z
+  .string()
+  .optional()
+  .transform((v) => (v ? v : null))
+  .pipe(z.uuid().nullable());
+const text = (label: string, max: number) => z.string().trim().min(1, `${label} is required.`).max(max, `${label} is too long.`);
+
+const ThesisInput = z.object({
+  securityId: z.uuid(),
+  statement: text("The thesis", 4000),
+  wouldChangeMyMind: text("What would change your mind", 4000),
+  researchVersionId: optionalId,
+});
+
+const NoteInput = z.object({ securityId: z.uuid(), body: text("The note", 4000), researchVersionId: optionalId });
+
+const DecisionInput = z.object({
+  securityId: z.uuid(),
+  action: z.enum(["buy", "sell", "hold", "watch", "pass"]),
+  decidedOn: z.iso.date({ message: "Choose the date of the decision." }),
+  reasons: text("Reasons", 4000),
+  researchVersionId: optionalId,
+  thesisId: optionalId,
+});
+
+async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: string, input: T) => Promise<unknown>, done: string): Promise<JournalState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = schema.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await save(user.id, parsed.data);
+  } catch (error) {
+    console.error(error);
+    return { status: "error", message: "That could not be saved. Theses and decisions can only rely on published research on this company." };
+  }
+  revalidatePath("/research", "layout");
+  return { status: "ok", message: done };
+}
+
+export async function addThesisAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  return run(ThesisInput, form, (userId, input) => journalRepository(getDb(), userId).addThesis(input), "Thesis saved.");
+}
+
+export async function addNoteAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  return run(NoteInput, form, (userId, input) => journalRepository(getDb(), userId).addNote(input), "Note added.");
+}
+
+export async function recordDecisionAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  return run(DecisionInput, form, (userId, input) => journalRepository(getDb(), userId).recordDecision(input), "Decision recorded.");
+}
+
+export async function deleteNoteAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const id = z.uuid().safeParse(form.get("noteId"));
+  if (!user || !id.success) return;
+  await journalRepository(getDb(), user.id).deleteNote(id.data);
+  revalidatePath("/research", "layout");
+}
