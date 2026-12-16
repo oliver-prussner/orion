@@ -64,6 +64,13 @@
       "when": 1797424890450,
       "tag": "0008_watchlists",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797425319234,
+      "tag": "0009_research_store",
+      "breakpoints": true
     }
   ]
 }
