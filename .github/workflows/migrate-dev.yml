@@ -1,0 +1,43 @@
+name: Migrate dev database
+
+# Applies committed migrations (drizzle/) to the Supabase dev project whenever
+# main changes them. The connection string lives only in the
+# SUPABASE_DEV_DATABASE_URL repository secret (Supabase "Session pooler" URI).
+
+on:
+  push:
+    branches: [main]
+    paths: ["drizzle/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: migrate-dev
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    name: Apply migrations to Supabase dev
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check the secret is set
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then
+            echo "::error::SUPABASE_DEV_DATABASE_URL is not set. See docs/PROGRESS.md (A2) for how to add it."
+            exit 1
+          fi
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Apply migrations
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+        run: npm run db:migrate

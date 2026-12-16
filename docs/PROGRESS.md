@@ -4,7 +4,7 @@ Last updated: 2026-12-16
 
 ## Current stage
 
-**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review.
+**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review. A2 (database foundations) is in review; ollie created the Supabase dev project on 2026-12-16.
 
 ## Completed
 
@@ -20,12 +20,14 @@ Last updated: 2026-12-16
 - 2026-12-13 A1 scaffold built (issues #2 to #6): Next.js 16, TypeScript strict, Tailwind 4, module folders and navigation for the nine modules, lint rules for module boundaries, Vitest and Playwright with smoke tests, GitHub Actions CI, Dependabot, installable PWA shell.
 - 2026-12-13 A1 merged (PR 50); issues #2 to #6 closed 2026-12-16.
 - 2026-12-16 A4 finance library core built (issues #13, #14): decimal money with currency checks, rounding, storage shape, FX conversion (direct, inverse, cross rates), plain dates and the 1M, 3M, YTD, 1Y and ALL periods, all with hand-checked golden tests.
+- 2026-12-16 A2 database foundations built (issues #7, #8, #9): Drizzle schema and migrations for users, audit log, exchanges, securities, provider identifiers, daily prices and FX rates; row-level security on every table; append-only audit log; tests run in an in-process Postgres; CI checks migrations match the schema; a workflow applies migrations to Supabase dev when they reach `main`.
 
 ## Outstanding tasks
 
-1. Review and merge the A4 finance library pull request.
-2. A2: ollie creates the Supabase dev project (free tier); Claude writes the Drizzle schema, migrations and row-level security tests against a local Postgres in CI.
-3. Then A3 (sign-in), A5 and A7 in dependency order.
+1. Review and merge the A4 finance library pull request, then the A2 database pull request.
+2. ollie adds the `SUPABASE_DEV_DATABASE_URL` GitHub Actions secret (Supabase → Connect → Session pooler URI with the password filled in). The "Migrate dev database" workflow needs it.
+3. Nightly database export (issue #10) once real data is about to be stored.
+4. Then A3 (sign-in), A5 and A7 in dependency order.
 
 ## Blockers
 
@@ -41,12 +43,13 @@ Last updated: 2026-12-16
 
 ## Next steps
 
-Merge A4, then A2 (database foundations).
+Merge A4 and A2, then A3 (sign-in).
 
 ## Implementation notes
 
 - A1 scaffold: Node 24 (`.nvmrc`), Next.js 16.5 with Cache Components on (create-next-app default). Module boundaries are enforced by `no-restricted-imports` rules in `eslint.config.mjs` and checked by `tests/unit/lint-boundaries.test.ts`; when a module is added, add it to the list there and in `src/app/_shell/modules.ts`. The service worker in `public/sw.js` deliberately caches nothing (stale prices would mislead); offline caching needs a decision first.
 - A4 finance library (`src/core/finance`): every value goes through `toDecimal`, which rejects fractional JavaScript numbers (pass strings). Arithmetic keeps 40 significant digits; nothing is rounded until `roundMoney` (half-up by default, D-019). FX rates read "1 base = rate quote"; `convert` divides when the rate is quoted the other way round, so round trips are exact. Period start dates are base dates: a return runs from the close on `start` to the close on `end` (YTD starts 31 December).
+- A2 database (`src/core/db`, migrations in `drizzle/`): change the schema in `src/core/db/schema`, run `npm run db:generate`, commit the new migration; never edit an applied migration. Custom SQL (triggers) goes in `drizzle-kit generate --custom` migrations. Supabase owns the `auth` schema and roles, so drizzle-kit only manages `public`. `tests/integration/db/supabase-stub.sql` imitates Supabase's roles and `auth.uid()` so RLS tests run in PGlite. Reference tables are readable by signed-in users and writable only by server code. `audit_log` rejects update, delete and truncate, and its user foreign key is RESTRICT. Use the Supabase Session pooler URI from GitHub Actions (runners have no IPv6 for the direct connection).
 
 - Repository `oliver-prussner/orion` was empty on 2026-12-09. Local folder `C:\Claude\Projects\Orion` contained only an empty `.git`.
 - Earlier provisional MVP issue list (26 items) is superseded; reassessment in ROADMAP §3. Nothing was created on GitHub.

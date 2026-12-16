@@ -117,3 +117,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** big.js (smaller, but fewer functions such as powers and logarithms needed later for IRR and DCF); integer cents (breaks on unit prices like $0.395 and on FX); JavaScript `number` (inexact, forbidden by CLAUDE.md).
 - **Trade-offs:** Every input must be converted explicitly; fractional JavaScript numbers are rejected so binary rounding errors cannot sneak in.
 - **Date:** 2026-12-16. **Status:** Proposed (implementation detail within D-004 and D-006).
+
+## D-020 Database tooling: Drizzle with postgres.js, tests in PGlite
+- **Decision:** Schema in Drizzle (D-006) with migrations generated into `drizzle/` and committed. The app connects with the postgres.js driver. Database tests run in PGlite, an in-process Postgres, with a small stub of Supabase's roles and `auth.uid()`, so row-level security is tested on every CI run without Docker or a Supabase account. Migrations reach the Supabase dev project through a GitHub Actions workflow using a repository secret.
+- **Why:** Real Postgres behaviour (constraints, policies, triggers) in tests at no cost; works the same on ollie's Windows machine and in CI.
+- **Alternatives:** Supabase CLI local stack (needs Docker, slow in CI); a Postgres service container in CI only (no local equivalent without Docker); mocking the database (does not test policies).
+- **Trade-offs:** The Supabase stub must be kept in line with Supabase's real definitions; a later check against the dev project covers that.
+- **Date:** 2026-12-16. **Status:** Proposed.
