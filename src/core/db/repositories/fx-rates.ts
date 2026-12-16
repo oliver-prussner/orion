@@ -1,0 +1,54 @@
+import { and, desc, eq, sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import type { CurrencyCode, PlainDate } from "@/core/finance";
+import type { FxQuote, Licence, ProviderId } from "@/core/marketdata/types";
+import * as schema from "../schema";
+import { fxRatesDaily } from "../schema";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/**
+ * Daily FX rates, one row per pair, date and provider. Reference data shared by
+ * all users, written only by server jobs. Rates are stored as text-exact numerics.
+ */
+export function fxRatesRepository(db: Database) {
+  return {
+    /** Inserts new rates and corrects changed ones; returns how many rows were written. */
+    async upsert(quotes: readonly FxQuote[], source: { provider: ProviderId; licence: Licence; retrievedAt: Date }): Promise<number> {
+      if (quotes.length === 0) return 0;
+      const rows = await db
+        .insert(fxRatesDaily)
+        .values(
+          quotes.map((q) => ({
+            base: q.base,
+            quote: q.quote,
+            date: q.date,
+            rate: q.rate.toString(),
+            provider: source.provider,
+            licence: source.licence,
+            retrievedAt: source.retrievedAt,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [fxRatesDaily.base, fxRatesDaily.quote, fxRatesDaily.date, fxRatesDaily.provider],
+          set: { rate: sql`excluded.rate`, licence: sql`excluded.licence`, retrievedAt: sql`excluded.retrieved_at` },
+          // Leave unchanged rows alone so updated_at shows real corrections only.
+          setWhere: sql`${fxRatesDaily.rate} is distinct from excluded.rate or ${fxRatesDaily.licence} is distinct from excluded.licence`,
+        })
+        .returning({ id: fxRatesDaily.id });
+      return rows.length;
+    },
+
+    async latestDate(base: CurrencyCode, quote: CurrencyCode, provider: ProviderId): Promise<PlainDate | null> {
+      const [row] = await db
+        .select({ date: fxRatesDaily.date })
+        .from(fxRatesDaily)
+        .where(and(eq(fxRatesDaily.base, base), eq(fxRatesDaily.quote, quote), eq(fxRatesDaily.provider, provider)))
+        .orderBy(desc(fxRatesDaily.date))
+        .limit(1);
+      return (row?.date as PlainDate | undefined) ?? null;
+    },
+  };
+}
+
+export type FxRatesRepository = ReturnType<typeof fxRatesRepository>;
