@@ -1,0 +1,44 @@
+# Deploying Orion to Vercel
+
+Roadmap item B13 (issue #49). This guide is the checklist for the first production deploy and for checking later ones. Everything here uses free plans: Vercel Hobby (personal, non-commercial use) and the Supabase free tier (ARCHITECTURE §10, D-015).
+
+Do not deploy real portfolio data to production until the nightly backup points at the production database and a restore has been rehearsed (see `docs/backup-and-restore.md`).
+
+## What production needs
+
+| Setting | Where it comes from | Secret? |
+| --- | --- | --- |
+| `DATABASE_URL` | Production Supabase project: Connect, Session pooler URI, with the password filled in | Yes |
+| `NEXT_PUBLIC_SUPABASE_URL` | Production Supabase project: Project Settings, API, Project URL | No (public by design) |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production Supabase project: Project Settings, API Keys, publishable key | No (public by design) |
+| `ORION_ALLOWED_EMAILS` | The email addresses allowed to sign in, comma-separated | Yes (keep private) |
+| `CRON_SECRET` | 32 or more random characters, for example from a password manager | Yes |
+| `SEC_USER_AGENT` | `Orion` followed by a contact email, as SEC EDGAR asks | Keep private |
+
+Never set `ORION_E2E_AUTH_BYPASS` or `ORION_E2E_USER_ID` in Vercel. The bypass refuses to work on Vercel anyway (`src/core/auth/config.ts`), and the app fails closed (every page returns 503) if sign-in settings are missing.
+
+## One-time setup (ollie)
+
+These steps need ollie's own accounts. Claude can do everything after them.
+
+1. **Production Supabase project** (issue #7). At supabase.com, create a second project named `orion-prod` in the Sydney region with a strong database password. In Authentication, Sign In / Providers, turn off "Allow new users to sign up". Set the Magic Link email template as described in PROGRESS.md (A3 notes).
+2. **Vercel account and project.** Done: on 2026-12-16 the repository was already connected to a Vercel project (Vercel builds every pull request and `main`). For reference: sign up at vercel.com with GitHub on the Hobby plan (no card), Add New, Project, pick `oliver-prussner/orion`, allow Vercel's GitHub app to see that one repository only, keep the Next.js defaults.
+3. **Check the plan.** In the Vercel team's Settings, Billing, confirm it is Hobby (free) and not a Pro trial, so nothing is charged later.
+4. **Environment variables.** Before the first deploy, add every setting in the table above for the Production environment. For Preview, use the dev Supabase project's values instead, so pull request previews never touch production data.
+5. **Deploy**, then copy the production address (for example `https://orion-xxxx.vercel.app`).
+6. **Tell Supabase the address.** In the production Supabase project, Authentication, URL Configuration: set Site URL to the production address and add `<production address>/**` to the Redirect URLs. Previews use the dev project, so their addresses go in the dev project's Redirect URLs (Vercel shows the preview address pattern on each deployment).
+7. **Database secret for migrations and backups.** In GitHub, Settings, Secrets and variables, Actions, add `SUPABASE_PROD_DATABASE_URL` with the production Session pooler URI. Claude then adds the production migration and backup jobs.
+
+## After each deploy: checks
+
+1. `https://<address>/login` shows the sign-in page; any other page redirects there when signed out.
+2. Sign in with an allow-listed email; an email that is not on the list gets no link.
+3. Response headers include `strict-transport-security`, `x-frame-options: DENY` and `content-security-policy` (tested in CI by `tests/e2e/security-headers.spec.ts`).
+4. In Vercel, Settings, Cron Jobs: `/api/cron/run-jobs` is listed for 22:00 UTC (09:00 Sydney). Vercel sends `CRON_SECRET` with each call. Hobby runs it once a day, at some point within that hour.
+5. The next morning, the Automations page (or the `job_runs` table) shows the daily jobs ran.
+
+## Limits worth knowing
+
+- Hobby allows one cron schedule per day per job and short function run times; the job runner is built for this (small idempotent steps, retried next run).
+- Vercel Hobby is for non-commercial use. If Orion is ever used by others (Stage D4), move to Pro first.
+- The Supabase free tier pauses a project after 7 days without activity. The daily FX sync writes to the database every day, which keeps it awake.
