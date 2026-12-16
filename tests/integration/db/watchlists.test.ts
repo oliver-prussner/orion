@@ -1,0 +1,158 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { sydneyDate, WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { asUser, createTestDatabase, createUser } from "./test-database";
+
+// Made-up securities and prices only.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let wla: string;
+let wlb: string;
+let wlc: string;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+  await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('TST', 'XTST', 'Test', 'AU', 'AUD', 'Australia/Sydney')`);
+  const secs = await client.query<{ id: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency)
+     select id, t, n, 'stock', 'AUD' from exchanges, (values ('WLA', 'Alpha Mining'), ('WLB', 'Beta 100% Holdings'), ('WLC', 'Gamma Alpha')) v(t, n)
+     where code = 'TST' returning id`,
+  );
+  [wla, wlb, wlc] = secs.rows.map((r) => r.id) as [string, string, string];
+});
+
+async function addPrice(securityId: string, date: string, close: string, provider = "test", retrievedAt = "2026-12-01T00:00:00Z") {
+  await client.query(
+    `insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, $3, 'AUD', $4, 'personal', $5)`,
+    [securityId, date, close, provider, retrievedAt],
+  );
+}
+
+describe("watchlists repository", () => {
+  it("creates, renames and lists watchlists with item counts, auditing each change", async () => {
+    const repo = watchlistsRepository(db, ALICE);
+    const list = await repo.createWatchlist({ name: "Gold miners" });
+    await repo.createWatchlist({ name: "Banks", description: "Big four" });
+    await repo.addItem({ watchlistId: list.id, securityId: wla, note: "Cheap on reserves" });
+
+    const renamed = await repo.updateWatchlist(list.id, { name: "Gold producers", description: "ASX gold" });
+    expect(renamed).toMatchObject({ name: "Gold producers", description: "ASX gold" });
+
+    const lists = await repo.listWatchlists();
+    expect(lists.map((l) => [l.name, l.itemCount])).toEqual([
+      ["Banks", 0],
+      ["Gold producers", 1],
+    ]);
+
+    const audit = await client.query<{ entity_type: string; action: string }>(
+      `select entity_type, action from audit_log where user_id = $1 and entity_type like 'watchlist%' order by occurred_at, id`,
+      [ALICE],
+    );
+    expect(audit.rows.map((r) => `${r.entity_type}:${r.action}`).sort()).toEqual(
+      ["watchlist_items:create", "watchlists:create", "watchlists:create", "watchlists:update"].sort(),
+    );
+  });
+
+  it("refuses duplicate names, blank names and the same security twice on one list", async () => {
+    const repo = watchlistsRepository(db, ALICE);
+    const list = await repo.createWatchlist({ name: "Dupes" });
+    await expect(repo.createWatchlist({ name: "Dupes" })).rejects.toThrow();
+    await expect(repo.createWatchlist({ name: "   " })).rejects.toThrow();
+    await repo.addItem({ watchlistId: list.id, securityId: wlb });
+    await expect(repo.addItem({ watchlistId: list.id, securityId: wlb })).rejects.toThrow();
+    await expect(repo.addItem({ watchlistId: list.id, securityId: wlc, note: "x".repeat(501) })).rejects.toThrow();
+  });
+
+  it("updates notes, removes items and deletes a list with its items", async () => {
+    const repo = watchlistsRepository(db, ALICE);
+    const list = await repo.createWatchlist({ name: "Short-lived" });
+    const a = await repo.addItem({ watchlistId: list.id, securityId: wla });
+    const b = await repo.addItem({ watchlistId: list.id, securityId: wlb });
+
+    expect((await repo.updateItemNote(a.id, "Watch the June quarter"))?.note).toBe("Watch the June quarter");
+    expect(await repo.removeItem(a.id)).toBe(true);
+    expect(await repo.removeItem(a.id)).toBe(false);
+    expect((await repo.listItems(list.id)).map((v) => v.item.id)).toEqual([b.id]);
+
+    expect(await repo.deleteWatchlist(list.id)).toBe(true);
+    expect(await repo.getWatchlist(list.id)).toBeNull();
+    const left = await client.query(`select 1 from watchlist_items where watchlist_id = $1`, [list.id]);
+    expect(left.rows).toHaveLength(0);
+    const audit = await client.query<{ entity_id: string; action: string }>(
+      `select entity_id, action from audit_log where entity_type = 'watchlist_items' and action = 'delete' and entity_id = $1`,
+      [b.id],
+    );
+    expect(audit.rows).toHaveLength(1);
+  });
+
+  it("shows the latest stored close and the close on the day an item was added, or null while prices are pending", async () => {
+    const repo = watchlistsRepository(db, ALICE);
+    const list = await repo.createWatchlist({ name: "Priced" });
+    const priced = await repo.addItem({ watchlistId: list.id, securityId: wla });
+    await repo.addItem({ watchlistId: list.id, securityId: wlc });
+    await client.query(`update watchlist_items set created_at = '2026-11-02T03:00:00Z' where id = $1`, [priced.id]);
+
+    await addPrice(wla, "2026-10-30", "1.00");
+    await addPrice(wla, "2026-11-02", "1.10");
+    await addPrice(wla, "2026-11-03", "1.20");
+    await addPrice(wla, "2026-12-15", "1.50", "first", "2026-12-15T10:00:00Z");
+    await addPrice(wla, "2026-12-15", "1.55", "second", "2026-12-16T10:00:00Z");
+
+    const items = await repo.listItems(list.id);
+    expect(items.map((v) => v.security.ticker)).toEqual(["WLA", "WLC"]);
+    expect(items[0]).toMatchObject({
+      exchangeCode: "TST",
+      latestClose: { date: "2026-12-15", close: "1.55", currency: "AUD", provider: "second" },
+      closeWhenAdded: { date: "2026-11-02", close: "1.10" },
+    });
+    expect(items[1]).toMatchObject({ latestClose: null, closeWhenAdded: null });
+  });
+
+  it("uses the Sydney calendar date for when an item was added", () => {
+    expect(sydneyDate(new Date("2026-11-02T14:30:00Z"))).toBe("2026-11-03");
+    expect(sydneyDate(new Date("2026-06-30T13:59:00Z"))).toBe("2026-06-30");
+  });
+
+  it("never reads or changes another user's watchlists", async () => {
+    const alice = watchlistsRepository(db, ALICE);
+    const bob = watchlistsRepository(db, BOB);
+    const list = await alice.createWatchlist({ name: "Private" });
+    const item = await alice.addItem({ watchlistId: list.id, securityId: wla });
+
+    expect(await bob.listWatchlists()).toEqual([]);
+    expect(await bob.getWatchlist(list.id)).toBeNull();
+    expect(await bob.listItems(list.id)).toEqual([]);
+    expect(await bob.updateWatchlist(list.id, { name: "Mine now" })).toBeNull();
+    expect(await bob.updateItemNote(item.id, "x")).toBeNull();
+    expect(await bob.removeItem(item.id)).toBe(false);
+    expect(await bob.deleteWatchlist(list.id)).toBe(false);
+    await expect(bob.addItem({ watchlistId: list.id, securityId: wlb })).rejects.toThrow(WatchlistNotFoundError);
+    expect(await alice.listItems(list.id)).toHaveLength(1);
+
+    // The database refuses an item whose list belongs to someone else, even from server code.
+    await expect(
+      client.query(`insert into watchlist_items (user_id, watchlist_id, security_id) values ($1, $2, $3)`, [BOB, list.id, wlb]),
+    ).rejects.toThrow(/does not belong/);
+
+    // Row-level security: a signed-in user sees only their own rows.
+    const seen = await asUser(client, BOB, (tx) => tx.query(`select id from watchlists union all select id from watchlist_items`));
+    expect(seen.rows).toEqual([]);
+  });
+});
+
+describe("security search", () => {
+  it("matches ticker prefixes and names, exact tickers first, treating % and _ literally", async () => {
+    const repo = securityMasterRepository(db);
+    expect((await repo.search("wl")).map((s) => s.ticker)).toEqual(["WLA", "WLB", "WLC"]);
+    expect((await repo.search("alpha")).map((s) => s.ticker)).toEqual(["WLA", "WLC"]);
+    expect((await repo.search("WLC"))[0]).toMatchObject({ ticker: "WLC", exchangeCode: "TST" });
+    expect((await repo.search("100%")).map((s) => s.ticker)).toEqual(["WLB"]);
+    expect(await repo.search("_")).toEqual([]);
+    expect(await repo.search("  ")).toEqual([]);
+  });
+});
