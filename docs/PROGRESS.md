@@ -28,13 +28,14 @@ Last updated: 2026-12-16
 - 2026-12-16 A9 evidence store (issue #22): `sources` and `claims` tables with the eight evidence categories, document validation (type, size, real PDF signature), de-duplication by SHA-256 and a user-scoped repository.
 - 2026-12-16 A8 AI gateway skeleton (issue #21): `ai_runs` log (append-only), versioned prompt definitions with Zod output schemas, cost table for Claude Opus 5.5 and Haiku 5.5, per-run and monthly budget caps (zero while D-018 applies), a disabled model client, and a manual-import path for research produced in Claude subscription sessions.
 - 2026-12-16 A3 sign-in (issues #11, #12): email magic link through Supabase Auth with `shouldCreateUser: false`, server-side allow-list (`ORION_ALLOWED_EMAILS`), Orion user row and audit entry on first sign-in, every page behind a verified session (`src/proxy.ts`), fails closed when not configured. User-scope test covers every table with `user_id`. Passkeys deferred: Supabase passkeys are experimental (API may change), so they follow once ollie enables them.
+- 2026-12-16 A6 provider evaluation started (issue #19): evaluation runner and a hand-run "Provider evaluation" workflow (providers are called from GitHub's servers because the build environment cannot reach them). Method and results in `docs/provider-evaluation.md`.
 
 ## Outstanding tasks
 
-1. Review and merge the A4 finance library pull request, then the A2 database pull request.
-2. ollie adds the `SUPABASE_DEV_DATABASE_URL` GitHub Actions secret (Supabase → Connect → Session pooler URI with the password filled in). The "Migrate dev database" workflow needs it.
-3. Nightly database export (issue #10) once real data is about to be stored.
-4. Then A3 (sign-in), A5 and A7 in dependency order.
+1. ollie corrects the `SUPABASE_DEV_DATABASE_URL` secret (remove `[YOUR-PASSWORD]` including the brackets); then re-run "Migrate dev database".
+2. ollie adds the `EODHD_API_KEY` secret (free EODHD account) so the A6 price, dividend and split runs can go ahead.
+3. Finish A6 and record the provider decision; then A5 first real adapter (#20) and the nightly price and FX sync (#18).
+4. Nightly database backup (issue #10) once the dev database works; passkeys (#11) once ollie enables Supabase passkeys.
 
 ## Blockers
 
@@ -50,7 +51,7 @@ Last updated: 2026-12-16
 
 ## Next steps
 
-Merge A4 and A2, then A3 (sign-in).
+Finish the A6 provider evaluation, then the first real adapter (#20) and nightly sync (#18).
 
 ## Implementation notes
 
