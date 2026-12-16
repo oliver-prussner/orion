@@ -17,6 +17,16 @@ jobs:
     name: Lint, type check, test, build, e2e
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Throwaway database for the end-to-end tests (made-up data only).
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v5
 
@@ -35,7 +45,15 @@ jobs:
 
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
+      - name: Prepare the end-to-end database
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+          ORION_E2E_USER_ID: 00000000-0000-4000-8000-0000000000e2
+        run: scripts/e2e/setup-database.sh
       - name: End-to-end tests
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+          ORION_E2E_USER_ID: 00000000-0000-4000-8000-0000000000e2
         run: npx playwright test
 
       - name: Upload Playwright report

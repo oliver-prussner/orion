@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { readAuthConfig } from "./config";
+import { isE2eAuthBypass, readAuthConfig } from "./config";
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers,
@@ -33,4 +33,16 @@ export async function currentUser(): Promise<{ id: string; email: string } | nul
   const { sub, email } = data.claims;
   if (typeof sub !== "string" || typeof email !== "string") return null;
   return { id: sub, email };
+}
+
+/**
+ * The user for pages and server actions. In end-to-end tests (sign-in bypassed,
+ * see isE2eAuthBypass) it is the fixed test user named by ORION_E2E_USER_ID.
+ */
+export async function signedInUser(env: Record<string, string | undefined> = process.env): Promise<{ id: string; email: string } | null> {
+  if (isE2eAuthBypass(env)) {
+    const id = env.ORION_E2E_USER_ID;
+    return id ? { id, email: "e2e@example.com" } : null;
+  }
+  return currentUser();
 }
