@@ -1,3 +1,4 @@
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import {
@@ -5,6 +6,7 @@ import {
   combineValuationSummaries,
   currency,
   summariseFinancialYears,
+  plainDate,
   type CurrencyCode,
   type FinancialYearSummary,
   type PlainDate,
@@ -39,6 +41,19 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   const watchlists = watchlistsRepository(db, userId);
   const [snapshot, lists, reports] = await Promise.all([portfolioSnapshot(db, userId, asOf), watchlists.listWatchlists(), researchRepository(db, userId).listReports()]);
   const listItems = await Promise.all(lists.map(async (l) => ({ id: l.id, name: l.name, items: await watchlists.listItems(l.id) })));
+  const items = listItems.flatMap((l) => l.items);
+  const prices = pricesRepository(db);
+  const latestWatched = await prices.latestCloses([...new Set(items.map((v) => v.security.id))], asOf);
+  // One price lookup per distinct "added on" date, not per item.
+  const whenAdded = new Map<string, StoredClose>();
+  for (const date of new Set(items.map((v) => v.item.addedOn))) {
+    const group = items.filter((v) => v.item.addedOn === date);
+    const closes = await prices.latestCloses([...new Set(group.map((v) => v.security.id))], plainDate(date));
+    for (const v of group) {
+      const c = closes.get(v.security.id);
+      if (c) whenAdded.set(v.item.id, c);
+    }
+  }
 
   const financialYear = australianFinancialYear(asOf);
   const byCurrency = new Map<CurrencyCode, PortfolioSnapshot["accounts"]>();
@@ -77,7 +92,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     totals,
     attention,
     watchlistCount: lists.length,
-    moves: watchlistMoves(listItems),
+    moves: watchlistMoves(listItems, latestWatched, whenAdded),
     research,
   };
 }

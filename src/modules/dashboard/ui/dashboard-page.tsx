@@ -320,7 +320,7 @@ function WatchlistMoves({ data }: { data: DashboardData }) {
                   <td className="py-1 pr-3 text-right tabular-nums">
                     {m.latest ? (
                       <>
-                        {m.latest.close} <span className="text-xs text-muted">{m.latest.currency}</span>
+                        {m.latest.close.toString()} <span className="text-xs text-muted">{m.latest.currency}</span>
                         <span className="block text-xs text-muted">{m.latest.date}</span>
                       </>
                     ) : (

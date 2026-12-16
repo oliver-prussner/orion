@@ -1,33 +1,39 @@
 import { describe, expect, it } from "vitest";
-import type { StoredClose, WatchlistItemView } from "@/core/db/repositories/watchlists";
+import type { StoredClose } from "@/core/db/repositories/prices";
+import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
+import { currency, plainDate, toDecimal } from "@/core/finance";
 import { watchlistMoves } from "./watchlist-moves";
 
 // Made-up securities and prices.
-const close = (value: string, currency = "AUD"): StoredClose => ({ date: "2026-12-15", close: value, currency, provider: "test" });
-const view = (ticker: string, latestClose: StoredClose | null, closeWhenAdded: StoredClose | null): WatchlistItemView =>
+const close = (ticker: string, value: string, code = "AUD"): StoredClose => ({
+  securityId: `sec-${ticker}`,
+  date: plainDate("2026-12-15"),
+  close: toDecimal(value),
+  currency: currency(code),
+  provider: "test",
+});
+const view = (ticker: string): WatchlistItemView =>
   ({
-    item: { id: `item-${ticker}` },
+    item: { id: `item-${ticker}`, addedOn: "2026-11-02" },
     security: { id: `sec-${ticker}`, ticker, name: `Test ${ticker}` },
     exchangeCode: "ASX",
-    latestClose,
-    closeWhenAdded,
   }) as unknown as WatchlistItemView; // only the fields the function reads
 
 describe("watchlistMoves", () => {
   it("ranks by the size of the move since added, then lists items without one with the reason (hand-worked)", () => {
-    const moves = watchlistMoves([
-      {
-        id: "w1",
-        name: "Ideas",
-        items: [
-          view("UP", close("1.10"), close("1.00")), // +10%
-          view("DOWN", close("0.75"), close("1.00")), // -25%
-          view("NEW", null, null),
-          view("FX", close("2", "USD"), close("2")),
-          view("LATE", close("3"), null),
-        ],
-      },
+    const tickers = ["UP", "DOWN", "NEW", "FX", "LATE"];
+    const latest = new Map([
+      ["sec-UP", close("UP", "1.10")],
+      ["sec-DOWN", close("DOWN", "0.75")],
+      ["sec-FX", close("FX", "2", "USD")],
+      ["sec-LATE", close("LATE", "3")],
     ]);
+    const added = new Map([
+      ["item-UP", close("UP", "1.00")], // +10%
+      ["item-DOWN", close("DOWN", "1.00")], // -25%
+      ["item-FX", close("FX", "2")],
+    ]);
+    const moves = watchlistMoves([{ id: "w1", name: "Ideas", items: tickers.map(view) }], latest, added);
     expect(moves.map((m) => [m.ticker, m.sinceAdded?.toFixed(2) ?? m.pending])).toEqual([
       ["DOWN", "-0.25"],
       ["UP", "0.10"],
@@ -35,6 +41,7 @@ describe("watchlistMoves", () => {
       ["LATE", "No price from the day it was added"],
       ["NEW", "No price loaded yet"],
     ]);
-    expect(moves[0]).toMatchObject({ watchlistName: "Ideas", exchangeCode: "ASX", latest: { close: "0.75", currency: "AUD" } });
+    expect(moves[0]).toMatchObject({ watchlistName: "Ideas", exchangeCode: "ASX", addedOn: "2026-11-02" });
+    expect(moves[0]!.latest!.close.toFixed(2)).toBe("0.75");
   });
 });

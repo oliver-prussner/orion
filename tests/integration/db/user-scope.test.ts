@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
+import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
@@ -96,6 +97,9 @@ describe("user scope", () => {
     const alice = await usersRepository(db, ALICE).get();
     expect(alice).toMatchObject({ email: "alice@example.com", displayName: null, reportingCurrency: "AUD" });
     expect(await usersRepository(db, BOB).get()).toMatchObject({ email: "bob@example.com", displayName: "Bob" });
+    const aliceAudit = await auditLogRepository(db, ALICE).page({ page: 1, pageSize: 200 });
+    expect(aliceAudit.entries.every((e) => e.userId === ALICE)).toBe(true);
+    expect(aliceAudit.entries.some((e) => e.context === "settings: preferences")).toBe(false);
   });
 
   it("watchlist repository functions never return another user's watchlists or items", async () => {

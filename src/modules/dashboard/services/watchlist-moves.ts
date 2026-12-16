@@ -1,5 +1,6 @@
+import type { StoredClose } from "@/core/db/repositories/prices";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
-import { priceChange, toDecimal, type Decimal } from "@/core/finance";
+import { priceChange, type Decimal } from "@/core/finance";
 
 export interface WatchlistMove {
   itemId: string;
@@ -9,28 +10,41 @@ export interface WatchlistMove {
   ticker: string;
   name: string;
   exchangeCode: string;
-  latest: { date: string; close: string; currency: string } | null;
-  /** Fractional move from the close when the item was added to the latest close; null when either is missing. */
+  addedOn: string;
+  latest: { date: string; close: Decimal; currency: string } | null;
+  /** Fractional move from the last close on or before the day it was added to the latest close; null when either is missing. */
   sinceAdded: Decimal | null;
   /** Why no move can be shown, in plain words; null when there is one. */
   pending: string | null;
 }
 
+export interface WatchlistWithItems {
+  id: string;
+  name: string;
+  items: readonly WatchlistItemView[];
+}
+
 /**
- * Watchlist items with their move since they were added, biggest moves first.
- * Items without enough prices come last, with the reason.
+ * Watchlist items with their price move since they were added, biggest moves
+ * first. Items without enough prices come last, with the reason.
+ * `latest` is keyed by security id, `whenAdded` by item id.
  */
-export function watchlistMoves(lists: readonly { id: string; name: string; items: readonly WatchlistItemView[] }[]): WatchlistMove[] {
+export function watchlistMoves(
+  lists: readonly WatchlistWithItems[],
+  latest: ReadonlyMap<string, StoredClose>,
+  whenAdded: ReadonlyMap<string, StoredClose>,
+): WatchlistMove[] {
   const moves = lists.flatMap((list) =>
     list.items.map((view): WatchlistMove => {
-      const { latestClose: latest, closeWhenAdded: added } = view;
+      const last = latest.get(view.security.id) ?? null;
+      const added = whenAdded.get(view.item.id) ?? null;
       let sinceAdded: Decimal | null = null;
       let pending: string | null = null;
-      if (!latest) pending = "No price loaded yet";
+      if (!last) pending = "No price loaded yet";
       else if (!added) pending = "No price from the day it was added";
-      else if (added.currency !== latest.currency) pending = "Prices are in different currencies";
-      else if (toDecimal(added.close).lte(0)) pending = "Price when added was zero";
-      else sinceAdded = priceChange(added.close, latest.close).fraction;
+      else if (added.currency !== last.currency) pending = "Prices are in different currencies";
+      else if (added.close.lte(0)) pending = "Price when added was zero";
+      else sinceAdded = priceChange(added.close, last.close).fraction;
       return {
         itemId: view.item.id,
         watchlistId: list.id,
@@ -39,7 +53,8 @@ export function watchlistMoves(lists: readonly { id: string; name: string; items
         ticker: view.security.ticker,
         name: view.security.name,
         exchangeCode: view.exchangeCode,
-        latest: latest ? { date: latest.date, close: latest.close, currency: latest.currency } : null,
+        addedOn: view.item.addedOn,
+        latest: last ? { date: last.date, close: last.close, currency: last.currency } : null,
         sinceAdded,
         pending,
       };

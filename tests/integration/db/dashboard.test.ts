@@ -107,14 +107,10 @@ describe("portfolio snapshot", () => {
 
 describe("dashboard data", () => {
   it("totals the portfolio, flags what needs attention and ranks watchlist moves", async () => {
-    // The watchlist reader shows the latest stored close, so drop the made-up future one.
-    await client.query(`delete from prices_daily where date > '2026-12-16'`);
     const lists = watchlistsRepository(db, ALICE);
     const list = await lists.createWatchlist({ name: "Ideas" });
-    const item = await lists.addItem({ watchlistId: list.id, securityId: s1 });
+    await lists.addItem({ watchlistId: list.id, securityId: s1, addedOn: "2026-12-14" });
     await lists.addItem({ watchlistId: list.id, securityId: s3 });
-    // Added on 14 December, Sydney time.
-    await client.query(`update watchlist_items set created_at = '2026-12-14T03:00:00Z' where id = $1`, [item.id]);
 
     const data = await loadDashboard(db, ALICE, AS_OF);
     expect(data.financialYear).toBe(2027);

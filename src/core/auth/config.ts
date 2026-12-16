@@ -60,6 +60,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/api/cron/") ||
     pathname === "/manifest.webmanifest" ||
     pathname === "/sw.js" ||
+    // Static, holds no data; cached by the service worker for offline use (D-026).
+    pathname === "/offline.html" ||
     pathname === "/icon.svg"
   );
 }
