@@ -165,7 +165,7 @@ async function main(): Promise<void> {
       const url = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000021344.json";
       const keep = new Set(SEC_SAMPLE_CONCEPTS);
       results.push(
-        await evaluate({ provider: "sec-edgar", symbol: "KO.US", endpoint: "sample" }, url, (body) => trimCompanyFacts(body, keep, "2025-01-01"), {
+        await evaluate({ provider: "sec-edgar", symbol: "KO.US", endpoint: "sample" }, url, (body) => trimCompanyFacts(body, new Set([...keep, ...Object.keys((body as { facts: { "us-gaap": object } }).facts["us-gaap"]).filter((k) => /Debt|Borrowing|NotesPayable|CommercialPaper|Depreciation/.test(k))]), "2025-01-01"), {
           "User-Agent": userAgent,
           Accept: "application/json",
         }),
