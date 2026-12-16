@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -80,8 +81,14 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
 async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
   const db = getDb();
   const research = researchRepository(db, userId);
+  const journal = journalRepository(db, userId);
   const rows = await watchlistRows(
-    { watchlists: watchlistsRepository(db, userId), prices: pricesRepository(db), researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())) },
+    {
+      watchlists: watchlistsRepository(db, userId),
+      prices: pricesRepository(db),
+      researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())),
+      theses: (ids) => journal.currentTheses(ids),
+    },
     list.id,
   );
   const onList = new Set(rows.map((r) => r.securityId));
@@ -142,7 +149,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
             <th className="py-1 pr-3 text-right font-normal">Last close</th>
             <th className="py-1 pr-3 text-right font-normal">Since added</th>
             <th className="py-1 pr-3 text-right font-normal">Entry / target</th>
-            <th className="py-1 pr-3 font-normal">Research</th>
+            <th className="py-1 pr-3 font-normal">Research and thesis</th>
             <th className="py-1 pr-3 font-normal">Valuation</th>
             <th className="py-1 pr-3 font-normal">Note</th>
             <th className="py-1 font-normal">
@@ -182,10 +189,17 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 )}
               </td>
               <td className="py-1.5 pr-3">
-                <Link href={`/research?security=${r.securityId}`} className="underline">
+                <Link href={`/research/security/${r.securityId}`} className="underline">
                   Research
                 </Link>
                 <div className="text-xs text-muted">{researchLabel(r.research)}</div>
+                <div className="mt-1 max-w-xs text-xs">
+                  {r.thesis ? (
+                    <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
+                  ) : (
+                    <span className="text-muted">No thesis yet</span>
+                  )}
+                </div>
               </td>
               <td className="py-1.5 pr-3">
                 <Link href={`/valuation?security=${r.securityId}`} className="underline">

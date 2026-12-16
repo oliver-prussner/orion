@@ -13,3 +13,4 @@ export * from "./valuation";
 export * from "./price-change";
 export * from "./comparison";
 export * from "./alert-rules";
+export * from "./portfolio-summary";
