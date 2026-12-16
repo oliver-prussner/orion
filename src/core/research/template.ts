@@ -1,0 +1,120 @@
+import { z } from "zod";
+import { MODELS } from "@/core/ai/models";
+import { definePrompt } from "@/core/ai/prompts";
+import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import {
+  ASSESSMENT_DIMENSIONS,
+  RESEARCH_FILE_FORMAT,
+  RESEARCH_FILE_VERSION,
+  RESEARCH_SECTIONS,
+  ResearchFileSchema,
+  type ResearchFile,
+} from "./report-file";
+
+/**
+ * The research template (issue #40). The same instructions serve a Claude
+ * subscription session today (D-018: ollie pastes them in, then imports the
+ * file) and an API run later (the prompt definition below).
+ */
+
+export const RESEARCH_TEMPLATE_VERSION = 1;
+
+export interface ResearchRequest {
+  exchange: "ASX" | "NASDAQ" | "NYSE";
+  code: string;
+  name: string;
+  /** Today's date in Sydney, which becomes the file's asOf. */
+  asOf: string;
+}
+
+const categoryLines = EVIDENCE_CATEGORIES.map(
+  (c) => `${c.number}. \`${c.id}\`: ${c.label}.${c.needsSource ? " Must cite a source." : " No source needed; say what it rests on."}`,
+).join("\n");
+
+const sectionLines = RESEARCH_SECTIONS.map((s) => `${s.number}. \`${s.id}\`: ${s.title}`).join("\n");
+const dimensionLines = ASSESSMENT_DIMENSIONS.map((d) => `\`${d.id}\``).join(", ");
+
+export const RESEARCH_INSTRUCTIONS = `You are writing an equity research report for Orion, a private investment research tool. Your output is one JSON file that Orion imports and checks automatically. Accuracy and honest uncertainty matter far more than length or a confident conclusion.
+
+## Rules you must follow
+
+- Never invent figures, sources, quotes, estimates or guidance. If you cannot find or verify something, say so in the text and leave it out of the claims.
+- Use primary sources first: annual, half-year and quarterly reports, financial statements, regulatory filings (ASX announcements, SEC filings), company announcements, investor presentations, earnings calls. Reputable secondary sources only supplement these.
+- Every statement that matters to an investment decision is a claim with exactly one evidence category:
+${categoryLines}
+- Keep categories honest: management saying they have a moat is \`company_guidance\` or \`company_reported\`, never \`verified_fact\`. Your own reasoning is \`analytical_inference\`. Anything you are guessing is \`speculation\`.
+- Report financial figures exactly as the company reported them, with currency, units and period (e.g. "Revenue A$412.3m in FY2026"). Do not calculate ratios, growth rates, margins or valuations yourself: Orion's finance library computes those from stored statements. You may describe a trend in words when the reported figures show it.
+- Give every source a working URL to the document itself, the date it was published and the date you retrieved it. Quote a short supporting excerpt and the page number for factual claims wherever you can.
+- Keep each figure in its original currency and accounting basis. If you adjust or normalise anything, say what and why.
+- Do not use information dated after the research date.
+- You may conclude "insufficient evidence". Do not force a positive or negative view.
+
+## Structure
+
+The report has seven sections, in this order:
+${sectionLines}
+
+Each section has a Markdown \`body\` and a list of \`claims\`. Cite claims inline in the body with markers such as [C1]. Every claim must be cited somewhere, and every marker must match a claim. Claim refs (C1, C2...) and source refs (S1, S2...) are unique across the whole file.
+
+Section 6 (\`growth_and_risks\`) also has \`whyThisCouldFail\`: a body and claims that argue against owning the stock and describe the paths to a permanent loss of capital. Make it as strong as the bull case.
+
+Section 7 (\`assessment\`) also has \`ratings\`, one for each of: ${dimensionLines}. Each rating has a \`view\` (strong, adequate, weak or insufficient_evidence), an \`uncertainty\` (low, medium or high) and \`reasoning\` that cites claims. Then a \`conclusion\` paragraph.
+
+## Output
+
+Return only the JSON, with no text before or after it, in this shape (the JSON Schema follows):
+
+\`\`\`json
+{
+  "format": "${RESEARCH_FILE_FORMAT}",
+  "formatVersion": ${RESEARCH_FILE_VERSION},
+  "security": { "exchange": "ASX", "code": "XYZ", "name": "Company name" },
+  "asOf": "YYYY-MM-DD",
+  "producedBy": { "tool": "claude.ai", "model": "the model you are" },
+  "summary": "Two or three sentences.",
+  "sources": [{ "ref": "S1", "type": "annual_report", "title": "...", "publisher": "...", "url": "https://...", "publishedOn": "YYYY-MM-DD", "retrievedOn": "YYYY-MM-DD", "periodCovered": "FY2026" }],
+  "sections": {
+    "business": { "body": "... [C1] ...", "claims": [{ "ref": "C1", "text": "...", "category": "company_reported", "sourceRef": "S1", "excerpt": "...", "page": 12, "period": "FY2026" }] },
+    "competitive_advantages": { "body": "...", "claims": [] },
+    "management": { "body": "...", "claims": [] },
+    "financials": { "body": "...", "claims": [] },
+    "industry": { "body": "...", "claims": [] },
+    "growth_and_risks": { "body": "...", "claims": [], "whyThisCouldFail": { "body": "...", "claims": [] } },
+    "assessment": { "body": "...", "claims": [], "ratings": [{ "dimension": "business_quality", "view": "adequate", "uncertainty": "medium", "reasoning": "... [C4] ..." }], "conclusion": "..." }
+  }
+}
+\`\`\`
+
+Every \`claims\` list needs at least one claim.`;
+
+/** JSON Schema of the file, generated from the Zod schema so the two never drift apart. */
+export function researchJsonSchema(): string {
+  return JSON.stringify(z.toJSONSchema(ResearchFileSchema, { io: "input", unrepresentable: "any" }), null, 2);
+}
+
+/** The text ollie pastes into a Claude session to research one company. */
+export function researchSessionPrompt(request: ResearchRequest): string {
+  return `${RESEARCH_INSTRUCTIONS}
+
+## JSON Schema
+
+\`\`\`json
+${researchJsonSchema()}
+\`\`\`
+
+## Your task
+
+Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Search for and read the company's latest reports and filings before writing. Return the JSON file only.`;
+}
+
+/** The same template as a versioned prompt for API runs once D-018 is lifted. */
+export const researchReportPrompt = definePrompt<ResearchRequest, ResearchFile>({
+  id: "research.company-report",
+  version: RESEARCH_TEMPLATE_VERSION,
+  model: MODELS.opus.id,
+  maxOutputTokens: 32_000,
+  system: RESEARCH_INSTRUCTIONS,
+  render: (request) =>
+    `Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Return the JSON file only.`,
+  outputSchema: ResearchFileSchema,
+});
