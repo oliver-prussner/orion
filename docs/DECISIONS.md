@@ -146,6 +146,12 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** Interest on the settlement account is not part of performance. If a cash account is tracked in full later, a second "account including cash" view can be added without changing stored data.
 - **Date:** 2026-12-16. **Status:** Proposed.
 
+## D-024 Comparisons (C1) built alongside Stage B
+- **Decision:** The Comparisons module (roadmap C1) is built now, in parallel with the remaining Stage B work, instead of after the MVP. Its maths lives in `src/core/finance/comparison.ts`: annual periods are aligned across companies (closest fiscal year end within six months, gaps over three months flagged, with accounting standard and currency differences flagged), each metric is compared only when every company has a value, and a company is named strongest only when at least three dimensions and five metrics are comparable and it leads a strict majority of the covered dimensions. Otherwise Orion says "no clear leader" or "insufficient evidence" with reasons.
+- **Why:** ollie asked for it on 2026-12-16 when offered. The data-free parts (comparison sets, period alignment, conclusion rules) do not overlap other work; metric values come from the B6 ratios (#38, #39) once those land.
+- **Alternatives:** Wait until the MVP is finished (the roadmap's original order).
+- **Trade-offs:** Effort goes to a post-MVP feature before the MVP is complete. Comparisons show little until B6 financial data exists, and ASX financial statements still have no free source.
+
 ## D-025 Automated accessibility checks with axe-core
 - **Decision:** Every module page and the sign-in page are checked against WCAG 2.2 level A and AA rules in the Playwright end-to-end tests, in light and dark themes, using `@axe-core/playwright` (dev dependency only). Any violation fails CI. A skip link lets keyboard users jump past the navigation.
 - **Why:** PRODUCT_SPEC §14 asks for a responsive app usable on desktop and mobile; automated checks catch contrast, labelling and structure problems before they reach ollie, and new modules are covered automatically because the test reads the module list.

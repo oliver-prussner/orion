@@ -54,7 +54,7 @@ Deliberately not in the MVP: comparisons, comparables valuation, automations bey
 
 ### Stage C — Subsequent development
 
-- C1 Stock comparisons with period alignment and reasoned conclusions.
+- C1 Stock comparisons with period alignment and reasoned conclusions. Started early, alongside Stage B (D-024).
 - C2 Comparable-company valuation and peer sets.
 - C3 Automations module: schedules, run history, daily portfolio summary, watchlist and valuation threshold monitoring.
 - C4 Alerts with materiality rules and evidence; PWA notifications.
