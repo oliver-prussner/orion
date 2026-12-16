@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ModuleNav } from "./_shell/module-nav";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
@@ -23,7 +24,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Link href="/" className="block px-6 pt-4 text-lg font-semibold tracking-tight md:pt-6">
             Orion
           </Link>
-          <ModuleNav />
+          {/* Routes with dynamic segments (e.g. /research/[versionId]) only know the path at request time. */}
+          <Suspense fallback={null}>
+            <ModuleNav />
+          </Suspense>
         </aside>
         <main className="flex-1">{children}</main>
         <ServiceWorkerRegistration />
