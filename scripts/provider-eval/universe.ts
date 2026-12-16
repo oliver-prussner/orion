@@ -63,6 +63,11 @@ export const SEC_SAMPLE_CONCEPTS = [
   "DebtCurrent",
   "LongTermDebtCurrent",
   "LongTermDebtNoncurrent",
+  "LongTermDebtAndCapitalLeaseObligations",
+  "LongTermDebtAndCapitalLeaseObligationsCurrent",
+  "CommercialPaper",
+  "ShortTermBorrowings",
+  "OtherShortTermBorrowings",
   "DepreciationDepletionAndAmortization",
   "DepreciationAndAmortization",
 ] as const;

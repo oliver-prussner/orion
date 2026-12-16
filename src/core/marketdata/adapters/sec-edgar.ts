@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, plainDate, toDecimal, type StandardLineCode } from "@/core/finance";
+import { daysBetween, plainDate, toDecimal, type Decimal, type StandardLineCode } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -31,7 +31,11 @@ interface LineDefinition {
   readonly code: StandardLineCode;
   readonly label: string;
   readonly statement: StatementType;
-  readonly concepts: readonly string[];
+  /**
+   * Tried in order; for each fiscal year the first with a value wins. An array
+   * alternative adds its concepts' values and needs its first concept present.
+   */
+  readonly concepts: readonly (string | readonly string[])[];
   /** XBRL unit of the facts: US dollars, or a share count. */
   readonly unit?: "USD" | "shares";
 }
@@ -57,8 +61,17 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "balance_sheet", code: "current_assets", label: "Total current assets", concepts: ["AssetsCurrent"] },
   { statement: "balance_sheet", code: "total_assets", label: "Total assets", concepts: ["Assets"] },
   { statement: "balance_sheet", code: "current_liabilities", label: "Total current liabilities", concepts: ["LiabilitiesCurrent"] },
-  { statement: "balance_sheet", code: "current_debt", label: "Current debt", concepts: ["DebtCurrent", "LongTermDebtCurrent"] },
-  { statement: "balance_sheet", code: "long_term_debt", label: "Long-term debt", concepts: ["LongTermDebtNoncurrent"] },
+  {
+    statement: "balance_sheet",
+    code: "current_debt",
+    label: "Current debt (short-term borrowings, commercial paper and current maturities)",
+    concepts: [
+      "DebtCurrent",
+      ["LongTermDebtCurrent", "CommercialPaper", "ShortTermBorrowings", "OtherShortTermBorrowings"],
+      ["LongTermDebtAndCapitalLeaseObligationsCurrent", "CommercialPaper", "ShortTermBorrowings", "OtherShortTermBorrowings"],
+    ],
+  },
+  { statement: "balance_sheet", code: "long_term_debt", label: "Long-term debt", concepts: ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"] },
   { statement: "balance_sheet", code: "total_liabilities", label: "Total liabilities", concepts: ["Liabilities"] },
   {
     statement: "balance_sheet",
@@ -130,24 +143,37 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   }
   const gaap = parsed.facts["us-gaap"] ?? {};
   const annualFacts = (concept: string, unit: "USD" | "shares" = "USD") => (gaap[concept]?.units[unit] ?? []).filter(isAnnual);
-  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flatMap((c) => annualFacts(c, line.unit))));
+  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flat().flatMap((c) => annualFacts(c, line.unit))));
 
   // statement type -> period end -> { start, items by code }
   const periods = new Map<StatementType, Map<string, { start: string; items: Map<string, StatementLineItem> }>>();
   for (const line of SEC_LINES) {
-    for (const concept of line.concepts) {
-      const latestByPeriod = new Map<string, Fact>();
-      for (const f of annualFacts(concept, line.unit)) {
-        const previous = latestByPeriod.get(f.end);
-        if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
+    for (const alternative of line.concepts) {
+      // An alternative is one concept, or several whose values are added (e.g. current maturities + commercial
+      // paper). The first concept anchors it: a year counts only when that concept has a value, so a partial
+      // sum never hides a later, complete alternative.
+      const parts = typeof alternative === "string" ? [alternative] : alternative;
+      const sums = new Map<string, { start: string; value: Decimal }>();
+      for (const concept of parts) {
+        const latestByPeriod = new Map<string, Fact>();
+        for (const f of annualFacts(concept, line.unit)) {
+          const previous = latestByPeriod.get(f.end);
+          if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
+        }
+        for (const [end, f] of latestByPeriod) {
+          const current = sums.get(end);
+          const value = toDecimal(String(f.val));
+          sums.set(end, { start: current?.start ?? f.start ?? end, value: current ? current.value.plus(value) : value });
+        }
       }
-      for (const [end, f] of latestByPeriod) {
+      const anchored = [...sums].filter(([end]) => annualFacts(parts[0]!, line.unit).some((f) => f.end === end));
+      for (const [end, sum] of anchored) {
         const byEnd = periods.get(line.statement) ?? new Map();
         periods.set(line.statement, byEnd);
-        const period = byEnd.get(end) ?? { start: f.start ?? end, items: new Map<string, StatementLineItem>() };
+        const period = byEnd.get(end) ?? { start: sum.start, items: new Map<string, StatementLineItem>() };
         byEnd.set(end, period);
         if (!period.items.has(line.code)) {
-          period.items.set(line.code, { label: line.label, code: line.code, value: toDecimal(String(f.val)) });
+          period.items.set(line.code, { label: line.label, code: line.code, value: sum.value });
         }
       }
     }
