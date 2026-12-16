@@ -20,6 +20,8 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   }
 
   await page.goto("/automations");
+  // No VAPID keys in CI: the page says alerts only appear on screen.
+  await expect(page.getByText("Push notifications are not set up on the server yet")).toBeVisible();
   const form = page.getByRole("form", { name: "New automation" });
   await form.getByLabel("Name").fill(`${code} above 10`);
   await form.getByLabel("ASX code").fill(code);

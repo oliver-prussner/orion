@@ -7,11 +7,23 @@ import { automationsRepository, type AlertRow, type AutomationRow, type Automati
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pushSubscriptionsRepository, type PushSubscriptionRow } from "@/core/db/repositories/push-subscriptions";
 import { databaseConfigured, getDb } from "@/core/db/server";
+import { vapidConfigFromEnv } from "@/core/notifications/push";
 import { automationsModule } from "../index";
 import { describeRule, sydneyTime } from "../services/describe";
-import { deleteAutomationAction, dismissAlertAction, markAlertReadAction, markAllReadAction, runNowAction, toggleAutomationAction } from "./actions";
+import {
+  deleteAutomationAction,
+  dismissAlertAction,
+  markAlertReadAction,
+  markAllReadAction,
+  removePushSubscriptionAction,
+  runNowAction,
+  sendTestPushAction,
+  toggleAutomationAction,
+} from "./actions";
 import { NewAutomationForm } from "./forms";
+import { EnableNotifications } from "./notifications";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -51,6 +63,8 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
     watchlistsRepository(db, user.id).listWatchlists(),
     portfolioRepository(db, user.id).listAccounts(),
   ]);
+  const devices = await pushSubscriptionsRepository(db, user.id).list();
+  const vapid = vapidConfigFromEnv();
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const securityIds = [...new Set([...list.map((a) => a.securityId), ...alerts.map((a) => a.securityId)].filter((x): x is string => x !== null))];
   const securities = await securityMasterRepository(db).findByIds(securityIds);
@@ -99,6 +113,8 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
       </div>
 
       {selected && <RunHistory automation={selected} runs={runs} />}
+
+      <Notifications devices={devices} publicKey={vapid?.publicKey ?? null} />
 
       <div>
         <h2 className="mb-3 text-lg font-semibold">New automation</h2>
@@ -286,5 +302,53 @@ function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) 
         ))}
       </ul>
     </details>
+  );
+}
+
+const LEVEL_TEXT: Record<PushSubscriptionRow["minMateriality"], string> = {
+  material: "material alerts",
+  notable: "notable and material alerts",
+  info: "every alert",
+};
+
+function Notifications({ devices, publicKey }: { devices: PushSubscriptionRow[]; publicKey: string | null }) {
+  return (
+    <div>
+      <h2 className="mb-3 text-lg font-semibold">Notifications</h2>
+      {publicKey === null ? (
+        <p className="text-sm text-muted">Push notifications are not set up on the server yet (the VAPID keys are missing), so alerts only appear here.</p>
+      ) : (
+        <EnableNotifications publicKey={publicKey} />
+      )}
+      {devices.length > 0 && (
+        <ul className="mt-3 flex flex-col gap-2 text-sm" aria-label="Devices">
+          {devices.map((d) => (
+            <li key={d.id} className="flex flex-wrap items-center gap-3">
+              <span className="font-medium">{d.label}</span>
+              <span className="text-muted">
+                {LEVEL_TEXT[d.minMateriality]}
+                {d.lastSuccessAt ? ` · last delivered ${sydneyTime(d.lastSuccessAt)}` : ""}
+                {d.failureCount > 0 ? ` · ${d.failureCount} failed` : ""}
+              </span>
+              <form action={removePushSubscriptionAction}>
+                <input type="hidden" name="id" value={d.id} />
+                <button type="submit" className={button}>
+                  Remove
+                </button>
+              </form>
+            </li>
+          ))}
+          {publicKey !== null && (
+            <li>
+              <form action={sendTestPushAction}>
+                <button type="submit" className={button}>
+                  Send a test notification
+                </button>
+              </form>
+            </li>
+          )}
+        </ul>
+      )}
+    </div>
   );
 }

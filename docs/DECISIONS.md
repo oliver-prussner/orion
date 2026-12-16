@@ -165,3 +165,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** full offline caching of recent pages with an "as at" banner (more useful offline, but stale figures are easy to misread and every page would need date labelling); no offline handling (current state).
 - **Trade-offs:** Nothing is readable offline. The cache name carries a version; changing the offline page means bumping it.
 - **Date:** 2026-12-16. **Status:** Accepted. Refines the A1 rule that the service worker caches nothing.
+
+## D-027 Alert notifications by Web Push with the `web-push` library
+- **Decision:** Alerts can be pushed to ollie's browsers and phones with the standard Web Push protocol, signed with a VAPID key pair (free; no third-party notification service). Sending uses the `web-push` npm library (MPL-2.0, maintained by the web-push-libs project). The payload holds only the alert title and level; the reason, figures and evidence stay in Orion behind sign-in. Each device chooses a minimum level (material by default). Devices the push service reports as gone (404/410) are removed; failures never fail an automation run.
+- **Why:** PRODUCT_SPEC §11 and ROADMAP C4 ask for PWA notifications. Web Push is free, works in Chrome on desktop and Android and in iOS home-screen web apps, and is encrypted end to end so the browser vendor's push service cannot read the payload. The protocol's encryption and VAPID signing are fiddly to write by hand; `web-push` is the reference implementation.
+- **Alternatives:** email (needs a mail provider or SMTP credentials, and is noisier); a hosted notification service such as OneSignal or Firebase Cloud Messaging SDKs (another account and vendor for no gain); writing the encryption ourselves (more code to get wrong).
+- **Trade-offs:** Needs three environment variables in Vercel (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); until they exist, alerts appear only on the Automations screen. Alerts go out once a day with the cron run, not in real time.
+- **Date:** 2026-12-16. **Status:** Accepted (free, within D-015).
