@@ -55,6 +55,7 @@ Last updated: 2026-12-16
 - 2026-12-16 PWA polish (issue #110, D-026): an offline page instead of the browser's error (the service worker caches only that page, never figures), and a fuller manifest (stable id, scope, language, shortcuts to Portfolio, Research and Watchlists). End-to-end test goes offline and back.
 - 2026-12-16 Performance budgets (issue #108): CI fails if any module page or the sign-in page loads more than 600 KB of JavaScript or 900 KB in total (uncompressed; about 460 KB and 550 KB today), and checks pages are served compressed.
 - 2026-12-16 Deploy preparation (issue #49, part): security headers on every response (HSTS, no framing, no MIME sniffing, referrer and permissions policies, a base Content-Security-Policy) tested in CI, and `docs/deploy-vercel.md` listing production settings, ollie's one-time steps and post-deploy checks. Vercel is already connected to the repository and builds pull requests and `main`.
+- 2026-12-16 Orion is online at https://orion-wmoa.vercel.app (Vercel Hobby, team `wmoa`), using the orion-dev Supabase project until production exists. Supabase Site URL, redirect URLs and passkey settings point at that address; functions run in `fra1` next to the database. Details in `docs/deploy-vercel.md`.
 
 ## Outstanding tasks
 
