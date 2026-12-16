@@ -3,7 +3,7 @@ name: Provider evaluation
 # A6 (issue #19): calls market data providers from GitHub's servers and prints
 # summaries to the job log. The EODHD free plan allows 20
 # calls a day, so run at most one EODHD part (prices, dividends, splits, probe)
-# a day. sec and fx need no key; they also run when the evaluation code
+# a day. sec, fx and rba need no key; they also run when the evaluation code
 # changes on main.
 
 on:
@@ -16,7 +16,7 @@ on:
         description: What to fetch
         required: true
         type: choice
-        options: [prices, dividends, splits, probe, sec, fx]
+        options: [prices, dividends, splits, probe, sec, fx, rba]
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
       fail-fast: false
       matrix:
         # Hand runs fetch the chosen part; pushes fetch only the keyless parts.
-        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.part) || '["sec","fx"]') }}
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.part) || '["sec","fx","rba"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
