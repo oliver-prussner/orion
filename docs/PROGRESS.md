@@ -1,10 +1,10 @@
 # Orion progress
 
-Last updated: 2026-12-13
+Last updated: 2026-12-16
 
 ## Current stage
 
-**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is in review.
+**Stage A — Essential foundations.** ollie approved the specification, architecture and roadmap on 2026-12-13 (PR 1 merged). A1 (repository scaffold) is done (PR 50 merged 2026-12-13). A4 (finance library core) is in review.
 
 ## Completed
 
@@ -18,12 +18,14 @@ Last updated: 2026-12-13
 - 2026-12-13 ollie approved PRODUCT_SPEC, ARCHITECTURE, ROADMAP and DECISIONS; documents merged to `main` (PR 1). Stage 0 complete.
 - 2026-12-13 GitHub issues created for Stage A and Stage B.
 - 2026-12-13 A1 scaffold built (issues #2 to #6): Next.js 16, TypeScript strict, Tailwind 4, module folders and navigation for the nine modules, lint rules for module boundaries, Vitest and Playwright with smoke tests, GitHub Actions CI, Dependabot, installable PWA shell.
+- 2026-12-13 A1 merged (PR 50); issues #2 to #6 closed 2026-12-16.
+- 2026-12-16 A4 finance library core built (issues #13, #14): decimal money with currency checks, rounding, storage shape, FX conversion (direct, inverse, cross rates), plain dates and the 1M, 3M, YTD, 1Y and ALL periods, all with hand-checked golden tests.
 
 ## Outstanding tasks
 
-1. Review and merge the A1 scaffold pull request.
-2. Secret scanning: Gitleaks scans every pull request in CI, because GitHub secret scanning needs a paid plan for private personal repositories. Nothing to do.
-3. Start A2 (Supabase projects, Drizzle schema, row-level security) and A4 (finance library), which can run in parallel.
+1. Review and merge the A4 finance library pull request.
+2. A2: ollie creates the Supabase dev project (free tier); Claude writes the Drizzle schema, migrations and row-level security tests against a local Postgres in CI.
+3. Then A3 (sign-in), A5 and A7 in dependency order.
 
 ## Blockers
 
@@ -39,11 +41,12 @@ Last updated: 2026-12-13
 
 ## Next steps
 
-Merge A1, then A2 (database foundations) and A4 (finance library).
+Merge A4, then A2 (database foundations).
 
 ## Implementation notes
 
 - A1 scaffold: Node 24 (`.nvmrc`), Next.js 16.5 with Cache Components on (create-next-app default). Module boundaries are enforced by `no-restricted-imports` rules in `eslint.config.mjs` and checked by `tests/unit/lint-boundaries.test.ts`; when a module is added, add it to the list there and in `src/app/_shell/modules.ts`. The service worker in `public/sw.js` deliberately caches nothing (stale prices would mislead); offline caching needs a decision first.
+- A4 finance library (`src/core/finance`): every value goes through `toDecimal`, which rejects fractional JavaScript numbers (pass strings). Arithmetic keeps 40 significant digits; nothing is rounded until `roundMoney` (half-up by default, D-019). FX rates read "1 base = rate quote"; `convert` divides when the rate is quoted the other way round, so round trips are exact. Period start dates are base dates: a return runs from the close on `start` to the close on `end` (YTD starts 31 December).
 
 - Repository `oliver-prussner/orion` was empty on 2026-12-09. Local folder `C:\Claude\Projects\Orion` contained only an empty `.git`.
 - Earlier provisional MVP issue list (26 items) is superseded; reassessment in ROADMAP §3. Nothing was created on GitHub.

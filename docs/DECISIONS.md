@@ -110,3 +110,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Small capped API spend (enables automated research and in-app Chat); no AI until the MVP works (delays the core purpose).
 - **Trade-offs:** No automated research runs, no in-app Chat answers and no AI automations until an API key is added. Imports are manual steps.
 - **Date:** 2026-12-13. **Status:** Decided (ollie).
+
+## D-019 decimal.js for money and half-up rounding
+- **Decision:** The finance library uses decimal.js (configured to 40 significant digits) for all money, quantities, prices and rates. Values are rounded only where code asks for it, and money rounds half-up (2.345 → 2.35) to the currency's minor units by default; banker's rounding is available when a source uses it.
+- **Why:** D-006 named "decimal.js or equivalent". decimal.js is small, has no dependencies, is widely used and maintained, and handles division (needed for FX, averages and returns) to a set precision. Half-up matches Australian contract notes and statements.
+- **Alternatives:** big.js (smaller, but fewer functions such as powers and logarithms needed later for IRR and DCF); integer cents (breaks on unit prices like $0.395 and on FX); JavaScript `number` (inexact, forbidden by CLAUDE.md).
+- **Trade-offs:** Every input must be converted explicitly; fractional JavaScript numbers are rejected so binary rounding errors cannot sneak in.
+- **Date:** 2026-12-16. **Status:** Proposed (implementation detail within D-004 and D-006).
