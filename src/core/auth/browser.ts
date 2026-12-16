@@ -14,16 +14,3 @@ export function createSupabaseBrowserClient() {
   if (!url || !key) return null;
   return createBrowserClient(url, key);
 }
-
-/** Plain-language message for a failed passkey ceremony. */
-export function passkeyErrorMessage(error: { message?: string; code?: string } | null | undefined): string {
-  const code = error?.code ?? "";
-  if (code === "ERROR_CEREMONY_ABORTED" || /not allowed|cancel|abort/i.test(error?.message ?? "")) {
-    return "The passkey prompt was closed. Try again when you're ready.";
-  }
-  if (code === "webauthn_challenge_expired") return "That took too long. Try again.";
-  if (/rp ?id|origin|domain/i.test(error?.message ?? "")) {
-    return "Passkeys are not set up for this web address yet. Use the email link instead.";
-  }
-  return "The passkey did not work. Use the email link instead.";
-}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { passkeyErrorMessage } from "./browser";
+import { passkeyErrorMessage } from "./passkey-messages";
 
 describe("passkeyErrorMessage", () => {
   it("explains a closed prompt, an expired challenge and a wrong domain", () => {

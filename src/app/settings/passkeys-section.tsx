@@ -1,7 +1,13 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { createSupabaseBrowserClient, passkeyErrorMessage } from "@/core/auth/browser";
+import { passkeyErrorMessage, passkeysConfigured } from "@/core/auth/passkey-messages";
+
+/** Loaded on demand so the Supabase client is not part of every page. */
+async function browserClient() {
+  const { createSupabaseBrowserClient } = await import("@/core/auth/browser");
+  return createSupabaseBrowserClient();
+}
 
 interface Passkey {
   readonly id: string;
@@ -24,10 +30,10 @@ export function PasskeysSection() {
   const [passkeys, setPasskeys] = useState<readonly Passkey[] | null>(null);
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
-  const [configured] = useState(() => createSupabaseBrowserClient() !== null);
+  const [configured] = useState(passkeysConfigured);
 
   async function load() {
-    const supabase = createSupabaseBrowserClient();
+    const supabase = await browserClient();
     if (!supabase) return;
     const { data, error } = await supabase.auth.passkey.list();
     if (error) {
@@ -52,7 +58,7 @@ export function PasskeysSection() {
   function add() {
     setMessage("");
     startTransition(async () => {
-      const supabase = createSupabaseBrowserClient();
+      const supabase = await browserClient();
       if (!supabase) return;
       const { error } = await supabase.auth.registerPasskey();
       if (error) {
@@ -67,7 +73,7 @@ export function PasskeysSection() {
   function remove(id: string) {
     setMessage("");
     startTransition(async () => {
-      const supabase = createSupabaseBrowserClient();
+      const supabase = await browserClient();
       if (!supabase) return;
       const { error } = await supabase.auth.passkey.delete({ passkeyId: id });
       if (error) {

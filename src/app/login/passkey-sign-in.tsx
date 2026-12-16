@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
-import { createSupabaseBrowserClient, passkeyErrorMessage } from "@/core/auth/browser";
+import { passkeyErrorMessage } from "@/core/auth/passkey-messages";
 
 /**
  * "Sign in with passkey" (#11). Supabase checks the passkey; the allow-list is
@@ -16,6 +16,8 @@ export function PasskeySignIn() {
   function signIn() {
     setMessage("");
     startTransition(async () => {
+      // Loaded on click so the Supabase client is not part of every page.
+      const { createSupabaseBrowserClient } = await import("@/core/auth/browser");
       const supabase = createSupabaseBrowserClient();
       if (!supabase) {
         setMessage("Passkey sign-in is not configured here. Use the email link.");
