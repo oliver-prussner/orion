@@ -28,6 +28,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: Migrations match the schema
+        run: npm run db:check
       - run: npm test
       - run: npm run build
 

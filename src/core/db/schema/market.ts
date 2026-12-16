@@ -1,0 +1,156 @@
+import { sql } from "drizzle-orm";
+import {
+  check,
+  date,
+  index,
+  numeric,
+  pgEnum,
+  pgPolicy,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
+import { authenticatedRole } from "drizzle-orm/supabase";
+import { currencyCheck, currencyCode, id, timestamps } from "./columns";
+
+// Reference and market data (ARCHITECTURE §4, §6). Shared by all users: signed-in
+// users may read it; only server jobs (which bypass row-level security) write it.
+// Every provider row carries its provider, retrieval time and licence tag.
+
+const readForSignedIn = (name: string) =>
+  pgPolicy(name, { for: "select", to: authenticatedRole, using: sql`true` });
+
+/** How provider data may be used (ARCHITECTURE §6). */
+export const licenceEnum = pgEnum("data_licence", ["personal", "public", "redistributable"]);
+export const securityTypeEnum = pgEnum("security_type", ["stock", "etf"]);
+export const securityStatusEnum = pgEnum("security_status", ["active", "delisted"]);
+
+export const exchanges = pgTable(
+  "exchanges",
+  {
+    id: id(),
+    /** Orion's short code, e.g. ASX, NASDAQ, NYSE. */
+    code: text("code").notNull().unique(),
+    /** ISO 10383 market identifier, e.g. XASX. */
+    mic: text("mic").notNull().unique(),
+    name: text("name").notNull(),
+    /** ISO 3166 two-letter country code. */
+    country: text("country").notNull(),
+    currency: currencyCode("currency").notNull(),
+    /** IANA time zone used for trading dates, e.g. Australia/Sydney. */
+    timeZone: text("time_zone").notNull(),
+    ...timestamps(),
+  },
+  () => [
+    check("exchanges_currency_format", currencyCheck("currency")),
+    check("exchanges_country_format", sql`country ~ '^[A-Z]{2}$'`),
+    readForSignedIn("exchanges_read"),
+  ],
+);
+
+/** The one security master (CLAUDE.md §3.6). */
+export const securities = pgTable(
+  "securities",
+  {
+    id: id(),
+    exchangeId: uuid("exchange_id")
+      .notNull()
+      .references(() => exchanges.id),
+    ticker: text("ticker").notNull(),
+    name: text("name").notNull(),
+    type: securityTypeEnum("type").notNull(),
+    currency: currencyCode("currency").notNull(),
+    isin: text("isin"),
+    status: securityStatusEnum("status").notNull().default("active"),
+    listedOn: date("listed_on"),
+    delistedOn: date("delisted_on"),
+    ...timestamps(),
+  },
+  (t) => [
+    // Tickers are reused after delisting, so only active listings must be unique.
+    uniqueIndex("securities_active_ticker_uq").on(t.exchangeId, t.ticker).where(sql`status = 'active'`),
+    check("securities_currency_format", currencyCheck("currency")),
+    check("securities_isin_format", sql`isin is null or isin ~ '^[A-Z]{2}[A-Z0-9]{9}[0-9]$'`),
+    check("securities_delisting", sql`(status = 'delisted') = (delisted_on is not null)`),
+    readForSignedIn("securities_read"),
+  ],
+);
+
+/** Maps a security to each provider's symbol for it (e.g. EODHD "WA1.AU"). */
+export const securityIdentifiers = pgTable(
+  "security_identifiers",
+  {
+    id: id(),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    symbol: text("symbol").notNull(),
+    validFrom: date("valid_from").notNull(),
+    /** Null while the mapping is current. */
+    validTo: date("valid_to"),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("security_identifiers_provider_symbol_uq").on(t.provider, t.symbol, t.validFrom),
+    index("security_identifiers_security_idx").on(t.securityId),
+    check("security_identifiers_validity", sql`valid_to is null or valid_to >= valid_from`),
+    readForSignedIn("security_identifiers_read"),
+  ],
+);
+
+/** End-of-day prices as each provider reported them, in the security's trading currency. */
+export const pricesDaily = pgTable(
+  "prices_daily",
+  {
+    id: id(),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    /** Trading date in the exchange's time zone. */
+    date: date("date").notNull(),
+    open: numeric("open"),
+    high: numeric("high"),
+    low: numeric("low"),
+    close: numeric("close").notNull(),
+    adjustedClose: numeric("adjusted_close"),
+    volume: numeric("volume"),
+    currency: currencyCode("currency").notNull(),
+    provider: text("provider").notNull(),
+    licence: licenceEnum("licence").notNull(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("prices_daily_security_date_provider_uq").on(t.securityId, t.date, t.provider),
+    check("prices_daily_currency_format", currencyCheck("currency")),
+    check("prices_daily_non_negative", sql`close >= 0 and (open is null or open >= 0) and (high is null or high >= 0) and (low is null or low >= 0) and (volume is null or volume >= 0)`),
+    check("prices_daily_high_low", sql`high is null or low is null or high >= low`),
+    readForSignedIn("prices_daily_read"),
+  ],
+);
+
+/** Daily FX rates: 1 base = rate quote (same convention as the finance library). */
+export const fxRatesDaily = pgTable(
+  "fx_rates_daily",
+  {
+    id: id(),
+    base: currencyCode("base").notNull(),
+    quote: currencyCode("quote").notNull(),
+    date: date("date").notNull(),
+    rate: numeric("rate").notNull(),
+    provider: text("provider").notNull(),
+    licence: licenceEnum("licence").notNull(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("fx_rates_daily_pair_date_provider_uq").on(t.base, t.quote, t.date, t.provider),
+    check("fx_rates_daily_currency_format", sql`base ~ '^[A-Z]{3}$' and quote ~ '^[A-Z]{3}$'`),
+    check("fx_rates_daily_distinct", sql`base <> quote`),
+    check("fx_rates_daily_positive", sql`rate > 0`),
+    readForSignedIn("fx_rates_daily_read"),
+  ],
+);
