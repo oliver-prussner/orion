@@ -7,9 +7,13 @@ name: Database backup
 # (the restore rehearsal). docs/backup-and-restore.md explains how to restore.
 #
 # Hand runs can choose "self-test", which backs up and restores a throwaway
-# database with made-up rows, to prove the pipeline without any secrets.
+# database with made-up rows, to prove the pipeline without any secrets. The
+# self-test also runs when the backup files or migrations change on main.
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backup.yml", "scripts/backup/**", "drizzle/**"]
   schedule:
     - cron: "0 16 * * *" # 03:00 Sydney (AEDT)
   workflow_dispatch:
@@ -29,12 +33,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SOURCE: ${{ inputs.source || 'dev' }}
+  SOURCE: ${{ inputs.source || (github.event_name == 'push' && 'self-test') || 'dev' }}
   PGCLIENT: postgresql-client-17
 
 jobs:
   backup:
-    name: Export and encrypt (${{ inputs.source || 'dev' }})
+    name: Export and encrypt (${{ inputs.source || (github.event_name == 'push' && 'self-test') || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
