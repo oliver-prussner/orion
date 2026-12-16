@@ -138,3 +138,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** pdf-parse (plain text only, unmaintained core); pdfjs-dist directly (same engine, more setup for Node and serverless); poppler `pdftotext -layout` (native binary, not available on Vercel); asking Claude to read PDFs (D-018: no API spend, and an LLM must not transcribe financial figures software can read).
 - **Trade-offs:** Adds about 3 MB to server dependencies. Scanned PDFs with no text layer are refused rather than OCR'd.
 - **Date:** 2026-12-16. **Status:** Proposed.
+
+## D-024 Comparisons (C1) built alongside Stage B
+- **Decision:** The Comparisons module (roadmap C1) is built now, in parallel with the remaining Stage B work, instead of after the MVP. Its maths lives in `src/core/finance/comparison.ts`: annual periods are aligned across companies (closest fiscal year end within six months, gaps over three months flagged, with accounting standard and currency differences flagged), each metric is compared only when every company has a value, and a company is named strongest only when at least three dimensions and five metrics are comparable and it leads a strict majority of the covered dimensions. Otherwise Orion says "no clear leader" or "insufficient evidence" with reasons.
+- **Why:** ollie asked for it on 2026-12-16 when offered. The data-free parts (comparison sets, period alignment, conclusion rules) do not overlap other work; metric values come from the B6 ratios (#38, #39) once those land.
+- **Alternatives:** Wait until the MVP is finished (the roadmap's original order).
+- **Trade-offs:** Effort goes to a post-MVP feature before the MVP is complete. Comparisons show little until B6 financial data exists, and ASX financial statements still have no free source.
+- **Date:** 2026-12-16. **Status:** Accepted.
