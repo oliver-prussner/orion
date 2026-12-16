@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { usersRepository } from "@/core/db/repositories/users";
@@ -137,5 +138,26 @@ describe("user scope", () => {
     expect(await bob.deleteDraft(version.id)).toBe(false);
     expect((await bob.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toEqual({ status: "none" });
     expect((await alice.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toMatchObject({ status: "draft" });
+  });
+
+  it("comparison repository functions never return another user's sets", async () => {
+    const ex = await client.query<{ id: string }>("select id from exchanges where code = 'ASX'");
+    const ids: string[] = [];
+    for (const t of ["SCA", "SCB"]) {
+      const r = await client.query<{ id: string }>(
+        `insert into securities (exchange_id, ticker, name, type, currency) values ($1, $2, 'Scope Co', 'stock', 'AUD') returning id`,
+        [ex.rows[0]!.id, t],
+      );
+      ids.push(r.rows[0]!.id);
+    }
+    const alice = comparisonsRepository(db, ALICE);
+    const bob = comparisonsRepository(db, BOB);
+    const set = await alice.createSet({ name: "Scope test", securityIds: ids });
+    expect(await bob.getSet(set.id)).toBeNull();
+    expect(await bob.listSets()).toEqual([]);
+    expect(await bob.updateSet(set.id, { name: "x" })).toBeNull();
+    expect(await bob.replaceMembers(set.id, [ids[1]!, ids[0]!])).toBe(false);
+    expect(await bob.deleteSet(set.id)).toBe(false);
+    expect((await alice.getSet(set.id))!.members.map((m) => m.security.id)).toEqual(ids);
   });
 });
