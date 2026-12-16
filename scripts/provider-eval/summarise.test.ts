@@ -5,6 +5,7 @@ import {
   summariseDividends,
   summarisePrices,
   summariseFx,
+  summariseRbaCsv,
   summariseSplits,
   weekdaysMissing,
 } from "./summarise.ts";
@@ -100,5 +101,20 @@ describe("redactUrl", () => {
     expect(redactUrl("https://eodhd.com/api/eod/BHP.AU?fmt=json&api_token=secret123")).toBe(
       "https://eodhd.com/api/eod/BHP.AU?fmt=json&api_token=REDACTED",
     );
+  });
+});
+
+describe("summariseRbaCsv", () => {
+  it("finds the series column and the latest dated value", () => {
+    const csv = [
+      "F11.1 EXCHANGE RATES,,",
+      "Title,A$1=USD,Trade-weighted Index",
+      "Series ID,FXRUSD,FXRTWI",
+      "12-Dec-2026,0.6450,60.1",
+      "15-Dec-2026,0.6442,60.0",
+      "",
+    ].join("\n");
+    expect(summariseRbaCsv(csv, "FXRUSD")).toEqual({ rows: 2, first: "12-Dec-2026", last: "15-Dec-2026", lastRate: "0.6442" });
+    expect(() => summariseRbaCsv(csv, "FXRJY")).toThrow();
   });
 });

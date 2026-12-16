@@ -11,6 +11,7 @@
  *   probe      EODHD fundamentals for one ASX symbol, to confirm what the plan allows
  *   sec        SEC EDGAR company facts for the 5 US companies (no key)
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
+ *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -23,10 +24,11 @@ import {
   summarisePrices,
   summariseSplits,
   summariseFx,
+  summariseRbaCsv,
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "sec", "fx"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "sec", "fx", "rba"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -70,6 +72,7 @@ async function evaluate(
   url: string,
   summarise: (body: unknown) => unknown,
   headers?: Record<string, string>,
+  parse: (text: string) => unknown = JSON.parse,
 ): Promise<boolean> {
   try {
     const fetched = await get(url, headers);
@@ -78,7 +81,7 @@ async function evaluate(
       log({ ...base, ok: false, error: fetched.text.slice(0, 300) });
       return false;
     }
-    log({ ...base, ok: true, summary: summarise(JSON.parse(fetched.text)) });
+    log({ ...base, ok: true, summary: summarise(parse(fetched.text)) });
     return true;
   } catch (error) {
     log({ ...label, request: redactUrl(url), ok: false, error: error instanceof Error ? error.message : String(error) });
@@ -158,6 +161,13 @@ async function main(): Promise<void> {
     case "fx": {
       const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=AUD&symbols=USD`;
       results.push(await evaluate({ provider: "frankfurter", pair: "AUD/USD" }, url, (body) => summariseFx(body, "USD")));
+      break;
+    }
+    case "rba": {
+      const url = "https://www.rba.gov.au/statistics/tables/csv/f11.1-data.csv";
+      results.push(
+        await evaluate({ provider: "rba", pair: "AUD/USD" }, url, (text) => summariseRbaCsv(String(text), "FXRUSD"), { "User-Agent": "Orion provider evaluation" }, (text) => text),
+      );
       break;
     }
   }

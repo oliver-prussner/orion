@@ -221,3 +221,21 @@ export function redactUrl(url: string): string {
   if (parsed.searchParams.has("api_token")) parsed.searchParams.set("api_token", "REDACTED");
   return parsed.toString();
 }
+
+/**
+ * Reads the Reserve Bank of Australia's F11.1 exchange-rate CSV and returns the
+ * latest value of one series (e.g. FXRUSD, USD per AUD at 4 pm Sydney time).
+ */
+export function summariseRbaCsv(csv: string, seriesId: string): { rows: number; first: string | null; last: string | null; lastRate: string | null } {
+  const lines = csv.split(/\r?\n/).map((line) => line.split(","));
+  const header = lines.find((cells) => cells[0]?.trim() === "Series ID");
+  if (!header) throw new Error("RBA CSV has no 'Series ID' row");
+  const column = header.findIndex((cell) => cell.trim() === seriesId);
+  if (column < 1) throw new Error(`RBA CSV has no series ${seriesId}`);
+  const rows = lines
+    .filter((cells) => /^\d{2}-[A-Z][a-z]{2}-\d{4}$/.test(cells[0]?.trim() ?? ""))
+    .map((cells) => ({ date: cells[0]?.trim() ?? "", value: cells[column]?.trim() ?? "" }))
+    .filter((row) => row.value !== "");
+  const last = rows.at(-1);
+  return { rows: rows.length, first: rows[0]?.date ?? null, last: last?.date ?? null, lastRate: last?.value ?? null };
+}
