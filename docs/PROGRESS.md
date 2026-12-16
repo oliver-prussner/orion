@@ -44,13 +44,14 @@ Last updated: 2026-12-16
 - 2026-12-16 B4 realised gains and income by Australian financial year (issue #33, the part that needs no prices): `summariseFinancialYears` in the finance library splits gains into those held 12 months or more (ATO rule: not counting the day bought or the day sold) and others, applies the year's losses to non-discount gains first, then the 50% discount; totals dividends, franking credits, withholding and interest. Golden tests with hand-worked values. Shown per account as an estimate (no carried-forward losses). Unrealised gains wait for prices.
 - 2026-12-16 B4 return maths (issue #35, functions): `timeWeightedReturn` (daily chain-linking, flows at the close), `annualise` (365-day years) and `xirr` (money-weighted, bisection to 1e-12) in the finance library with hand-worked golden tests. They run on real data once daily valuations exist (#34, needs prices).
 - 2026-12-16 B4 daily valuation engine (issue #34, engine): `dailyValues` replays the ledger day by day and values holdings at the last close, converting foreign prices at the day's rate, with cost base, unrealised gain and missing prices per day; `flowsByDate` gives the external flows for TWR and XIRR (D-023, proposed). Golden tests on made-up prices. Needs stored prices (#18, #20) before it shows real values.
+- 2026-12-16 A3 passkeys (issue #11): "Sign in with passkey" on the sign-in page and an add/remove passkeys list in Settings, using Supabase passkeys (experimental, enabled by ollie). The allow-list is now checked on every request, not only when a magic link is sent, so a session from any sign-in method must belong to an allowed email. Until Orion is hosted, passkeys only work on a local copy (RP ID `localhost`); the RP ID and origins change once it has a real web address, and passkeys made before then must be added again.
 
 ## Outstanding tasks
 
 1. A6: EODHD dividend and split runs (one a day, 20-call limit), ASX checks, then the price provider decision.
 2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
 3. Stage B: gains and daily AUD valuations (#33, #34, need prices). ollie can now load real history: import the FY2025 and FY2026 statements and recent contract notes, then add the WA8 to CMM takeover by hand.
-4. Passkeys (#11) once ollie enables Supabase passkeys.
+4. Passkeys: set the Supabase RP ID and origins to Orion's real web address once it is hosted.
 
 ## Blockers
 

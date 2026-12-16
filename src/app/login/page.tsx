@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { LoginForm } from "./login-form";
+import { PasskeySignIn } from "./passkey-sign-in";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -23,6 +24,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
         <LinkError searchParams={searchParams} />
       </Suspense>
       <LoginForm />
+      <PasskeySignIn />
     </div>
   );
 }
