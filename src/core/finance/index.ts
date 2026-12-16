@@ -8,6 +8,7 @@ export * from "./periods";
 export * from "./ledger";
 export * from "./tax-year";
 export * from "./returns";
+export * from "./risk";
 export * from "./valuation";
 export * from "./price-change";
 export * from "./comparison";
