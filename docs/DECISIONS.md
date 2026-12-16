@@ -151,4 +151,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** ollie asked for it on 2026-12-16 when offered. The data-free parts (comparison sets, period alignment, conclusion rules) do not overlap other work; metric values come from the B6 ratios (#38, #39) once those land.
 - **Alternatives:** Wait until the MVP is finished (the roadmap's original order).
 - **Trade-offs:** Effort goes to a post-MVP feature before the MVP is complete. Comparisons show little until B6 financial data exists, and ASX financial statements still have no free source.
+
+## D-025 Automated accessibility checks with axe-core
+- **Decision:** Every module page and the sign-in page are checked against WCAG 2.2 level A and AA rules in the Playwright end-to-end tests, in light and dark themes, using `@axe-core/playwright` (dev dependency only). Any violation fails CI. A skip link lets keyboard users jump past the navigation.
+- **Why:** PRODUCT_SPEC §14 asks for a responsive app usable on desktop and mobile; automated checks catch contrast, labelling and structure problems before they reach ollie, and new modules are covered automatically because the test reads the module list.
+- **Alternatives:** Lighthouse accessibility score (coarser, and harder to point at the failing element); manual audits only (easy to forget).
+- **Trade-offs:** Automated rules find roughly a third to a half of real accessibility problems; keyboard and screen-reader checks by hand are still needed for new interactive screens. Not shipped to the browser.
 - **Date:** 2026-12-16. **Status:** Accepted.

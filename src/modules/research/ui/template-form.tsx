@@ -1,0 +1,60 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { templateAction, type TemplateState } from "./actions";
+
+const INITIAL: TemplateState = { status: "idle", message: "" };
+
+/** Step 1: build the instructions to paste into a Claude session (D-018). */
+export function TemplateForm() {
+  const [state, action, pending] = useActionState(templateAction, INITIAL);
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    if (!state.prompt) return;
+    await navigator.clipboard.writeText(state.prompt);
+    setCopied(true);
+  }
+
+  return (
+    <div className="flex flex-col gap-3">
+      <form action={action} className="flex flex-wrap items-end gap-3" onSubmit={() => setCopied(false)}>
+        <label className="flex flex-col gap-1 text-sm">
+          Exchange
+          <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
+            <option>ASX</option>
+            <option>NASDAQ</option>
+            <option>NYSE</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Code
+          <input name="code" required maxLength={10} placeholder="WA1" className="w-24 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Company name
+          <input name="name" required maxLength={200} placeholder="Company name" className="w-64 rounded border border-border bg-transparent px-2 py-1.5" />
+        </label>
+        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+          {pending ? "Working…" : "Make instructions"}
+        </button>
+      </form>
+      {state.status === "error" && (
+        <p role="status" className="text-sm text-red-600">
+          {state.message}
+        </p>
+      )}
+      {state.prompt && (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-3">
+            <button type="button" onClick={copy} className="rounded border border-border px-3 py-1.5 text-sm">
+              {copied ? "Copied" : "Copy instructions"}
+            </button>
+            <span className="text-sm text-muted">Paste them into a new Claude chat with web search on, then save Claude&apos;s answer as a .json file.</span>
+          </div>
+          <textarea readOnly value={state.prompt} aria-label="Research instructions" rows={10} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
+        </div>
+      )}
+    </div>
+  );
+}
