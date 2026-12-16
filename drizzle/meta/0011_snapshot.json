@@ -1,5 +1,5 @@
 {
-  "id": "cc2c2ea6-b843-4ce3-bb86-cc71d42deb23",
+  "id": "2578a765-1ce9-42f6-b83d-3391f7c6d3d1",
   "prevId": "302f14f5-89e7-431c-8ba2-971e2bb4fc8f",
   "version": "7",
   "dialect": "postgresql",
@@ -3916,8 +3916,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.financial_line_items": {
-      "name": "financial_line_items",
+    "public.alerts": {
+      "name": "alerts",
       "schema": "",
       "columns": {
         "id": {
@@ -3927,35 +3927,80 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "report_id": {
-          "name": "report_id",
+        "user_id": {
+          "name": "user_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": true
         },
-        "code": {
-          "name": "code",
-          "type": "text",
+        "automation_id": {
+          "name": "automation_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
-        "label": {
-          "name": "label",
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "materiality": {
+          "name": "materiality",
+          "type": "materiality",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
           "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "value": {
-          "name": "value",
-          "type": "numeric",
+        "reason": {
+          "name": "reason",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
         },
-        "position": {
-          "name": "position",
-          "type": "integer",
+        "figures": {
+          "name": "figures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "evidence": {
+          "name": "evidence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3973,39 +4018,38 @@
         }
       },
       "indexes": {
-        "financial_line_items_code_uq": {
-          "name": "financial_line_items_code_uq",
+        "alerts_user_dedupe_uq": {
+          "name": "alerts_user_dedupe_uq",
           "columns": [
             {
-              "expression": "report_id",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "code",
+              "expression": "dedupe_key",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             }
           ],
           "isUnique": true,
-          "where": "code is not null",
           "concurrently": false,
           "method": "btree",
           "with": {}
         },
-        "financial_line_items_report_idx": {
-          "name": "financial_line_items_report_idx",
+        "alerts_user_created_idx": {
+          "name": "alerts_user_created_idx",
           "columns": [
             {
-              "expression": "report_id",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "position",
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4018,209 +4062,48 @@
         }
       },
       "foreignKeys": {
-        "financial_line_items_report_id_financial_reports_id_fk": {
-          "name": "financial_line_items_report_id_financial_reports_id_fk",
-          "tableFrom": "financial_line_items",
-          "tableTo": "financial_reports",
+        "alerts_user_id_users_id_fk": {
+          "name": "alerts_user_id_users_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "users",
           "columnsFrom": [
-            "report_id"
+            "user_id"
           ],
           "columnsTo": [
             "id"
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "financial_line_items_read": {
-          "name": "financial_line_items_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
+        },
+        "alerts_automation_id_automations_id_fk": {
+          "name": "alerts_automation_id_automations_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automations",
+          "columnsFrom": [
+            "automation_id"
           ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {
-        "financial_line_items_label_present": {
-          "name": "financial_line_items_label_present",
-          "value": "length(trim(label)) > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.financial_reports": {
-      "name": "financial_reports",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "statement_type": {
-          "name": "statement_type",
-          "type": "statement_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fiscal_period": {
-          "name": "fiscal_period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_start": {
-          "name": "period_start",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_end": {
-          "name": "period_end",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_length": {
-          "name": "period_length",
-          "type": "period_length",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "accounting_standard": {
-          "name": "accounting_standard",
-          "type": "accounting_standard",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit": {
-          "name": "unit",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "licence": {
-          "name": "licence",
-          "type": "data_licence",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retrieved_at": {
-          "name": "retrieved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "financial_reports_period_uq": {
-          "name": "financial_reports_period_uq",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "statement_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_length",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
+          "columnsTo": [
+            "id"
           ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
+          "onDelete": "set null",
+          "onUpdate": "no action"
         },
-        "financial_reports_security_idx": {
-          "name": "financial_reports_security_idx",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
+        "alerts_run_id_automation_runs_id_fk": {
+          "name": "alerts_run_id_automation_runs_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automation_runs",
+          "columnsFrom": [
+            "run_id"
           ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "financial_reports_security_id_securities_id_fk": {
-          "name": "financial_reports_security_id_securities_id_fk",
-          "tableFrom": "financial_reports",
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "alerts_security_id_securities_id_fk": {
+          "name": "alerts_security_id_securities_id_fk",
+          "tableFrom": "alerts",
           "tableTo": "securities",
           "columnsFrom": [
             "security_id"
@@ -4228,6 +4111,474 @@
           "columnsTo": [
             "id"
           ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "alerts_select_own": {
+          "name": "alerts_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_insert_own": {
+          "name": "alerts_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_update_own": {
+          "name": "alerts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "alerts_delete_own": {
+          "name": "alerts_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "alerts_title_length": {
+          "name": "alerts_title_length",
+          "value": "char_length(title) between 1 and 200"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.automation_runs": {
+      "name": "automation_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "automation_id": {
+          "name": "automation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "automation_trigger",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_date": {
+          "name": "run_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "automation_run_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "results": {
+          "name": "results",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "alerts_raised": {
+          "name": "alerts_raised",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "automation_runs_automation_idx": {
+          "name": "automation_runs_automation_idx",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "automation_runs_scheduled_uq": {
+          "name": "automation_runs_scheduled_uq",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"automation_runs\".\"trigger\" = 'schedule'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "automation_runs_user_id_users_id_fk": {
+          "name": "automation_runs_user_id_users_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_automation_id_automations_id_fk": {
+          "name": "automation_runs_automation_id_automations_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "automations",
+          "columnsFrom": [
+            "automation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_job_id_jobs_id_fk": {
+          "name": "automation_runs_job_id_jobs_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "automation_runs_select_own": {
+          "name": "automation_runs_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_insert_own": {
+          "name": "automation_runs_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_update_own": {
+          "name": "automation_runs_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_delete_own": {
+          "name": "automation_runs_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "automation_runs_cost": {
+          "name": "automation_runs_cost",
+          "value": "cost_usd >= 0"
+        },
+        "automation_runs_finished": {
+          "name": "automation_runs_finished",
+          "value": "(status = 'running') = (finished_at is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.automations": {
+      "name": "automations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "automation_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "watchlist_id": {
+          "name": "watchlist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config": {
+          "name": "config",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "schedule": {
+          "name": "schedule",
+          "type": "automation_schedule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'daily'"
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_materiality": {
+          "name": "min_materiality",
+          "type": "materiality",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'notable'"
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "automations_user_idx": {
+          "name": "automations_user_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "automations_user_id_users_id_fk": {
+          "name": "automations_user_id_users_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_security_id_securities_id_fk": {
+          "name": "automations_security_id_securities_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "automations_watchlist_id_watchlists_id_fk": {
+          "name": "automations_watchlist_id_watchlists_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "watchlists",
+          "columnsFrom": [
+            "watchlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_account_id_accounts_id_fk": {
+          "name": "automations_account_id_accounts_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4235,31 +4586,59 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "financial_reports_read": {
-          "name": "financial_reports_read",
+        "automations_select_own": {
+          "name": "automations_select_own",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "authenticated"
           ],
-          "using": "true"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
+        },
+        "automations_insert_own": {
+          "name": "automations_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
+        },
+        "automations_update_own": {
+          "name": "automations_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automations\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
+        },
+        "automations_delete_own": {
+          "name": "automations_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
         }
       },
       "checkConstraints": {
-        "financial_reports_currency_format": {
-          "name": "financial_reports_currency_format",
-          "value": "currency ~ '^[A-Z]{3}$'"
+        "automations_name_length": {
+          "name": "automations_name_length",
+          "value": "char_length(btrim(name)) between 1 and 80"
         },
-        "financial_reports_period_order": {
-          "name": "financial_reports_period_order",
-          "value": "period_start <= period_end"
+        "automations_one_target": {
+          "name": "automations_one_target",
+          "value": "num_nonnulls(security_id, watchlist_id, account_id) <= 1"
         },
-        "financial_reports_unit_positive": {
-          "name": "financial_reports_unit_positive",
-          "value": "unit > 0"
+        "automations_weekday": {
+          "name": "automations_weekday",
+          "value": "(schedule = 'weekly') = (weekday is not null) and (weekday is null or weekday between 1 and 7)"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -4446,32 +4825,49 @@
         "published"
       ]
     },
-    "public.accounting_standard": {
-      "name": "accounting_standard",
+    "public.automation_kind": {
+      "name": "automation_kind",
       "schema": "public",
       "values": [
-        "us_gaap",
-        "ifrs",
-        "other",
-        "unknown"
+        "price_threshold",
+        "price_move",
+        "margin_of_safety",
+        "portfolio_summary"
       ]
     },
-    "public.period_length": {
-      "name": "period_length",
+    "public.automation_run_status": {
+      "name": "automation_run_status",
       "schema": "public",
       "values": [
-        "annual",
-        "half_year",
-        "quarter"
+        "running",
+        "succeeded",
+        "failed"
       ]
     },
-    "public.statement_type": {
-      "name": "statement_type",
+    "public.automation_schedule": {
+      "name": "automation_schedule",
       "schema": "public",
       "values": [
-        "income",
-        "balance_sheet",
-        "cash_flow"
+        "daily",
+        "weekdays",
+        "weekly"
+      ]
+    },
+    "public.automation_trigger": {
+      "name": "automation_trigger",
+      "schema": "public",
+      "values": [
+        "schedule",
+        "manual"
+      ]
+    },
+    "public.materiality": {
+      "name": "materiality",
+      "schema": "public",
+      "values": [
+        "info",
+        "notable",
+        "material"
       ]
     }
   },

@@ -82,8 +82,15 @@
     {
       "idx": 11,
       "version": "7",
-      "when": 1797426946952,
-      "tag": "0011_financial_statements",
+      "when": 1797426964572,
+      "tag": "0011_automations_and_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797444749010,
+      "tag": "0012_financial_statements",
       "breakpoints": true
     }
   ]
