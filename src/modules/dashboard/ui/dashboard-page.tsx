@@ -1,6 +1,373 @@
-import { PlaceholderPage } from "@/lib/ui/placeholder-page";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { dateInTimeZone } from "@/core/finance";
 import { dashboardModule } from "../index";
+import { loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
+import { grouped, percent, tone } from "./format";
 
 export function DashboardPage() {
-  return <PlaceholderPage module={dashboardModule} />;
+  return (
+    <section className="mx-auto max-w-5xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{dashboardModule.label}</h1>
+      <p className="mt-2 text-muted">{dashboardModule.summary}</p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <DashboardContent />
+      </Suspense>
+    </section>
+  );
+}
+
+async function DashboardContent() {
+  // Per-user data: always render at request time, never at build.
+  await connection();
+  if (!databaseConfigured()) {
+    return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
+  }
+  const user = await signedInUser();
+  if (!user) return <Notice>Please sign in again.</Notice>;
+
+  const data = await loadDashboard(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
+  return (
+    <div className="mt-8 grid gap-6 md:grid-cols-2">
+      <p className="text-sm text-muted md:col-span-2">Values use the latest stored closing prices on or before {data.asOf} (Sydney date).</p>
+      <Attention data={data} />
+      <PortfolioSummary data={data} />
+      <WatchlistMoves data={data} />
+      <Research data={data} />
+      <Card title="Valuation gaps" headingId="valuation-gaps">
+        <Pending>
+          The gap between each security&apos;s price and its intrinsic value will show here once valuations are saved in Orion (roadmap B9) and prices are loaded.
+        </Pending>
+      </Card>
+    </div>
+  );
+}
+
+function Attention({ data }: { data: DashboardData }) {
+  return (
+    <Card title="Needs attention" headingId="attention" wide>
+      {data.attention.length === 0 ? (
+        <p className="text-sm text-muted">Nothing needs your attention.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm">
+          {data.attention.map((item, i) => (
+            <li key={i} className="flex gap-2">
+              <span aria-hidden className={item.kind === "ledger" ? "text-red-600" : "text-amber-600"}>
+                ●
+              </span>
+              <Link className="hover:underline" href={item.href}>
+                {item.text}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+function PortfolioSummary({ data }: { data: DashboardData }) {
+  const { snapshot } = data;
+  return (
+    <Card title="Portfolio" headingId="portfolio" wide>
+      {snapshot.accounts.length === 0 ? (
+        <Pending>
+          No accounts yet.{" "}
+          <Link className="underline" href="/portfolio">
+            Add your CommSec account
+          </Link>{" "}
+          and import its statements to see your portfolio here.
+        </Pending>
+      ) : data.totals.length === 0 ? (
+        <Pending>Holdings cannot be worked out yet; see Needs attention.</Pending>
+      ) : (
+        <div className="flex flex-col gap-6">
+          {data.totals.map((t) => (
+            <Totals key={t.currency} totals={t} financialYear={data.financialYear} />
+          ))}
+          <TopHoldings data={data} />
+          <Link className="text-sm underline" href="/portfolio">
+            Open Portfolio
+          </Link>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Totals({ totals, financialYear }: { totals: CurrencyTotals; financialYear: number }) {
+  const { summary: s, thisYear, currency } = totals;
+  const unpriced = s.holdings - s.priced;
+  return (
+    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <Stat label={`Market value (${currency})`}>
+        {s.priced === 0 ? (
+          <span className="text-muted">Pending prices</span>
+        ) : (
+          <>
+            {grouped(s.pricedValue, 2)}
+            {!s.complete && (
+              <span className="block text-xs font-normal text-muted">
+                {s.priced} of {s.holdings} holdings priced; {unpriced} left out
+              </span>
+            )}
+          </>
+        )}
+      </Stat>
+      <Stat label={`Cost base (${currency})`}>
+        {grouped(s.costBase, 2)}
+        <span className="block text-xs font-normal text-muted">
+          {s.holdings} holding{s.holdings === 1 ? "" : "s"}
+        </span>
+      </Stat>
+      <Stat label="Unrealised gain">
+        {s.priced === 0 ? (
+          <span className="text-muted">Pending prices</span>
+        ) : (
+          <span className={tone(s.unrealisedGain)}>
+            {grouped(s.unrealisedGain, 2)}
+            {s.unrealisedReturn && <span className="block text-xs font-normal">{percent(s.unrealisedReturn)}{!s.complete && " on priced holdings"}</span>}
+          </span>
+        )}
+      </Stat>
+      <Stat label={`FY${financialYear} realised`}>
+        {thisYear ? (
+          <>
+            <span className={thisYear.netCapitalLoss.isPositive() ? tone(thisYear.netCapitalLoss.negated()) : tone(thisYear.netCapitalGain)}>
+              {thisYear.netCapitalLoss.isPositive() ? `loss ${grouped(thisYear.netCapitalLoss, 2)}` : `gain ${grouped(thisYear.netCapitalGain, 2)}`}
+            </span>
+            <span className="block text-xs font-normal text-muted">dividends {grouped(thisYear.dividends, 2)}</span>
+          </>
+        ) : (
+          <span className="text-muted">None yet</span>
+        )}
+      </Stat>
+    </dl>
+  );
+}
+
+function TopHoldings({ data }: { data: DashboardData }) {
+  const { snapshot } = data;
+  const holdings = snapshot.accounts.flatMap((a) =>
+    (a.valuation?.holdings ?? []).map((h) => ({ ...h, account: a.account, weight: a.weights.find((w) => w.securityId === h.securityId)?.weight ?? null })),
+  );
+  if (holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
+  // Largest first: by market value where priced, otherwise by cost base after the priced ones.
+  const sorted = [...holdings].sort((a, b) => {
+    if (a.marketValue && b.marketValue) return b.marketValue.comparedTo(a.marketValue);
+    if (a.marketValue) return -1;
+    if (b.marketValue) return 1;
+    return b.costBase.comparedTo(a.costBase);
+  });
+  const multipleAccounts = snapshot.accounts.length > 1;
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="mb-1 text-left font-medium">Largest holdings</caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Security</th>
+            <th className="py-1 pr-3 text-right font-normal">Last close</th>
+            <th className="py-1 pr-3 text-right font-normal">Value</th>
+            <th className="py-1 pr-3 text-right font-normal">Gain</th>
+            <th className="py-1 text-right font-normal">Weight</th>
+          </tr>
+        </thead>
+        <tbody>
+          {sorted.slice(0, 8).map((h) => {
+            const security = snapshot.securities.get(h.securityId);
+            return (
+              <tr key={`${h.account.id}-${h.securityId}`}>
+                <td className="py-1 pr-3">
+                  <span className="font-medium">{security?.ticker ?? "?"}</span> <span className="text-muted">{security?.name}</span>
+                  {multipleAccounts && <span className="block text-xs text-muted">{h.account.name}</span>}
+                </td>
+                <td className="py-1 pr-3 text-right tabular-nums">
+                  {h.price ? (
+                    <>
+                      {h.price.close.toString()} <span className="text-xs text-muted">{h.price.currency}</span>
+                      <span className="block text-xs text-muted">{h.price.date}</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">Pending</span>
+                  )}
+                </td>
+                <td className="py-1 pr-3 text-right tabular-nums">{h.marketValue ? grouped(h.marketValue, 2) : <span className="text-muted">—</span>}</td>
+                <td className={`py-1 pr-3 text-right tabular-nums ${h.unrealisedGain ? tone(h.unrealisedGain) : ""}`}>
+                  {h.unrealisedGain ? grouped(h.unrealisedGain, 2) : <span className="text-muted">—</span>}
+                </td>
+                <td className="py-1 text-right tabular-nums">{h.weight ? percent(h.weight).replace("+", "") : <span className="text-muted">—</span>}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {sorted.length > 8 && <p className="mt-1 text-xs text-muted">{sorted.length - 8} more on the Portfolio screen.</p>}
+      <p className="mt-1 text-xs text-muted">Weight is the share of the value of priced holdings in the same account.</p>
+    </div>
+  );
+}
+
+function Research({ data }: { data: DashboardData }) {
+  const { dueForReview, drafts, recent, unresearchedHoldings } = data.research;
+  const link = (e: { versionId: string; ticker: string; versionNumber: number }) => (
+    <Link className="hover:underline" href={`/research/${e.versionId}`}>
+      <span className="font-medium">{e.ticker}</span> v{e.versionNumber}
+    </Link>
+  );
+  if (recent.length === 0 && drafts.length === 0) {
+    return (
+      <Card title="Research" headingId="research">
+        <Pending>
+          No research yet.{" "}
+          <Link className="underline" href="/research">
+            Import a research file
+          </Link>{" "}
+          and publish it to see it here, with its review date.
+          {unresearchedHoldings.length > 0 && ` ${unresearchedHoldings.length} of your holdings have no research.`}
+        </Pending>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Research" headingId="research">
+      <div className="flex flex-col gap-4 text-sm">
+        {dueForReview.length > 0 && (
+          <div>
+            <h3 className="mb-1 font-medium">Due for review</h3>
+            <ul className="flex flex-col gap-1">
+              {dueForReview.map((e) => (
+                <li key={e.versionId}>
+                  {link(e)} <span className="text-amber-700 dark:text-amber-400">review due {e.reviewDueOn}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {drafts.length > 0 && (
+          <div>
+            <h3 className="mb-1 font-medium">Drafts to review and publish</h3>
+            <ul className="flex flex-col gap-1">
+              {drafts.slice(0, 5).map((e) => (
+                <li key={e.versionId}>
+                  {link(e)} <span className="text-muted">as of {e.asOf}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {recent.length > 0 && (
+          <div>
+            <h3 className="mb-1 font-medium">Recently published</h3>
+            <ul className="flex flex-col gap-2">
+              {recent.slice(0, 5).map((e) => (
+                <li key={e.versionId}>
+                  {link(e)} <span className="text-muted">as of {e.asOf}{e.reviewDueOn && ` · review ${e.reviewDueOn}`}</span>
+                  <span className="line-clamp-2 block text-muted">{e.summary}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {unresearchedHoldings.length > 0 && (
+          <p className="text-muted">
+            {unresearchedHoldings.length} holding{unresearchedHoldings.length === 1 ? " has" : "s have"} no published research.
+          </p>
+        )}
+        <Link className="underline" href="/research">
+          Open Research
+        </Link>
+      </div>
+    </Card>
+  );
+}
+
+function WatchlistMoves({ data }: { data: DashboardData }) {
+  return (
+    <Card title="Watchlist moves" headingId="watchlist-moves" wide>
+      {data.watchlistCount === 0 ? (
+        <Pending>
+          No watchlists yet.{" "}
+          <Link className="underline" href="/watchlists">
+            Create one
+          </Link>{" "}
+          to follow companies you do not own.
+        </Pending>
+      ) : data.moves.length === 0 ? (
+        <Pending>Your watchlists are empty.</Pending>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Watchlist moves since each security was added</caption>
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Security</th>
+                <th className="py-1 pr-3 font-normal">Watchlist</th>
+                <th className="py-1 pr-3 text-right font-normal">Last close</th>
+                <th className="py-1 text-right font-normal">Since added</th>
+              </tr>
+            </thead>
+            <tbody>
+              {data.moves.slice(0, 8).map((m) => (
+                <tr key={m.itemId}>
+                  <td className="py-1 pr-3">
+                    <span className="font-medium">{m.ticker}</span> <span className="text-muted">{m.name}</span>
+                  </td>
+                  <td className="py-1 pr-3">{m.watchlistName}</td>
+                  <td className="py-1 pr-3 text-right tabular-nums">
+                    {m.latest ? (
+                      <>
+                        {m.latest.close} <span className="text-xs text-muted">{m.latest.currency}</span>
+                        <span className="block text-xs text-muted">{m.latest.date}</span>
+                      </>
+                    ) : (
+                      <span className="text-muted">Pending</span>
+                    )}
+                  </td>
+                  <td className={`py-1 text-right tabular-nums ${m.sinceAdded ? tone(m.sinceAdded) : ""}`}>
+                    {m.sinceAdded ? percent(m.sinceAdded) : <span className="text-xs text-muted">{m.pending}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {data.moves.length > 8 && <p className="mt-1 text-xs text-muted">{data.moves.length - 8} more on the Watchlists screen.</p>}
+          <Link className="mt-2 inline-block text-sm underline" href="/watchlists">
+            Open Watchlists
+          </Link>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function Card({ title, headingId, wide = false, children }: { title: string; headingId: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <section aria-labelledby={headingId} className={`rounded-lg border border-border p-4 ${wide ? "md:col-span-2" : ""}`}>
+      <h2 id={headingId} className="mb-3 text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 text-lg font-semibold tabular-nums">{children}</dd>
+    </div>
+  );
+}
+
+function Pending({ children }: { children: ReactNode }) {
+  return <p className="rounded-md bg-surface px-3 py-2 text-sm text-muted">{children}</p>;
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
 }
