@@ -51,7 +51,7 @@ Findings:
 ### FX (run 2026-12-16)
 
 - Frankfurter (ECB): 255 daily AUD/USD rates for the last 12 months, last 0.6442 on 2026-12-15. ECB rates are set against the euro at 14:15 CET, so AUD/USD is a cross rate, not a quoted one.
-- Reserve Bank of Australia F11.1: added after the first run; result pending. The RBA quotes AUD/USD directly at 4 pm Sydney time, which suits Australian tax reporting better.
+- Reserve Bank of Australia F11.1: 995 daily rows from 3 Jan 2023 to 16 Dec 2026 for 22 currencies; AUD/USD 0.6425 on 16 Dec 2026. The RBA quotes AUD/USD directly at about 4 pm Sydney time, which suits Australian tax reporting better. Its AUD/USD series is sourced from WM/Reuters.
 
 ### Pending
 
@@ -59,4 +59,5 @@ EODHD prices, dividends, splits and fundamentals probe (need the `EODHD_API_KEY`
 
 ## Decision
 
-Pending the results above.
+- FX: Reserve Bank of Australia, with ECB (Frankfurter) as fallback. US statements: SEC EDGAR. Recorded as D-021 (proposed); adapters built.
+- ASX prices, dividends and splits, and ASX statements: pending the EODHD runs.

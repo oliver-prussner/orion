@@ -1,0 +1,190 @@
+import { z } from "zod";
+import { daysBetween, plainDate, toDecimal } from "@/core/finance";
+import { ProviderError } from "../errors";
+import { fetchProviderText, type HttpOptions } from "../http";
+import { fetchRawFirst, type RawResponseStore } from "../raw-store";
+import type {
+  FinancialStatement,
+  FundamentalsProvider,
+  ProviderResult,
+  ProviderSymbol,
+  RawResponse,
+  StatementLineItem,
+  StatementType,
+} from "../types";
+import { validateStatements } from "../validation";
+
+/**
+ * US annual financial statements from SEC EDGAR XBRL "company facts". Free, no
+ * key, public domain. The provider symbol is the company's CIK (e.g. "21344").
+ *
+ * Companies tag the same line with different US-GAAP concepts, and some stop
+ * using a concept (Apple's last `Revenues` fact is from 2018). Each line below
+ * lists the concepts to try in order; for every fiscal year the first concept
+ * with a value wins, and among duplicate facts the most recent filing wins.
+ * Only full fiscal years from 10-K filings in US dollars are read.
+ */
+export const SEC_PROVIDER_ID = "sec-edgar";
+
+interface LineDefinition {
+  readonly code: string;
+  readonly label: string;
+  readonly statement: StatementType;
+  readonly concepts: readonly string[];
+}
+
+export const SEC_LINES: readonly LineDefinition[] = [
+  { statement: "income", code: "revenue", label: "Revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"] },
+  { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
+  { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
+  { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss"] },
+  { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
+  { statement: "balance_sheet", code: "total_assets", label: "Total assets", concepts: ["Assets"] },
+  { statement: "balance_sheet", code: "total_liabilities", label: "Total liabilities", concepts: ["Liabilities"] },
+  {
+    statement: "balance_sheet",
+    code: "shareholders_equity",
+    label: "Shareholders' equity",
+    concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
+  },
+  { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities"] },
+  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment"] },
+  { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
+];
+
+const fact = z.object({
+  start: z.string().optional(),
+  end: z.string(),
+  val: z.number(),
+  accn: z.string(),
+  fy: z.number().nullable().optional(),
+  fp: z.string().nullable().optional(),
+  form: z.string(),
+  filed: z.string(),
+});
+type Fact = z.infer<typeof fact>;
+
+const companyFacts = z.object({
+  cik: z.number(),
+  entityName: z.string(),
+  facts: z.object({
+    "us-gaap": z.record(z.string(), z.object({ units: z.record(z.string(), z.array(fact)) })).optional(),
+  }),
+});
+
+const ANNUAL_MIN_DAYS = 350;
+const ANNUAL_MAX_DAYS = 380;
+
+function isAnnual(f: Fact): boolean {
+  if (f.form !== "10-K" || f.fp !== "FY") return false;
+  if (f.start === undefined) return true; // Balance sheet instant.
+  const days = daysBetween(plainDate(f.start), plainDate(f.end));
+  return days >= ANNUAL_MIN_DAYS && days <= ANNUAL_MAX_DAYS;
+}
+
+/** The company's fiscal-year label for each period end, taken from the 10-K whose main period it is. */
+function fiscalYearLabels(facts: readonly Fact[]): Map<string, string> {
+  const primaryEnd = new Map<string, { end: string; fy: number | null }>();
+  for (const f of facts) {
+    const current = primaryEnd.get(f.accn);
+    if (!current || f.end > current.end) primaryEnd.set(f.accn, { end: f.end, fy: f.fy ?? null });
+  }
+  const labels = new Map<string, string>();
+  for (const { end, fy } of primaryEnd.values()) {
+    if (fy !== null) labels.set(end, `FY${fy}`);
+  }
+  return labels;
+}
+
+export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialStatement[] {
+  let parsed: z.infer<typeof companyFacts>;
+  try {
+    parsed = companyFacts.parse(JSON.parse(raw.body));
+  } catch (error) {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
+  }
+  const gaap = parsed.facts["us-gaap"] ?? {};
+  const annualFacts = (concept: string) => (gaap[concept]?.units.USD ?? []).filter(isAnnual);
+  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flatMap(annualFacts)));
+
+  // statement type -> period end -> { start, items by code }
+  const periods = new Map<StatementType, Map<string, { start: string; items: Map<string, StatementLineItem> }>>();
+  for (const line of SEC_LINES) {
+    for (const concept of line.concepts) {
+      const latestByPeriod = new Map<string, Fact>();
+      for (const f of annualFacts(concept)) {
+        const previous = latestByPeriod.get(f.end);
+        if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
+      }
+      for (const [end, f] of latestByPeriod) {
+        const byEnd = periods.get(line.statement) ?? new Map();
+        periods.set(line.statement, byEnd);
+        const period = byEnd.get(end) ?? { start: f.start ?? end, items: new Map<string, StatementLineItem>() };
+        byEnd.set(end, period);
+        if (!period.items.has(line.code)) {
+          period.items.set(line.code, { label: line.label, code: line.code, value: toDecimal(String(f.val)) });
+        }
+      }
+    }
+  }
+
+  const statements: FinancialStatement[] = [];
+  for (const [type, byEnd] of periods) {
+    for (const [end, period] of byEnd) {
+      statements.push({
+        type,
+        fiscalPeriod: labels.get(end) ?? `FY${end.slice(0, 4)}`,
+        periodStart: plainDate(period.start),
+        periodEnd: plainDate(end),
+        currency: "USD",
+        unit: toDecimal(1),
+        lineItems: SEC_LINES.filter((line) => period.items.has(line.code)).map((line) => period.items.get(line.code)!),
+      });
+    }
+  }
+  const order: StatementType[] = ["income", "balance_sheet", "cash_flow"];
+  statements.sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || order.indexOf(a.type) - order.indexOf(b.type));
+  return validateStatements(SEC_PROVIDER_ID, statements);
+}
+
+export interface SecEdgarProviderOptions extends HttpOptions {
+  readonly store: RawResponseStore;
+  /**
+   * SEC asks automated clients to identify themselves in the User-Agent
+   * (https://www.sec.gov/os/accessing-edgar-data). Set from configuration.
+   */
+  readonly userAgent: string;
+  /** Reuse a stored response younger than this. Default 1 day. */
+  readonly maxAgeMs?: number;
+  readonly now?: () => Date;
+}
+
+export class SecEdgarProvider implements FundamentalsProvider {
+  readonly id = SEC_PROVIDER_ID;
+
+  constructor(private readonly options: SecEdgarProviderOptions) {}
+
+  async getFinancialStatements(symbol: ProviderSymbol): Promise<ProviderResult<FinancialStatement[]>> {
+    if (symbol.provider !== SEC_PROVIDER_ID || !/^\d{1,10}$/.test(symbol.symbol)) {
+      throw new ProviderError(SEC_PROVIDER_ID, "unsupported", `expected a numeric SEC CIK, got ${symbol.provider}:${symbol.symbol}`);
+    }
+    const cik = symbol.symbol.padStart(10, "0");
+    const request = `GET data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
+    return fetchRawFirst({
+      provider: SEC_PROVIDER_ID,
+      licence: "public",
+      requestKey: `companyfacts/${cik}`,
+      request,
+      maxAgeMs: this.options.maxAgeMs ?? 24 * 60 * 60 * 1000,
+      store: this.options.store,
+      now: this.options.now,
+      fetchRaw: () =>
+        fetchProviderText(SEC_PROVIDER_ID, `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`, request, {
+          ...this.options,
+          headers: { "User-Agent": this.options.userAgent, Accept: "application/json", ...this.options.headers },
+        }),
+      parse: parseSecCompanyFacts,
+    });
+  }
+}
+

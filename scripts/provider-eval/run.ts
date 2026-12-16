@@ -11,6 +11,7 @@
  *   probe      EODHD fundamentals for one ASX symbol, to confirm what the plan allows
  *   sec        SEC EDGAR company facts for the 5 US companies (no key)
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
+ *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
@@ -25,10 +26,11 @@ import {
   summariseSplits,
   summariseFx,
   summariseRbaCsv,
+  trimCompanyFacts,
 } from "./summarise.ts";
-import { EVAL_UNIVERSE, SEC_CONCEPTS } from "./universe.ts";
+import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "sec", "fx", "rba"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "sec", "sec-sample", "fx", "rba"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -158,6 +160,18 @@ async function main(): Promise<void> {
       }
       break;
     }
+    case "sec-sample": {
+      const userAgent = process.env.SEC_USER_AGENT || "Orion provider evaluation (private, non-commercial research tool)";
+      const url = "https://data.sec.gov/api/xbrl/companyfacts/CIK0000021344.json";
+      const keep = new Set(SEC_SAMPLE_CONCEPTS);
+      results.push(
+        await evaluate({ provider: "sec-edgar", symbol: "KO.US", endpoint: "sample" }, url, (body) => trimCompanyFacts(body, keep, "2025-01-01"), {
+          "User-Agent": userAgent,
+          Accept: "application/json",
+        }),
+      );
+      break;
+    }
     case "fx": {
       const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=AUD&symbols=USD`;
       results.push(await evaluate({ provider: "frankfurter", pair: "AUD/USD" }, url, (body) => summariseFx(body, "USD")));
@@ -166,7 +180,17 @@ async function main(): Promise<void> {
     case "rba": {
       const url = "https://www.rba.gov.au/statistics/tables/csv/f11.1-data.csv";
       results.push(
-        await evaluate({ provider: "rba", pair: "AUD/USD" }, url, (text) => summariseRbaCsv(String(text), "FXRUSD"), { "User-Agent": "Orion provider evaluation" }, (text) => text),
+        await evaluate(
+          { provider: "rba", pair: "AUD/USD" },
+          url,
+          (text) => {
+            const lines = String(text).split(/\r?\n/);
+            // Header rows and the latest rows, to record the file layout for adapter tests.
+            return { ...summariseRbaCsv(String(text), "FXRUSD"), head: lines.slice(0, 12), tail: lines.filter((l) => l.trim() !== "").slice(-3) };
+          },
+          { "User-Agent": "Orion provider evaluation" },
+          (text) => text,
+        ),
       );
       break;
     }

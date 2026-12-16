@@ -239,3 +239,27 @@ export function summariseRbaCsv(csv: string, seriesId: string): { rows: number; 
   const last = rows.at(-1);
   return { rows: rows.length, first: rows[0]?.date ?? null, last: last?.date ?? null, lastRate: last?.value ?? null };
 }
+
+/**
+ * Cuts an SEC company-facts response down to some concepts and 10-K facts filed
+ * on or after `filedFrom`, keeping the original structure, for test fixtures.
+ */
+export function trimCompanyFacts(body: unknown, concepts: ReadonlySet<string>, filedFrom: string): unknown {
+  const parsed = z
+    .object({
+      cik: z.number(),
+      entityName: z.string(),
+      facts: z.object({ "us-gaap": z.record(z.string(), z.object({ label: z.string().nullable().optional(), units: z.record(z.string(), z.array(z.record(z.string(), z.unknown()))) })) }),
+    })
+    .parse(body);
+  const gaap: Record<string, unknown> = {};
+  for (const [concept, fact] of Object.entries(parsed.facts["us-gaap"])) {
+    if (!concepts.has(concept)) continue;
+    const units: Record<string, unknown[]> = {};
+    for (const [unit, rows] of Object.entries(fact.units)) {
+      units[unit] = rows.filter((row) => row.form === "10-K" && typeof row.filed === "string" && row.filed >= filedFrom);
+    }
+    gaap[concept] = { label: fact.label ?? null, units };
+  }
+  return { cik: parsed.cik, entityName: parsed.entityName, facts: { "us-gaap": gaap } };
+}

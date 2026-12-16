@@ -39,3 +39,16 @@ export const SEC_CONCEPTS = [
   "StockholdersEquity",
   "NetCashProvidedByUsedInOperatingActivities",
 ] as const;
+
+/** Concepts kept in the recorded SEC sample used by the adapter tests. */
+export const SEC_SAMPLE_CONCEPTS = [
+  ...SEC_CONCEPTS,
+  "CostOfGoodsAndServicesSold",
+  "OperatingIncomeLoss",
+  "Liabilities",
+  "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest",
+  "CashAndCashEquivalentsAtCarryingValue",
+  "PaymentsToAcquirePropertyPlantAndEquipment",
+  "PaymentsOfDividends",
+  "EarningsPerShareDiluted",
+] as const;
