@@ -50,6 +50,13 @@
       "when": 1797421168992,
       "tag": "0006_portfolio_ledger",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797422685583,
+      "tag": "0007_import_sources_and_asx",
+      "breakpoints": true
     }
   ]
 }

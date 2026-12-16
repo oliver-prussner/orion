@@ -1,0 +1,70 @@
+import { and, eq, inArray } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import * as schema from "../schema";
+import { auditLog, exchanges, securities } from "../schema";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+export type SecurityRow = typeof securities.$inferSelect;
+export type NewSecurity = {
+  exchangeCode: string;
+  ticker: string;
+  name: string;
+  type: SecurityRow["type"];
+  currency: string;
+};
+
+/**
+ * The shared security master (one row per listing, not per user). Server code
+ * only: signed-in users can read it, and only the server connection writes it.
+ */
+export function securityMasterRepository(db: Database) {
+  async function exchangeId(code: string): Promise<string> {
+    const [row] = await db.select({ id: exchanges.id }).from(exchanges).where(eq(exchanges.code, code));
+    if (!row) throw new Error(`Exchange ${code} is not in the database`);
+    return row.id;
+  }
+
+  return {
+    /** Active listings on one exchange for the given tickers, keyed by ticker. */
+    async findActive(exchangeCode: string, tickers: readonly string[]): Promise<Map<string, SecurityRow>> {
+      if (tickers.length === 0) return new Map();
+      const rows = await db
+        .select({ security: securities })
+        .from(securities)
+        .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
+        .where(and(eq(exchanges.code, exchangeCode), eq(securities.status, "active"), inArray(securities.ticker, [...tickers])));
+      return new Map(rows.map((r) => [r.security.ticker, r.security]));
+    },
+
+    /**
+     * Returns the active listing, creating it when it does not exist yet. The
+     * creation is audited with the user whose import caused it.
+     */
+    async ensure(input: NewSecurity, causedByUserId: string, context: string): Promise<SecurityRow> {
+      const id = await exchangeId(input.exchangeCode);
+      return db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(securities)
+          .where(and(eq(securities.exchangeId, id), eq(securities.ticker, input.ticker), eq(securities.status, "active")));
+        if (existing) return existing;
+        const [row] = await tx
+          .insert(securities)
+          .values({ exchangeId: id, ticker: input.ticker, name: input.name, type: input.type, currency: input.currency })
+          .returning();
+        await tx.insert(auditLog).values({
+          userId: causedByUserId,
+          actor: "system",
+          action: "create",
+          entityType: "securities",
+          entityId: row!.id,
+          after: JSON.parse(JSON.stringify(row)) as Record<string, unknown>,
+          context,
+        });
+        return row!;
+      });
+    },
+  };
+}
+
+export type SecurityMasterRepository = ReturnType<typeof securityMasterRepository>;
