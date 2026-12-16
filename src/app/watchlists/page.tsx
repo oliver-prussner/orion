@@ -4,6 +4,6 @@ import { WatchlistsPage } from "@/modules/watchlists/ui/watchlists-page";
 
 export const metadata: Metadata = { title: watchlistsModule.label };
 
-export default function Page() {
-  return <WatchlistsPage />;
+export default function Page({ searchParams }: PageProps<"/watchlists">) {
+  return <WatchlistsPage searchParams={searchParams} />;
 }

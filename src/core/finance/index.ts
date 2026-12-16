@@ -9,3 +9,4 @@ export * from "./ledger";
 export * from "./tax-year";
 export * from "./returns";
 export * from "./valuation";
+export * from "./price-change";

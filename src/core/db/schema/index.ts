@@ -5,3 +5,4 @@ export * from "./evidence";
 export * from "./ai";
 export * from "./portfolio";
 export * from "./watchlists";
+export * from "./research";
