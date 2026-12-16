@@ -35,3 +35,55 @@ export async function findUser(db: Database, id: string) {
   const [row] = await db.select().from(users).where(eq(users.id, id));
   return row ?? null;
 }
+
+export type UserRow = typeof users.$inferSelect;
+
+/** Preferences a user can change in Settings. Validated by the caller. */
+export interface UserPreferences {
+  displayName: string | null;
+  reportingCurrency: string;
+  timeZone: string;
+}
+
+const PREFERENCE_KEYS = ["displayName", "reportingCurrency", "timeZone"] as const satisfies readonly (keyof UserPreferences)[];
+
+/**
+ * The signed-in user's own row. Every query filters by `userId` (CLAUDE.md §4);
+ * a change writes an audit entry, holding only the fields that changed, in the
+ * same database transaction.
+ */
+export function usersRepository(db: Database, userId: string) {
+  return {
+    async get(): Promise<UserRow | null> {
+      return findUser(db, userId);
+    },
+
+    /** Saves preferences. Returns the row and the names of the fields that changed (none: nothing written). */
+    async updatePreferences(input: UserPreferences): Promise<{ user: UserRow; changed: (keyof UserPreferences)[] }> {
+      return db.transaction(async (tx) => {
+        const [current] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+        if (!current) throw new Error(`User ${userId} not found`);
+        const changed = PREFERENCE_KEYS.filter((k) => current[k] !== input[k]);
+        if (changed.length === 0) return { user: current, changed };
+        const [user] = await tx
+          .update(users)
+          .set(Object.fromEntries(changed.map((k) => [k, input[k]])))
+          .where(eq(users.id, userId))
+          .returning();
+        await tx.insert(auditLog).values({
+          userId,
+          actor: "user",
+          action: "update",
+          entityType: "users",
+          entityId: userId,
+          before: Object.fromEntries(changed.map((k) => [k, current[k]])),
+          after: Object.fromEntries(changed.map((k) => [k, input[k]])),
+          context: "settings: preferences",
+        });
+        return { user: user!, changed };
+      });
+    },
+  };
+}
+
+export type UsersRepository = ReturnType<typeof usersRepository>;
