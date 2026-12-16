@@ -75,8 +75,15 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1797426323994,
-      "tag": "0010_research_journal",
+      "when": 1797426178288,
+      "tag": "0010_watchlist_prices_and_us_exchanges",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797426923229,
+      "tag": "0011_research_journal",
       "breakpoints": true
     }
   ]
