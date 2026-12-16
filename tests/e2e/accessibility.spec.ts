@@ -8,7 +8,9 @@ import { MODULES } from "@/app/_shell/modules";
 // page must load with no violations; a new module is covered automatically.
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
-const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name: "Sign in", path: "/login" }];
+const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name: "Sign in", path: "/login" },
+  { name: "Offline", path: "/offline.html" },
+];
 
 async function violations(page: Page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
