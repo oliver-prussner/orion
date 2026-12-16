@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const PORT = 3100;
+const LOCKED_PORT = 3101;
 const isCI = !!process.env.CI;
 
 export default defineConfig({
@@ -22,11 +23,26 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    // CI builds first, then tests the production server. Locally, the dev server is enough.
-    command: isCI ? `npm run start -- --port ${PORT}` : `npm run dev -- --port ${PORT}`,
-    url: `http://localhost:${PORT}`,
-    reuseExistingServer: !isCI,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      // CI builds first, then tests the production server. Locally, the dev server is enough.
+      // No Supabase project in tests, so the sign-in check is bypassed (see src/core/auth/config.ts).
+      command: isCI ? `npm run start -- --port ${PORT}` : `npm run dev -- --port ${PORT}`,
+      url: `http://localhost:${PORT}/login`,
+      reuseExistingServer: !isCI,
+      timeout: 120_000,
+      env: { ORION_E2E_AUTH_BYPASS: "1" },
+    },
+    // A second production server without the bypass proves the app fails closed (tests/e2e/auth.spec.ts).
+    ...(isCI
+      ? [
+          {
+            command: `npm run start -- --port ${LOCKED_PORT}`,
+            url: `http://localhost:${LOCKED_PORT}/login`,
+            reuseExistingServer: false,
+            timeout: 120_000,
+          },
+        ]
+      : []),
+  ],
 });

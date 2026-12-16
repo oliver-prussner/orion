@@ -1,0 +1,47 @@
+import { createServerClient } from "@supabase/ssr";
+import { NextResponse, type NextRequest } from "next/server";
+import { isE2eAuthBypass, isPublicPath, readAuthConfig } from "./config";
+
+/**
+ * Runs before every request (src/proxy.ts): refreshes the Supabase session cookie
+ * and sends anyone without a verified session to /login. Fails closed: if sign-in
+ * is not configured, every protected page returns an error rather than opening up.
+ */
+export async function updateSession(request: NextRequest): Promise<NextResponse> {
+  if (isE2eAuthBypass()) return NextResponse.next({ request });
+
+  let config;
+  try {
+    config = readAuthConfig();
+  } catch (error) {
+    console.error("Sign-in is not configured:", error);
+    if (isPublicPath(request.nextUrl.pathname)) return NextResponse.next({ request });
+    return new NextResponse("Sign-in is not configured for this deployment.", { status: 503 });
+  }
+
+  let response = NextResponse.next({ request });
+  const supabase = createServerClient(config.supabaseUrl, config.supabaseKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
+      },
+      setAll(cookiesToSet, headers) {
+        for (const { name, value } of cookiesToSet) request.cookies.set(name, value);
+        response = NextResponse.next({ request });
+        for (const { name, value, options } of cookiesToSet) response.cookies.set(name, value, options);
+        for (const [key, value] of Object.entries(headers ?? {})) response.headers.set(key, value);
+      },
+    },
+  });
+
+  // getClaims verifies the token; never trust getSession() on the server.
+  const { data } = await supabase.auth.getClaims();
+  if (!data?.claims && !isPublicPath(request.nextUrl.pathname)) {
+    const url = request.nextUrl.clone();
+    url.pathname = "/login";
+    url.search = "";
+    return NextResponse.redirect(url);
+  }
+  // Return this exact response so refreshed cookies reach the browser.
+  return response;
+}
