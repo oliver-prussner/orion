@@ -6,6 +6,7 @@ import { usersRepository } from "@/core/db/repositories/users";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { settingsModule } from "../index";
 import { currencyOptions, timeZoneOptions } from "../services/preferences";
+import { DataSourcesSection } from "./data-sources-section";
 import { PreferencesForm } from "./forms";
 
 export function SettingsPage() {
@@ -59,6 +60,10 @@ async function SettingsContent() {
           currencies={currencyOptions}
           timeZones={timeZoneOptions()}
         />
+      </Section>
+
+      <Section id="data-sources" title="Data sources">
+        <DataSourcesSection userId={user.id} timeZone={user.timeZone} />
       </Section>
 
       <Section id="audit" title="Audit log">

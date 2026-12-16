@@ -1,0 +1,43 @@
+import { describe, expect, it } from "vitest";
+import { dataStatusRepository } from "@/core/db/repositories/data-status";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up rates, prices and jobs only.
+describe("data status repository", () => {
+  it("summarises reference stores per provider and the latest system job of each type", async () => {
+    const { client, db } = await createTestDatabase();
+    const repo = dataStatusRepository(db);
+    expect(await repo.fxRates()).toEqual([]);
+    expect(await repo.latestSystemJobs()).toEqual([]);
+
+    await client.query(`insert into fx_rates_daily (base, quote, date, rate, provider, licence, retrieved_at) values
+      ('AUD', 'USD', '2026-12-14', '0.65', 'rba', 'personal', '2026-12-14T22:00:00Z'),
+      ('AUD', 'USD', '2026-12-15', '0.66', 'rba', 'personal', '2026-12-15T22:00:00Z'),
+      ('AUD', 'EUR', '2026-12-15', '0.60', 'rba', 'personal', '2026-12-15T22:00:00Z')`);
+    await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('TST', 'XTST', 'Test', 'AU', 'AUD', 'Australia/Sydney')`);
+    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'AAA', 'A', 'stock', 'AUD' from exchanges where code = 'TST'`);
+    await client.query(`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at)
+      select id, '2026-12-12', '1.00', 'AUD', 'test', 'personal', '2026-12-13T00:00:00Z' from securities`);
+    await client.query(`insert into provider_responses (provider, request_key, request, content_type, body, body_sha256, licence, retrieved_at)
+      values ('rba', 'k1', 'r', 'text/csv', 'b', repeat('a', 64), 'personal', '2026-12-15T22:00:00Z'),
+             ('rba', 'k2', 'r', 'text/csv', 'b', repeat('b', 64), 'personal', '2026-12-14T22:00:00Z')`);
+
+    await createUser(client, "00000000-0000-4000-8000-00000000000a", "alice@example.com");
+    await client.query(`insert into jobs (type, status, created_at) values
+      ('sync-fx', 'failed', '2026-12-14T22:00:00Z'), ('sync-fx', 'succeeded', '2026-12-15T22:00:00Z'), ('other', 'queued', '2026-12-15T22:00:00Z')`);
+    await client.query(`insert into jobs (type, status, user_id) values ('user-job', 'queued', '00000000-0000-4000-8000-00000000000a')`);
+
+    expect(await repo.fxRates()).toEqual([
+      { provider: "rba", rows: 3, series: 2, latestDate: "2026-12-15", lastRetrievedAt: new Date("2026-12-15T22:00:00Z") },
+    ]);
+    expect(await repo.prices()).toEqual([
+      { provider: "test", rows: 1, series: 1, latestDate: "2026-12-12", lastRetrievedAt: new Date("2026-12-13T00:00:00Z") },
+    ]);
+    expect(await repo.rawResponses()).toEqual([{ provider: "rba", responses: 2, lastRetrievedAt: new Date("2026-12-15T22:00:00Z") }]);
+    const jobs = await repo.latestSystemJobs();
+    expect(jobs.map((j) => [j.type, j.status])).toEqual([
+      ["other", "queued"],
+      ["sync-fx", "succeeded"],
+    ]);
+  });
+});

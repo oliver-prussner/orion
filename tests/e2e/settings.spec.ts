@@ -51,3 +51,17 @@ test("the audit log lists changes and filters by record type", async ({ page }) 
   await prefs.getByRole("button", { name: "Save preferences" }).click();
   await expect(prefs.getByRole("status")).toHaveText("Saved your name.");
 });
+
+test("data sources show providers, stores, the AI switch and server settings without values", async ({ page }) => {
+  await page.goto("/settings");
+  const sources = page.getByRole("region", { name: "Data sources" });
+  const providers = sources.getByRole("table", { name: "Data providers" });
+  await expect(providers).toContainText("Reserve Bank of Australia");
+  await expect(providers).toContainText("SEC EDGAR");
+  await expect(providers).toContainText("Under evaluation");
+  await expect(sources).toContainText("Switched off");
+  const settings = sources.getByRole("list", { name: "Server settings" });
+  await expect(settings).toContainText("Set: Database connection");
+  // The database URL itself must never appear on the page.
+  await expect(page.locator("body")).not.toContainText("postgres://");
+});
