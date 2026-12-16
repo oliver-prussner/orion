@@ -1,0 +1,171 @@
+/**
+ * A6 provider evaluation runner (issue #19). Runs in GitHub Actions only
+ * (.github/workflows/provider-eval.yml), because the build environment cannot
+ * reach the providers. Prints one JSON summary per company to the job log;
+ * the scores and the decision are written up in docs/provider-evaluation.md.
+ *
+ * Usage: node scripts/provider-eval/run.ts <part>
+ *   prices     EODHD end-of-day prices, last 12 months (15 calls)
+ *   dividends  EODHD dividends, last 12 months (15 calls)
+ *   splits     EODHD splits, last 12 months (15 calls)
+ *   probe      EODHD fundamentals for one ASX symbol, to confirm what the plan allows
+ *   sec        SEC EDGAR company facts for the 5 US companies (no key)
+ *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
+ *
+ * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
+ * Never logs the API key: request URLs are redacted before printing.
+ */
+import { createHash } from "node:crypto";
+import {
+  latestAnnualFacts,
+  redactUrl,
+  summariseDividends,
+  summarisePrices,
+  summariseSplits,
+  summariseFx,
+} from "./summarise.ts";
+import { EVAL_UNIVERSE, SEC_CONCEPTS } from "./universe.ts";
+
+const PARTS = ["prices", "dividends", "splits", "probe", "sec", "fx"] as const;
+type Part = (typeof PARTS)[number];
+
+function isPart(value: string | undefined): value is Part {
+  return PARTS.some((part) => part === value);
+}
+
+function isoDate(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+const today = new Date();
+const to = isoDate(new Date(today.getTime() - 86_400_000));
+const from = isoDate(new Date(Date.UTC(today.getUTCFullYear() - 1, today.getUTCMonth(), today.getUTCDate())));
+
+interface Fetched {
+  status: number;
+  contentType: string;
+  text: string;
+}
+
+async function get(url: string, headers: Record<string, string> = {}): Promise<Fetched> {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(30_000) });
+  return {
+    status: response.status,
+    contentType: response.headers.get("content-type") ?? "",
+    text: await response.text(),
+  };
+}
+
+function log(record: Record<string, unknown>): void {
+  console.log(JSON.stringify(record));
+}
+
+function digest(text: string): string {
+  return createHash("sha256").update(text).digest("hex").slice(0, 16);
+}
+
+/** Fetches, parses JSON and summarises; records failures instead of stopping. */
+async function evaluate(
+  label: Record<string, unknown>,
+  url: string,
+  summarise: (body: unknown) => unknown,
+  headers?: Record<string, string>,
+): Promise<boolean> {
+  try {
+    const fetched = await get(url, headers);
+    const base = { ...label, request: redactUrl(url), status: fetched.status, bytes: fetched.text.length, sha256: digest(fetched.text) };
+    if (fetched.status !== 200) {
+      log({ ...base, ok: false, error: fetched.text.slice(0, 300) });
+      return false;
+    }
+    log({ ...base, ok: true, summary: summarise(JSON.parse(fetched.text)) });
+    return true;
+  } catch (error) {
+    log({ ...label, request: redactUrl(url), ok: false, error: error instanceof Error ? error.message : String(error) });
+    return false;
+  }
+}
+
+function eodhdKey(): string {
+  const key = process.env.EODHD_API_KEY;
+  if (!key) {
+    console.error("::error::EODHD_API_KEY is not set. Add it as a repository secret (see docs/provider-evaluation.md).");
+    process.exit(1);
+  }
+  return key;
+}
+
+function eodhdUrl(path: string, params: Record<string, string>): string {
+  const url = new URL(`https://eodhd.com/api/${path}`);
+  for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+  url.searchParams.set("fmt", "json");
+  url.searchParams.set("api_token", eodhdKey());
+  return url.toString();
+}
+
+async function main(): Promise<void> {
+  const part = process.argv[2];
+  if (!isPart(part)) {
+    console.error(`Usage: run.ts <${PARTS.join("|")}>`);
+    process.exit(2);
+  }
+  log({ part, from, to, startedAt: new Date().toISOString() });
+  const results: boolean[] = [];
+
+  switch (part) {
+    case "prices":
+      for (const company of EVAL_UNIVERSE) {
+        const url = eodhdUrl(`eod/${company.eodhd}`, { from, to, period: "d" });
+        results.push(await evaluate({ provider: "eodhd", symbol: company.eodhd }, url, (body) => summarisePrices(body, from, to)));
+      }
+      break;
+    case "dividends":
+      for (const company of EVAL_UNIVERSE) {
+        const url = eodhdUrl(`div/${company.eodhd}`, { from });
+        results.push(await evaluate({ provider: "eodhd", symbol: company.eodhd }, url, summariseDividends));
+      }
+      break;
+    case "splits":
+      for (const company of EVAL_UNIVERSE) {
+        const url = eodhdUrl(`splits/${company.eodhd}`, { from });
+        results.push(await evaluate({ provider: "eodhd", symbol: company.eodhd }, url, summariseSplits));
+      }
+      break;
+    case "probe": {
+      // Expected to be refused on the free plan; the status code is the finding.
+      const url = eodhdUrl("fundamentals/BHP.AU", { filter: "General::Name,General::CurrencyCode" });
+      results.push(await evaluate({ provider: "eodhd", symbol: "BHP.AU", endpoint: "fundamentals" }, url, (body) => body));
+      break;
+    }
+    case "sec": {
+      // SEC asks automated clients to identify themselves. Set the SEC_USER_AGENT
+      // repository variable to "Orion <contact email>" if SEC refuses the default.
+      const userAgent = process.env.SEC_USER_AGENT || "Orion provider evaluation (private, non-commercial research tool)";
+      for (const company of EVAL_UNIVERSE) {
+        if (company.cik === undefined) continue;
+        const cik = String(company.cik).padStart(10, "0");
+        const url = `https://data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
+        results.push(
+          await evaluate({ provider: "sec-edgar", symbol: company.eodhd }, url, (body) => latestAnnualFacts(body, SEC_CONCEPTS), {
+            "User-Agent": userAgent,
+            Accept: "application/json",
+          }),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 250)); // SEC limit: 10 requests a second.
+      }
+      break;
+    }
+    case "fx": {
+      const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=AUD&symbols=USD`;
+      results.push(await evaluate({ provider: "frankfurter", pair: "AUD/USD" }, url, (body) => summariseFx(body, "USD")));
+      break;
+    }
+  }
+
+  const failed = results.filter((ok) => !ok).length;
+  log({ part, requests: results.length, failed, finishedAt: new Date().toISOString() });
+  // Failures are findings, not crashes; only "probe" is expected to fail.
+  if (failed === results.length && part !== "probe") process.exit(1);
+}
+
+await main();
