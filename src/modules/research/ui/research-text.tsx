@@ -1,0 +1,27 @@
+import { Fragment } from "react";
+
+/**
+ * Research text as written, with [C3] markers turned into links to the claim.
+ * Rendered as plain paragraphs: no Markdown library is added for this (CLAUDE.md §3.8).
+ */
+export function ResearchText({ text }: { text: string }) {
+  const paragraphs = text.split(/\n\s*\n/);
+  return (
+    <>
+      {paragraphs.map((p, i) => (
+        <p key={i} className="whitespace-pre-wrap">
+          {p.split(/(\[C\d{1,4}\])/).map((piece, j) => {
+            const ref = /^\[(C\d{1,4})\]$/.exec(piece)?.[1];
+            return ref ? (
+              <a key={j} href={`#${ref}`} className="align-super text-xs text-sky-700 underline dark:text-sky-300">
+                {ref}
+              </a>
+            ) : (
+              <Fragment key={j}>{piece}</Fragment>
+            );
+          })}
+        </p>
+      ))}
+    </>
+  );
+}
