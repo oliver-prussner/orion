@@ -32,13 +32,15 @@ Last updated: 2026-12-16
 - 2026-12-16 A5 first real adapters (issue #20, part): Reserve Bank of Australia exchange rates and SEC EDGAR US annual statements, both tested against responses recorded from the live sources (D-021, proposed). EODHD (ASX prices) waits for the free-plan runs.
 - 2026-12-16 Nightly FX sync (issue #18, FX part): daily `sync-fx` job stores AUD rates for USD, EUR, GBP, NZD, CAD, CHF, HKD, SGD, CNY and JPY from the RBA into `fx_rates_daily`, re-reading the last 10 days so missed runs and corrections are picked up. The daily database write also keeps the free Supabase project active. Price sync follows the price provider decision.
 - 2026-12-16 Nightly backup (issue #10): "Database backup" workflow exports, encrypts (AES-256, `BACKUP_PASSPHRASE`) and keeps 30 days of private artifacts, then restores each backup into an empty Postgres and compares row counts. Restore guide in `docs/backup-and-restore.md`. Needs the database secret fixed and `BACKUP_PASSPHRASE` added.
+- 2026-12-16 Supabase dev database migrated (all migrations) and first real backup with restore rehearsal passed. Database passwords with symbols are percent-encoded automatically; `npm run db:migrate` reports the database's own error.
+- 2026-12-16 Stage B started (ollie asked to keep going while EODHD's daily quota limits A6). B2 ledger schema (issue #25): `accounts`, `import_batches`, `transactions` with per-type shape checks (buy, sell, deposit, withdrawal, dividend with franking, fee, interest, split, scrip takeover), duplicate broker references refused, same-user triggers, row-level security, and audit entries for every change.
 
 ## Outstanding tasks
 
-1. ollie corrects the `SUPABASE_DEV_DATABASE_URL` secret (remove `[YOUR-PASSWORD]` including the brackets); then re-run "Migrate dev database".
-2. ollie adds the `EODHD_API_KEY` secret (free EODHD account) so the A6 price, dividend and split runs can go ahead.
-3. Finish A6 (EODHD runs, ASX checks) and record the price provider decision; EODHD price adapter (#20); nightly price sync (#18).
-4. ollie adds the `BACKUP_PASSPHRASE` secret (see `docs/backup-and-restore.md`); passkeys (#11) once ollie enables Supabase passkeys.
+1. A6: EODHD dividend and split runs (one a day, 20-call limit), ASX checks, then the price provider decision.
+2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
+3. Stage B in order: portfolio engine (#32), manual entry (#26, #27, #28), CommSec imports (#29, #30) from the samples ollie uploaded (Holdings CSV, FY2025 and FY2026 statements, a contract note).
+4. Passkeys (#11) once ollie enables Supabase passkeys.
 
 ## Blockers
 
