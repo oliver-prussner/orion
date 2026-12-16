@@ -78,7 +78,8 @@ export interface DatedCashFlow {
  * Money-weighted return (XIRR): the yearly rate r at which
  * sum(amount / (1 + r)^(days since first flow / 365)) = 0.
  * Solved by bisection to 1e-12, which always converges once a sign change is
- * bracketed. Fails when every flow has the same sign.
+ * bracketed. Fails when every flow has the same sign, or when the yearly rate
+ * would exceed 1,000,000x (typical of a gain annualised over a few days).
  */
 export function xirr(flows: readonly DatedCashFlow[]): Decimal {
   if (flows.length < 2) throw new ReturnError("Need at least two cash flows.");
