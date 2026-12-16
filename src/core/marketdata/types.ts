@@ -1,4 +1,4 @@
-import type { CurrencyCode, Decimal, PlainDate } from "@/core/finance";
+import type { CurrencyCode, Decimal, PeriodLength, PlainDate } from "@/core/finance";
 
 /**
  * Provider-independent market data contracts (ARCHITECTURE §6, D-009).
@@ -73,16 +73,21 @@ export interface FinancialStatement {
   readonly fiscalPeriod: string;
   readonly periodStart: PlainDate;
   readonly periodEnd: PlainDate;
+  /** Annual, half-year or quarter. A balance sheet takes the length of the period it closes. */
+  readonly periodLength: PeriodLength;
+  readonly accountingStandard: AccountingStandard;
   readonly currency: CurrencyCode;
   /** Multiplier for every value, e.g. 1_000_000 when figures are in millions. */
   readonly unit: Decimal;
   readonly lineItems: readonly StatementLineItem[];
 }
 
+export type AccountingStandard = "us_gaap" | "ifrs" | "other" | "unknown";
+
 export interface StatementLineItem {
   /** The provider's or company's label, kept as reported. */
   readonly label: string;
-  /** Provider field code where one exists. */
+  /** Orion's standard line code (core/finance STANDARD_LINES) where the line maps to one. */
   readonly code: string | null;
   readonly value: Decimal;
 }

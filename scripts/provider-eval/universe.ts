@@ -51,4 +51,18 @@ export const SEC_SAMPLE_CONCEPTS = [
   "PaymentsToAcquirePropertyPlantAndEquipment",
   "PaymentsOfDividends",
   "EarningsPerShareDiluted",
+  // Lines added for valuation and ratios (B6, issue #38).
+  "InterestExpense",
+  "InterestExpenseNonoperating",
+  "InterestExpenseDebt",
+  "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest",
+  "IncomeTaxExpenseBenefit",
+  "WeightedAverageNumberOfDilutedSharesOutstanding",
+  "AssetsCurrent",
+  "LiabilitiesCurrent",
+  "DebtCurrent",
+  "LongTermDebtCurrent",
+  "LongTermDebtNoncurrent",
+  "DepreciationDepletionAndAmortization",
+  "DepreciationAndAmortization",
 ] as const;
