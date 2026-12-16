@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { signedInUser } from "@/core/auth/server";
@@ -58,6 +59,15 @@ async function SettingsContent() {
           currencies={currencyOptions}
           timeZones={timeZoneOptions()}
         />
+      </Section>
+
+      <Section id="audit" title="Audit log">
+        <p className="text-sm text-muted">Orion records every change to your data: what changed, when, and whether you, Orion or an automation made it.</p>
+        <p className="mt-3 text-sm">
+          <Link href="/settings/audit-log" className="underline">
+            Open the audit log
+          </Link>
+        </p>
       </Section>
     </div>
   );

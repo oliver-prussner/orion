@@ -146,9 +146,22 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** Interest on the settlement account is not part of performance. If a cash account is tracked in full later, a second "account including cash" view can be added without changing stored data.
 - **Date:** 2026-12-16. **Status:** Proposed.
 
+## D-024 Comparisons (C1) built alongside Stage B
+- **Decision:** The Comparisons module (roadmap C1) is built now, in parallel with the remaining Stage B work, instead of after the MVP. Its maths lives in `src/core/finance/comparison.ts`: annual periods are aligned across companies (closest fiscal year end within six months, gaps over three months flagged, with accounting standard and currency differences flagged), each metric is compared only when every company has a value, and a company is named strongest only when at least three dimensions and five metrics are comparable and it leads a strict majority of the covered dimensions. Otherwise Orion says "no clear leader" or "insufficient evidence" with reasons.
+- **Why:** ollie asked for it on 2026-12-16 when offered. The data-free parts (comparison sets, period alignment, conclusion rules) do not overlap other work; metric values come from the B6 ratios (#38, #39) once those land.
+- **Alternatives:** Wait until the MVP is finished (the roadmap's original order).
+- **Trade-offs:** Effort goes to a post-MVP feature before the MVP is complete. Comparisons show little until B6 financial data exists, and ASX financial statements still have no free source.
+
 ## D-025 Automated accessibility checks with axe-core
 - **Decision:** Every module page and the sign-in page are checked against WCAG 2.2 level A and AA rules in the Playwright end-to-end tests, in light and dark themes, using `@axe-core/playwright` (dev dependency only). Any violation fails CI. A skip link lets keyboard users jump past the navigation.
 - **Why:** PRODUCT_SPEC §14 asks for a responsive app usable on desktop and mobile; automated checks catch contrast, labelling and structure problems before they reach ollie, and new modules are covered automatically because the test reads the module list.
 - **Alternatives:** Lighthouse accessibility score (coarser, and harder to point at the failing element); manual audits only (easy to forget).
 - **Trade-offs:** Automated rules find roughly a third to a half of real accessibility problems; keyboard and screen-reader checks by hand are still needed for new interactive screens. Not shipped to the browser.
 - **Date:** 2026-12-16. **Status:** Accepted.
+
+## D-026 Offline: a plain offline page, never cached figures
+- **Decision:** The service worker caches exactly one file, `/offline.html`, which contains no data. When a page load fails because there is no connection, it shows that page ("You're offline", with a Try again button). Every page, API response and figure still comes from the network. The manifest gains a stable `id`, scope, language and shortcuts to Portfolio, Research and Watchlists.
+- **Why:** Without it, an installed Orion shows the browser's generic error when offline, which looks broken. Caching pages or figures would risk showing yesterday's prices or holdings as if current, which A1 ruled out.
+- **Alternatives:** full offline caching of recent pages with an "as at" banner (more useful offline, but stale figures are easy to misread and every page would need date labelling); no offline handling (current state).
+- **Trade-offs:** Nothing is readable offline. The cache name carries a version; changing the offline page means bumping it.
+- **Date:** 2026-12-16. **Status:** Accepted. Refines the A1 rule that the service worker caches nothing.
