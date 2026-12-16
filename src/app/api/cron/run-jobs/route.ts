@@ -1,6 +1,6 @@
 import { createDb } from "@/core/db/client";
 import { jobsRepository } from "@/core/db/repositories/jobs";
-import { DAILY_JOBS, JOB_HANDLERS, createJobRunner, enqueueDailyJobs, isAuthorisedCronRequest } from "@/core/jobs";
+import { DAILY_JOBS, createJobHandlers, createJobRunner, enqueueDailyJobs, isAuthorisedCronRequest } from "@/core/jobs";
 
 // Called by the scheduler (Vercel Cron, daily on the Hobby plan). Queues the
 // day's recurring jobs, then works through due jobs within the time limit.
@@ -20,11 +20,12 @@ export async function GET(request: Request) {
   }
   if (!authorised) return Response.json({ error: "Unauthorised" }, { status: 401 });
 
-  const repo = jobsRepository(createDb());
+  const db = createDb();
+  const repo = jobsRepository(db);
   const queued = await enqueueDailyJobs(repo, DAILY_JOBS, new Date());
   const outcomes = await createJobRunner({
     repo,
-    handlers: JOB_HANDLERS,
+    handlers: createJobHandlers(db),
     worker: `cron-${crypto.randomUUID()}`,
   }).runUntilIdle(RUN_BUDGET_MS);
   return Response.json({ queued, outcomes });

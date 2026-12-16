@@ -30,12 +30,13 @@ Last updated: 2026-12-16
 - 2026-12-16 A3 sign-in (issues #11, #12): email magic link through Supabase Auth with `shouldCreateUser: false`, server-side allow-list (`ORION_ALLOWED_EMAILS`), Orion user row and audit entry on first sign-in, every page behind a verified session (`src/proxy.ts`), fails closed when not configured. User-scope test covers every table with `user_id`. Passkeys deferred: Supabase passkeys are experimental (API may change), so they follow once ollie enables them.
 - 2026-12-16 A6 provider evaluation started (issue #19): evaluation runner and a hand-run "Provider evaluation" workflow (providers are called from GitHub's servers because the build environment cannot reach them). Method and results in `docs/provider-evaluation.md`.
 - 2026-12-16 A5 first real adapters (issue #20, part): Reserve Bank of Australia exchange rates and SEC EDGAR US annual statements, both tested against responses recorded from the live sources (D-021, proposed). EODHD (ASX prices) waits for the free-plan runs.
+- 2026-12-16 Nightly FX sync (issue #18, FX part): daily `sync-fx` job stores AUD rates for USD, EUR, GBP, NZD, CAD, CHF, HKD, SGD, CNY and JPY from the RBA into `fx_rates_daily`, re-reading the last 10 days so missed runs and corrections are picked up. The daily database write also keeps the free Supabase project active. Price sync follows the price provider decision.
 
 ## Outstanding tasks
 
 1. ollie corrects the `SUPABASE_DEV_DATABASE_URL` secret (remove `[YOUR-PASSWORD]` including the brackets); then re-run "Migrate dev database".
 2. ollie adds the `EODHD_API_KEY` secret (free EODHD account) so the A6 price, dividend and split runs can go ahead.
-3. Finish A6 (EODHD runs, ASX checks) and record the price provider decision; EODHD price adapter (#20); nightly price and FX sync (#18).
+3. Finish A6 (EODHD runs, ASX checks) and record the price provider decision; EODHD price adapter (#20); nightly price sync (#18).
 4. Nightly database backup (issue #10) once the dev database works; passkeys (#11) once ollie enables Supabase passkeys.
 
 ## Blockers
