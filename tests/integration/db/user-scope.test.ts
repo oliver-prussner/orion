@@ -2,7 +2,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { usersRepository } from "@/core/db/repositories/users";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -137,5 +139,37 @@ describe("user scope", () => {
     expect(await bob.deleteDraft(version.id)).toBe(false);
     expect((await bob.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toEqual({ status: "none" });
     expect((await alice.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toMatchObject({ status: "draft" });
+  });
+
+  it("journal repository functions never return another user's theses, notes or decisions", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "JRN", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const alice = journalRepository(db, ALICE);
+    const bob = journalRepository(db, BOB);
+    await alice.addThesis({ securityId: security.id, statement: "s", wouldChangeMyMind: "w" });
+    const note = await alice.addNote({ securityId: security.id, body: "n" });
+    await alice.recordDecision({ securityId: security.id, action: "watch", decidedOn: "2026-12-16", reasons: "r" });
+    expect(await bob.thesisHistory(security.id)).toEqual([]);
+    expect((await bob.currentTheses([security.id])).size).toBe(0);
+    expect(await bob.notes(security.id)).toEqual([]);
+    expect(await bob.decisions(security.id)).toEqual([]);
+    expect(await bob.deleteNote(note.id)).toBe(false);
+  });
+
+  it("automation repository functions never return another user's automations, runs or alerts", async () => {
+    const alice = automationsRepository(db, ALICE);
+    const bob = automationsRepository(db, BOB);
+    const a = await alice.create({ name: "Weekly summary", kind: "portfolio_summary", config: {}, schedule: "weekly", weekday: 5, minMateriality: "info" });
+    const run = await alice.startRun({ automationId: a.id, trigger: "manual", runDate: "2026-12-16" });
+    await alice.finishRun(run!.id, {
+      status: "succeeded",
+      alerts: [{ securityId: null, materiality: "info", title: "Summary", reason: "r", figures: {}, evidence: [], dedupeKey: "scope-1" }],
+    });
+    expect(await bob.get(a.id)).toBeNull();
+    expect(await bob.list()).toEqual([]);
+    expect(await bob.listRuns(a.id)).toEqual([]);
+    expect(await bob.listAlerts({ includeDismissed: true })).toEqual([]);
+    expect(await bob.unreadAlertCount()).toBe(0);
+    expect(await bob.setEnabled(a.id, false)).toBeNull();
+    expect(await alice.unreadAlertCount()).toBe(1);
   });
 });
