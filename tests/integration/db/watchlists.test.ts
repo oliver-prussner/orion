@@ -1,7 +1,9 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { pricesRepository } from "@/core/db/repositories/prices";
 import { sydneyDate, WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { watchlistRows } from "@/modules/watchlists/services/watchlist-items";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities and prices only.
@@ -74,7 +76,10 @@ describe("watchlists repository", () => {
     const a = await repo.addItem({ watchlistId: list.id, securityId: wla });
     const b = await repo.addItem({ watchlistId: list.id, securityId: wlb });
 
-    expect((await repo.updateItemNote(a.id, "Watch the June quarter"))?.note).toBe("Watch the June quarter");
+    expect(await repo.updateItem(a.id, { note: "Watch the June quarter", entryPrice: "1.20", priceCurrency: "AUD" })).toMatchObject({ note: "Watch the June quarter", entryPrice: "1.20" });
+    expect(await repo.updateItem(a.id, { targetPrice: "2" })).toMatchObject({ note: "Watch the June quarter", entryPrice: "1.20", targetPrice: "2" });
+    await expect(repo.updateItem(a.id, { entryPrice: "-1" })).rejects.toThrow();
+    await expect(repo.addItem({ watchlistId: list.id, securityId: wlc, entryPrice: "1" })).rejects.toThrow();
     expect(await repo.removeItem(a.id)).toBe(true);
     expect(await repo.removeItem(a.id)).toBe(false);
     expect((await repo.listItems(list.id)).map((v) => v.item.id)).toEqual([b.id]);
@@ -93,9 +98,9 @@ describe("watchlists repository", () => {
   it("shows the latest stored close and the close on the day an item was added, or null while prices are pending", async () => {
     const repo = watchlistsRepository(db, ALICE);
     const list = await repo.createWatchlist({ name: "Priced" });
-    const priced = await repo.addItem({ watchlistId: list.id, securityId: wla });
-    await repo.addItem({ watchlistId: list.id, securityId: wlc });
-    await client.query(`update watchlist_items set created_at = '2026-11-02T03:00:00Z' where id = $1`, [priced.id]);
+    await repo.addItem({ watchlistId: list.id, securityId: wla, addedOn: "2026-11-02", entryPrice: "1.20", priceCurrency: "AUD" });
+    const today = await repo.addItem({ watchlistId: list.id, securityId: wlc });
+    expect(today.addedOn).toBe(sydneyDate(new Date()));
 
     await addPrice(wla, "2026-10-30", "1.00");
     await addPrice(wla, "2026-11-02", "1.10");
@@ -103,14 +108,13 @@ describe("watchlists repository", () => {
     await addPrice(wla, "2026-12-15", "1.50", "first", "2026-12-15T10:00:00Z");
     await addPrice(wla, "2026-12-15", "1.55", "second", "2026-12-16T10:00:00Z");
 
-    const items = await repo.listItems(list.id);
-    expect(items.map((v) => v.security.ticker)).toEqual(["WLA", "WLC"]);
-    expect(items[0]).toMatchObject({
-      exchangeCode: "TST",
-      latestClose: { date: "2026-12-15", close: "1.55", currency: "AUD", provider: "second" },
-      closeWhenAdded: { date: "2026-11-02", close: "1.10" },
-    });
-    expect(items[1]).toMatchObject({ latestClose: null, closeWhenAdded: null });
+    const rows = await watchlistRows({ watchlists: repo, prices: pricesRepository(db) }, list.id);
+    expect(rows.map((r) => r.ticker)).toEqual(["WLA", "WLC"]);
+    expect(rows[0]).toMatchObject({ exchangeCode: "TST", addedOn: "2026-11-02", lastClose: { date: "2026-12-15", close: "1.55", currency: "AUD" } });
+    expect(rows[0]!.sinceAdded).toMatchObject({ fromDate: "2026-11-02" });
+    expect(rows[0]!.sinceAdded!.fraction.times(100).toFixed(2)).toBe("40.91");
+    expect(rows[0]!.vsEntry!.times(100).toFixed(2)).toBe("29.17");
+    expect(rows[1]).toMatchObject({ lastClose: null, sinceAdded: null });
   });
 
   it("uses the Sydney calendar date for when an item was added", () => {
@@ -128,7 +132,7 @@ describe("watchlists repository", () => {
     expect(await bob.getWatchlist(list.id)).toBeNull();
     expect(await bob.listItems(list.id)).toEqual([]);
     expect(await bob.updateWatchlist(list.id, { name: "Mine now" })).toBeNull();
-    expect(await bob.updateItemNote(item.id, "x")).toBeNull();
+    expect(await bob.updateItem(item.id, { note: "x" })).toBeNull();
     expect(await bob.removeItem(item.id)).toBe(false);
     expect(await bob.deleteWatchlist(list.id)).toBe(false);
     await expect(bob.addItem({ watchlistId: list.id, securityId: wlb })).rejects.toThrow(WatchlistNotFoundError);

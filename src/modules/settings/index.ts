@@ -4,6 +4,6 @@ export const settingsModule: ModuleInfo = {
   slug: "settings",
   label: "Settings",
   href: "/settings",
-  summary: "Preferences, data providers and users.",
-  plannedMilestone: "A3",
+  summary: "Your profile and preferences, data sources and the audit log.",
+  plannedMilestone: "B",
 };
