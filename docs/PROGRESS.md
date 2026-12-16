@@ -57,6 +57,7 @@ Last updated: 2026-12-16
 - 2026-12-16 Performance budgets (issue #108): CI fails if any module page or the sign-in page loads more than 600 KB of JavaScript or 900 KB in total (uncompressed; about 460 KB and 550 KB today), and checks pages are served compressed.
 - 2026-12-16 Deploy preparation (issue #49, part): security headers on every response (HSTS, no framing, no MIME sniffing, referrer and permissions policies, a base Content-Security-Policy) tested in CI, and `docs/deploy-vercel.md` listing production settings, ollie's one-time steps and post-deploy checks. Vercel is already connected to the repository and builds pull requests and `main`.
 - 2026-12-16 B10 watchlist thesis: each row shows the current thesis from the research journal and links to the security's research page (`/research/security/<id>`). Valuation and margin of safety wait for a stored valuation (B9 store).
+- 2026-12-16 B12 Dashboard v1 (issue #48): "Needs attention" (accounts whose holdings cannot be worked out, holdings with no price, prices more than 5 days old, research due for review); portfolio totals per base currency (market value of priced holdings, cost base, unrealised gain, this financial year's realised gain and dividends) with the largest holdings and their weights; watchlist moves since each security was added; research due for review, drafts waiting, recently published and how many holdings have no research. Unpriced holdings are left out of the value and named, never valued at zero or at cost. The valuation-gap card shows a pending note until valuations are saved (B9 store). New shared read service `src/core/portfolio` (ledger events moved there from the Portfolio module, plus `portfolioSnapshot` for any module to read valued holdings), `fxRatesRepository.latestRates`, and `summariseValuation`, `combineValuationSummaries` and `holdingWeights` in the finance library with hand-worked tests.
 
 ## Outstanding tasks
 
@@ -64,6 +65,7 @@ Last updated: 2026-12-16
 2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
 3. Stage B: gains and daily AUD valuations (#33, #34, need prices). ollie can now load real history: import the FY2025 and FY2026 statements and recent contract notes, then add the WA8 to CMM takeover by hand.
 4. Passkeys: set the Supabase RP ID and origins to Orion's real web address once it is hosted.
+5. Dashboard (#48): add valuation gaps once valuations are saved in Orion (B9 store).
 
 ## Blockers
 
