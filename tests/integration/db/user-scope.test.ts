@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Issue #12: user scope is enforced in every user-owned repository function and
@@ -83,5 +84,16 @@ describe("user scope", () => {
     expect(await bob.listTransactions(account.id)).toEqual([]);
     expect(await bob.deleteTransaction(t.id)).toBe(false);
     expect(await alice.listTransactions(account.id)).toHaveLength(1);
+  });
+
+  it("watchlist repository functions never return another user's watchlists or items", async () => {
+    const alice = watchlistsRepository(db, ALICE);
+    const bob = watchlistsRepository(db, BOB);
+    const list = await alice.createWatchlist({ name: "Scope test" });
+    expect(await bob.getWatchlist(list.id)).toBeNull();
+    expect(await bob.listWatchlists()).toEqual([]);
+    expect(await bob.listItems(list.id)).toEqual([]);
+    expect(await bob.deleteWatchlist(list.id)).toBe(false);
+    expect(await alice.listWatchlists()).toHaveLength(1);
   });
 });

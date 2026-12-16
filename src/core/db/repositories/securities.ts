@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities } from "../schema";
@@ -25,6 +25,24 @@ export function securityMasterRepository(db: Database) {
   }
 
   return {
+    /**
+     * Active listings whose ticker starts with, or whose name contains, `query`
+     * (case-insensitive), exact ticker matches first. At most `limit` rows.
+     */
+    async search(query: string, limit = 10): Promise<(SecurityRow & { exchangeCode: string })[]> {
+      const q = query.trim();
+      if (q.length === 0) return [];
+      const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      const rows = await db
+        .select({ security: securities, exchangeCode: exchanges.code })
+        .from(securities)
+        .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
+        .where(and(eq(securities.status, "active"), or(ilike(securities.ticker, `${escaped}%`), ilike(securities.name, `%${escaped}%`))))
+        .orderBy(sql`upper(${securities.ticker}) = upper(${q}) desc`, asc(securities.ticker))
+        .limit(limit);
+      return rows.map((r) => ({ ...r.security, exchangeCode: r.exchangeCode }));
+    },
+
     /** Active listings on one exchange for the given tickers, keyed by ticker. */
     async findActive(exchangeCode: string, tickers: readonly string[]): Promise<Map<string, SecurityRow>> {
       if (tickers.length === 0) return new Map();

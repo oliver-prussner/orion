@@ -1,0 +1,117 @@
+import { sql } from "drizzle-orm";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
+import type { Licence, PriceBar, ProviderId } from "@/core/marketdata/types";
+import * as schema from "../schema";
+import { pricesDaily } from "../schema";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+export interface StoredClose {
+  securityId: string;
+  date: PlainDate;
+  close: Decimal;
+  currency: CurrencyCode;
+  provider: string;
+}
+
+type CloseRow = { security_id: string; date: string; close: string; currency: string; provider: string };
+const toClose = (r: CloseRow): StoredClose => ({
+  securityId: r.security_id,
+  date: r.date as PlainDate,
+  close: toDecimal(r.close),
+  currency: r.currency as CurrencyCode,
+  provider: r.provider,
+});
+
+/**
+ * End-of-day prices (reference data shared by all users, written only by
+ * server jobs). When two providers have the same day, the most recently
+ * retrieved row wins.
+ */
+export function pricesRepository(db: Database) {
+  return {
+    /** Inserts new bars and corrects changed ones; returns how many rows were written. */
+    async upsert(securityId: string, bars: readonly PriceBar[], source: { provider: ProviderId; licence: Licence; retrievedAt: Date }): Promise<number> {
+      if (bars.length === 0) return 0;
+      const text = (d: Decimal | null) => (d === null ? null : d.toString());
+      const rows = await db
+        .insert(pricesDaily)
+        .values(
+          bars.map((b) => ({
+            securityId,
+            date: b.date,
+            open: text(b.open),
+            high: text(b.high),
+            low: text(b.low),
+            close: b.close.toString(),
+            adjustedClose: text(b.adjustedClose),
+            volume: text(b.volume),
+            currency: b.currency,
+            provider: source.provider,
+            licence: source.licence,
+            retrievedAt: source.retrievedAt,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [pricesDaily.securityId, pricesDaily.date, pricesDaily.provider],
+          set: {
+            open: sql`excluded.open`,
+            high: sql`excluded.high`,
+            low: sql`excluded.low`,
+            close: sql`excluded.close`,
+            adjustedClose: sql`excluded.adjusted_close`,
+            volume: sql`excluded.volume`,
+            currency: sql`excluded.currency`,
+            licence: sql`excluded.licence`,
+            retrievedAt: sql`excluded.retrieved_at`,
+          },
+          setWhere: sql`(${pricesDaily.close}, ${pricesDaily.open}, ${pricesDaily.high}, ${pricesDaily.low}, ${pricesDaily.adjustedClose}, ${pricesDaily.volume}, ${pricesDaily.currency})
+            is distinct from (excluded.close, excluded.open, excluded.high, excluded.low, excluded.adjusted_close, excluded.volume, excluded.currency)`,
+        })
+        .returning({ id: pricesDaily.id });
+      return rows.length;
+    },
+
+    /** The last close on or before `onOrBefore` (default: any date) for each security that has one. */
+    async latestCloses(securityIds: readonly string[], onOrBefore?: PlainDate): Promise<Map<string, StoredClose>> {
+      if (securityIds.length === 0) return new Map();
+      const result = await db.execute<CloseRow>(sql`
+        select distinct on (security_id) security_id, date::text as date, close::text as close, currency, provider
+        from prices_daily
+        where security_id in (${sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `)})
+          ${onOrBefore ? sql`and date <= ${onOrBefore}::date` : sql``}
+        order by security_id, date desc, retrieved_at desc`);
+      return new Map(rowsOf<CloseRow>(result).map((r) => [r.security_id, toClose(r)]));
+    },
+
+    /**
+     * Closes from `from` to `to`, plus each security's last close before `from`
+     * (so values on the first days can carry it forward). Oldest first per security.
+     */
+    async closesBetween(securityIds: readonly string[], from: PlainDate, to: PlainDate): Promise<StoredClose[]> {
+      if (securityIds.length === 0) return [];
+      const ids = sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `);
+      const result = await db.execute<CloseRow>(sql`
+        with one_per_day as (
+          select distinct on (security_id, date) security_id, date, close, currency, provider
+          from prices_daily
+          where security_id in (${ids}) and date <= ${to}::date
+          order by security_id, date, retrieved_at desc
+        ), opening as (
+          select distinct on (security_id) * from one_per_day where date < ${from}::date order by security_id, date desc
+        )
+        select security_id, date::text as date, close::text as close, currency, provider from (
+          select * from opening union all select * from one_per_day where date >= ${from}::date
+        ) p order by security_id, date`);
+      return rowsOf<CloseRow>(result).map(toClose);
+    },
+  };
+}
+
+/** postgres.js returns an array; PGlite returns { rows }. */
+function rowsOf<T>(result: unknown): T[] {
+  return Array.isArray(result) ? (result as T[]) : ((result as { rows: T[] }).rows ?? []);
+}
+
+export type PricesRepository = ReturnType<typeof pricesRepository>;
