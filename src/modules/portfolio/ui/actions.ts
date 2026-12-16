@@ -15,6 +15,7 @@ import {
   previewCommsecImport,
   type CommsecFile,
 } from "../services/commsec-import";
+import { addManualTransaction, ManualEntryError, ManualTransactionInput } from "../services/manual-entry";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -145,4 +146,31 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
     console.error(error);
     return { status: "error", message: "Something went wrong reading that file. Nothing was saved." };
   }
+}
+
+export async function addTransactionAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  // Only the fields the chosen type uses are read; empty optional fields arrive as "".
+  const parsed = ManualTransactionInput.safeParse(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")));
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await addManualTransaction(deps(user.id), user.id, parsed.data);
+  } catch (error) {
+    if (error instanceof ManualEntryError) return { status: "error", message: error.message };
+    const text = String((error as { cause?: unknown }).cause ?? error);
+    if (text.includes("transactions_account_reference_uq")) return { status: "error", message: "A transaction with that reference is already in the account." };
+    console.error(error);
+    return { status: "error", message: "The transaction could not be saved." };
+  }
+  revalidatePath("/portfolio");
+  return { status: "ok", message: "Saved." };
+}
+
+export async function deleteTransactionAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const id = z.uuid().safeParse(form.get("id"));
+  if (!user || !id.success) return;
+  await portfolioRepository(getDb(), user.id).deleteTransaction(id.data);
+  revalidatePath("/portfolio");
 }
