@@ -124,3 +124,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Supabase CLI local stack (needs Docker, slow in CI); a Postgres service container in CI only (no local equivalent without Docker); mocking the database (does not test policies).
 - **Trade-offs:** The Supabase stub must be kept in line with Supabase's real definitions; a later check against the dev project covers that.
 - **Date:** 2026-12-16. **Status:** Proposed.
+
+## D-021 Official free sources for FX and US financial statements
+- **Decision:** Exchange rates come from the Reserve Bank of Australia's daily table F11.1 (A$1 = x foreign currency at about 4 pm Sydney). US annual financial statements come from SEC EDGAR XBRL company facts. Both are free with no key and have adapters in `src/core/marketdata/adapters`. ECB rates (Frankfurter) are the fallback for FX. ASX prices and ASX statements stay open until the EODHD free-plan runs finish (A6).
+- **Why:** A6 runs on 2026-12-16: SEC figures matched all 5 US companies' own results releases exactly; RBA rates are the reference Australian investors and the ATO commonly use, quoted directly rather than as a cross rate through the euro.
+- **Alternatives:** EODHD or FMP for FX and US statements (call limits on free plans, paid tiers for depth); ECB rates only (cross rates, different time of day).
+- **Trade-offs:** Companies tag the same line with different SEC concepts, so the adapter keeps a list of alternatives per line and leaves out lines a company does not tag rather than calculating them. The RBA file covers 2023 onwards; older rates need the RBA historical files. The RBA's USD series is sourced from WM/Reuters, so it is stored with a personal-use licence.
+- **Date:** 2026-12-16. **Status:** Proposed.
