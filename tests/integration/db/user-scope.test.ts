@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { usersRepository } from "@/core/db/repositories/users";
@@ -159,5 +160,23 @@ describe("user scope", () => {
     expect(await bob.replaceMembers(set.id, [ids[1]!, ids[0]!])).toBe(false);
     expect(await bob.deleteSet(set.id)).toBe(false);
     expect((await alice.getSet(set.id))!.members.map((m) => m.security.id)).toEqual(ids);
+  });
+
+  it("automation repository functions never return another user's automations, runs or alerts", async () => {
+    const alice = automationsRepository(db, ALICE);
+    const bob = automationsRepository(db, BOB);
+    const a = await alice.create({ name: "Weekly summary", kind: "portfolio_summary", config: {}, schedule: "weekly", weekday: 5, minMateriality: "info" });
+    const run = await alice.startRun({ automationId: a.id, trigger: "manual", runDate: "2026-12-16" });
+    await alice.finishRun(run!.id, {
+      status: "succeeded",
+      alerts: [{ securityId: null, materiality: "info", title: "Summary", reason: "r", figures: {}, evidence: [], dedupeKey: "scope-1" }],
+    });
+    expect(await bob.get(a.id)).toBeNull();
+    expect(await bob.list()).toEqual([]);
+    expect(await bob.listRuns(a.id)).toEqual([]);
+    expect(await bob.listAlerts({ includeDismissed: true })).toEqual([]);
+    expect(await bob.unreadAlertCount()).toBe(0);
+    expect(await bob.setEnabled(a.id, false)).toBeNull();
+    expect(await alice.unreadAlertCount()).toBe(1);
   });
 });

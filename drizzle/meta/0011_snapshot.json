@@ -1,5 +1,5 @@
 {
-  "id": "e027844c-c9ff-4e37-b2bf-c8abd0012d6c",
+  "id": "2578a765-1ce9-42f6-b83d-3391f7c6d3d1",
   "prevId": "302f14f5-89e7-431c-8ba2-971e2bb4fc8f",
   "version": "7",
   "dialect": "postgresql",
@@ -3916,8 +3916,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.comparison_set_members": {
-      "name": "comparison_set_members",
+    "public.alerts": {
+      "name": "alerts",
       "schema": "",
       "columns": {
         "id": {
@@ -3933,23 +3933,74 @@
           "primaryKey": false,
           "notNull": true
         },
-        "comparison_set_id": {
-          "name": "comparison_set_id",
+        "automation_id": {
+          "name": "automation_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
+        },
+        "run_id": {
+          "name": "run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
         },
         "security_id": {
           "name": "security_id",
           "type": "uuid",
           "primaryKey": false,
-          "notNull": true
+          "notNull": false
         },
-        "position": {
-          "name": "position",
-          "type": "integer",
+        "materiality": {
+          "name": "materiality",
+          "type": "materiality",
+          "typeSchema": "public",
           "primaryKey": false,
           "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "figures": {
+          "name": "figures",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "evidence": {
+          "name": "evidence",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "dismissed_at": {
+          "name": "dismissed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -3967,50 +4018,8 @@
         }
       },
       "indexes": {
-        "comparison_set_members_set_security_uq": {
-          "name": "comparison_set_members_set_security_uq",
-          "columns": [
-            {
-              "expression": "comparison_set_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "comparison_set_members_set_position_uq": {
-          "name": "comparison_set_members_set_position_uq",
-          "columns": [
-            {
-              "expression": "comparison_set_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "comparison_set_members_user_security_idx": {
-          "name": "comparison_set_members_user_security_idx",
+        "alerts_user_dedupe_uq": {
+          "name": "alerts_user_dedupe_uq",
           "columns": [
             {
               "expression": "user_id",
@@ -4019,7 +4028,28 @@
               "nulls": "last"
             },
             {
-              "expression": "security_id",
+              "expression": "dedupe_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "alerts_user_created_idx": {
+          "name": "alerts_user_created_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -4032,9 +4062,9 @@
         }
       },
       "foreignKeys": {
-        "comparison_set_members_user_id_users_id_fk": {
-          "name": "comparison_set_members_user_id_users_id_fk",
-          "tableFrom": "comparison_set_members",
+        "alerts_user_id_users_id_fk": {
+          "name": "alerts_user_id_users_id_fk",
+          "tableFrom": "alerts",
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
@@ -4045,22 +4075,35 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "comparison_set_members_comparison_set_id_comparison_sets_id_fk": {
-          "name": "comparison_set_members_comparison_set_id_comparison_sets_id_fk",
-          "tableFrom": "comparison_set_members",
-          "tableTo": "comparison_sets",
+        "alerts_automation_id_automations_id_fk": {
+          "name": "alerts_automation_id_automations_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automations",
           "columnsFrom": [
-            "comparison_set_id"
+            "automation_id"
           ],
           "columnsTo": [
             "id"
           ],
-          "onDelete": "cascade",
+          "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "comparison_set_members_security_id_securities_id_fk": {
-          "name": "comparison_set_members_security_id_securities_id_fk",
-          "tableFrom": "comparison_set_members",
+        "alerts_run_id_automation_runs_id_fk": {
+          "name": "alerts_run_id_automation_runs_id_fk",
+          "tableFrom": "alerts",
+          "tableTo": "automation_runs",
+          "columnsFrom": [
+            "run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "alerts_security_id_securities_id_fk": {
+          "name": "alerts_security_id_securities_id_fk",
+          "tableFrom": "alerts",
           "tableTo": "securities",
           "columnsFrom": [
             "security_id"
@@ -4075,54 +4118,303 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "comparison_set_members_select_own": {
-          "name": "comparison_set_members_select_own",
+        "alerts_select_own": {
+          "name": "alerts_select_own",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_set_members\".\"user_id\" = (select auth.uid())"
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_set_members_insert_own": {
-          "name": "comparison_set_members_insert_own",
+        "alerts_insert_own": {
+          "name": "alerts_insert_own",
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
             "authenticated"
           ],
-          "withCheck": "\"comparison_set_members\".\"user_id\" = (select auth.uid())"
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_set_members_update_own": {
-          "name": "comparison_set_members_update_own",
+        "alerts_update_own": {
+          "name": "alerts_update_own",
           "as": "PERMISSIVE",
           "for": "UPDATE",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_set_members\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"comparison_set_members\".\"user_id\" = (select auth.uid())"
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"alerts\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_set_members_delete_own": {
-          "name": "comparison_set_members_delete_own",
+        "alerts_delete_own": {
+          "name": "alerts_delete_own",
           "as": "PERMISSIVE",
           "for": "DELETE",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_set_members\".\"user_id\" = (select auth.uid())"
+          "using": "\"alerts\".\"user_id\" = (select auth.uid())"
         }
       },
       "checkConstraints": {
-        "comparison_set_members_position_range": {
-          "name": "comparison_set_members_position_range",
-          "value": "position between 0 and 9"
+        "alerts_title_length": {
+          "name": "alerts_title_length",
+          "value": "char_length(title) between 1 and 200"
         }
       },
       "isRLSEnabled": true
     },
-    "public.comparison_sets": {
-      "name": "comparison_sets",
+    "public.automation_runs": {
+      "name": "automation_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "automation_id": {
+          "name": "automation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "job_id": {
+          "name": "job_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "automation_trigger",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "run_date": {
+          "name": "run_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "automation_run_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'running'"
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "finished_at": {
+          "name": "finished_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "results": {
+          "name": "results",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "alerts_raised": {
+          "name": "alerts_raised",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "automation_runs_automation_idx": {
+          "name": "automation_runs_automation_idx",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "started_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "automation_runs_scheduled_uq": {
+          "name": "automation_runs_scheduled_uq",
+          "columns": [
+            {
+              "expression": "automation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "run_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"automation_runs\".\"trigger\" = 'schedule'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "automation_runs_user_id_users_id_fk": {
+          "name": "automation_runs_user_id_users_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_automation_id_automations_id_fk": {
+          "name": "automation_runs_automation_id_automations_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "automations",
+          "columnsFrom": [
+            "automation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automation_runs_job_id_jobs_id_fk": {
+          "name": "automation_runs_job_id_jobs_id_fk",
+          "tableFrom": "automation_runs",
+          "tableTo": "jobs",
+          "columnsFrom": [
+            "job_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "automation_runs_select_own": {
+          "name": "automation_runs_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_insert_own": {
+          "name": "automation_runs_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_update_own": {
+          "name": "automation_runs_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "automation_runs_delete_own": {
+          "name": "automation_runs_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"automation_runs\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "automation_runs_cost": {
+          "name": "automation_runs_cost",
+          "value": "cost_usd >= 0"
+        },
+        "automation_runs_finished": {
+          "name": "automation_runs_finished",
+          "value": "(status = 'running') = (finished_at is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.automations": {
+      "name": "automations",
       "schema": "",
       "columns": {
         "id": {
@@ -4144,11 +4436,66 @@
           "primaryKey": false,
           "notNull": true
         },
-        "purpose": {
-          "name": "purpose",
-          "type": "text",
+        "kind": {
+          "name": "kind",
+          "type": "automation_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
+        },
+        "watchlist_id": {
+          "name": "watchlist_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "config": {
+          "name": "config",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "schedule": {
+          "name": "schedule",
+          "type": "automation_schedule",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'daily'"
+        },
+        "weekday": {
+          "name": "weekday",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_materiality": {
+          "name": "min_materiality",
+          "type": "materiality",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'notable'"
+        },
+        "enabled": {
+          "name": "enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -4166,35 +4513,68 @@
         }
       },
       "indexes": {
-        "comparison_sets_user_name_uq": {
-          "name": "comparison_sets_user_name_uq",
+        "automations_user_idx": {
+          "name": "automations_user_idx",
           "columns": [
             {
               "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
-            },
-            {
-              "expression": "name",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
             }
           ],
-          "isUnique": true,
+          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}
         }
       },
       "foreignKeys": {
-        "comparison_sets_user_id_users_id_fk": {
-          "name": "comparison_sets_user_id_users_id_fk",
-          "tableFrom": "comparison_sets",
+        "automations_user_id_users_id_fk": {
+          "name": "automations_user_id_users_id_fk",
+          "tableFrom": "automations",
           "tableTo": "users",
           "columnsFrom": [
             "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_security_id_securities_id_fk": {
+          "name": "automations_security_id_securities_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "automations_watchlist_id_watchlists_id_fk": {
+          "name": "automations_watchlist_id_watchlists_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "watchlists",
+          "columnsFrom": [
+            "watchlist_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "automations_account_id_accounts_id_fk": {
+          "name": "automations_account_id_accounts_id_fk",
+          "tableFrom": "automations",
+          "tableTo": "accounts",
+          "columnsFrom": [
+            "account_id"
           ],
           "columnsTo": [
             "id"
@@ -4206,52 +4586,56 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "comparison_sets_select_own": {
-          "name": "comparison_sets_select_own",
+        "automations_select_own": {
+          "name": "automations_select_own",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_sets\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_sets_insert_own": {
-          "name": "comparison_sets_insert_own",
+        "automations_insert_own": {
+          "name": "automations_insert_own",
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
             "authenticated"
           ],
-          "withCheck": "\"comparison_sets\".\"user_id\" = (select auth.uid())"
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_sets_update_own": {
-          "name": "comparison_sets_update_own",
+        "automations_update_own": {
+          "name": "automations_update_own",
           "as": "PERMISSIVE",
           "for": "UPDATE",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_sets\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"comparison_sets\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"automations\".\"user_id\" = (select auth.uid())"
         },
-        "comparison_sets_delete_own": {
-          "name": "comparison_sets_delete_own",
+        "automations_delete_own": {
+          "name": "automations_delete_own",
           "as": "PERMISSIVE",
           "for": "DELETE",
           "to": [
             "authenticated"
           ],
-          "using": "\"comparison_sets\".\"user_id\" = (select auth.uid())"
+          "using": "\"automations\".\"user_id\" = (select auth.uid())"
         }
       },
       "checkConstraints": {
-        "comparison_sets_name_length": {
-          "name": "comparison_sets_name_length",
+        "automations_name_length": {
+          "name": "automations_name_length",
           "value": "char_length(btrim(name)) between 1 and 80"
         },
-        "comparison_sets_purpose_length": {
-          "name": "comparison_sets_purpose_length",
-          "value": "purpose is null or char_length(purpose) <= 500"
+        "automations_one_target": {
+          "name": "automations_one_target",
+          "value": "num_nonnulls(security_id, watchlist_id, account_id) <= 1"
+        },
+        "automations_weekday": {
+          "name": "automations_weekday",
+          "value": "(schedule = 'weekly') = (weekday is not null) and (weekday is null or weekday between 1 and 7)"
         }
       },
       "isRLSEnabled": true
@@ -4439,6 +4823,51 @@
       "values": [
         "draft",
         "published"
+      ]
+    },
+    "public.automation_kind": {
+      "name": "automation_kind",
+      "schema": "public",
+      "values": [
+        "price_threshold",
+        "price_move",
+        "margin_of_safety",
+        "portfolio_summary"
+      ]
+    },
+    "public.automation_run_status": {
+      "name": "automation_run_status",
+      "schema": "public",
+      "values": [
+        "running",
+        "succeeded",
+        "failed"
+      ]
+    },
+    "public.automation_schedule": {
+      "name": "automation_schedule",
+      "schema": "public",
+      "values": [
+        "daily",
+        "weekdays",
+        "weekly"
+      ]
+    },
+    "public.automation_trigger": {
+      "name": "automation_trigger",
+      "schema": "public",
+      "values": [
+        "schedule",
+        "manual"
+      ]
+    },
+    "public.materiality": {
+      "name": "materiality",
+      "schema": "public",
+      "values": [
+        "info",
+        "notable",
+        "material"
       ]
     }
   },
