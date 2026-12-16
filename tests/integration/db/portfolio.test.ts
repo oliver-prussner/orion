@@ -1,6 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
+import { accountState } from "@/modules/portfolio/services/account-state";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 // Made-up accounts, securities and trades only.
@@ -104,5 +105,24 @@ describe("portfolio ledger", () => {
     expect(seen.rows).toHaveLength(0);
     const aliceSees = await asUser(client, ALICE, (tx) => tx.query("select * from accounts"));
     expect(aliceSees.rows.length).toBeGreaterThan(0);
+  });
+
+  it("derives holdings, gains, income and cash from stored transactions", async () => {
+    const repo = portfolioRepository(db, ALICE);
+    const account = await aliceAccount("Engine");
+    const add = (t: Omit<NewTransaction, "accountId" | "currency">) => repo.addTransaction({ accountId: account.id, currency: "AUD", ...t });
+    // Same made-up history as the finance library's golden test, entered out of date order.
+    await add({ type: "sell", tradeDate: "2026-02-15", securityId: tst1, quantity: "120", price: "15", amount: "1800", fees: "20" });
+    await add({ type: "buy", tradeDate: "2025-01-10", securityId: tst1, quantity: "100", price: "10", amount: "1000", fees: "10" });
+    await add({ type: "buy", tradeDate: "2025-06-10", securityId: tst1, quantity: "50", price: "12", amount: "600", fees: "10" });
+    await add({ type: "dividend", tradeDate: "2025-09-01", securityId: tst1, amount: "75", frankingPercent: "100", frankingCredit: "32.14" });
+    await add({ type: "split", tradeDate: "2026-03-01", securityId: tst1, splitFrom: "1", splitTo: "2" });
+    await add({ type: "takeover", tradeDate: "2026-04-01", securityId: tst1, relatedSecurityId: tst2, quantity: "60", relatedQuantity: "15" });
+
+    const state = await accountState(repo, account.id);
+    expect(state.holdings.map((h) => [h.securityId, h.quantity.toString(), h.costBase.toString()])).toEqual([[tst2, "15", "366"]]);
+    expect(state.realisedGains.map((g) => g.gain.toFixed(2))).toEqual(["473.33", "52.67"]);
+    expect(state.income.map((i) => i.frankingCredit.toString())).toEqual(["32.14"]);
+    expect(state.cash.get("AUD")?.toString()).toBe("235");
   });
 });
