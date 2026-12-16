@@ -1,11 +1,15 @@
 name: Provider evaluation
 
 # A6 (issue #19): calls market data providers from GitHub's servers and prints
-# summaries to the job log. Run by hand only. The EODHD free plan allows 20
+# summaries to the job log. The EODHD free plan allows 20
 # calls a day, so run at most one EODHD part (prices, dividends, splits, probe)
-# a day. sec and fx need no key.
+# a day. sec and fx need no key; they also run when the evaluation code
+# changes on main.
 
 on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/provider-eval.yml", "scripts/provider-eval/**"]
   workflow_dispatch:
     inputs:
       part:
@@ -23,8 +27,13 @@ concurrency:
 
 jobs:
   evaluate:
-    name: Evaluate (${{ inputs.part }})
+    name: Evaluate (${{ matrix.part }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Hand runs fetch the chosen part; pushes fetch only the keyless parts.
+        part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.part) || '["sec","fx"]') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -37,4 +46,4 @@ jobs:
         env:
           EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
-        run: node scripts/provider-eval/run.ts "${{ inputs.part }}"
+        run: node scripts/provider-eval/run.ts "${{ matrix.part }}"
