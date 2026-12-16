@@ -47,6 +47,7 @@ export const importSourceEnum = pgEnum("import_source", [
   "commsec_transactions_csv",
   "commsec_contract_note",
   "commsec_holdings_csv",
+  "commsec_statement_pdf",
 ]);
 export const importStatusEnum = pgEnum("import_status", ["previewed", "committed", "failed"]);
 

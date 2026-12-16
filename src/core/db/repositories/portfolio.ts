@@ -1,13 +1,22 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
-import { accounts, auditLog, transactions } from "../schema";
+import { accounts, auditLog, importBatches, transactions } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type AccountRow = typeof accounts.$inferSelect;
 export type NewAccount = Omit<typeof accounts.$inferInsert, "id" | "userId" | "createdAt" | "updatedAt">;
 export type TransactionRow = typeof transactions.$inferSelect;
 export type NewTransaction = Omit<typeof transactions.$inferInsert, "id" | "userId" | "createdAt" | "updatedAt">;
+export type ImportBatchRow = typeof importBatches.$inferSelect;
+export type NewImportBatch = Pick<typeof importBatches.$inferInsert, "accountId" | "source" | "fileName" | "fileSha256">;
+
+export interface ImportResult {
+  batch: ImportBatchRow;
+  inserted: TransactionRow[];
+  /** External references already in the account, left untouched. */
+  skippedReferences: string[];
+}
 
 /** JSON-safe copy of a row for the audit log (dates become ISO strings). */
 function snapshot(row: object): Record<string, unknown> {
@@ -67,6 +76,84 @@ export function portfolioRepository(db: Database, userId: string) {
         .from(transactions)
         .where(and(eq(transactions.userId, userId), eq(transactions.accountId, accountId)))
         .orderBy(asc(transactions.tradeDate), asc(transactions.createdAt), asc(transactions.id));
+    },
+
+    /** The external references from `references` that the account already has. */
+    async existingReferences(accountId: string, references: readonly string[]): Promise<Set<string>> {
+      if (references.length === 0) return new Set();
+      const rows = await db
+        .select({ ref: transactions.externalReference })
+        .from(transactions)
+        .where(
+          and(
+            eq(transactions.userId, userId),
+            eq(transactions.accountId, accountId),
+            isNotNull(transactions.externalReference),
+            inArray(transactions.externalReference, [...references]),
+          ),
+        );
+      return new Set(rows.map((r) => r.ref!));
+    },
+
+    /** A previous import of the same file (by SHA-256), if any. */
+    async findImportBatch(fileSha256: string): Promise<ImportBatchRow | null> {
+      const [row] = await db
+        .select()
+        .from(importBatches)
+        .where(and(eq(importBatches.userId, userId), eq(importBatches.fileSha256, fileSha256)));
+      return row ?? null;
+    },
+
+    /**
+     * Records an import in one database transaction: the batch (committed), every
+     * transaction whose external reference is not already in the account, and an
+     * audit entry for each. Rows must all carry an external reference.
+     */
+    async importTransactions(batch: NewImportBatch, rows: readonly Omit<NewTransaction, "accountId" | "importBatchId">[]): Promise<ImportResult> {
+      if (rows.some((r) => !r.externalReference)) throw new Error("Imported transactions need an external reference");
+      return db.transaction(async (tx) => {
+        const [account] = await tx.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.userId, userId), eq(accounts.id, batch.accountId)));
+        if (!account) throw new Error(`Account ${batch.accountId} not found`);
+        const existing = await tx
+          .select({ ref: transactions.externalReference })
+          .from(transactions)
+          .where(
+            and(
+              eq(transactions.userId, userId),
+              eq(transactions.accountId, batch.accountId),
+              inArray(transactions.externalReference, rows.map((r) => r.externalReference!)),
+            ),
+          );
+        const skip = new Set(existing.map((r) => r.ref!));
+        const toInsert = rows.filter((r) => !skip.has(r.externalReference!));
+
+        const [batchRow] = await tx
+          .insert(importBatches)
+          .values({ ...batch, userId, status: "committed", rowCount: toInsert.length, committedAt: new Date() })
+          .returning();
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "import_batches", entityId: batchRow!.id, after: snapshot(batchRow!) });
+
+        const inserted = toInsert.length
+          ? await tx
+              .insert(transactions)
+              .values(toInsert.map((r) => ({ ...r, userId, accountId: batch.accountId, importBatchId: batchRow!.id })))
+              .returning()
+          : [];
+        if (inserted.length) {
+          await tx.insert(auditLog).values(
+            inserted.map((row) => ({
+              userId,
+              actor: "user" as const,
+              action: "create" as const,
+              entityType: "transactions",
+              entityId: row.id,
+              after: snapshot(row),
+              context: `import ${batchRow!.id}`,
+            })),
+          );
+        }
+        return { batch: batchRow!, inserted, skippedReferences: rows.map((r) => r.externalReference!).filter((ref) => skip.has(ref)) };
+      });
     },
 
     /** Deletes one transaction; the audit entry keeps a full copy of what was removed. */

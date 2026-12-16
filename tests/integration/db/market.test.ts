@@ -9,10 +9,9 @@ let securityId: string;
 beforeAll(async () => {
   ({ client } = await createTestDatabase());
   await createUser(client, ALICE, "alice@example.com");
-  const ex = await client.query<{ id: string }>(
-    `insert into exchanges (code, mic, name, country, currency, time_zone)
-     values ('ASX', 'XASX', 'Australian Securities Exchange', 'AU', 'AUD', 'Australia/Sydney') returning id`,
-  );
+  // The ASX row is reference data seeded by migration 0007.
+  const ex = await client.query<{ id: string }>("select id from exchanges where code = 'ASX'");
+  expect(ex.rows).toHaveLength(1);
   // Made-up security for tests; real holdings never go in the repository.
   const sec = await client.query<{ id: string }>(
     `insert into securities (exchange_id, ticker, name, type, currency)
