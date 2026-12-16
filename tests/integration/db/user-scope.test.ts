@@ -4,6 +4,10 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { researchRepository } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { researchParts } from "@/core/research/report-file";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Issue #12: user scope is enforced in every user-owned repository function and
@@ -95,5 +99,31 @@ describe("user scope", () => {
     expect(await bob.listItems(list.id)).toEqual([]);
     expect(await bob.deleteWatchlist(list.id)).toBe(false);
     expect(await alice.listWatchlists()).toHaveLength(1);
+  });
+
+  it("research repository functions never return another user's research", async () => {
+    const alice = researchRepository(db, ALICE);
+    const bob = researchRepository(db, BOB);
+    const file = exampleResearchFile();
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGX", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const version = await alice.importVersion({
+      securityId: security.id,
+      fileSha256: "b".repeat(64),
+      aiRunId: null,
+      formatVersion: 1,
+      templateVersion: 1,
+      asOf: file.asOf,
+      summary: file.summary,
+      assessment: {},
+      producedBy: "test",
+      sources: file.sources,
+      parts: researchParts(file),
+    });
+    expect(await bob.getVersion(version.id)).toBeNull();
+    expect(await bob.listReports()).toEqual([]);
+    expect(await bob.findVersionByFileHash("b".repeat(64))).toBeNull();
+    expect(await bob.deleteDraft(version.id)).toBe(false);
+    expect((await bob.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toEqual({ status: "none" });
+    expect((await alice.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toMatchObject({ status: "draft" });
   });
 });
