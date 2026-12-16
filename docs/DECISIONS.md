@@ -145,3 +145,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** whole-account value including cash (needs every bank movement entered); price-only return without dividends (understates total return).
 - **Trade-offs:** Interest on the settlement account is not part of performance. If a cash account is tracked in full later, a second "account including cash" view can be added without changing stored data.
 - **Date:** 2026-12-16. **Status:** Proposed.
+
+## D-025 Automated accessibility checks with axe-core
+- **Decision:** Every module page and the sign-in page are checked against WCAG 2.2 level A and AA rules in the Playwright end-to-end tests, in light and dark themes, using `@axe-core/playwright` (dev dependency only). Any violation fails CI. A skip link lets keyboard users jump past the navigation.
+- **Why:** PRODUCT_SPEC §14 asks for a responsive app usable on desktop and mobile; automated checks catch contrast, labelling and structure problems before they reach ollie, and new modules are covered automatically because the test reads the module list.
+- **Alternatives:** Lighthouse accessibility score (coarser, and harder to point at the failing element); manual audits only (easy to forget).
+- **Trade-offs:** Automated rules find roughly a third to a half of real accessibility problems; keyboard and screen-reader checks by hand are still needed for new interactive screens. Not shipped to the browser.
+- **Date:** 2026-12-16. **Status:** Accepted.
