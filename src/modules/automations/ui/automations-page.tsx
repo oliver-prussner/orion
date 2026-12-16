@@ -1,6 +1,276 @@
-import { PlaceholderPage } from "@/lib/ui/placeholder-page";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { describeSchedule } from "@/core/automations";
+import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { databaseConfigured, getDb } from "@/core/db/server";
 import { automationsModule } from "../index";
+import { describeRule, sydneyTime } from "../services/describe";
+import { deleteAutomationAction, dismissAlertAction, markAlertReadAction, markAllReadAction, runNowAction, toggleAutomationAction } from "./actions";
+import { NewAutomationForm } from "./forms";
 
-export function AutomationsPage() {
-  return <PlaceholderPage module={automationsModule} />;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export function AutomationsPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{automationsModule.label}</h1>
+      <p className="mt-2 text-muted">{automationsModule.summary}</p>
+      <p className="mt-1 text-sm text-muted">Automations only read Orion&apos;s data and raise alerts. They never place trades or move money.</p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <AutomationsContent searchParams={searchParams} />
+      </Suspense>
+    </section>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+}
+
+const button = "rounded border border-border px-2 py-1 text-xs";
+
+async function AutomationsContent({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
+  const user = await signedInUser();
+  if (!user) return <Notice>Please sign in again.</Notice>;
+
+  const db = getDb();
+  const repo = automationsRepository(db, user.id);
+  const params = await searchParams;
+  const selectedId = typeof params.automation === "string" ? params.automation : null;
+  const [list, latest, alerts, watchlists] = await Promise.all([repo.list(), repo.latestRuns(), repo.listAlerts(), watchlistsRepository(db, user.id).listWatchlists()]);
+  const securityIds = [...new Set([...list.map((a) => a.securityId), ...alerts.map((a) => a.securityId)].filter((x): x is string => x !== null))];
+  const securities = await securityMasterRepository(db).findByIds(securityIds);
+  const watchlistNames = new Map(watchlists.map((w) => [w.id, w.name]));
+  const selected = list.find((a) => a.id === selectedId) ?? null;
+  const runs = selected ? await repo.listRuns(selected.id, 30) : [];
+
+  const targetOf = (a: AutomationRow) =>
+    a.securityId ? (securities.get(a.securityId)?.ticker ?? "Security") : a.watchlistId ? `Watchlist: ${watchlistNames.get(a.watchlistId) ?? "deleted"}` : "Portfolio";
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      <AlertsInbox alerts={alerts} tickers={new Map([...securities].map(([id, s]) => [id, s.ticker]))} />
+
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">Your automations</h2>
+        {list.length === 0 ? (
+          <p className="text-sm text-muted">No automations yet. Add one below.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm" aria-label="Automations">
+              <thead className="text-muted">
+                <tr>
+                  <th className="py-2 pr-4 font-medium">Name</th>
+                  <th className="py-2 pr-4 font-medium">Rule</th>
+                  <th className="py-2 pr-4 font-medium">On</th>
+                  <th className="py-2 pr-4 font-medium">Runs</th>
+                  <th className="py-2 pr-4 font-medium">Last run</th>
+                  <th className="py-2 font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {list.map((a) => (
+                  <AutomationRowView key={a.id} automation={a} target={targetOf(a)} lastRun={latest.get(a.id) ?? null} />
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {selected && <RunHistory automation={selected} runs={runs} />}
+
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">New automation</h2>
+        <NewAutomationForm watchlists={watchlists.map((w) => ({ id: w.id, name: w.name }))} />
+        <p className="mt-3 text-xs text-muted">
+          Automations run once a day after the 9 am Sydney data update, on stored end-of-day prices. An alert is raised when a rule first becomes true; it is not repeated while
+          the rule stays true.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function AutomationRowView({ automation: a, target, lastRun }: { automation: AutomationRow; target: string; lastRun: AutomationRunRow | null }) {
+  return (
+    <tr className="border-t border-border align-top">
+      <td className="py-2 pr-4 font-medium">
+        {a.name}
+        {!a.enabled && <span className="ml-2 text-xs text-muted">(off)</span>}
+      </td>
+      <td className="py-2 pr-4">{describeRule(a)}</td>
+      <td className="py-2 pr-4">{target}</td>
+      <td className="py-2 pr-4">{describeSchedule(a)}</td>
+      <td className="py-2 pr-4">
+        {lastRun ? (
+          <>
+            <span className={lastRun.status === "failed" ? "text-red-600" : undefined}>{lastRun.status === "failed" ? "Failed" : lastRun.status === "running" ? "Running" : "OK"}</span>
+            <span className="text-muted"> · {sydneyTime(lastRun.startedAt)}</span>
+            <div className="text-xs text-muted">{lastRun.error ?? lastRun.summary}</div>
+          </>
+        ) : (
+          <span className="text-muted">Not run yet</span>
+        )}
+      </td>
+      <td className="py-2">
+        <div className="flex flex-wrap gap-2">
+          <form action={runNowAction}>
+            <input type="hidden" name="id" value={a.id} />
+            <button type="submit" className={button} aria-label={`Run ${a.name} now`}>
+              Run now
+            </button>
+          </form>
+          <form action={toggleAutomationAction}>
+            <input type="hidden" name="id" value={a.id} />
+            <input type="hidden" name="enabled" value={a.enabled ? "false" : "true"} />
+            <button type="submit" className={button}>
+              {a.enabled ? "Turn off" : "Turn on"}
+            </button>
+          </form>
+          <Link href={`/automations?automation=${a.id}`} className={button}>
+            History
+          </Link>
+          <form action={deleteAutomationAction}>
+            <input type="hidden" name="id" value={a.id} />
+            <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${a.name}`}>
+              Delete
+            </button>
+          </form>
+        </div>
+      </td>
+    </tr>
+  );
+}
+
+function RunHistory({ automation, runs }: { automation: AutomationRow; runs: AutomationRunRow[] }) {
+  return (
+    <div>
+      <h2 className="mb-3 text-lg font-semibold">Run history: {automation.name}</h2>
+      {runs.length === 0 ? (
+        <p className="text-sm text-muted">No runs yet.</p>
+      ) : (
+        <table className="w-full text-left text-sm" aria-label="Run history">
+          <thead className="text-muted">
+            <tr>
+              <th className="py-2 pr-4 font-medium">Started</th>
+              <th className="py-2 pr-4 font-medium">How</th>
+              <th className="py-2 pr-4 font-medium">Result</th>
+              <th className="py-2 pr-4 font-medium">What it did</th>
+              <th className="py-2 pr-4 font-medium">Alerts</th>
+              <th className="py-2 font-medium">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {runs.map((r) => (
+              <tr key={r.id} className="border-t border-border align-top">
+                <td className="py-2 pr-4">{sydneyTime(r.startedAt)}</td>
+                <td className="py-2 pr-4">{r.trigger === "schedule" ? "Scheduled" : "Run now"}</td>
+                <td className={`py-2 pr-4 ${r.status === "failed" ? "text-red-600" : ""}`}>{r.status === "succeeded" ? "OK" : r.status === "failed" ? "Failed" : "Running"}</td>
+                <td className="py-2 pr-4">
+                  {r.error ?? r.summary}
+                  <TargetDetails results={r.results} />
+                </td>
+                <td className="py-2 pr-4">{r.alertsRaised}</td>
+                <td className="py-2">US${Number(r.costUsd) === 0 ? "0.00" : r.costUsd}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+function TargetDetails({ results }: { results: unknown }) {
+  const entries = Object.values((results ?? {}) as Record<string, { status: string; reason: string }>);
+  if (entries.length === 0) return null;
+  return (
+    <ul className="mt-1 list-disc pl-5 text-xs text-muted">
+      {entries.map((t, i) => (
+        <li key={i}>{t.reason}</li>
+      ))}
+    </ul>
+  );
+}
+
+const BADGE: Record<AlertRow["materiality"], string> = {
+  material: "border-red-600 text-red-600",
+  notable: "border-amber-600 text-amber-700",
+  info: "border-border text-muted",
+};
+
+function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<string, string> }) {
+  const unread = alerts.filter((a) => !a.readAt).length;
+  return (
+    <div>
+      <div className="mb-3 flex items-center gap-3">
+        <h2 className="text-lg font-semibold">Alerts</h2>
+        <span className="text-sm text-muted">{unread === 0 ? "Nothing unread" : `${unread} unread`}</span>
+        {unread > 0 && (
+          <form action={markAllReadAction}>
+            <button type="submit" className={button}>
+              Mark all read
+            </button>
+          </form>
+        )}
+      </div>
+      {alerts.length === 0 ? (
+        <p className="text-sm text-muted">No alerts.</p>
+      ) : (
+        <ul className="flex flex-col gap-3" aria-label="Alerts">
+          {alerts.map((a) => (
+            <li key={a.id} className={`rounded-lg border border-border px-4 py-3 ${a.readAt ? "opacity-70" : ""}`}>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded border px-1.5 text-xs uppercase ${BADGE[a.materiality]}`}>{a.materiality}</span>
+                <span className="font-medium">{a.title}</span>
+                <span className="text-xs text-muted">{sydneyTime(a.createdAt)}</span>
+              </div>
+              <p className="mt-1 text-sm">{a.reason}</p>
+              <Evidence evidence={a.evidence} ticker={a.securityId ? tickers.get(a.securityId) : undefined} />
+              <div className="mt-2 flex gap-2">
+                {!a.readAt && (
+                  <form action={markAlertReadAction}>
+                    <input type="hidden" name="id" value={a.id} />
+                    <button type="submit" className={button}>
+                      Mark read
+                    </button>
+                  </form>
+                )}
+                <form action={dismissAlertAction}>
+                  <input type="hidden" name="id" value={a.id} />
+                  <button type="submit" className={button}>
+                    Dismiss
+                  </button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) {
+  const rows = (Array.isArray(evidence) ? evidence : []) as { date: string; close: string; currency: string; provider: string }[];
+  if (rows.length === 0) return null;
+  return (
+    <details className="mt-1 text-xs text-muted">
+      <summary>Evidence</summary>
+      <ul className="mt-1 pl-4">
+        {rows.map((r, i) => (
+          <li key={i}>
+            {ticker ?? "Close"} close {r.currency} {r.close} on {r.date} (stored price, provider {r.provider})
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 }

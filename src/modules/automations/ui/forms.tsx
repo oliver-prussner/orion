@@ -1,0 +1,142 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { createAutomationAction, type FormState } from "./actions";
+
+const INITIAL: FormState = { status: "idle", message: "" };
+const input = "rounded border border-border bg-transparent px-2 py-1.5";
+const label = "flex flex-col gap-1 text-sm";
+
+type Kind = "price_threshold" | "price_move" | "margin_of_safety";
+
+export function NewAutomationForm({ watchlists }: { watchlists: { id: string; name: string }[] }) {
+  const [state, action, pending] = useActionState(createAutomationAction, INITIAL);
+  const [kind, setKind] = useState<Kind>("price_threshold");
+  const [target, setTarget] = useState<"security" | "watchlist">("security");
+  const [schedule, setSchedule] = useState("weekdays");
+
+  return (
+    <form action={action} className="flex flex-col gap-4" aria-label="New automation">
+      <div className="flex flex-wrap items-end gap-3">
+        <label className={label}>
+          Name
+          <input name="name" required maxLength={80} placeholder="e.g. BHP below $40" className={`${input} w-64`} />
+        </label>
+        <label className={label}>
+          Watch for
+          <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={input}>
+            <option value="price_threshold">Price crosses a level</option>
+            <option value="price_move">Large price move</option>
+            <option value="margin_of_safety">Margin of safety reached</option>
+          </select>
+        </label>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className={label}>
+          On
+          <select name="target" value={target} onChange={(e) => setTarget(e.target.value as "security" | "watchlist")} className={input}>
+            <option value="security">One security</option>
+            <option value="watchlist" disabled={watchlists.length === 0}>
+              A watchlist
+            </option>
+          </select>
+        </label>
+        {target === "security" ? (
+          <label className={label}>
+            ASX code
+            <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} w-28 uppercase`} />
+          </label>
+        ) : (
+          <label className={label}>
+            Watchlist
+            <select name="watchlistId" required className={input}>
+              {watchlists.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        {kind === "price_threshold" && (
+          <>
+            <label className={label}>
+              When the close is
+              <select name="direction" className={input}>
+                <option value="above">at or above</option>
+                <option value="below">at or below</option>
+              </select>
+            </label>
+            <label className={label}>
+              Price (AUD)
+              <input name="level" required inputMode="decimal" placeholder="e.g. 42.50" className={`${input} w-32`} />
+            </label>
+          </>
+        )}
+        {kind === "price_move" && (
+          <>
+            <label className={label}>
+              Move of at least (%)
+              <input name="thresholdPercent" required inputMode="decimal" defaultValue="5" className={`${input} w-24`} />
+            </label>
+            <label className={label}>
+              Over (days)
+              <input name="lookbackDays" required inputMode="numeric" defaultValue="1" className={`${input} w-24`} />
+              <span className="text-xs text-muted">1 = since the previous close</span>
+            </label>
+          </>
+        )}
+        {kind === "margin_of_safety" && (
+          <label className={label}>
+            Price at least this far below intrinsic value (%)
+            <input name="minMarginPercent" required inputMode="decimal" defaultValue="25" className={`${input} w-24`} />
+            <span className="text-xs text-muted">Uses the latest published valuation.</span>
+          </label>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-end gap-3">
+        <label className={label}>
+          Runs
+          <select name="schedule" value={schedule} onChange={(e) => setSchedule(e.target.value)} className={input}>
+            <option value="weekdays">Monday to Friday</option>
+            <option value="daily">Every day</option>
+            <option value="weekly">Once a week</option>
+          </select>
+        </label>
+        {schedule === "weekly" && (
+          <label className={label}>
+            Day
+            <select name="weekday" className={input}>
+              {["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((d, i) => (
+                <option key={d} value={i + 1}>
+                  {d}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label className={label}>
+          Raise alerts that are
+          <select name="minMateriality" defaultValue="notable" className={input}>
+            <option value="info">any level</option>
+            <option value="notable">notable or material</option>
+            <option value="material">material only</option>
+          </select>
+        </label>
+        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+          {pending ? "Adding…" : "Add automation"}
+        </button>
+      </div>
+      {state.message && (
+        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+          {state.message}
+        </p>
+      )}
+    </form>
+  );
+}

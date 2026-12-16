@@ -1,0 +1,23 @@
+import type { AutomationRow } from "@/core/db/repositories/automations";
+
+/** One-line description of an automation's rule, in plain words. */
+export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string {
+  const c = a.config as Record<string, string | number | undefined>;
+  switch (a.kind) {
+    case "price_threshold":
+      return `Close ${c.direction === "below" ? "at or below" : "at or above"} ${c.currency ?? "AUD"} ${c.level}`;
+    case "price_move":
+      return `Move of ${c.thresholdPercent}% or more over ${c.lookbackDays === 1 ? "1 day" : `${c.lookbackDays} days`}`;
+    case "margin_of_safety":
+      return `Price ${c.minMarginPercent}% or more below intrinsic value`;
+    case "portfolio_summary":
+      return "Daily portfolio summary";
+  }
+}
+
+const SYDNEY = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" });
+
+/** A timestamp in ollie's time zone, e.g. "16 Dec 2026, 9:01 am". */
+export function sydneyTime(at: Date): string {
+  return SYDNEY.format(at);
+}

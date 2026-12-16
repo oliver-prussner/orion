@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { AutomationFormError, parseAutomationForm } from "./automation-form";
+
+function form(values: Record<string, string>): FormData {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(values)) f.set(k, v);
+  return f;
+}
+
+const base = { name: "XYZ above $2", target: "security", code: "xyz", schedule: "daily", minMateriality: "notable" };
+
+describe("parseAutomationForm", () => {
+  it("reads a price threshold on one ASX code", () => {
+    const parsed = parseAutomationForm(form({ ...base, kind: "price_threshold", direction: "above", level: "2.05" }));
+    expect(parsed.code).toBe("XYZ");
+    expect(parsed.input).toMatchObject({ kind: "price_threshold", config: { direction: "above", level: "2.05", currency: "AUD" }, weekday: null, watchlistId: null });
+  });
+
+  it("reads a weekly price-move rule on a watchlist", () => {
+    const parsed = parseAutomationForm(
+      form({ ...base, target: "watchlist", watchlistId: "w1", kind: "price_move", thresholdPercent: "8", lookbackDays: "7", schedule: "weekly", weekday: "5" }),
+    );
+    expect(parsed.code).toBeNull();
+    expect(parsed.input).toMatchObject({ watchlistId: "w1", weekday: 5, config: { thresholdPercent: "8", lookbackDays: 7 } });
+  });
+
+  it("explains what is missing", () => {
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_threshold", direction: "above" }))).toThrow(AutomationFormError);
+    expect(() => parseAutomationForm(form({ ...base, code: "", kind: "margin_of_safety", minMarginPercent: "25" }))).toThrow("Enter the ASX code to watch.");
+    expect(() => parseAutomationForm(form({ ...base, kind: "margin_of_safety", minMarginPercent: "25", schedule: "weekly" }))).toThrow(/day for a weekly/);
+    expect(() => parseAutomationForm(form({ ...base, name: "", kind: "margin_of_safety", minMarginPercent: "25" }))).toThrow(/name/);
+  });
+});
