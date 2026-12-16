@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Issue #12: user scope is enforced in every user-owned repository function and
@@ -70,5 +71,17 @@ describe("user scope", () => {
     expect(await bob.get(run.id)).toBeNull();
     expect(await bob.spendSince(new Date(0))).toBe("0");
     expect(await alice.spendSince(new Date(0))).toBe("0.5");
+  });
+
+  it("portfolio repository functions never return another user's accounts or transactions", async () => {
+    const alice = portfolioRepository(db, ALICE);
+    const bob = portfolioRepository(db, BOB);
+    const account = await alice.createAccount({ name: "Scope test", baseCurrency: "AUD" });
+    const t = await alice.addTransaction({ accountId: account.id, type: "deposit", tradeDate: "2026-12-01", amount: "100", currency: "AUD" });
+    expect(await bob.getAccount(account.id)).toBeNull();
+    expect(await bob.listAccounts()).toEqual([]);
+    expect(await bob.listTransactions(account.id)).toEqual([]);
+    expect(await bob.deleteTransaction(t.id)).toBe(false);
+    expect(await alice.listTransactions(account.id)).toHaveLength(1);
   });
 });
