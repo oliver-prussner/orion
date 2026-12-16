@@ -15,6 +15,13 @@
       "when": 1797403408019,
       "tag": "0001_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797404313344,
+      "tag": "0002_provider_responses",
+      "breakpoints": true
     }
   ]
 }
