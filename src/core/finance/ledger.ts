@@ -1,0 +1,296 @@
+import type { CurrencyCode } from "./currency";
+import { compareDates, daysBetween, type PlainDate } from "./dates";
+import { Decimal } from "./decimal";
+import type { Money } from "./money";
+
+/**
+ * Portfolio engine core (B4, issue #32, D-014): replays an account's
+ * transactions in date order and derives parcels, cost base, realised gains,
+ * income and cash. Pure and deterministic; nothing here is stored by hand.
+ *
+ * Conventions (match the `transactions` table):
+ * - Amounts are gross and positive; the event type gives the direction.
+ * - Brokerage is added to a parcel's cost on a buy and deducted from proceeds on a sale.
+ * - `fxRate`: 1 unit of the event's currency = fxRate units of the base currency.
+ * - Sales use the oldest parcels first (FIFO, D-014).
+ * - Splits change quantities, never cost. Scrip-for-scrip takeovers carry each
+ *   parcel's cost and acquisition date over to the new security.
+ */
+
+interface EventBase {
+  /** Stable id (the transaction id), used to link results back to the ledger. */
+  readonly id: string;
+  readonly date: PlainDate;
+  /** Required when an amount is not in the base currency. */
+  readonly fxRate?: Decimal | null;
+}
+
+export type LedgerEvent =
+  | (EventBase & { readonly type: "buy" | "sell"; readonly securityId: string; readonly quantity: Decimal; readonly amount: Money; readonly fees: Money })
+  | (EventBase & { readonly type: "deposit" | "withdrawal" | "interest" | "fee"; readonly amount: Money; readonly securityId?: string | null })
+  | (EventBase & {
+      readonly type: "dividend";
+      readonly securityId: string;
+      readonly amount: Money;
+      readonly frankingCredit?: Money | null;
+      readonly withholdingTax?: Money | null;
+    })
+  | (EventBase & { readonly type: "split"; readonly securityId: string; readonly from: Decimal; readonly to: Decimal })
+  | (EventBase & {
+      readonly type: "takeover";
+      readonly securityId: string;
+      readonly quantity: Decimal;
+      readonly newSecurityId: string;
+      readonly newQuantity: Decimal;
+      readonly cash?: Money | null;
+    });
+
+export interface Parcel {
+  readonly securityId: string;
+  /** The buy (or, after a takeover, the original buy) that created it. */
+  readonly sourceEventId: string;
+  readonly acquiredOn: PlainDate;
+  readonly quantity: Decimal;
+  /** Cost base in the base currency, including brokerage. */
+  readonly costBase: Decimal;
+}
+
+export interface RealisedGain {
+  readonly saleEventId: string;
+  readonly securityId: string;
+  readonly sourceEventId: string;
+  readonly acquiredOn: PlainDate;
+  readonly disposedOn: PlainDate;
+  readonly quantity: Decimal;
+  readonly costBase: Decimal;
+  /** Share of the sale proceeds after brokerage, in the base currency. */
+  readonly proceeds: Decimal;
+  readonly gain: Decimal;
+  readonly daysHeld: number;
+}
+
+export interface IncomeRecord {
+  readonly eventId: string;
+  readonly type: "dividend" | "interest";
+  readonly securityId: string | null;
+  readonly date: PlainDate;
+  /** Cash amount before withholding tax, in the base currency. */
+  readonly gross: Decimal;
+  readonly frankingCredit: Decimal;
+  readonly withholdingTax: Decimal;
+}
+
+export interface LedgerResult {
+  readonly baseCurrency: CurrencyCode;
+  /** Open parcels, oldest first within each security. */
+  readonly parcels: readonly Parcel[];
+  readonly realisedGains: readonly RealisedGain[];
+  readonly income: readonly IncomeRecord[];
+  /** Cash moved by the recorded events, per currency. Negative when trades were paid from outside the account. */
+  readonly cash: ReadonlyMap<CurrencyCode, Decimal>;
+}
+
+export class LedgerError extends Error {
+  constructor(
+    readonly eventId: string,
+    message: string,
+  ) {
+    super(`Transaction ${eventId}: ${message}`);
+    this.name = "LedgerError";
+  }
+}
+
+const ZERO = new Decimal(0);
+
+/** Replays events (already in ledger order) and returns the derived portfolio state. */
+export function replayLedger(baseCurrency: CurrencyCode, events: readonly LedgerEvent[]): LedgerResult {
+  const parcels = new Map<string, Parcel[]>();
+  const realisedGains: RealisedGain[] = [];
+  const income: IncomeRecord[] = [];
+  const cash = new Map<CurrencyCode, Decimal>();
+
+  const moveCash = (m: Money, sign: 1 | -1) => cash.set(m.currency, (cash.get(m.currency) ?? ZERO).plus(m.amount.times(sign)));
+  const toBase = (event: LedgerEvent, m: Money): Decimal => {
+    if (m.currency === baseCurrency) return m.amount;
+    if (!event.fxRate) throw new LedgerError(event.id, `${m.currency} amount needs an exchange rate to ${baseCurrency}`);
+    return m.amount.times(event.fxRate);
+  };
+  const sameCurrency = (event: LedgerEvent, a: Money, b: Money) => {
+    if (a.currency !== b.currency) throw new LedgerError(event.id, `amount is in ${a.currency} but ${b.currency} was also given`);
+  };
+  const positive = (event: LedgerEvent, what: string, value: Decimal) => {
+    if (!value.greaterThan(0)) throw new LedgerError(event.id, `${what} must be greater than zero`);
+  };
+  const notNegative = (event: LedgerEvent, what: string, value: Decimal) => {
+    if (value.isNegative()) throw new LedgerError(event.id, `${what} must not be negative`);
+  };
+
+  let previous: PlainDate | null = null;
+  for (const event of events) {
+    if (previous && compareDates(previous, event.date) > 0) {
+      throw new LedgerError(event.id, `dated ${event.date}, before the previous transaction (${previous}); sort by date first`);
+    }
+    previous = event.date;
+
+    switch (event.type) {
+      case "buy": {
+        positive(event, "quantity", event.quantity);
+        notNegative(event, "amount", event.amount.amount);
+        notNegative(event, "brokerage", event.fees.amount);
+        sameCurrency(event, event.amount, event.fees);
+        const cost = toBase(event, event.amount).plus(toBase(event, event.fees));
+        const list = parcels.get(event.securityId) ?? [];
+        list.push({ securityId: event.securityId, sourceEventId: event.id, acquiredOn: event.date, quantity: event.quantity, costBase: cost });
+        parcels.set(event.securityId, list);
+        moveCash(event.amount, -1);
+        moveCash(event.fees, -1);
+        break;
+      }
+      case "sell": {
+        positive(event, "quantity", event.quantity);
+        notNegative(event, "amount", event.amount.amount);
+        notNegative(event, "brokerage", event.fees.amount);
+        sameCurrency(event, event.amount, event.fees);
+        const list = parcels.get(event.securityId) ?? [];
+        const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        if (held.lessThan(event.quantity)) {
+          throw new LedgerError(event.id, `sells ${event.quantity} units but only ${held} are held on ${event.date}`);
+        }
+        const proceeds = toBase(event, event.amount).minus(toBase(event, event.fees));
+        let remaining = event.quantity;
+        let proceedsLeft = proceeds;
+        while (remaining.greaterThan(0)) {
+          const parcel = list[0]!;
+          const used = Decimal.min(parcel.quantity, remaining);
+          const whole = used.equals(parcel.quantity);
+          const cost = whole ? parcel.costBase : parcel.costBase.times(used).dividedBy(parcel.quantity);
+          remaining = remaining.minus(used);
+          // The last slice takes what is left, so the parts add up to the proceeds exactly.
+          const share = remaining.isZero() ? proceedsLeft : proceeds.times(used).dividedBy(event.quantity);
+          proceedsLeft = proceedsLeft.minus(share);
+          realisedGains.push({
+            saleEventId: event.id,
+            securityId: event.securityId,
+            sourceEventId: parcel.sourceEventId,
+            acquiredOn: parcel.acquiredOn,
+            disposedOn: event.date,
+            quantity: used,
+            costBase: cost,
+            proceeds: share,
+            gain: share.minus(cost),
+            daysHeld: daysBetween(parcel.acquiredOn, event.date),
+          });
+          if (whole) list.shift();
+          else list[0] = { ...parcel, quantity: parcel.quantity.minus(used), costBase: parcel.costBase.minus(cost) };
+        }
+        if (list.length === 0) parcels.delete(event.securityId);
+        moveCash(event.amount, 1);
+        moveCash(event.fees, -1);
+        break;
+      }
+      case "deposit":
+      case "interest":
+        positive(event, "amount", event.amount.amount);
+        moveCash(event.amount, 1);
+        if (event.type === "interest") {
+          income.push({ eventId: event.id, type: "interest", securityId: null, date: event.date, gross: toBase(event, event.amount), frankingCredit: ZERO, withholdingTax: ZERO });
+        }
+        break;
+      case "withdrawal":
+      case "fee":
+        positive(event, "amount", event.amount.amount);
+        moveCash(event.amount, -1);
+        break;
+      case "dividend": {
+        positive(event, "amount", event.amount.amount);
+        const withholding = event.withholdingTax ?? null;
+        if (withholding) {
+          sameCurrency(event, event.amount, withholding);
+          notNegative(event, "withholding tax", withholding.amount);
+        }
+        if (event.frankingCredit) notNegative(event, "franking credit", event.frankingCredit.amount);
+        moveCash(event.amount, 1);
+        if (withholding) moveCash(withholding, -1);
+        income.push({
+          eventId: event.id,
+          type: "dividend",
+          securityId: event.securityId,
+          date: event.date,
+          gross: toBase(event, event.amount),
+          frankingCredit: event.frankingCredit ? toBase(event, event.frankingCredit) : ZERO,
+          withholdingTax: withholding ? toBase(event, withholding) : ZERO,
+        });
+        break;
+      }
+      case "split": {
+        positive(event, "split ratio", event.from);
+        positive(event, "split ratio", event.to);
+        const list = parcels.get(event.securityId);
+        if (!list) throw new LedgerError(event.id, `split of a security that is not held`);
+        parcels.set(
+          event.securityId,
+          list.map((p) => ({ ...p, quantity: p.quantity.times(event.to).dividedBy(event.from) })),
+        );
+        break;
+      }
+      case "takeover": {
+        positive(event, "quantity", event.quantity);
+        positive(event, "new quantity", event.newQuantity);
+        if (event.newSecurityId === event.securityId) throw new LedgerError(event.id, "takeover must exchange into a different security");
+        if (event.cash && !event.cash.amount.isZero()) {
+          throw new LedgerError(event.id, "takeovers with a cash component are not supported yet; record them by hand after checking the tax treatment");
+        }
+        const list = parcels.get(event.securityId) ?? [];
+        const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        if (!held.equals(event.quantity)) {
+          throw new LedgerError(event.id, `exchanges ${event.quantity} units but ${held} are held; partial takeovers are not supported`);
+        }
+        const ratio = event.newQuantity.dividedBy(event.quantity);
+        let given = ZERO;
+        const converted = list.map((p, index) => {
+          // The last parcel takes the remainder so new quantities add up exactly.
+          const quantity = index === list.length - 1 ? event.newQuantity.minus(given) : p.quantity.times(ratio);
+          given = given.plus(quantity);
+          return { ...p, securityId: event.newSecurityId, quantity };
+        });
+        parcels.delete(event.securityId);
+        const target = parcels.get(event.newSecurityId) ?? [];
+        const merged = [...target, ...converted].sort((a, b) => compareDates(a.acquiredOn, b.acquiredOn));
+        parcels.set(event.newSecurityId, merged);
+        break;
+      }
+    }
+  }
+
+  return {
+    baseCurrency,
+    parcels: [...parcels.values()].flat(),
+    realisedGains,
+    income,
+    cash,
+  };
+}
+
+export interface Holding {
+  readonly securityId: string;
+  readonly quantity: Decimal;
+  readonly costBase: Decimal;
+  /** Earliest acquisition date among the open parcels. */
+  readonly firstAcquiredOn: PlainDate;
+}
+
+/** Totals the open parcels per security. */
+export function holdingsFromParcels(parcels: readonly Parcel[]): Holding[] {
+  const bySecurity = new Map<string, Holding>();
+  for (const p of parcels) {
+    const current = bySecurity.get(p.securityId);
+    bySecurity.set(p.securityId, {
+      securityId: p.securityId,
+      quantity: (current?.quantity ?? ZERO).plus(p.quantity),
+      costBase: (current?.costBase ?? ZERO).plus(p.costBase),
+      firstAcquiredOn: current && compareDates(current.firstAcquiredOn, p.acquiredOn) <= 0 ? current.firstAcquiredOn : p.acquiredOn,
+    });
+  }
+  return [...bySecurity.values()];
+}
+

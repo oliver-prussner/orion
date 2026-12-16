@@ -34,12 +34,13 @@ Last updated: 2026-12-16
 - 2026-12-16 Nightly backup (issue #10): "Database backup" workflow exports, encrypts (AES-256, `BACKUP_PASSPHRASE`) and keeps 30 days of private artifacts, then restores each backup into an empty Postgres and compares row counts. Restore guide in `docs/backup-and-restore.md`. Needs the database secret fixed and `BACKUP_PASSPHRASE` added.
 - 2026-12-16 Supabase dev database migrated (all migrations) and first real backup with restore rehearsal passed. Database passwords with symbols are percent-encoded automatically; `npm run db:migrate` reports the database's own error.
 - 2026-12-16 Stage B started (ollie asked to keep going while EODHD's daily quota limits A6). B2 ledger schema (issue #25): `accounts`, `import_batches`, `transactions` with per-type shape checks (buy, sell, deposit, withdrawal, dividend with franking, fee, interest, split, scrip takeover), duplicate broker references refused, same-user triggers, row-level security, and audit entries for every change.
+- 2026-12-16 B4 portfolio engine core (issue #32): `replayLedger` in the finance library derives parcels (oldest first, D-014), cost base with brokerage, realised gains with days held, dividend income with franking, cash per currency, splits and scrip-for-scrip takeovers (cost and dates carried over); fails loudly on overselling, missing FX rates, partial or cash takeovers. Golden tests with hand-worked values; `accountState` runs it on an account's stored transactions.
 
 ## Outstanding tasks
 
 1. A6: EODHD dividend and split runs (one a day, 20-call limit), ASX checks, then the price provider decision.
 2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
-3. Stage B in order: portfolio engine (#32), manual entry (#26, #27, #28), CommSec imports (#29, #30) from the samples ollie uploaded (Holdings CSV, FY2025 and FY2026 statements, a contract note).
+3. Stage B in order: valuations and gains in AUD (#33, #34), manual entry (#26, #27, #28), CommSec imports (#29, #30) from the samples ollie uploaded (Holdings CSV, FY2025 and FY2026 statements, a contract note).
 4. Passkeys (#11) once ollie enables Supabase passkeys.
 
 ## Blockers
