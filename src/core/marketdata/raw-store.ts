@@ -1,3 +1,4 @@
+import { sha256Hex } from "@/lib/sha256";
 import { ProviderError } from "./errors";
 import type { Licence, ProviderId, ProviderResult, RawResponse } from "./types";
 
@@ -20,11 +21,6 @@ export interface RawResponseStore {
   save(entry: NewRawResponse): Promise<StoredRawResponse>;
   /** Most recent response for the request retrieved at or after `notBefore`, if any. */
   findLatest(provider: ProviderId, requestKey: string, notBefore: Date): Promise<StoredRawResponse | null>;
-}
-
-export async function sha256Hex(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
 export class InMemoryRawResponseStore implements RawResponseStore {

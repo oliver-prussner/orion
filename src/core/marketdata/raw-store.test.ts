@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { ProviderError } from "./errors";
-import { InMemoryRawResponseStore, fetchRawFirst, sha256Hex } from "./raw-store";
+import { sha256Hex } from "@/lib/sha256";
+import { InMemoryRawResponseStore, fetchRawFirst } from "./raw-store";
 
 const HOUR = 3_600_000;
 
