@@ -1,7 +1,7 @@
-import { and, asc, count, desc, eq, inArray, lte } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
-import { auditLog, exchanges, pricesDaily, securities, watchlistItems, watchlists } from "../schema";
+import { auditLog, exchanges, securities, watchlistItems, watchlists } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type WatchlistRow = typeof watchlists.$inferSelect;
@@ -12,22 +12,25 @@ export interface WatchlistSummary extends WatchlistRow {
   itemCount: number;
 }
 
-/** A stored end-of-day close, exactly as the price store holds it. */
-export interface StoredClose {
-  date: string;
-  close: string;
-  currency: string;
-  provider: string;
-}
-
 export interface WatchlistItemView {
   item: WatchlistItemRow;
   security: SecurityRow;
   exchangeCode: string;
-  /** Latest stored close; null while no price has been loaded for the security. */
-  latestClose: StoredClose | null;
-  /** Last stored close on or before the day the item was added (Sydney date); null when none. */
-  closeWhenAdded: StoredClose | null;
+}
+
+/** Fields of an item the user sets. Prices are plain decimal strings in `priceCurrency`. */
+export interface WatchlistItemFields {
+  note?: string | null;
+  entryPrice?: string | null;
+  targetPrice?: string | null;
+  priceCurrency?: string | null;
+}
+
+export interface NewWatchlistItem extends WatchlistItemFields {
+  watchlistId: string;
+  securityId: string;
+  /** Sydney date the security joined the list; defaults to today. */
+  addedOn?: string;
 }
 
 export class WatchlistNotFoundError extends Error {
@@ -47,19 +50,10 @@ export function sydneyDate(at: Date): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
 }
 
-const closeColumns = {
-  securityId: pricesDaily.securityId,
-  date: pricesDaily.date,
-  close: pricesDaily.close,
-  currency: pricesDaily.currency,
-  provider: pricesDaily.provider,
-};
-
 /**
  * Watchlists and their items for one user. Every query filters by `userId`
  * (CLAUDE.md §4) and every change writes an audit entry in the same database
- * transaction. Prices are only read here; the price store is filled by the
- * nightly price sync.
+ * transaction.
  */
 export function watchlistsRepository(db: Database, userId: string) {
   async function ownList(tx: Database, id: string): Promise<WatchlistRow | null> {
@@ -130,25 +124,41 @@ export function watchlistsRepository(db: Database, userId: string) {
     },
 
     /** Adds a security to one of the user's watchlists. Throws WatchlistNotFoundError for someone else's list. */
-    async addItem(input: { watchlistId: string; securityId: string; note?: string | null }): Promise<WatchlistItemRow> {
+    async addItem(input: NewWatchlistItem, context?: string): Promise<WatchlistItemRow> {
       return db.transaction(async (tx) => {
         if (!(await ownList(tx, input.watchlistId))) throw new WatchlistNotFoundError(input.watchlistId);
         const [row] = await tx
           .insert(watchlistItems)
-          .values({ userId, watchlistId: input.watchlistId, securityId: input.securityId, note: input.note ?? null })
+          .values({
+            userId,
+            watchlistId: input.watchlistId,
+            securityId: input.securityId,
+            note: input.note ?? null,
+            entryPrice: input.entryPrice ?? null,
+            targetPrice: input.targetPrice ?? null,
+            priceCurrency: input.priceCurrency ?? null,
+            ...(input.addedOn ? { addedOn: input.addedOn } : {}),
+          })
           .returning();
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "watchlist_items", entityId: row!.id, after: snapshot(row!) });
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "watchlist_items", entityId: row!.id, after: snapshot(row!), context });
         return row!;
       });
     },
 
-    async updateItemNote(itemId: string, note: string | null): Promise<WatchlistItemRow | null> {
+    /** Changes the note and prices of an item; fields left undefined keep their value. */
+    async updateItem(itemId: string, fields: WatchlistItemFields): Promise<WatchlistItemRow | null> {
       return db.transaction(async (tx) => {
         const [before] = await tx.select().from(watchlistItems).where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.id, itemId)));
         if (!before) return null;
+        const set: WatchlistItemFields = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
+        // Prices are in the security's trading currency unless the caller says otherwise.
+        if ((set.entryPrice || set.targetPrice) && set.priceCurrency === undefined) {
+          const [sec] = await tx.select({ currency: securities.currency }).from(securities).where(eq(securities.id, before.securityId));
+          set.priceCurrency = sec!.currency;
+        }
         const [row] = await tx
           .update(watchlistItems)
-          .set({ note })
+          .set(set)
           .where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.id, itemId)))
           .returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "watchlist_items", entityId: itemId, before: snapshot(before), after: snapshot(row!) });
@@ -168,10 +178,7 @@ export function watchlistsRepository(db: Database, userId: string) {
       });
     },
 
-    /**
-     * The items of one of the user's watchlists, oldest first, with each
-     * security, its latest stored close and the close on the day it was added.
-     */
+    /** The items of one of the user's watchlists, oldest first, with each security and its exchange. */
     async listItems(watchlistId: string): Promise<WatchlistItemView[]> {
       const rows = await db
         .select({ item: watchlistItems, security: securities, exchangeCode: exchanges.code })
@@ -180,38 +187,7 @@ export function watchlistsRepository(db: Database, userId: string) {
         .innerJoin(exchanges, eq(exchanges.id, securities.exchangeId))
         .where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.watchlistId, watchlistId)))
         .orderBy(asc(watchlistItems.createdAt), asc(watchlistItems.id));
-      if (rows.length === 0) return [];
-
-      const securityIds = [...new Set(rows.map((r) => r.security.id))];
-      // Latest close per security; where providers disagree on a day, the most recently retrieved wins.
-      const latest = await db
-        .selectDistinctOn([pricesDaily.securityId], closeColumns)
-        .from(pricesDaily)
-        .where(inArray(pricesDaily.securityId, securityIds))
-        .orderBy(pricesDaily.securityId, desc(pricesDaily.date), desc(pricesDaily.retrievedAt));
-      const latestBySecurity = new Map(latest.map((r) => [r.securityId, r]));
-
-      const whenAdded = await Promise.all(
-        rows.map(async (r) => {
-          const [row] = await db
-            .select(closeColumns)
-            .from(pricesDaily)
-            .where(and(eq(pricesDaily.securityId, r.security.id), lte(pricesDaily.date, sydneyDate(r.item.createdAt))))
-            .orderBy(desc(pricesDaily.date), desc(pricesDaily.retrievedAt))
-            .limit(1);
-          return row ?? null;
-        }),
-      );
-
-      const strip = (r: (typeof latest)[number] | null | undefined): StoredClose | null =>
-        r ? { date: r.date, close: r.close, currency: r.currency, provider: r.provider } : null;
-      return rows.map((r, i) => ({
-        item: r.item,
-        security: r.security,
-        exchangeCode: r.exchangeCode,
-        latestClose: strip(latestBySecurity.get(r.security.id)),
-        closeWhenAdded: strip(whenAdded[i]),
-      }));
+      return rows;
     },
   };
 }

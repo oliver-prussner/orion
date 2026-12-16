@@ -1,6 +1,286 @@
-import { PlaceholderPage } from "@/lib/ui/placeholder-page";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import type { Decimal } from "@/core/finance";
 import { watchlistsModule } from "../index";
+import { watchlistRows, type WatchlistRowView } from "../services/watchlist-items";
+import { addSearchResultAction, deleteWatchlistAction, removeItemAction } from "./actions";
+import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 
-export function WatchlistsPage() {
-  return <PlaceholderPage module={watchlistsModule} />;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export function WatchlistsPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{watchlistsModule.label}</h1>
+      <p className="mt-2 text-muted">{watchlistsModule.summary}</p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <WatchlistsContent searchParams={searchParams} />
+      </Suspense>
+    </section>
+  );
+}
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+async function WatchlistsContent({ searchParams }: { searchParams: SearchParams }) {
+  // Per-user data: always render at request time, never at build.
+  await connection();
+  if (!databaseConfigured()) {
+    return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
+  }
+  const user = await signedInUser();
+  if (!user) return <Notice>Please sign in again.</Notice>;
+
+  const params = await searchParams;
+  const repo = watchlistsRepository(getDb(), user.id);
+  const lists = await repo.listWatchlists();
+  const selected = lists.find((l) => l.id === first(params.list)) ?? lists[0] ?? null;
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      {lists.length === 0 ? (
+        <Notice>No watchlists yet. Create one, then add the companies you want to follow.</Notice>
+      ) : (
+        <nav aria-label="Your watchlists">
+          <ul className="flex flex-wrap gap-2">
+            {lists.map((l) => (
+              <li key={l.id}>
+                <Link
+                  href={`/watchlists?list=${l.id}`}
+                  aria-current={l.id === selected?.id ? "page" : undefined}
+                  className={`inline-block rounded border px-3 py-1.5 text-sm ${l.id === selected?.id ? "border-foreground font-medium" : "border-border text-muted"}`}
+                >
+                  {l.name} <span className="text-muted">({l.itemCount})</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+
+      {selected && <WatchlistSection list={selected} userId={user.id} query={first(params.q)?.trim() ?? ""} />}
+
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">New watchlist</h2>
+        <CreateWatchlistForm />
+      </div>
+    </div>
+  );
+}
+
+async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
+  const db = getDb();
+  const research = researchRepository(db, userId);
+  const rows = await watchlistRows(
+    { watchlists: watchlistsRepository(db, userId), prices: pricesRepository(db), researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())) },
+    list.id,
+  );
+  const onList = new Set(rows.map((r) => r.securityId));
+  const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
+
+  return (
+    <article aria-labelledby={`watchlist-${list.id}`} className="flex flex-col gap-6">
+      <div>
+        <h2 id={`watchlist-${list.id}`} className="text-xl font-semibold">
+          {list.name}
+        </h2>
+        {list.description && <p className="text-sm text-muted">{list.description}</p>}
+      </div>
+
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} />}
+      {rows.some((r) => r.lastClose === null) && (
+        <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
+      )}
+
+      <div>
+        <h3 className="mb-2 font-medium">Find a security</h3>
+        <form action="/watchlists" className="flex flex-wrap items-end gap-3">
+          <input type="hidden" name="list" value={list.id} />
+          <label className="flex flex-col gap-1 text-sm">
+            Code or name
+            <input name="q" type="search" defaultValue={query} maxLength={60} className="rounded border border-border bg-transparent px-2 py-1.5" />
+          </label>
+          <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+            Search
+          </button>
+        </form>
+        {query && <SearchResults listId={list.id} query={query} results={results} />}
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Add by code</h3>
+        <AddItemForm watchlistId={list.id} />
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Import a list</h3>
+        <ImportForm watchlistId={list.id} />
+      </div>
+
+      <DeleteWatchlist list={list} />
+    </article>
+  );
+}
+
+function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Watchlist securities</caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Security</th>
+            <th className="py-1 pr-3 text-right font-normal">Last close</th>
+            <th className="py-1 pr-3 text-right font-normal">Since added</th>
+            <th className="py-1 pr-3 text-right font-normal">Entry / target</th>
+            <th className="py-1 pr-3 font-normal">Research</th>
+            <th className="py-1 pr-3 font-normal">Valuation</th>
+            <th className="py-1 pr-3 font-normal">Note</th>
+            <th className="py-1 font-normal">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.itemId} className="border-t border-border align-top">
+              <td className="py-1.5 pr-3">
+                <span className="font-medium">{r.ticker}</span> <span className="text-muted">{r.exchangeCode}</span>
+                <div className="text-xs text-muted">{r.name}</div>
+                <div className="text-xs text-muted">Added {r.addedOn}</div>
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">
+                {r.lastClose ? (
+                  <>
+                    {r.lastClose.currency} {r.lastClose.close}
+                    <div className="text-xs text-muted">{r.lastClose.date}</div>
+                  </>
+                ) : (
+                  <span className="text-muted">Pending</span>
+                )}
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">
+                {r.sinceAdded ? <span title={`From the close on ${r.sinceAdded.fromDate}`}>{percent(r.sinceAdded.fraction)}</span> : <span className="text-muted">–</span>}
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">
+                {r.entryPrice || r.targetPrice ? (
+                  <>
+                    {r.entryPrice ?? "–"} / {r.targetPrice ?? "–"}
+                    {r.vsEntry && <div className="text-xs text-muted">{percent(r.vsEntry)} vs entry</div>}
+                  </>
+                ) : (
+                  <span className="text-muted">–</span>
+                )}
+              </td>
+              <td className="py-1.5 pr-3">
+                <Link href={`/research?security=${r.securityId}`} className="underline">
+                  Research
+                </Link>
+                <div className="text-xs text-muted">{researchLabel(r.research)}</div>
+              </td>
+              <td className="py-1.5 pr-3">
+                <Link href={`/valuation?security=${r.securityId}`} className="underline">
+                  Valuation
+                </Link>
+                <div className="text-xs text-muted">No valuation yet</div>
+              </td>
+              <td className="py-1.5 pr-3">
+                {r.note ?? <span className="text-muted">–</span>}
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-xs text-muted">Edit {r.ticker}</summary>
+                  <div className="mt-2">
+                    <ItemEditForm id={r.itemId} ticker={r.ticker} note={r.note} entryPrice={r.entryPrice} targetPrice={r.targetPrice} />
+                  </div>
+                </details>
+              </td>
+              <td className="py-1.5">
+                <form action={removeItemAction}>
+                  <input type="hidden" name="id" value={r.itemId} />
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600" aria-label={`Remove ${r.ticker}`}>
+                    Remove
+                  </button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function researchLabel(status: ResearchStatus | null): string {
+  switch (status?.status) {
+    case "draft":
+      return "Draft";
+    case "published":
+      return `Published ${sydneyDate(status.publishedAt)}`;
+    case "review_due":
+      return `Review due ${status.reviewDueOn}`;
+    default:
+      return "None yet";
+  }
+}
+
+function SearchResults({ listId, query, results }: { listId: string; query: string; results: Awaited<ReturnType<ReturnType<typeof securityMasterRepository>["search"]>> }) {
+  if (results.length === 0) {
+    return (
+      <p className="mt-2 text-sm text-muted">
+        Nothing in Orion matches &ldquo;{query}&rdquo;. Add it by its ASX code below with the company name.
+      </p>
+    );
+  }
+  return (
+    <ul aria-label="Search results" className="mt-2 flex flex-col gap-1 text-sm">
+      {results.map((s) => (
+        <li key={s.id} className="flex items-center gap-3">
+          <span>
+            <span className="font-medium">{s.ticker}</span> <span className="text-muted">{s.exchangeCode}</span> {s.name}
+          </span>
+          <form action={addSearchResultAction}>
+            <input type="hidden" name="watchlistId" value={listId} />
+            <input type="hidden" name="securityId" value={s.id} />
+            <button type="submit" className="text-xs underline" aria-label={`Add ${s.ticker}`}>
+              Add
+            </button>
+          </form>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DeleteWatchlist({ list }: { list: WatchlistRow }) {
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-muted">Delete this watchlist</summary>
+      <form action={deleteWatchlistAction} className="mt-2 flex flex-wrap items-center gap-3">
+        <input type="hidden" name="id" value={list.id} />
+        <label className="flex items-center gap-2">
+          <input type="checkbox" name="confirm" value="yes" required /> Yes, delete {list.name} and its securities (your holdings are not affected)
+        </label>
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600">
+          Delete watchlist
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function percent(fraction: Decimal): string {
+  const value = fraction.times(100).toFixed(2);
+  return `${fraction.isPositive() && !fraction.isZero() ? "+" : ""}${value}%`;
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
 }
