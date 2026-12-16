@@ -8,7 +8,7 @@ import {
   type ComparisonAssessment,
   type MetricDefinition,
   type MetricValue,
-  type ReportedPeriod,
+  type ComparablePeriod,
 } from "@/core/finance";
 
 /**
@@ -26,9 +26,9 @@ export interface ComparisonCompany {
 
 export interface ComparisonDataSource {
   /** Reported periods stored for a company (any order). */
-  periods(securityId: string): Promise<readonly ReportedPeriod[]>;
+  periods(securityId: string): Promise<readonly ComparablePeriod[]>;
   /** Metric values for one company's period, keyed by metric key. */
-  metrics(securityId: string, period: ReportedPeriod): Promise<ReadonlyMap<string, MetricValue>>;
+  metrics(securityId: string, period: ComparablePeriod): Promise<ReadonlyMap<string, MetricValue>>;
 }
 
 /**

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { plainDate, toDecimal, type MetricValue, type ReportedPeriod } from "@/core/finance";
+import { plainDate, toDecimal, type MetricValue, type ComparablePeriod } from "@/core/finance";
 import { buildComparison, COMPARISON_METRICS, noFinancialData, type ComparisonDataSource } from "./build-comparison";
 
 // Fixture figures are made up for tests.
-const period = (end: string, currency = "AUD"): ReportedPeriod => ({ periodEnd: plainDate(end), months: 12, label: `FY${end.slice(0, 4)}`, standard: "AASB", currency });
+const period = (end: string, currency = "AUD"): ComparablePeriod => ({ periodEnd: plainDate(end), months: 12, label: `FY${end.slice(0, 4)}`, standard: "AASB", currency });
 
-function fixtureSource(data: Record<string, { periods: ReportedPeriod[]; metrics: Record<string, string> }>): ComparisonDataSource {
+function fixtureSource(data: Record<string, { periods: ComparablePeriod[]; metrics: Record<string, string> }>): ComparisonDataSource {
   return {
     periods: async (id) => data[id]?.periods ?? [],
     metrics: async (id, p) => {
