@@ -2,14 +2,16 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
+import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import type { Decimal } from "@/core/finance";
 import { watchlistsModule } from "../index";
 import { watchlistRows, type WatchlistRowView } from "../services/watchlist-items";
-import { addSearchResultAction, deleteWatchlistAction, removeItemAction, updateNoteAction } from "./actions";
-import { AddItemForm, CreateWatchlistForm } from "./forms";
+import { addSearchResultAction, deleteWatchlistAction, removeItemAction } from "./actions";
+import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -77,7 +79,11 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
 
 async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
   const db = getDb();
-  const rows = watchlistRows(await watchlistsRepository(db, userId).listItems(list.id));
+  const research = researchRepository(db, userId);
+  const rows = await watchlistRows(
+    { watchlists: watchlistsRepository(db, userId), prices: pricesRepository(db), researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())) },
+    list.id,
+  );
   const onList = new Set(rows.map((r) => r.securityId));
   const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
 
@@ -111,8 +117,13 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
       </div>
 
       <div>
-        <h3 className="mb-2 font-medium">Add by ASX code</h3>
+        <h3 className="mb-2 font-medium">Add by code</h3>
         <AddItemForm watchlistId={list.id} />
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Import a list</h3>
+        <ImportForm watchlistId={list.id} />
       </div>
 
       <DeleteWatchlist list={list} />
@@ -130,6 +141,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
             <th className="py-1 pr-3 font-normal">Security</th>
             <th className="py-1 pr-3 text-right font-normal">Last close</th>
             <th className="py-1 pr-3 text-right font-normal">Since added</th>
+            <th className="py-1 pr-3 text-right font-normal">Entry / target</th>
             <th className="py-1 pr-3 font-normal">Research</th>
             <th className="py-1 pr-3 font-normal">Valuation</th>
             <th className="py-1 pr-3 font-normal">Note</th>
@@ -140,7 +152,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={r.itemId} className="align-top">
+            <tr key={r.itemId} className="border-t border-border align-top">
               <td className="py-1.5 pr-3">
                 <span className="font-medium">{r.ticker}</span> <span className="text-muted">{r.exchangeCode}</span>
                 <div className="text-xs text-muted">{r.name}</div>
@@ -157,8 +169,14 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 )}
               </td>
               <td className="py-1.5 pr-3 text-right tabular-nums">
-                {r.sinceAdded ? (
-                  <span title={`From the close on ${r.sinceAdded.fromDate}`}>{percent(r.sinceAdded.fraction)}</span>
+                {r.sinceAdded ? <span title={`From the close on ${r.sinceAdded.fromDate}`}>{percent(r.sinceAdded.fraction)}</span> : <span className="text-muted">–</span>}
+              </td>
+              <td className="py-1.5 pr-3 text-right tabular-nums">
+                {r.entryPrice || r.targetPrice ? (
+                  <>
+                    {r.entryPrice ?? "–"} / {r.targetPrice ?? "–"}
+                    {r.vsEntry && <div className="text-xs text-muted">{percent(r.vsEntry)} vs entry</div>}
+                  </>
                 ) : (
                   <span className="text-muted">–</span>
                 )}
@@ -167,7 +185,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 <Link href={`/research?security=${r.securityId}`} className="underline">
                   Research
                 </Link>
-                <div className="text-xs text-muted">Status not tracked yet</div>
+                <div className="text-xs text-muted">{researchLabel(r.research)}</div>
               </td>
               <td className="py-1.5 pr-3">
                 <Link href={`/valuation?security=${r.securityId}`} className="underline">
@@ -176,19 +194,13 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 <div className="text-xs text-muted">No valuation yet</div>
               </td>
               <td className="py-1.5 pr-3">
-                <form action={updateNoteAction} className="flex items-center gap-2">
-                  <input type="hidden" name="id" value={r.itemId} />
-                  <input
-                    name="note"
-                    defaultValue={r.note ?? ""}
-                    maxLength={500}
-                    aria-label={`Note for ${r.ticker}`}
-                    className="w-56 rounded border border-border bg-transparent px-2 py-1"
-                  />
-                  <button type="submit" className="text-xs text-muted underline" aria-label={`Save note for ${r.ticker}`}>
-                    Save
-                  </button>
-                </form>
+                {r.note ?? <span className="text-muted">–</span>}
+                <details className="mt-1">
+                  <summary className="cursor-pointer text-xs text-muted">Edit {r.ticker}</summary>
+                  <div className="mt-2">
+                    <ItemEditForm id={r.itemId} ticker={r.ticker} note={r.note} entryPrice={r.entryPrice} targetPrice={r.targetPrice} />
+                  </div>
+                </details>
               </td>
               <td className="py-1.5">
                 <form action={removeItemAction}>
@@ -204,6 +216,19 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
       </table>
     </div>
   );
+}
+
+function researchLabel(status: ResearchStatus | null): string {
+  switch (status?.status) {
+    case "draft":
+      return "Draft";
+    case "published":
+      return `Published ${sydneyDate(status.publishedAt)}`;
+    case "review_due":
+      return `Review due ${status.reviewDueOn}`;
+    default:
+      return "None yet";
+  }
 }
 
 function SearchResults({ listId, query, results }: { listId: string; query: string; results: Awaited<ReturnType<ReturnType<typeof securityMasterRepository>["search"]>> }) {
