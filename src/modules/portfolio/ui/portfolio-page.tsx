@@ -4,7 +4,7 @@ import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { LedgerError, type Decimal } from "@/core/finance";
+import { LedgerError, summariseFinancialYears, type Decimal } from "@/core/finance";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -86,6 +86,13 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
         {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />}
       </div>
 
+      {state && (state.realisedGains.length > 0 || state.income.length > 0) && (
+        <div>
+          <h3 className="mb-2 font-medium">By financial year</h3>
+          <YearTable state={state} />
+        </div>
+      )}
+
       <div>
         <h3 className="mb-2 font-medium">Check against CommSec</h3>
         <HoldingsCheckForm accountId={account.id} />
@@ -140,6 +147,51 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
         })}
       </tbody>
     </table>
+  );
+}
+
+function YearTable({ state }: { state: AccountState }) {
+  const years = summariseFinancialYears(state.realisedGains, state.income);
+  const cell = "py-1 pr-3 text-right tabular-nums";
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Realised gains and income by financial year</caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Year to 30 June</th>
+            <th className="py-1 pr-3 text-right font-normal">Gains held 12+ months</th>
+            <th className="py-1 pr-3 text-right font-normal">Other gains</th>
+            <th className="py-1 pr-3 text-right font-normal">Losses</th>
+            <th className="py-1 pr-3 text-right font-normal">Net capital gain</th>
+            <th className="py-1 pr-3 text-right font-normal">Dividends</th>
+            <th className="py-1 pr-3 text-right font-normal">Franking credits</th>
+            <th className="py-1 text-right font-normal">Interest</th>
+          </tr>
+        </thead>
+        <tbody>
+          {years.map((y) => (
+            <tr key={y.financialYear}>
+              <td className="py-1 pr-3">FY{y.financialYear}</td>
+              <td className={cell}>{grouped(y.discountableGains, 2)}</td>
+              <td className={cell}>{grouped(y.otherGains, 2)}</td>
+              <td className={cell}>{grouped(y.losses, 2)}</td>
+              <td className={cell}>
+                {grouped(y.netCapitalGain, 2)}
+                {y.netCapitalLoss.isPositive() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
+              </td>
+              <td className={cell}>{grouped(y.dividends, 2)}</td>
+              <td className={cell}>{grouped(y.frankingCredits, 2)}</td>
+              <td className="py-1 text-right tabular-nums">{grouped(y.interest, 2)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-xs text-muted">
+        Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
+        carried forward or your other assets. Check with your tax adviser.
+      </p>
+    </div>
   );
 }
 
