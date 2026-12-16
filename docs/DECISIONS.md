@@ -138,3 +138,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** pdf-parse (plain text only, unmaintained core); pdfjs-dist directly (same engine, more setup for Node and serverless); poppler `pdftotext -layout` (native binary, not available on Vercel); asking Claude to read PDFs (D-018: no API spend, and an LLM must not transcribe financial figures software can read).
 - **Trade-offs:** Adds about 3 MB to server dependencies. Scanned PDFs with no text layer are refused rather than OCR'd.
 - **Date:** 2026-12-16. **Status:** Proposed.
+
+## D-023 Performance is measured on the holdings, with cash outside the account
+- **Decision:** Portfolio value is the market value of the holdings. Money moving into or out of the holdings is an external flow: buys (with brokerage) in, sale proceeds (after brokerage) and dividends (after withholding) out, fees linked to a security in. Deposits, withdrawals, interest and account fees belong to the cash and are not flows. Time-weighted return and XIRR use these flows. Prices are the last close on or before each calendar day; foreign prices convert at that day's rate.
+- **Why:** CommSec settles from a separate bank account (the CDIA), so the imports carry trades but not the cash, and a cash balance built from them would be wrong. Counting dividends as money paid out keeps them in the return.
+- **Alternatives:** whole-account value including cash (needs every bank movement entered); price-only return without dividends (understates total return).
+- **Trade-offs:** Interest on the settlement account is not part of performance. If a cash account is tracked in full later, a second "account including cash" view can be added without changing stored data.
+- **Date:** 2026-12-16. **Status:** Proposed.
