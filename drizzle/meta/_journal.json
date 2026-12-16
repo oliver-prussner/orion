@@ -75,8 +75,8 @@
     {
       "idx": 10,
       "version": "7",
-      "when": 1797426266148,
-      "tag": "0010_financial_statements",
+      "when": 1797426178288,
+      "tag": "0010_watchlist_prices_and_us_exchanges",
       "breakpoints": true
     }
   ]
