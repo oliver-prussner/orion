@@ -1,0 +1,153 @@
+name: Database backup
+
+# Nightly logical export of the Orion database (issue #10, ARCHITECTURE §9,
+# D-015): pg_dump of the public schema plus auth user ids and emails, encrypted
+# with a passphrase, kept as a private workflow artifact for 30 days. Every run
+# then restores the backup into an empty Postgres and checks row counts match
+# (the restore rehearsal). docs/backup-and-restore.md explains how to restore.
+#
+# Hand runs can choose "self-test", which backs up and restores a throwaway
+# database with made-up rows, to prove the pipeline without any secrets.
+
+on:
+  schedule:
+    - cron: "0 16 * * *" # 03:00 Sydney (AEDT)
+  workflow_dispatch:
+    inputs:
+      source:
+        description: What to back up
+        required: true
+        type: choice
+        options: [dev, self-test]
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-backup
+  cancel-in-progress: false
+
+env:
+  SOURCE: ${{ inputs.source || 'dev' }}
+  PGCLIENT: postgresql-client-17
+
+jobs:
+  backup:
+    name: Export and encrypt (${{ inputs.source || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact: ${{ steps.pack.outputs.artifact }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Choose the database
+        env:
+          DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ "$SOURCE" = "self-test" ]; then
+            echo "DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
+            passphrase="self-test-made-up-data-only"  # Not a secret: the self-test holds no real data.
+          else
+            if [ -z "$DEV_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+              echo "::error::Backups need the SUPABASE_DEV_DATABASE_URL and BACKUP_PASSPHRASE repository secrets. See docs/backup-and-restore.md."
+              exit 1
+            fi
+            echo "DATABASE_URL=$DEV_URL" >> "$GITHUB_ENV"
+            passphrase=$BACKUP_PASSPHRASE
+          fi
+          [ "$SOURCE" = "self-test" ] || echo "::add-mask::$passphrase"
+          printf '%s' "$passphrase" > "$RUNNER_TEMP/passphrase"
+      - name: Install Postgres 17 client
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq "$PGCLIENT"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Prepare the self-test database
+        if: env.SOURCE == 'self-test'
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f tests/integration/db/supabase-stub.sql
+          for f in drizzle/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"; done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f scripts/backup/sample-data.sql
+      - name: Export
+        run: |
+          mkdir -p "$RUNNER_TEMP/backup" && cd "$RUNNER_TEMP/backup"
+          pg_dump "$DATABASE_URL" --format=custom --schema=public --schema=drizzle --no-owner --no-privileges --file=orion.dump
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "\copy (SELECT id, email FROM auth.users ORDER BY id) TO 'auth-users.csv' WITH CSV HEADER"
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > row-counts.csv
+          echo "Rows per table:" && cat row-counts.csv
+      - name: Encrypt
+        id: pack
+        run: |
+          name="orion-backup-$SOURCE-$(date -u +%Y%m%dT%H%MZ)"
+          cd "$RUNNER_TEMP/backup"
+          tar czf - orion.dump auth-users.csv row-counts.csv \
+            | gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase" -o "$RUNNER_TEMP/$name.tar.gz.gpg"
+          rm -rf "$RUNNER_TEMP/backup"
+          echo "artifact=$name" >> "$GITHUB_OUTPUT"
+          echo "FILE=$RUNNER_TEMP/$name.tar.gz.gpg" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.pack.outputs.artifact }}
+          path: ${{ env.FILE }}
+          retention-days: 30
+          if-no-files-found: error
+
+  restore-rehearsal:
+    name: Restore into an empty database and compare
+    needs: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TARGET_URL: postgresql://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install Postgres 17 client
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq "$PGCLIENT"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ needs.backup.outputs.artifact }}
+          path: ${{ runner.temp }}/in
+      - name: Decrypt
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ "$SOURCE" = "self-test" ]; then printf '%s' "self-test-made-up-data-only" > "$RUNNER_TEMP/passphrase"; else printf '%s' "$BACKUP_PASSPHRASE" > "$RUNNER_TEMP/passphrase"; fi
+          mkdir -p "$RUNNER_TEMP/out"
+          gpg --batch --yes --decrypt --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase" "$RUNNER_TEMP"/in/*.gpg | tar xzf - -C "$RUNNER_TEMP/out"
+      - name: Restore
+        run: |
+          cd "$RUNNER_TEMP/out"
+          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -q -f "$GITHUB_WORKSPACE/tests/integration/db/supabase-stub.sql"
+          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -c "\copy auth.users (id, email) FROM 'auth-users.csv' WITH CSV HEADER"
+          pg_restore --dbname="$TARGET_URL" --clean --if-exists --no-owner --no-privileges --exit-on-error orion.dump
+      - name: Compare row counts
+        run: |
+          cd "$RUNNER_TEMP/out"
+          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > restored-counts.csv
+          if diff -u row-counts.csv restored-counts.csv; then
+            echo "Restore rehearsal passed: $(wc -l < row-counts.csv) tables, row counts match."
+          else
+            echo "::error::Restored row counts differ from the export."
+            exit 1
+          fi
