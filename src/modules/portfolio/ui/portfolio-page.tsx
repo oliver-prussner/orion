@@ -8,7 +8,9 @@ import { LedgerError, type Decimal } from "@/core/finance";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
+import { deleteTransactionAction } from "./actions";
 import { ImportForm } from "./import-form";
+import { TransactionForm } from "./transaction-form";
 
 export function PortfolioPage() {
   return (
@@ -89,6 +91,11 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
       </div>
 
       <div>
+        <h3 className="mb-2 font-medium">Add a transaction</h3>
+        <TransactionForm accountId={account.id} />
+      </div>
+
+      <div>
         <h3 className="mb-2 font-medium">Transactions ({transactions.length})</h3>
         {transactions.length > 0 && <TransactionsTable transactions={transactions} securities={securities} />}
       </div>
@@ -144,7 +151,10 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
             <th className="py-1 pr-3 text-right font-normal">Price</th>
             <th className="py-1 pr-3 text-right font-normal">Amount</th>
             <th className="py-1 pr-3 text-right font-normal">Fees</th>
-            <th className="py-1 font-normal">Reference</th>
+            <th className="py-1 pr-3 font-normal">Reference</th>
+            <th className="py-1 font-normal">
+              <span className="sr-only">Actions</span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -152,12 +162,24 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
             <tr key={t.id}>
               <td className="py-1 pr-3 whitespace-nowrap">{t.tradeDate}</td>
               <td className="py-1 pr-3 capitalize">{t.type}</td>
-              <td className="py-1 pr-3">{t.securityId ? securities.get(t.securityId)?.ticker : ""}</td>
+              <td className="py-1 pr-3">
+                {t.securityId ? securities.get(t.securityId)?.ticker : ""}
+                {t.type === "takeover" && t.relatedSecurityId ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}` : ""}
+                {t.type === "split" ? ` ${t.splitFrom} → ${t.splitTo}` : ""}
+              </td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.quantity ?? ""}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.price ?? ""}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.amount ?? ""}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.fees}</td>
-              <td className="py-1 text-muted">{t.externalReference ?? ""}</td>
+              <td className="py-1 pr-3 text-muted">{t.externalReference ?? ""}</td>
+              <td className="py-1">
+                <form action={deleteTransactionAction}>
+                  <input type="hidden" name="id" value={t.id} />
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
+                    Delete
+                  </button>
+                </form>
+              </td>
             </tr>
           ))}
         </tbody>

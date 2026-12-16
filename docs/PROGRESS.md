@@ -39,12 +39,13 @@ Last updated: 2026-12-16
 - 2026-12-16 B3 CommSec statement history reader (issue #29, parser part): reads the Transaction Summary of CommSec's Financial Year statement PDF (every buy and sell of the year with its contract note number) and checks each row, every subtotal and the year's Total Buys and Total Sells. Both of ollie's statements (FY2025: 4 trades, FY2026: 12 trades) parse and reconcile with the 30 June holdings once the WA8 to CMM takeover is added. Statement and contract-note imports share one duplicate key (`commsec:<confirmation no>`), so a trade arriving both ways is stored once. Takeovers and other corporate actions are not on the statement and need entering separately.
 - 2026-12-16 B3 import service (issues #29, #30): preview then commit for CommSec statement and contract-note PDFs. The preview writes nothing and marks trades the account already has; commit stores new trades, their import batch and audit entries in one database transaction, refuses a file imported before (SHA-256), and adds missing ASX securities to the security master with a provisional name and type. Migration 0007 adds the `commsec_statement_pdf` import source and seeds the ASX exchange row.
 - 2026-12-16 Portfolio screen (B2/B3): accounts, CommSec PDF import with a preview table and a confirm step, holdings (units, cost base, average cost, held since) and the transaction list. When the ledger cannot be replayed (for example a sell before any recorded buy, or a takeover not yet entered) the page names the transaction instead of showing wrong holdings. CI's end-to-end tests now run against a throwaway Postgres (`scripts/e2e/setup-database.sh`) as a fixed made-up user.
+- 2026-12-16 B2 manual entry (issues #26, #27, #28): one form for buys, sells, deposits, withdrawals, interest, fees, dividends with franking and withholding tax, splits and consolidations, and scrip-for-scrip takeovers (cost base and dates carried over). Input is validated with plain-language messages; buys and sells take the consideration as units x price to the cent; an optional contract note number blocks double entry; unknown ASX codes need a company name. Transactions can be deleted (the audit log keeps a copy).
 
 ## Outstanding tasks
 
 1. A6: EODHD dividend and split runs (one a day, 20-call limit), ASX checks, then the price provider decision.
 2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
-3. Stage B in order: valuations and gains in AUD (#33, #34), manual entry (#26, #27, #28), CommSec imports (#29, #30) from the samples ollie uploaded (Holdings CSV, FY2025 and FY2026 statements, a contract note).
+3. Stage B: Holdings CSV reconciliation (#31), then gains and daily AUD valuations (#33, #34, need prices). ollie can now load real history: import the FY2025 and FY2026 statements and recent contract notes, then add the WA8 to CMM takeover by hand.
 4. Passkeys (#11) once ollie enables Supabase passkeys.
 
 ## Blockers

@@ -37,4 +37,14 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(account.getByRole("status")).toHaveText("Imported 3 trades.");
   await expect(account.getByRole("alert")).toContainText("Holdings cannot be worked out");
   await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(5);
+
+  // Enter the earlier ABC buy by hand; the ledger then works out again.
+  await account.getByLabel("Type").selectOption("buy");
+  await account.getByLabel("Date", { exact: true }).fill("2024-08-01");
+  await account.getByLabel("ASX code").fill("ABC");
+  await account.getByLabel("Units").fill("10");
+  await account.getByLabel("Price per unit").fill("0.40");
+  await account.getByRole("button", { name: "Add transaction" }).click();
+  await expect(account.getByRole("alert")).toHaveCount(0);
+  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(6);
 });
