@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -125,5 +126,19 @@ describe("user scope", () => {
     expect(await bob.deleteDraft(version.id)).toBe(false);
     expect((await bob.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toEqual({ status: "none" });
     expect((await alice.statusBySecurity([security.id], "2026-12-16")).get(security.id)).toMatchObject({ status: "draft" });
+  });
+
+  it("journal repository functions never return another user's theses, notes or decisions", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "JRN", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const alice = journalRepository(db, ALICE);
+    const bob = journalRepository(db, BOB);
+    await alice.addThesis({ securityId: security.id, statement: "s", wouldChangeMyMind: "w" });
+    const note = await alice.addNote({ securityId: security.id, body: "n" });
+    await alice.recordDecision({ securityId: security.id, action: "watch", decidedOn: "2026-12-16", reasons: "r" });
+    expect(await bob.thesisHistory(security.id)).toEqual([]);
+    expect((await bob.currentTheses([security.id])).size).toBe(0);
+    expect(await bob.notes(security.id)).toEqual([]);
+    expect(await bob.decisions(security.id)).toEqual([]);
+    expect(await bob.deleteNote(note.id)).toBe(false);
   });
 });

@@ -71,6 +71,13 @@
       "when": 1797425319234,
       "tag": "0009_research_store",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797426323994,
+      "tag": "0010_research_journal",
+      "breakpoints": true
     }
   ]
 }
