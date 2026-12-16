@@ -7,12 +7,18 @@ const INITIAL: FormState = { status: "idle", message: "" };
 const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
 
-type Kind = "price_threshold" | "price_move" | "margin_of_safety";
+type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary";
+type Target = "security" | "watchlist" | "account";
 
-export function NewAutomationForm({ watchlists }: { watchlists: { id: string; name: string }[] }) {
+export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: string; name: string }[]; accounts: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(createAutomationAction, INITIAL);
   const [kind, setKind] = useState<Kind>("price_threshold");
-  const [target, setTarget] = useState<"security" | "watchlist">("security");
+  const [target, setTarget] = useState<Target>("security");
+  const chooseKind = (next: Kind) => {
+    setKind(next);
+    if (next === "portfolio_summary") setTarget("account");
+    else if (target === "account") setTarget("security");
+  };
   const [schedule, setSchedule] = useState("weekdays");
 
   return (
@@ -24,10 +30,13 @@ export function NewAutomationForm({ watchlists }: { watchlists: { id: string; na
         </label>
         <label className={label}>
           Watch for
-          <select name="kind" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={input}>
+          <select name="kind" value={kind} onChange={(e) => chooseKind(e.target.value as Kind)} className={input}>
             <option value="price_threshold">Price crosses a level</option>
             <option value="price_move">Large price move</option>
             <option value="margin_of_safety">Margin of safety reached</option>
+            <option value="portfolio_summary" disabled={accounts.length === 0}>
+              Daily portfolio summary
+            </option>
           </select>
         </label>
       </div>
@@ -35,14 +44,31 @@ export function NewAutomationForm({ watchlists }: { watchlists: { id: string; na
       <div className="flex flex-wrap items-end gap-3">
         <label className={label}>
           On
-          <select name="target" value={target} onChange={(e) => setTarget(e.target.value as "security" | "watchlist")} className={input}>
-            <option value="security">One security</option>
-            <option value="watchlist" disabled={watchlists.length === 0}>
-              A watchlist
-            </option>
+          <select name="target" value={target} onChange={(e) => setTarget(e.target.value as Target)} className={input}>
+            {kind === "portfolio_summary" ? (
+              <option value="account">An account</option>
+            ) : (
+              <>
+                <option value="security">One security</option>
+                <option value="watchlist" disabled={watchlists.length === 0}>
+                  A watchlist
+                </option>
+              </>
+            )}
           </select>
         </label>
-        {target === "security" ? (
+        {target === "account" ? (
+          <label className={label}>
+            Account
+            <select name="accountId" required className={input}>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : target === "security" ? (
           <label className={label}>
             ASX code
             <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} w-28 uppercase`} />
@@ -122,7 +148,7 @@ export function NewAutomationForm({ watchlists }: { watchlists: { id: string; na
         )}
         <label className={label}>
           Raise alerts that are
-          <select name="minMateriality" defaultValue="notable" className={input}>
+          <select name="minMateriality" key={kind === "portfolio_summary" ? "summary" : "rule"} defaultValue={kind === "portfolio_summary" ? "info" : "notable"} className={input}>
             <option value="info">any level</option>
             <option value="notable">notable or material</option>
             <option value="material">material only</option>

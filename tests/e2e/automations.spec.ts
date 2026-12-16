@@ -55,3 +55,26 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await row.getByRole("button", { name: `Delete ${code} above 10` }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("set up a daily portfolio summary for an account", async ({ page }) => {
+  const name = `Summary ${Date.now()}`;
+  await page.goto("/portfolio");
+  await page.getByLabel("Account name").fill(name);
+  await page.getByRole("button", { name: "Add account" }).click();
+  await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();
+
+  await page.goto("/automations");
+  const form = page.getByRole("form", { name: "New automation" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Watch for").selectOption("portfolio_summary");
+  await form.locator("select[name=accountId]").selectOption({ label: name });
+  await form.getByRole("button", { name: "Add automation" }).click();
+  await expect(form.getByRole("status")).toContainText("Automation added");
+
+  const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
+  await expect(row).toContainText(`Account: ${name}`);
+  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await expect(row).toContainText(`${name}: no holdings on`);
+  await row.getByRole("button", { name: `Delete ${name}` }).click();
+  await expect(row).toHaveCount(0);
+});

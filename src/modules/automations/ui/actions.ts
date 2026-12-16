@@ -5,6 +5,7 @@ import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { automationRunDeps, automationsToday, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { getDb } from "@/core/db/server";
@@ -32,6 +33,9 @@ export async function createAutomationAction(_prev: FormState, form: FormData): 
     }
     if (input.watchlistId && !(await watchlistsRepository(db, user.id).getWatchlist(input.watchlistId))) {
       return { status: "error", message: "That watchlist no longer exists." };
+    }
+    if (input.accountId && !(await portfolioRepository(db, user.id).getAccount(input.accountId))) {
+      return { status: "error", message: "That account no longer exists." };
     }
     await automationsRepository(db, user.id).create({ ...input, securityId });
   } catch (error) {

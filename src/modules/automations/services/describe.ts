@@ -11,7 +11,7 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
     case "margin_of_safety":
       return `Price ${c.minMarginPercent}% or more below intrinsic value`;
     case "portfolio_summary":
-      return "Daily portfolio summary";
+      return "Portfolio value, change since the previous close and biggest movers";
   }
 }
 

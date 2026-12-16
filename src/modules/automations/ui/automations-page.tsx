@@ -6,6 +6,7 @@ import { describeSchedule } from "@/core/automations";
 import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { automationsModule } from "../index";
 import { describeRule, sydneyTime } from "../services/describe";
@@ -43,7 +44,14 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
   const repo = automationsRepository(db, user.id);
   const params = await searchParams;
   const selectedId = typeof params.automation === "string" ? params.automation : null;
-  const [list, latest, alerts, watchlists] = await Promise.all([repo.list(), repo.latestRuns(), repo.listAlerts(), watchlistsRepository(db, user.id).listWatchlists()]);
+  const [list, latest, alerts, watchlists, accounts] = await Promise.all([
+    repo.list(),
+    repo.latestRuns(),
+    repo.listAlerts(),
+    watchlistsRepository(db, user.id).listWatchlists(),
+    portfolioRepository(db, user.id).listAccounts(),
+  ]);
+  const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const securityIds = [...new Set([...list.map((a) => a.securityId), ...alerts.map((a) => a.securityId)].filter((x): x is string => x !== null))];
   const securities = await securityMasterRepository(db).findByIds(securityIds);
   const watchlistNames = new Map(watchlists.map((w) => [w.id, w.name]));
@@ -51,7 +59,13 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
   const runs = selected ? await repo.listRuns(selected.id, 30) : [];
 
   const targetOf = (a: AutomationRow) =>
-    a.securityId ? (securities.get(a.securityId)?.ticker ?? "Security") : a.watchlistId ? `Watchlist: ${watchlistNames.get(a.watchlistId) ?? "deleted"}` : "Portfolio";
+    a.securityId
+      ? (securities.get(a.securityId)?.ticker ?? "Security")
+      : a.watchlistId
+        ? `Watchlist: ${watchlistNames.get(a.watchlistId) ?? "deleted"}`
+        : a.accountId
+          ? `Account: ${accountNames.get(a.accountId) ?? "deleted"}`
+          : "Not set";
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -88,7 +102,7 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
       <div>
         <h2 className="mb-3 text-lg font-semibold">New automation</h2>
-        <NewAutomationForm watchlists={watchlists.map((w) => ({ id: w.id, name: w.name }))} />
+        <NewAutomationForm watchlists={watchlists.map((w) => ({ id: w.id, name: w.name }))} accounts={accounts.map((a) => ({ id: a.id, name: a.name }))} />
         <p className="mt-3 text-xs text-muted">
           Automations run once a day after the 9 am Sydney data update, on stored end-of-day prices. An alert is raised when a rule first becomes true; it is not repeated while
           the rule stays true.
@@ -259,7 +273,7 @@ function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<str
 }
 
 function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) {
-  const rows = (Array.isArray(evidence) ? evidence : []) as { date: string; close: string; currency: string; provider: string }[];
+  const rows = (Array.isArray(evidence) ? evidence : []) as { ticker?: string | null; date: string; close: string; currency: string; provider: string }[];
   if (rows.length === 0) return null;
   return (
     <details className="mt-1 text-xs text-muted">
@@ -267,7 +281,7 @@ function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) 
       <ul className="mt-1 pl-4">
         {rows.map((r, i) => (
           <li key={i}>
-            {ticker ?? "Close"} close {r.currency} {r.close} on {r.date} (stored price, provider {r.provider})
+            {r.ticker ?? ticker ?? "Security"} close {r.currency} {r.close} on {r.date} (stored price, provider {r.provider})
           </li>
         ))}
       </ul>

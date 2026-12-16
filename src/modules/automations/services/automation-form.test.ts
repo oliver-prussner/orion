@@ -30,4 +30,11 @@ describe("parseAutomationForm", () => {
     expect(() => parseAutomationForm(form({ ...base, kind: "margin_of_safety", minMarginPercent: "25", schedule: "weekly" }))).toThrow(/day for a weekly/);
     expect(() => parseAutomationForm(form({ ...base, name: "", kind: "margin_of_safety", minMarginPercent: "25" }))).toThrow(/name/);
   });
+
+  it("reads a portfolio summary for an account", () => {
+    const parsed = parseAutomationForm(form({ ...base, kind: "portfolio_summary", target: "account", accountId: "a1", code: "", minMateriality: "info" }));
+    expect(parsed.input).toMatchObject({ kind: "portfolio_summary", accountId: "a1", config: {}, watchlistId: null });
+    expect(() => parseAutomationForm(form({ ...base, kind: "portfolio_summary" }))).toThrow(/for an account/);
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "account", accountId: "a1" }))).toThrow(/not an account/);
+  });
 });
