@@ -154,3 +154,31 @@ export const fxRatesDaily = pgTable(
     readForSignedIn("fx_rates_daily_read"),
   ],
 );
+
+/**
+ * Provider responses exactly as received (ARCHITECTURE §6 "raw first"), so data
+ * can be re-parsed, errors traced and providers switched. Server-only: row-level
+ * security is on with no policies, so only server jobs can read or write it.
+ */
+export const providerResponses = pgTable(
+  "provider_responses",
+  {
+    id: id(),
+    provider: text("provider").notNull(),
+    /** Stable cache key for the request (e.g. "prices:WA1.AU:2026-12-01:2026-12-15"). */
+    requestKey: text("request_key").notNull(),
+    /** Human-readable description of the request, never containing an API key. */
+    request: text("request").notNull(),
+    contentType: text("content_type").notNull(),
+    body: text("body").notNull(),
+    /** SHA-256 of the body in hex, to spot identical responses and tampering. */
+    bodySha256: text("body_sha256").notNull(),
+    licence: licenceEnum("licence").notNull(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("provider_responses_lookup_idx").on(t.provider, t.requestKey, t.retrievedAt),
+    check("provider_responses_sha256_format", sql`body_sha256 ~ '^[0-9a-f]{64}$'`),
+  ],
+).enableRLS();
