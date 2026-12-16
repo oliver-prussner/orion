@@ -1,5 +1,5 @@
 {
-  "id": "0300b181-73bb-41a1-a733-c1b8f3454fb6",
+  "id": "85ec258d-24c5-4d2a-8548-c5edcf403fb0",
   "prevId": "2578a765-1ce9-42f6-b83d-3391f7c6d3d1",
   "version": "7",
   "dialect": "postgresql",
@@ -1073,351 +1073,6 @@
         "security_identifiers_validity": {
           "name": "security_identifiers_validity",
           "value": "valid_to is null or valid_to >= valid_from"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.financial_line_items": {
-      "name": "financial_line_items",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "report_id": {
-          "name": "report_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "label": {
-          "name": "label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "position": {
-          "name": "position",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "financial_line_items_code_uq": {
-          "name": "financial_line_items_code_uq",
-          "columns": [
-            {
-              "expression": "report_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "code",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "code is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "financial_line_items_report_idx": {
-          "name": "financial_line_items_report_idx",
-          "columns": [
-            {
-              "expression": "report_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "position",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "financial_line_items_report_id_financial_reports_id_fk": {
-          "name": "financial_line_items_report_id_financial_reports_id_fk",
-          "tableFrom": "financial_line_items",
-          "tableTo": "financial_reports",
-          "columnsFrom": [
-            "report_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "financial_line_items_read": {
-          "name": "financial_line_items_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {
-        "financial_line_items_label_present": {
-          "name": "financial_line_items_label_present",
-          "value": "length(trim(label)) > 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.financial_reports": {
-      "name": "financial_reports",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "statement_type": {
-          "name": "statement_type",
-          "type": "statement_type",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "fiscal_period": {
-          "name": "fiscal_period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_start": {
-          "name": "period_start",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_end": {
-          "name": "period_end",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_length": {
-          "name": "period_length",
-          "type": "period_length",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "accounting_standard": {
-          "name": "accounting_standard",
-          "type": "accounting_standard",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unit": {
-          "name": "unit",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "licence": {
-          "name": "licence",
-          "type": "data_licence",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retrieved_at": {
-          "name": "retrieved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "financial_reports_period_uq": {
-          "name": "financial_reports_period_uq",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "statement_type",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_length",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "financial_reports_security_idx": {
-          "name": "financial_reports_security_idx",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period_end",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "financial_reports_security_id_securities_id_fk": {
-          "name": "financial_reports_security_id_securities_id_fk",
-          "tableFrom": "financial_reports",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "financial_reports_read": {
-          "name": "financial_reports_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {
-        "financial_reports_currency_format": {
-          "name": "financial_reports_currency_format",
-          "value": "currency ~ '^[A-Z]{3}$'"
-        },
-        "financial_reports_period_order": {
-          "name": "financial_reports_period_order",
-          "value": "period_start <= period_end"
-        },
-        "financial_reports_unit_positive": {
-          "name": "financial_reports_unit_positive",
-          "value": "unit > 0"
         }
       },
       "isRLSEnabled": false
@@ -3685,6 +3340,363 @@
       },
       "isRLSEnabled": true
     },
+    "public.investment_decisions": {
+      "name": "investment_decisions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action": {
+          "name": "action",
+          "type": "decision_action",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decided_on": {
+          "name": "decided_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reasons": {
+          "name": "reasons",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "research_version_id": {
+          "name": "research_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thesis_id": {
+          "name": "thesis_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "investment_decisions_user_security_idx": {
+          "name": "investment_decisions_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "decided_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "investment_decisions_user_id_users_id_fk": {
+          "name": "investment_decisions_user_id_users_id_fk",
+          "tableFrom": "investment_decisions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "investment_decisions_security_id_securities_id_fk": {
+          "name": "investment_decisions_security_id_securities_id_fk",
+          "tableFrom": "investment_decisions",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "investment_decisions_research_version_id_research_versions_id_fk": {
+          "name": "investment_decisions_research_version_id_research_versions_id_fk",
+          "tableFrom": "investment_decisions",
+          "tableTo": "research_versions",
+          "columnsFrom": [
+            "research_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "investment_decisions_thesis_id_theses_id_fk": {
+          "name": "investment_decisions_thesis_id_theses_id_fk",
+          "tableFrom": "investment_decisions",
+          "tableTo": "theses",
+          "columnsFrom": [
+            "thesis_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "investment_decisions_select_own": {
+          "name": "investment_decisions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_decisions_insert_own": {
+          "name": "investment_decisions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_decisions_update_own": {
+          "name": "investment_decisions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_decisions_delete_own": {
+          "name": "investment_decisions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"investment_decisions\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "investment_decisions_reasons_not_blank": {
+          "name": "investment_decisions_reasons_not_blank",
+          "value": "length(btrim(reasons)) > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.research_notes": {
+      "name": "research_notes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "research_version_id": {
+          "name": "research_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "research_notes_user_security_idx": {
+          "name": "research_notes_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "research_notes_user_id_users_id_fk": {
+          "name": "research_notes_user_id_users_id_fk",
+          "tableFrom": "research_notes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "research_notes_security_id_securities_id_fk": {
+          "name": "research_notes_security_id_securities_id_fk",
+          "tableFrom": "research_notes",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "research_notes_research_version_id_research_versions_id_fk": {
+          "name": "research_notes_research_version_id_research_versions_id_fk",
+          "tableFrom": "research_notes",
+          "tableTo": "research_versions",
+          "columnsFrom": [
+            "research_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "research_notes_select_own": {
+          "name": "research_notes_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"research_notes\".\"user_id\" = (select auth.uid())"
+        },
+        "research_notes_insert_own": {
+          "name": "research_notes_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"research_notes\".\"user_id\" = (select auth.uid())"
+        },
+        "research_notes_update_own": {
+          "name": "research_notes_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"research_notes\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"research_notes\".\"user_id\" = (select auth.uid())"
+        },
+        "research_notes_delete_own": {
+          "name": "research_notes_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"research_notes\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "research_notes_body_not_blank": {
+          "name": "research_notes_body_not_blank",
+          "value": "length(btrim(body)) > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.research_reports": {
       "name": "research_reports",
       "schema": "",
@@ -4257,6 +4269,184 @@
         "research_versions_change_summary": {
           "name": "research_versions_change_summary",
           "value": "change_summary is null or length(btrim(change_summary)) > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.theses": {
+      "name": "theses",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "statement": {
+          "name": "statement",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "would_change_my_mind": {
+          "name": "would_change_my_mind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "research_version_id": {
+          "name": "research_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "theses_user_security_version_uq": {
+          "name": "theses_user_security_version_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "theses_user_id_users_id_fk": {
+          "name": "theses_user_id_users_id_fk",
+          "tableFrom": "theses",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "theses_security_id_securities_id_fk": {
+          "name": "theses_security_id_securities_id_fk",
+          "tableFrom": "theses",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "theses_research_version_id_research_versions_id_fk": {
+          "name": "theses_research_version_id_research_versions_id_fk",
+          "tableFrom": "theses",
+          "tableTo": "research_versions",
+          "columnsFrom": [
+            "research_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "theses_select_own": {
+          "name": "theses_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"theses\".\"user_id\" = (select auth.uid())"
+        },
+        "theses_insert_own": {
+          "name": "theses_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"theses\".\"user_id\" = (select auth.uid())"
+        },
+        "theses_update_own": {
+          "name": "theses_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"theses\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"theses\".\"user_id\" = (select auth.uid())"
+        },
+        "theses_delete_own": {
+          "name": "theses_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"theses\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "theses_version_positive": {
+          "name": "theses_version_positive",
+          "value": "version_number > 0"
+        },
+        "theses_text_not_blank": {
+          "name": "theses_text_not_blank",
+          "value": "length(btrim(statement)) > 0 and length(btrim(would_change_my_mind)) > 0"
         }
       },
       "isRLSEnabled": true
@@ -5031,34 +5221,6 @@
         "etf"
       ]
     },
-    "public.accounting_standard": {
-      "name": "accounting_standard",
-      "schema": "public",
-      "values": [
-        "us_gaap",
-        "ifrs",
-        "other",
-        "unknown"
-      ]
-    },
-    "public.period_length": {
-      "name": "period_length",
-      "schema": "public",
-      "values": [
-        "annual",
-        "half_year",
-        "quarter"
-      ]
-    },
-    "public.statement_type": {
-      "name": "statement_type",
-      "schema": "public",
-      "values": [
-        "income",
-        "balance_sheet",
-        "cash_flow"
-      ]
-    },
     "public.job_run_status": {
       "name": "job_run_status",
       "schema": "public",
@@ -5174,6 +5336,17 @@
         "interest",
         "split",
         "takeover"
+      ]
+    },
+    "public.decision_action": {
+      "name": "decision_action",
+      "schema": "public",
+      "values": [
+        "buy",
+        "sell",
+        "hold",
+        "watch",
+        "pass"
       ]
     },
     "public.research_section_key": {

@@ -1,0 +1,199 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { z } from "zod";
+import { signedInUser } from "@/core/auth/server";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { researchRepository } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { dateInTimeZone } from "@/core/finance";
+import { deleteNoteAction } from "./journal-actions";
+import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+
+/**
+ * Everything Orion holds on one security's research (issue #43): research
+ * versions, the current thesis and its history, the decisions log and notes.
+ * Holdings and watchlist items link here by security id.
+ */
+export function ResearchSecurityPage({ params }: { params: Promise<{ securityId: string }> }) {
+  return (
+    <section className="mx-auto max-w-4xl px-6 py-10">
+      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+        <SecurityContent params={params} />
+      </Suspense>
+    </section>
+  );
+}
+
+const ACTION_LABELS = { buy: "Buy", sell: "Sell", hold: "Hold", watch: "Watch", pass: "Pass" } as const;
+
+async function SecurityContent({ params }: { params: Promise<{ securityId: string }> }) {
+  await connection();
+  const { securityId } = await params;
+  if (!databaseConfigured() || !z.uuid().safeParse(securityId).success) notFound();
+  const user = await signedInUser();
+  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
+  const db = getDb();
+  const security = (await securityMasterRepository(db).findByIds([securityId])).get(securityId);
+  if (!security) notFound();
+
+  const journal = journalRepository(db, user.id);
+  const [report, theses, decisions, notes] = await Promise.all([
+    researchRepository(db, user.id)
+      .listReports()
+      .then((all) => all.find((r) => r.security.id === securityId) ?? null),
+    journal.thesisHistory(securityId),
+    journal.decisions(securityId),
+    journal.notes(securityId),
+  ]);
+  const versions = report?.versions ?? [];
+  const published = versions.find((v) => v.status === "published") ?? null;
+  const links = {
+    securityId,
+    publishedVersionId: published?.id ?? null,
+    publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${published.asOf})` : null,
+  };
+  const current = theses[0] ?? null;
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const versionLabel = (id: string | null) => {
+    const v = versions.find((x) => x.id === id);
+    return v ? (
+      <Link href={`/research/${v.id}`} className="underline">
+        research v{v.versionNumber}
+      </Link>
+    ) : null;
+  };
+
+  return (
+    <article className="flex flex-col gap-8">
+      <header className="flex flex-col gap-2">
+        <Link href="/research" className="text-sm text-muted underline">
+          Research library
+        </Link>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
+        </h1>
+      </header>
+
+      <section aria-labelledby="research" className="flex flex-col gap-2">
+        <h2 id="research" className="text-lg font-semibold">
+          Research
+        </h2>
+        {versions.length === 0 ? (
+          <p className="text-sm text-muted">No research yet. Make instructions and import a file on the Research page.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {versions.map((v) => (
+              <li key={v.id}>
+                <Link href={`/research/${v.id}`} className="underline">
+                  Version {v.versionNumber}
+                </Link>{" "}
+                <span className="text-muted">
+                  {v.status === "published" ? `published ${v.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {v.asOf}
+                  {v.reviewDueOn ? ` · review by ${v.reviewDueOn}` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="thesis" className="flex flex-col gap-3">
+        <h2 id="thesis" className="text-lg font-semibold">
+          Thesis
+        </h2>
+        {current ? (
+          <div className="flex flex-col gap-1 rounded-lg border border-border p-4 text-sm">
+            <p className="text-xs text-muted">
+              Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
+            </p>
+            <p className="whitespace-pre-wrap">{current.statement}</p>
+            <p className="whitespace-pre-wrap">
+              <span className="font-medium">Would change my mind: </span>
+              {current.wouldChangeMyMind}
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted">No thesis yet.</p>
+        )}
+        {theses.length > 1 && (
+          <details className="text-sm">
+            <summary className="cursor-pointer text-muted">Earlier versions ({theses.length - 1})</summary>
+            <ol className="mt-2 flex flex-col gap-2">
+              {theses.slice(1).map((t) => (
+                <li key={t.id}>
+                  <span className="text-xs text-muted">
+                    Version {t.versionNumber} · {t.createdAt.toISOString().slice(0, 10)}
+                  </span>
+                  <p className="whitespace-pre-wrap">{t.statement}</p>
+                  <p className="whitespace-pre-wrap text-muted">Would change my mind: {t.wouldChangeMyMind}</p>
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
+        <ThesisForm links={links} />
+      </section>
+
+      <section aria-labelledby="decisions" className="flex flex-col gap-3">
+        <h2 id="decisions" className="text-lg font-semibold">
+          Decisions
+        </h2>
+        {decisions.length === 0 ? (
+          <p className="text-sm text-muted">No decisions recorded.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <caption className="sr-only">Decisions, newest first</caption>
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Date</th>
+                <th className="py-1 pr-3 font-normal">Decision</th>
+                <th className="py-1 pr-3 font-normal">Reasons</th>
+                <th className="py-1 font-normal">Relied on</th>
+              </tr>
+            </thead>
+            <tbody>
+              {decisions.map((d) => (
+                <tr key={d.id} className="border-t border-border align-top">
+                  <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
+                  <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
+                  <td className="py-1 pr-3 whitespace-pre-wrap">{d.reasons}</td>
+                  <td className="py-1 text-muted">
+                    {versionLabel(d.researchVersionId)}
+                    {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+        <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
+      </section>
+
+      <section aria-labelledby="notes" className="flex flex-col gap-3">
+        <h2 id="notes" className="text-lg font-semibold">
+          Notes
+        </h2>
+        <ul className="flex flex-col gap-2 text-sm">
+          {notes.map((n) => (
+            <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
+              <div>
+                <span className="text-xs text-muted">{n.createdAt.toISOString().slice(0, 10)}</span>
+                <p className="whitespace-pre-wrap">{n.body}</p>
+              </div>
+              <form action={deleteNoteAction}>
+                <input type="hidden" name="noteId" value={n.id} />
+                <button type="submit" className="text-xs text-muted underline hover:text-red-600">
+                  Delete
+                </button>
+              </form>
+            </li>
+          ))}
+        </ul>
+        <NoteForm securityId={securityId} />
+      </section>
+    </article>
+  );
+}
