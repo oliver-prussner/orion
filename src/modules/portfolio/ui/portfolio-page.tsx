@@ -1,6 +1,179 @@
-import { PlaceholderPage } from "@/lib/ui/placeholder-page";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
+import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { LedgerError, type Decimal } from "@/core/finance";
 import { portfolioModule } from "../index";
+import { accountState, type AccountState } from "../services/account-state";
+import { AccountForm } from "./account-form";
+import { ImportForm } from "./import-form";
 
 export function PortfolioPage() {
-  return <PlaceholderPage module={portfolioModule} />;
+  return (
+    <section className="mx-auto max-w-5xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{portfolioModule.label}</h1>
+      <p className="mt-2 text-muted">{portfolioModule.summary}</p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <PortfolioContent />
+      </Suspense>
+    </section>
+  );
+}
+
+async function PortfolioContent() {
+  // Per-user data: always render at request time, never at build.
+  await connection();
+  if (!databaseConfigured()) {
+    return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
+  }
+  const user = await signedInUser();
+  if (!user) return <Notice>Please sign in again.</Notice>;
+
+  const db = getDb();
+  const repo = portfolioRepository(db, user.id);
+  const accounts = await repo.listAccounts();
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      {accounts.length === 0 && <Notice>No accounts yet. Add your CommSec account, then import its statements.</Notice>}
+      {accounts.map((account) => (
+        <AccountSection key={account.id} account={account} userId={user.id} />
+      ))}
+      <div>
+        <h2 className="mb-3 text-lg font-semibold">Add an account</h2>
+        <AccountForm />
+      </div>
+    </div>
+  );
+}
+
+async function AccountSection({ account, userId }: { account: AccountRow; userId: string }) {
+  const db = getDb();
+  const repo = portfolioRepository(db, userId);
+  const transactions = await repo.listTransactions(account.id);
+  const securityIds = [...new Set(transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]).filter((id): id is string => id !== null))];
+  const securities = await securityMasterRepository(db).findByIds(securityIds);
+
+  let state: AccountState | null = null;
+  let ledgerProblem: string | null = null;
+  try {
+    state = await accountState(repo, account.id);
+  } catch (error) {
+    if (!(error instanceof LedgerError)) throw error;
+    const t = transactions.find((row) => row.id === error.eventId);
+    const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
+    ledgerProblem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
+  }
+
+  return (
+    <article aria-labelledby={`account-${account.id}`} className="flex flex-col gap-6">
+      <h2 id={`account-${account.id}`} className="text-xl font-semibold">
+        {account.name} <span className="text-sm font-normal text-muted">{account.broker} · {account.baseCurrency}</span>
+      </h2>
+
+      <div>
+        <h3 className="mb-2 font-medium">Holdings</h3>
+        {ledgerProblem && (
+          <p role="alert" className="mb-2 text-sm text-red-600">
+            Holdings cannot be worked out until this is fixed: {ledgerProblem}
+          </p>
+        )}
+        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />}
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Import from CommSec</h3>
+        <ImportForm accountId={account.id} />
+      </div>
+
+      <div>
+        <h3 className="mb-2 font-medium">Transactions ({transactions.length})</h3>
+        {transactions.length > 0 && <TransactionsTable transactions={transactions} securities={securities} />}
+      </div>
+    </article>
+  );
+}
+
+function HoldingsTable({ state, securities, currency }: { state: AccountState; securities: Map<string, SecurityRow>; currency: string }) {
+  if (state.holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
+  return (
+    <table className="w-full text-left text-sm">
+      <caption className="sr-only">Holdings</caption>
+      <thead className="text-muted">
+        <tr>
+          <th className="py-1 pr-3 font-normal">Security</th>
+          <th className="py-1 pr-3 text-right font-normal">Units</th>
+          <th className="py-1 pr-3 text-right font-normal">Cost base ({currency})</th>
+          <th className="py-1 pr-3 text-right font-normal">Average cost</th>
+          <th className="py-1 font-normal">Held since</th>
+        </tr>
+      </thead>
+      <tbody>
+        {state.holdings.map((h) => {
+          const security = securities.get(h.securityId);
+          return (
+            <tr key={h.securityId}>
+              <td className="py-1 pr-3">
+                <span className="font-medium">{security?.ticker ?? "?"}</span> {security?.name}
+              </td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.quantity, 0)}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase, 2)}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
+              <td className="py-1">{h.firstAcquiredOn}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+function TransactionsTable({ transactions, securities }: { transactions: TransactionRow[]; securities: Map<string, SecurityRow> }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <caption className="sr-only">Transactions, oldest first</caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Date</th>
+            <th className="py-1 pr-3 font-normal">Type</th>
+            <th className="py-1 pr-3 font-normal">Security</th>
+            <th className="py-1 pr-3 text-right font-normal">Units</th>
+            <th className="py-1 pr-3 text-right font-normal">Price</th>
+            <th className="py-1 pr-3 text-right font-normal">Amount</th>
+            <th className="py-1 pr-3 text-right font-normal">Fees</th>
+            <th className="py-1 font-normal">Reference</th>
+          </tr>
+        </thead>
+        <tbody>
+          {transactions.map((t) => (
+            <tr key={t.id}>
+              <td className="py-1 pr-3 whitespace-nowrap">{t.tradeDate}</td>
+              <td className="py-1 pr-3 capitalize">{t.type}</td>
+              <td className="py-1 pr-3">{t.securityId ? securities.get(t.securityId)?.ticker : ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.quantity ?? ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.price ?? ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.amount ?? ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.fees}</td>
+              <td className="py-1 text-muted">{t.externalReference ?? ""}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+}
+
+/** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */
+function grouped(value: Decimal, places: number): string {
+  const [whole, fraction] = value.toFixed(places).split(".");
+  const sign = whole!.startsWith("-") ? "-" : "";
+  const digits = whole!.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
 }

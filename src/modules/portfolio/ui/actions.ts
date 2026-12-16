@@ -1,0 +1,148 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { signedInUser } from "@/core/auth/server";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { getDb } from "@/core/db/server";
+import { PdfTextError } from "@/core/sources/pdf-text";
+import { StatementError } from "../import/commsec-statement";
+import { TradeConfirmationError } from "../import/commsec-trade-confirmation";
+import {
+  commitCommsecImport,
+  ImportRefusedError,
+  previewCommsecImport,
+  type CommsecFile,
+} from "../services/commsec-import";
+
+export interface FormState {
+  status: "idle" | "ok" | "error";
+  message: string;
+}
+
+const AccountInput = z.object({
+  name: z.string().trim().min(1, "Give the account a name.").max(80, "Use at most 80 characters."),
+  broker: z.string().trim().max(80).optional(),
+  baseCurrency: z.enum(["AUD"]),
+});
+
+export async function createAccountAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = AccountInput.safeParse({
+    name: form.get("name"),
+    broker: form.get("broker") || undefined,
+    baseCurrency: form.get("baseCurrency"),
+  });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await portfolioRepository(getDb(), user.id).createAccount(parsed.data);
+  } catch (error) {
+    if (String((error as { cause?: unknown }).cause ?? error).includes("accounts_user_name_uq")) {
+      return { status: "error", message: "You already have an account with that name." };
+    }
+    throw error;
+  }
+  revalidatePath("/portfolio");
+  return { status: "ok", message: `Added ${parsed.data.name}.` };
+}
+
+const ImportInput = z.object({
+  accountId: z.uuid(),
+  kind: z.enum(["statement", "contract_note"]),
+  file: z
+    .instanceof(File, { message: "Choose a PDF file." })
+    .refine((f) => f.size > 0, "The file is empty.")
+    .refine((f) => f.size <= 5 * 1024 * 1024, "The file is larger than 5 MB.")
+    .refine((f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"), "Choose a PDF file."),
+});
+
+/** Plain values only: what the browser needs to show the preview. */
+export interface PreviewRowView {
+  reference: string;
+  type: "buy" | "sell";
+  code: string;
+  securityName: string;
+  newSecurity: boolean;
+  tradeDate: string;
+  settlementDate: string | null;
+  quantity: string;
+  price: string;
+  amount: string;
+  fees: string;
+  alreadyImported: boolean;
+}
+
+export type ImportState =
+  | { status: "idle" | "error"; message: string }
+  | { status: "preview"; message: string; rows: PreviewRowView[]; notes: string[]; previouslyImported: boolean }
+  | { status: "done"; message: string };
+
+async function readImport(form: FormData): Promise<{ userId: string; accountId: string; file: CommsecFile } | { error: string }> {
+  const user = await signedInUser();
+  if (!user) return { error: "Please sign in again." };
+  const parsed = ImportInput.safeParse({ accountId: form.get("accountId"), kind: form.get("kind"), file: form.get("file") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { accountId, kind, file } = parsed.data;
+  return { userId: user.id, accountId, file: { kind, fileName: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } };
+}
+
+function deps(userId: string) {
+  const db = getDb();
+  return { portfolio: portfolioRepository(db, userId), securities: securityMasterRepository(db) };
+}
+
+/** Problems with the document itself, shown to the user as they are. */
+function documentProblem(error: unknown): string | null {
+  if (error instanceof TradeConfirmationError || error instanceof StatementError || error instanceof ImportRefusedError) return error.message;
+  if (error instanceof PdfTextError) return `The PDF could not be read: ${error.message}`;
+  return null;
+}
+
+export async function importAction(_prev: ImportState, form: FormData): Promise<ImportState> {
+  const input = await readImport(form);
+  if ("error" in input) return { status: "error", message: input.error };
+  const step = form.get("step");
+  try {
+    if (step === "commit") {
+      const result = await commitCommsecImport(deps(input.userId), input.userId, input.accountId, input.file);
+      revalidatePath("/portfolio");
+      const skipped = result.skippedReferences.length;
+      return {
+        status: "done",
+        message: `Imported ${result.inserted.length} trade${result.inserted.length === 1 ? "" : "s"}${skipped ? `; ${skipped} already in the account were left as they were` : ""}.`,
+      };
+    }
+    const preview = await previewCommsecImport(deps(input.userId), input.accountId, input.file);
+    const rows: PreviewRowView[] = preview.rows.map((r) => ({
+      reference: r.draft.externalReference,
+      type: r.draft.type,
+      code: r.draft.code,
+      securityName: r.security.name,
+      newSecurity: r.security.status === "new",
+      tradeDate: r.draft.tradeDate,
+      settlementDate: r.draft.settlementDate,
+      quantity: r.draft.quantity,
+      price: r.draft.price,
+      amount: r.draft.amount,
+      fees: r.draft.fees,
+      alreadyImported: r.status === "already_imported",
+    }));
+    const fresh = rows.filter((r) => !r.alreadyImported).length;
+    return {
+      status: "preview",
+      message: preview.previousImportAt
+        ? "This file has already been imported."
+        : `${fresh} new trade${fresh === 1 ? "" : "s"} to import${rows.length > fresh ? `, ${rows.length - fresh} already in the account` : ""}.`,
+      rows,
+      notes: preview.notes,
+      previouslyImported: preview.previousImportAt !== null,
+    };
+  } catch (error) {
+    const problem = documentProblem(error);
+    if (problem) return { status: "error", message: problem };
+    console.error(error);
+    return { status: "error", message: "Something went wrong reading that file. Nothing was saved." };
+  }
+}

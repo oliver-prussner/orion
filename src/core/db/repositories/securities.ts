@@ -36,6 +36,13 @@ export function securityMasterRepository(db: Database) {
       return new Map(rows.map((r) => [r.security.ticker, r.security]));
     },
 
+    /** Securities by id, keyed by id. */
+    async findByIds(ids: readonly string[]): Promise<Map<string, SecurityRow>> {
+      if (ids.length === 0) return new Map();
+      const rows = await db.select().from(securities).where(inArray(securities.id, [...ids]));
+      return new Map(rows.map((r) => [r.id, r]));
+    },
+
     /**
      * Returns the active listing, creating it when it does not exist yet. The
      * creation is audited with the user whose import caused it.
