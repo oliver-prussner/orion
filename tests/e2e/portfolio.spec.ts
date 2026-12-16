@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { buildPdf } from "@/core/sources/testing/build-pdf";
+import { syntheticHoldingsCsv } from "@/modules/portfolio/import/fixtures/synthetic-holdings";
 import { syntheticStatement } from "@/modules/portfolio/import/fixtures/synthetic-statement";
 import { syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
 
@@ -47,4 +48,12 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByRole("button", { name: "Add transaction" }).click();
   await expect(account.getByRole("alert")).toHaveCount(0);
   await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(6);
+
+  // Compare with a CommSec holdings download: XYZ matches (50 + 1,000 + 120); ABC was sold in Orion but is still listed at the "broker".
+  await account.getByLabel("CommSec holdings CSV").setInputFiles({ name: "holdings.csv", mimeType: "text/csv", buffer: Buffer.from(syntheticHoldingsCsv()) });
+  await account.getByRole("button", { name: "Check holdings" }).click();
+  await expect(account.getByRole("status").first()).toHaveText("1 holding differs from CommSec as of 2025-06-30.");
+  const compared = account.getByRole("table", { name: "Holdings compared with CommSec" });
+  await expect(compared.getByRole("row", { name: /XYZ/ })).toContainText("Matches");
+  await expect(compared.getByRole("row", { name: /ABC/ })).toContainText("Only at CommSec");
 });
