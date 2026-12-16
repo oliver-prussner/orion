@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation, RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations";
 import { automationSchedulerRepository, automationsRepository } from "@/core/db/repositories/automations";
 import { jobsRepository } from "@/core/db/repositories/jobs";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { createJobRunner } from "@/core/jobs";
 import { plainDate } from "@/core/finance";
@@ -142,5 +143,31 @@ describe("running automations", () => {
     await jobs.enqueue({ type: RUN_DUE_AUTOMATIONS_JOB, payload: { day: "2026-12-26" }, idempotencyKey: "again" });
     await runner.runOnce();
     expect(await repo().listRuns(weekly.id)).toHaveLength(1);
+  });
+
+  it("summarises an account: value, change since the previous close and biggest movers", async () => {
+    const p = portfolioRepository(db, ALICE);
+    const account = await p.createAccount({ name: "Summary test", baseCurrency: "AUD" });
+    // 100 BBB bought 1 Dec for 500 + 10 brokerage; 100 AAA bought 1 Dec for 200 + 10.
+    const trade = (securityId: string, amount: string, price: string) =>
+      p.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-01", securityId, quantity: "100", price, amount, fees: "10", currency: "AUD" });
+    await trade(bbb, "500", "5");
+    await trade(aaa, "200", "2");
+    await price(bbb, "2026-12-28", "5.00");
+    await price(bbb, "2026-12-29", "5.50");
+    await price(aaa, "2026-12-28", "2.00");
+    await price(aaa, "2026-12-29", "1.90");
+    const a = await repo().create({ name: "Daily summary", kind: "portfolio_summary", accountId: account.id, config: {}, schedule: "weekdays", minMateriality: "info" });
+    const out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-30") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    // 28 Dec: 500 + 200 = 700. 29 Dec: 550 + 190 = 740, up 40 = 5.71% (material). Cost 720, unrealised +20.
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert.title).toBe("Summary test summary for 2026-12-29: up 5.71%");
+    expect(alert.materiality).toBe("material");
+    expect(alert.reason).toBe(
+      "Holdings worth AUD 740.00 at the 2026-12-29 close, up AUD 40.00 (5.71%) since 2026-12-28, not counting money added or taken out. " +
+        "Unrealised gain +AUD 20.00 on a cost base of AUD 720.00. Biggest moves: BBB +10.00% (+AUD 50.00), AAA -5.00% (-AUD 10.00).",
+    );
+    expect(alert.evidence).toHaveLength(4);
   });
 });
