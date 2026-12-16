@@ -33,7 +33,7 @@ describe("auth config", () => {
     for (const path of ["/", "/portfolio", "/research", "/settings", "/api/other", "/loginx", "/auth"]) {
       expect(isPublicPath(path)).toBe(false);
     }
-    for (const path of ["/login", "/auth/confirm", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js"]) {
+    for (const path of ["/login", "/auth/confirm", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js", "/offline.html"]) {
       expect(isPublicPath(path)).toBe(true);
     }
   });

@@ -1,0 +1,46 @@
+import { expect, type Page, test } from "@playwright/test";
+import { MODULES } from "@/app/_shell/modules";
+
+// Performance budgets (issue #108). Measured on the production build, so CI only.
+// Sizes are uncompressed bytes as the browser runs them. Baseline on 2026-12-16 was about
+// 460 KB of JavaScript per page (React and Next.js runtime) and up to 550 KB in total.
+// Raise a budget only with a reason in the pull request.
+const BUDGET_KB = { javascript: 600, total: 900 };
+
+test.skip(!process.env.CI, "Budgets are measured on the production build in CI");
+
+const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name: "Sign in", path: "/login" }];
+
+async function pageWeight(page: Page, path: string) {
+  const sizes: Promise<{ script: boolean; bytes: number }>[] = [];
+  page.on("response", (response) => {
+    sizes.push(
+      response
+        .body()
+        .then((body) => ({ script: response.request().resourceType() === "script", bytes: body.length }))
+        .catch(() => ({ script: false, bytes: 0 })), // redirects have no body
+    );
+  });
+  await page.goto(path);
+  await page.waitForLoadState("networkidle");
+  const all = await Promise.all(sizes);
+  const kb = (bytes: number) => Math.round(bytes / 1024);
+  return {
+    javascript: kb(all.filter((s) => s.script).reduce((sum, s) => sum + s.bytes, 0)),
+    total: kb(all.reduce((sum, s) => sum + s.bytes, 0)),
+  };
+}
+
+for (const { name, path } of PAGES) {
+  test(`${name} page stays within its size budget`, async ({ page }) => {
+    const weight = await pageWeight(page, path);
+    test.info().annotations.push({ type: "weight", description: `${weight.javascript} KB JavaScript, ${weight.total} KB total` });
+    expect(weight.javascript, `JavaScript on ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.javascript);
+    expect(weight.total, `Everything on ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.total);
+  });
+}
+
+test("pages are served compressed", async ({ request }) => {
+  const res = await request.get("/login", { headers: { "accept-encoding": "gzip, br" } });
+  expect(res.headers()["content-encoding"]).toMatch(/gzip|br/);
+});
