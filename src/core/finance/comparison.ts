@@ -27,7 +27,7 @@ export class ComparisonError extends Error {
 export type AccountingStandard = "IFRS" | "AASB" | "US GAAP" | "other";
 
 /** One reported financial period of one company. */
-export interface ReportedPeriod {
+export interface ComparablePeriod {
   /** Last day of the fiscal period, e.g. 2025-06-30 for an Australian FY2025. */
   readonly periodEnd: PlainDate;
   /** Length of the period in months (12 for annual, 6 for a half). */
@@ -41,7 +41,7 @@ export interface ReportedPeriod {
 
 export interface CompanyPeriods {
   readonly companyId: string;
-  readonly periods: readonly ReportedPeriod[];
+  readonly periods: readonly ComparablePeriod[];
 }
 
 export type AlignmentFlag =
@@ -58,7 +58,7 @@ export interface AlignedRow {
   /** Period end of the reference company, which anchors this row. */
   readonly anchorEnd: PlainDate;
   /** The period chosen for each company, or null when it has none in the window. */
-  readonly periods: ReadonlyMap<string, ReportedPeriod | null>;
+  readonly periods: ReadonlyMap<string, ComparablePeriod | null>;
   readonly flags: readonly AlignmentFlag[];
 }
 
@@ -102,7 +102,7 @@ export function alignPeriods(companies: readonly CompanyPeriods[], maxRows = 5):
   const rows: AlignedRow[] = [];
 
   for (const anchor of annual(reference).slice(0, maxRows)) {
-    const periods = new Map<string, ReportedPeriod | null>();
+    const periods = new Map<string, ComparablePeriod | null>();
     const flags: AlignmentFlag[] = [];
     const windowStart = addMonths(anchor.periodEnd, -6);
     const windowEnd = addMonths(anchor.periodEnd, 6);
@@ -113,7 +113,7 @@ export function alignPeriods(companies: readonly CompanyPeriods[], maxRows = 5):
         continue;
       }
       const taken = used.get(c.companyId)!;
-      let best: ReportedPeriod | null = null;
+      let best: ComparablePeriod | null = null;
       for (const p of annual(c)) {
         if (taken.has(p.periodEnd)) continue;
         if (isAfter(windowStart, p.periodEnd) || isAfter(p.periodEnd, windowEnd)) continue;
@@ -131,7 +131,7 @@ export function alignPeriods(companies: readonly CompanyPeriods[], maxRows = 5):
       if (gapMonths > MATERIAL_FISCAL_GAP_MONTHS) flags.push({ kind: "fiscal-year-end-gap", companyId: c.companyId, months: gapMonths });
     }
 
-    const present = [...periods.values()].filter((p): p is ReportedPeriod => p !== null);
+    const present = [...periods.values()].filter((p): p is ComparablePeriod => p !== null);
     const standards = [...new Set(present.map((p) => p.standard))];
     if (new Set(standards.map(standardFamily)).size > 1) flags.push({ kind: "different-standards", standards });
     const currencies = [...new Set(present.map((p) => p.currency))];

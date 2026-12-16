@@ -7,12 +7,12 @@ import {
   monthsApart,
   type MetricDefinition,
   type MetricValue,
-  type ReportedPeriod,
+  type ComparablePeriod,
 } from "./comparison";
 import { plainDate } from "./dates";
 import { toDecimal } from "./decimal";
 
-const fy = (end: string, standard: ReportedPeriod["standard"] = "AASB", currency = "AUD", months = 12): ReportedPeriod => ({
+const fy = (end: string, standard: ComparablePeriod["standard"] = "AASB", currency = "AUD", months = 12): ComparablePeriod => ({
   periodEnd: plainDate(end),
   months,
   label: `FY${end.slice(0, 4)}`,
