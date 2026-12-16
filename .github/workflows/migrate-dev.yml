@@ -31,6 +31,15 @@ jobs:
             echo "::error::SUPABASE_DEV_DATABASE_URL is not set. See docs/PROGRESS.md (A2) for how to add it."
             exit 1
           fi
+          # Explain common copy-paste problems without printing the secret.
+          problems=0
+          case "$DATABASE_URL" in postgres://*|postgresql://*) ;; *) echo "::error::The secret must start with postgresql:// (check for a leading space or quote)."; problems=1;; esac
+          case "$DATABASE_URL" in *"["*|*"]"*) echo "::error::The secret still contains [ or ]. Replace [YOUR-PASSWORD] including the brackets."; problems=1;; esac
+          case "$DATABASE_URL" in *" "*|*'"'*|*"'"*) echo "::error::The secret contains a space or quote mark. Paste only the URI."; problems=1;; esac
+          ats=$(printf '%s' "$DATABASE_URL" | tr -cd '@' | wc -c)
+          if [ "$ats" -ne 1 ]; then echo "::error::The secret has $ats @ signs; it should have exactly 1. If the password contains @, # or / reset it to one with letters and numbers only."; problems=1; fi
+          if ! node -e 'new URL(process.env.DATABASE_URL)' 2>/dev/null; then echo "::error::The secret is not a valid URL. A password with special characters (# / ? % @) breaks it; reset the database password to letters and numbers only."; problems=1; fi
+          exit $problems
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
