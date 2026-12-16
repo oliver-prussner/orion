@@ -56,4 +56,8 @@ test("add an account, import a contract note and a statement, see holdings", asy
   const compared = account.getByRole("table", { name: "Holdings compared with CommSec" });
   await expect(compared.getByRole("row", { name: /XYZ/ })).toContainText("Matches");
   await expect(compared.getByRole("row", { name: /ABC/ })).toContainText("Only at CommSec");
+
+  // The ABC sell (bought 2024-08-01 at 0.40, sold 2025-01-15 for 5.00 less 4.99 brokerage) is a short-term loss in FY2025.
+  const years = account.getByRole("table", { name: "Realised gains and income by financial year" });
+  await expect(years.getByRole("row", { name: /FY2025/ })).toBeVisible();
 });
