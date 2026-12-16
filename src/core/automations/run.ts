@@ -16,6 +16,7 @@ import {
   type RuleStatus,
 } from "@/core/finance";
 import { AutomationConfigError, ruleFor } from "./config";
+import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -38,6 +39,8 @@ export interface AutomationRunDeps {
   readonly securityLabels: (ids: readonly string[]) => Promise<Map<string, SecurityLabel>>;
   /** Latest published intrinsic value per share, or null (until the valuation store exists, always null). */
   readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
+  /** Data for the daily portfolio summary. */
+  readonly portfolio: PortfolioSummaryDeps;
   readonly now?: () => Date;
 }
 
@@ -139,7 +142,23 @@ export async function runAutomation(
 
   try {
     if (automation.kind === "portfolio_summary") {
-      throw new AutomationConfigError("The daily portfolio summary is not available yet");
+      if (!automation.accountId) throw new AutomationConfigError("Choose the account to summarise");
+      const outcome = await summarisePortfolio(deps.portfolio, automation.accountId, options.runDate);
+      const alerts: NewAlert[] =
+        outcome.alert && meetsMateriality(outcome.alert.materiality, automation.minMateriality)
+          ? [{ ...outcome.alert, dedupeKey: `${automation.id}:summary:${options.runDate}` }]
+          : [];
+      const finished = await deps.automations.finishRun(
+        run.id,
+        {
+          status: "succeeded",
+          results: { [automation.accountId]: { status: outcome.status, reason: outcome.summary, materiality: outcome.alert?.materiality ?? "info", figures: outcome.figures } },
+          summary: outcome.summary,
+          alerts,
+        },
+        now(),
+      );
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     const rule = ruleFor(automation.kind, automation.config);
     const ids = await targets(deps, automation);
