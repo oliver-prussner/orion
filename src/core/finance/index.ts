@@ -11,3 +11,5 @@ export * from "./returns";
 export * from "./valuation";
 export * from "./statement-lines";
 export * from "./price-change";
+export * from "./comparison";
+export * from "./alert-rules";
