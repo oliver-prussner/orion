@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { plainDate } from "@/core/finance";
+import { configurationStatus, freshness, monthStart, providerName } from "./data-sources";
+
+describe("freshness", () => {
+  const today = plainDate("2026-12-16"); // a Wednesday
+
+  it("is empty with no data", () => {
+    expect(freshness(null, today)).toBe("empty");
+  });
+
+  it("allows a long weekend's gap, then reports behind", () => {
+    expect(freshness("2026-12-15", today)).toBe("current");
+    expect(freshness("2026-12-12", today)).toBe("current"); // 4 days old
+    expect(freshness("2026-12-11", today)).toBe("behind"); // 5 days old
+    expect(freshness("2026-12-11", today, 7)).toBe("current");
+  });
+});
+
+describe("configurationStatus", () => {
+  it("reports presence only, never values, and needs every part of a pair", () => {
+    const items = configurationStatus({
+      DATABASE_URL: "postgres://user:secret@host/db",
+      NEXT_PUBLIC_SUPABASE_URL: "https://x.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "  ",
+      CRON_SECRET: "x".repeat(40),
+    });
+    expect(JSON.stringify(items)).not.toContain("secret@host");
+    expect(JSON.stringify(items)).not.toContain("xxxx");
+    expect(Object.fromEntries(items.map((i) => [i.name, i.present]))).toEqual({
+      "Database connection": true,
+      "Supabase sign-in": false,
+      "Sign-in allow-list": false,
+      "Scheduler token": true,
+      "SEC contact name": false,
+    });
+  });
+});
+
+describe("helpers", () => {
+  it("names known providers and keeps unknown ids", () => {
+    expect(providerName("rba")).toBe("Reserve Bank of Australia");
+    expect(providerName("other")).toBe("other");
+  });
+
+  it("finds the start of the month", () => {
+    expect(monthStart(plainDate("2026-12-16"))).toBe("2026-12-01");
+  });
+});

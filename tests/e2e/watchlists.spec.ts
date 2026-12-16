@@ -32,6 +32,7 @@ test("create a watchlist, add securities, edit an item, remove one, delete the l
   await expect(row).toContainText("Cheap on reserves");
   await expect(row).toContainText("1.25 / –");
   await expect(row).toContainText("None yet");
+  await expect(row).toContainText("No thesis yet");
   await expect(list).toContainText("Prices show as pending");
 
   // Adding it again is refused.
