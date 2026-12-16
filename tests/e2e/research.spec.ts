@@ -1,0 +1,48 @@
+import { expect, test } from "@playwright/test";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up research only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+test("make instructions, import research, review, publish", async ({ page }) => {
+  await page.goto("/research");
+
+  // Step 1: the instructions to paste into a Claude chat.
+  await page.getByLabel("Code").fill("egx");
+  await page.getByLabel("Company name").fill("Example Graphite Ltd");
+  await page.getByRole("button", { name: "Make instructions" }).click();
+  await expect(page.getByLabel("Research instructions")).toHaveValue(/Research Example Graphite Ltd \(ASX: EGX\)/);
+
+  // Step 2: an invalid file is refused with its problems listed.
+  const file = exampleResearchFile();
+  const broken = { ...file, sections: { ...file.sections, assessment: { ...file.sections.assessment, ratings: [] } } };
+  await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
+  await page.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByRole("status")).toContainText("The research file has problems");
+  await expect(page.getByText("The assessment must rate")).toBeVisible();
+
+  // A valid file (unique per run) is checked, then imported as a draft.
+  const summary = `Made-up research ${Date.now()}.`;
+  await page.getByLabel("Or paste the file's contents").fill(JSON.stringify({ ...file, summary }));
+  await page.getByRole("button", { name: "Check" }).click();
+  await expect(page.getByRole("status")).toContainText("The file is valid");
+  await page.getByRole("button", { name: "Import as draft" }).click();
+
+  await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Example Graphite Ltd (made-up)");
+  await expect(page.getByText(summary)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Why this could fail" })).toBeVisible();
+  await expect(page.getByText("has not been reviewed")).toBeVisible();
+  await page.getByText("2 claims").first().click();
+  await expect(page.getByText("2. Company-reported historical information").first()).toBeVisible();
+
+  // Publish: the review controls disappear and the version is marked published.
+  const needsSummary = page.getByLabel("What changed since the last published version, and why");
+  if (await needsSummary.isVisible()) await needsSummary.fill("End-to-end test run.");
+  await page.getByRole("button", { name: "Publish this version" }).click();
+  await expect(page.getByText(/Version \d+ · Published \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: "Research library" }).click();
+  await expect(page.getByRole("cell", { name: /EGX/ })).toBeVisible();
+});
