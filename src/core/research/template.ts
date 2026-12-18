@@ -92,9 +92,27 @@ export function researchJsonSchema(): string {
   return JSON.stringify(z.toJSONSchema(ResearchFileSchema, { io: "input", unrepresentable: "any" }), null, 2);
 }
 
+/** ollie's own checklist, a versioned addition to the template (issue #99). */
+export interface ResearchChecklist {
+  readonly versionNumber: number;
+  readonly items: readonly string[];
+}
+
+/** The checklist as a section of the instructions, or "" when there is none. */
+export function checklistInstructions(checklist: ResearchChecklist | null | undefined): string {
+  if (!checklist || checklist.items.length === 0) return "";
+  return `
+
+## Checklist from past lessons (checklist version ${checklist.versionNumber})
+
+ollie added these after looking back at earlier research. Address each one in the section it belongs to, with claims and sources like everything else; if one cannot be answered from the evidence, say so.
+
+${checklist.items.map((item) => `- ${item}`).join("\n")}`;
+}
+
 /** The text ollie pastes into a Claude session to research one company. */
-export function researchSessionPrompt(request: ResearchRequest): string {
-  return `${RESEARCH_INSTRUCTIONS}
+export function researchSessionPrompt(request: ResearchRequest, checklist?: ResearchChecklist | null): string {
+  return `${RESEARCH_INSTRUCTIONS}${checklistInstructions(checklist)}
 
 ## JSON Schema
 
@@ -120,9 +138,9 @@ export interface PreviousResearch {
  * template, plus the previous version to check against. The result is
  * imported as a new draft linked to that version.
  */
-export function researchRefreshPrompt(request: ResearchRequest, previous: PreviousResearch): string {
+export function researchRefreshPrompt(request: ResearchRequest, previous: PreviousResearch, checklist?: ResearchChecklist | null): string {
   const sections = previous.sections.map((s) => `### ${s.title}\n\n${s.body}`).join("\n\n");
-  return `${researchSessionPrompt(request)}
+  return `${researchSessionPrompt(request, checklist)}
 
 ## This is a refresh
 

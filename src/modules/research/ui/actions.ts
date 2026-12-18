@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
 import { researchRepository, ResearchPublishError } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
@@ -31,7 +32,8 @@ export async function templateAction(_prev: TemplateState, form: FormData): Prom
   if (!user) return { status: "error", message: "Please sign in again." };
   const parsed = TemplateInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
-  return { status: "idle", message: "", prompt: researchSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }) };
+  const checklist = await researchChecklistRepository(getDb(), user.id).current();
+  return { status: "idle", message: "", prompt: researchSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }, checklist) };
 }
 
 const Conclusion = z.object({ conclusion: z.string() });
@@ -47,6 +49,7 @@ export async function refreshAction(_prev: TemplateState, form: FormData): Promi
   const exchange = z.enum(["ASX", "NASDAQ", "NYSE"]).safeParse(view.security.exchange);
   if (!exchange.success) return { status: "error", message: `Research on ${view.security.exchange} companies cannot be refreshed yet.` };
   const conclusion = Conclusion.safeParse(view.version.assessment);
+  const checklist = await researchChecklistRepository(getDb(), user.id).current();
   const prompt = researchRefreshPrompt(
     { exchange: exchange.data, code: view.security.ticker, name: view.security.name, asOf: dateInTimeZone(new Date(), "Australia/Sydney") },
     {
@@ -56,6 +59,7 @@ export async function refreshAction(_prev: TemplateState, form: FormData): Promi
       conclusion: conclusion.success ? conclusion.data.conclusion : null,
       sections: view.sections.map((s) => ({ title: s.title, body: s.body })),
     },
+    checklist,
   );
   return { status: "idle", message: "", prompt };
 }

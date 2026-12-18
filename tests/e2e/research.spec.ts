@@ -17,14 +17,14 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const file = exampleResearchFile();
   const broken = { ...file, sections: { ...file.sections, assessment: { ...file.sections.assessment, ratings: [] } } };
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
-  await page.getByRole("button", { name: "Check" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("The research file has problems");
   await expect(page.getByText("The assessment must rate")).toBeVisible();
 
   // A valid file (unique per run) is checked, then imported as a draft.
   const summary = `Made-up research ${Date.now()}.`;
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify({ ...file, summary }));
-  await page.getByRole("button", { name: "Check" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("The file is valid");
   await page.getByRole("button", { name: "Import as draft" }).click();
 

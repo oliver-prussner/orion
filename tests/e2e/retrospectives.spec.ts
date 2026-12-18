@@ -62,6 +62,26 @@ test("check a valuation's forecasts against a reported result and write a retros
   await expect(entry).toContainText("Valuation v1");
   await expect(entry).toContainText("Lessons: The bear case was too gloomy");
 
+  // The lesson becomes a change to the research checklist, which new instructions then include.
+  const item = `Check customer concentration ${code}`;
+  await page.goto("/research");
+  const checklist = page.getByRole("form", { name: "Change the research checklist" });
+  const existing = await checklist.getByLabel("Checklist, one item per line").inputValue();
+  await checklist.getByLabel("Checklist, one item per line").fill(`${existing}\n${item}`.trim());
+  await checklist.getByLabel("What changed and why").fill("The bear case missed customer concentration");
+  const lesson = await checklist.locator("select[name=retrospectiveId] option", { hasText: `${code}, ` }).first().textContent();
+  await checklist.getByLabel("Lesson behind the change").selectOption({ label: lesson! });
+  await checklist.getByRole("button", { name: "Save as new checklist version" }).click();
+  await expect(checklist.getByRole("status")).toContainText(/Checklist version \d+ saved/);
+  await expect(page.getByRole("list", { name: "Current research checklist" })).toContainText(item);
+  await page.getByText(/Checklist history/).click();
+  await expect(page.getByRole("list", { name: "Checklist versions, newest first" }).getByRole("listitem").first()).toContainText(`From the lesson: ${code}, `);
+
+  await page.getByLabel("Code").fill("EGX");
+  await page.getByLabel("Company name").fill("Example Graphite Ltd");
+  await page.getByRole("button", { name: "Make instructions" }).click();
+  await expect(page.getByLabel("Research instructions")).toHaveValue(new RegExp(item));
+
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 });

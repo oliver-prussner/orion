@@ -1,5 +1,5 @@
 {
-  "id": "2292f445-6c0a-44cd-b546-a4c6c967676a",
+  "id": "3824afcd-fb03-4077-a685-f4052687a921",
   "prevId": "c11d0ae5-06b0-40ef-9721-13dad82f6312",
   "version": "7",
   "dialect": "postgresql",
@@ -5039,12 +5039,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "refreshes_version_id": {
-          "name": "refreshes_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5158,19 +5152,6 @@
           "tableTo": "ai_runs",
           "columnsFrom": [
             "ai_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "research_versions_refreshes_version_id_research_versions_id_fk": {
-          "name": "research_versions_refreshes_version_id_research_versions_id_fk",
-          "tableFrom": "research_versions",
-          "tableTo": "research_versions",
-          "columnsFrom": [
-            "refreshes_version_id"
           ],
           "columnsTo": [
             "id"
@@ -7451,6 +7432,144 @@
         "retrospectives_lengths": {
           "name": "retrospectives_lengths",
           "value": "char_length(lessons) <= 4000 and coalesce(char_length(went_right), 0) <= 4000 and coalesce(char_length(went_wrong), 0) <= 4000 and coalesce(char_length(failed_assumptions), 0) <= 4000"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.research_checklist_versions": {
+      "name": "research_checklist_versions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "items": {
+          "name": "items",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "change_summary": {
+          "name": "change_summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "retrospective_id": {
+          "name": "retrospective_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "research_checklist_versions_user_number_uq": {
+          "name": "research_checklist_versions_user_number_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "research_checklist_versions_user_id_users_id_fk": {
+          "name": "research_checklist_versions_user_id_users_id_fk",
+          "tableFrom": "research_checklist_versions",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "research_checklist_versions_retrospective_id_retrospectives_id_fk": {
+          "name": "research_checklist_versions_retrospective_id_retrospectives_id_fk",
+          "tableFrom": "research_checklist_versions",
+          "tableTo": "retrospectives",
+          "columnsFrom": [
+            "retrospective_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "research_checklist_versions_select_own": {
+          "name": "research_checklist_versions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"research_checklist_versions\".\"user_id\" = (select auth.uid())"
+        },
+        "research_checklist_versions_insert_own": {
+          "name": "research_checklist_versions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"research_checklist_versions\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "research_checklist_versions_number_positive": {
+          "name": "research_checklist_versions_number_positive",
+          "value": "version_number > 0"
+        },
+        "research_checklist_versions_items_array": {
+          "name": "research_checklist_versions_items_array",
+          "value": "jsonb_typeof(items) = 'array' and jsonb_array_length(items) <= 50"
+        },
+        "research_checklist_versions_summary": {
+          "name": "research_checklist_versions_summary",
+          "value": "length(btrim(change_summary)) > 0 and char_length(change_summary) <= 2000"
         }
       },
       "isRLSEnabled": true
