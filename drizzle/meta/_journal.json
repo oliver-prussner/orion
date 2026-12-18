@@ -169,6 +169,13 @@
       "when": 1797630568436,
       "tag": "0023_research_refreshes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797631066273,
+      "tag": "0024_dashboard_layout",
+      "breakpoints": true
     }
   ]
 }
