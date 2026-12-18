@@ -1,0 +1,67 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import postgres from "postgres";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+test("check a valuation's forecasts against a reported result and write a retrospective", async ({ page }) => {
+  const code = `R${String(Date.now()).slice(-5)}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let securityId: string;
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Retrospective Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    securityId = security!.id;
+  } finally {
+    await sql.end();
+  }
+
+  // Publish the hand-worked example valuation: FY2027 revenue bear 100m, base and bull 110m.
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
+  for (const [name, value] of [["currency", "AUD"], ["baseRevenue", "100"], ["baseNetWorkingCapital", "10"], ["debt", "30"], ["cash", "10"], ["sharesOutstanding", "10000000"], ["years", "2"], ["firstYear", "FY2027"], ["price", "12"]]) {
+    await fill(name!, value!);
+  }
+  for (const [s, growth, margin, g] of [["bear", "0", "10", "2"], ["base", "10", "20", "2"], ["bull", "10", "20", "3"]] as const) {
+    for (const [field, value] of [["growth", growth], ["margin", margin], ["tax", "30"], ["da", "5"], ["capex", "5"], ["nwc", "10"], ["discountRate", "10"], ["terminalValue", g]]) {
+      await fill(`${s}.${field}`, value!);
+    }
+  }
+  await page.getByRole("button", { name: "Value and save version" }).click();
+  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+
+  await page.goto(`/research/security/${securityId}`);
+  const forecasts = page.getByRole("table", { name: "Valuation v1 forecasts against reported results" });
+  await expect(forecasts.getByRole("row", { name: /FY2027 Revenue/ })).toContainText("Not reported yet.");
+
+  // Type the reported revenue from a (made-up) annual report.
+  await page.getByText("Type a result from a report").click();
+  const result = page.getByRole("form", { name: "Record a reported result" });
+  await result.getByLabel("Financial year").fill("FY2027");
+  await result.getByLabel("Period end").fill("2027-06-30");
+  await result.getByLabel("Reported (millions)").fill("104.5");
+  await result.getByLabel("Source").fill("FY2027 annual report, page 12");
+  await result.getByRole("button", { name: "Record result" }).click();
+  await expect(result.getByRole("status")).toHaveText("Result recorded.");
+
+  // 104.5 against a base of 110 is 5.3% short, inside the 100-110 range.
+  await expect(forecasts.getByRole("row", { name: /FY2027 Revenue/ })).toContainText("-5.3% against base, within range");
+  await expect(page.getByText(/1 of 6 forecasts compared, 100% within the bear-to-bull range/)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Reported results, oldest year first" })).toContainText("FY2027 annual report, page 12");
+
+  const retro = page.getByRole("form", { name: "Write a retrospective" });
+  await retro.getByLabel("What went right").fill("Revenue held up near the base case");
+  await retro.getByLabel("Lessons").fill("The bear case was too gloomy");
+  await retro.getByRole("button", { name: "Save retrospective" }).click();
+  await expect(retro.getByRole("status")).toHaveText("Retrospective saved.");
+  const entry = page.getByRole("list", { name: "Retrospectives, newest first" }).getByRole("listitem").first();
+  await expect(entry).toContainText("Valuation v1");
+  await expect(entry).toContainText("Lessons: The bear case was too gloomy");
+
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+});

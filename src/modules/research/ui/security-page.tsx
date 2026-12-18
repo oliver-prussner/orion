@@ -11,6 +11,7 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { deleteNoteAction } from "./journal-actions";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { RetrospectiveSection } from "./retrospective-section";
 
 /**
  * Everything Orion holds on one security's research (issue #43): research
@@ -171,6 +172,15 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         )}
         <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
       </section>
+
+      <RetrospectiveSection
+        db={db}
+        userId={user.id}
+        securityId={securityId}
+        currency={security.currency}
+        today={today}
+        decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
+      />
 
       <section aria-labelledby="notes" className="flex flex-col gap-3">
         <h2 id="notes" className="text-lg font-semibold">
