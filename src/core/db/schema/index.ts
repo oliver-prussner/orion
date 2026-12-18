@@ -10,3 +10,4 @@ export * from "./watchlists";
 export * from "./research";
 export * from "./comparisons";
 export * from "./automations";
+export * from "./peers";
