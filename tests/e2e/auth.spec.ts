@@ -17,4 +17,11 @@ test("the sign-in page is reachable", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sign in");
   await expect(page.getByLabel("Email")).toBeVisible();
   await expect(page.getByRole("button", { name: "Email me a sign-in link" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Sign in with passkey" })).toBeVisible();
+});
+
+test("settings explains that passkeys need sign-in configured", async ({ page }) => {
+  await page.goto("/settings");
+  await expect(page.getByRole("heading", { name: "Passkeys" })).toBeVisible();
+  await expect(page.getByText("Passkeys need sign-in to be configured")).toBeVisible();
 });

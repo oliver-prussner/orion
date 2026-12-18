@@ -145,3 +145,86 @@ export const claimLinks = pgTable(
     ...ownRows("claim_links", t.userId),
   ],
 ).enableRLS();
+
+// Theses, notes and investment decisions (issue #43, roadmap B8, PRODUCT_SPEC §13).
+// All are per security, so a holding or watchlist item finds them by security id.
+// Theses and decisions are a permanent record: rows are never changed or deleted
+// (triggers). A new thesis is a new version. Notes are working notes and may be
+// edited or deleted (audited).
+
+export const theses = pgTable(
+  "theses",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    /** 1, 2, 3... per security. The highest is the current thesis. */
+    versionNumber: integer("version_number").notNull(),
+    /** Why own (or not own) it, in ollie's words. */
+    statement: text("statement").notNull(),
+    /** What evidence would prove the thesis wrong. */
+    wouldChangeMyMind: text("would_change_my_mind").notNull(),
+    /** The research version the thesis rests on, if any. */
+    researchVersionId: uuid("research_version_id").references(() => researchVersions.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("theses_user_security_version_uq").on(t.userId, t.securityId, t.versionNumber),
+    check("theses_version_positive", sql`version_number > 0`),
+    check("theses_text_not_blank", sql`length(btrim(statement)) > 0 and length(btrim(would_change_my_mind)) > 0`),
+    ...ownRows("theses", t.userId),
+  ],
+).enableRLS();
+
+export const researchNotes = pgTable(
+  "research_notes",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    researchVersionId: uuid("research_version_id").references(() => researchVersions.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    index("research_notes_user_security_idx").on(t.userId, t.securityId),
+    check("research_notes_body_not_blank", sql`length(btrim(body)) > 0`),
+    ...ownRows("research_notes", t.userId),
+  ],
+).enableRLS();
+
+export const decisionActionEnum = pgEnum("decision_action", ["buy", "sell", "hold", "watch", "pass"]);
+
+export const investmentDecisions = pgTable(
+  "investment_decisions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    action: decisionActionEnum("action").notNull(),
+    /** The day the decision was made (Sydney). */
+    decidedOn: date("decided_on").notNull(),
+    reasons: text("reasons").notNull(),
+    /** Published research and thesis the decision relied on. Valuation versions join when B9 lands. */
+    researchVersionId: uuid("research_version_id").references(() => researchVersions.id, { onDelete: "restrict" }),
+    thesisId: uuid("thesis_id").references(() => theses.id, { onDelete: "restrict" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("investment_decisions_user_security_idx").on(t.userId, t.securityId, t.decidedOn),
+    check("investment_decisions_reasons_not_blank", sql`length(btrim(reasons)) > 0`),
+    ...ownRows("investment_decisions", t.userId),
+  ],
+).enableRLS();

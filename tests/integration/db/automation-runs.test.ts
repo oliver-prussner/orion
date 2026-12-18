@@ -1,0 +1,173 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { automationRunDeps, runAutomation, RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations";
+import { automationSchedulerRepository, automationsRepository } from "@/core/db/repositories/automations";
+import { jobsRepository } from "@/core/db/repositories/jobs";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { createJobRunner } from "@/core/jobs";
+import { plainDate } from "@/core/finance";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up securities and prices only.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let aaa: string;
+let bbb: string;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('TST', 'XTST', 'Test', 'AU', 'AUD', 'Australia/Sydney')`);
+  const secs = await client.query<{ id: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency)
+     select id, t, n, 'stock', 'AUD' from exchanges, (values ('AAA', 'Alpha Ltd'), ('BBB', 'Beta Ltd')) v(t, n)
+     where code = 'TST' order by t returning id`,
+  );
+  [aaa, bbb] = secs.rows.map((r) => r.id) as [string, string];
+});
+
+async function price(securityId: string, date: string, close: string) {
+  await client.query(
+    `insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, $3, 'AUD', 'test', 'personal', now())
+     on conflict do nothing`,
+    [securityId, date, close],
+  );
+}
+
+const repo = () => automationsRepository(db, ALICE);
+const deps = () => automationRunDeps(db, ALICE);
+
+describe("running automations", () => {
+  it("raises one alert when a threshold is first crossed, none while it stays crossed, and again after it clears", async () => {
+    const a = await repo().create({
+      name: "AAA above 10",
+      kind: "price_threshold",
+      securityId: aaa,
+      config: { direction: "above", level: "10", currency: "AUD" },
+      schedule: "daily",
+      minMateriality: "notable",
+    });
+    await price(aaa, "2026-12-14", "9.50");
+    let out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-14") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+
+    await price(aaa, "2026-12-15", "10.50");
+    out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-15") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const [alert] = await repo().listAlerts();
+    expect(alert).toMatchObject({
+      title: "AAA closed above AUD 10",
+      materiality: "notable",
+      securityId: aaa,
+      reason: "Closed at AUD 10.5 on 2026-12-15, above your level of AUD 10 (5.00% above).",
+      evidence: [{ date: "2026-12-15", close: "10.5", currency: "AUD", provider: "test" }],
+    });
+
+    await price(aaa, "2026-12-16", "10.80");
+    out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-16") });
+    expect(out).toMatchObject({ alertsRaised: 0 });
+    expect(await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-16") })).toMatchObject({ status: "skipped" });
+
+    await price(aaa, "2026-12-17", "9.90");
+    await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-17") });
+    await price(aaa, "2026-12-18", "10.10");
+    out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-18") });
+    expect(out).toMatchObject({ alertsRaised: 1 });
+
+    const runs = await repo().listRuns(a.id);
+    expect(runs[0]!.summary).toBe("Checked 1 security, 1 met the rule, 1 new alert.");
+    expect(runs).toHaveLength(5);
+  });
+
+  it("checks every security on a watchlist and reports those without prices", async () => {
+    const list = await watchlistsRepository(db, ALICE).createWatchlist({ name: "Movers" });
+    await watchlistsRepository(db, ALICE).addItem({ watchlistId: list.id, securityId: aaa });
+    await watchlistsRepository(db, ALICE).addItem({ watchlistId: list.id, securityId: bbb });
+    const a = await repo().create({
+      name: "Watchlist moves",
+      kind: "price_move",
+      watchlistId: list.id,
+      config: { thresholdPercent: "5", lookbackDays: 1 },
+      schedule: "weekdays",
+      minMateriality: "material",
+    });
+    // AAA: 10.10 on 18 Dec (Fri) → 9.00 on 21 Dec (Mon) = -10.89%, material (>= 10%).
+    await price(aaa, "2026-12-21", "9.00");
+    const out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-21") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const run = (await repo().listRuns(a.id))[0]!;
+    expect(run.summary).toBe("Checked 2 securities, 1 met the rule, 1 new alert, 1 without enough data.");
+    expect((run.results as Record<string, { status: string }>)[bbb]!.status).toBe("insufficient_data");
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert).toMatchObject({ title: "AAA moved down more than 5%", materiality: "material" });
+  });
+
+  it("records a failed run with the reason instead of throwing", async () => {
+    const a = await repo().create({ name: "Bad config", kind: "price_move", securityId: aaa, config: { thresholdPercent: "abc" }, schedule: "daily", minMateriality: "notable" });
+    const out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-21") });
+    expect(out.status).toBe("failed");
+    if (out.status === "failed") expect(out.run.error).toMatch(/plain number/);
+  });
+
+  it("the daily job runs only enabled automations due that day, once", async () => {
+    const weekly = await repo().create({
+      name: "Saturday check",
+      kind: "price_threshold",
+      securityId: aaa,
+      config: { direction: "below", level: "100", currency: "AUD" },
+      schedule: "weekly",
+      weekday: 6,
+      minMateriality: "notable",
+    });
+    const off = await repo().create({ name: "Disabled", kind: "price_threshold", securityId: aaa, config: { direction: "below", level: "100", currency: "AUD" }, schedule: "daily", minMateriality: "notable", enabled: false });
+    const jobs = jobsRepository(db);
+    const runner = createJobRunner({
+      repo: jobs,
+      handlers: {
+        [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
+          enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),
+          depsFor: (userId) => automationRunDeps(db, userId),
+        }),
+      },
+      worker: "test",
+      now: () => new Date(Date.now() + 1000),
+    });
+    // 26 Dec 2026 is a Saturday.
+    await jobs.enqueue({ type: RUN_DUE_AUTOMATIONS_JOB, payload: { day: "2026-12-26" } });
+    expect(await runner.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(await repo().listRuns(off.id)).toEqual([]);
+    expect((await repo().listRuns(weekly.id)).map((r) => [r.trigger, r.runDate])).toEqual([["schedule", "2026-12-26"]]);
+
+    await jobs.enqueue({ type: RUN_DUE_AUTOMATIONS_JOB, payload: { day: "2026-12-26" }, idempotencyKey: "again" });
+    await runner.runOnce();
+    expect(await repo().listRuns(weekly.id)).toHaveLength(1);
+  });
+
+  it("summarises an account: value, change since the previous close and biggest movers", async () => {
+    const p = portfolioRepository(db, ALICE);
+    const account = await p.createAccount({ name: "Summary test", baseCurrency: "AUD" });
+    // 100 BBB bought 1 Dec for 500 + 10 brokerage; 100 AAA bought 1 Dec for 200 + 10.
+    const trade = (securityId: string, amount: string, price: string) =>
+      p.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-01", securityId, quantity: "100", price, amount, fees: "10", currency: "AUD" });
+    await trade(bbb, "500", "5");
+    await trade(aaa, "200", "2");
+    await price(bbb, "2026-12-28", "5.00");
+    await price(bbb, "2026-12-29", "5.50");
+    await price(aaa, "2026-12-28", "2.00");
+    await price(aaa, "2026-12-29", "1.90");
+    const a = await repo().create({ name: "Daily summary", kind: "portfolio_summary", accountId: account.id, config: {}, schedule: "weekdays", minMateriality: "info" });
+    const out = await runAutomation(deps(), a, { trigger: "schedule", runDate: plainDate("2026-12-30") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    // 28 Dec: 500 + 200 = 700. 29 Dec: 550 + 190 = 740, up 40 = 5.71% (material). Cost 720, unrealised +20.
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert.title).toBe("Summary test summary for 2026-12-29: up 5.71%");
+    expect(alert.materiality).toBe("material");
+    expect(alert.reason).toBe(
+      "Holdings worth AUD 740.00 at the 2026-12-29 close, up AUD 40.00 (5.71%) since 2026-12-28, not counting money added or taken out. " +
+        "Unrealised gain +AUD 20.00 on a cost base of AUD 720.00. Biggest moves: BBB +10.00% (+AUD 50.00), AAA -5.00% (-AUD 10.00).",
+    );
+    expect(alert.evidence).toHaveLength(4);
+  });
+});

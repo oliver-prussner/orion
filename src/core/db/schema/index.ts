@@ -1,5 +1,6 @@
 export * from "./core";
 export * from "./market";
+export * from "./financials";
 export * from "./jobs";
 export * from "./evidence";
 export * from "./ai";

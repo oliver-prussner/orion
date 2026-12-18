@@ -5,6 +5,7 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { usersRepository } from "@/core/db/repositories/users";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -160,6 +161,20 @@ describe("user scope", () => {
     expect(await bob.replaceMembers(set.id, [ids[1]!, ids[0]!])).toBe(false);
     expect(await bob.deleteSet(set.id)).toBe(false);
     expect((await alice.getSet(set.id))!.members.map((m) => m.security.id)).toEqual(ids);
+  });
+
+  it("journal repository functions never return another user's theses, notes or decisions", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "JRN", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const alice = journalRepository(db, ALICE);
+    const bob = journalRepository(db, BOB);
+    await alice.addThesis({ securityId: security.id, statement: "s", wouldChangeMyMind: "w" });
+    const note = await alice.addNote({ securityId: security.id, body: "n" });
+    await alice.recordDecision({ securityId: security.id, action: "watch", decidedOn: "2026-12-16", reasons: "r" });
+    expect(await bob.thesisHistory(security.id)).toEqual([]);
+    expect((await bob.currentTheses([security.id])).size).toBe(0);
+    expect(await bob.notes(security.id)).toEqual([]);
+    expect(await bob.decisions(security.id)).toEqual([]);
+    expect(await bob.deleteNote(note.id)).toBe(false);
   });
 
   it("automation repository functions never return another user's automations, runs or alerts", async () => {

@@ -1,0 +1,95 @@
+import { addDays, type PlainDate } from "@/core/finance";
+
+/** A data provider Orion knows about, described for the Settings screen. */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  provides: string;
+  /** Plain-language state of the provider in Orion. */
+  state: string;
+  decision: string;
+}
+
+/**
+ * The providers Orion uses or is evaluating (ARCHITECTURE §6, D-021). Rows
+ * stored by a provider not listed here still show, under their stored id.
+ */
+export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
+  {
+    id: "rba",
+    name: "Reserve Bank of Australia",
+    provides: "Daily AUD exchange rates",
+    state: "In use: the nightly FX sync stores rates each morning",
+    decision: "D-021",
+  },
+  {
+    id: "sec-edgar",
+    name: "SEC EDGAR",
+    provides: "US company annual financial statements",
+    state: "Adapter ready; used when US financial statements are loaded",
+    decision: "D-021",
+  },
+  {
+    id: "eodhd",
+    name: "EODHD (free plan)",
+    provides: "ASX and US end-of-day prices, dividends and splits",
+    state: "Under evaluation (20 calls a day); prices are synced once the provider decision is made",
+    decision: "A6, issue #19",
+  },
+];
+
+export function providerName(id: string): string {
+  return KNOWN_PROVIDERS.find((p) => p.id === id)?.name ?? id;
+}
+
+export type Freshness = "current" | "behind" | "empty";
+
+/**
+ * Whether a daily store is up to date on `today` (the user's local date).
+ * Markets and the RBA skip weekends and public holidays, so data is "behind"
+ * only when the latest date is more than `allowedGapDays` calendar days old
+ * (default 4: covers a long weekend).
+ */
+export function freshness(latestDate: string | null, today: PlainDate, allowedGapDays = 4): Freshness {
+  if (latestDate === null) return "empty";
+  return latestDate < addDays(today, -allowedGapDays) ? "behind" : "current";
+}
+
+export interface ConfigItem {
+  name: string;
+  purpose: string;
+  present: boolean;
+  /** False when the app works without it (a feature stays off instead). */
+  required: boolean;
+}
+
+const CONFIG: readonly { names: readonly string[]; label: string; purpose: string; required: boolean }[] = [
+  { names: ["DATABASE_URL"], label: "Database connection", purpose: "Stores all of Orion's data", required: true },
+  {
+    names: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY"],
+    label: "Supabase sign-in",
+    purpose: "Email-link sign-in",
+    required: true,
+  },
+  { names: ["ORION_ALLOWED_EMAILS"], label: "Sign-in allow-list", purpose: "Who may sign in", required: true },
+  { names: ["CRON_SECRET"], label: "Scheduler token", purpose: "Lets the daily scheduler start background jobs", required: false },
+  { names: ["SEC_USER_AGENT"], label: "SEC contact name", purpose: "Identifies Orion to SEC EDGAR, as SEC asks", required: false },
+];
+
+/**
+ * Which server settings are present in this environment. Reports yes or no
+ * only: a value, even part of one, is never returned.
+ */
+export function configurationStatus(env: Record<string, string | undefined>): ConfigItem[] {
+  return CONFIG.map((c) => ({
+    name: c.label,
+    purpose: c.purpose,
+    present: c.names.every((n) => Boolean(env[n]?.trim())),
+    required: c.required,
+  }));
+}
+
+/** First day of the calendar month of `today`, for "spend this month". */
+export function monthStart(today: PlainDate): PlainDate {
+  return `${today.slice(0, 7)}-01` as PlainDate;
+}

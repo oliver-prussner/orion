@@ -9,7 +9,7 @@ const input = "rounded border border-border bg-transparent px-2 py-1.5";
 function Status({ state }: { state: FormState }) {
   if (!state.message) return null;
   return (
-    <p role="status" className={state.status === "error" ? "w-full text-sm text-red-600" : "w-full text-sm"}>
+    <p role="status" className={state.status === "error" ? "w-full text-sm text-red-600 dark:text-red-400" : "w-full text-sm"}>
       {state.message}
     </p>
   );
