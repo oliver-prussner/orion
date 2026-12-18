@@ -19,6 +19,10 @@ import type { Money } from "./money";
  *   It reduces each parcel's cost base; any amount above a parcel's cost base is
  *   a capital gain on the return date (ATO CGT event G1), recorded with zero units
  *   disposed and the parcel's acquisition date, so the 12-month discount test applies.
+ * - A demerger (C7, issue #103) keeps the original parcels and creates matching
+ *   parcels in the demerged company: units shared out by units held, and
+ *   `costBaseShare` of each parcel's cost base moved across. With demerger
+ *   roll-over the new parcels keep the original acquisition date.
  */
 
 interface EventBase {
@@ -41,6 +45,15 @@ export type LedgerEvent =
     })
   | (EventBase & { readonly type: "split"; readonly securityId: string; readonly from: Decimal; readonly to: Decimal })
   | (EventBase & { readonly type: "capital_return"; readonly securityId: string; readonly amount: Money })
+  | (EventBase & {
+      readonly type: "demerger";
+      readonly securityId: string;
+      readonly newSecurityId: string;
+      /** Total units of the demerged company received. */
+      readonly newQuantity: Decimal;
+      /** Share of the original cost base moved to the demerged company (0.25 = 25%), as published by the company or the ATO. */
+      readonly costBaseShare: Decimal;
+    })
   | (EventBase & {
       readonly type: "takeover";
       readonly securityId: string;
@@ -271,6 +284,30 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
           }),
         );
         moveCash(event.amount, 1);
+        break;
+      }
+      case "demerger": {
+        positive(event, "new quantity", event.newQuantity);
+        if (event.costBaseShare.isNegative() || event.costBaseShare.greaterThan(1)) {
+          throw new LedgerError(event.id, "cost base share must be between 0 and 1");
+        }
+        if (event.newSecurityId === event.securityId) throw new LedgerError(event.id, "demerger must create a different security");
+        const list = parcels.get(event.securityId);
+        if (!list) throw new LedgerError(event.id, "demerger of a security that is not held");
+        const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        let given = ZERO;
+        const created: Parcel[] = [];
+        const kept = list.map((p, index) => {
+          // The last parcel takes the remainder so new units add up exactly.
+          const quantity = index === list.length - 1 ? event.newQuantity.minus(given) : event.newQuantity.times(p.quantity).dividedBy(held);
+          given = given.plus(quantity);
+          const moved = p.costBase.times(event.costBaseShare);
+          created.push({ securityId: event.newSecurityId, sourceEventId: p.sourceEventId, acquiredOn: p.acquiredOn, quantity, costBase: moved });
+          return { ...p, costBase: p.costBase.minus(moved) };
+        });
+        parcels.set(event.securityId, kept);
+        const target = parcels.get(event.newSecurityId) ?? [];
+        parcels.set(event.newSecurityId, [...target, ...created].sort((a, b) => compareDates(a.acquiredOn, b.acquiredOn)));
         break;
       }
       case "takeover": {
