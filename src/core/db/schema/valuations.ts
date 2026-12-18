@@ -137,3 +137,44 @@ export const comparablesVersions = pgTable(
     ...ownRowsInsertRead("comparables_versions", t.userId),
   ],
 ).enableRLS();
+
+export const outcomeSourceEnum = pgEnum("outcome_source", ["statements", "manual"]);
+
+/**
+ * Observed results (roadmap C5, issue #97), kept apart from forecasts so that
+ * neither is ever edited to fit the other. One row per observation; rows are
+ * immutable, and a correction is a newer row for the same period and metric
+ * (the newest row is the current value). Metrics match `valuation_forecasts`.
+ */
+export const outcomes = pgTable(
+  "outcomes",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    /** The company's label for the period, matching forecast labels, e.g. "FY2026". */
+    fiscalPeriod: text("fiscal_period").notNull(),
+    periodEnd: date("period_end").notNull(),
+    /** revenue, ebit or free_cash_flow. */
+    metric: text("metric").notNull(),
+    /** Whole units of `currency`. */
+    value: numeric("value").notNull(),
+    currency: currencyCode("currency").notNull(),
+    source: outcomeSourceEnum("source").notNull(),
+    /** Where the figure came from, e.g. "sec_edgar, retrieved 2026-12-18" or ollie's note on a manual entry. */
+    sourceDetail: text("source_detail").notNull(),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("outcomes_user_security_period_idx").on(t.userId, t.securityId, t.fiscalPeriod, t.metric, t.recordedAt),
+    check("outcomes_metric", sql`metric in ('revenue', 'ebit', 'free_cash_flow')`),
+    check("outcomes_currency_format", currencyCheck("currency")),
+    check("outcomes_fiscal_period_length", sql`char_length(btrim(fiscal_period)) between 1 and 20`),
+    check("outcomes_source_detail_length", sql`char_length(btrim(source_detail)) between 1 and 300`),
+    ...ownRowsInsertRead("outcomes", t.userId),
+  ],
+).enableRLS();

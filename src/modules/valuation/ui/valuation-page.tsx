@@ -15,6 +15,7 @@ import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
 import { savePeersAction } from "./actions";
 import { ComparablesSection } from "./comparables-section";
+import { ResultsSection } from "./results-section";
 import { ValuationForm } from "./valuation-form";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -76,7 +77,7 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
     }
     securityId = found.id;
   }
-  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} peersError={first(params.peersError)} comparablesError={first(params.comparablesError)} />;
+  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} peersError={first(params.peersError)} comparablesError={first(params.comparablesError)} resultsNotice={first(params.resultsNotice)} />;
 
   const latest = await repo.listLatest();
   const prices = await pricesRepository(db).latestCloses(latest.map((v) => v.securityId));
@@ -170,12 +171,14 @@ async function SecurityView({
   userId,
   peersError,
   comparablesError,
+  resultsNotice,
 }: {
   securityId: string;
   shownVersion: ValuationVersion | null;
   userId: string;
   peersError?: string;
   comparablesError?: string;
+  resultsNotice?: string;
 }) {
   const db = getDb();
   const security = (await securityMasterRepository(db).findByIdsWithExchange([securityId])).get(securityId);
@@ -239,6 +242,8 @@ async function SecurityView({
       <ComparablesSection db={db} userId={userId} securityId={securityId} asOf={sydneyToday()} error={comparablesError} />
 
       {history.length > 0 && <HistoryTable history={history} />}
+
+      <ResultsSection db={db} userId={userId} securityId={securityId} currency={security.currency} notice={resultsNotice} />
 
       <section aria-labelledby="new-heading">
         <h3 id="new-heading" className="mb-3 text-lg font-semibold">

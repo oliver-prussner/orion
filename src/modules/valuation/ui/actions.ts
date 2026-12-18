@@ -5,11 +5,14 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { ComparablesVersionError, comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { OutcomeInputError, outcomesRepository } from "@/core/db/repositories/outcomes";
 import { PeerSetInputError, peerSetsRepository } from "@/core/db/repositories/peer-sets";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
-import { plainDate, ValuationError } from "@/core/finance";
+import { isCurrencyCode, plainDate, toDecimal, ValuationError } from "@/core/finance";
+import { OUTCOME_METRICS, outcomesFromStatements } from "@/core/valuation/outcomes";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
 import { parsePeerLines, PeerLinesError } from "../services/peer-lines";
@@ -136,4 +139,61 @@ export async function saveComparablesAction(form: FormData): Promise<void> {
   }
   revalidatePath("/valuation");
   redirect(back(error));
+}
+
+const resultsBack = (securityId: string, notice?: string) => `/valuation?security=${securityId}${notice ? `&resultsNotice=${encodeURIComponent(notice)}` : ""}#results`;
+
+/** Records reported results from the stored annual statements (only new or changed values). */
+export async function recordOutcomesFromStatementsAction(form: FormData): Promise<void> {
+  const securityId = String(form.get("securityId") ?? "");
+  if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
+  const user = await signedInUser();
+  if (!user) redirect(resultsBack(securityId, "Please sign in again."));
+  const db = getDb();
+  const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
+  let notice: string;
+  if (statements.length === 0) notice = "No annual statements are stored for this company yet; enter results by hand instead.";
+  else {
+    const saved = await outcomesRepository(db, user.id).recordFromStatements(securityId, outcomesFromStatements(statements));
+    notice = saved.length === 0 ? "Results are already up to date with the stored statements." : `Recorded ${saved.length} new or changed result${saved.length === 1 ? "" : "s"}.`;
+  }
+  revalidatePath("/valuation");
+  redirect(resultsBack(securityId, notice));
+}
+
+/** Records one result typed by ollie, with its source. */
+export async function recordManualOutcomeAction(form: FormData): Promise<void> {
+  const securityId = String(form.get("securityId") ?? "");
+  if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
+  const user = await signedInUser();
+  if (!user) redirect(resultsBack(securityId, "Please sign in again."));
+  const parsed = z
+    .object({
+      fiscalPeriod: z.string().trim().min(1, "Give the year label, e.g. FY2026.").max(20),
+      periodEnd: z.iso.date({ message: "Choose the year end date." }),
+      metric: z.enum(OUTCOME_METRICS),
+      valueMillions: z.string().trim().regex(/^[+-]?(\d+(\.\d*)?|\.\d+)$/, "Type the amount as a number, e.g. 1234.5."),
+      resultCurrency: z.string().refine(isCurrencyCode, "Unknown currency."),
+      sourceDetail: z.string().trim().min(1, "Say where the figure comes from.").max(300),
+    })
+    .safeParse(Object.fromEntries(form.entries()));
+  let notice = "Result recorded.";
+  if (!parsed.success) notice = parsed.error.issues[0]?.message ?? "Check the form.";
+  else {
+    try {
+      await outcomesRepository(getDb(), user.id).recordManual(securityId, {
+        fiscalPeriod: parsed.data.fiscalPeriod,
+        periodEnd: plainDate(parsed.data.periodEnd),
+        metric: parsed.data.metric,
+        value: toDecimal(parsed.data.valueMillions).times(1_000_000),
+        currency: parsed.data.resultCurrency,
+        sourceDetail: parsed.data.sourceDetail,
+      });
+    } catch (e) {
+      if (e instanceof OutcomeInputError) notice = e.message;
+      else throw e;
+    }
+  }
+  revalidatePath("/valuation");
+  redirect(resultsBack(securityId, notice));
 }

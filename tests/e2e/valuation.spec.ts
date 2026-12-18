@@ -180,3 +180,53 @@ test("value a company against its peers' multiples and save the version", async 
   await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Comparables versions" })).toContainText("AUD 13.00 to 23.00, mid 18.00 (3 peers)");
 });
+
+test("record reported results from stored statements and by hand", async ({ page }) => {
+  const code = `R${String(Date.now()).slice(-5)}`;
+  // Made-up statements: revenue 1,200m, EBIT 300m, operating cash flow 250m, capex 70m.
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Results Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    for (const [type, lines] of [
+      ["income", [["revenue", "1200"], ["operating_income", "300"]]],
+      ["cash_flow", [["operating_cash_flow", "250"], ["capital_expenditure", "70"]]],
+    ] as const) {
+      const [r] = await sql<{ id: string }[]>`
+        insert into financial_reports (security_id, statement_type, fiscal_period, period_start, period_end, period_length, accounting_standard, currency, unit, provider, licence, retrieved_at)
+        values (${security!.id}, ${type}, 'FY2025', '2024-07-01', '2025-06-30', 'annual', 'ifrs', 'AUD', 1000000, 'test', 'personal', now()) returning id`;
+      for (const [i, [lineCode, value]] of lines.entries()) {
+        await sql`insert into financial_line_items (report_id, code, label, value, position) values (${r!.id}, ${lineCode}, ${lineCode}, ${value}, ${i})`;
+      }
+    }
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  const results = () => page.getByRole("region", { name: "Reported results" });
+  await expect(results().getByText("No results recorded yet.")).toBeVisible();
+
+  await results().getByRole("button", { name: "Record results from stored statements" }).click();
+  await expect(results().getByRole("alert")).toHaveText("Recorded 3 new or changed results.");
+  const row = results().getByRole("row", { name: /FY2025/ });
+  await expect(row).toContainText("AUD 1200.0");
+  await expect(row).toContainText("AUD 300.0");
+  await expect(row).toContainText("AUD 180.0");
+  await results().getByRole("button", { name: "Record results from stored statements" }).click();
+  await expect(results().getByRole("alert")).toHaveText("Results are already up to date with the stored statements.");
+
+  // A correction typed by hand becomes the current value; the earlier row is kept as history.
+  await results().getByText("Enter a result by hand").click();
+  await results().getByLabel("Year label").fill("FY2025");
+  await results().getByLabel("Year end").fill("2025-06-30");
+  await results().getByLabel("Measure").selectOption("ebit");
+  await results().getByLabel("Amount (AUD millions)").fill("310");
+  await results().getByLabel("Source").fill("Annual report restatement");
+  await results().getByRole("button", { name: "Record result", exact: true }).click();
+  await expect(results().getByRole("alert")).toHaveText("Result recorded.");
+  await expect(results().getByRole("row", { name: /FY2025/ })).toContainText("AUD 310.0");
+});
