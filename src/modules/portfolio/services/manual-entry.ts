@@ -86,8 +86,14 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
       relatedCode: code,
       relatedSecurityName: optionalText(z.string().max(120)),
       relatedQuantity: positive("Units received"),
+      cash: optionalDecimal("Cash received"),
+      valuePerShare: optionalDecimal("Value per share received"),
     })
-    .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] }),
+    .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] })
+    .refine((t) => !t.cash || toDecimal(t.cash).isZero() || (t.valuePerShare !== undefined && toDecimal(t.valuePerShare).greaterThan(0)), {
+      message: "With cash, enter the value per share received (the closing price on the implementation date) so the cost base can be split.",
+      path: ["valuePerShare"],
+    }),
   z.object({ ...base, type: z.literal("bonus"), code, bonusHeld: positive("Shares held"), bonusReceived: positive("Bonus shares") }),
   z.object({
     ...base,
@@ -183,6 +189,7 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         quantity: input.quantity,
         relatedSecurityId: await resolve(input.relatedCode, input.relatedSecurityName),
         relatedQuantity: input.relatedQuantity,
+        ...(input.cash && !toDecimal(input.cash).isZero() ? { amount: input.cash, price: input.valuePerShare } : {}),
       };
       break;
     case "bonus": {

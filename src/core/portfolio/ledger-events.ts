@@ -45,6 +45,8 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
           newSecurityId: need(row.relatedSecurityId, "related security"),
           newQuantity: toDecimal(need(row.relatedQuantity, "related quantity")),
           cash: row.amount ? cash(row.amount) : null,
+          // `price` on a takeover is the market value of each share received (part-cash takeovers).
+          newMarketValue: row.price ? money(toDecimal(row.price).times(need(row.relatedQuantity, "related quantity")), row.currency) : null,
         };
       case "capital_return":
         return { ...base, type: "capital_return", securityId: security(), amount: cash(row.amount) };
