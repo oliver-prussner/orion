@@ -1,5 +1,5 @@
 {
-  "id": "dac14045-0c75-4f39-8558-8ab4aabaca44",
+  "id": "1050c9ea-36be-4e6b-bd07-e4b54fb15d45",
   "prevId": "b3a353ff-38d3-41ef-8d18-060746807d89",
   "version": "7",
   "dialect": "postgresql",
@@ -3752,7 +3752,7 @@
         },
         "transactions_shape": {
           "name": "transactions_shape",
-          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'rights_sale' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
+          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
         },
         "transactions_cost_base_percent_only_demergers": {
           "name": "transactions_cost_base_percent_only_demergers",
@@ -6998,6 +6998,253 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.outcomes": {
+      "name": "outcomes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fiscal_period": {
+          "name": "fiscal_period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "period_end": {
+          "name": "period_end",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metric": {
+          "name": "metric",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value": {
+          "name": "value",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_kind": {
+          "name": "source_kind",
+          "type": "outcome_source",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "supersedes_id": {
+          "name": "supersedes_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "correction_reason": {
+          "name": "correction_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "recorded_at": {
+          "name": "recorded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "outcomes_first_uq": {
+          "name": "outcomes_first_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period_end",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "metric",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "supersedes_id is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "outcomes_supersedes_uq": {
+          "name": "outcomes_supersedes_uq",
+          "columns": [
+            {
+              "expression": "supersedes_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "outcomes_user_security_idx": {
+          "name": "outcomes_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "period_end",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "outcomes_user_id_users_id_fk": {
+          "name": "outcomes_user_id_users_id_fk",
+          "tableFrom": "outcomes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "outcomes_security_id_securities_id_fk": {
+          "name": "outcomes_security_id_securities_id_fk",
+          "tableFrom": "outcomes",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "outcomes_supersedes_id_outcomes_id_fk": {
+          "name": "outcomes_supersedes_id_outcomes_id_fk",
+          "tableFrom": "outcomes",
+          "tableTo": "outcomes",
+          "columnsFrom": [
+            "supersedes_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "outcomes_select_own": {
+          "name": "outcomes_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"outcomes\".\"user_id\" = (select auth.uid())"
+        },
+        "outcomes_insert_own": {
+          "name": "outcomes_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"outcomes\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "outcomes_metric": {
+          "name": "outcomes_metric",
+          "value": "metric in ('revenue', 'ebit', 'free_cash_flow')"
+        },
+        "outcomes_currency_format": {
+          "name": "outcomes_currency_format",
+          "value": "currency ~ '^[A-Z]{3}$'"
+        },
+        "outcomes_fiscal_period_present": {
+          "name": "outcomes_fiscal_period_present",
+          "value": "length(btrim(fiscal_period)) > 0"
+        },
+        "outcomes_correction_reason": {
+          "name": "outcomes_correction_reason",
+          "value": "(supersedes_id is null) = (correction_reason is null) and (correction_reason is null or length(btrim(correction_reason)) > 0)"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -7205,8 +7452,7 @@
         "split",
         "takeover",
         "capital_return",
-        "demerger",
-        "rights_sale"
+        "demerger"
       ]
     },
     "public.decision_action": {
@@ -7285,6 +7531,14 @@
         "info",
         "notable",
         "material"
+      ]
+    },
+    "public.outcome_source": {
+      "name": "outcome_source",
+      "schema": "public",
+      "values": [
+        "statement",
+        "manual"
       ]
     }
   },
