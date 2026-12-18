@@ -77,9 +77,13 @@ Findings:
 
 Findings:
 
-- Franking is not included. Orion needs the franking percentage for tax, so it must come from the CommSec statement or the company's dividend announcement (Appendix 3A.1), not from EODHD.
+- Franking is included in the raw response (for example BHP "franking": "100%"), with the period (interim or final); the evaluation summary had left it out. The adapter reads it. It should still be checked against the CommSec statement, which is what the tax return uses.
 - BHP, CSL and RIO pay in US dollars; EODHD gives the AUD amount, converted by EODHD. The rate it used is not stated, so the AUD amount actually received should come from the holding statement.
 - Not yet checked against the companies' announcements: this environment cannot open asx.com.au or company sites. Press coverage describes Telstra's FY26 final dividend as an increase, while EODHD shows 0.105 for both halves; that needs checking against Telstra's 3A.1 before EODHD dividends are trusted.
+
+### Raw samples (2026-12-18)
+
+The `eodhd-sample` part recorded raw responses for the adapter tests (`src/core/marketdata/adapters/fixtures/eodhd-*.json`). Splits come as "new/old" text (AAPL 2014 "7.000000/1.000000"); dividends carry both `value` (adjusted for later splits) and `unadjustedValue` (as paid), and the adapter uses the amount as paid.
 
 ### Pending
 
