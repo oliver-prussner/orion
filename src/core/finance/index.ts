@@ -20,8 +20,5 @@ export * from "./price-change";
 export * from "./comparison";
 export * from "./alert-rules";
 export * from "./portfolio-summary";
-<<<<<<< HEAD
 export * from "./outcomes";
-=======
 export * from "./forecast-accuracy";
->>>>>>> origin/main
