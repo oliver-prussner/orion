@@ -90,4 +90,24 @@ describe("manual entry", () => {
     ).rejects.toThrow();
     await expect(repo.addTransaction({ accountId, type: "deposit", tradeDate: "2025-01-01", amount: "1", costBasePercent: "10", currency: "AUD" }, "test")).rejects.toThrow();
   });
+
+  it("records a DRP as dividend plus allotment, and a bonus issue as a split (hand-worked)", async () => {
+    const acct = (await deps().portfolio.createAccount({ name: "DRP and bonus", broker: "CommSec", baseCurrency: "AUD" })).id;
+    const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
+    await put({ type: "buy", tradeDate: "2025-01-02", code: "DRP", securityName: "DRP BANK LTD", quantity: "100", price: "20", fees: "10", settlementDate: "", reference: "" });
+    // Dividend 150 reinvested: 7 units at 20.50 = 143.50, 6.50 left as cash.
+    await put({ type: "drp", tradeDate: "2025-03-01", code: "DRP", amount: "150", frankingPercent: "100", frankingCredit: "64.29", quantity: "7", price: "20.50" });
+    // 1 bonus for every 4 held: 107 x 5/4 = 133.75 units, cost unchanged.
+    await put({ type: "bonus", tradeDate: "2025-04-01", code: "DRP", bonusHeld: "4", bonusReceived: "1" });
+
+    const state = await accountState(deps().portfolio, acct);
+    expect(state.holdings).toHaveLength(1);
+    // Cost: 2,000 + 10 brokerage + 143.50 DRP allotment.
+    expect([state.holdings[0]!.quantity.toString(), state.holdings[0]!.costBase.toFixed(2), state.holdings[0]!.firstAcquiredOn]).toEqual(["133.75", "2153.50", "2025-01-02"]);
+    expect(state.income).toHaveLength(1);
+    expect(state.income[0]!.gross.toFixed(2)).toBe("150.00");
+    expect(state.income[0]!.frankingCredit.toFixed(2)).toBe("64.29");
+    const ledger = await deps().portfolio.listTransactions(acct);
+    expect(ledger.map((t) => t.type)).toEqual(["buy", "dividend", "buy", "split"]);
+  });
 });

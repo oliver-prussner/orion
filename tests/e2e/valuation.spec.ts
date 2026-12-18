@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -114,4 +115,68 @@ test("choose a company's peers with reasons", async ({ page }) => {
   await expect(saved.getByRole("listitem").nth(1)).toContainText("Similar size");
   await expect(saved.getByText("Made-up peers for the test", { exact: true }).first()).toBeVisible();
   await expect(saved.locator('[name="notes"]')).toHaveValue("Made-up peers for the test");
+});
+
+test("value a company against its peers' multiples and save the version", async ({ page }) => {
+  const stamp = String(Date.now()).slice(-4);
+  const codes = { target: `CT${stamp}`, p1: `C1${stamp}`, p2: `C2${stamp}`, p3: `C3${stamp}` };
+  // Made-up statements and prices (the finance library's golden example): EV/revenue peers 2, 3, 1.
+  const seed: [string, string, string, string, string, string][] = [
+    // code, revenue, shares, debt, cash, price
+    [codes.target, "1000", "100", "300", "100", "20"],
+    [codes.p1, "50", "10", "0", "0", "10"],
+    [codes.p2, "40", "10", "0", "0", "12"],
+    [codes.p3, "80", "10", "0", "0", "8"],
+  ];
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    for (const [code, revenue, shares, debt, cash, price] of seed) {
+      const [security] = await sql<{ id: string }[]>`
+        insert into securities (exchange_id, ticker, name, type, currency)
+        select id, ${code}, ${`Example ${code} Ltd`}, 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+      const report = async (type: string, lines: [string, string][]) => {
+        const [r] = await sql<{ id: string }[]>`
+          insert into financial_reports (security_id, statement_type, fiscal_period, period_start, period_end, period_length, accounting_standard, currency, unit, provider, licence, retrieved_at)
+          values (${security!.id}, ${type}, 'FY2025', '2024-07-01', '2025-06-30', 'annual', 'ifrs', 'AUD', 1, 'test', 'personal', now()) returning id`;
+        for (const [i, [lineCode, value]] of lines.entries()) {
+          await sql`insert into financial_line_items (report_id, code, label, value, position) values (${r!.id}, ${lineCode}, ${lineCode}, ${value}, ${i})`;
+        }
+      };
+      await report("income", [
+        ["revenue", revenue],
+        ["diluted_shares", shares],
+      ]);
+      await report("balance_sheet", [
+        ["long_term_debt", debt],
+        ["cash", cash],
+      ]);
+      await sql`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at)
+                values (${security!.id}, '2026-12-17', ${price}, 'AUD', 'test', 'personal', now())`;
+    }
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(codes.target);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  const comparables = page.getByRole("region", { name: "Comparable companies" });
+  await expect(comparables.getByText("Choose peers above")).toBeVisible();
+
+  const peers = page.getByRole("region", { name: "Peers" });
+  await peers.locator('[name="peers"]').fill(`${codes.p1} Same market\n${codes.p2} Same market\n${codes.p3} Same market`);
+  await peers.getByRole("button", { name: "Save peers" }).click();
+  await expect(page.getByRole("region", { name: "Peers" }).getByRole("listitem")).toHaveCount(3);
+
+  // EV/revenue quartiles 1.5, 2, 2.5 x revenue 1000, less net debt 200, over 100 shares.
+  const section = page.getByRole("region", { name: "Comparable companies" });
+  await expect(section.getByText("Implied value: AUD 18.00")).toBeVisible();
+  const row = section.getByRole("row", { name: /EV \/ revenue/ });
+  await expect(row).toContainText("13.00 / 18.00 / 23.00");
+  await expect(row).toContainText("10.0% vs median");
+  await expect(new AxeBuilder({ page }).include("#comparables").analyze().then((r) => r.violations)).resolves.toEqual([]);
+
+  await section.getByRole("button", { name: "Save comparables version" }).click();
+  await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Comparables versions" })).toContainText("AUD 13.00 to 23.00, mid 18.00 (3 peers)");
 });
