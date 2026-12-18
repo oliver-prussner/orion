@@ -13,7 +13,9 @@ const TYPES = [
   ["withdrawal", "Withdrawal"],
   ["interest", "Interest"],
   ["fee", "Fee"],
+  ["drp", "Dividend reinvested (DRP)"],
   ["split", "Share split or consolidation"],
+  ["bonus", "Bonus issue"],
   ["takeover", "Takeover paid in shares"],
   ["capital_return", "Capital return"],
   ["demerger", "Demerger"],
@@ -92,6 +94,23 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
+        {kind === "drp" && (
+          <>
+            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="Dividend" name="amount" required {...number} hint="Total dividend reinvested" />
+            <Field label="Franked %" name="frankingPercent" {...number} />
+            <Field label="Franking credit" name="frankingCredit" {...number} />
+            <Field label="Units allotted" name="quantity" required {...number} />
+            <Field label="DRP price" name="price" required {...number} />
+          </>
+        )}
+        {kind === "bonus" && (
+          <>
+            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="For every … shares held" name="bonusHeld" required {...number} />
+            <Field label="… bonus shares received" name="bonusReceived" required {...number} />
+          </>
+        )}
         {kind === "capital_return" && (
           <>
             <Field label="ASX code" name="code" required maxLength={6} />
@@ -115,6 +134,10 @@ export function TransactionForm({ accountId }: { accountId: string }) {
       {kind === "takeover" && (
         <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip rollover). Takeovers with a cash part are not supported yet.</p>
       )}
+      {kind === "drp" && (
+        <p className="text-xs text-muted">Saved as the dividend plus a purchase of the allotted units at the DRP price, so the new units get their own cost and date. Any cash left over stays as cash. Exercised rights are entered as a buy at the offer price.</p>
+      )}
+      {kind === "bonus" && <p className="text-xs text-muted">Bonus shares cost nothing: your cost base is spread over more shares, and they keep the original purchase dates.</p>}
       {kind === "capital_return" && (
         <p className="text-xs text-muted">The return lowers the cost base of each parcel by its share. Any amount above a parcel&apos;s cost base counts as a capital gain on the payment date.</p>
       )}

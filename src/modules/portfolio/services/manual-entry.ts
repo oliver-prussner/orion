@@ -6,7 +6,11 @@ import { Rounding, toDecimal } from "@/core/finance";
 /**
  * Manual transactions (issues #26, #27, #28): everything a broker import does
  * not cover, such as cash movements, dividends with franking, splits and
- * scrip-for-scrip takeovers, capital returns and demergers. Input arrives as form strings and is validated
+ * scrip-for-scrip takeovers, capital returns, demergers, bonus issues and
+ * dividend reinvestment (DRP). A bonus issue is stored as a split (no cost
+ * change); a DRP as the dividend plus a buy of the allotted units at the DRP
+ * price with no brokerage, saved together. Exercised rights are a buy at the
+ * offer price. Input arrives as form strings and is validated
  * here; the database's shape checks are a second line of defence.
  */
 
@@ -68,7 +72,7 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
       frankingCredit: optionalDecimal("Franking credit"),
       withholdingTax: optionalDecimal("Withholding tax"),
     })
-    .refine((d) => (d.frankingCredit === undefined) || d.frankingPercent !== undefined, {
+    .refine((d) => d.frankingCredit === undefined || d.frankingPercent !== undefined, {
       message: "Enter the franked % with the franking credit.",
       path: ["frankingPercent"],
     }),
@@ -84,6 +88,17 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
       relatedQuantity: positive("Units received"),
     })
     .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] }),
+  z.object({ ...base, type: z.literal("bonus"), code, bonusHeld: positive("Shares held"), bonusReceived: positive("Bonus shares") }),
+  z.object({
+    ...base,
+    type: z.literal("drp"),
+    code,
+    amount: positive("Dividend"),
+    frankingPercent: optionalDecimal("Franked %").refine((v) => v === undefined || toDecimal(v).lessThanOrEqualTo(100), "Franked % is at most 100."),
+    frankingCredit: optionalDecimal("Franking credit"),
+    quantity: positive("Units allotted"),
+    price: positive("DRP price"),
+  }),
   z.object({ ...base, type: z.literal("capital_return"), code, amount: positive("Amount returned") }),
   z
     .object({
@@ -170,6 +185,32 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         relatedQuantity: input.relatedQuantity,
       };
       break;
+    case "bonus": {
+      // 1 bonus for every 4 held: 4 shares become 5.
+      const to = toDecimal(input.bonusHeld).plus(input.bonusReceived).toFixed();
+      row = { ...common, type: "split", securityId: await resolve(input.code, undefined), splitFrom: input.bonusHeld, splitTo: to, notes: input.notes ?? "Bonus issue" };
+      break;
+    }
+    case "drp": {
+      const securityId = await resolve(input.code, undefined);
+      const [, buy] = await deps.portfolio.addTransactions(
+        [
+          { ...common, type: "dividend", securityId, amount: input.amount, frankingPercent: input.frankingPercent, frankingCredit: input.frankingCredit, notes: input.notes ?? "Reinvested (DRP)" },
+          {
+            ...common,
+            type: "buy",
+            securityId,
+            quantity: input.quantity,
+            price: input.price,
+            amount: toDecimal(input.quantity).times(input.price).toDecimalPlaces(2, Rounding.halfUp).toFixed(2),
+            fees: "0",
+            notes: input.notes ?? "DRP allotment",
+          },
+        ],
+        "manual entry",
+      );
+      return buy!;
+    }
     case "capital_return":
       row = { ...common, type: "capital_return", securityId: await resolve(input.code, undefined), amount: input.amount };
       break;

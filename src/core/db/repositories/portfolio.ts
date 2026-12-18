@@ -51,21 +51,30 @@ export function portfolioRepository(db: Database, userId: string) {
     },
 
     async addTransaction(input: NewTransaction, context?: string): Promise<TransactionRow> {
+      return (await this.addTransactions([input], context))[0]!;
+    },
+
+    /** Adds several transactions (e.g. a DRP's dividend and allotment) together: all or none. */
+    async addTransactions(inputs: readonly NewTransaction[], context?: string): Promise<TransactionRow[]> {
       return db.transaction(async (tx) => {
-        const [row] = await tx
-          .insert(transactions)
-          .values({ ...input, userId })
-          .returning();
-        await tx.insert(auditLog).values({
-          userId,
-          actor: "user",
-          action: "create",
-          entityType: "transactions",
-          entityId: row!.id,
-          after: snapshot(row!),
-          context,
-        });
-        return row!;
+        const rows: TransactionRow[] = [];
+        for (const input of inputs) {
+          const [row] = await tx
+            .insert(transactions)
+            .values({ ...input, userId })
+            .returning();
+          await tx.insert(auditLog).values({
+            userId,
+            actor: "user",
+            action: "create",
+            entityType: "transactions",
+            entityId: row!.id,
+            after: snapshot(row!),
+            context,
+          });
+          rows.push(row!);
+        }
+        return rows;
       });
     },
 
