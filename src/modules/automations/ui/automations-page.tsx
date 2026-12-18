@@ -231,8 +231,8 @@ function TargetDetails({ results }: { results: unknown }) {
 }
 
 const BADGE: Record<AlertRow["materiality"], string> = {
-  material: "border-red-600 text-red-600",
-  notable: "border-amber-600 text-amber-700",
+  material: "border-red-600 text-red-600 dark:border-red-400 dark:text-red-400",
+  notable: "border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
   info: "border-border text-muted",
 };
 
