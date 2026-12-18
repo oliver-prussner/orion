@@ -74,7 +74,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
 
   // Importing the refreshed file makes a new draft linked to the published version; tidy it away.
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify({ ...file, summary: `Refreshed ${summary}` }));
-  await page.getByRole("button", { name: "Check" }).click();
+  await page.getByRole("button", { name: "Check", exact: true }).click();
   await page.getByRole("button", { name: "Import as draft" }).click();
   await expect(page.getByText(`Refreshed ${summary}`)).toBeVisible();
   await expect(page.getByRole("link", { name: /^version \d+$/ })).toHaveAttribute("href", new URL(publishedUrl).pathname);
