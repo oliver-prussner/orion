@@ -11,3 +11,4 @@ export * from "./research";
 export * from "./comparisons";
 export * from "./automations";
 export * from "./peers";
+export * from "./outcomes";
