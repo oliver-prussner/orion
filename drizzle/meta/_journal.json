@@ -127,6 +127,13 @@
       "when": 1797612173914,
       "tag": "0017_peer_sets",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797627510435,
+      "tag": "0018_outcomes",
+      "breakpoints": true
     }
   ]
 }
