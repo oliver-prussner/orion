@@ -1,2 +1,0 @@
-ALTER TABLE "accounts" ADD COLUMN "benchmark_security_id" uuid;--> statement-breakpoint
-ALTER TABLE "accounts" ADD CONSTRAINT "accounts_benchmark_security_id_securities_id_fk" FOREIGN KEY ("benchmark_security_id") REFERENCES "public"."securities"("id") ON DELETE no action ON UPDATE no action;

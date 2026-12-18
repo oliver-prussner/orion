@@ -91,6 +91,8 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Units given up" name="quantity" required {...number} />
             <Field label="Code received" name="relatedCode" required maxLength={6} />
             <Field label="Units received" name="relatedQuantity" required {...number} />
+            <Field label="Cash received" name="cash" {...number} hint="Only for part-cash offers" />
+            <Field label="Value per share received" name="valuePerShare" {...number} hint="Needed with cash: closing price on the implementation date" />
             <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
@@ -132,7 +134,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         </button>
       </div>
       {kind === "takeover" && (
-        <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip rollover). Takeovers with a cash part are not supported yet.</p>
+        <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip roll-over); if you give up only some units, the oldest go first. With cash, the cost base is split by value: the cash part counts as a sale, the rest rolls over. An offer paid only in cash is entered as a sell.</p>
       )}
       {kind === "drp" && (
         <p className="text-xs text-muted">Saved as the dividend plus a purchase of the allotted units at the DRP price, so the new units get their own cost and date. Any cash left over stays as cash. Exercised rights are entered as a buy at the offer price.</p>

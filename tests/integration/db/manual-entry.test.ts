@@ -108,6 +108,21 @@ describe("manual entry", () => {
     expect(state.income[0]!.gross.toFixed(2)).toBe("150.00");
     expect(state.income[0]!.frankingCredit.toFixed(2)).toBe("64.29");
     const ledger = await deps().portfolio.listTransactions(acct);
-    expect(ledger.map((t) => t.type)).toEqual(["buy", "dividend", "buy", "split"]);
+    // The DRP's dividend and allotment share a date and are saved together, so their order is not fixed.
+    expect(ledger.map((t) => t.type).sort()).toEqual(["buy", "buy", "dividend", "split"]);
+  });
+
+  it("records a part-cash takeover and splits the cost base (hand-worked)", async () => {
+    const acct = (await deps().portfolio.createAccount({ name: "Part cash", broker: "CommSec", baseCurrency: "AUD" })).id;
+    const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
+    expect(
+      ManualTransactionInput.safeParse({ accountId: acct, type: "takeover", tradeDate: "2025-02-01", code: "TGT", quantity: "1", relatedCode: "BID", relatedQuantity: "1", cash: "5" }).error?.issues[0]?.message,
+    ).toMatch(/value per share/);
+    await put({ type: "buy", tradeDate: "2023-03-01", code: "TGT", securityName: "TARGET LTD", quantity: "100", price: "10", fees: "0", settlementDate: "", reference: "" });
+    // 300 cash plus 50 BID at 18.00 (900): 25% of the 1,000 cost is disposed for a 50 gain; 750 rolls over.
+    await put({ type: "takeover", tradeDate: "2025-02-01", code: "TGT", quantity: "100", relatedCode: "BID", relatedSecurityName: "BIDDER LTD", relatedQuantity: "50", cash: "300", valuePerShare: "18" });
+    const state = await accountState(deps().portfolio, acct);
+    expect(state.holdings.map((h) => [h.quantity.toString(), h.costBase.toFixed(2), h.firstAcquiredOn])).toEqual([["50", "750.00", "2023-03-01"]]);
+    expect(state.realisedGains.map((g) => g.gain.toFixed(2))).toEqual(["50.00"]);
   });
 });
