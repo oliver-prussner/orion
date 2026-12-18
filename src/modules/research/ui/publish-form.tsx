@@ -6,7 +6,18 @@ import { publishAction, type PublishState } from "./actions";
 const INITIAL: PublishState = { status: "idle", message: "" };
 
 /** Publishing makes the version permanent (D-016). */
-export function PublishForm({ versionId, needsChangeSummary }: { versionId: string; needsChangeSummary: boolean }) {
+export function PublishForm({
+  versionId,
+  needsChangeSummary,
+  defaultReviewDueOn,
+  reviewReason,
+}: {
+  versionId: string;
+  needsChangeSummary: boolean;
+  /** Suggested review date (issue #106); ollie can change or clear it. */
+  defaultReviewDueOn: string;
+  reviewReason: string;
+}) {
   const [state, action, pending] = useActionState(publishAction, INITIAL);
   return (
     <form action={action} className="flex flex-col gap-3">
@@ -18,8 +29,11 @@ export function PublishForm({ versionId, needsChangeSummary }: { versionId: stri
         </label>
       )}
       <label className="flex flex-col gap-1 text-sm">
-        Review again by (optional)
-        <input name="reviewDueOn" type="date" className="w-48 rounded border border-border bg-transparent px-2 py-1.5" />
+        Review again by
+        <input name="reviewDueOn" type="date" defaultValue={defaultReviewDueOn} aria-describedby="review-reason" className="w-48 rounded border border-border bg-transparent px-2 py-1.5" />
+        <span id="review-reason" className="text-xs text-muted">
+          Suggested: {reviewReason} Change it, or clear it for no review date.
+        </span>
       </label>
       <div>
         <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
