@@ -37,11 +37,7 @@ async function DashboardContent() {
       <PortfolioSummary data={data} />
       <WatchlistMoves data={data} />
       <Research data={data} />
-      <Card title="Valuation gaps" headingId="valuation-gaps">
-        <Pending>
-          The gap between each security&apos;s price and its intrinsic value will show here once valuations are saved in Orion (roadmap B9) and prices are loaded.
-        </Pending>
-      </Card>
+      <ValuationGaps data={data} />
     </div>
   );
 }
@@ -220,7 +216,7 @@ function Research({ data }: { data: DashboardData }) {
   );
   if (recent.length === 0 && drafts.length === 0) {
     return (
-      <Card title="Research" headingId="research">
+      <Card title="Research" headingId="research" wide>
         <Pending>
           No research yet.{" "}
           <Link className="underline" href="/research">
@@ -233,7 +229,7 @@ function Research({ data }: { data: DashboardData }) {
     );
   }
   return (
-    <Card title="Research" headingId="research">
+    <Card title="Research" headingId="research" wide>
       <div className="flex flex-col gap-4 text-sm">
         {dueForReview.length > 0 && (
           <div>
@@ -280,6 +276,66 @@ function Research({ data }: { data: DashboardData }) {
         <Link className="underline" href="/research">
           Open Research
         </Link>
+      </div>
+    </Card>
+  );
+}
+
+function ValuationGaps({ data }: { data: DashboardData }) {
+  const { gaps } = data;
+  if (gaps.length === 0) {
+    return (
+      <Card title="Valuation gaps" headingId="valuation-gaps">
+        <Pending>
+          No valuations saved yet.{" "}
+          <Link className="underline" href="/valuation">
+            Value a company
+          </Link>{" "}
+          and its price against intrinsic value will show here.
+        </Pending>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Valuation gaps" headingId="valuation-gaps" wide>
+      <div className="overflow-x-auto text-sm">
+        <table className="w-full text-left">
+          <caption className="sr-only">Latest close against saved intrinsic value per share</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Security</th>
+              <th className="py-1 pr-3 text-right font-normal">Price</th>
+              <th className="py-1 pr-3 text-right font-normal">Value</th>
+              <th className="py-1 text-right font-normal">Margin of safety</th>
+            </tr>
+          </thead>
+          <tbody>
+            {gaps.slice(0, 8).map((g) => (
+              <tr key={g.securityId}>
+                <td className="py-1 pr-3">
+                  <Link className="font-medium hover:underline" href={`/valuation?version=${g.valuation.versionId}`}>
+                    {g.ticker}
+                  </Link>
+                  <span className="block text-xs text-muted">{[g.held && "held", g.watched && "watched", `v${g.valuation.versionNumber} as of ${g.valuation.asOf}`].filter(Boolean).join(" · ")}</span>
+                </td>
+                <td className="py-1 pr-3 text-right tabular-nums">{g.price ? g.price.close.toString() : <span className="text-muted">Pending</span>}</td>
+                <td className="py-1 pr-3 text-right tabular-nums">
+                  {g.valuation.valuePerShare.toFixed(2)} <span className="text-xs text-muted">{g.valuation.currency}</span>
+                  <span className="block text-xs text-muted">
+                    {g.valuation.low.toFixed(2)}–{g.valuation.high.toFixed(2)}
+                  </span>
+                </td>
+                <td className={`py-1 text-right tabular-nums ${g.assessment ? tone(g.assessment.marginOfSafety) : ""}`}>
+                  {g.assessment ? percent(g.assessment.marginOfSafety) : <span className="text-xs text-muted">{g.pending}</span>}
+                  {g.withinRange === false && g.assessment && g.assessment.marginOfSafety.isPositive() && <span className="block text-xs">below the low case</span>}
+                  {g.withinRange === false && g.assessment && g.assessment.marginOfSafety.isNegative() && <span className="block text-xs">above the high case</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {gaps.length > 8 && <p className="mt-1 text-xs text-muted">{gaps.length - 8} more on the Valuation screen.</p>}
+        <p className="mt-1 text-xs text-muted">Margin of safety is (value − price) ÷ value, using the base case of each security&apos;s latest valuation.</p>
       </div>
     </Card>
   );

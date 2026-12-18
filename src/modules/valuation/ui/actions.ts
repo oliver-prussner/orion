@@ -4,10 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { PeerSetInputError, peerSetsRepository } from "@/core/db/repositories/peer-sets";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { plainDate, ValuationError } from "@/core/finance";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
+import { parsePeerLines, PeerLinesError } from "../services/peer-lines";
 
 export interface ValuationFormState {
   status: "idle" | "error";
@@ -64,4 +67,41 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
   }
   revalidatePath("/valuation");
   redirect(`/valuation?version=${id}`);
+}
+
+/**
+ * Saves a company's peers from the peers box (one "CODE reason" per line).
+ * Errors come back in the URL so the plain form needs no browser script.
+ */
+export async function savePeersAction(form: FormData): Promise<void> {
+  const securityId = String(form.get("securityId") ?? "");
+  if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
+  const back = (error?: string) => `/valuation?security=${securityId}${error ? `&peersError=${encodeURIComponent(error)}` : ""}#peers`;
+  const user = await signedInUser();
+  if (!user) redirect(back("Please sign in again."));
+  const db = getDb();
+  const securitiesRepo = securityMasterRepository(db);
+  const subject = (await securitiesRepo.findByIdsWithExchange([securityId])).get(securityId);
+  if (!subject) redirect("/valuation");
+
+  let error: string | undefined;
+  try {
+    const lines = parsePeerLines(String(form.get("peers") ?? "").slice(0, 10_000), subject.exchangeCode);
+    const ids = new Map<string, string>();
+    for (const exchange of new Set(lines.map((l) => l.exchange))) {
+      const found = await securitiesRepo.findActive(exchange, lines.filter((l) => l.exchange === exchange).map((l) => l.code));
+      for (const [ticker, row] of found) ids.set(`${exchange}:${ticker}`, row.id);
+    }
+    const missing = lines.map((l) => `${l.exchange}:${l.code}`).filter((key) => !ids.has(key));
+    if (missing.length > 0) {
+      throw new PeerSetInputError(`${missing.join(", ")} ${missing.length === 1 ? "is" : "are"} not in Orion yet. Add ${missing.length === 1 ? "it" : "them"} from a watchlist first.`);
+    }
+    const peers = lines.map((l) => ({ securityId: ids.get(`${l.exchange}:${l.code}`)!, reason: l.reason }));
+    await peerSetsRepository(db, user.id).savePeers(securityId, { peers, notes: String(form.get("notes") ?? "") });
+  } catch (e) {
+    if (e instanceof PeerLinesError || e instanceof PeerSetInputError) error = e.message;
+    else throw e;
+  }
+  revalidatePath("/valuation");
+  redirect(back(error));
 }

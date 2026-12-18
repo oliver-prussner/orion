@@ -1,5 +1,5 @@
 {
-  "id": "df6b937f-e282-400b-948a-b6946fc9dabe",
+  "id": "5cd348b8-597e-4522-be62-2925666f12be",
   "prevId": "46b66314-3b19-42f1-8ab0-1cc62524fb9a",
   "version": "7",
   "dialect": "postgresql",
@@ -3306,12 +3306,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "cost_base_percent": {
-          "name": "cost_base_percent",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": false
-        },
         "import_batch_id": {
           "name": "import_batch_id",
           "type": "uuid",
@@ -3548,11 +3542,7 @@
         },
         "transactions_shape": {
           "name": "transactions_shape",
-          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
-        },
-        "transactions_cost_base_percent_only_demergers": {
-          "name": "transactions_cost_base_percent_only_demergers",
-          "value": "type::text = 'demerger' or cost_base_percent is null"
+          "value": "case type\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n      end"
         },
         "transactions_franking_only_dividends": {
           "name": "transactions_franking_only_dividends",
@@ -6435,6 +6425,365 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.peer_set_members": {
+      "name": "peer_set_members",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "peer_set_id": {
+          "name": "peer_set_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position": {
+          "name": "position",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "peer_set_members_set_security_uq": {
+          "name": "peer_set_members_set_security_uq",
+          "columns": [
+            {
+              "expression": "peer_set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "peer_set_members_set_position_uq": {
+          "name": "peer_set_members_set_position_uq",
+          "columns": [
+            {
+              "expression": "peer_set_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "position",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "peer_set_members_user_security_idx": {
+          "name": "peer_set_members_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "peer_set_members_user_id_users_id_fk": {
+          "name": "peer_set_members_user_id_users_id_fk",
+          "tableFrom": "peer_set_members",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "peer_set_members_peer_set_id_peer_sets_id_fk": {
+          "name": "peer_set_members_peer_set_id_peer_sets_id_fk",
+          "tableFrom": "peer_set_members",
+          "tableTo": "peer_sets",
+          "columnsFrom": [
+            "peer_set_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "peer_set_members_security_id_securities_id_fk": {
+          "name": "peer_set_members_security_id_securities_id_fk",
+          "tableFrom": "peer_set_members",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "peer_set_members_select_own": {
+          "name": "peer_set_members_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_set_members\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_set_members_insert_own": {
+          "name": "peer_set_members_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"peer_set_members\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_set_members_update_own": {
+          "name": "peer_set_members_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_set_members\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"peer_set_members\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_set_members_delete_own": {
+          "name": "peer_set_members_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_set_members\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "peer_set_members_reason_length": {
+          "name": "peer_set_members_reason_length",
+          "value": "char_length(btrim(reason)) between 1 and 300"
+        },
+        "peer_set_members_position_range": {
+          "name": "peer_set_members_position_range",
+          "value": "position between 0 and 19"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.peer_sets": {
+      "name": "peer_sets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "peer_sets_user_security_uq": {
+          "name": "peer_sets_user_security_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "peer_sets_user_id_users_id_fk": {
+          "name": "peer_sets_user_id_users_id_fk",
+          "tableFrom": "peer_sets",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "peer_sets_security_id_securities_id_fk": {
+          "name": "peer_sets_security_id_securities_id_fk",
+          "tableFrom": "peer_sets",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "peer_sets_select_own": {
+          "name": "peer_sets_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_sets\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_sets_insert_own": {
+          "name": "peer_sets_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"peer_sets\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_sets_update_own": {
+          "name": "peer_sets_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_sets\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"peer_sets\".\"user_id\" = (select auth.uid())"
+        },
+        "peer_sets_delete_own": {
+          "name": "peer_sets_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"peer_sets\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "peer_sets_notes_length": {
+          "name": "peer_sets_notes_length",
+          "value": "notes is null or char_length(notes) <= 1000"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -6640,9 +6989,7 @@
         "fee",
         "interest",
         "split",
-        "takeover",
-        "capital_return",
-        "demerger"
+        "takeover"
       ]
     },
     "public.decision_action": {

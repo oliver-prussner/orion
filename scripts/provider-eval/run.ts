@@ -12,6 +12,7 @@
  *   sec        SEC EDGAR company facts for the 5 US companies (no key)
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
+ *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
@@ -30,7 +31,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "sec", "sec-sample", "fx", "rba"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -170,6 +171,18 @@ async function main(): Promise<void> {
           Accept: "application/json",
         }),
       );
+      break;
+    }
+    case "eodhd-sample": {
+      // Raw bodies (small) so the adapter can be tested against real responses.
+      const samples: [string, string, Record<string, string>][] = [
+        ["BHP.AU", "eod/BHP.AU", { from: "2026-12-01", to: "2026-12-12", period: "d" }],
+        ["BHP.AU", "div/BHP.AU", { from: "2025-01-01" }],
+        ["AAPL.US", "splits/AAPL.US", { from: "2010-01-01" }],
+      ];
+      for (const [symbol, path, params] of samples) {
+        results.push(await evaluate({ provider: "eodhd", symbol, endpoint: path.split("/")[0], sample: true }, eodhdUrl(path, params), (body) => body));
+      }
       break;
     }
     case "fx": {

@@ -5,6 +5,7 @@ import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
@@ -31,10 +32,10 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
       const rows = await securities.findByIds(ids);
       return new Map([...rows].map(([id, s]) => [id, { id, ticker: s.ticker, name: s.name }]));
     },
-    // The valuation store (B9) does not publish intrinsic values yet; margin-of-safety
-    // rules report "No published valuation yet" until it does.
-    async intrinsicValue() {
-      return null;
+    // Base-case value per share from the security's latest published valuation version.
+    async intrinsicValue(securityId) {
+      const v = (await valuationsRepository(db, userId).latestIntrinsicValues([securityId])).get(securityId);
+      return v ? { perShare: v.valuePerShare, currency: v.currency, valuationVersionId: v.versionId, valuedOn: v.asOf } : null;
     },
     portfolio: {
       account: (accountId) => portfolio.getAccount(accountId),

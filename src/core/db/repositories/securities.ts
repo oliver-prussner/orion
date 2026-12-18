@@ -61,6 +61,17 @@ export function securityMasterRepository(db: Database) {
       return new Map(rows.map((r) => [r.id, r]));
     },
 
+    /** Securities by id with their exchange code, keyed by id. */
+    async findByIdsWithExchange(ids: readonly string[]): Promise<Map<string, SecurityRow & { exchangeCode: string }>> {
+      if (ids.length === 0) return new Map();
+      const rows = await db
+        .select({ security: securities, exchangeCode: exchanges.code })
+        .from(securities)
+        .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
+        .where(inArray(securities.id, [...ids]));
+      return new Map(rows.map((r) => [r.security.id, { ...r.security, exchangeCode: r.exchangeCode }]));
+    },
+
     /**
      * Returns the active listing, creating it when it does not exist yet. The
      * creation is audited with the user whose import caused it.
