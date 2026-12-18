@@ -11,6 +11,8 @@ export * from "./snapshot";
 export * from "./returns";
 export * from "./risk";
 export * from "./valuation";
+// The DCF maths folder; "./valuation" alone resolves to valuation.ts (daily portfolio values).
+export * from "./valuation/index";
 export * from "./statement-lines";
 export * from "./ratios";
 export * from "./price-change";

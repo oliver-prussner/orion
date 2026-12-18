@@ -1,0 +1,78 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+test("value a security with three scenarios, then save a second version", async ({ page }) => {
+  const code = `V${String(Date.now()).slice(-4)}`;
+
+  // The security joins Orion through a watchlist.
+  await page.goto("/watchlists");
+  const listName = `Valuation E2E ${Date.now()}`;
+  await page.getByLabel("Watchlist name").fill(listName);
+  await page.getByRole("button", { name: "Create watchlist" }).click();
+  const list = page.getByRole("article", { name: listName });
+  await expect(list).toBeVisible();
+  await list.getByLabel("Code", { exact: true }).fill(code);
+  await list.getByLabel("Company name").fill("Example Valuation Ltd");
+  await list.getByRole("button", { name: "Add to watchlist" }).click();
+  await expect(list.getByText(`Added ${code}.`)).toBeVisible();
+
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  await expect(page.getByText("Not valued yet.")).toBeVisible();
+
+  // The hand-worked example from the finance library: base case 17.31 per share.
+  const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
+  await fill("currency", "AUD");
+  await fill("baseRevenue", "100");
+  await fill("baseNetWorkingCapital", "10");
+  await fill("debt", "30");
+  await fill("cash", "10");
+  await fill("sharesOutstanding", "10000000");
+  await fill("years", "2");
+  await fill("firstYear", "FY2027");
+  for (const [s, growth, margin, g] of [
+    ["bear", "0", "10", "2"],
+    ["base", "10", "20", "2"],
+    ["bull", "10", "20", "3"],
+  ] as const) {
+    await page.locator(`[name="${s}.growth"]`).fill(growth);
+    await page.locator(`[name="${s}.margin"]`).fill(margin);
+    await page.locator(`[name="${s}.tax"]`).fill("30");
+    await page.locator(`[name="${s}.da"]`).fill("5");
+    await page.locator(`[name="${s}.capex"]`).fill("5");
+    await page.locator(`[name="${s}.nwc"]`).fill("10");
+    await page.locator(`[name="${s}.discountRate"]`).fill("10");
+    await page.locator(`[name="${s}.terminalValue"]`).fill(g);
+  }
+  await fill("price", "12");
+
+  // A mistake is explained and the typed values stay.
+  await page.locator('[name="bear.growth"]').fill("1, 2, 3");
+  await page.getByRole("button", { name: "Value and save version" }).click();
+  await expect(page.getByText(/give one value or one per year \(2\)/)).toBeVisible();
+  await expect(page.locator('[name="baseRevenue"]')).toHaveValue("100");
+  await page.locator('[name="bear.growth"]').fill("0");
+  await page.getByRole("button", { name: "Value and save version" }).click();
+
+  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+  await expect(page.getByText("AUD 17.31").first()).toBeVisible();
+  await expect(page.getByText("AUD 6.59").first()).toBeVisible();
+  await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
+  await expect(page.getByRole("table", { name: /Value per share by discount rate/ })).toContainText("17.31");
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+
+  // A second version needs a reason and keeps the first.
+  await page.locator('[name="base.margin"]').fill("18");
+  await page.getByLabel("What changed since the previous version").fill("Lower base margin");
+  await page.getByRole("button", { name: "Value and save version" }).click();
+  await expect(page.getByRole("heading", { name: /Version 2, as of/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Versions" }).getByRole("listitem")).toHaveCount(2);
+
+  await page.goto("/valuation");
+  await expect(page.getByRole("table", { name: "Latest valuation of each security" }).getByRole("row", { name: new RegExp(code) })).toContainText("v2");
+});
