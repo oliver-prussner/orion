@@ -15,6 +15,19 @@ export interface StoredClose {
   provider: string;
 }
 
+export interface PriceSyncTarget {
+  securityId: string;
+  ticker: string;
+  exchangeCode: string;
+  /** In someone's portfolio (rather than only on a watchlist). */
+  held: boolean;
+  /** The provider's own symbol from security_identifiers, if mapped. */
+  symbol: string | null;
+  latestDate: PlainDate | null;
+}
+
+type SyncTargetRow = { security_id: string; ticker: string; exchange_code: string; held: boolean; symbol: string | null; latest_date: string | null };
+
 type CloseRow = { security_id: string; date: string; close: string; currency: string; provider: string };
 const toClose = (r: CloseRow): StoredClose => ({
   securityId: r.security_id,
@@ -89,6 +102,40 @@ export function pricesRepository(db: Database) {
      * Closes from `from` to `to`, plus each security's last close before `from`
      * (so values on the first days can carry it forward). Oldest first per security.
      */
+    /**
+     * Securities worth pricing, across all users (server job only): anything in
+     * a portfolio transaction comes first, then anything on a watchlist; within
+     * each, the longest without a stored close first. Delisted securities are left out.
+     */
+    async syncTargets(provider: ProviderId): Promise<PriceSyncTarget[]> {
+      const result = await db.execute<SyncTargetRow>(sql`
+        with used as (
+          select security_id, true as held from transactions where security_id is not null
+          union all select related_security_id, true from transactions where related_security_id is not null
+          union all select security_id, false from watchlist_items
+        ), wanted as (
+          select security_id, bool_or(held) as held from used group by security_id
+        )
+        select s.id as security_id, s.ticker, e.code as exchange_code, w.held,
+          (select si.symbol from security_identifiers si
+            where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
+            order by si.valid_from desc limit 1) as symbol,
+          (select max(p.date)::text from prices_daily p where p.security_id = s.id) as latest_date
+        from wanted w
+        join securities s on s.id = w.security_id
+        join exchanges e on e.id = s.exchange_id
+        where s.status = 'active'
+        order by w.held desc, latest_date asc nulls first, s.ticker`);
+      return rowsOf<SyncTargetRow>(result).map((r) => ({
+        securityId: r.security_id,
+        ticker: r.ticker,
+        exchangeCode: r.exchange_code,
+        held: r.held,
+        symbol: r.symbol,
+        latestDate: r.latest_date as PlainDate | null,
+      }));
+    },
+
     async closesBetween(securityIds: readonly string[], from: PlainDate, to: PlainDate): Promise<StoredClose[]> {
       if (securityIds.length === 0) return [];
       const ids = sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `);

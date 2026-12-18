@@ -1,0 +1,115 @@
+import { readFileSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, expect, it } from "vitest";
+import { jobsRepository } from "@/core/db/repositories/jobs";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { plainDate } from "@/core/finance";
+import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, lastTradingDayBefore, syncPricesHandler } from "@/core/jobs";
+import { EodhdProvider } from "@/core/marketdata";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Recorded EODHD response (BHP.AU, 1-12 Dec 2026, public market data); every
+// security in this test is served the same bars. Made-up holdings only.
+const eod = readFileSync(new URL("../../../src/core/marketdata/adapters/fixtures/eodhd-eod-bhp.json", import.meta.url), "utf8");
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let calls: string[];
+let status: number;
+const ids = new Map<string, string>();
+
+beforeEach(async () => {
+  ({ client, db } = await createTestDatabase());
+  calls = [];
+  status = 200;
+  await createUser(client, ALICE, "alice@example.com");
+  const secs = await client.query<{ id: string; ticker: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency)
+     select e.id, v.t, 'Test ' || v.t, 'stock', e.currency from exchanges e
+     join (values ('ASX', 'HLD'), ('ASX', 'WAT'), ('NYSE', 'BRK.B'), ('ASX', 'OLD')) v(x, t) on e.code = v.x
+     returning id, ticker`,
+  );
+  for (const r of secs.rows) ids.set(r.ticker, r.id);
+  await client.query(`update securities set status = 'delisted', delisted_on = '2026-01-01' where ticker = 'OLD'`);
+
+  const repo = portfolioRepository(db, ALICE);
+  const account = await repo.createAccount({ name: "Test", broker: "CommSec", baseCurrency: "AUD" });
+  await repo.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "0", securityId: ids.get("HLD")!, quantity: "1", price: "1", amount: "1" });
+  const lists = watchlistsRepository(db, ALICE);
+  const list = await lists.createWatchlist({ name: "Ideas" });
+  for (const t of ["WAT", "BRK.B", "HLD", "OLD"]) await lists.addItem({ watchlistId: list.id, securityId: ids.get(t)! });
+});
+
+function runner(callsPerRun?: number) {
+  const store = providerResponsesRepository(db);
+  const handler = syncPricesHandler({
+    provider: () =>
+      new EodhdProvider({
+        apiKey: "test-key",
+        store,
+        fetchImpl: async (url) => {
+          calls.push(new URL(url).pathname);
+          return new Response(status === 200 ? eod : "limit", { status });
+        },
+      }),
+    prices: pricesRepository(db),
+    providerId: "eodhd",
+    callsPerRun,
+  });
+  const jobs = jobsRepository(db);
+  return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_PRICES_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
+}
+
+describe("sync-prices job", () => {
+  it("prices held securities first, then watchlist ones, skipping delisted ones", async () => {
+    const t = runner();
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/eod/HLD.AU", "/api/eod/BRK-B.US", "/api/eod/WAT.AU"]);
+    const result = (await t.jobs.get(job.id))?.result as { fetched: number; results: Record<string, { written: number }> };
+    expect(result.fetched).toBe(3);
+    expect(result.results["HLD.AU"]?.written).toBe(9);
+    const latest = await pricesRepository(db).latestCloses([ids.get("HLD")!]);
+    expect(latest.get(ids.get("HLD")!)?.close.toString()).toBe("56.1");
+  });
+
+  it("stays within the call budget and skips securities already up to date", async () => {
+    const first = runner(1);
+    await first.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    await first.run.runOnce();
+    expect(calls).toEqual(["/api/eod/HLD.AU"]);
+    // Next run (Monday 14 Dec): HLD has Friday 11 Dec, the newest possible close, so it is skipped.
+    const second = runner(5);
+    const { job } = await second.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-14" } });
+    await second.run.runOnce();
+    expect(calls.slice(1)).toEqual(["/api/eod/BRK-B.US", "/api/eod/WAT.AU"]);
+    expect((await second.jobs.get(job.id))?.result).toMatchObject({ upToDate: 1, fetched: 2, waiting: 0 });
+  });
+
+  it("stops at the provider's daily limit without failing", async () => {
+    status = 429;
+    const t = runner();
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toHaveLength(1);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ rateLimited: true, fetched: 1, waiting: 2 });
+  });
+});
+
+describe("price sync helpers", () => {
+  it("maps Orion exchanges to EODHD symbols", () => {
+    expect(eodhdSymbol({ symbol: null, ticker: "BHP", exchangeCode: "ASX" })).toBe("BHP.AU");
+    expect(eodhdSymbol({ symbol: null, ticker: "BRK.B", exchangeCode: "NYSE" })).toBe("BRK-B.US");
+    expect(eodhdSymbol({ symbol: "XYZ.AU", ticker: "ABC", exchangeCode: "ASX" })).toBe("XYZ.AU");
+    expect(eodhdSymbol({ symbol: null, ticker: "VOD", exchangeCode: "LSE" })).toBeNull();
+  });
+
+  it("knows the newest close at a morning run", () => {
+    expect(lastTradingDayBefore(plainDate("2026-12-14"))).toBe("2026-12-11"); // Monday -> Friday
+    expect(lastTradingDayBefore(plainDate("2026-12-16"))).toBe("2026-12-15");
+  });
+});
