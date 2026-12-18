@@ -134,6 +134,13 @@
       "when": 1797627387278,
       "tag": "0018_capital_returns_and_demergers",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797628001974,
+      "tag": "0019_outcomes",
+      "breakpoints": true
     }
   ]
 }
