@@ -5,3 +5,4 @@ export * from "./dcf";
 export * from "./sensitivity";
 export * from "./scenarios";
 export * from "./conclusions";
+export * from "./comparables";
