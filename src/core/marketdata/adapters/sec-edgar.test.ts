@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
 import { InMemoryRawResponseStore } from "../raw-store";
-import { parseSecCompanyFacts, SecEdgarProvider } from "./sec-edgar";
+import { parseSecCompanyFacts, parseSecCompanyTickers, SecEdgarProvider, secTicker } from "./sec-edgar";
 
 // Recorded from SEC EDGAR on 2026-12-16 (GitHub Actions run of the provider
 // evaluation): Coca-Cola's company facts, cut to the concepts Orion reads and to
@@ -98,5 +98,37 @@ describe("SecEdgarProvider", () => {
   it("refuses symbols that are not CIKs", async () => {
     const sec = new SecEdgarProvider({ store: new InMemoryRawResponseStore(), userAgent: "Orion test", fetchImpl: async () => new Response("") });
     await expect(sec.getFinancialStatements({ provider: "sec-edgar", symbol: "KO" })).rejects.toMatchObject({ kind: "unsupported" });
+  });
+});
+
+describe("SEC company tickers", () => {
+  const tickers = readFileSync(new URL("./fixtures/sec-company-tickers-excerpt.json", import.meta.url), "utf8");
+
+  it("maps tickers to CIKs, keeping the first listing of a ticker", () => {
+    const map = parseSecCompanyTickers({ body: tickers });
+    expect(map.get("AAPL")).toBe("320193");
+    expect(map.get("BRK-B")).toBe("1067983");
+    expect(map.get("KO")).toBe("21344");
+    expect(map.get(secTicker("brk.b"))).toBe("1067983");
+    expect(() => parseSecCompanyTickers({ body: "[]" })).toThrow(ProviderError);
+    expect(() => parseSecCompanyTickers({ body: "<html>" })).toThrow(ProviderError);
+  });
+
+  it("fetches the list once a week with the User-Agent", async () => {
+    let calls = 0;
+    const store = new InMemoryRawResponseStore();
+    const sec = new SecEdgarProvider({
+      store,
+      userAgent: "Orion test",
+      fetchImpl: async (url, init) => {
+        calls++;
+        expect(url).toBe("https://www.sec.gov/files/company_tickers.json");
+        expect(new Headers(init?.headers).get("user-agent")).toBe("Orion test");
+        return new Response(tickers, { status: 200, headers: { "content-type": "application/json" } });
+      },
+    });
+    expect((await sec.getCikByTicker()).data.get("MSFT")).toBe("789019");
+    await sec.getCikByTicker();
+    expect(calls).toBe(1);
   });
 });
