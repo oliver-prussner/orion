@@ -6,6 +6,8 @@ import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { createJobRunner } from "@/core/jobs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { plainDate } from "@/core/finance";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -169,5 +171,40 @@ describe("running automations", () => {
         "Unrealised gain +AUD 20.00 on a cost base of AUD 720.00. Biggest moves: BBB +10.00% (+AUD 50.00), AAA -5.00% (-AUD 10.00).",
     );
     expect(alert.evidence).toHaveLength(4);
+  });
+
+  it("margin of safety reads the latest published valuation and fires when the price is far enough below it", async () => {
+    const [ccc] = (
+      await client.query<{ id: string }>(
+        `insert into securities (exchange_id, ticker, name, type, currency) select id, 'CCC', 'Gamma Ltd', 'stock', 'AUD' from exchanges where code = 'TST' returning id`,
+      )
+    ).rows.map((r) => r.id) as [string];
+    const a = await repo().create({
+      name: "CCC margin 25%",
+      kind: "margin_of_safety",
+      securityId: ccc,
+      config: { minMarginPercent: "25" },
+      schedule: "daily",
+      minMateriality: "notable",
+    });
+    await price(ccc, "2026-12-14", "12.00");
+    let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-14") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+    expect(JSON.stringify((await repo().listRuns(a.id))[0]!.results)).toContain("No published valuation yet.");
+
+    // Example inputs give a base-case value of AUD 17.309091 per share.
+    const version = await valuationsRepository(db, ALICE).saveVersion({
+      securityId: ccc,
+      asOf: plainDate("2026-12-16"),
+      inputs: exampleValuationInputs,
+      dataSnapshot: { source: "test" },
+      changeSummary: "First valuation",
+    });
+    await price(ccc, "2026-12-17", "12.00");
+    out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-17") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert.reason).toContain("30.67% below your intrinsic value of AUD 17.31 (valued 2026-12-16)");
+    expect(alert.figures).toMatchObject({ close: "12", valuationVersionId: version.id });
   });
 });
