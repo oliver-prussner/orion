@@ -172,3 +172,15 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** email (needs a mail provider or SMTP credentials, and is noisier); a hosted notification service such as OneSignal or Firebase Cloud Messaging SDKs (another account and vendor for no gain); writing the encryption ourselves (more code to get wrong).
 - **Trade-offs:** Needs three environment variables in Vercel (`NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`); until they exist, alerts appear only on the Automations screen. Alerts go out once a day with the cron run, not in real time.
 - **Date:** 2026-12-16. **Status:** Accepted (free, within D-015).
+
+## D-028 Trade execution policy: none is built
+- **Decision:** Orion will not place, stage, pre-fill or send orders, and holds no broker credential that could trade. This stays true until a later decision replaces it, and that decision must include all of the following before any code is written:
+  1. **Human approval per trade.** Every order is shown in full (security, side, units, order type, limit price, estimated value and fees, account) and needs ollie's explicit approval for that one order, with a fresh sign-in (passkey) at the time of approval. No standing approvals, no batches approved at once, no automation-initiated orders.
+  2. **Deterministic risk controls in code, checked before approval is even offered:** a maximum order value and a maximum percentage of the portfolio per order; a maximum daily traded value; limit orders only (no market orders); a price band against the latest stored close; no short selling, margin, options or leverage; securities only from the security master; a kill switch that disables all execution in one setting.
+  3. **Audit trail:** every proposed, approved, rejected, sent, filled and failed order is written to the audit log with who, when, the inputs and the risk checks' results, and is never edited or deleted.
+  4. **Read-only first:** any broker connection starts read-only (D1, #111/#112); write permission would be a separate credential behind the controls above.
+  5. **Legal check:** the Australian advice and licensing questions in #118 are answered before execution is offered to anyone but ollie.
+- **Why:** D-003 rules out automatic trading, and ROADMAP D5 asks for this policy to be written down so nobody builds execution "while they're there". The safest version of the feature is the one that does not exist until the controls are designed first.
+- **Alternatives:** building order staging now behind a flag (tempting, but it creates a code path that could send money); leaving the rule only in D-003 (less specific about what a future design must contain).
+- **Trade-offs:** ollie keeps trading in CommSec by hand; Orion only records what happened.
+- **Date:** 2026-12-18. **Status:** Accepted (free and reversible only by a new decision; chosen by Claude per ollie's instruction to make free decisions without asking). Refines D-003. Issue #119.
