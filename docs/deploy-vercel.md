@@ -4,6 +4,15 @@ Roadmap item B13 (issue #49). This guide is the checklist for the first producti
 
 Do not deploy real portfolio data to production until the nightly backup points at the production database and a restore has been rehearsed (see `docs/backup-and-restore.md`).
 
+## Current setup (2026-12-16)
+
+- Vercel team `wmoa` (Hobby), project `orion`, production branch `main`. Production address: **https://orion-wmoa.vercel.app** (Vercel also assigned `orion-nine-olive.vercel.app`; use `orion-wmoa` everywhere, because passkeys only work on the one address they are registered for).
+- Until the production Supabase project exists (issue #7), production uses the **orion-dev** Supabase project (Frankfurt, eu-central-1). Functions run in Vercel's Frankfurt region (`fra1` in `vercel.json`) to sit next to the database; move both to Sydney (`syd1`) with the production project.
+- `DATABASE_URL` uses the dev project's **Transaction pooler** URI (port 6543), which suits serverless functions; `createDb` already sets `prepare: false` for it. GitHub Actions keep using the Session pooler URI.
+- orion-dev Supabase Auth: Site URL `https://orion-wmoa.vercel.app`; Redirect URLs `https://orion-wmoa.vercel.app/**` and `http://localhost:3000/**`. Local magic links therefore land on production; for local sign-in, temporarily point the Site URL back at localhost.
+- orion-dev Passkeys: Relying Party ID `orion-wmoa.vercel.app`, origin `https://orion-wmoa.vercel.app`, display name `Orion`. Changing the RP ID invalidates every registered passkey, so do it only together with a domain change.
+- GitHub's default branch is still an old `claude/...` branch (changing it is a repository setting only ollie can make). Vercel tracks `main` explicitly, so this does not affect deploys.
+
 ## What production needs
 
 | Setting | Where it comes from | Secret? |

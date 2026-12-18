@@ -6,9 +6,11 @@ import { signedInUser } from "@/core/auth/server";
 import { automationRunDeps, automationsToday, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { getDb } from "@/core/db/server";
+import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import { AutomationFormError, parseAutomationForm } from "../services/automation-form";
 
 export interface FormState {
@@ -94,5 +96,45 @@ export async function markAllReadAction(): Promise<void> {
   const repo = automationsRepository(getDb(), user.id);
   const unread = (await repo.listAlerts()).filter((a) => !a.readAt).map((a) => a.id);
   await repo.markRead(unread);
+  revalidatePath(PATH);
+}
+
+const PushInput = z.object({
+  endpoint: z.url().startsWith("https://").max(1000),
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+  label: z.string().trim().min(1, "Name this device.").max(60, "Use at most 60 characters."),
+  minMateriality: z.enum(["info", "notable", "material"]),
+});
+
+/** Saves this browser's push subscription (sent by the notifications panel after the browser grants permission). */
+export async function savePushSubscriptionAction(input: unknown): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = PushInput.safeParse(input);
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "The browser sent an unexpected subscription." };
+  try {
+    await pushSubscriptionsRepository(getDb(), user.id).save({ ...parsed.data.keys, endpoint: parsed.data.endpoint, label: parsed.data.label, minMateriality: parsed.data.minMateriality });
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("another user")) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath(PATH);
+  return { status: "ok", message: "Notifications are on for this device." };
+}
+
+export async function removePushSubscriptionAction(form: FormData): Promise<void> {
+  await withAutomation(form, async (userId, id) => {
+    await pushSubscriptionsRepository(getDb(), userId).remove(id);
+  });
+}
+
+/** Sends a test notification to every device of the user. */
+export async function sendTestPushAction(): Promise<void> {
+  const user = await signedInUser();
+  const vapid = vapidConfigFromEnv();
+  if (!user || !vapid) return;
+  await pushAlerts({ devices: pushSubscriptionsRepository(getDb(), user.id), send: webPushSender(vapid) }, [
+    { id: `test-${Date.now()}`, title: "Orion test notification", materiality: "material" },
+  ]);
   revalidatePath(PATH);
 }
