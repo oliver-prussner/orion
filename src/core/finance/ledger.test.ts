@@ -137,3 +137,39 @@ describe("capital returns (C7, #103)", () => {
     ).toThrow(/greater than zero/);
   });
 });
+
+describe("demergers (C7, #103)", () => {
+  const buy = (id: string, date: string, quantity: number, cost: string): LedgerEvent => ({
+    id, type: "buy", date: day(date), securityId: "P", quantity: d(quantity), amount: aud(cost), fees: aud("0"),
+  });
+
+  it("splits units and cost base, keeping acquisition dates (hand-worked)", () => {
+    // 100 units cost 1,000 and 300 units cost 6,000; 1 child share per 4 held = 100 child shares,
+    // shared 25 and 75. 20% of cost moves: 200 and 1,200.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-05-01", 100, "1000"),
+      buy("b2", "2024-05-01", 300, "6000"),
+      { id: "m1", type: "demerger", date: day("2025-02-01"), securityId: "P", newSecurityId: "C", newQuantity: d(100), costBaseShare: d("0.2") },
+    ]);
+    expect(r.parcels.map((p) => [p.securityId, p.sourceEventId, p.acquiredOn, p.quantity.toFixed(), p.costBase.toFixed(2)])).toEqual([
+      ["P", "b1", "2023-05-01", "100", "800.00"],
+      ["P", "b2", "2024-05-01", "300", "4800.00"],
+      ["C", "b1", "2023-05-01", "25", "200.00"],
+      ["C", "b2", "2024-05-01", "75", "1200.00"],
+    ]);
+    const total = r.parcels.reduce((sum, p) => sum.plus(p.costBase), d(0));
+    expect(total.toFixed(2)).toBe("7000.00");
+    expect(r.realisedGains).toEqual([]);
+  });
+
+  it("refuses a share outside 0 to 1, the same security, or a security not held", () => {
+    const base = [buy("b1", "2023-05-01", 10, "10")];
+    const m = (over: Partial<{ costBaseShare: string; newSecurityId: string; securityId: string }>): LedgerEvent => ({
+      id: "m1", type: "demerger", date: day("2025-02-01"), securityId: over.securityId ?? "P", newSecurityId: over.newSecurityId ?? "C",
+      newQuantity: d(1), costBaseShare: d(over.costBaseShare ?? "0.1"),
+    });
+    expect(() => replayLedger("AUD", [...base, m({ costBaseShare: "1.5" })])).toThrow(/between 0 and 1/);
+    expect(() => replayLedger("AUD", [...base, m({ newSecurityId: "P" })])).toThrow(/different security/);
+    expect(() => replayLedger("AUD", [...base, m({ securityId: "X" })])).toThrow(/not held/);
+  });
+});
