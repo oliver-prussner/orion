@@ -1,12 +1,12 @@
 import type { SecurityRow } from "@/core/db/repositories/securities";
-import { daysBetween, type PlainDate } from "@/core/finance";
+import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
 import type { PortfolioSnapshot } from "@/core/portfolio";
 
 /** A close older than this many days (weekends and holidays included) is flagged as stale. */
 export const STALE_PRICE_DAYS = 5;
 
 export interface AttentionItem {
-  kind: "ledger" | "no-price" | "stale-price" | "review-due";
+  kind: "ledger" | "missing-entry" | "no-price" | "stale-price" | "review-due";
   /** Plain-language description of what needs attention. */
   text: string;
   href: string;
@@ -49,6 +49,31 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
   }
   for (const [id, date] of [...stale].sort((x, y) => label(snapshot.securities, x[0]).localeCompare(label(snapshot.securities, y[0])))) {
     items.push({ kind: "stale-price", text: `${label(snapshot.securities, id)}: last price is from ${date}, ${daysBetween(date, snapshot.asOf)} days ago.`, href: "/portfolio" });
+  }
+  return items;
+}
+
+/**
+ * Dividends and splits the price provider reported for a security while an
+ * account held it, with no matching transaction (issue #170). Accounts whose
+ * ledger fails are left out: that problem is shown first.
+ */
+export function missingEntryItems(snapshot: PortfolioSnapshot, actions: readonly ReportedAction[]): AttentionItem[] {
+  if (actions.length === 0) return [];
+  const items: AttentionItem[] = [];
+  for (const a of snapshot.accounts) {
+    if (!a.ledger) continue;
+    for (const m of missingLedgerEntries(currency(a.account.baseCurrency), a.events, actions, snapshot.asOf)) {
+      const code = label(snapshot.securities, m.action.securityId);
+      const units = m.unitsHeld.toString();
+      const text =
+        m.action.type === "dividend"
+          ? `${a.account.name}: no dividend recorded for ${code} (ex-date ${m.action.exDate}${m.action.payDate ? `, paid ${m.action.payDate}` : ""}). You held ${units} units${
+              m.expectedAmount && m.action.currency ? `, so about ${m.action.currency} ${m.expectedAmount.toFixed(2)} before any withholding` : ""
+            }.`
+          : `${a.account.name}: no split recorded for ${code} (ex-date ${m.action.exDate}). You held ${units} units.`;
+      items.push({ kind: "missing-entry", text, href: "/portfolio" });
+    }
   }
   return items;
 }

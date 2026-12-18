@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+import type { AccountRow } from "@/core/db/repositories/portfolio";
+import type { SecurityRow } from "@/core/db/repositories/securities";
+import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
+import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
+import { missingEntryItems } from "./attention";
+
+// Made-up account and security.
+const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
+
+function snapshot(ledgerFails = false): PortfolioSnapshot {
+  const account = {
+    account: { name: "Main", baseCurrency: "AUD" } as AccountRow,
+    transactionCount: 1,
+    events: ledgerFails ? [] : events,
+    ledger: ledgerFails ? null : replayLedger("AUD", events),
+    valuation: null,
+    summary: null,
+    weights: [],
+    problem: null,
+  } satisfies AccountSnapshot;
+  return { asOf: plainDate("2026-12-18"), accounts: [account], securities: new Map([["s1", { ticker: "XYZ" } as SecurityRow]]), closes: new Map(), fxRates: [] };
+}
+
+describe("missingEntryItems", () => {
+  const dividend = { securityId: "s1", type: "dividend" as const, exDate: plainDate("2026-08-20"), payDate: plainDate("2026-09-15"), amount: d("0.125"), currency: "AUD" as const };
+
+  it("names the account, the security, the dates and the expected amount", () => {
+    expect(missingEntryItems(snapshot(), [dividend, { securityId: "s1", type: "split", exDate: plainDate("2026-10-01") }])).toEqual([
+      {
+        kind: "missing-entry",
+        text: "Main: no dividend recorded for XYZ (ex-date 2026-08-20, paid 2026-09-15). You held 200 units, so about AUD 25.00 before any withholding.",
+        href: "/portfolio",
+      },
+      { kind: "missing-entry", text: "Main: no split recorded for XYZ (ex-date 2026-10-01). You held 200 units.", href: "/portfolio" },
+    ]);
+  });
+
+  it("leaves out accounts whose ledger fails", () => {
+    expect(missingEntryItems(snapshot(true), [dividend])).toEqual([]);
+  });
+});
