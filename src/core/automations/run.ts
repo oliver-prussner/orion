@@ -1,4 +1,5 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
+import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -6,6 +7,8 @@ import {
   evaluateMarginOfSafety,
   evaluatePriceMove,
   evaluatePriceThreshold,
+  eventsDue,
+  whenFrom,
   meetsMateriality,
   newlyFired,
   type AlertRule,
@@ -15,7 +18,7 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
-import { AutomationConfigError, ruleFor } from "./config";
+import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
@@ -41,6 +44,8 @@ export interface AutomationRunDeps {
   readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
+  /** The catalyst calendar, for reminders. */
+  readonly catalysts: Pick<CatalystsRepository, "between">;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -163,6 +168,11 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
+    if (automation.kind === "catalyst_reminder") {
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
     const rule = ruleFor(automation.kind, automation.config);
     const ids = await targets(deps, automation);
     const evaluated = await evaluate(deps, rule, ids, options.runDate);
@@ -216,6 +226,47 @@ export async function runAutomation(
     const finished = await deps.automations.finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
     return { status: "failed", run: finished.run, alertsRaised: 0 };
   }
+}
+
+const CATALYST_LABELS: Record<string, string> = {
+  results: "Results",
+  agm: "AGM",
+  ex_dividend: "Ex-dividend date",
+  dividend_payment: "Dividend payment",
+  investor_day: "Investor day",
+  other: "Event",
+};
+
+/**
+ * Catalyst reminders (D3, issue #115): one alert per calendar event once it
+ * falls within the window. The dedupe key holds the event's date, so moving an
+ * event re-arms its reminder; a repeat run raises nothing new.
+ */
+async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const parsed = catalystReminderConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid reminder settings");
+  const { daysBefore } = parsed.data;
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const due = eventsDue(await deps.catalysts.between(runDate, addDays(runDate, daysBefore), ids), runDate, daysBefore);
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  for (const e of due) {
+    const when = whenFrom(runDate, e.eventDate);
+    const reason = `${CATALYST_LABELS[e.kind] ?? "Event"} on ${e.eventDate} (${e.confirmed ? "confirmed" : "expected date"}). Source: ${e.sourceDescription}.`;
+    results[e.id] = { status: "fired", reason, materiality: "notable" };
+    if (!meetsMateriality("notable", automation.minMateriality)) continue;
+    alerts.push({
+      securityId: e.securityId,
+      materiality: "notable",
+      title: `${e.ticker}: ${e.title} ${when}`,
+      reason,
+      figures: { eventId: e.id, eventDate: e.eventDate, kind: e.kind, confirmed: e.confirmed },
+      evidence: [{ source: e.sourceDescription, url: e.sourceUrl }],
+      dedupeKey: `${automation.id}:catalyst:${e.id}:${e.eventDate}`,
+    });
+  }
+  const window = daysBefore === 0 ? "today" : `in the next ${plural(daysBefore, "day")}`;
+  return { results, alerts, summary: `${plural(due.length, "event")} ${window}.` };
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

@@ -138,3 +138,52 @@ test("a margin-of-safety automation uses the security's published valuation", as
   await row.getByRole("button", { name: `Delete ${code} margin` }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("add a catalyst date and get a reminder for it", async ({ page }) => {
+  const code = `C${String(Date.now()).slice(-5)}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Catalyst Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX'`;
+  } finally {
+    await sql.end();
+  }
+  // Three days after today in Sydney, the date automations run on.
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
+  const eventDate = new Date(Date.parse(`${today}T00:00:00Z`) + 3 * 86_400_000).toISOString().slice(0, 10);
+
+  await page.goto("/automations");
+  const calendar = page.getByRole("form", { name: "New catalyst date" });
+  await calendar.getByLabel("ASX code").fill(code);
+  await calendar.locator("select[name=kind]").selectOption("agm");
+  await calendar.getByLabel("Date", { exact: true }).fill(eventDate);
+  await calendar.getByLabel("Title").fill("Annual general meeting");
+  await calendar.getByLabel("Source").fill("Notice of meeting");
+  await calendar.getByRole("button", { name: "Add date" }).click();
+  await expect(calendar.getByRole("status")).toContainText("Date added");
+  const entry = page.getByRole("table", { name: "Catalyst calendar" }).getByRole("row", { name: new RegExp(code) });
+  await expect(entry).toContainText("in 3 days");
+  await expect(entry).toContainText("Notice of meeting");
+
+  const name = `${code} dates`;
+  const form = page.getByRole("form", { name: "New automation" });
+  await form.getByLabel("Name").fill(name);
+  await form.getByLabel("Watch for").selectOption("catalyst_reminder");
+  await expect(form.getByLabel("ASX code")).toHaveCount(0);
+  await form.locator("select[name=target]").selectOption("security");
+  await form.getByLabel("ASX code").fill(code);
+  await form.getByRole("button", { name: "Add automation" }).click();
+  await expect(form.getByRole("status")).toContainText("Automation added");
+
+  const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
+  await expect(row).toContainText("7 days");
+  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await expect(row).toContainText("1 event in the next 7 days.");
+  const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code}: Annual general meeting in 3 days` });
+  await expect(alert).toContainText("Source: Notice of meeting");
+
+  await row.getByRole("button", { name: `Delete ${name}` }).click();
+  await entry.getByRole("button", { name: `Delete ${code} Annual general meeting` }).click();
+  await expect(entry).toHaveCount(0);
+});

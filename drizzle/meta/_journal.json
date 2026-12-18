@@ -162,6 +162,13 @@
       "when": 1797629812438,
       "tag": "0022_research_checklist",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797630533797,
+      "tag": "0023_catalyst_calendar",
+      "breakpoints": true
     }
   ]
 }
