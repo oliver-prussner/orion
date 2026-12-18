@@ -61,4 +61,25 @@ describe("usersRepository.updatePreferences", () => {
     await provisionUser(db, { id: ID, email: "owner@example.com" });
     await expect(usersRepository(db, ID).updatePreferences({ displayName: null, reportingCurrency: "aud", timeZone: "UTC" })).rejects.toThrow();
   });
+
+  it("saves the dashboard layout with an audit entry, and null restores the default", async () => {
+    const { client, db } = await createTestDatabase();
+    await client.query("insert into auth.users (id, email) values ($1, 'owner@example.com')", [ID]);
+    await provisionUser(db, { id: ID, email: "owner@example.com" });
+    const repo = usersRepository(db, ID);
+    expect((await repo.get())!.dashboardLayout).toBeNull();
+    const layout = [
+      { id: "research", visible: true },
+      { id: "portfolio", visible: false },
+    ];
+    await repo.saveDashboardLayout(layout);
+    expect((await repo.get())!.dashboardLayout).toEqual(layout);
+    await repo.saveDashboardLayout(null);
+    expect((await repo.get())!.dashboardLayout).toBeNull();
+    const audit = await client.query<{ before: unknown; after: unknown; context: string }>(
+      "select before, after, context from audit_log where user_id = $1 and context = 'dashboard: layout' order by occurred_at, id",
+      [ID],
+    );
+    expect(audit.rows.map((r) => r.after)).toEqual([{ dashboardLayout: layout }, { dashboardLayout: null }]);
+  });
 });
