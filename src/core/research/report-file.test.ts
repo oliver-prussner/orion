@@ -112,6 +112,17 @@ describe("research template", () => {
     expect(JSON.parse(researchJsonSchema())).toMatchObject({ type: "object", required: expect.arrayContaining(["sections", "sources"]) });
   });
 
+  it("adds ollie's checklist, with its version, only when there is one", () => {
+    const request = { exchange: "ASX", code: "egx", name: "Example Graphite Ltd", asOf: "2026-12-16" } as const;
+    expect(researchSessionPrompt(request, null)).not.toContain("Checklist from past lessons");
+    expect(researchSessionPrompt(request, { versionNumber: 1, items: [] })).not.toContain("Checklist from past lessons");
+    const prompt = researchSessionPrompt(request, { versionNumber: 3, items: ["Check customer concentration", "Read the remuneration report"] });
+    expect(prompt).toContain("## Checklist from past lessons (checklist version 3)");
+    expect(prompt).toContain("- Check customer concentration\n- Read the remuneration report");
+    // The checklist comes before the JSON Schema and the task.
+    expect(prompt.indexOf("Checklist from past lessons")).toBeLessThan(prompt.indexOf("## JSON Schema"));
+  });
+
   it("validates API output with the same rules as imports", () => {
     expect(parseOutput(researchReportPrompt, JSON.stringify(exampleResearchFile())).security.code).toBe("EGX");
     const bad = exampleResearchFile();

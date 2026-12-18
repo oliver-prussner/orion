@@ -6,6 +6,7 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { researchModule } from "../index";
+import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
 
@@ -38,7 +39,7 @@ async function ResearchContent() {
       <div>
         <h2 className="text-lg font-semibold">1. Make the research instructions</h2>
         <p className="mb-3 mt-1 text-sm text-muted">
-          Research is written in your own Claude chats (no API costs) and imported here. The instructions set Orion&apos;s template and evidence rules.
+          Research is written in your own Claude chats (no API costs) and imported here. The instructions set Orion&apos;s template and evidence rules, plus your research checklist below.
         </p>
         <TemplateForm />
       </div>
@@ -47,6 +48,7 @@ async function ResearchContent() {
         <p className="mb-3 mt-1 text-sm text-muted">Orion checks every section, claim and source. Imported research stays a draft until you publish it.</p>
         <ImportForm />
       </div>
+      <ChecklistSection db={getDb()} userId={user.id} />
     </div>
   );
 }

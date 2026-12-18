@@ -95,6 +95,12 @@ export function retrospectivesRepository(db: Database, userId: string) {
       return rows.map(toRetrospective);
     },
 
+    /** Every retrospective, newest first. */
+    async listAll(): Promise<Retrospective[]> {
+      const rows = await db.select().from(retrospectives).where(eq(retrospectives.userId, userId)).orderBy(desc(retrospectives.writtenOn), desc(retrospectives.createdAt));
+      return rows.map(toRetrospective);
+    },
+
     /** Stored forecasts of every valuation version of a security, newest version first. */
     async forecastsForSecurity(securityId: string): Promise<VersionForecasts[]> {
       const rows = await db
