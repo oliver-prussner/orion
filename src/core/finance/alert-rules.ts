@@ -174,7 +174,7 @@ export function evaluateMarginOfSafety(
   }
   const margin = value.perShare.minus(latest.close).dividedBy(value.perShare);
   const fired = margin.gte(rule.minMargin);
-  const valueText = `${money(value.perShare, value.currency)} (valued ${value.valuedOn})`;
+  const valueText = `${money(value.perShare.toDecimalPlaces(2), value.currency)} (valued ${value.valuedOn})`;
   const reason = fired
     ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your intrinsic value of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.`
     : `Margin of safety is ${formatPercent(margin)} at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)}.`;
