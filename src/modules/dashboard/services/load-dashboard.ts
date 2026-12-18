@@ -1,5 +1,7 @@
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import {
   australianFinancialYear,
@@ -15,6 +17,7 @@ import {
 import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "@/core/portfolio";
 import { attentionItems, type AttentionItem } from "./attention";
 import { researchOverview, type ResearchOverview } from "./research-overview";
+import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
 
 export interface CurrencyTotals {
@@ -34,12 +37,19 @@ export interface DashboardData {
   watchlistCount: number;
   moves: WatchlistMove[];
   research: ResearchOverview;
+  /** Price against each saved intrinsic value; empty when no valuation is saved. */
+  gaps: ValuationGap[];
 }
 
 /** Everything the dashboard shows, read-only, for one user. */
 export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<DashboardData> {
   const watchlists = watchlistsRepository(db, userId);
-  const [snapshot, lists, reports] = await Promise.all([portfolioSnapshot(db, userId, asOf), watchlists.listWatchlists(), researchRepository(db, userId).listReports()]);
+  const [snapshot, lists, reports, values] = await Promise.all([
+    portfolioSnapshot(db, userId, asOf),
+    watchlists.listWatchlists(),
+    researchRepository(db, userId).listReports(),
+    valuationsRepository(db, userId).latestIntrinsicValues(),
+  ]);
   const listItems = await Promise.all(lists.map(async (l) => ({ id: l.id, name: l.name, items: await watchlists.listItems(l.id) })));
   const items = listItems.flatMap((l) => l.items);
   const prices = pricesRepository(db);
@@ -79,6 +89,10 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
 
   const held = snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId));
   const research = researchOverview(reports, asOf, held);
+  const valuedIds = [...values.keys()];
+  const [valuedCloses, valuedSecurities] = await Promise.all([prices.latestCloses(valuedIds, asOf), securityMasterRepository(db).findByIds(valuedIds)]);
+  const gaps = valuationGaps(values, valuedCloses, valuedSecurities, new Set(held), new Set(items.map((v) => v.security.id)));
+
   const attention = attentionItems(snapshot);
   if (research.dueForReview.length > 0) {
     const tickers = research.dueForReview.map((e) => e.ticker).join(", ");
@@ -94,5 +108,6 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     watchlistCount: lists.length,
     moves: watchlistMoves(listItems, latestWatched, whenAdded),
     research,
+    gaps,
   };
 }
