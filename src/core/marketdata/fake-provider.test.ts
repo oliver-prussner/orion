@@ -31,6 +31,8 @@ const provider = new FakeMarketDataProvider(
             fiscalPeriod: "FY2026",
             periodStart: d("2025-07-01"),
             periodEnd: d("2026-06-30"),
+            periodLength: "annual" as const,
+            accountingStandard: "ifrs" as const,
             currency: "AUD",
             unit: toDecimal(1_000_000),
             lineItems: [{ label: "Revenue", code: "revenue", value: toDecimal("123.4") }],

@@ -58,6 +58,8 @@ describe("validateStatements", () => {
     fiscalPeriod: "FY2026",
     periodStart: d("2025-07-01"),
     periodEnd: d("2026-06-30"),
+    periodLength: "annual" as const,
+    accountingStandard: "ifrs" as const,
     currency: "AUD" as const,
     unit: toDecimal(1),
     lineItems: [{ label: "Revenue", code: null, value: toDecimal(1) }],
@@ -66,6 +68,16 @@ describe("validateStatements", () => {
     invalid(() => validateStatements("p", [{ ...base, periodStart: d("2026-07-01") }]), /starts after/);
     invalid(() => validateStatements("p", [{ ...base, unit: toDecimal(0) }]), /unit/);
     invalid(() => validateStatements("p", [{ ...base, lineItems: [{ label: " ", code: null, value: toDecimal(1) }] }]), /label/);
+  });
+
+  it("checks the period length and standard line codes", () => {
+    expect(validateStatements("p", [{ ...base, lineItems: [{ label: "Sales", code: "revenue", value: toDecimal(1) }] }])).toHaveLength(1);
+    invalid(() => validateStatements("p", [{ ...base, periodLength: "half_year" }]), /annual, not half_year/);
+    invalid(() => validateStatements("p", [{ ...base, periodStart: d("2026-06-01") }]), /not a recognisable/);
+    invalid(() => validateStatements("p", [{ ...base, lineItems: [{ label: "X", code: "made_up", value: toDecimal(1) }] }]), /unknown line code/);
+    invalid(() => validateStatements("p", [{ ...base, lineItems: [{ label: "Cash", code: "cash", value: toDecimal(1) }] }]), /balance_sheet statement/);
+    const twice = [{ label: "Revenue", code: "revenue", value: toDecimal(1) }, { label: "Sales", code: "revenue", value: toDecimal(2) }];
+    invalid(() => validateStatements("p", [{ ...base, lineItems: twice }]), /appears twice/);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { PortfolioRepository } from "@/core/db/repositories/portfolio";
 import { currency, holdingsFromParcels, replayLedger, type Holding, type LedgerResult } from "@/core/finance";
-import { toLedgerEvents } from "./ledger-events";
+import { toLedgerEvents } from "@/core/portfolio";
 
 export interface AccountState extends LedgerResult {
   readonly holdings: readonly Holding[];

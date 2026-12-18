@@ -1,0 +1,276 @@
+import type { CurrencyCode } from "./currency";
+import { daysBetween, type PlainDate } from "./dates";
+import { toDecimal, type Decimal } from "./decimal";
+import type { PeriodLength, StandardLineCode } from "./statement-lines";
+
+/**
+ * Multi-year financial ratios from as-reported statements (roadmap B6, issue
+ * #39). Pure and decimal only: an LLM never computes these. Every value says
+ * which period it belongs to; a value that cannot be computed is null with the
+ * reason, never zero and never guessed.
+ *
+ * Amounts are converted to whole currency units (value x unit), so money
+ * metrics are in `currency` with unit 1.
+ */
+
+/** Structural shape of one statement; core/marketdata's FinancialStatement fits it. */
+export interface StatementInput {
+  readonly type: "income" | "balance_sheet" | "cash_flow";
+  readonly fiscalPeriod: string;
+  readonly periodEnd: PlainDate;
+  readonly periodLength: PeriodLength;
+  readonly currency: CurrencyCode;
+  readonly unit: Decimal;
+  readonly lineItems: readonly { readonly code: string | null; readonly value: Decimal }[];
+}
+
+/** One reporting period with all three statements' standard lines merged, in whole currency units. */
+export interface ReportedPeriod {
+  readonly fiscalPeriod: string;
+  readonly periodEnd: PlainDate;
+  readonly periodLength: PeriodLength;
+  readonly currency: CurrencyCode;
+  readonly lines: Readonly<Partial<Record<StandardLineCode, Decimal>>>;
+}
+
+export class RatioInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RatioInputError";
+  }
+}
+
+/**
+ * Merges statements into one record per period (same period end and length),
+ * oldest first. Share counts are not scaled by the unit. Fails loudly when the
+ * statements of one period disagree on currency.
+ */
+export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
+  const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
+  for (const s of statements) {
+    const key = `${s.periodLength}:${s.periodEnd}`;
+    const period = byKey.get(key) ?? { fiscalPeriod: s.fiscalPeriod, periodEnd: s.periodEnd, periodLength: s.periodLength, currency: s.currency, lines: {} };
+    if (period.currency !== s.currency) throw new RatioInputError(`${s.fiscalPeriod}: statements in ${period.currency} and ${s.currency}.`);
+    if (s.type !== "balance_sheet") period.fiscalPeriod = s.fiscalPeriod;
+    for (const li of s.lineItems) {
+      if (li.code === null) continue;
+      const code = li.code as StandardLineCode;
+      period.lines[code] = code === "diluted_shares" ? li.value : li.value.times(s.unit);
+    }
+    byKey.set(key, period);
+  }
+  return [...byKey.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || a.periodLength.localeCompare(b.periodLength));
+}
+
+export type RatioMeasure = "ratio" | "money" | "multiple";
+
+export interface RatioDefinition {
+  readonly code: string;
+  readonly label: string;
+  readonly measure: RatioMeasure;
+  /** Orion's standard definition, shown wherever the metric is shown. */
+  readonly definition: string;
+}
+
+export interface RatioValue {
+  readonly metric: string;
+  readonly fiscalPeriod: string;
+  readonly fiscalPeriodEnd: PlainDate;
+  readonly periodLength: PeriodLength;
+  readonly measure: RatioMeasure;
+  /** Set for money metrics (whole units); null for ratios and multiples. */
+  readonly currency: CurrencyCode | null;
+  readonly value: Decimal | null;
+  /** Why the value is null. */
+  readonly reason: string | null;
+}
+
+type Outcome = Decimal | string;
+interface Context {
+  readonly current: ReportedPeriod;
+  /** Same-length period ending about one year earlier, if reported. */
+  readonly prior: ReportedPeriod | null;
+}
+
+const LINE_NAMES: Record<StandardLineCode, string> = {
+  revenue: "Revenue",
+  cost_of_revenue: "Cost of revenue",
+  operating_income: "Operating income",
+  interest_expense: "Interest expense",
+  pretax_income: "Profit before tax",
+  income_tax: "Income tax",
+  net_income: "Net income",
+  diluted_shares: "Diluted shares",
+  cash: "Cash",
+  current_assets: "Current assets",
+  total_assets: "Total assets",
+  current_liabilities: "Current liabilities",
+  current_debt: "Current borrowings",
+  long_term_debt: "Non-current borrowings",
+  total_liabilities: "Total liabilities",
+  shareholders_equity: "Shareholders' equity",
+  operating_cash_flow: "Operating cash flow",
+  depreciation_amortization: "Depreciation and amortisation",
+  capital_expenditure: "Capital expenditure",
+  dividends_paid: "Dividends paid",
+};
+
+class Missing extends Error {}
+
+function line(p: ReportedPeriod, code: StandardLineCode): Decimal {
+  const v = p.lines[code];
+  if (v === undefined) throw new Missing(`${LINE_NAMES[code]} not reported for ${p.fiscalPeriod}.`);
+  return v;
+}
+
+function divide(numerator: Decimal, denominator: Decimal, what: string): Outcome {
+  if (denominator.isZero()) return `${what} is zero.`;
+  return numerator.dividedBy(denominator);
+}
+
+function needPrior(c: Context): ReportedPeriod {
+  if (!c.prior) throw new Missing(`No prior-year ${c.current.periodLength === "annual" ? "annual" : c.current.periodLength.replace("_", " ")} report before ${c.current.fiscalPeriod}.`);
+  return c.prior;
+}
+
+/** Borrowings: current plus non-current; one may be missing (a company with no current debt), not both. */
+function debt(p: ReportedPeriod): Decimal {
+  const current = p.lines.current_debt;
+  const longTerm = p.lines.long_term_debt;
+  if (current === undefined && longTerm === undefined) throw new Missing(`Borrowings not reported for ${p.fiscalPeriod}.`);
+  return (current ?? toDecimal(0)).plus(longTerm ?? toDecimal(0));
+}
+
+function taxRate(p: ReportedPeriod): Outcome {
+  const pretax = line(p, "pretax_income");
+  if (!pretax.greaterThan(0)) return `Profit before tax is not positive in ${p.fiscalPeriod}, so the tax rate is not meaningful.`;
+  return line(p, "income_tax").dividedBy(pretax);
+}
+
+function nopat(p: ReportedPeriod): Outcome {
+  const rate = taxRate(p);
+  if (typeof rate === "string") return rate;
+  const bounded = rate.isNegative() ? toDecimal(0) : rate.greaterThan(1) ? toDecimal(1) : rate;
+  return line(p, "operating_income").times(toDecimal(1).minus(bounded));
+}
+
+function investedCapital(p: ReportedPeriod): Decimal {
+  return line(p, "shareholders_equity").plus(debt(p)).minus(line(p, "cash"));
+}
+
+function average(a: Decimal, b: Decimal): Decimal {
+  return a.plus(b).dividedBy(2);
+}
+
+function netWorkingCapital(p: ReportedPeriod): Decimal {
+  const operatingAssets = line(p, "current_assets").minus(line(p, "cash"));
+  const operatingLiabilities = line(p, "current_liabilities").minus(p.lines.current_debt ?? toDecimal(0));
+  return operatingAssets.minus(operatingLiabilities);
+}
+
+const freeCashFlow = (p: ReportedPeriod) => line(p, "operating_cash_flow").minus(line(p, "capital_expenditure"));
+const ebitda = (p: ReportedPeriod) => line(p, "operating_income").plus(line(p, "depreciation_amortization"));
+
+const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Outcome })[] = [
+  { code: "revenue_growth", label: "Revenue growth", measure: "ratio", definition: "Revenue / prior-year revenue - 1.", compute: (c) => {
+    const prior = line(needPrior(c), "revenue");
+    const r = divide(line(c.current, "revenue"), prior, "Prior-year revenue");
+    return typeof r === "string" ? r : r.minus(1);
+  } },
+  { code: "gross_margin", label: "Gross margin", measure: "ratio", definition: "(Revenue - cost of revenue) / revenue.", compute: ({ current: p }) =>
+    divide(line(p, "revenue").minus(line(p, "cost_of_revenue")), line(p, "revenue"), "Revenue") },
+  { code: "operating_margin", label: "Operating (EBIT) margin", measure: "ratio", definition: "Operating income / revenue.", compute: ({ current: p }) =>
+    divide(line(p, "operating_income"), line(p, "revenue"), "Revenue") },
+  { code: "net_margin", label: "Net margin", measure: "ratio", definition: "Net income attributable to shareholders / revenue.", compute: ({ current: p }) =>
+    divide(line(p, "net_income"), line(p, "revenue"), "Revenue") },
+  { code: "effective_tax_rate", label: "Effective tax rate", measure: "ratio", definition: "Income tax expense / profit before tax (only when profit before tax is positive).", compute: ({ current: p }) => taxRate(p) },
+  { code: "ebitda", label: "EBITDA", measure: "money", definition: "Operating income + depreciation and amortisation.", compute: ({ current: p }) => ebitda(p) },
+  { code: "free_cash_flow", label: "Free cash flow", measure: "money", definition: "Operating cash flow - capital expenditure.", compute: ({ current: p }) => freeCashFlow(p) },
+  { code: "fcf_margin", label: "Free cash flow margin", measure: "ratio", definition: "Free cash flow / revenue.", compute: ({ current: p }) =>
+    divide(freeCashFlow(p), line(p, "revenue"), "Revenue") },
+  { code: "fcf_conversion", label: "Cash conversion", measure: "ratio", definition: "Free cash flow / net income (only when net income is positive).", compute: ({ current: p }) => {
+    const ni = line(p, "net_income");
+    return ni.greaterThan(0) ? freeCashFlow(p).dividedBy(ni) : `Net income is not positive in ${p.fiscalPeriod}.`;
+  } },
+  { code: "capex_to_revenue", label: "Capex to revenue", measure: "ratio", definition: "Capital expenditure / revenue.", compute: ({ current: p }) =>
+    divide(line(p, "capital_expenditure"), line(p, "revenue"), "Revenue") },
+  { code: "depreciation_to_revenue", label: "D&A to revenue", measure: "ratio", definition: "Depreciation and amortisation / revenue.", compute: ({ current: p }) =>
+    divide(line(p, "depreciation_amortization"), line(p, "revenue"), "Revenue") },
+  { code: "net_working_capital", label: "Net working capital", measure: "money", definition: "(Current assets - cash) - (current liabilities - current borrowings).", compute: ({ current: p }) => netWorkingCapital(p) },
+  { code: "nwc_to_revenue", label: "Working capital to revenue", measure: "ratio", definition: "Net working capital / revenue.", compute: ({ current: p }) =>
+    divide(netWorkingCapital(p), line(p, "revenue"), "Revenue") },
+  { code: "return_on_equity", label: "Return on equity", measure: "ratio", definition: "Net income / average shareholders' equity (opening and closing).", compute: (c) => {
+    const avg = average(line(needPrior(c), "shareholders_equity"), line(c.current, "shareholders_equity"));
+    return avg.greaterThan(0) ? line(c.current, "net_income").dividedBy(avg) : "Average equity is not positive.";
+  } },
+  { code: "roic", label: "Return on invested capital", measure: "ratio", definition: "Operating income x (1 - effective tax rate, kept between 0% and 100%) / average invested capital, where invested capital = equity + borrowings - cash.", compute: (c) => {
+    const n = nopat(c.current);
+    if (typeof n === "string") return n;
+    const avg = average(investedCapital(needPrior(c)), investedCapital(c.current));
+    return avg.greaterThan(0) ? n.dividedBy(avg) : "Average invested capital is not positive.";
+  } },
+  { code: "net_debt", label: "Net debt", measure: "money", definition: "Current + non-current borrowings - cash (negative = net cash).", compute: ({ current: p }) => debt(p).minus(line(p, "cash")) },
+  { code: "net_debt_to_ebitda", label: "Net debt / EBITDA", measure: "multiple", definition: "Net debt / EBITDA (only when EBITDA is positive).", compute: ({ current: p }) => {
+    const e = ebitda(p);
+    return e.greaterThan(0) ? debt(p).minus(line(p, "cash")).dividedBy(e) : `EBITDA is not positive in ${p.fiscalPeriod}.`;
+  } },
+  { code: "debt_to_equity", label: "Debt to equity", measure: "ratio", definition: "Borrowings / shareholders' equity (only when equity is positive).", compute: ({ current: p }) => {
+    const eq = line(p, "shareholders_equity");
+    return eq.greaterThan(0) ? debt(p).dividedBy(eq) : `Shareholders' equity is not positive in ${p.fiscalPeriod}.`;
+  } },
+  { code: "interest_cover", label: "Interest cover", measure: "multiple", definition: "Operating income / interest expense.", compute: ({ current: p }) =>
+    divide(line(p, "operating_income"), line(p, "interest_expense"), "Interest expense") },
+  { code: "current_ratio", label: "Current ratio", measure: "multiple", definition: "Current assets / current liabilities.", compute: ({ current: p }) =>
+    divide(line(p, "current_assets"), line(p, "current_liabilities"), "Current liabilities") },
+  { code: "payout_ratio", label: "Payout ratio", measure: "ratio", definition: "Dividends paid / net income (only when net income is positive).", compute: ({ current: p }) => {
+    const ni = line(p, "net_income");
+    return ni.greaterThan(0) ? line(p, "dividends_paid").dividedBy(ni) : `Net income is not positive in ${p.fiscalPeriod}.`;
+  } },
+];
+
+export const RATIO_DEFINITIONS: readonly RatioDefinition[] = RATIOS.map(({ code, label, measure, definition }) => ({ code, label, measure, definition }));
+
+/** The prior report of the same length whose end falls 11 to 13 months before this one's. */
+function findPrior(periods: readonly ReportedPeriod[], current: ReportedPeriod): ReportedPeriod | null {
+  const candidates = periods.filter((p) => p.periodLength === current.periodLength && p !== current);
+  for (const p of candidates) {
+    const days = daysBetween(p.periodEnd, current.periodEnd);
+    if (days >= 335 && days <= 395) return p;
+  }
+  return null;
+}
+
+/** Every ratio for every period, oldest period first, in RATIO_DEFINITIONS order within a period. */
+export function computeRatios(periods: readonly ReportedPeriod[]): RatioValue[] {
+  const values: RatioValue[] = [];
+  for (const current of periods) {
+    const context = { current, prior: findPrior(periods, current) };
+    for (const ratio of RATIOS) {
+      let outcome: Outcome;
+      try {
+        outcome = ratio.compute(context);
+      } catch (error) {
+        if (!(error instanceof Missing)) throw error;
+        outcome = error.message;
+      }
+      values.push({
+        metric: ratio.code,
+        fiscalPeriod: current.fiscalPeriod,
+        fiscalPeriodEnd: current.periodEnd,
+        periodLength: current.periodLength,
+        measure: ratio.measure,
+        currency: ratio.measure === "money" ? current.currency : null,
+        value: typeof outcome === "string" ? null : outcome,
+        reason: typeof outcome === "string" ? outcome : null,
+      });
+    }
+  }
+  return values;
+}
+
+/** Compound annual growth rate: (end / start)^(1 / years) - 1. Needs positive start and end values. */
+export function cagr(start: Decimal, end: Decimal, years: Decimal): Decimal {
+  if (!start.greaterThan(0) || !end.greaterThan(0)) throw new RatioInputError("Growth rates need positive start and end values.");
+  if (!years.greaterThan(0)) throw new RatioInputError("Years must be above zero.");
+  return end.dividedBy(start).pow(toDecimal(1).dividedBy(years)).minus(1);
+}
