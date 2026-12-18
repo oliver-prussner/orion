@@ -11,6 +11,7 @@ Do not deploy real portfolio data to production until the nightly backup points 
 - `DATABASE_URL` uses the dev project's **Transaction pooler** URI (port 6543), which suits serverless functions; `createDb` already sets `prepare: false` for it. GitHub Actions keep using the Session pooler URI.
 - orion-dev Supabase Auth: Site URL `https://orion-wmoa.vercel.app`; Redirect URLs `https://orion-wmoa.vercel.app/**` and `http://localhost:3000/**`. Local magic links therefore land on production; for local sign-in, temporarily point the Site URL back at localhost.
 - orion-dev Passkeys: Relying Party ID `orion-wmoa.vercel.app`, origin `https://orion-wmoa.vercel.app`, display name `Orion`. Changing the RP ID invalidates every registered passkey, so do it only together with a domain change.
+- Vercel environment (2026-12-19): Production has `DATABASE_URL`, `EODHD_API_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; Production and Preview share the Supabase URL and key, `ORION_ALLOWED_EMAILS` and `CRON_SECRET`. Previews have no `DATABASE_URL`, so pages that read data fail there; add the dev URL for Preview only if previews need data. A new environment variable takes effect on the next deploy. Vercel asks for an emailed code before a manual Redeploy, so a merge to `main` is the easier way to pick one up.
 - GitHub's default branch is still an old `claude/...` branch (changing it is a repository setting only ollie can make). Vercel tracks `main` explicitly, so this does not affect deploys.
 
 ## What production needs
