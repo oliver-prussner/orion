@@ -73,6 +73,8 @@ describe("research import", () => {
     } satisfies Partial<ResearchImportError>);
     const second = await importResearchFile(deps(ALICE), ALICE, fileText((f) => (f.summary = "Second look.")), "v2.json");
     expect(second.version.versionNumber).toBe(2);
+    // Nothing was published yet, so this is not a refresh.
+    expect(second.version.refreshesVersionId).toBeNull();
     // Sources at the same URL are reused, not duplicated.
     const sources = await client.query<{ n: number }>("select count(*)::int as n from sources where user_id = $1", [ALICE]);
     expect(sources.rows[0]!.n).toBe(2);
@@ -145,6 +147,17 @@ describe("publishing and immutability", () => {
     const v2 = egx.versions.find((v) => v.versionNumber === 2)!;
     await client.query("update research_versions set review_due_on = '2026-12-10' where id = $1", [v2.id]);
     expect((await repo.statusBySecurity([egx.security.id], "2026-12-16")).get(egx.security.id)).toMatchObject({ status: "review_due", versionId: v2.id });
+  });
+
+  it("links a version imported after publication to the latest published version (a refresh)", async () => {
+    const repo = researchRepository(db, ALICE);
+    const egx = (await repo.listReports()).find((r) => r.security.ticker === "EGX")!;
+    const v2 = egx.versions.find((v) => v.versionNumber === 2)!;
+    const third = await importResearchFile(deps(ALICE), ALICE, fileText((f) => (f.summary = "Refreshed after results.")), "v3.json");
+    expect(third.version).toMatchObject({ versionNumber: 3, status: "draft", refreshesVersionId: v2.id });
+    // The published version it refreshes cannot be removed while linked, and stays published.
+    await expect(client.query("delete from research_versions where id = $1", [v2.id])).rejects.toThrow();
+    expect((await repo.statusBySecurity([egx.security.id], "2026-12-16")).get(egx.security.id)).toMatchObject({ versionId: v2.id });
   });
 });
 

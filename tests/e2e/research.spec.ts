@@ -36,12 +36,22 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByText("2 claims").first().click();
   await expect(page.getByText("2. Company-reported historical information").first()).toBeVisible();
 
-  // Publish: the review controls disappear and the version is marked published.
+  // Publish: a review date is suggested (no statements stored, so six months on).
+  await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
+  await expect(page.getByLabel("Review again by")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
+  const reviewBy = await page.getByLabel("Review again by").inputValue();
+  // The review controls disappear and the version is marked published.
   const needsSummary = page.getByLabel("What changed since the last published version, and why");
   if (await needsSummary.isVisible()) await needsSummary.fill("End-to-end test run.");
   await page.getByRole("button", { name: "Publish this version" }).click();
   await expect(page.getByText(/Version \d+ · Published \d{4}-\d{2}-\d{2}/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
+  await expect(page.getByText(`review by ${reviewBy}`)).toBeVisible();
+  const publishedUrl = page.url();
+
+  // Refresh: instructions carry this version for checking.
+  await page.getByRole("button", { name: "Make refresh instructions" }).click();
+  await expect(page.getByLabel("Refresh instructions")).toHaveValue(/Orion already holds version \d+ of this research/);
 
   // Thesis, decision and note on the security's page.
   await page.getByRole("link", { name: "Thesis, decisions and notes" }).click();
@@ -61,4 +71,13 @@ test("make instructions, import research, review, publish", async ({ page }) => 
 
   await page.getByRole("link", { name: "Research library" }).click();
   await expect(page.getByRole("cell", { name: /EGX/ })).toBeVisible();
+
+  // Importing the refreshed file makes a new draft linked to the published version; tidy it away.
+  await page.getByLabel("Or paste the file's contents").fill(JSON.stringify({ ...file, summary: `Refreshed ${summary}` }));
+  await page.getByRole("button", { name: "Check", exact: true }).click();
+  await page.getByRole("button", { name: "Import as draft" }).click();
+  await expect(page.getByText(`Refreshed ${summary}`)).toBeVisible();
+  await expect(page.getByRole("link", { name: /^version \d+$/ })).toHaveAttribute("href", new URL(publishedUrl).pathname);
+  await page.getByRole("button", { name: "Delete this draft" }).click();
+  await expect(page).toHaveURL(/\/research$/);
 });

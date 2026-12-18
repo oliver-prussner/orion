@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { aiRuns } from "./ai";
 import { id, timestamps } from "./columns";
@@ -72,6 +72,8 @@ export const researchVersions = pgTable(
     publishedAt: timestamp("published_at", { withTimezone: true }),
     /** When the published research should be looked at again. */
     reviewDueOn: date("review_due_on"),
+    /** The published version this one refreshes (the latest published one when it was imported; issue #106). */
+    refreshesVersionId: uuid("refreshes_version_id").references((): AnyPgColumn => researchVersions.id, { onDelete: "restrict" }),
     ...timestamps(),
   },
   (t) => [

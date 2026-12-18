@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseOutput } from "@/core/ai/gateway";
 import { exampleResearchFile } from "./fixtures/example-report";
 import { citedClaimRefs, MAX_RESEARCH_FILE_BYTES, parseResearchFile, researchParts } from "./report-file";
-import { researchJsonSchema, researchReportPrompt, researchSessionPrompt } from "./template";
+import { researchJsonSchema, researchRefreshPrompt, researchReportPrompt, researchSessionPrompt } from "./template";
 
 const parse = (value: unknown) => parseResearchFile(JSON.stringify(value));
 const errorsOf = (value: unknown) => {
@@ -110,6 +110,18 @@ describe("research template", () => {
     expect(prompt).toContain("whyThisCouldFail");
     expect(prompt).toContain("Do not calculate ratios");
     expect(JSON.parse(researchJsonSchema())).toMatchObject({ type: "object", required: expect.arrayContaining(["sections", "sources"]) });
+  });
+
+  it("builds a refresh prompt that carries the previous version for checking", () => {
+    const prompt = researchRefreshPrompt(
+      { exchange: "ASX", code: "EGX", name: "Example Graphite Ltd", asOf: "2027-03-07" },
+      { versionNumber: 2, asOf: "2026-12-16", summary: "Old summary.", conclusion: "Old conclusion.", sections: [{ title: "Business", body: "Mines graphite [C1]." }] },
+    );
+    expect(prompt).toContain("The research date is 2027-03-07.");
+    expect(prompt).toContain("Orion already holds version 2 of this research, as of 2026-12-16.");
+    expect(prompt).toContain("### Previous conclusion\n\nOld conclusion.");
+    expect(prompt).toContain("### Business\n\nMines graphite [C1].");
+    expect(prompt).toContain("never treat the earlier version itself as a source");
   });
 
   it("adds ollie's checklist, with its version, only when there is one", () => {
