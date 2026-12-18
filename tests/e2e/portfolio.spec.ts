@@ -28,6 +28,9 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(holdings).toContainText("XYZ");
   await expect(holdings).toContainText("120");
   await expect(holdings).toContainText("1,000.00");
+  // No prices are stored in the test database: values and returns say so instead of guessing.
+  await expect(holdings).toContainText("No price yet");
+  await expect(account.getByText(/Returns need a closing price for every holding/)).toBeVisible();
 
   // A statement whose sell has no earlier buy: imported as printed, and the page explains why holdings cannot be worked out.
   await account.getByLabel("Document").selectOption("statement");

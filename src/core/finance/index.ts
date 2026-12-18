@@ -9,6 +9,7 @@ export * from "./ledger";
 export * from "./tax-year";
 export * from "./snapshot";
 export * from "./returns";
+export * from "./performance";
 export * from "./valuation";
 export * from "./price-change";
 export * from "./comparison";

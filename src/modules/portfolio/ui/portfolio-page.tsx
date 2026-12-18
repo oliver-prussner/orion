@@ -4,7 +4,8 @@ import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { LedgerError, summariseFinancialYears, type Decimal } from "@/core/finance";
+import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type HoldingValue, type PerformanceOutcome, type PlainDate } from "@/core/finance";
+import { accountPerformance, portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -37,12 +38,14 @@ async function PortfolioContent() {
   const db = getDb();
   const repo = portfolioRepository(db, user.id);
   const accounts = await repo.listAccounts();
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const snapshot = accounts.length > 0 ? await portfolioSnapshot(db, user.id, today) : null;
 
   return (
     <div className="mt-8 flex flex-col gap-10">
       {accounts.length === 0 && <Notice>No accounts yet. Add your CommSec account, then import its statements.</Notice>}
       {accounts.map((account) => (
-        <AccountSection key={account.id} account={account} userId={user.id} />
+        <AccountSection key={account.id} account={account} userId={user.id} today={today} snapshot={snapshot?.accounts.find((a) => a.account.id === account.id) ?? null} />
       ))}
       <div>
         <h2 className="mb-3 text-lg font-semibold">Add an account</h2>
@@ -52,7 +55,17 @@ async function PortfolioContent() {
   );
 }
 
-async function AccountSection({ account, userId }: { account: AccountRow; userId: string }) {
+async function AccountSection({
+  account,
+  userId,
+  today,
+  snapshot,
+}: {
+  account: AccountRow;
+  userId: string;
+  today: PlainDate;
+  snapshot: AccountSnapshot | null;
+}) {
   const db = getDb();
   const repo = portfolioRepository(db, userId);
   const transactions = await repo.listTransactions(account.id);
@@ -69,6 +82,8 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
     const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
     ledgerProblem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
   }
+  const performance = state ? await accountPerformance(db, userId, account.id, today) : null;
+  const values = new Map((snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]));
 
   return (
     <article aria-labelledby={`account-${account.id}`} className="flex flex-col gap-6">
@@ -83,8 +98,15 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
             Holdings cannot be worked out until this is fixed: {ledgerProblem}
           </p>
         )}
-        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />}
+        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} values={values} />}
       </div>
+
+      {performance && (
+        <div>
+          <h3 className="mb-2 font-medium">Performance since the first trade</h3>
+          <PerformanceSummary outcome={performance} securities={securities} currency={account.baseCurrency} />
+        </div>
+      )}
 
       {state && (state.realisedGains.length > 0 || state.income.length > 0) && (
         <div>
@@ -116,7 +138,17 @@ async function AccountSection({ account, userId }: { account: AccountRow; userId
   );
 }
 
-function HoldingsTable({ state, securities, currency }: { state: AccountState; securities: Map<string, SecurityRow>; currency: string }) {
+function HoldingsTable({
+  state,
+  securities,
+  currency,
+  values,
+}: {
+  state: AccountState;
+  securities: Map<string, SecurityRow>;
+  currency: string;
+  values: Map<string, HoldingValue>;
+}) {
   if (state.holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
   return (
     <table className="w-full text-left text-sm">
@@ -127,6 +159,9 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
           <th className="py-1 pr-3 text-right font-normal">Units</th>
           <th className="py-1 pr-3 text-right font-normal">Cost base ({currency})</th>
           <th className="py-1 pr-3 text-right font-normal">Average cost</th>
+          <th className="py-1 pr-3 text-right font-normal">Last price</th>
+          <th className="py-1 pr-3 text-right font-normal">Value ({currency})</th>
+          <th className="py-1 pr-3 text-right font-normal">Unrealised gain</th>
           <th className="py-1 font-normal">Held since</th>
         </tr>
       </thead>
@@ -141,12 +176,73 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
               <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.quantity, 0)}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase, 2)}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
+              <PriceCells value={values.get(h.securityId)} />
               <td className="py-1">{h.firstAcquiredOn}</td>
             </tr>
           );
         })}
       </tbody>
     </table>
+  );
+}
+
+function PriceCells({ value }: { value: HoldingValue | undefined }) {
+  const cell = "py-1 pr-3 text-right tabular-nums";
+  if (!value || value.marketValue === null || !value.price) {
+    return (
+      <>
+        <td className={`${cell} text-muted`} colSpan={3}>
+          No price yet
+        </td>
+      </>
+    );
+  }
+  const gain = value.unrealisedGain!;
+  return (
+    <>
+      <td className={cell} title={`Close on ${value.price.date}`}>
+        {grouped(value.price.close, 3)} {value.price.currency}
+      </td>
+      <td className={cell}>{grouped(value.marketValue, 2)}</td>
+      <td className={`${cell} ${gain.isNegative() ? "text-red-600" : ""}`}>{grouped(gain, 2)}</td>
+    </>
+  );
+}
+
+function percent(value: Decimal): string {
+  return `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
+}
+
+function PerformanceSummary({ outcome, securities, currency }: { outcome: PerformanceOutcome; securities: Map<string, SecurityRow>; currency: string }) {
+  if (outcome.status === "no_holdings") return <p className="text-sm text-muted">Nothing held yet.</p>;
+  if (outcome.status === "missing_prices") {
+    const codes = outcome.securityIds.map((id) => securities.get(id)?.ticker ?? "?").join(", ");
+    return (
+      <p className="text-sm text-muted">
+        Returns need a closing price for every holding on every day. Prices are missing from {outcome.firstMissingOn} for {codes}. They fill in
+        once the nightly price sync has loaded the history.
+      </p>
+    );
+  }
+  const r = outcome.result;
+  const rows: [string, string][] = [
+    ["Period", `${r.from} to ${r.to} (${r.days} days)`],
+    [`Value now (${currency})`, grouped(r.endValue, 2)],
+    [`Net money in (${currency})`, grouped(r.netFlows, 2)],
+    [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
+    ["Time-weighted return", percent(r.timeWeighted)],
+    ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : "Under a year"],
+    ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : "Not enough history"],
+  ];
+  return (
+    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+      {rows.map(([label, value]) => (
+        <div key={label} className="contents">
+          <dt className="text-muted">{label}</dt>
+          <dd className="tabular-nums">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 

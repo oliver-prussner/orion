@@ -1,0 +1,89 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
+import { plainDate } from "@/core/finance";
+import { accountPerformance } from "@/core/portfolio";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up account, security, prices and rates only.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let aud: string;
+let usd: string;
+let accountId: string;
+let usdAccountId: string;
+
+async function close(securityId: string, date: string, value: string, currency = "AUD") {
+  await client.query(
+    `insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, $3, $4, 'a', 'personal', now())`,
+    [securityId, date, value, currency],
+  );
+}
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+  await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('TST', 'XTST', 'Test', 'AU', 'AUD', 'Australia/Sydney')`);
+  const secs = await client.query<{ id: string; ticker: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency)
+     select id, t, 'Test ' || t, 'stock', c from exchanges, (values ('PA1', 'AUD'), ('PU2', 'USD')) v(t, c) returning id, ticker`,
+  );
+  const byTicker = new Map(secs.rows.map((r) => [r.ticker, r.id]));
+  aud = byTicker.get("PA1")!;
+  usd = byTicker.get("PU2")!;
+
+  // PA1: bought 100 at 10 (+10 brokerage) on 1 July; closes 10.10, then a Friday close carried over the weekend, then 11.
+  await close(aud, "2026-07-01", "10.10");
+  await close(aud, "2026-07-03", "10.50");
+  await close(aud, "2026-07-06", "11");
+  // PU2: 10 bought at 50 USD (fx 0.5: 1,000 AUD) on 1 July, closes at 55 USD on 6 July with AUD/USD 0.55.
+  await close(usd, "2026-07-01", "50", "USD");
+  await close(usd, "2026-07-06", "55", "USD");
+  await client.query(
+    `insert into fx_rates_daily (base, quote, date, rate, provider, licence, retrieved_at) values
+       ('AUD', 'USD', '2026-06-30', '0.50', 'rba', 'personal', now()),
+       ('AUD', 'USD', '2026-07-06', '0.55', 'rba', 'personal', now())`,
+  );
+
+  const trade = (account: string, t: Partial<NewTransaction>): NewTransaction => ({ accountId: account, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "0", ...t });
+  const repo = portfolioRepository(db, ALICE);
+  accountId = (await repo.createAccount({ name: "AUD", broker: "CommSec", baseCurrency: "AUD" })).id;
+  await repo.addTransaction(trade(accountId, { securityId: aud, quantity: "100", price: "10", amount: "1000", fees: "10" }));
+  usdAccountId = (await repo.createAccount({ name: "US", broker: "CommSec", baseCurrency: "AUD" })).id;
+  await repo.addTransaction(trade(usdAccountId, { securityId: usd, quantity: "10", price: "50", amount: "500", currency: "USD", fxRate: "2" }));
+});
+
+describe("accountPerformance", () => {
+  it("values every day at the last close and measures the return (hand-worked)", async () => {
+    const outcome = await accountPerformance(db, ALICE, accountId, plainDate("2026-07-06"));
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    // Money in 1,010 on 1 July; worth 1,100 on 6 July. Gain 90; TWR = 1,100 / 1,010 - 1.
+    expect(outcome.result.from).toBe("2026-06-30");
+    expect(outcome.result.netFlows.toFixed(2)).toBe("1010.00");
+    expect(outcome.result.endValue.toFixed(2)).toBe("1100.00");
+    expect(outcome.result.gain.toFixed(2)).toBe("90.00");
+    expect(outcome.result.timeWeighted.toFixed(6)).toBe("0.089109");
+  });
+
+  it("converts foreign closes at the day's rate", async () => {
+    const outcome = await accountPerformance(db, ALICE, usdAccountId, plainDate("2026-07-06"));
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    // 10 x 55 USD / 0.55 = 1,000 AUD; paid 500 USD x 2 = 1,000 AUD. No gain.
+    expect(outcome.result.endValue.toFixed(2)).toBe("1000.00");
+    expect(outcome.result.gain.abs().toFixed(6)).toBe("0.000000");
+  });
+
+  it("refuses when a day has no price", async () => {
+    const outcome = await accountPerformance(db, ALICE, accountId, plainDate("2026-08-01"));
+    expect(outcome.status).toBe("missing_prices");
+  });
+
+  it("never reads another user's account", async () => {
+    await expect(accountPerformance(db, BOB, accountId, plainDate("2026-07-06"))).rejects.toThrow(/not found/);
+  });
+});
