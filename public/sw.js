@@ -33,3 +33,34 @@ self.addEventListener("fetch", (event) => {
     ),
   );
 });
+
+// Alert notifications (C4, D-027). The payload holds only the alert title and level;
+// tapping it opens Orion, where the reason and figures sit behind sign-in.
+self.addEventListener("push", (event) => {
+  let message = { title: "Orion", body: "New alert. Open Orion for details.", url: "/automations", tag: "orion-alert" };
+  try {
+    if (event.data) message = { ...message, ...event.data.json() };
+  } catch {
+    // Keep the generic message if the payload is not JSON.
+  }
+  event.waitUntil(
+    self.registration.showNotification(message.title, {
+      body: message.body,
+      tag: message.tag,
+      icon: "/icon-192.png",
+      data: { url: message.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL(event.notification.data?.url || "/automations", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
+      const open = windows.find((w) => w.url.startsWith(self.location.origin));
+      if (open) return open.navigate(url).then((w) => (w || open).focus());
+      return self.clients.openWindow(url);
+    }),
+  );
+});

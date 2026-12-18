@@ -148,3 +148,34 @@ export const alerts = pgTable(
     ...ownRows("alerts", t.userId),
   ],
 ).enableRLS();
+
+/**
+ * Browsers and phones that asked for push notifications of alerts (C4, issue
+ * #96, D-027). The endpoint and keys come from the browser's Push API; only
+ * alerts at or above `min_materiality` are pushed.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** ollie's label for the device, e.g. "Pixel phone". */
+    label: text("label").notNull(),
+    minMateriality: materialityEnum("min_materiality").notNull().default("material"),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    failureCount: integer("failure_count").notNull().default(0),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("push_subscriptions_endpoint_uq").on(t.endpoint),
+    index("push_subscriptions_user_idx").on(t.userId),
+    check("push_subscriptions_endpoint_https", sql`endpoint like 'https://%' and char_length(endpoint) <= 1000`),
+    check("push_subscriptions_label_length", sql`char_length(btrim(label)) between 1 and 60`),
+    ...ownRows("push_subscriptions", t.userId),
+  ],
+).enableRLS();

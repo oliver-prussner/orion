@@ -1,4 +1,4 @@
-import type { AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
+import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -41,6 +41,8 @@ export interface AutomationRunDeps {
   readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
+  /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
+  readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
 }
 
@@ -158,6 +160,7 @@ export async function runAutomation(
         },
         now(),
       );
+      await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     const rule = ruleFor(automation.kind, automation.config);
@@ -206,10 +209,20 @@ export async function runAutomation(
       { status: "succeeded", results, summary: `${parts.join(", ")}.`, alerts },
       now(),
     );
+    await notifySafely(deps, finished.alerts);
     return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const finished = await deps.automations.finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
     return { status: "failed", run: finished.run, alertsRaised: 0 };
+  }
+}
+
+async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {
+  if (!deps.notify || alerts.length === 0) return;
+  try {
+    await deps.notify(alerts);
+  } catch (error) {
+    console.error("Alert notification failed", error instanceof Error ? error.message : error);
   }
 }
