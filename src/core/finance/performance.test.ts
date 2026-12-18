@@ -31,6 +31,24 @@ describe("measurePerformance", () => {
     expect(outcome.result.moneyWeighted).toBeNull();
   });
 
+  it("adds risk figures once there are 20 trading-day returns", () => {
+    // Mon 6 Jan 2025 buy at 1,000, then alternately +10% and -10% each calendar day for four weeks.
+    // Weekends are dropped (the last day, a Sunday, is kept): 19 weekday returns after the buy day plus the last day = 20; the index never gets back above its first high.
+    const days: DailyValue[] = [empty("2025-01-05"), held("1000", "1000", "2025-01-06")];
+    let value = toDecimal(1000);
+    for (let i = 1; i <= 27; i++) {
+      value = value.times(i % 2 === 1 ? "1.1" : "0.9");
+      days.push(held(value.toString(), "0", addDays(plainDate("2025-01-06"), i)));
+    }
+    const outcome = measurePerformance(days);
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.result.risk?.returns).toBe(20);
+    expect(outcome.result.risk?.maxDrawdown.depth.isNegative()).toBe(true);
+    const short = measurePerformance(days.slice(0, 10));
+    expect(short.status === "ok" && short.result.risk).toBeNull();
+  });
+
   it("skips the empty days before the first purchase", () => {
     const days = [empty("2025-01-01"), empty("2025-01-02"), empty("2025-01-03"), held("1000", "1000", "2025-01-04"), held("1050", "0", "2025-01-05")];
     const outcome = measurePerformance(days);

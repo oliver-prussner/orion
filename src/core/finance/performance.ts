@@ -1,6 +1,7 @@
 import { daysBetween, type PlainDate } from "./dates";
 import { Decimal } from "./decimal";
 import { annualise, ReturnError, timeWeightedReturn, xirr, type DatedCashFlow, type ExternalFlow, type Valuation } from "./returns";
+import { riskSummary, RiskError, type RiskSummary } from "./risk";
 import type { DailyValue } from "./valuation";
 
 /**
@@ -35,6 +36,8 @@ export interface PerformanceResult {
   readonly timeWeightedAnnualised: Decimal | null;
   /** Money-weighted yearly return; null for short periods or when no rate exists. */
   readonly moneyWeighted: Decimal | null;
+  /** Volatility and maximum drawdown (D2); null with under about a month of trading days. */
+  readonly risk: RiskSummary | null;
 }
 
 export type PerformanceOutcome =
@@ -85,6 +88,13 @@ export function measurePerformance(days: readonly DailyValue[]): PerformanceOutc
     }
   }
 
+  let risk: RiskSummary | null = null;
+  try {
+    risk = riskSummary(valuations, flows);
+  } catch (error) {
+    if (!(error instanceof RiskError || error instanceof ReturnError)) throw error;
+  }
+
   return {
     status: "ok",
     result: {
@@ -98,6 +108,7 @@ export function measurePerformance(days: readonly DailyValue[]): PerformanceOutc
       timeWeighted,
       timeWeightedAnnualised: days_ >= MIN_DAYS_TO_ANNUALISE ? annualise(timeWeighted, days_) : null,
       moneyWeighted,
+      risk,
     },
   };
 }

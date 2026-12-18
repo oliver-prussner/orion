@@ -233,6 +233,15 @@ function PerformanceSummary({ outcome, securities, currency }: { outcome: Perfor
     ["Time-weighted return", percent(r.timeWeighted)],
     ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : "Under a year"],
     ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : "Not enough history"],
+    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : "Needs about a month of prices"],
+    [
+      "Largest fall",
+      r.risk
+        ? r.risk.maxDrawdown.depth.isZero()
+          ? "None"
+          : `${percent(r.risk.maxDrawdown.depth)} (${r.risk.maxDrawdown.peakDate} to ${r.risk.maxDrawdown.troughDate}, ${r.risk.maxDrawdown.recoveryDate ? `recovered ${r.risk.maxDrawdown.recoveryDate}` : "not yet recovered"})`
+        : "Needs about a month of prices",
+    ],
   ];
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">

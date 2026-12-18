@@ -1,6 +1,6 @@
-import { isBefore, type PlainDate } from "./dates";
+import { dateParts, isBefore, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
-import type { DatedReturn, Valuation } from "./returns";
+import { dailyReturns, type DatedReturn, type ExternalFlow, type Valuation } from "./returns";
 
 /**
  * Portfolio risk measures (roadmap D2, issue #113). Pure, decimal only.
@@ -111,4 +111,65 @@ export function trackingError(portfolio: readonly DatedReturn[], benchmark: read
   checkPeriods(periodsPerYear);
   const differences = aligned(portfolio, benchmark).map((x) => x.p.minus(x.b));
   return sampleVariance(differences).times(periodsPerYear).sqrt();
+}
+
+/** Trading days in a year, used to annualise daily volatility. */
+export const TRADING_DAYS_PER_YEAR = 252;
+/** Below this many daily returns (about a month) volatility says little. */
+export const MIN_RETURNS_FOR_RISK = 20;
+
+function isWeekend(date: PlainDate): boolean {
+  const { year, month, day } = dateParts(date);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+/**
+ * Drops Saturday and Sunday valuations from a calendar-day series (keeping the
+ * first and last day), so returns are per trading day. A flow on a dropped day
+ * moves to the next day kept, which is where its effect on value first shows.
+ * Public holidays stay in as zero-return days; that understates volatility a
+ * little (about 8 of 252 days a year).
+ */
+export function tradingDaySeries(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): { valuations: Valuation[]; flows: ExternalFlow[] } {
+  const kept = valuations.filter((v, i) => i === 0 || i === valuations.length - 1 || !isWeekend(v.date));
+  const moved = new Map<string, Decimal>();
+  for (const f of flows) {
+    const target = kept.find((v) => !isBefore(v.date, f.date));
+    if (!target) throw new RiskError(`Flow on ${f.date} is after the last valuation.`);
+    moved.set(target.date, (moved.get(target.date) ?? toDecimal(0)).plus(f.amount));
+  }
+  return {
+    valuations: kept,
+    flows: kept.flatMap((v) => (moved.has(v.date) ? [{ date: v.date, amount: moved.get(v.date)! }] : [])),
+  };
+}
+
+export interface RiskSummary {
+  /** Number of daily returns the figures use. */
+  readonly returns: number;
+  /** Annualised volatility of trading-day returns. */
+  readonly volatility: Decimal;
+  /** Worst fall of the time-weighted growth index, so deposits and withdrawals do not count. */
+  readonly maxDrawdown: Drawdown;
+}
+
+/**
+ * Volatility and maximum drawdown of a portfolio from calendar-day valuations
+ * and flows (as used for the time-weighted return). Null when there are fewer
+ * than `minReturns` trading-day returns.
+ */
+export function riskSummary(valuations: readonly Valuation[], flows: readonly ExternalFlow[], minReturns = MIN_RETURNS_FOR_RISK): RiskSummary | null {
+  const series = tradingDaySeries(valuations, flows);
+  if (series.valuations.length < 2) return null;
+  const returns = dailyReturns(series.valuations, series.flows);
+  if (returns.length < Math.max(2, minReturns)) return null;
+  // The growth index starts on the valuation just before the first return.
+  const firstIndex = series.valuations.findIndex((v) => v.date === returns[0]!.date);
+  const start = series.valuations[firstIndex - 1]!.date;
+  return {
+    returns: returns.length,
+    volatility: volatility(returns, TRADING_DAYS_PER_YEAR),
+    maxDrawdown: maxDrawdown(growthIndex(start, returns)),
+  };
 }
