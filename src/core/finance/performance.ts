@@ -45,7 +45,7 @@ export type PerformanceOutcome =
   | { readonly status: "no_holdings" }
   | { readonly status: "missing_prices"; readonly firstMissingOn: PlainDate; readonly securityIds: readonly string[] };
 
-export function measurePerformance(days: readonly DailyValue[]): PerformanceOutcome {
+export function measurePerformance(days: readonly DailyValue[], options: { benchmarkCloses?: readonly Valuation[] } = {}): PerformanceOutcome {
   // Skip leading days with nothing held and nothing moving (before the first purchase).
   let start = 0;
   while (start + 1 < days.length && days[start]!.holdings.length === 0 && days[start + 1]!.holdings.length === 0 && days[start + 1]!.flow.isZero()) {
@@ -90,7 +90,7 @@ export function measurePerformance(days: readonly DailyValue[]): PerformanceOutc
 
   let risk: RiskSummary | null = null;
   try {
-    risk = riskSummary(valuations, flows);
+    risk = riskSummary(valuations, flows, { benchmarkCloses: options.benchmarkCloses });
   } catch (error) {
     if (!(error instanceof RiskError || error instanceof ReturnError)) throw error;
   }

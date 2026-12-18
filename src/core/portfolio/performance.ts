@@ -59,5 +59,8 @@ export async function accountPerformance(
     priceLookupFromSeries(closes, PRICE_LOOKBACK_DAYS),
     fxLookupFromSeries(base, rates, PRICE_LOOKBACK_DAYS),
   );
-  return measurePerformance(days);
+  const benchmarkCloses = account.benchmarkSecurityId
+    ? (await pricesRepository(db).closesBetween([account.benchmarkSecurityId], start, to)).map((c) => ({ date: c.date, value: c.close }))
+    : undefined;
+  return measurePerformance(days, { benchmarkCloses });
 }

@@ -152,6 +152,16 @@ export interface RiskSummary {
   readonly volatility: Decimal;
   /** Worst fall of the time-weighted growth index, so deposits and withdrawals do not count. */
   readonly maxDrawdown: Drawdown;
+  /** Against the account's benchmark, when one is set and has enough prices on the same days. */
+  readonly relative: RelativeRisk | null;
+}
+
+export interface RelativeRisk {
+  /** Days with both a portfolio and a benchmark return. */
+  readonly days: number;
+  readonly beta: Decimal;
+  /** Annualised tracking error. */
+  readonly trackingError: Decimal;
 }
 
 /**
@@ -159,7 +169,12 @@ export interface RiskSummary {
  * and flows (as used for the time-weighted return). Null when there are fewer
  * than `minReturns` trading-day returns.
  */
-export function riskSummary(valuations: readonly Valuation[], flows: readonly ExternalFlow[], minReturns = MIN_RETURNS_FOR_RISK): RiskSummary | null {
+export function riskSummary(
+  valuations: readonly Valuation[],
+  flows: readonly ExternalFlow[],
+  options: { minReturns?: number; benchmarkCloses?: readonly Valuation[] } = {},
+): RiskSummary | null {
+  const minReturns = options.minReturns ?? MIN_RETURNS_FOR_RISK;
   const series = tradingDaySeries(valuations, flows);
   if (series.valuations.length < 2) return null;
   const returns = dailyReturns(series.valuations, series.flows);
@@ -171,5 +186,25 @@ export function riskSummary(valuations: readonly Valuation[], flows: readonly Ex
     returns: returns.length,
     volatility: volatility(returns, TRADING_DAYS_PER_YEAR),
     maxDrawdown: maxDrawdown(growthIndex(start, returns)),
+    relative: options.benchmarkCloses ? relativeRisk(returns, options.benchmarkCloses, minReturns) : null,
   };
+}
+
+/**
+ * Beta and tracking error against a benchmark's closing prices (price returns,
+ * close to close). Only days with both returns count, so a market holiday drops
+ * out. Null with fewer than `minReturns` such days or a benchmark that never moved.
+ */
+function relativeRisk(portfolio: readonly DatedReturn[], closes: readonly Valuation[], minReturns: number): RelativeRisk | null {
+  if (closes.length < 2) return null;
+  const benchmark = dailyReturns(closes, []);
+  const dates = new Set(benchmark.map((r) => r.date as string));
+  const days = portfolio.filter((r) => dates.has(r.date)).length;
+  if (days < Math.max(2, minReturns)) return null;
+  try {
+    return { days, beta: beta(portfolio, benchmark), trackingError: trackingError(portfolio, benchmark, TRADING_DAYS_PER_YEAR) };
+  } catch (error) {
+    if (error instanceof RiskError) return null;
+    throw error;
+  }
 }

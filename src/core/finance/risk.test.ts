@@ -117,7 +117,7 @@ describe("riskSummary on a calendar-day series (D2, #113)", () => {
   });
 
   it("works out volatility and drawdown (hand-worked)", () => {
-    const r = riskSummary(values, flows, 2)!;
+    const r = riskSummary(values, flows, { minReturns: 2 })!;
     expect(r.returns).toBe(2);
     expect(r.volatility.toFixed(6)).toBe("2.806243");
     expect([r.maxDrawdown.depth.toFixed(6), r.maxDrawdown.peakDate, r.maxDrawdown.troughDate, r.maxDrawdown.recoveryDate]).toEqual([
@@ -126,6 +126,22 @@ describe("riskSummary on a calendar-day series (D2, #113)", () => {
       "2025-01-07",
       null,
     ]);
+  });
+
+  it("adds beta and tracking error against benchmark closes on shared days (hand-worked)", () => {
+    // Benchmark closes Fri 200, Mon 220, Tue 209: returns +0.10, -0.05.
+    // Portfolio +0.15, -0.10. Means: p 0.025, b 0.025. Deviations p ±0.125, b ±0.075.
+    // Beta = (0.125 x 0.075 x 2) / (0.075^2 x 2) = 0.125 / 0.075 = 1.666667.
+    // Differences 0.05, -0.05: sample variance 0.005; x 252 = 1.26; sqrt = 1.122497.
+    const closes = [
+      { date: day("2025-01-03"), value: d(200) },
+      { date: day("2025-01-06"), value: d(220) },
+      { date: day("2025-01-07"), value: d(209) },
+    ];
+    const rel = riskSummary(values, flows, { minReturns: 2, benchmarkCloses: closes })!.relative!;
+    expect([rel.days, rel.beta.toFixed(6), rel.trackingError.toFixed(6)]).toEqual([2, "1.666667", "1.122497"]);
+    // A benchmark missing Tuesday leaves one shared day: not enough.
+    expect(riskSummary(values, flows, { minReturns: 2, benchmarkCloses: closes.slice(0, 2) })!.relative).toBeNull();
   });
 
   it("returns null below the minimum number of returns", () => {
