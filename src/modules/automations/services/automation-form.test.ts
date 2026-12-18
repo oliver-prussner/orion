@@ -37,4 +37,13 @@ describe("parseAutomationForm", () => {
     expect(() => parseAutomationForm(form({ ...base, kind: "portfolio_summary" }))).toThrow(/for an account/);
     expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "account", accountId: "a1" }))).toThrow(/not an account/);
   });
+
+  it("reads a catalyst reminder over the whole calendar or one security", () => {
+    const all = parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", code: "", daysBefore: "7" }));
+    expect(all.code).toBeNull();
+    expect(all.input).toMatchObject({ kind: "catalyst_reminder", config: { daysBefore: 7 }, watchlistId: null, accountId: null });
+    expect(parseAutomationForm(form({ ...base, kind: "catalyst_reminder", daysBefore: "0" })).code).toBe("XYZ");
+    expect(() => parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", daysBefore: "91" }))).toThrow(/0 to 90/);
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/whole calendar/);
+  });
 });

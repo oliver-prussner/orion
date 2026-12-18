@@ -22,3 +22,4 @@ export * from "./alert-rules";
 export * from "./portfolio-summary";
 export * from "./outcomes";
 export * from "./forecast-accuracy";
+export * from "./catalysts";

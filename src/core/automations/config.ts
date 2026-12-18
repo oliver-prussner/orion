@@ -51,6 +51,13 @@ export const marginOfSafetyConfig = z.object({
 
 export const portfolioSummaryConfig = z.object({}).strict();
 
+export const catalystReminderConfig = z.object({
+  /** Remind this many days ahead (0 = on the day). */
+  daysBefore: z.coerce.number({ message: "Days ahead must be a whole number" }).int("Days ahead must be a whole number").min(0, "Days ahead must be 0 to 90").max(90, "Days ahead must be 0 to 90"),
+});
+
+export type CatalystReminderConfig = z.infer<typeof catalystReminderConfig>;
+
 export type PriceThresholdConfig = z.infer<typeof priceThresholdConfig>;
 export type PriceMoveConfig = z.infer<typeof priceMoveConfig>;
 export type MarginOfSafetyConfig = z.infer<typeof marginOfSafetyConfig>;
@@ -89,7 +96,7 @@ export function ruleFor(kind: "price_threshold" | "price_move" | "margin_of_safe
 }
 
 /** Validates a config for storage; returns the normalised object. */
-export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary", config: unknown): Record<string, unknown> {
+export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder", config: unknown): Record<string, unknown> {
   switch (kind) {
     case "price_threshold":
       return parse(priceThresholdConfig, config);
@@ -99,5 +106,7 @@ export function validateConfig(kind: "price_threshold" | "price_move" | "margin_
       return parse(marginOfSafetyConfig, config);
     case "portfolio_summary":
       return parse(portfolioSummaryConfig, config);
+    case "catalyst_reminder":
+      return parse(catalystReminderConfig, config);
   }
 }

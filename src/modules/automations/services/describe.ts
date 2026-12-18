@@ -12,6 +12,8 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
       return `Price ${c.minMarginPercent}% or more below intrinsic value`;
     case "portfolio_summary":
       return "Portfolio value, change since the previous close and biggest movers";
+    case "catalyst_reminder":
+      return Number(c.daysBefore) === 0 ? "Calendar events on the day" : `Calendar events up to ${c.daysBefore} day${Number(c.daysBefore) === 1 ? "" : "s"} ahead`;
   }
 }
 
