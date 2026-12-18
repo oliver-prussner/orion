@@ -60,6 +60,7 @@ test("data sources show providers, stores, the AI switch and server settings wit
   await expect(providers).toContainText("SEC EDGAR");
   await expect(providers).toContainText("Under evaluation");
   await expect(sources).toContainText("Switched off");
+  await expect(sources.getByRole("heading", { name: "Data quality" })).toBeVisible();
   const settings = sources.getByRole("list", { name: "Server settings" });
   await expect(settings).toContainText("Set: Database connection");
   // The database URL itself must never appear on the page.
