@@ -9,7 +9,7 @@ import { researchRepository, ResearchPublishError } from "@/core/db/repositories
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
-import { researchSessionPrompt } from "@/core/research/template";
+import { researchRefreshPrompt, researchSessionPrompt } from "@/core/research/template";
 import { dateInTimeZone } from "@/core/finance";
 import { checkResearchFile, importResearchFile, ResearchImportError } from "../services/import-research";
 
@@ -32,6 +32,32 @@ export async function templateAction(_prev: TemplateState, form: FormData): Prom
   const parsed = TemplateInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   return { status: "idle", message: "", prompt: researchSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }) };
+}
+
+const Conclusion = z.object({ conclusion: z.string() });
+
+/** Builds the instructions to refresh a published version (issue #106). Stores nothing. */
+export async function refreshAction(_prev: TemplateState, form: FormData): Promise<TemplateState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const id = z.uuid().safeParse(form.get("versionId"));
+  if (!id.success) return { status: "error", message: "That research version was not found." };
+  const view = await researchRepository(getDb(), user.id).getVersion(id.data);
+  if (!view || view.version.status !== "published") return { status: "error", message: "Only published research can be refreshed." };
+  const exchange = z.enum(["ASX", "NASDAQ", "NYSE"]).safeParse(view.security.exchange);
+  if (!exchange.success) return { status: "error", message: `Research on ${view.security.exchange} companies cannot be refreshed yet.` };
+  const conclusion = Conclusion.safeParse(view.version.assessment);
+  const prompt = researchRefreshPrompt(
+    { exchange: exchange.data, code: view.security.ticker, name: view.security.name, asOf: dateInTimeZone(new Date(), "Australia/Sydney") },
+    {
+      versionNumber: view.version.versionNumber,
+      asOf: view.version.asOf,
+      summary: view.version.summary,
+      conclusion: conclusion.success ? conclusion.data.conclusion : null,
+      sections: view.sections.map((s) => ({ title: s.title, body: s.body })),
+    },
+  );
+  return { status: "idle", message: "", prompt };
 }
 
 export type ImportState =

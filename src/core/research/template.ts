@@ -107,6 +107,39 @@ ${researchJsonSchema()}
 Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Search for and read the company's latest reports and filings before writing. Return the JSON file only.`;
 }
 
+export interface PreviousResearch {
+  versionNumber: number;
+  asOf: string;
+  summary: string;
+  conclusion: string | null;
+  sections: readonly { title: string; body: string }[];
+}
+
+/**
+ * Instructions for refreshing published research (issue #106): the same
+ * template, plus the previous version to check against. The result is
+ * imported as a new draft linked to that version.
+ */
+export function researchRefreshPrompt(request: ResearchRequest, previous: PreviousResearch): string {
+  const sections = previous.sections.map((s) => `### ${s.title}\n\n${s.body}`).join("\n\n");
+  return `${researchSessionPrompt(request)}
+
+## This is a refresh
+
+Orion already holds version ${previous.versionNumber} of this research, as of ${previous.asOf}. It is below for reference only. Write a complete new file, not a list of edits:
+
+- Look for everything the company and regulators have published since ${previous.asOf}, especially new results, guidance and announcements.
+- Check every earlier claim again against its source. Keep what still holds, correct what has changed, and drop what you can no longer support.
+- Do not copy earlier claims without checking them, and never treat the earlier version itself as a source.
+- In the summary, say in one or two sentences what has changed since ${previous.asOf} and whether the conclusion moved.
+
+### Previous summary
+
+${previous.summary}
+${previous.conclusion ? `\n### Previous conclusion\n\n${previous.conclusion}\n` : ""}
+${sections}`;
+}
+
 /** The same template as a versioned prompt for API runs once D-018 is lifted. */
 export const researchReportPrompt = definePrompt<ResearchRequest, ResearchFile>({
   id: "research.company-report",

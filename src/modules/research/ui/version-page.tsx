@@ -4,12 +4,16 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
 import { databaseConfigured, getDb } from "@/core/db/server";
+import { dateInTimeZone } from "@/core/finance";
 import { ASSESSMENT_DIMENSIONS } from "@/core/research/report-file";
+import { defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
 import { EvidenceLabel } from "./evidence-label";
 import { PublishForm } from "./publish-form";
+import { RefreshForm } from "./refresh-form";
 import { ResearchText } from "./research-text";
 
 const Assessment = z.object({
@@ -36,12 +40,33 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
   const repo = researchRepository(getDb(), user.id);
   const view = await repo.getVersion(versionId);
   if (!view) notFound();
-  const report = (await repo.listReports()).find((r) => r.report.id === view.report.id);
-  const hasPublished = report?.versions.some((v) => v.status === "published" && v.id !== versionId) ?? false;
-  return <VersionView view={view} hasPublished={hasPublished} />;
+  const db = getDb();
+  const versions = (await repo.listReports()).find((r) => r.report.id === view.report.id)?.versions ?? [];
+  const hasPublished = versions.some((v) => v.status === "published" && v.id !== versionId);
+  const refreshes = versions.find((v) => v.id === view.version.refreshesVersionId) ?? null;
+  // Refresh from the latest version only, once it is published (a newer draft is the refresh in progress).
+  const canRefresh = view.version.status === "published" && versions[0]?.id === versionId;
+  let review: ReviewDate | null = null;
+  if (view.version.status === "draft") {
+    const statements = await financialStatementsRepository(db).listForSecurity(view.security.id);
+    review = defaultReviewDate(dateInTimeZone(new Date(), "Australia/Sydney"), reportingRhythm(statements));
+  }
+  return <VersionView view={view} hasPublished={hasPublished} review={review} refreshes={refreshes} canRefresh={canRefresh} />;
 }
 
-function VersionView({ view, hasPublished }: { view: VersionView; hasPublished: boolean }) {
+function VersionView({
+  view,
+  hasPublished,
+  review,
+  refreshes,
+  canRefresh,
+}: {
+  view: VersionView;
+  hasPublished: boolean;
+  review: ReviewDate | null;
+  refreshes: { id: string; versionNumber: number; asOf: string } | null;
+  canRefresh: boolean;
+}) {
   const { version, security, sections } = view;
   const assessment = Assessment.safeParse(version.assessment);
   const sources = new Map(sections.flatMap((s) => s.claims).flatMap((c) => (c.source ? [[c.source.id, c.source] as const] : [])));
@@ -67,6 +92,15 @@ function VersionView({ view, hasPublished }: { view: VersionView; hasPublished: 
           {version.producedBy} · {claimCount} claims, {sources.size} sources
           {version.reviewDueOn ? ` · review by ${version.reviewDueOn}` : ""}
         </p>
+        {refreshes && (
+          <p className="text-sm">
+            Refreshes{" "}
+            <Link href={`/research/${refreshes.id}`} className="underline">
+              version {refreshes.versionNumber}
+            </Link>{" "}
+            (research as of {refreshes.asOf}).
+          </p>
+        )}
         <p>{version.summary}</p>
         {version.changeSummary && (
           <p className="text-sm">
@@ -119,13 +153,26 @@ function VersionView({ view, hasPublished }: { view: VersionView; hasPublished: 
           <h2 id="review" className="text-lg font-semibold">
             Review
           </h2>
-          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} />
+          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />
             <button type="submit" className="text-sm text-muted underline hover:text-red-600">
               Delete this draft
             </button>
           </form>
+        </section>
+      )}
+      {canRefresh && (
+        <section aria-labelledby="refresh" className="flex flex-col gap-3 rounded-lg border border-border p-4">
+          <h2 id="refresh" className="text-lg font-semibold">
+            Refresh this research
+          </h2>
+          <p className="text-sm text-muted">
+            {version.reviewDueOn && version.reviewDueOn <= dateInTimeZone(new Date(), "Australia/Sydney") ? `This research was due for review on ${version.reviewDueOn}. ` : ""}
+            A refresh is written in a new Claude chat from these instructions, which include this version for checking. Importing the answer creates version {version.versionNumber + 1} as a draft
+            linked to this one. This version stays as it is.
+          </p>
+          <RefreshForm versionId={version.id} />
         </section>
       )}
     </article>
