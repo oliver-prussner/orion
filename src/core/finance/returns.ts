@@ -26,14 +26,18 @@ export interface ExternalFlow {
   readonly amount: Decimal;
 }
 
+export interface DatedReturn {
+  /** The day the return was earned (from the previous valuation's close to this one). */
+  readonly date: PlainDate;
+  readonly value: Decimal;
+}
+
 /**
- * Time-weighted return between the first and last valuation: daily returns
- * chain-linked, with each day's external flow treated as arriving at the close
- * (r = (V_end - flow) / V_start - 1). Removes the effect of when money was added,
- * so it measures the investments, not the timing of contributions. Days that
- * start from a zero value (before the first purchase) are skipped.
+ * Return for each valuation day, with that day's external flow treated as
+ * arriving at the close: r = (V_end - flow) / V_start - 1. Days that start from
+ * a zero value (before the first purchase) have no return and are left out.
  */
-export function timeWeightedReturn(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): Decimal {
+export function dailyReturns(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): DatedReturn[] {
   if (valuations.length < 2) throw new ReturnError("Need at least two valuations.");
   for (let i = 1; i < valuations.length; i++) {
     if (!isBefore(valuations[i - 1]!.date, valuations[i]!.date)) throw new ReturnError("Valuations must be in date order without repeats.");
@@ -48,16 +52,27 @@ export function timeWeightedReturn(valuations: readonly Valuation[], flows: read
   const valued = new Set(valuations.map((v) => v.date as string));
   for (const date of byDate.keys()) if (!valued.has(date)) throw new ReturnError(`Flow on ${date} has no valuation that day.`);
 
-  let growth = toDecimal(1);
+  const returns: DatedReturn[] = [];
   for (let i = 1; i < valuations.length; i++) {
     const start = valuations[i - 1]!.value;
     const end = valuations[i]!.value;
     const flow = byDate.get(valuations[i]!.date) ?? toDecimal(0);
     if (start.isZero()) continue;
     if (start.isNegative()) throw new ReturnError(`Negative value on ${valuations[i - 1]!.date}.`);
-    growth = growth.times(end.minus(flow).dividedBy(start));
+    returns.push({ date: valuations[i]!.date, value: end.minus(flow).dividedBy(start).minus(1) });
   }
-  return growth.minus(1);
+  return returns;
+}
+
+/**
+ * Time-weighted return between the first and last valuation: the daily returns
+ * (see `dailyReturns`) chain-linked. Removes the effect of when money was added,
+ * so it measures the investments, not the timing of contributions.
+ */
+export function timeWeightedReturn(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): Decimal {
+  return dailyReturns(valuations, flows)
+    .reduce((growth, r) => growth.times(r.value.plus(1)), toDecimal(1))
+    .minus(1);
 }
 
 /** Converts a return over `days` to a yearly rate: (1 + r)^(365 / days) - 1. */

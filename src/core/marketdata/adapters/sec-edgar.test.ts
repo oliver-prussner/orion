@@ -6,7 +6,8 @@ import { parseSecCompanyFacts, SecEdgarProvider } from "./sec-edgar";
 
 // Recorded from SEC EDGAR on 2026-12-16 (GitHub Actions run of the provider
 // evaluation): Coca-Cola's company facts, cut to the concepts Orion reads and to
-// 10-K facts filed from 2025. SEC data is public domain.
+// 10-K facts filed from 2025. Re-recorded the same day with the extra lines
+// read for valuation and ratios (issue #38). SEC data is public domain.
 const recorded = readFileSync(new URL("./fixtures/sec-companyfacts-ko-excerpt.json", import.meta.url), "utf8");
 
 function values(statement: { lineItems: readonly { code: string | null; value: { toString(): string } }[] } | undefined) {
@@ -26,10 +27,16 @@ describe("parseSecCompanyFacts", () => {
       revenue: "47941000000",
       cost_of_revenue: "18397000000",
       operating_income: "13762000000",
+      interest_expense: "1654000000",
+      pretax_income: "15998000000",
+      income_tax: "2861000000",
       net_income: "13107000000",
+      diluted_shares: "4313000000",
     });
+    expect(income).toMatchObject({ periodLength: "annual", accountingStandard: "us_gaap" });
     expect(values(fy2025("cash_flow"))).toEqual({
       operating_cash_flow: "7408000000",
+      depreciation_amortization: "1050000000",
       capital_expenditure: "2112000000",
       dividends_paid: "8779000000",
     });
@@ -41,9 +48,18 @@ describe("parseSecCompanyFacts", () => {
     // Coca-Cola does not tag total liabilities, so none is invented.
     expect(values(balance)).toEqual({
       cash: "10270000000",
+      current_assets: "31044000000",
       total_assets: "104816000000",
+      current_liabilities: "21281000000",
+      current_debt: "3373000000",
+      long_term_debt: "42119000000",
       shareholders_equity: "32169000000",
     });
+  });
+
+  it("adds current maturities, commercial paper and other short-term borrowings into current debt", () => {
+    // 10-K balance sheet: current maturities 1,822 + commercial paper 1,495 + other short-term borrowings 56 ($ millions).
+    expect(values(fy2025("balance_sheet")).current_debt).toBe(String(1_822_000_000 + 1_495_000_000 + 56_000_000));
   });
 
   it("labels comparative years and orders statements by period", () => {
