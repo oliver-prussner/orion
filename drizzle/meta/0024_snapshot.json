@@ -1,5 +1,5 @@
 {
-  "id": "51ac0f0e-cd56-4f47-9c21-e52a92781af4",
+  "id": "7d7bd617-566e-41f4-a7c3-5495913276bb",
   "prevId": "93100c0c-3dad-4cf1-a757-9e39562a75b9",
   "version": "7",
   "dialect": "postgresql",
@@ -199,6 +199,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'Australia/Sydney'"
+        },
+        "dashboard_layout": {
+          "name": "dashboard_layout",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -7592,190 +7598,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.catalyst_events": {
-      "name": "catalyst_events",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "catalyst_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "event_date": {
-          "name": "event_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "confirmed": {
-          "name": "confirmed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_description": {
-          "name": "source_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_url": {
-          "name": "source_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "catalyst_events_user_date_idx": {
-          "name": "catalyst_events_user_date_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "event_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "catalyst_events_user_id_users_id_fk": {
-          "name": "catalyst_events_user_id_users_id_fk",
-          "tableFrom": "catalyst_events",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "catalyst_events_security_id_securities_id_fk": {
-          "name": "catalyst_events_security_id_securities_id_fk",
-          "tableFrom": "catalyst_events",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "catalyst_events_select_own": {
-          "name": "catalyst_events_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"catalyst_events\".\"user_id\" = (select auth.uid())"
-        },
-        "catalyst_events_insert_own": {
-          "name": "catalyst_events_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"catalyst_events\".\"user_id\" = (select auth.uid())"
-        },
-        "catalyst_events_update_own": {
-          "name": "catalyst_events_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"catalyst_events\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"catalyst_events\".\"user_id\" = (select auth.uid())"
-        },
-        "catalyst_events_delete_own": {
-          "name": "catalyst_events_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"catalyst_events\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "catalyst_events_title_length": {
-          "name": "catalyst_events_title_length",
-          "value": "char_length(btrim(title)) between 1 and 200"
-        },
-        "catalyst_events_source_length": {
-          "name": "catalyst_events_source_length",
-          "value": "char_length(btrim(source_description)) between 1 and 500"
-        },
-        "catalyst_events_source_url": {
-          "name": "catalyst_events_source_url",
-          "value": "source_url is null or source_url ~ '^https://'"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -8026,8 +7848,7 @@
         "price_threshold",
         "price_move",
         "margin_of_safety",
-        "portfolio_summary",
-        "catalyst_reminder"
+        "portfolio_summary"
       ]
     },
     "public.automation_run_status": {
@@ -8071,18 +7892,6 @@
       "values": [
         "statement",
         "manual"
-      ]
-    },
-    "public.catalyst_kind": {
-      "name": "catalyst_kind",
-      "schema": "public",
-      "values": [
-        "results",
-        "agm",
-        "ex_dividend",
-        "dividend_payment",
-        "investor_day",
-        "other"
       ]
     }
   },

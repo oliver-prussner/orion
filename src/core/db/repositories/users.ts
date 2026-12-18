@@ -83,6 +83,25 @@ export function usersRepository(db: Database, userId: string) {
         return { user: user!, changed };
       });
     },
+
+    /** Saves the dashboard layout (issue #105); null restores the default. The caller validates it. */
+    async saveDashboardLayout(layout: { id: string; visible: boolean }[] | null): Promise<void> {
+      await db.transaction(async (tx) => {
+        const [current] = await tx.select({ layout: users.dashboardLayout }).from(users).where(eq(users.id, userId)).for("update");
+        if (!current) throw new Error(`User ${userId} not found`);
+        await tx.update(users).set({ dashboardLayout: layout }).where(eq(users.id, userId));
+        await tx.insert(auditLog).values({
+          userId,
+          actor: "user",
+          action: "update",
+          entityType: "users",
+          entityId: userId,
+          before: { dashboardLayout: current.layout },
+          after: { dashboardLayout: layout },
+          context: "dashboard: layout",
+        });
+      });
+    },
   };
 }
 
