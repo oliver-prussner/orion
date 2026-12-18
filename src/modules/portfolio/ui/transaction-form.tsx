@@ -15,6 +15,8 @@ const TYPES = [
   ["fee", "Fee"],
   ["split", "Share split or consolidation"],
   ["takeover", "Takeover paid in shares"],
+  ["capital_return", "Capital return"],
+  ["demerger", "Demerger"],
 ] as const;
 type Kind = (typeof TYPES)[number][0];
 
@@ -50,7 +52,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             ))}
           </select>
         </label>
-        <Field label={kind === "split" ? "Effective date" : kind === "takeover" ? "Implementation date" : "Date"} name="tradeDate" type="date" required />
+        <Field label={kind === "split" ? "Effective date" : kind === "takeover" || kind === "demerger" ? "Implementation date" : kind === "capital_return" ? "Payment date" : "Date"} name="tradeDate" type="date" required />
 
         {(kind === "buy" || kind === "sell") && (
           <>
@@ -90,6 +92,21 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
+        {kind === "capital_return" && (
+          <>
+            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="Amount returned" name="amount" required {...number} hint="Total for the whole holding" />
+          </>
+        )}
+        {kind === "demerger" && (
+          <>
+            <Field label="Code held" name="code" required maxLength={6} />
+            <Field label="Code received" name="relatedCode" required maxLength={6} />
+            <Field label="Units received" name="relatedQuantity" required {...number} />
+            <Field label="Cost base moved %" name="costBasePercent" required {...number} hint="From the company's or ATO's demerger notice" />
+            <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
+          </>
+        )}
         <Field label="Notes" name="notes" maxLength={500} />
         <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
           {pending ? "Saving…" : "Add transaction"}
@@ -97,6 +114,12 @@ export function TransactionForm({ accountId }: { accountId: string }) {
       </div>
       {kind === "takeover" && (
         <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip rollover). Takeovers with a cash part are not supported yet.</p>
+      )}
+      {kind === "capital_return" && (
+        <p className="text-xs text-muted">The return lowers the cost base of each parcel by its share. Any amount above a parcel&apos;s cost base counts as a capital gain on the payment date.</p>
+      )}
+      {kind === "demerger" && (
+        <p className="text-xs text-muted">You keep the shares you hold. The new shares take the stated % of their cost base and keep the original purchase dates (demerger roll-over).</p>
       )}
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
