@@ -93,3 +93,47 @@ export const valuationForecasts = pgTable(
     ...ownRowsInsertRead("valuation_forecasts", t.userId),
   ],
 ).enableRLS();
+
+/**
+ * Comparable-company valuation versions (roadmap C2, issue #91). Kept apart from
+ * DCF versions because their inputs differ; shown beside the DCF. Each version
+ * stores the peers (with reasons), their figures and prices, and the multiples
+ * used, so it can be reproduced after the peer set changes. Immutable.
+ */
+export const comparablesVersions = pgTable(
+  "comparables_versions",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    versionNumber: integer("version_number").notNull(),
+    asOf: date("as_of").notNull(),
+    currency: currencyCode("currency").notNull(),
+    /** Range across usable multiples: lowest lower-quartile value, median of the medians, highest upper-quartile value. */
+    lowValuePerShare: numeric("low_value_per_share").notNull(),
+    midValuePerShare: numeric("mid_value_per_share").notNull(),
+    highValuePerShare: numeric("high_value_per_share").notNull(),
+    multiplesUsed: integer("multiples_used").notNull(),
+    /** core/valuation ComparablesInputs, exactly as valued. */
+    inputs: jsonb("inputs").notNull(),
+    /** The finance library's ComparablesResult as JSON. */
+    outputs: jsonb("outputs").notNull(),
+    notes: text("notes"),
+    changeSummary: text("change_summary"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("comparables_versions_user_security_number_uq").on(t.userId, t.securityId, t.versionNumber),
+    check("comparables_versions_number_positive", sql`version_number > 0`),
+    check("comparables_versions_currency_format", currencyCheck("currency")),
+    check("comparables_versions_range", sql`low_value_per_share <= mid_value_per_share and mid_value_per_share <= high_value_per_share`),
+    check("comparables_versions_multiples_used", sql`multiples_used between 1 and 6`),
+    check("comparables_versions_notes_length", sql`notes is null or char_length(notes) <= 5000`),
+    check("comparables_versions_change_summary", sql`version_number = 1 or (change_summary is not null and length(btrim(change_summary)) > 0)`),
+    ...ownRowsInsertRead("comparables_versions", t.userId),
+  ],
+).enableRLS();

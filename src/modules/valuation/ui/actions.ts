@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { ComparablesVersionError, comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
 import { PeerSetInputError, peerSetsRepository } from "@/core/db/repositories/peer-sets";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { plainDate, ValuationError } from "@/core/finance";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
+import { loadComparablesInputs } from "../services/load-comparables";
 import { parsePeerLines, PeerLinesError } from "../services/peer-lines";
 
 export interface ValuationFormState {
@@ -100,6 +102,36 @@ export async function savePeersAction(form: FormData): Promise<void> {
     await peerSetsRepository(db, user.id).savePeers(securityId, { peers, notes: String(form.get("notes") ?? "") });
   } catch (e) {
     if (e instanceof PeerLinesError || e instanceof PeerSetInputError) error = e.message;
+    else throw e;
+  }
+  revalidatePath("/valuation");
+  redirect(back(error));
+}
+
+/** Re-builds the comparables snapshot on the server and saves it as an immutable version. */
+export async function saveComparablesAction(form: FormData): Promise<void> {
+  const securityId = String(form.get("securityId") ?? "");
+  if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
+  const back = (error?: string) => `/valuation?security=${securityId}${error ? `&comparablesError=${encodeURIComponent(error)}` : ""}#comparables`;
+  const user = await signedInUser();
+  if (!user) redirect(back("Please sign in again."));
+  const asOf = z.iso.date().safeParse(form.get("asOf"));
+  if (!asOf.success) redirect(back("Choose the date the valuation reflects."));
+  const db = getDb();
+  let error: string | undefined;
+  try {
+    const loaded = await loadComparablesInputs(db, user.id, securityId);
+    if ("noPeers" in loaded) throw new ComparablesVersionError("Choose peers first.");
+    if ("error" in loaded) throw new ComparablesVersionError(loaded.error);
+    await comparablesVersionsRepository(db, user.id).saveVersion({
+      securityId,
+      asOf: plainDate(asOf.data),
+      inputs: loaded.inputs,
+      notes: String(form.get("notes") ?? "").slice(0, 5000),
+      changeSummary: String(form.get("changeSummary") ?? "").slice(0, 500),
+    });
+  } catch (e) {
+    if (e instanceof ComparablesVersionError || e instanceof ValuationError) error = e.message;
     else throw e;
   }
   revalidatePath("/valuation");
