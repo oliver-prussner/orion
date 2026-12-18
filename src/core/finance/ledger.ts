@@ -14,7 +14,10 @@ import type { Money } from "./money";
  * - `fxRate`: 1 unit of the event's currency = fxRate units of the base currency.
  * - Sales use the oldest parcels first (FIFO, D-014).
  * - Splits change quantities, never cost. Scrip-for-scrip takeovers carry each
- *   parcel's cost and acquisition date over to the new security.
+ *   parcel's cost and acquisition date over to the new security. Units given up
+ *   come from the oldest parcels (partial takeovers). With a cash part, the cost
+ *   base is split by cash / (cash + market value of the shares): the cash share
+ *   is a disposal, the rest rolls over. An exchange at a loss gets no roll-over.
  * - A capital return (C7, issue #103) is spread over the parcels held by units.
  *   It reduces each parcel's cost base; any amount above a parcel's cost base is
  *   a capital gain on the return date (ATO CGT event G1), recorded with zero units
@@ -60,7 +63,10 @@ export type LedgerEvent =
       readonly quantity: Decimal;
       readonly newSecurityId: string;
       readonly newQuantity: Decimal;
+      /** Cash paid as well as the shares (part-cash takeover). */
       readonly cash?: Money | null;
+      /** Market value of all the shares received, on the implementation date. Needed when there is cash, to split the cost base. */
+      readonly newMarketValue?: Money | null;
     });
 
 export interface Parcel {
@@ -314,26 +320,76 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
         positive(event, "quantity", event.quantity);
         positive(event, "new quantity", event.newQuantity);
         if (event.newSecurityId === event.securityId) throw new LedgerError(event.id, "takeover must exchange into a different security");
-        if (event.cash && !event.cash.amount.isZero()) {
-          throw new LedgerError(event.id, "takeovers with a cash component are not supported yet; record them by hand after checking the tax treatment");
-        }
         const list = parcels.get(event.securityId) ?? [];
         const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
-        if (!held.equals(event.quantity)) {
-          throw new LedgerError(event.id, `exchanges ${event.quantity} units but ${held} are held; partial takeovers are not supported`);
+        if (held.lessThan(event.quantity)) {
+          throw new LedgerError(event.id, `exchanges ${event.quantity} units but only ${held} are held on ${event.date}`);
         }
-        const ratio = event.newQuantity.dividedBy(event.quantity);
+        const cashBase = event.cash ? toBase(event, event.cash) : ZERO;
+        notNegative(event, "cash", cashBase);
+        let marketValue = ZERO;
+        if (cashBase.greaterThan(0)) {
+          if (!event.newMarketValue) throw new LedgerError(event.id, "a takeover with cash needs the market value of the shares received to split the cost base");
+          marketValue = toBase(event, event.newMarketValue);
+          positive(event, "market value of the shares received", marketValue);
+        }
+
+        // Units given up come from the oldest parcels first, like a sale.
+        const slices: Parcel[] = [];
+        let remaining = event.quantity;
+        while (remaining.greaterThan(0)) {
+          const parcel = list[0]!;
+          const used = Decimal.min(parcel.quantity, remaining);
+          const whole = used.equals(parcel.quantity);
+          const cost = whole ? parcel.costBase : parcel.costBase.times(used).dividedBy(parcel.quantity);
+          slices.push({ ...parcel, quantity: used, costBase: cost });
+          remaining = remaining.minus(used);
+          if (whole) list.shift();
+          else list[0] = { ...parcel, quantity: parcel.quantity.minus(used), costBase: parcel.costBase.minus(cost) };
+        }
+        if (list.length === 0) parcels.delete(event.securityId);
+
+        const totalCost = slices.reduce((sum, p) => sum.plus(p.costBase), ZERO);
+        const consideration = cashBase.plus(marketValue);
+        // Scrip-for-scrip roll-over is only available when the exchange makes a gain.
+        // A part-cash exchange at a loss is a full disposal: the new shares start at market value.
+        const rollover = cashBase.isZero() || consideration.greaterThanOrEqualTo(totalCost);
+        const cashFraction = cashBase.isZero() ? ZERO : cashBase.dividedBy(consideration);
+
         let given = ZERO;
-        const converted = list.map((p, index) => {
-          // The last parcel takes the remainder so new quantities add up exactly.
-          const quantity = index === list.length - 1 ? event.newQuantity.minus(given) : p.quantity.times(ratio);
+        const converted: Parcel[] = slices.map((slice, index) => {
+          const last = index === slices.length - 1;
+          const quantity = last ? event.newQuantity.minus(given) : event.newQuantity.times(slice.quantity).dividedBy(event.quantity);
           given = given.plus(quantity);
-          return { ...p, securityId: event.newSecurityId, quantity };
+          const share = slice.quantity.dividedBy(event.quantity);
+          const record = (proceeds: Decimal, cost: Decimal, units: Decimal) =>
+            realisedGains.push({
+              saleEventId: event.id,
+              securityId: event.securityId,
+              sourceEventId: slice.sourceEventId,
+              acquiredOn: slice.acquiredOn,
+              disposedOn: event.date,
+              quantity: units,
+              costBase: cost,
+              proceeds,
+              gain: proceeds.minus(cost),
+              daysHeld: daysBetween(slice.acquiredOn, event.date),
+            });
+          if (!rollover) {
+            record(consideration.times(share), slice.costBase, slice.quantity);
+            return { securityId: event.newSecurityId, sourceEventId: event.id, acquiredOn: event.date, quantity, costBase: marketValue.times(share) };
+          }
+          if (cashBase.greaterThan(0)) {
+            // The cash part is a disposal of that share of the cost base.
+            const cashCost = slice.costBase.times(cashFraction);
+            record(cashBase.times(share), cashCost, slice.quantity.times(cashFraction));
+            return { ...slice, securityId: event.newSecurityId, quantity, costBase: slice.costBase.minus(cashCost) };
+          }
+          return { ...slice, securityId: event.newSecurityId, quantity };
         });
-        parcels.delete(event.securityId);
+        if (event.cash) moveCash(event.cash, 1);
         const target = parcels.get(event.newSecurityId) ?? [];
-        const merged = [...target, ...converted].sort((a, b) => compareDates(a.acquiredOn, b.acquiredOn));
-        parcels.set(event.newSecurityId, merged);
+        parcels.set(event.newSecurityId, [...target, ...converted].sort((a, b) => compareDates(a.acquiredOn, b.acquiredOn)));
         break;
       }
     }

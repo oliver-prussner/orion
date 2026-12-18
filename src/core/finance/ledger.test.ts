@@ -85,8 +85,8 @@ describe("replayLedger rules", () => {
       [[buy, { id: "s", type: "sell", date: day("2026-01-03"), securityId: "A", quantity: d(11), amount: aud("1"), fees: aud("0") }], /only 10 are held/],
       [[buy, { id: "e", type: "deposit", date: day("2026-01-01"), amount: aud("5") }], /before the previous transaction/],
       [[{ ...buy, amount: money("100", "USD"), fees: money("0", "USD") }], /needs an exchange rate/],
-      [[buy, { id: "k", type: "takeover", date: day("2026-01-05"), securityId: "A", quantity: d(5), newSecurityId: "B", newQuantity: d(1) }], /partial takeovers/],
-      [[buy, { id: "k", type: "takeover", date: day("2026-01-05"), securityId: "A", quantity: d(10), newSecurityId: "B", newQuantity: d(1), cash: aud("3") }], /cash component/],
+      [[buy, { id: "k", type: "takeover", date: day("2026-01-05"), securityId: "A", quantity: d(11), newSecurityId: "B", newQuantity: d(1) }], /only 10 are held/],
+      [[buy, { id: "k", type: "takeover", date: day("2026-01-05"), securityId: "A", quantity: d(10), newSecurityId: "B", newQuantity: d(1), cash: aud("3") }], /market value/],
       [[{ id: "x", type: "split", date: day("2026-01-05"), securityId: "Z", from: d(1), to: d(2) }], /not held/],
     ];
     for (const [events, message] of cases) {
@@ -171,5 +171,48 @@ describe("demergers (C7, #103)", () => {
     expect(() => replayLedger("AUD", [...base, m({ costBaseShare: "1.5" })])).toThrow(/between 0 and 1/);
     expect(() => replayLedger("AUD", [...base, m({ newSecurityId: "P" })])).toThrow(/different security/);
     expect(() => replayLedger("AUD", [...base, m({ securityId: "X" })])).toThrow(/not held/);
+  });
+});
+
+describe("partial and part-cash takeovers (C7, #104)", () => {
+  const buy = (id: string, date: string, quantity: number, cost: string): LedgerEvent => ({
+    id, type: "buy", date: day(date), securityId: "T", quantity: d(quantity), amount: aud(cost), fees: aud("0"),
+  });
+
+  it("exchanges only the units given up, oldest parcels first (hand-worked)", () => {
+    // 60 units cost 600 then 40 cost 800. 70 given up for 35 N: all of parcel 1 and 10 of parcel 2 (cost 200).
+    const r = replayLedger("AUD", [
+      buy("b1", "2024-01-02", 60, "600"),
+      buy("b2", "2024-06-03", 40, "800"),
+      { id: "k", type: "takeover", date: day("2025-02-01"), securityId: "T", quantity: d(70), newSecurityId: "N", newQuantity: d(35) },
+    ]);
+    expect(r.parcels.map((p) => [p.securityId, p.sourceEventId, p.quantity.toFixed(), p.costBase.toFixed(2), p.acquiredOn])).toEqual([
+      ["T", "b2", "30", "600.00", "2024-06-03"],
+      ["N", "b1", "30", "600.00", "2024-01-02"],
+      ["N", "b2", "5", "200.00", "2024-06-03"],
+    ]);
+    expect(r.realisedGains).toEqual([]);
+  });
+
+  it("splits cost base between cash and shares when there is a gain (hand-worked)", () => {
+    // 100 units cost 1,000. Paid 300 cash plus 50 N worth 900: cash fraction 300 / 1,200 = 25%.
+    // Cash part: cost 250, proceeds 300, gain 50. Shares keep cost 750 and the original date.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-03-01", 100, "1000"),
+      { id: "k", type: "takeover", date: day("2025-02-01"), securityId: "T", quantity: d(100), newSecurityId: "N", newQuantity: d(50), cash: aud("300"), newMarketValue: aud("900") },
+    ]);
+    expect(r.parcels.map((p) => [p.securityId, p.quantity.toFixed(), p.costBase.toFixed(2), p.acquiredOn])).toEqual([["N", "50", "750.00", "2023-03-01"]]);
+    expect(r.realisedGains.map((g) => [g.costBase.toFixed(2), g.proceeds.toFixed(2), g.gain.toFixed(2), g.quantity.toFixed()])).toEqual([["250.00", "300.00", "50.00", "25"]]);
+    expect(r.cash.get("AUD")!.toFixed(2)).toBe("-700.00");
+  });
+
+  it("treats a part-cash exchange at a loss as a full disposal with no roll-over (hand-worked)", () => {
+    // Cost 1,000; 200 cash plus shares worth 500 = 700: loss of 300, new shares start at 500 on the takeover date.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-03-01", 100, "1000"),
+      { id: "k", type: "takeover", date: day("2025-02-01"), securityId: "T", quantity: d(100), newSecurityId: "N", newQuantity: d(50), cash: aud("200"), newMarketValue: aud("500") },
+    ]);
+    expect(r.parcels.map((p) => [p.sourceEventId, p.costBase.toFixed(2), p.acquiredOn])).toEqual([["k", "500.00", "2025-02-01"]]);
+    expect(r.realisedGains.map((g) => g.gain.toFixed(2))).toEqual(["-300.00"]);
   });
 });

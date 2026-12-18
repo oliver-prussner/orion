@@ -103,7 +103,7 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
  * - split: holders of `split_from` shares receive `split_to` shares.
  * - takeover (scrip for scrip): `quantity` of `security_id` is exchanged for
  *   `related_quantity` of `related_security_id`, cost base carried over, plus any
- *   cash in `amount`.
+ *   cash in `amount`; `price` is then the market value of each share received.
  * - capital_return: `amount` returned on the whole holding of `security_id`.
  * - demerger: holders of `security_id` receive `related_quantity` of
  *   `related_security_id` in total; `cost_base_percent` of the original cost
