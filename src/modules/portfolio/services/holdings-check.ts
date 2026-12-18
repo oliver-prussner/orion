@@ -2,7 +2,7 @@ import type { PortfolioRepository } from "@/core/db/repositories/portfolio";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import { currency, holdingsFromParcels, replayLedger, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { CommsecHoldings } from "../import/commsec-holdings-csv";
-import { toLedgerEvents } from "./ledger-events";
+import { toLedgerEvents } from "@/core/portfolio";
 
 /**
  * Compares the broker's holdings on a date with what Orion's ledger gives for
