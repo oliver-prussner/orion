@@ -1,0 +1,38 @@
+"use client";
+
+import { useActionState } from "react";
+import { createComparisonAction, type FormState } from "./actions";
+
+const INITIAL: FormState = { status: "idle", message: "" };
+const field = "rounded border border-border bg-transparent px-2 py-1.5";
+
+export function CreateComparisonForm() {
+  const [state, action, pending] = useActionState(createComparisonAction, INITIAL);
+  return (
+    <form key={state.message} action={action} className="flex max-w-xl flex-col gap-3">
+      <label className="flex flex-col gap-1 text-sm">
+        Comparison name
+        <input name="name" required maxLength={80} defaultValue={state.values?.name} placeholder="e.g. Copper miners" className={field} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Companies
+        <input name="companies" required maxLength={400} defaultValue={state.values?.companies} placeholder="e.g. BHP, RIO, NYSE:FCX" className={field} />
+        <span className="text-xs text-muted">Two to ten codes. Bare codes are ASX; prefix US codes with NYSE: or NASDAQ:. The first company anchors the financial years.</span>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        What do you want to find out? (optional)
+        <textarea name="purpose" maxLength={500} rows={2} defaultValue={state.values?.purpose} className={field} />
+      </label>
+      <div>
+        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+          {pending ? "Creating…" : "Create comparison"}
+        </button>
+      </div>
+      {state.message && (
+        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+          {state.message}
+        </p>
+      )}
+    </form>
+  );
+}

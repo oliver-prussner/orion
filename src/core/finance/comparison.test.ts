@@ -54,6 +54,14 @@ describe("alignPeriods", () => {
     expect(rows[0]!.flags).toEqual([]);
   });
 
+  it("flags an unknown accounting standard even when the other is known", () => {
+    const rows = alignPeriods([
+      { companyId: "A", periods: [fy("2025-06-30", "AASB")] },
+      { companyId: "B", periods: [fy("2025-06-30", "unknown")] },
+    ]);
+    expect(rows[0]!.flags).toEqual([{ kind: "different-standards", standards: ["AASB", "unknown"] }]);
+  });
+
   it("flags a company with no annual period in the window and ignores half years", () => {
     const rows = alignPeriods([
       { companyId: "A", periods: [fy("2025-06-30")] },

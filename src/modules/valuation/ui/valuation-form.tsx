@@ -1,8 +1,10 @@
 "use client";
 
 import { useActionState } from "react";
-import { SCENARIO_LABELS, YEARLY_FIELDS, type FormValues } from "../services/form-inputs";
+import { SCENARIO_LABELS, YEARLY_FIELDS } from "../services/form-fields";
 import { saveValuationAction, type ValuationFormState } from "./actions";
+
+type FormValues = Record<string, string>;
 
 const SCENARIOS = ["bear", "base", "bull"] as const;
 const input = "rounded border border-border bg-transparent px-2 py-1.5";

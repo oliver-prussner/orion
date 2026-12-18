@@ -1,5 +1,6 @@
-import { SCENARIO_NAMES, toDecimal, type ScenarioName } from "@/core/finance";
+import { SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
+import { SCENARIO_LABELS, YEARLY_FIELDS } from "./form-fields";
 
 /**
  * Converts the valuation form (plain strings, percentages as typed by ollie) to
@@ -18,17 +19,7 @@ export class ValuationFormError extends Error {
 }
 
 export const MAX_YEARS = 15;
-export const SCENARIO_LABELS: Record<ScenarioName, string> = { bear: "Bear", base: "Base", bull: "Bull" };
-
-/** Yearly fields: form key suffix, stored key and plain-language name. */
-export const YEARLY_FIELDS = [
-  { key: "growth", field: "revenueGrowth", label: "Revenue growth %" },
-  { key: "margin", field: "ebitMargin", label: "EBIT margin %" },
-  { key: "tax", field: "taxRate", label: "Tax rate %" },
-  { key: "da", field: "depreciationToRevenue", label: "D&A % of revenue" },
-  { key: "capex", field: "capexToRevenue", label: "Capex % of revenue" },
-  { key: "nwc", field: "netWorkingCapitalToRevenue", label: "Working capital % of revenue" },
-] as const;
+export { SCENARIO_LABELS, YEARLY_FIELDS } from "./form-fields";
 
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
 

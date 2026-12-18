@@ -95,3 +95,45 @@ describe("replayLedger rules", () => {
     }
   });
 });
+
+describe("capital returns (C7, #103)", () => {
+  const buy = (id: string, date: string, quantity: number, cost: string): LedgerEvent => ({
+    id, type: "buy", date: day(date), securityId: "R", quantity: d(quantity), amount: aud(cost), fees: aud("0"),
+  });
+
+  it("reduces each parcel's cost base by its share of the return (hand-worked)", () => {
+    // 100 units cost 500, 300 units cost 900. Return of 0.50 per unit = 200: shares 50 and 150.
+    const r = replayLedger("AUD", [
+      buy("b1", "2024-01-10", 100, "500"),
+      buy("b2", "2025-03-01", 300, "900"),
+      { id: "c1", type: "capital_return", date: day("2025-06-01"), securityId: "R", amount: aud("200") },
+    ]);
+    expect(r.parcels.map((p) => [p.sourceEventId, p.quantity.toFixed(), p.costBase.toFixed(2)])).toEqual([
+      ["b1", "100", "450.00"],
+      ["b2", "300", "750.00"],
+    ]);
+    expect(r.realisedGains).toEqual([]);
+    expect(r.cash.get("AUD")!.toFixed(2)).toBe("-1200.00");
+  });
+
+  it("records the amount above a parcel's cost base as a gain and leaves cost at zero (hand-worked)", () => {
+    // 10 units cost 20 (bought 2024-01-10) and 10 units cost 80. Return of 60 = 30 each:
+    // first parcel cost 20 → 0 with a 10 gain held 508 days; second 80 → 50.
+    const r = replayLedger("AUD", [
+      buy("b1", "2024-01-10", 10, "20"),
+      buy("b2", "2024-06-01", 10, "80"),
+      { id: "c1", type: "capital_return", date: day("2025-06-01"), securityId: "R", amount: aud("60") },
+    ]);
+    expect(r.parcels.map((p) => p.costBase.toFixed(2))).toEqual(["0.00", "50.00"]);
+    expect(r.realisedGains).toHaveLength(1);
+    const g = r.realisedGains[0]!;
+    expect([g.saleEventId, g.sourceEventId, g.quantity.toFixed(), g.gain.toFixed(2), g.daysHeld]).toEqual(["c1", "b1", "0", "10.00", 508]);
+  });
+
+  it("refuses a return on a security not held, or a zero amount", () => {
+    expect(() => replayLedger("AUD", [{ id: "c1", type: "capital_return", date: day("2025-06-01"), securityId: "R", amount: aud("1") }])).toThrow(LedgerError);
+    expect(() =>
+      replayLedger("AUD", [buy("b1", "2024-01-10", 1, "1"), { id: "c1", type: "capital_return", date: day("2025-06-01"), securityId: "R", amount: aud("0") }]),
+    ).toThrow(/greater than zero/);
+  });
+});
