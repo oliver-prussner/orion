@@ -7,6 +7,7 @@ import {
   pgEnum,
   pgPolicy,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
@@ -153,6 +154,65 @@ export const fxRatesDaily = pgTable(
     check("fx_rates_daily_positive", sql`rate > 0`),
     readForSignedIn("fx_rates_daily_read"),
   ],
+);
+
+export const corporateActionTypeEnum = pgEnum("corporate_action_type", ["dividend", "split"]);
+
+/**
+ * Dividends and splits as each provider reported them (issue #170). Reference
+ * data shared by all users, written only by server jobs; the ledger stays the
+ * source of truth for ollie's holdings, and these are only used to check it.
+ */
+export const corporateActions = pgTable(
+  "corporate_actions",
+  {
+    id: id(),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    type: corporateActionTypeEnum("type").notNull(),
+    /** Ex-date in the exchange's time zone. */
+    exDate: date("ex_date").notNull(),
+    payDate: date("pay_date"),
+    /** Dividend: cash per share, in `currency`. */
+    amount: numeric("amount"),
+    currency: currencyCode("currency"),
+    /** Dividend: percentage franked, 0 to 100; null if unknown. */
+    frankingPercent: numeric("franking_percent"),
+    /** Split: holders of `split_from` shares receive `split_to` shares. */
+    splitFrom: numeric("split_from"),
+    splitTo: numeric("split_to"),
+    provider: text("provider").notNull(),
+    licence: licenceEnum("licence").notNull(),
+    retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("corporate_actions_security_type_date_provider_uq").on(t.securityId, t.type, t.exDate, t.provider),
+    check(
+      "corporate_actions_shape",
+      sql`(type = 'dividend' and amount is not null and amount >= 0 and currency is not null and split_from is null and split_to is null
+        and (franking_percent is null or (franking_percent >= 0 and franking_percent <= 100)))
+        or (type = 'split' and split_from > 0 and split_to > 0 and amount is null and currency is null and franking_percent is null)`,
+    ),
+    check("corporate_actions_currency_format", sql`currency is null or currency ~ '^[A-Z]{3}$'`),
+    readForSignedIn("corporate_actions_read"),
+  ],
+);
+
+/** When each security's corporate actions were last read from a provider, and up to which date. */
+export const corporateActionSyncs = pgTable(
+  "corporate_action_syncs",
+  {
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull(),
+    /** The last day the read covered. */
+    checkedTo: date("checked_to").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.securityId, t.provider] }), readForSignedIn("corporate_action_syncs_read")],
 );
 
 /**

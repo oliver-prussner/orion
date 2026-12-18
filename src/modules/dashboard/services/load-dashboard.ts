@@ -1,3 +1,4 @@
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -15,7 +16,7 @@ import {
   type ValuationSummary,
 } from "@/core/finance";
 import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "@/core/portfolio";
-import { attentionItems, type AttentionItem } from "./attention";
+import { attentionItems, missingEntryItems, type AttentionItem } from "./attention";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
@@ -93,7 +94,11 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   const [valuedCloses, valuedSecurities] = await Promise.all([prices.latestCloses(valuedIds, asOf), securityMasterRepository(db).findByIds(valuedIds)]);
   const gaps = valuationGaps(values, valuedCloses, valuedSecurities, new Set(held), new Set(items.map((v) => v.security.id)));
 
-  const attention = attentionItems(snapshot);
+  const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
+  const actions = await corporateActionsRepository(db).listForSecurities(traded);
+  // Ledger problems first, then entries that look missing, then prices.
+  const portfolioItems = attentionItems(snapshot);
+  const attention = [...portfolioItems.filter((i) => i.kind === "ledger"), ...missingEntryItems(snapshot, actions), ...portfolioItems.filter((i) => i.kind !== "ledger")];
   if (research.dueForReview.length > 0) {
     const tickers = research.dueForReview.map((e) => e.ticker).join(", ");
     attention.push({ kind: "review-due", text: `Research due for review: ${tickers}.`, href: "/research" });

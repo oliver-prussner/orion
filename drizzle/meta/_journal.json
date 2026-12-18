@@ -183,6 +183,13 @@
       "when": 1797631814601,
       "tag": "0025_catalyst_calendar",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797632593663,
+      "tag": "0026_corporate_actions",
+      "breakpoints": true
     }
   ]
 }
