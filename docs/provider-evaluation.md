@@ -53,9 +53,37 @@ Findings:
 - Frankfurter (ECB): 255 daily AUD/USD rates for the last 12 months, last 0.6442 on 2026-12-15. ECB rates are set against the euro at 14:15 CET, so AUD/USD is a cross rate, not a quoted one.
 - Reserve Bank of Australia F11.1: 995 daily rows from 3 Jan 2023 to 16 Dec 2026 for 22 currencies; AUD/USD 0.6425 on 16 Dec 2026. The RBA quotes AUD/USD directly at about 4 pm Sydney time, which suits Australian tax reporting better. Its AUD/USD series is sourced from WM/Reuters.
 
+### EODHD prices (run 2026-12-16)
+
+- 15 of 15 requests succeeded (10 ASX, 5 US), 12 months of end-of-day bars each.
+- ASX: 254 bars per security. That is 7 fewer than the weekdays in the window, against about 8 ASX trading holidays, so no trading days appear to be missing; the exact holiday match still needs checking against the ASX calendar.
+
+### EODHD dividends (run 2026-12-18)
+
+15 of 15 requests succeeded. Each row has ex-date, payment date, amount and currency; `value` and `unadjustedValue` agree (no splits in the window). Two ASX dividends a year for each ASX company (three for Goodman, including one already declared for 30 Dec 2026) and four a year for each US company, including declared future payments (for example Microsoft's February 2027 dividend).
+
+| Security | Ex-dates and amounts (AUD or USD per share) |
+| --- | --- |
+| BHP | 2026-03-05 1.03847; 2026-09-03 1.37989 |
+| CBA | 2026-02-18 2.35; 2026-08-19 2.70 |
+| CSL | 2026-03-10 1.80983; 2026-09-09 2.24377 |
+| WES | 2026-02-24 1.02; 2026-09-01 1.20 |
+| WOW | 2026-03-04 0.45; 2026-09-01 0.52 |
+| MQG | 2026-05-18 4.20; 2026-11-11 3.25 |
+| TLS | 2026-02-25 0.105; 2026-08-26 0.105 |
+| FMG | 2026-03-02 0.62; 2026-09-01 0.46 |
+| RIO | 2026-03-05 3.67079; 2026-08-13 2.96411 |
+| GMG | 2025-12-30 0.15; 2026-06-29 0.15; 2026-12-30 0.15 |
+
+Findings:
+
+- Franking is not included. Orion needs the franking percentage for tax, so it must come from the CommSec statement or the company's dividend announcement (Appendix 3A.1), not from EODHD.
+- BHP, CSL and RIO pay in US dollars; EODHD gives the AUD amount, converted by EODHD. The rate it used is not stated, so the AUD amount actually received should come from the holding statement.
+- Not yet checked against the companies' announcements: this environment cannot open asx.com.au or company sites. Press coverage describes Telstra's FY26 final dividend as an increase, while EODHD shows 0.105 for both halves; that needs checking against Telstra's 3A.1 before EODHD dividends are trusted.
+
 ### Pending
 
-EODHD prices, dividends, splits and fundamentals probe (need the `EODHD_API_KEY` secret). ASX annual report checks follow once EODHD data is in.
+EODHD splits and fundamentals probe (one run a day on the free plan). Dividend amounts checked against ASX announcements.
 
 ## Decision
 
