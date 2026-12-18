@@ -15,6 +15,10 @@ import type { Money } from "./money";
  * - Sales use the oldest parcels first (FIFO, D-014).
  * - Splits change quantities, never cost. Scrip-for-scrip takeovers carry each
  *   parcel's cost and acquisition date over to the new security.
+ * - A capital return (C7, issue #103) is spread over the parcels held by units.
+ *   It reduces each parcel's cost base; any amount above a parcel's cost base is
+ *   a capital gain on the return date (ATO CGT event G1), recorded with zero units
+ *   disposed and the parcel's acquisition date, so the 12-month discount test applies.
  */
 
 interface EventBase {
@@ -36,6 +40,7 @@ export type LedgerEvent =
       readonly withholdingTax?: Money | null;
     })
   | (EventBase & { readonly type: "split"; readonly securityId: string; readonly from: Decimal; readonly to: Decimal })
+  | (EventBase & { readonly type: "capital_return"; readonly securityId: string; readonly amount: Money })
   | (EventBase & {
       readonly type: "takeover";
       readonly securityId: string;
@@ -231,6 +236,41 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
           event.securityId,
           list.map((p) => ({ ...p, quantity: p.quantity.times(event.to).dividedBy(event.from) })),
         );
+        break;
+      }
+      case "capital_return": {
+        positive(event, "amount", event.amount.amount);
+        const list = parcels.get(event.securityId);
+        if (!list) throw new LedgerError(event.id, "capital return on a security that is not held");
+        const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        const total = toBase(event, event.amount);
+        let left = total;
+        parcels.set(
+          event.securityId,
+          list.map((p, index) => {
+            // The last parcel takes the remainder so the parts add up to the return exactly.
+            const share = index === list.length - 1 ? left : total.times(p.quantity).dividedBy(held);
+            left = left.minus(share);
+            const reduction = Decimal.min(share, p.costBase);
+            const excess = share.minus(reduction);
+            if (excess.greaterThan(0)) {
+              realisedGains.push({
+                saleEventId: event.id,
+                securityId: event.securityId,
+                sourceEventId: p.sourceEventId,
+                acquiredOn: p.acquiredOn,
+                disposedOn: event.date,
+                quantity: ZERO,
+                costBase: ZERO,
+                proceeds: excess,
+                gain: excess,
+                daysHeld: daysBetween(p.acquiredOn, event.date),
+              });
+            }
+            return { ...p, costBase: p.costBase.minus(reduction) };
+          }),
+        );
+        moveCash(event.amount, 1);
         break;
       }
       case "takeover": {
