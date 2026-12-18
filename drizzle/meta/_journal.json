@@ -131,8 +131,15 @@
     {
       "idx": 18,
       "version": "7",
-      "when": 1797627272639,
-      "tag": "0018_comparables_versions",
+      "when": 1797627387278,
+      "tag": "0018_capital_returns_and_demergers",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797627987822,
+      "tag": "0019_comparables_versions",
       "breakpoints": true
     }
   ]

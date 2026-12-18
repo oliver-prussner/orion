@@ -27,6 +27,7 @@ ALTER TABLE "comparables_versions" ADD CONSTRAINT "comparables_versions_user_id_
 ALTER TABLE "comparables_versions" ADD CONSTRAINT "comparables_versions_security_id_securities_id_fk" FOREIGN KEY ("security_id") REFERENCES "public"."securities"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE UNIQUE INDEX "comparables_versions_user_security_number_uq" ON "comparables_versions" USING btree ("user_id","security_id","version_number");--> statement-breakpoint
 CREATE POLICY "comparables_versions_select_own" ON "comparables_versions" AS PERMISSIVE FOR SELECT TO "authenticated" USING ("comparables_versions"."user_id" = (select auth.uid()));--> statement-breakpoint
-CREATE POLICY "comparables_versions_insert_own" ON "comparables_versions" AS PERMISSIVE FOR INSERT TO "authenticated" WITH CHECK ("comparables_versions"."user_id" = (select auth.uid()));--> statement-breakpoint
+CREATE POLICY "comparables_versions_insert_own" ON "comparables_versions" AS PERMISSIVE FOR INSERT TO "authenticated" WITH CHECK ("comparables_versions"."user_id" = (select auth.uid()));
+--> statement-breakpoint
 -- Comparables versions are immutable like DCF versions: a correction is a new version.
 CREATE TRIGGER comparables_versions_immutable BEFORE UPDATE OR DELETE ON public.comparables_versions FOR EACH ROW EXECUTE FUNCTION public.valuation_immutable_guard();

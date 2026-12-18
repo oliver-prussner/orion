@@ -1,5 +1,5 @@
 {
-  "id": "5bb93d36-26e6-420b-bb4b-cc20f364c368",
+  "id": "db82cd59-ed17-473a-8379-1ddb46c6bda0",
   "prevId": "5cd348b8-597e-4522-be62-2925666f12be",
   "version": "7",
   "dialect": "postgresql",
@@ -1421,210 +1421,6 @@
         }
       },
       "isRLSEnabled": false
-    },
-    "public.comparables_versions": {
-      "name": "comparables_versions",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version_number": {
-          "name": "version_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "low_value_per_share": {
-          "name": "low_value_per_share",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "mid_value_per_share": {
-          "name": "mid_value_per_share",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "high_value_per_share": {
-          "name": "high_value_per_share",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "multiples_used": {
-          "name": "multiples_used",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inputs": {
-          "name": "inputs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "outputs": {
-          "name": "outputs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "change_summary": {
-          "name": "change_summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "comparables_versions_user_security_number_uq": {
-          "name": "comparables_versions_user_security_number_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "comparables_versions_user_id_users_id_fk": {
-          "name": "comparables_versions_user_id_users_id_fk",
-          "tableFrom": "comparables_versions",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "comparables_versions_security_id_securities_id_fk": {
-          "name": "comparables_versions_security_id_securities_id_fk",
-          "tableFrom": "comparables_versions",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "comparables_versions_select_own": {
-          "name": "comparables_versions_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"comparables_versions\".\"user_id\" = (select auth.uid())"
-        },
-        "comparables_versions_insert_own": {
-          "name": "comparables_versions_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"comparables_versions\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "comparables_versions_number_positive": {
-          "name": "comparables_versions_number_positive",
-          "value": "version_number > 0"
-        },
-        "comparables_versions_currency_format": {
-          "name": "comparables_versions_currency_format",
-          "value": "currency ~ '^[A-Z]{3}$'"
-        },
-        "comparables_versions_range": {
-          "name": "comparables_versions_range",
-          "value": "low_value_per_share <= mid_value_per_share and mid_value_per_share <= high_value_per_share"
-        },
-        "comparables_versions_multiples_used": {
-          "name": "comparables_versions_multiples_used",
-          "value": "multiples_used between 1 and 6"
-        },
-        "comparables_versions_notes_length": {
-          "name": "comparables_versions_notes_length",
-          "value": "notes is null or char_length(notes) <= 5000"
-        },
-        "comparables_versions_change_summary": {
-          "name": "comparables_versions_change_summary",
-          "value": "version_number = 1 or (change_summary is not null and length(btrim(change_summary)) > 0)"
-        }
-      },
-      "isRLSEnabled": true
     },
     "public.valuation_forecasts": {
       "name": "valuation_forecasts",
@@ -3510,6 +3306,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "cost_base_percent": {
+          "name": "cost_base_percent",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "import_batch_id": {
           "name": "import_batch_id",
           "type": "uuid",
@@ -3746,7 +3548,11 @@
         },
         "transactions_shape": {
           "name": "transactions_shape",
-          "value": "case type\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n      end"
+          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
+        },
+        "transactions_cost_base_percent_only_demergers": {
+          "name": "transactions_cost_base_percent_only_demergers",
+          "value": "type::text = 'demerger' or cost_base_percent is null"
         },
         "transactions_franking_only_dividends": {
           "name": "transactions_franking_only_dividends",
@@ -7193,7 +6999,9 @@
         "fee",
         "interest",
         "split",
-        "takeover"
+        "takeover",
+        "capital_return",
+        "demerger"
       ]
     },
     "public.decision_action": {
