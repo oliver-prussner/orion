@@ -32,22 +32,24 @@ export interface ComparisonDataSource {
 }
 
 /**
- * The metrics Orion compares, all ratios so different currencies do not matter.
- * Material differences: one percentage point on margins and returns, two on
- * growth, 0.1x on leverage.
+ * The metrics Orion compares, keyed by the finance library's ratio codes
+ * (RATIO_DEFINITIONS). All are ratios or multiples, so different reporting
+ * currencies do not matter. Material differences: one percentage point on
+ * margins and returns, two on growth, five on cash conversion, 0.1 on leverage
+ * and 0.5x on interest cover.
  */
 export const COMPARISON_METRICS: readonly MetricDefinition[] = [
   { key: "gross_margin", label: "Gross margin", dimension: "profitability", higherIsBetter: true, materialDifference: toDecimal("0.01") },
-  { key: "operating_margin", label: "Operating margin", dimension: "profitability", higherIsBetter: true, materialDifference: toDecimal("0.01") },
+  { key: "operating_margin", label: "Operating (EBIT) margin", dimension: "profitability", higherIsBetter: true, materialDifference: toDecimal("0.01") },
   { key: "net_margin", label: "Net margin", dimension: "profitability", higherIsBetter: true, materialDifference: toDecimal("0.01") },
   { key: "revenue_growth", label: "Revenue growth", dimension: "growth", higherIsBetter: true, materialDifference: toDecimal("0.02") },
-  { key: "eps_growth", label: "EPS growth", dimension: "growth", higherIsBetter: true, materialDifference: toDecimal("0.02") },
   { key: "fcf_margin", label: "Free cash flow margin", dimension: "cash-flow", higherIsBetter: true, materialDifference: toDecimal("0.01") },
-  { key: "cash_conversion", label: "Free cash flow / net income", dimension: "cash-flow", higherIsBetter: true, materialDifference: toDecimal("0.05") },
+  { key: "fcf_conversion", label: "Cash conversion", dimension: "cash-flow", higherIsBetter: true, materialDifference: toDecimal("0.05") },
   { key: "roic", label: "Return on invested capital", dimension: "returns-on-capital", higherIsBetter: true, materialDifference: toDecimal("0.01") },
-  { key: "roe", label: "Return on equity", dimension: "returns-on-capital", higherIsBetter: true, materialDifference: toDecimal("0.01") },
+  { key: "return_on_equity", label: "Return on equity", dimension: "returns-on-capital", higherIsBetter: true, materialDifference: toDecimal("0.01") },
   { key: "net_debt_to_ebitda", label: "Net debt / EBITDA", dimension: "balance-sheet", higherIsBetter: false, materialDifference: toDecimal("0.1") },
-  { key: "debt_to_equity", label: "Debt / equity", dimension: "balance-sheet", higherIsBetter: false, materialDifference: toDecimal("0.1") },
+  { key: "debt_to_equity", label: "Debt to equity", dimension: "balance-sheet", higherIsBetter: false, materialDifference: toDecimal("0.1") },
+  { key: "interest_cover", label: "Interest cover", dimension: "balance-sheet", higherIsBetter: true, materialDifference: toDecimal("0.5") },
 ];
 
 export interface ComparisonResult {

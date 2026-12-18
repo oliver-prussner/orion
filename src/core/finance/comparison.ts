@@ -24,7 +24,8 @@ export class ComparisonError extends Error {
   }
 }
 
-export type AccountingStandard = "IFRS" | "AASB" | "US GAAP" | "other";
+/** "unknown" when the source does not say; a comparison then flags the standards as possibly different. */
+export type AccountingStandard = "IFRS" | "AASB" | "US GAAP" | "other" | "unknown";
 
 /** One reported financial period of one company. */
 export interface ComparablePeriod {
@@ -37,6 +38,8 @@ export interface ComparablePeriod {
   readonly standard: AccountingStandard;
   /** Reporting currency (ISO code). */
   readonly currency: string;
+  /** Where the figures came from, e.g. "sec_edgar, retrieved 2026-12-16"; shown beside the period. */
+  readonly source?: string;
 }
 
 export interface CompanyPeriods {
@@ -49,7 +52,7 @@ export type AlignmentFlag =
   | { readonly kind: "fiscal-year-end-gap"; readonly companyId: string; readonly months: number }
   /** No period of this company falls in the comparison year. */
   | { readonly kind: "missing-period"; readonly companyId: string }
-  /** Companies report under different accounting standards (IFRS-based standards count as one family). */
+  /** Companies report under different (or unknown) accounting standards (IFRS-based standards count as one family). */
   | { readonly kind: "different-standards"; readonly standards: readonly AccountingStandard[] }
   /** Companies report in different currencies; absolute amounts need converting before comparison. */
   | { readonly kind: "different-currencies"; readonly currencies: readonly string[] };
@@ -133,7 +136,7 @@ export function alignPeriods(companies: readonly CompanyPeriods[], maxRows = 5):
 
     const present = [...periods.values()].filter((p): p is ComparablePeriod => p !== null);
     const standards = [...new Set(present.map((p) => p.standard))];
-    if (new Set(standards.map(standardFamily)).size > 1) flags.push({ kind: "different-standards", standards });
+    if (new Set(standards.map(standardFamily)).size > 1 || standards.includes("unknown")) flags.push({ kind: "different-standards", standards });
     const currencies = [...new Set(present.map((p) => p.currency))];
     if (currencies.length > 1) flags.push({ kind: "different-currencies", currencies });
 

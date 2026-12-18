@@ -4,8 +4,10 @@ import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
-import { buildComparison, COMPARISON_METRICS, noFinancialData, type ComparisonResult } from "../services/build-comparison";
+import { DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
+import { statementsDataSource } from "../services/statements-data-source";
 import { deleteComparisonAction } from "./actions";
 import { Notice } from "./notice";
 
@@ -44,8 +46,8 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   if (!view) return <Notice>That comparison does not exist.</Notice>;
 
   const companies = view.members.map((m) => ({ securityId: m.security.id, label: `${m.exchangeCode}:${m.security.ticker}` }));
-  // Financial statements arrive with B6 (#38, #39); until then every company has none.
-  const result = await buildComparison(companies, noFinancialData);
+  // Figures: annual statements as reported (B6) and the finance library's ratios.
+  const result = await buildComparison(companies, statementsDataSource(financialStatementsRepository(getDb())));
   const label = new Map(companies.map((c) => [c.securityId, c.label]));
 
   return (
@@ -152,6 +154,7 @@ function PeriodsTable({ result, label }: { result: ComparisonResult; label: Map<
                   return (
                     <td key={c.securityId} className="py-1 pr-4">
                       {p ? `${p.label} (to ${p.periodEnd}, ${p.standard}, ${p.currency})` : "—"}
+                      {p?.source && <span className="block text-xs text-muted">Source: {p.source}</span>}
                     </td>
                   );
                 })}
@@ -167,11 +170,12 @@ function PeriodsTable({ result, label }: { result: ComparisonResult; label: Map<
   );
 }
 
-const MULTIPLES = new Set(["net_debt_to_ebitda", "debt_to_equity"]);
+const MEASURES = new Map(RATIO_DEFINITIONS.map((d) => [d.code, d.measure]));
+const DEFINITIONS = new Map(RATIO_DEFINITIONS.map((d) => [d.code, d.definition]));
 
-/** Display only: ratios as percentages to one decimal place, leverage as a multiple. */
+/** Display only: ratios as percentages to one decimal place, multiples to two places. */
 function formatMetric(key: string, value: Decimal): string {
-  return MULTIPLES.has(key) ? `${value.toFixed(2)}x` : `${value.times(100).toFixed(1)}%`;
+  return MEASURES.get(key) === "multiple" ? `${value.toFixed(2)}x` : `${value.times(100).toFixed(1)}%`;
 }
 
 function MetricsTable({ result }: { result: ComparisonResult }) {
@@ -179,6 +183,7 @@ function MetricsTable({ result }: { result: ComparisonResult }) {
   return (
     <div>
       <h2 className="mb-2 text-lg font-semibold">Latest aligned year</h2>
+      <p className="mb-1 text-xs text-muted">Company-reported historical figures; ratios calculated by Orion using the definitions on hover.</p>
       <p className="mb-2 text-xs text-muted">★ marks the leader on each metric; no star means the companies are within a small margin of each other or a figure is missing.</p>
       <table aria-label="Metrics" className="w-full text-left text-sm">
         <thead>
@@ -198,7 +203,7 @@ function MetricsTable({ result }: { result: ComparisonResult }) {
             return (
               <tr key={m.key} className="border-t border-border">
                 <td className="py-1 pr-4">{DIMENSION_LABELS[m.dimension]}</td>
-                <td className="py-1 pr-4">
+                <td className="py-1 pr-4" title={DEFINITIONS.get(m.key)}>
                   {m.label} <span className="text-xs text-muted">({m.higherIsBetter ? "higher is better" : "lower is better"})</span>
                 </td>
                 {result.companies.map((c) => {
