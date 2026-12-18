@@ -1,0 +1,89 @@
+import { readFileSync } from "node:fs";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, expect, it } from "vitest";
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { jobsRepository } from "@/core/db/repositories/jobs";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { plainDate } from "@/core/finance";
+import { SYNC_CORPORATE_ACTIONS_JOB, corporateActionRange, createJobRunner, isSunday, syncCorporateActionsHandler } from "@/core/jobs";
+import { EodhdProvider } from "@/core/marketdata";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Recorded EODHD responses (BHP.AU dividends, AAPL.US splits, public market
+// data), served for every security. Made-up holdings only.
+const div = readFileSync(new URL("../../../src/core/marketdata/adapters/fixtures/eodhd-div-bhp.json", import.meta.url), "utf8");
+const splits = readFileSync(new URL("../../../src/core/marketdata/adapters/fixtures/eodhd-splits-aapl.json", import.meta.url), "utf8");
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let calls: string[];
+const ids = new Map<string, string>();
+
+beforeEach(async () => {
+  ({ client, db } = await createTestDatabase());
+  calls = [];
+  await createUser(client, ALICE, "alice@example.com");
+  const secs = await client.query<{ id: string; ticker: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency)
+     select e.id, v.t, 'Test ' || v.t, 'stock', e.currency from exchanges e
+     join (values ('ASX', 'HLD'), ('ASX', 'WAT')) v(x, t) on e.code = v.x
+     returning id, ticker`,
+  );
+  for (const r of secs.rows) ids.set(r.ticker, r.id);
+  const repo = portfolioRepository(db, ALICE);
+  const account = await repo.createAccount({ name: "Test", broker: "CommSec", baseCurrency: "AUD" });
+  await repo.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2025-01-02", currency: "AUD", fees: "0", securityId: ids.get("HLD")!, quantity: "100", price: "1", amount: "100" });
+});
+
+function runner(options: { anyDay?: boolean; callsPerRun?: number } = {}) {
+  const handler = syncCorporateActionsHandler({
+    provider: () =>
+      new EodhdProvider({
+        apiKey: "test-key",
+        store: providerResponsesRepository(db),
+        fetchImpl: async (url) => {
+          const path = new URL(url).pathname;
+          calls.push(path);
+          return new Response(path.includes("/div/") ? div : splits, { status: 200 });
+        },
+      }),
+    actions: corporateActionsRepository(db),
+    providerId: "eodhd",
+    ...options,
+  });
+  const jobs = jobsRepository(db);
+  return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_CORPORATE_ACTIONS_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
+}
+
+describe("sync-corporate-actions job", () => {
+  it("runs on Sundays only, for traded securities, and stores dividends within the range", async () => {
+    expect(isSunday(plainDate("2026-12-13"))).toBe(true);
+    const t = runner();
+    const monday = await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-14" } });
+    await t.run.runOnce();
+    expect((await t.jobs.get(monday.job.id))?.result).toMatchObject({ skipped: expect.stringContaining("Sundays") });
+    expect(calls).toEqual([]);
+
+    const { job } = await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    // Only HLD was traded; WAT is not checked.
+    expect(calls).toEqual(["/api/div/HLD.AU", "/api/splits/HLD.AU"]);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ securities: 1, fetched: 1 });
+    const stored = await corporateActionsRepository(db).listForSecurities([ids.get("HLD")!]);
+    expect(stored.length).toBeGreaterThan(0);
+    expect(stored.every((a) => a.type === "dividend" && a.exDate >= "2025-01-02")).toBe(true); // 2014 and 2020 splits are before the first trade
+    expect(stored[0]).toMatchObject({ type: "dividend", exDate: "2025-03-06", payDate: "2025-03-27", currency: "AUD" });
+    expect(stored[0]!.type === "dividend" && stored[0]!.frankingPercent?.toString()).toBe("100");
+
+    // Checked: the next run that week has nothing to do; the range then starts 30 days before.
+    calls = [];
+    const again = await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-13", n: 2 } });
+    await t.run.runOnce();
+    expect(calls).toEqual([]);
+    expect((await t.jobs.get(again.job.id))?.result).toMatchObject({ upToDate: 1, fetched: 0 });
+    const [target] = await corporateActionsRepository(db).syncTargets("eodhd");
+    expect(corporateActionRange(target!, plainDate("2026-12-20"))).toEqual({ from: "2026-11-12", to: "2026-12-19" });
+  });
+});

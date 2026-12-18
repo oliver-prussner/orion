@@ -152,8 +152,57 @@
     {
       "idx": 21,
       "version": "7",
-      "when": 1797629205926,
-      "tag": "0021_rights_sales",
+      "when": 1797629062959,
+      "tag": "0021_retrospectives",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797629812438,
+      "tag": "0022_research_checklist",
+      "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797630568436,
+      "tag": "0023_research_refreshes",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797631066273,
+      "tag": "0024_dashboard_layout",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797631814601,
+      "tag": "0025_catalyst_calendar",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797632593663,
+      "tag": "0026_corporate_actions",
+      "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1797633689776,
+      "tag": "0027_data_quality_issues",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797638044025,
+      "tag": "0028_rights_sales",
       "breakpoints": true
     }
   ]

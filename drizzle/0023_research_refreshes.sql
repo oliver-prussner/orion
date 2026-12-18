@@ -1,0 +1,2 @@
+ALTER TABLE "research_versions" ADD COLUMN "refreshes_version_id" uuid;--> statement-breakpoint
+ALTER TABLE "research_versions" ADD CONSTRAINT "research_versions_refreshes_version_id_research_versions_id_fk" FOREIGN KEY ("refreshes_version_id") REFERENCES "public"."research_versions"("id") ON DELETE restrict ON UPDATE no action;

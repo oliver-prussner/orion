@@ -14,6 +14,7 @@ import {
   summariseValuation,
   type DailyValue,
   type Decimal,
+  type LedgerEvent,
   type LedgerResult,
   type PlainDate,
   type ValuationSummary,
@@ -36,6 +37,8 @@ export interface LedgerProblem {
 export interface AccountSnapshot {
   account: AccountRow;
   transactionCount: number;
+  /** The account's transactions as ledger events, in ledger order; empty when the ledger fails. */
+  events: readonly LedgerEvent[];
   /** Null when the ledger cannot be replayed (see `problem`). */
   ledger: LedgerResult | null;
   /** Holdings valued at the last close on or before `asOf`; null when the ledger fails. */
@@ -93,6 +96,7 @@ export async function portfolioSnapshot(db: PortfolioDatabase, userId: string, a
       return {
         account,
         transactionCount: transactions.length,
+        events,
         ledger,
         valuation: valuation!,
         summary: summariseValuation(base, valuation!),
@@ -104,6 +108,7 @@ export async function portfolioSnapshot(db: PortfolioDatabase, userId: string, a
       return {
         account,
         transactionCount: transactions.length,
+        events: [],
         ledger: null,
         valuation: null,
         summary: null,

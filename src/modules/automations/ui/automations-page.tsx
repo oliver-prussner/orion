@@ -2,7 +2,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
-import { describeSchedule } from "@/core/automations";
+import { automationsToday, describeSchedule } from "@/core/automations";
+import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
+import { addDays, whenFrom, type PlainDate } from "@/core/finance";
 import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -22,6 +24,9 @@ import {
   sendTestPushAction,
   toggleAutomationAction,
 } from "./actions";
+import { deleteCatalystAction } from "./catalyst-actions";
+import { NewCatalystForm } from "./catalyst-form";
+import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 import { NewAutomationForm } from "./forms";
 import { EnableNotifications } from "./notifications";
 
@@ -63,7 +68,8 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
     watchlistsRepository(db, user.id).listWatchlists(),
     portfolioRepository(db, user.id).listAccounts(),
   ]);
-  const devices = await pushSubscriptionsRepository(db, user.id).list();
+  const today = automationsToday();
+  const [devices, catalysts] = await Promise.all([pushSubscriptionsRepository(db, user.id).list(), catalystsRepository(db, user.id).between(today, addDays(today, 365))]);
   const vapid = vapidConfigFromEnv();
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const securityIds = [...new Set([...list.map((a) => a.securityId), ...alerts.map((a) => a.securityId)].filter((x): x is string => x !== null))];
@@ -114,6 +120,8 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
       {selected && <RunHistory automation={selected} runs={runs} />}
 
+      <CatalystCalendar events={catalysts} today={today} />
+
       <Notifications devices={devices} publicKey={vapid?.publicKey ?? null} />
 
       <div>
@@ -123,6 +131,77 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
           Automations run once a day after the 9 am Sydney data update, on stored end-of-day prices. An alert is raised when a rule first becomes true; it is not repeated while
           the rule stays true.
         </p>
+      </div>
+    </div>
+  );
+}
+
+function CatalystCalendar({ events, today }: { events: CatalystEvent[]; today: PlainDate }) {
+  return (
+    <div>
+      <h2 className="mb-1 text-lg font-semibold">Catalyst calendar</h2>
+      <p className="mb-3 text-sm text-muted">
+        Dates that may move a security: results, AGMs, dividends. Each date records where it came from. Add a &ldquo;Upcoming catalyst dates&rdquo; automation to be reminded.
+      </p>
+      {events.length === 0 ? (
+        <p className="text-sm text-muted">No dates in the next 12 months.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" aria-label="Catalyst calendar">
+            <thead className="text-muted">
+              <tr>
+                <th className="py-2 pr-4 font-medium">Date</th>
+                <th className="py-2 pr-4 font-medium">Security</th>
+                <th className="py-2 pr-4 font-medium">Event</th>
+                <th className="py-2 pr-4 font-medium">Source</th>
+                <th className="py-2 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((e) => (
+                <tr key={e.id} className="border-t border-border align-top">
+                  <td className="py-2 pr-4">
+                    {e.eventDate}
+                    <div className="text-xs text-muted">
+                      {whenFrom(today, e.eventDate)}
+                      {e.confirmed ? "" : " · expected"}
+                    </div>
+                  </td>
+                  <td className="py-2 pr-4">
+                    <Link href={`/research/security/${e.securityId}`} className="font-medium underline">
+                      {e.ticker}
+                    </Link>
+                    <div className="text-xs text-muted">{e.securityName}</div>
+                  </td>
+                  <td className="py-2 pr-4">
+                    {e.title}
+                    <div className="text-xs text-muted">{CATALYST_KIND_LABELS[e.kind]}</div>
+                  </td>
+                  <td className="py-2 pr-4">
+                    {e.sourceUrl ? (
+                      <a href={e.sourceUrl} target="_blank" rel="noreferrer" className="underline">
+                        {e.sourceDescription}
+                      </a>
+                    ) : (
+                      e.sourceDescription
+                    )}
+                  </td>
+                  <td className="py-2">
+                    <form action={deleteCatalystAction}>
+                      <input type="hidden" name="id" value={e.id} />
+                      <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${e.ticker} ${e.title}`}>
+                        Delete
+                      </button>
+                    </form>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-4">
+        <NewCatalystForm />
       </div>
     </div>
   );
@@ -231,8 +310,8 @@ function TargetDetails({ results }: { results: unknown }) {
 }
 
 const BADGE: Record<AlertRow["materiality"], string> = {
-  material: "border-red-600 text-red-600",
-  notable: "border-amber-600 text-amber-700",
+  material: "border-red-600 text-red-600 dark:border-red-400 dark:text-red-400",
+  notable: "border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
   info: "border-border text-muted",
 };
 
@@ -288,18 +367,34 @@ function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<str
   );
 }
 
+type PriceEvidence = { ticker?: string | null; date: string; close: string; currency: string; provider: string };
+type SourceEvidence = { source: string; url: string | null };
+
 function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) {
-  const rows = (Array.isArray(evidence) ? evidence : []) as { ticker?: string | null; date: string; close: string; currency: string; provider: string }[];
+  const rows = (Array.isArray(evidence) ? evidence : []) as (PriceEvidence | SourceEvidence)[];
   if (rows.length === 0) return null;
   return (
     <details className="mt-1 text-xs text-muted">
       <summary>Evidence</summary>
       <ul className="mt-1 pl-4">
-        {rows.map((r, i) => (
-          <li key={i}>
-            {r.ticker ?? ticker ?? "Security"} close {r.currency} {r.close} on {r.date} (stored price, provider {r.provider})
-          </li>
-        ))}
+        {rows.map((r, i) =>
+          "source" in r ? (
+            <li key={i}>
+              Source:{" "}
+              {r.url ? (
+                <a href={r.url} target="_blank" rel="noreferrer" className="underline">
+                  {r.source}
+                </a>
+              ) : (
+                r.source
+              )}
+            </li>
+          ) : (
+            <li key={i}>
+              {r.ticker ?? ticker ?? "Security"} close {r.currency} {r.close} on {r.date} (stored price, provider {r.provider})
+            </li>
+          ),
+        )}
       </ul>
     </details>
   );

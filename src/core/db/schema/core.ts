@@ -18,6 +18,8 @@ export const users = pgTable(
     displayName: text("display_name"),
     reportingCurrency: currencyCode("reporting_currency").notNull().default("AUD"),
     timeZone: text("time_zone").notNull().default("Australia/Sydney"),
+    /** Dashboard widgets in order, each shown or hidden (issue #105); null means the default layout. Read through the Dashboard module, which ignores what it does not know. */
+    dashboardLayout: jsonb("dashboard_layout").$type<{ id: string; visible: boolean }[]>(),
     ...timestamps(),
   },
   (t) => [

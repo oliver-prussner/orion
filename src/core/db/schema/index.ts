@@ -12,3 +12,6 @@ export * from "./comparisons";
 export * from "./automations";
 export * from "./peers";
 export * from "./outcomes";
+export * from "./retrospectives";
+export * from "./research-checklist";
+export * from "./catalysts";
