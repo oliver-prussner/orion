@@ -1,5 +1,5 @@
 {
-  "id": "8322879e-6a95-4473-92c5-4a63a416e562",
+  "id": "c11d0ae5-06b0-40ef-9721-13dad82f6312",
   "prevId": "1050c9ea-36be-4e6b-bd07-e4b54fb15d45",
   "version": "7",
   "dialect": "postgresql",
@@ -5039,12 +5039,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "refreshes_version_id": {
-          "name": "refreshes_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5158,19 +5152,6 @@
           "tableTo": "ai_runs",
           "columnsFrom": [
             "ai_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "research_versions_refreshes_version_id_research_versions_id_fk": {
-          "name": "research_versions_refreshes_version_id_research_versions_id_fk",
-          "tableFrom": "research_versions",
-          "tableTo": "research_versions",
-          "columnsFrom": [
-            "refreshes_version_id"
           ],
           "columnsTo": [
             "id"
@@ -7261,6 +7242,196 @@
         "outcomes_correction_reason": {
           "name": "outcomes_correction_reason",
           "value": "(supersedes_id is null) = (correction_reason is null) and (correction_reason is null or length(btrim(correction_reason)) > 0)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.retrospectives": {
+      "name": "retrospectives",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "decision_id": {
+          "name": "decision_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "valuation_version_id": {
+          "name": "valuation_version_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "written_on": {
+          "name": "written_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "went_right": {
+          "name": "went_right",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "went_wrong": {
+          "name": "went_wrong",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "failed_assumptions": {
+          "name": "failed_assumptions",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "lessons": {
+          "name": "lessons",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "retrospectives_user_security_idx": {
+          "name": "retrospectives_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "written_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "retrospectives_user_id_users_id_fk": {
+          "name": "retrospectives_user_id_users_id_fk",
+          "tableFrom": "retrospectives",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "retrospectives_security_id_securities_id_fk": {
+          "name": "retrospectives_security_id_securities_id_fk",
+          "tableFrom": "retrospectives",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "retrospectives_decision_id_investment_decisions_id_fk": {
+          "name": "retrospectives_decision_id_investment_decisions_id_fk",
+          "tableFrom": "retrospectives",
+          "tableTo": "investment_decisions",
+          "columnsFrom": [
+            "decision_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "retrospectives_valuation_version_id_valuation_versions_id_fk": {
+          "name": "retrospectives_valuation_version_id_valuation_versions_id_fk",
+          "tableFrom": "retrospectives",
+          "tableTo": "valuation_versions",
+          "columnsFrom": [
+            "valuation_version_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "retrospectives_select_own": {
+          "name": "retrospectives_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"retrospectives\".\"user_id\" = (select auth.uid())"
+        },
+        "retrospectives_insert_own": {
+          "name": "retrospectives_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"retrospectives\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "retrospectives_lessons_not_blank": {
+          "name": "retrospectives_lessons_not_blank",
+          "value": "length(btrim(lessons)) > 0"
+        },
+        "retrospectives_lengths": {
+          "name": "retrospectives_lengths",
+          "value": "char_length(lessons) <= 4000 and coalesce(char_length(went_right), 0) <= 4000 and coalesce(char_length(went_wrong), 0) <= 4000 and coalesce(char_length(failed_assumptions), 0) <= 4000"
         }
       },
       "isRLSEnabled": true
