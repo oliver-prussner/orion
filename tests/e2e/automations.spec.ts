@@ -80,3 +80,61 @@ test("set up a daily portfolio summary for an account", async ({ page }) => {
   await row.getByRole("button", { name: `Delete ${name}` }).click();
   await expect(row).toHaveCount(0);
 });
+
+test("a margin-of-safety automation uses the security's published valuation", async ({ page }) => {
+  const code = `M${String(Date.now()).slice(-5)}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Margin Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    await sql`
+      insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at)
+      values (${security!.id}, '2026-01-06', 12.00, 'AUD', 'test', 'personal', now())`;
+  } finally {
+    await sql.end();
+  }
+
+  const form = page.getByRole("form", { name: "New automation" });
+  const addRule = async (name: string) => {
+    await page.goto("/automations");
+    await form.getByLabel("Name").fill(name);
+    await form.getByLabel("Watch for").selectOption("margin_of_safety");
+    await form.getByLabel("ASX code").fill(code);
+    await form.getByRole("button", { name: "Add automation" }).click();
+    await expect(form.getByRole("status")).toContainText("Automation added");
+    return page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
+  };
+
+  // Before any valuation the rule has nothing to compare with.
+  let row = await addRule(`${code} margin`);
+  await row.getByRole("button", { name: `Run ${code} margin now` }).click();
+  await expect(row).toContainText("0 new alerts, 1 without enough data.");
+
+  // Publish the hand-worked example valuation (base case AUD 17.31 per share).
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
+  for (const [name, value] of [["currency", "AUD"], ["baseRevenue", "100"], ["baseNetWorkingCapital", "10"], ["debt", "30"], ["cash", "10"], ["sharesOutstanding", "10000000"], ["years", "2"], ["firstYear", "FY2027"], ["price", "12"]]) {
+    await fill(name!, value!);
+  }
+  for (const [s, growth, margin, g] of [["bear", "0", "10", "2"], ["base", "10", "20", "2"], ["bull", "10", "20", "3"]] as const) {
+    for (const [field, value] of [["growth", growth], ["margin", margin], ["tax", "30"], ["da", "5"], ["capex", "5"], ["nwc", "10"], ["discountRate", "10"], ["terminalValue", g]]) {
+      await fill(`${s}.${field}`, value!);
+    }
+  }
+  await page.getByRole("button", { name: "Value and save version" }).click();
+  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+
+  // Close 12 against 17.31 is a 30.67% margin, above the default 25%.
+  await page.goto("/automations");
+  row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(`${code} margin`) });
+  await row.getByRole("button", { name: `Run ${code} margin now` }).click();
+  await expect(row).toContainText("1 met the rule, 1 new alert.");
+  await expect(page.getByRole("list", { name: "Alerts" })).toContainText(
+    "Closed at AUD 12 on 2026-01-06, 30.67% below your intrinsic value of AUD 17.31",
+  );
+  await row.getByRole("button", { name: `Delete ${code} margin` }).click();
+  await expect(row).toHaveCount(0);
+});
