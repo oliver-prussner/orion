@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
@@ -10,7 +11,9 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { valuationModule } from "../index";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
+import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
+import { savePeersAction } from "./actions";
 import { ValuationForm } from "./valuation-form";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -72,7 +75,7 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
     }
     securityId = found.id;
   }
-  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} />;
+  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} peersError={first(params.peersError)} />;
 
   const latest = await repo.listLatest();
   const prices = await pricesRepository(db).latestCloses(latest.map((v) => v.securityId));
@@ -160,13 +163,24 @@ function StartForm() {
   );
 }
 
-async function SecurityView({ securityId, shownVersion, userId }: { securityId: string; shownVersion: ValuationVersion | null; userId: string }) {
+async function SecurityView({
+  securityId,
+  shownVersion,
+  userId,
+  peersError,
+}: {
+  securityId: string;
+  shownVersion: ValuationVersion | null;
+  userId: string;
+  peersError?: string;
+}) {
   const db = getDb();
-  const security = (await securityMasterRepository(db).findByIds([securityId])).get(securityId);
+  const security = (await securityMasterRepository(db).findByIdsWithExchange([securityId])).get(securityId);
   if (!security) return <Notice>That security was not found.</Notice>;
   const versions = await valuationsRepository(db, userId).listVersions(securityId);
   const shown = shownVersion ?? versions[0] ?? null;
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
+  const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
 
   let defaults: FormValues;
   let dataSnapshot: Record<string, unknown>;
@@ -217,6 +231,8 @@ async function SecurityView({ securityId, shownVersion, userId }: { securityId: 
         </section>
       )}
 
+      <PeersSection securityId={securityId} exchangeCode={security.exchangeCode} peerSet={peerSet} error={peersError} />
+
       {history.length > 0 && <HistoryTable history={history} />}
 
       <section aria-labelledby="new-heading">
@@ -233,6 +249,59 @@ async function SecurityView({ securityId, shownVersion, userId }: { securityId: 
         <ValuationForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
       </section>
     </div>
+  );
+}
+
+function PeersSection({ securityId, exchangeCode, peerSet, error }: { securityId: string; exchangeCode: string; peerSet: PeerSetView | null; error?: string }) {
+  const peers = peerSet?.peers ?? [];
+  const text = peerLinesText(
+    peers.map((p) => ({ exchange: p.exchangeCode, code: p.security.ticker, reason: p.member.reason })),
+    exchangeCode,
+  );
+  return (
+    <section id="peers" aria-labelledby="peers-heading">
+      <h3 id="peers-heading" className="mb-2 font-medium">
+        Peers
+      </h3>
+      {peers.length > 0 ? (
+        <ul className="mb-3 flex flex-col gap-1 text-sm">
+          {peers.map((p) => (
+            <li key={p.member.id}>
+              <span className="font-medium">
+                {p.exchangeCode}:{p.security.ticker}
+              </span>{" "}
+              {p.security.name}: <span className="text-muted">{p.member.reason}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="mb-3 text-sm text-muted">No peers chosen yet. Comparable-company valuation uses these companies.</p>
+      )}
+      {peerSet?.set.notes && <p className="mb-3 text-sm">{peerSet.set.notes}</p>}
+      {error && (
+        <p role="alert" className="mb-3 text-sm text-red-600">
+          {error}
+        </p>
+      )}
+      <details open={peers.length === 0 || Boolean(error)}>
+        <summary className="cursor-pointer text-sm underline">Edit peers</summary>
+        <form action={savePeersAction} className="mt-3 flex max-w-2xl flex-col gap-3">
+          <input type="hidden" name="securityId" value={securityId} />
+          <label className="flex flex-col gap-1 text-sm">
+            Peers, one per line: code, then why it is a fair comparison
+            <span className="text-xs text-muted">e.g. &quot;RIO Same commodity, similar size&quot; or &quot;NYSE:KO Global drinks peer&quot;. Up to 20.</span>
+            <textarea name="peers" rows={5} defaultValue={text} className="rounded border border-border bg-transparent px-2 py-1.5 font-mono text-sm" />
+          </label>
+          <label className="flex flex-col gap-1 text-sm">
+            How the peers were chosen (optional)
+            <textarea name="notes" rows={2} maxLength={1000} defaultValue={peerSet?.set.notes ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5" />
+          </label>
+          <button type="submit" className="self-start rounded border border-border px-3 py-1.5 text-sm">
+            Save peers
+          </button>
+        </form>
+      </details>
+    </section>
   );
 }
 

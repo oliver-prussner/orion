@@ -76,3 +76,42 @@ test("value a security with three scenarios, then save a second version", async 
   await page.goto("/valuation");
   await expect(page.getByRole("table", { name: "Latest valuation of each security" }).getByRole("row", { name: new RegExp(code) })).toContainText("v2");
 });
+
+test("choose a company's peers with reasons", async ({ page }) => {
+  const stamp = String(Date.now()).slice(-4);
+  const [subject, peerA, peerB] = [`S${stamp}`, `PA${stamp}`, `PB${stamp}`];
+
+  await page.goto("/watchlists");
+  const listName = `Peers E2E ${Date.now()}`;
+  await page.getByLabel("Watchlist name").fill(listName);
+  await page.getByRole("button", { name: "Create watchlist" }).click();
+  const list = page.getByRole("article", { name: listName });
+  await expect(list).toBeVisible();
+  for (const code of [subject, peerA, peerB]) {
+    await list.getByLabel("Code", { exact: true }).fill(code);
+    await list.getByLabel("Company name").fill(`Example ${code} Ltd`);
+    await list.getByRole("button", { name: "Add to watchlist" }).click();
+    await expect(list.getByText(`Added ${code}.`)).toBeVisible();
+  }
+
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(subject);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  const peers = page.getByRole("region", { name: "Peers" });
+  await expect(peers.getByText("No peers chosen yet.")).toBeVisible();
+
+  // A code not in Orion is explained and nothing is saved.
+  await peers.locator('[name="peers"]').fill(`${peerA} Same market\nZZZ9 Unknown`);
+  await peers.getByRole("button", { name: "Save peers" }).click();
+  await expect(page.getByRole("region", { name: "Peers" }).getByRole("alert")).toContainText("ASX:ZZZ9 is not in Orion yet");
+
+  await page.getByRole("region", { name: "Peers" }).locator('[name="peers"]').fill(`${peerA} Same market\n${peerB} - Similar size`);
+  await page.getByRole("region", { name: "Peers" }).locator('[name="notes"]').fill("Made-up peers for the test");
+  await page.getByRole("region", { name: "Peers" }).getByRole("button", { name: "Save peers" }).click();
+  const saved = page.getByRole("region", { name: "Peers" });
+  await expect(saved.getByRole("listitem")).toHaveCount(2);
+  await expect(saved.getByRole("listitem").first()).toContainText(`ASX:${peerA}`);
+  await expect(saved.getByRole("listitem").nth(1)).toContainText("Similar size");
+  await expect(saved.getByText("Made-up peers for the test", { exact: true }).first()).toBeVisible();
+  await expect(saved.locator('[name="notes"]')).toHaveValue("Made-up peers for the test");
+});
