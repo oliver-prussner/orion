@@ -48,6 +48,13 @@ export type LedgerEvent =
     })
   | (EventBase & { readonly type: "split"; readonly securityId: string; readonly from: Decimal; readonly to: Decimal })
   | (EventBase & { readonly type: "capital_return"; readonly securityId: string; readonly amount: Money })
+  /**
+   * Renounceable rights sold on market (or paid out by the company for rights
+   * not taken up). The rights cost nothing, so the whole net amount is a
+   * capital gain, spread over the holding's parcels by units and dated from
+   * each parcel's acquisition (rights count as acquired with the shares).
+   */
+  | (EventBase & { readonly type: "rights_sale"; readonly securityId: string; readonly amount: Money })
   | (EventBase & {
       readonly type: "demerger";
       readonly securityId: string;
@@ -289,6 +296,33 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
             return { ...p, costBase: p.costBase.minus(reduction) };
           }),
         );
+        moveCash(event.amount, 1);
+        break;
+      }
+      case "rights_sale": {
+        positive(event, "amount", event.amount.amount);
+        const list = parcels.get(event.securityId);
+        if (!list) throw new LedgerError(event.id, "rights sale on a security that is not held");
+        const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        const total = toBase(event, event.amount);
+        let left = total;
+        list.forEach((p, index) => {
+          // The last parcel takes the remainder so the parts add up to the proceeds exactly.
+          const share = index === list.length - 1 ? left : total.times(p.quantity).dividedBy(held);
+          left = left.minus(share);
+          realisedGains.push({
+            saleEventId: event.id,
+            securityId: event.securityId,
+            sourceEventId: p.sourceEventId,
+            acquiredOn: p.acquiredOn,
+            disposedOn: event.date,
+            quantity: ZERO,
+            costBase: ZERO,
+            proceeds: share,
+            gain: share,
+            daysHeld: daysBetween(p.acquiredOn, event.date),
+          });
+        });
         moveCash(event.amount, 1);
         break;
       }
