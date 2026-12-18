@@ -25,6 +25,6 @@ test("dashboard summarises a new holding and shows pending states where prices a
   await expect(largest.getByRole("row", { name: /DSH/ })).toContainText("Pending");
   await expect(page.getByRole("region", { name: "Needs attention" })).toContainText(/No price yet for .*DSH/);
   await expect(page.getByRole("region", { name: "Research" })).toContainText(/holdings? (has|have) no published research|No research yet/);
-  await expect(page.getByRole("region", { name: "Valuation gaps" })).toContainText("roadmap B9");
+  await expect(page.getByRole("region", { name: "Valuation gaps" })).toContainText(/No valuations saved yet|Margin of safety/);
   await expect(page.getByRole("region", { name: "Watchlist moves" })).toBeVisible();
 });

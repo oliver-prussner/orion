@@ -125,6 +125,23 @@ describe("dashboard data", () => {
     expect(data.research.recent).toEqual([]);
     expect(data.research.unresearchedHoldings).toHaveLength(4);
 
+    expect(data.gaps).toEqual([]);
+    // Two saved valuations of DA1 (latest wins) and one of DN3, which has no price.
+    await client.query(
+      `insert into valuation_versions (user_id, security_id, version_number, method, as_of, currency, base_value_per_share, low_value_per_share, high_value_per_share, inputs, outputs, data_snapshot, change_summary)
+       values ($1, $2, 1, 'dcf', '2026-11-01', 'AUD', '20', '15', '25', '{}', '{}', '{}', null),
+              ($1, $2, 2, 'dcf', '2026-12-01', 'AUD', '25', '20', '30', '{}', '{}', '{}', 'New guidance'),
+              ($1, $3, 1, 'dcf', '2026-12-01', 'AUD', '9', '8', '10', '{}', '{}', '{}', null)`,
+      [ALICE, s1, s3],
+    );
+    const valued = await loadDashboard(db, ALICE, AS_OF);
+    expect(valued.gaps.map((g) => [g.ticker, g.valuation.versionNumber, g.assessment?.marginOfSafety.toFixed(4) ?? g.pending])).toEqual([
+      ["DA1", 2, "0.5000"], // (25 - 12.50) / 25
+      ["DN3", 1, "No price loaded yet"],
+    ]);
+    expect(valued.gaps[0]).toMatchObject({ held: true, watched: true, withinRange: false });
+    expect((await loadDashboard(db, BOB, AS_OF)).gaps).toEqual([]); // never another user's valuations
+
     expect(data.watchlistCount).toBe(1);
     expect(data.moves.map((m) => [m.ticker, m.sinceAdded?.toFixed(4) ?? m.pending])).toEqual([
       ["DA1", "0.1364"], // 12.50 / 11 - 1
