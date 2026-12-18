@@ -215,6 +215,36 @@ export const corporateActionSyncs = pgTable(
   (t) => [primaryKey({ columns: [t.securityId, t.provider] }), readForSignedIn("corporate_action_syncs_read")],
 );
 
+export const dataQualityCheckEnum = pgEnum("data_quality_check", ["price_jump", "price_gap", "statement_parts", "balance_sheet"]);
+
+/**
+ * Problems found in stored market data (ARCHITECTURE §6, issue #172), shown
+ * rather than hidden. Reference data written by the daily check job: an issue
+ * found again stays open, one no longer found is marked resolved.
+ */
+export const dataQualityIssues = pgTable(
+  "data_quality_issues",
+  {
+    id: id(),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    check: dataQualityCheckEnum("check").notNull(),
+    /** The trading day or period end the problem is about. */
+    subjectDate: date("subject_date").notNull(),
+    detail: text("detail").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("data_quality_issues_security_check_date_uq").on(t.securityId, t.check, t.subjectDate),
+    index("data_quality_issues_open_idx").on(t.resolvedAt),
+    readForSignedIn("data_quality_issues_read"),
+  ],
+);
+
 /**
  * Provider responses exactly as received (ARCHITECTURE §6 "raw first"), so data
  * can be re-parsed, errors traced and providers switched. Server-only: row-level

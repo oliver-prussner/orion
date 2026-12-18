@@ -1,5 +1,6 @@
 import { NO_SPEND_BUDGET } from "@/core/ai";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { dataStatusRepository, type StoreStatus } from "@/core/db/repositories/data-status";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type PlainDate } from "@/core/finance";
@@ -18,12 +19,13 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
   const db = getDb();
   const status = dataStatusRepository(db);
   const today = dateInTimeZone(new Date(), timeZone);
-  const [fx, prices, raw, jobs, spend] = await Promise.all([
+  const [fx, prices, raw, jobs, spend, issues] = await Promise.all([
     status.fxRates(),
     status.prices(),
     status.rawResponses(),
     status.latestSystemJobs(),
     aiRunsRepository(db, userId).spendSince(new Date(`${monthStart(today)}T00:00:00Z`)),
+    dataQualityRepository(db).openIssues(),
   ]);
   const rawByProvider = new Map(raw.map((r) => [r.provider, r]));
   const providerIds = [...new Set([...KNOWN_PROVIDERS.map((p) => p.id), ...raw.map((r) => r.provider)])];
@@ -68,6 +70,38 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
 
       <StoreTable title="Exchange rates" label="Stored exchange rates" seriesLabel="Currency pairs" rows={fx} today={today} timeZone={timeZone} />
       <StoreTable title="Prices" label="Stored prices" seriesLabel="Securities" rows={prices} today={today} timeZone={timeZone} />
+
+      <div id="data-quality">
+        <h3 className="mb-2 font-medium">Data quality</h3>
+        <p className="mb-2 text-sm text-muted">
+          Checked each morning: price moves over 40% with no split, more than a week without a price, and balance sheets that do not add up. Nothing is corrected
+          automatically; treat figures built on these with care.
+        </p>
+        {issues.length === 0 ? (
+          <p className="text-sm">No problems found in the stored data.</p>
+        ) : (
+          <table className="w-full text-left text-sm" aria-label="Open data quality problems">
+            <thead className="text-muted">
+              <tr>
+                <th scope="col" className={th}>Security</th>
+                <th scope="col" className={th}>Date</th>
+                <th scope="col" className={th}>Problem</th>
+              </tr>
+            </thead>
+            <tbody>
+              {issues.map((i) => (
+                <tr key={i.id} className="border-t border-border align-top">
+                  <th scope="row" className={`${td} font-normal`}>
+                    {i.exchangeCode}: {i.ticker}
+                  </th>
+                  <td className={td}>{i.subjectDate}</td>
+                  <td className={td}>{i.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
 
       <div>
         <h3 className="mb-2 font-medium">Scheduled jobs</h3>

@@ -7,9 +7,11 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
+import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
@@ -42,6 +44,12 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       provider: () => new SecEdgarProvider({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }),
       statements: financialStatementsRepository(db),
     }),
+    [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
+      quality: dataQualityRepository(db),
+      prices: pricesRepository(db),
+      actions: corporateActionsRepository(db),
+      statements: financialStatementsRepository(db),
+    }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),
       depsFor: (userId) => automationRunDeps(db, userId),
@@ -61,6 +69,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_CORPORATE_ACTIONS_JOB, timeZone: "Australia/Sydney" },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, timeZone: "Australia/Sydney" },
+  // Checks on the stored prices and statements, after the syncs above.
+  { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, timeZone: "Australia/Sydney" },
 ];

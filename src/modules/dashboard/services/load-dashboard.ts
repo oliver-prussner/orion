@@ -1,4 +1,5 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -99,6 +100,15 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   // Ledger problems first, then entries that look missing, then prices.
   const portfolioItems = attentionItems(snapshot);
   const attention = [...portfolioItems.filter((i) => i.kind === "ledger"), ...missingEntryItems(snapshot, actions), ...portfolioItems.filter((i) => i.kind !== "ledger")];
+  const dataProblems = await dataQualityRepository(db).openIssues([...new Set(held)]);
+  if (dataProblems.length > 0) {
+    const tickers = [...new Set(dataProblems.map((p) => p.ticker))].join(", ");
+    attention.push({
+      kind: "data-quality",
+      text: `${dataProblems.length} possible problem${dataProblems.length === 1 ? "" : "s"} in the stored market data for ${tickers}.`,
+      href: "/settings#data-quality",
+    });
+  }
   if (research.dueForReview.length > 0) {
     const tickers = research.dueForReview.map((e) => e.ticker).join(", ");
     attention.push({ kind: "review-due", text: `Research due for review: ${tickers}.`, href: "/research" });

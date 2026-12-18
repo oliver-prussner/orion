@@ -6,7 +6,7 @@ import type { PortfolioSnapshot } from "@/core/portfolio";
 export const STALE_PRICE_DAYS = 5;
 
 export interface AttentionItem {
-  kind: "ledger" | "missing-entry" | "no-price" | "stale-price" | "review-due";
+  kind: "ledger" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due";
   /** Plain-language description of what needs attention. */
   text: string;
   href: string;
