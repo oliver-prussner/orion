@@ -6,7 +6,7 @@ import { Rounding, toDecimal } from "@/core/finance";
 /**
  * Manual transactions (issues #26, #27, #28): everything a broker import does
  * not cover, such as cash movements, dividends with franking, splits and
- * scrip-for-scrip takeovers. Input arrives as form strings and is validated
+ * scrip-for-scrip takeovers, capital returns and demergers. Input arrives as form strings and is validated
  * here; the database's shape checks are a second line of defence.
  */
 
@@ -84,6 +84,21 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
       relatedQuantity: positive("Units received"),
     })
     .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] }),
+  z.object({ ...base, type: z.literal("capital_return"), code, amount: positive("Amount returned") }),
+  z
+    .object({
+      ...base,
+      type: z.literal("demerger"),
+      code,
+      relatedCode: code,
+      relatedSecurityName: optionalText(z.string().max(120)),
+      relatedQuantity: positive("Units received"),
+      costBasePercent: decimal("Cost base moved %").refine(
+        (v) => !PLAIN_DECIMAL.test(v) || toDecimal(v).lessThanOrEqualTo(100),
+        "Cost base moved % is at most 100.",
+      ),
+    })
+    .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] }),
 ]);
 export type ManualTransactionInput = z.infer<typeof ManualTransactionInput>;
 
@@ -153,6 +168,19 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         quantity: input.quantity,
         relatedSecurityId: await resolve(input.relatedCode, input.relatedSecurityName),
         relatedQuantity: input.relatedQuantity,
+      };
+      break;
+    case "capital_return":
+      row = { ...common, type: "capital_return", securityId: await resolve(input.code, undefined), amount: input.amount };
+      break;
+    case "demerger":
+      row = {
+        ...common,
+        type: "demerger",
+        securityId: await resolve(input.code, undefined),
+        relatedSecurityId: await resolve(input.relatedCode, input.relatedSecurityName),
+        relatedQuantity: input.relatedQuantity,
+        costBasePercent: input.costBasePercent,
       };
       break;
   }

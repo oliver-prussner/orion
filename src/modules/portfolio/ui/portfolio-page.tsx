@@ -315,11 +315,12 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
           {transactions.map((t) => (
             <tr key={t.id}>
               <td className="py-1 pr-3 whitespace-nowrap">{t.tradeDate}</td>
-              <td className="py-1 pr-3 capitalize">{t.type}</td>
+              <td className="py-1 pr-3 capitalize">{t.type.replace("_", " ")}</td>
               <td className="py-1 pr-3">
                 {t.securityId ? securities.get(t.securityId)?.ticker : ""}
-                {t.type === "takeover" && t.relatedSecurityId ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}` : ""}
+                {(t.type === "takeover" || t.type === "demerger") && t.relatedSecurityId ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}` : ""}
                 {t.type === "split" ? ` ${t.splitFrom} → ${t.splitTo}` : ""}
+                {t.type === "demerger" && t.costBasePercent ? ` (${t.costBasePercent}% of cost)` : ""}
               </td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.quantity ?? ""}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.price ?? ""}</td>

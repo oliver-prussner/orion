@@ -46,6 +46,17 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
           newQuantity: toDecimal(need(row.relatedQuantity, "related quantity")),
           cash: row.amount ? cash(row.amount) : null,
         };
+      case "capital_return":
+        return { ...base, type: "capital_return", securityId: security(), amount: cash(row.amount) };
+      case "demerger":
+        return {
+          ...base,
+          type: "demerger",
+          securityId: security(),
+          newSecurityId: need(row.relatedSecurityId, "related security"),
+          newQuantity: toDecimal(need(row.relatedQuantity, "related quantity")),
+          costBaseShare: toDecimal(need(row.costBasePercent, "cost base percent")).dividedBy(100),
+        };
     }
   });
 }
