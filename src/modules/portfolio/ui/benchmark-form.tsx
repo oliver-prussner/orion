@@ -13,11 +13,11 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
     <form action={action} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="accountId" value={accountId} />
       <label className="flex flex-col gap-1 text-sm">
-        Benchmark ASX code
+        Benchmark code
         <input name="code" maxLength={6} defaultValue={current ?? ""} placeholder="e.g. IOZ" className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Name
+        Benchmark name
         <input name="name" maxLength={120} placeholder="Only if Orion does not know the code" className={input} />
       </label>
       <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
