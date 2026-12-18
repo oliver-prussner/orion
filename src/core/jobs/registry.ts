@@ -3,10 +3,12 @@ import { automationRunDeps } from "@/core/automations/deps";
 import { RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations/handler";
 import { automationSchedulerRepository } from "@/core/db/repositories/automations";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
+import { pricesRepository } from "@/core/db/repositories/prices";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import type * as schema from "@/core/db/schema";
-import { RbaFxProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
+import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -20,6 +22,12 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
   const store = providerResponsesRepository(db);
   return {
     [SYNC_FX_JOB]: syncFxHandler({ provider: new RbaFxProvider({ store }), fxRates: fxRatesRepository(db) }),
+    [SYNC_PRICES_JOB]: syncPricesHandler({
+      // Created when the job runs, so a missing EODHD_API_KEY fails only this job, plainly.
+      provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
+      prices: pricesRepository(db),
+      providerId: EODHD_PROVIDER_ID,
+    }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),
       depsFor: (userId) => automationRunDeps(db, userId),
@@ -33,6 +41,8 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
  */
 export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_FX_JOB, timeZone: "Australia/Sydney" },
+  // Closes up to the previous trading day (ASX and US have both closed by 09:00 Sydney).
+  { type: SYNC_PRICES_JOB, timeZone: "Australia/Sydney" },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, timeZone: "Australia/Sydney" },
 ];

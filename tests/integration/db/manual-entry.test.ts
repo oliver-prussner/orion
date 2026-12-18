@@ -62,4 +62,32 @@ describe("manual entry", () => {
     await expect(add({ type: "buy", tradeDate: "2025-02-03", code: "NEW", quantity: "1", price: "1", fees: "", settlementDate: "", reference: "N1" })).rejects.toThrow();
     await expect(add({ type: "sell", tradeDate: "2025-02-03", code: "NEW", quantity: "1", price: "1", fees: "", settlementDate: "2025-02-01", reference: "" })).rejects.toThrow(/before the trade date/);
   });
+
+  it("records a capital return and a demerger, and the ledger moves cost base (hand-worked)", async () => {
+    const acct = (await deps().portfolio.createAccount({ name: "Corporate actions", broker: "CommSec", baseCurrency: "AUD" })).id;
+    const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
+    expect(ManualTransactionInput.safeParse({ accountId: acct, type: "demerger", tradeDate: "2025-01-02", code: "PAR", relatedCode: "KID", relatedQuantity: "1", costBasePercent: "120" }).error?.issues[0]?.message).toMatch(/at most 100/);
+
+    await put({ type: "buy", tradeDate: "2025-01-02", code: "PAR", securityName: "PARENT GROUP LTD", quantity: "400", price: "10", fees: "0", settlementDate: "", reference: "" });
+    // 400 x 10 = 4,000 cost. Capital return of 400 lowers it to 3,600.
+    await put({ type: "capital_return", tradeDate: "2025-03-01", code: "PAR", amount: "400" });
+    // Demerger: 100 KID received, 25% of 3,600 = 900 moves across.
+    await put({ type: "demerger", tradeDate: "2025-06-01", code: "PAR", relatedCode: "KID", relatedSecurityName: "KID HOLDINGS LTD", relatedQuantity: "100", costBasePercent: "25" });
+
+    const state = await accountState(deps().portfolio, acct);
+    const ids = await securityMasterRepository(db).findActive("ASX", ["PAR", "KID"]);
+    const holding = (code: string) => state.holdings.find((h) => h.securityId === ids.get(code)!.id)!;
+    expect([holding("PAR").quantity.toString(), holding("PAR").costBase.toFixed(2)]).toEqual(["400", "2700.00"]);
+    expect([holding("KID").quantity.toString(), holding("KID").costBase.toFixed(2), holding("KID").firstAcquiredOn]).toEqual(["100", "900.00", "2025-01-02"]);
+  });
+
+  it("refuses badly shaped corporate actions at the database", async () => {
+    const repo = deps().portfolio;
+    const par = (await securityMasterRepository(db).findActive("ASX", ["PAR"])).get("PAR")!.id;
+    await expect(repo.addTransaction({ accountId, type: "capital_return", tradeDate: "2025-01-01", securityId: par, currency: "AUD" }, "test")).rejects.toThrow();
+    await expect(
+      repo.addTransaction({ accountId, type: "demerger", tradeDate: "2025-01-01", securityId: par, relatedSecurityId: par, relatedQuantity: "1", costBasePercent: "10", currency: "AUD" }, "test"),
+    ).rejects.toThrow();
+    await expect(repo.addTransaction({ accountId, type: "deposit", tradeDate: "2025-01-01", amount: "1", costBasePercent: "10", currency: "AUD" }, "test")).rejects.toThrow();
+  });
 });

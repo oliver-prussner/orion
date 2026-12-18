@@ -89,6 +89,8 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "interest",
   "split",
   "takeover",
+  "capital_return",
+  "demerger",
 ]);
 
 /**
@@ -102,6 +104,10 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
  * - takeover (scrip for scrip): `quantity` of `security_id` is exchanged for
  *   `related_quantity` of `related_security_id`, cost base carried over, plus any
  *   cash in `amount`.
+ * - capital_return: `amount` returned on the whole holding of `security_id`.
+ * - demerger: holders of `security_id` receive `related_quantity` of
+ *   `related_security_id` in total; `cost_base_percent` of the original cost
+ *   base moves to the new shares (as published by the company or the ATO).
  */
 export const transactions = pgTable(
   "transactions",
@@ -131,6 +137,8 @@ export const transactions = pgTable(
     splitTo: numeric("split_to"),
     relatedSecurityId: uuid("related_security_id").references(() => securities.id),
     relatedQuantity: numeric("related_quantity"),
+    /** Demergers: percentage (0-100) of the original cost base moved to the demerged company. */
+    costBasePercent: numeric("cost_base_percent"),
     importBatchId: uuid("import_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
     /** Broker reference (CommSec contract note or reference number) for duplicate detection. */
     externalReference: text("external_reference"),
@@ -151,7 +159,8 @@ export const transactions = pgTable(
     check("transactions_settles_after_trade", sql`settlement_date is null or settlement_date >= trade_date`),
     check(
       "transactions_shape",
-      sql`case type
+      // type::text: comparing to text lets one migration add enum values and use them here.
+      sql`case type::text
         when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null
         when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null
         when 'deposit' then security_id is null and amount > 0
@@ -162,8 +171,12 @@ export const transactions = pgTable(
         when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null
         when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id
           and quantity > 0 and related_quantity > 0
+        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)
+        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)
+          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null
       end`,
     ),
+    check("transactions_cost_base_percent_only_demergers", sql`type::text = 'demerger' or cost_base_percent is null`),
     check("transactions_franking_only_dividends", sql`type = 'dividend' or (franking_percent is null and franking_credit is null)`),
     ...ownRows("transactions", t.userId),
   ],
