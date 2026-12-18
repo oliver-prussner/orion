@@ -2,10 +2,12 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
+import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -17,7 +19,9 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   const prices = pricesRepository(db);
   const portfolio = portfolioRepository(db, userId);
   const fxRates = fxRatesRepository(db);
+  const vapid = vapidConfigFromEnv();
   return {
+    notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
     automations: automationsRepository(db, userId),
     prices,
     async watchlistSecurities(watchlistId) {
