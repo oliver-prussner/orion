@@ -1,6 +1,451 @@
-import { PlaceholderPage } from "@/lib/ui/placeholder-page";
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { valuationModule } from "../index";
+import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
+import { prefillFromStatements } from "../services/prefill";
+import { ValuationForm } from "./valuation-form";
 
-export function ValuationPage() {
-  return <PlaceholderPage module={valuationModule} />;
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+export function ValuationPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-10">
+      <h1 className="text-2xl font-semibold tracking-tight">{valuationModule.label}</h1>
+      <p className="mt-2 text-muted">{valuationModule.summary}</p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <ValuationContent searchParams={searchParams} />
+      </Suspense>
+    </section>
+  );
+}
+
+const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function perShare(value: string | { toString(): string }, currency: string): string {
+  const d = toDecimal(String(value));
+  return `${currency} ${d.toFixed(d.abs().lessThan(1) ? 3 : 2)}`;
+}
+const percent = (value: string | null | undefined, dp = 1) => (value == null ? "n/a" : `${toDecimal(value).times(100).toFixed(dp)}%`);
+const amount = (value: string) => toDecimal(value).toFixed(1);
+const sydneyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
+
+async function ValuationContent({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
+  const user = await signedInUser();
+  if (!user) return <Notice>Please sign in again.</Notice>;
+  const params = await searchParams;
+  const db = getDb();
+  const repo = valuationsRepository(db, user.id);
+  const securitiesRepo = securityMasterRepository(db);
+
+  const versionId = first(params.version);
+  if (versionId && UUID.test(versionId)) {
+    const version = await repo.getVersion(versionId);
+    if (!version) return <Notice>That valuation version was not found.</Notice>;
+    return <SecurityView securityId={version.securityId} shownVersion={version} userId={user.id} />;
+  }
+
+  let securityId = first(params.security);
+  const code = first(params.code)?.trim().toUpperCase();
+  if (!securityId && code) {
+    const exchange = first(params.exchange) ?? "ASX";
+    const found = (await securitiesRepo.findActive(exchange, [code])).get(code);
+    if (!found) {
+      return (
+        <div className="mt-8 flex flex-col gap-6">
+          <Notice>
+            {code} on {exchange} is not in Orion yet. Add it from a watchlist or the portfolio first, then value it here.
+          </Notice>
+          <StartForm />
+        </div>
+      );
+    }
+    securityId = found.id;
+  }
+  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} />;
+
+  const latest = await repo.listLatest();
+  const prices = await pricesRepository(db).latestCloses(latest.map((v) => v.securityId));
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      <section aria-labelledby="valued-heading">
+        <h2 id="valued-heading" className="mb-3 text-lg font-semibold">
+          Your valuations
+        </h2>
+        {latest.length === 0 ? (
+          <p className="text-sm text-muted">No valuations yet. Start one below.</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <caption className="sr-only">Latest valuation of each security</caption>
+              <thead className="text-muted">
+                <tr>
+                  <th className="py-1 pr-3 font-normal">Security</th>
+                  <th className="py-1 pr-3 font-normal">Version</th>
+                  <th className="py-1 pr-3 font-normal">Bear to bull</th>
+                  <th className="py-1 pr-3 font-normal">Base value</th>
+                  <th className="py-1 pr-3 font-normal">Last close</th>
+                  <th className="py-1 pr-3 font-normal">Margin of safety</th>
+                </tr>
+              </thead>
+              <tbody>
+                {latest.map((v) => {
+                  const close = prices.get(v.securityId);
+                  const sameCurrency = close && close.currency === v.currency;
+                  const mos = sameCurrency && v.baseValuePerShare.greaterThan(0) ? v.baseValuePerShare.minus(close.close).dividedBy(v.baseValuePerShare).toString() : null;
+                  return (
+                    <tr key={v.id} className="border-t border-border">
+                      <td className="py-2 pr-3">
+                        <Link href={`/valuation?version=${v.id}`} className="underline">
+                          {v.exchangeCode}:{v.ticker}
+                        </Link>{" "}
+                        <span className="text-muted">{v.securityName}</span>
+                      </td>
+                      <td className="py-2 pr-3">
+                        v{v.versionNumber}, {v.asOf}
+                      </td>
+                      <td className="py-2 pr-3">
+                        {perShare(v.lowValuePerShare, v.currency)} to {perShare(v.highValuePerShare, v.currency)}
+                      </td>
+                      <td className="py-2 pr-3">{perShare(v.baseValuePerShare, v.currency)}</td>
+                      <td className="py-2 pr-3">{close ? `${perShare(close.close, close.currency)} (${close.date})` : "Pending"}</td>
+                      <td className="py-2 pr-3">{mos ? percent(mos) : "n/a"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section aria-labelledby="start-heading">
+        <h2 id="start-heading" className="mb-3 text-lg font-semibold">
+          Start a valuation
+        </h2>
+        <StartForm />
+      </section>
+    </div>
+  );
+}
+
+function StartForm() {
+  return (
+    <form action="/valuation" className="flex flex-wrap items-end gap-3">
+      <label className="flex flex-col gap-1 text-sm">
+        Exchange
+        <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
+          <option value="ASX">ASX</option>
+          <option value="NASDAQ">NASDAQ</option>
+          <option value="NYSE">NYSE</option>
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Code
+        <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className="w-28 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
+      </label>
+      <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+        Open valuation
+      </button>
+    </form>
+  );
+}
+
+async function SecurityView({ securityId, shownVersion, userId }: { securityId: string; shownVersion: ValuationVersion | null; userId: string }) {
+  const db = getDb();
+  const security = (await securityMasterRepository(db).findByIds([securityId])).get(securityId);
+  if (!security) return <Notice>That security was not found.</Notice>;
+  const versions = await valuationsRepository(db, userId).listVersions(securityId);
+  const shown = shownVersion ?? versions[0] ?? null;
+  const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
+
+  let defaults: FormValues;
+  let dataSnapshot: Record<string, unknown>;
+  let history: { fiscalPeriod: string; metric: string; value: string | null }[] = [];
+  const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
+  const prefill = prefillFromStatements(statements);
+  if (versions[0]) {
+    defaults = inputsToForm(versions[0].inputs);
+    dataSnapshot = { startedFrom: `version ${versions[0].versionNumber}`, ...(prefill?.snapshot ?? {}) };
+  } else {
+    defaults = prefill?.values ?? { currency: security.currency, unit: "1000000", years: "5" };
+    dataSnapshot = prefill?.snapshot ?? { note: "No stored statements; all figures entered by ollie." };
+  }
+  history = prefill?.history ?? [];
+  if (close) {
+    defaults = { ...defaults, price: close.close.toString(), priceDate: close.date };
+    dataSnapshot = { ...dataSnapshot, price: { close: close.close.toString(), date: close.date, currency: close.currency, provider: close.provider } };
+  }
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      <p className="text-sm">
+        <Link href="/valuation" className="underline">
+          All valuations
+        </Link>
+      </p>
+      <h2 className="text-xl font-semibold">
+        {security.ticker} <span className="font-normal text-muted">{security.name}</span>
+      </h2>
+      {shown ? <VersionDetail version={shown} /> : <p className="text-sm text-muted">Not valued yet.</p>}
+
+      {versions.length > 0 && (
+        <section aria-labelledby="history-heading">
+          <h3 id="history-heading" className="mb-2 font-medium">
+            Versions
+          </h3>
+          <ul className="flex flex-col gap-1 text-sm">
+            {versions.map((v) => (
+              <li key={v.id}>
+                <Link href={`/valuation?version=${v.id}`} aria-current={v.id === shown?.id ? "page" : undefined} className="underline">
+                  v{v.versionNumber}
+                </Link>{" "}
+                {v.asOf}: base {perShare(v.baseValuePerShare, v.currency)}
+                {v.changeSummary && <span className="text-muted"> ({v.changeSummary})</span>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {history.length > 0 && <HistoryTable history={history} />}
+
+      <section aria-labelledby="new-heading">
+        <h3 id="new-heading" className="mb-3 text-lg font-semibold">
+          {versions.length === 0 ? "First valuation" : "New version"}
+        </h3>
+        {versions.length === 0 && (
+          <p className="mb-4 text-sm text-muted">
+            {prefill
+              ? `Base-year figures and last year's ratios come from the stored ${prefill.snapshot.baseYear as string} statements. Revenue growth and discount rates are yours to set.`
+              : "No financial statements are stored for this security, so enter the base-year figures from its annual report."}
+          </p>
+        )}
+        <ValuationForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
+      </section>
+    </div>
+  );
+}
+
+function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: string; value: string | null }[] }) {
+  const periods = [...new Set(history.map((h) => h.fiscalPeriod))];
+  const metrics = [...new Set(history.map((h) => h.metric))];
+  const label = (m: string) => RATIO_DEFINITIONS.find((d) => d.code === m)?.label ?? m;
+  return (
+    <section aria-labelledby="ratios-heading">
+      <h3 id="ratios-heading" className="mb-2 font-medium">
+        Reported history
+      </h3>
+      <div className="overflow-x-auto">
+        <table className="text-left text-sm">
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-4 font-normal">Metric</th>
+              {periods.map((p) => (
+                <th key={p} className="py-1 pr-4 font-normal">
+                  {p}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {metrics.map((m) => (
+              <tr key={m} className="border-t border-border">
+                <th scope="row" className="py-1 pr-4 font-normal" title={RATIO_DEFINITIONS.find((d) => d.code === m)?.definition}>
+                  {label(m)}
+                </th>
+                {periods.map((p) => {
+                  const v = history.find((h) => h.metric === m && h.fiscalPeriod === p)?.value;
+                  return (
+                    <td key={p} className="py-1 pr-4">
+                      {v == null ? "n/a" : `${v}%`}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function VersionDetail({ version: v }: { version: ValuationVersion }) {
+  const o = v.outputs;
+  const c = v.currency;
+  const unitName = v.inputs.unit === "1000000" ? "millions" : v.inputs.unit === "1000" ? "thousands" : "units";
+  const base = o.scenarios.base;
+  return (
+    <article aria-labelledby="version-heading" className="flex flex-col gap-6">
+      <header>
+        <h3 id="version-heading" className="text-lg font-semibold">
+          Version {v.versionNumber}, as of {v.asOf}
+        </h3>
+        {v.changeSummary && <p className="text-sm text-muted">Changed: {v.changeSummary}</p>}
+      </header>
+
+      <dl className="grid gap-3 sm:grid-cols-4">
+        {SCENARIO_NAMES.map((s) => (
+          <div key={s} className="rounded-lg border border-border p-3">
+            <dt className="text-sm text-muted">{SCENARIO_LABELS[s]} value per share</dt>
+            <dd className="text-lg font-semibold">{perShare(o.scenarios[s].valuePerShare, c)}</dd>
+          </div>
+        ))}
+        <div className="rounded-lg border border-border p-3">
+          <dt className="text-sm text-muted">Probability-weighted</dt>
+          <dd className="text-lg font-semibold">{o.weightedValuePerShare ? perShare(o.weightedValuePerShare, c) : "No weights given"}</dd>
+        </div>
+      </dl>
+      {!o.ordered && <p className="text-sm text-red-600">The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.</p>}
+      {toDecimal(base.terminalShareOfEnterpriseValue).greaterThan("0.75") && (
+        <p className="text-sm">
+          {percent(base.terminalShareOfEnterpriseValue, 0)} of the base-case value comes from the terminal value, so the result depends heavily on the long-run
+          assumptions.
+        </p>
+      )}
+
+      {o.price && (
+        <section aria-labelledby="price-heading">
+          <h4 id="price-heading" className="mb-2 font-medium">
+            Against the price
+          </h4>
+          <ul className="flex flex-col gap-1 text-sm">
+            <li>
+              Price {perShare(o.price.price, c)}
+              {o.price.priceDate && ` on ${o.price.priceDate}`}
+            </li>
+            <li>
+              Margin of safety (base case): {percent(o.price.marginOfSafety)}; upside {percent(o.price.upside)} (bear {percent(o.price.bearUpside)}, bull{" "}
+              {percent(o.price.bullUpside)})
+            </li>
+            <li>
+              Entry price for a {percent(v.inputs.requiredMarginOfSafety, 0)} margin of safety: {perShare(o.price.entryPrice, c)} (price is{" "}
+              {o.price.position === "at_or_below_entry_price" ? "at or below it" : o.price.position === "above_value" ? "above the base value" : "between it and the base value"})
+            </li>
+            <li>Yearly return the price implies if the base case comes true: {o.price.impliedReturn ? percent(o.price.impliedReturn) : "no rate fits"}</li>
+          </ul>
+        </section>
+      )}
+
+      <section aria-labelledby="bridge-heading">
+        <h4 id="bridge-heading" className="mb-2 font-medium">
+          Base case ({c} {unitName})
+        </h4>
+        <div className="overflow-x-auto">
+          <table className="text-left text-sm">
+            <caption className="sr-only">Base case forecast and discounting</caption>
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-4 font-normal">Year</th>
+                <th className="py-1 pr-4 font-normal">Revenue</th>
+                <th className="py-1 pr-4 font-normal">EBIT</th>
+                <th className="py-1 pr-4 font-normal">Free cash flow</th>
+                <th className="py-1 pr-4 font-normal">Present value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {base.years.map((y) => (
+                <tr key={y.label} className="border-t border-border">
+                  <th scope="row" className="py-1 pr-4 font-normal">
+                    {y.label}
+                  </th>
+                  <td className="py-1 pr-4">{amount(y.revenue)}</td>
+                  <td className="py-1 pr-4">{amount(y.ebit)}</td>
+                  <td className="py-1 pr-4">{amount(y.freeCashFlow)}</td>
+                  <td className="py-1 pr-4">{amount(y.presentValue)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <ul className="mt-2 flex flex-col gap-1 text-sm">
+          <li>
+            Terminal value {amount(base.terminalValue)}, worth {amount(base.presentValueOfTerminalValue)} today ({percent(base.terminalShareOfEnterpriseValue, 0)} of
+            enterprise value); implies {base.impliedTerminalMultiple ? `${toDecimal(base.impliedTerminalMultiple).toFixed(1)}x EBITDA` : "n/a"} and{" "}
+            {percent(base.impliedTerminalGrowth)} growth forever
+          </li>
+          <li>
+            Enterprise value {amount(base.enterpriseValue)} less net debt {amount(base.netDebt)} and other claims, plus non-operating assets = equity{" "}
+            {amount(base.equityValue)}
+          </li>
+          <li>Discount rate {percent(v.inputs.scenarios.base.discountRate)}</li>
+          {o.wacc && (
+            <li>
+              WACC build-up: cost of equity {percent(o.wacc.costOfEquity)}, after-tax cost of debt {percent(o.wacc.afterTaxCostOfDebt)}, equity weight{" "}
+              {percent(o.wacc.equityWeight)}, WACC {percent(o.wacc.wacc)}
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <section aria-labelledby="sensitivity-heading">
+        <h4 id="sensitivity-heading" className="mb-2 font-medium">
+          Sensitivity: base-case value per share
+        </h4>
+        <div className="overflow-x-auto">
+          <table className="text-left text-sm">
+            <caption className="sr-only">Value per share by discount rate and {o.sensitivity.columnVariable === "terminalGrowth" ? "terminal growth" : "exit multiple"}</caption>
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-4 font-normal">Discount rate</th>
+                {o.sensitivity.columns.map((col) => (
+                  <th key={col} className="py-1 pr-4 font-normal">
+                    {o.sensitivity.columnVariable === "terminalGrowth" ? `g ${percent(col)}` : `${col}x`}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {o.sensitivity.cells.map((row, i) => (
+                <tr key={o.sensitivity.rows[i]} className="border-t border-border">
+                  <th scope="row" className="py-1 pr-4 font-normal">
+                    {percent(o.sensitivity.rows[i])}
+                  </th>
+                  {row.map((cell, j) => (
+                    <td key={j} className="py-1 pr-4" title={"error" in cell ? cell.error : undefined}>
+                      {"value" in cell ? toDecimal(cell.value).toFixed(2) : "n/a"}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section aria-labelledby="assumptions-heading">
+        <h4 id="assumptions-heading" className="mb-2 font-medium">
+          Assumptions and notes
+        </h4>
+        <ul className="flex flex-col gap-1 text-sm">
+          {SCENARIO_NAMES.map((s) => (
+            <li key={s}>
+              <span className="font-medium">{SCENARIO_LABELS[s]}:</span> growth {v.inputs.scenarios[s].years.map((y) => percent(y.revenueGrowth, 1)).join(", ")}; EBIT margin{" "}
+              {v.inputs.scenarios[s].years.map((y) => percent(y.ebitMargin, 1)).join(", ")}; discount {percent(v.inputs.scenarios[s].discountRate)}.{" "}
+              {v.inputs.scenarios[s].rationale && <span className="text-muted">{v.inputs.scenarios[s].rationale}</span>}
+            </li>
+          ))}
+        </ul>
+        {v.notes && <p className="mt-2 whitespace-pre-line text-sm">{v.notes}</p>}
+        <p className="mt-2 text-xs text-muted">
+          Limitations: annual periods with the first forecast year a full year from the valuation date; a flat tax rate on EBIT; the final forecast year must be a steady
+          state. All maths runs in Orion&apos;s tested finance library from the stored inputs, so this version can be reproduced exactly.
+        </p>
+      </section>
+    </article>
+  );
+}
+
+function Notice({ children }: { children: React.ReactNode }) {
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
 }

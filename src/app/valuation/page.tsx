@@ -4,6 +4,6 @@ import { ValuationPage } from "@/modules/valuation/ui/valuation-page";
 
 export const metadata: Metadata = { title: valuationModule.label };
 
-export default function Page() {
-  return <ValuationPage />;
+export default function Page({ searchParams }: PageProps<"/valuation">) {
+  return <ValuationPage searchParams={searchParams} />;
 }

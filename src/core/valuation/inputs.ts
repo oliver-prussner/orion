@@ -1,0 +1,306 @@
+import { z } from "zod";
+import {
+  assessPrice,
+  currency as toCurrency,
+  impliedDiscountRate,
+  isCurrencyCode,
+  SCENARIO_NAMES,
+  sensitivityTable,
+  toDecimal,
+  valueScenarios,
+  ValuationError,
+  wacc,
+  type DcfInputs,
+  type DcfResult,
+  type ScenarioName,
+  type ScenarioSet,
+} from "@/core/finance";
+
+/**
+ * The stored input snapshot of one valuation version (PRODUCT_SPEC §5
+ * Integrity, issue #45). Every number is a plain decimal string so the JSON is
+ * exact; running `runValuation` on the same snapshot always gives the same
+ * outputs. Validated with Zod wherever it crosses a boundary (form, database,
+ * Chat tools).
+ */
+
+const decimalString = z
+  .string()
+  .trim()
+  .regex(/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/, "Use a plain number, e.g. 0.08 or 1250.5.");
+
+const yearSchema = z.object({
+  label: z.string().trim().min(1).max(20),
+  revenueGrowth: decimalString,
+  ebitMargin: decimalString,
+  taxRate: decimalString,
+  depreciationToRevenue: decimalString,
+  capexToRevenue: decimalString,
+  netWorkingCapitalToRevenue: decimalString,
+});
+
+const terminalSchema = z.discriminatedUnion("method", [
+  z.object({ method: z.literal("perpetuity_growth"), growthRate: decimalString }),
+  z.object({ method: z.literal("exit_multiple"), evToEbitda: decimalString }),
+]);
+
+const scenarioSchema = z.object({
+  discountRate: decimalString,
+  terminal: terminalSchema,
+  years: z.array(yearSchema).min(1).max(30),
+  /** Why these assumptions: ollie's words or a labelled Orion assumption. */
+  rationale: z.string().trim().max(2000).default(""),
+});
+
+const waccSchema = z.object({
+  riskFreeRate: decimalString,
+  equityRiskPremium: decimalString,
+  beta: decimalString,
+  additionalPremium: decimalString.optional(),
+  preTaxCostOfDebt: decimalString,
+  taxRate: decimalString,
+  equityValue: decimalString,
+  debtValue: decimalString,
+});
+
+export const valuationInputsSchema = z.object({
+  /** Snapshot format version, bumped if the shape ever changes. */
+  format: z.literal(1),
+  currency: z.string().refine(isCurrencyCode, "Unsupported currency."),
+  /** Multiplier for every amount except shares and the price (e.g. "1000000" for millions). */
+  unit: decimalString,
+  timing: z.enum(["end_of_year", "mid_year"]),
+  baseRevenue: decimalString,
+  baseNetWorkingCapital: decimalString,
+  debt: decimalString,
+  cash: decimalString,
+  otherClaims: decimalString.default("0"),
+  nonOperatingAssets: decimalString.default("0"),
+  /** Actual number of diluted shares. */
+  sharesOutstanding: decimalString,
+  scenarios: z.object({ bear: scenarioSchema, base: scenarioSchema, bull: scenarioSchema }),
+  weights: z.object({ bear: decimalString, base: decimalString, bull: decimalString }).optional(),
+  /** The WACC build-up behind the base discount rate, when ollie worked it out. */
+  wacc: waccSchema.optional(),
+  /** Share price the valuation is compared with, per share in `currency`. */
+  price: decimalString.optional(),
+  priceDate: z.iso.date().optional(),
+  requiredMarginOfSafety: decimalString.default("0.25"),
+});
+export type ValuationInputs = z.infer<typeof valuationInputsSchema>;
+
+export function parseValuationInputs(value: unknown): ValuationInputs {
+  return valuationInputsSchema.parse(value);
+}
+
+function dcfInputs(inputs: ValuationInputs, name: ScenarioName): DcfInputs {
+  const s = inputs.scenarios[name];
+  return {
+    currency: toCurrency(inputs.currency),
+    unit: inputs.unit,
+    baseRevenue: inputs.baseRevenue,
+    baseNetWorkingCapital: inputs.baseNetWorkingCapital,
+    years: s.years,
+    discountRate: s.discountRate,
+    timing: inputs.timing,
+    terminal: s.terminal,
+    debt: inputs.debt,
+    cash: inputs.cash,
+    otherClaims: inputs.otherClaims,
+    nonOperatingAssets: inputs.nonOperatingAssets,
+    sharesOutstanding: inputs.sharesOutstanding,
+  };
+}
+
+export function scenarioSet(inputs: ValuationInputs): ScenarioSet {
+  return {
+    bear: dcfInputs(inputs, "bear"),
+    base: dcfInputs(inputs, "base"),
+    bull: dcfInputs(inputs, "bull"),
+    weights: inputs.weights,
+  };
+}
+
+/** Outputs stored with a version; all numbers as decimal strings (full precision). */
+export interface ValuationOutputs {
+  readonly currency: string;
+  readonly scenarios: Record<ScenarioName, ScenarioOutput>;
+  readonly low: string;
+  readonly high: string;
+  readonly weightedValuePerShare: string | null;
+  readonly ordered: boolean;
+  readonly wacc: { costOfEquity: string; afterTaxCostOfDebt: string; equityWeight: string; debtWeight: string; wacc: string } | null;
+  readonly price: PriceOutput | null;
+  /** Base-case value per share across discount rate (rows) and terminal growth or exit multiple (columns). */
+  readonly sensitivity: {
+    rowVariable: string;
+    columnVariable: string;
+    rows: string[];
+    columns: string[];
+    cells: ({ value: string } | { error: string })[][];
+  };
+}
+
+export interface ScenarioOutput {
+  readonly valuePerShare: string;
+  readonly enterpriseValue: string;
+  readonly equityValue: string;
+  readonly netDebt: string;
+  readonly terminalValue: string;
+  readonly presentValueOfTerminalValue: string;
+  readonly terminalShareOfEnterpriseValue: string;
+  readonly impliedTerminalMultiple: string | null;
+  readonly impliedTerminalGrowth: string | null;
+  readonly years: {
+    label: string;
+    revenue: string;
+    ebit: string;
+    nopat: string;
+    ebitda: string;
+    freeCashFlow: string;
+    presentValue: string;
+  }[];
+}
+
+export interface PriceOutput {
+  readonly price: string;
+  readonly priceDate: string | null;
+  readonly marginOfSafety: string;
+  readonly upside: string;
+  readonly entryPrice: string;
+  readonly position: string;
+  /** The yearly return the price implies if the base case comes true; null when no rate fits. */
+  readonly impliedReturn: string | null;
+  /** Margin of safety at the bear and bull values, so the spread of outcomes is visible. */
+  readonly bearUpside: string;
+  readonly bullUpside: string;
+}
+
+const s = (d: { toString(): string }) => d.toString();
+
+function scenarioOutput(r: DcfResult): ScenarioOutput {
+  return {
+    valuePerShare: s(r.valuePerShare),
+    enterpriseValue: s(r.enterpriseValue),
+    equityValue: s(r.equityValue),
+    netDebt: s(r.netDebt),
+    terminalValue: s(r.terminalValue),
+    presentValueOfTerminalValue: s(r.presentValueOfTerminalValue),
+    terminalShareOfEnterpriseValue: s(r.terminalShareOfEnterpriseValue),
+    impliedTerminalMultiple: r.impliedTerminalMultiple ? s(r.impliedTerminalMultiple) : null,
+    impliedTerminalGrowth: r.impliedTerminalGrowth ? s(r.impliedTerminalGrowth) : null,
+    years: r.years.map((y) => ({
+      label: y.label,
+      revenue: s(y.revenue),
+      ebit: s(y.ebit),
+      nopat: s(y.nopat),
+      ebitda: s(y.ebitda),
+      freeCashFlow: s(y.freeCashFlow),
+      presentValue: s(y.presentValue),
+    })),
+  };
+}
+
+function steps(centre: string, step: string, count = 2): string[] {
+  const c = toDecimal(centre);
+  const st = toDecimal(step);
+  const values: string[] = [];
+  for (let i = -count; i <= count; i++) values.push(c.plus(st.times(i)).toString());
+  return values;
+}
+
+/**
+ * Runs the deterministic valuation for a snapshot. Throws ValuationError (with
+ * a message for ollie) when the inputs cannot be valued.
+ */
+export function runValuation(inputs: ValuationInputs): ValuationOutputs {
+  const set = scenarioSet(inputs);
+  const result = valueScenarios(set);
+  const base = inputs.scenarios.base;
+
+  const waccResult = inputs.wacc ? wacc(inputs.wacc) : null;
+
+  const columnVariable = base.terminal.method === "perpetuity_growth" ? "terminalGrowth" : "exitMultiple";
+  const columnCentre = base.terminal.method === "perpetuity_growth" ? base.terminal.growthRate : base.terminal.evToEbitda;
+  const table = sensitivityTable(
+    set.base,
+    { variable: "discountRate", values: steps(base.discountRate, "0.01") },
+    { variable: columnVariable, values: steps(columnCentre, columnVariable === "terminalGrowth" ? "0.005" : "1") },
+  );
+
+  let price: PriceOutput | null = null;
+  if (inputs.price !== undefined) {
+    const baseValue = result.results.base.valuePerShare;
+    if (!baseValue.greaterThan(0)) throw new ValuationError("The base case value per share is not above zero, so it cannot be compared with the price.");
+    const a = assessPrice(baseValue, inputs.price, inputs.requiredMarginOfSafety);
+    let impliedReturn: string | null = null;
+    try {
+      impliedReturn = s(impliedDiscountRate(set.base, inputs.price));
+    } catch (error) {
+      if (!(error instanceof ValuationError)) throw error;
+    }
+    const p = toDecimal(inputs.price);
+    price = {
+      price: s(p),
+      priceDate: inputs.priceDate ?? null,
+      marginOfSafety: s(a.marginOfSafety),
+      upside: s(a.upside),
+      entryPrice: s(a.entryPrice),
+      position: a.position,
+      impliedReturn,
+      bearUpside: s(result.results.bear.valuePerShare.dividedBy(p).minus(1)),
+      bullUpside: s(result.results.bull.valuePerShare.dividedBy(p).minus(1)),
+    };
+  }
+
+  return {
+    currency: inputs.currency,
+    scenarios: {
+      bear: scenarioOutput(result.results.bear),
+      base: scenarioOutput(result.results.base),
+      bull: scenarioOutput(result.results.bull),
+    },
+    low: s(result.low),
+    high: s(result.high),
+    weightedValuePerShare: result.weightedValuePerShare ? s(result.weightedValuePerShare) : null,
+    ordered: result.ordered,
+    wacc: waccResult
+      ? {
+          costOfEquity: s(waccResult.costOfEquity),
+          afterTaxCostOfDebt: s(waccResult.afterTaxCostOfDebt),
+          equityWeight: s(waccResult.equityWeight),
+          debtWeight: s(waccResult.debtWeight),
+          wacc: s(waccResult.wacc),
+        }
+      : null,
+    price,
+    sensitivity: {
+      rowVariable: "discountRate",
+      columnVariable,
+      rows: table.rows.values.map(s),
+      columns: table.columns.values.map(s),
+      cells: table.cells.map((row) => row.map((c) => ("valuePerShare" in c ? { value: s(c.valuePerShare) } : { error: c.error }))),
+    },
+  };
+}
+
+/** Forecast rows stored with a version (later compared with reported outcomes, Stage C). */
+export interface ForecastRow {
+  readonly scenario: ScenarioName;
+  readonly year: number;
+  readonly fiscalPeriod: string;
+  readonly metric: "revenue" | "ebit" | "free_cash_flow";
+  /** In `currency`, whole units (value x unit). */
+  readonly value: string;
+}
+
+export function forecastRows(inputs: ValuationInputs, outputs: ValuationOutputs): ForecastRow[] {
+  const unit = toDecimal(inputs.unit);
+  return SCENARIO_NAMES.flatMap((scenario) =>
+    outputs.scenarios[scenario].years.flatMap((y, i) => [
+      { scenario, year: i + 1, fiscalPeriod: y.label, metric: "revenue" as const, value: s(toDecimal(y.revenue).times(unit)) },
+      { scenario, year: i + 1, fiscalPeriod: y.label, metric: "ebit" as const, value: s(toDecimal(y.ebit).times(unit)) },
+      { scenario, year: i + 1, fiscalPeriod: y.label, metric: "free_cash_flow" as const, value: s(toDecimal(y.freeCashFlow).times(unit)) },
+    ]),
+  );
+}

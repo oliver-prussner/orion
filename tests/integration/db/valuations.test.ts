@@ -1,0 +1,66 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { plainDate } from "@/core/finance";
+import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { asUser, createTestDatabase, createUser } from "./test-database";
+
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let securityId: string;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+  // Made-up security; real holdings never go in the repository.
+  const sec = await client.query<{ id: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency) select id, 'TST', 'Test Resources Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+  );
+  securityId = sec.rows[0]!.id;
+});
+
+const save = (userId: string, changeSummary?: string) =>
+  valuationsRepository(db, userId).saveVersion({ securityId, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" }, changeSummary });
+
+describe("valuations repository", () => {
+  it("saves a version with outputs computed from its inputs, forecasts and an audit entry", async () => {
+    const v = await save(ALICE);
+    expect(v.versionNumber).toBe(1);
+    expect(v.baseValuePerShare.toFixed(6)).toBe("17.309091");
+    expect(v.lowValuePerShare.toFixed(6)).toBe("6.590909");
+    expect(v.ticker).toBe("TST");
+    const forecasts = await client.query<{ n: number }>("select count(*)::int as n from valuation_forecasts where version_id = $1", [v.id]);
+    expect(forecasts.rows[0]!.n).toBe(18);
+    const audit = await client.query("select 1 from audit_log where entity_type = 'valuation_versions' and entity_id = $1", [v.id]);
+    expect(audit.rows).toHaveLength(1);
+  });
+
+  it("numbers versions and requires a change summary after the first", async () => {
+    await expect(save(ALICE)).rejects.toThrow(ValuationVersionError);
+    const v2 = await save(ALICE, "Lower margins after the half-year result.");
+    expect(v2.versionNumber).toBe(2);
+    const latest = await valuationsRepository(db, ALICE).latestIntrinsicValues();
+    expect(latest.get(securityId)).toMatchObject({ versionNumber: 2, currency: "AUD", asOf: "2026-12-16" });
+    expect((await valuationsRepository(db, ALICE).listLatest()).map((x) => x.versionNumber)).toEqual([2]);
+  });
+
+  it("refuses to change or delete a saved version or forecast", async () => {
+    await expect(client.query("update valuation_versions set notes = 'x'")).rejects.toThrow(/immutable/);
+    await expect(client.query("delete from valuation_versions")).rejects.toThrow(/immutable/);
+    await expect(client.query("delete from valuation_forecasts")).rejects.toThrow(/immutable/);
+  });
+
+  it("keeps users apart in code and in the database", async () => {
+    expect((await valuationsRepository(db, BOB).listLatest())).toEqual([]);
+    expect((await valuationsRepository(db, BOB).latestIntrinsicValues()).size).toBe(0);
+    const seen = await asUser(client, BOB, (tx) => tx.query("select id from valuation_versions"));
+    expect(seen.rows).toHaveLength(0);
+    const [aliceVersion] = (await client.query<{ id: string }>("select id from valuation_versions limit 1")).rows;
+    await expect(
+      client.query("insert into valuation_forecasts (user_id, version_id, scenario, year, fiscal_period, metric, value) values ($1, $2, 'base', 9, 'FY2035', 'revenue', 1)", [BOB, aliceVersion!.id]),
+    ).rejects.toThrow(/does not belong/);
+  });
+});
