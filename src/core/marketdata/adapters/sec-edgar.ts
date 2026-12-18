@@ -25,6 +25,10 @@ import { validateStatements } from "../validation";
  * Only full fiscal years from 10-K filings in US dollars are read.
  */
 export const SEC_PROVIDER_ID = "sec-edgar";
+/** Raw-store key of a company facts response: this prefix plus the 10-digit CIK. */
+export const SEC_COMPANY_FACTS_KEY_PREFIX = "companyfacts/";
+/** A CIK as SEC writes it in URLs: ten digits. */
+export const paddedCik = (cik: string) => cik.padStart(10, "0");
 
 interface LineDefinition {
   /** Orion standard line code (core/finance STANDARD_LINES). */
@@ -200,6 +204,33 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   return validateStatements(SEC_PROVIDER_ID, statements);
 }
 
+const CompanyTickers = z.record(z.string(), z.object({ cik_str: z.number().int().positive(), ticker: z.string().min(1) }));
+
+/**
+ * SEC's ticker list (www.sec.gov/files/company_tickers.json) as ticker -> CIK.
+ * SEC writes share classes with a dash (BRK-B); keys are upper case.
+ */
+export function parseSecCompanyTickers(raw: Pick<RawResponse, "body">): Map<string, string> {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.body);
+  } catch {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company tickers response is not JSON");
+  }
+  const parsed = CompanyTickers.safeParse(json);
+  if (!parsed.success) throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `unexpected company tickers shape: ${parsed.error.issues[0]?.message}`);
+  const map = new Map<string, string>();
+  // The list is ordered by company size; keep the first CIK for a ticker.
+  for (const entry of Object.values(parsed.data)) {
+    const ticker = entry.ticker.toUpperCase();
+    if (!map.has(ticker)) map.set(ticker, String(entry.cik_str));
+  }
+  return map;
+}
+
+/** Orion ticker -> SEC ticker (BRK.B -> BRK-B). */
+export const secTicker = (ticker: string) => ticker.toUpperCase().replace(/\./g, "-");
+
 export interface SecEdgarProviderOptions extends HttpOptions {
   readonly store: RawResponseStore;
   /**
@@ -221,12 +252,12 @@ export class SecEdgarProvider implements FundamentalsProvider {
     if (symbol.provider !== SEC_PROVIDER_ID || !/^\d{1,10}$/.test(symbol.symbol)) {
       throw new ProviderError(SEC_PROVIDER_ID, "unsupported", `expected a numeric SEC CIK, got ${symbol.provider}:${symbol.symbol}`);
     }
-    const cik = symbol.symbol.padStart(10, "0");
+    const cik = paddedCik(symbol.symbol);
     const request = `GET data.sec.gov/api/xbrl/companyfacts/CIK${cik}.json`;
     return fetchRawFirst({
       provider: SEC_PROVIDER_ID,
       licence: "public",
-      requestKey: `companyfacts/${cik}`,
+      requestKey: `${SEC_COMPANY_FACTS_KEY_PREFIX}${cik}`,
       request,
       maxAgeMs: this.options.maxAgeMs ?? 24 * 60 * 60 * 1000,
       store: this.options.store,
@@ -237,6 +268,27 @@ export class SecEdgarProvider implements FundamentalsProvider {
           headers: { "User-Agent": this.options.userAgent, Accept: "application/json", ...this.options.headers },
         }),
       parse: parseSecCompanyFacts,
+    });
+  }
+
+  /** Ticker -> CIK for every company SEC lists. Reused for a week: the list changes slowly. */
+  async getCikByTicker(): Promise<ProviderResult<Map<string, string>>> {
+    const url = "https://www.sec.gov/files/company_tickers.json";
+    const request = "GET www.sec.gov/files/company_tickers.json";
+    return fetchRawFirst({
+      provider: SEC_PROVIDER_ID,
+      licence: "public",
+      requestKey: "company_tickers",
+      request,
+      maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+      store: this.options.store,
+      now: this.options.now,
+      fetchRaw: () =>
+        fetchProviderText(SEC_PROVIDER_ID, url, request, {
+          ...this.options,
+          headers: { "User-Agent": this.options.userAgent, Accept: "application/json", ...this.options.headers },
+        }),
+      parse: parseSecCompanyTickers,
     });
   }
 }

@@ -1,11 +1,38 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { currency, plainDate, toDecimal, type PeriodLength } from "@/core/finance";
+import { currency, plainDate, toDecimal, type PeriodLength, type PlainDate } from "@/core/finance";
 import type { FinancialStatement, Licence, ProviderId, StatementType } from "@/core/marketdata/types";
 import * as schema from "../schema";
 import { financialLineItems, financialReports } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+export interface StatementSyncTarget {
+  readonly securityId: string;
+  readonly ticker: string;
+  readonly exchangeCode: string;
+  readonly held: boolean;
+  /** The provider's current symbol for the security, if Orion knows it. */
+  readonly symbol: string | null;
+  /**
+   * When statements were last stored from this provider, or its raw response
+   * for the security last fetched (which also counts a response with no
+   * statements in it); null when neither.
+   */
+  readonly lastRetrievedAt: Date | null;
+  /** End of the latest annual period stored from this provider. */
+  readonly latestAnnualPeriodEnd: PlainDate | null;
+}
+
+interface SyncTargetRow {
+  security_id: string;
+  ticker: string;
+  exchange_code: string;
+  held: boolean;
+  symbol: string | null;
+  last_retrieved_at: string | Date | null;
+  latest_annual_period_end: string | null;
+}
 
 export interface StoredFinancialStatement extends FinancialStatement {
   readonly id: string;
@@ -96,6 +123,73 @@ export function financialStatementsRepository(db: Database) {
         retrievedAt: r.retrievedAt,
         lineItems: (byReport.get(r.id) ?? []).map((l) => ({ code: l.code, label: l.label, value: toDecimal(l.value) })),
       }));
+    },
+
+    /**
+     * Securities whose statements Orion needs from `provider` on `exchanges`:
+     * held, watched, researched, valued, compared or chosen as a peer by any
+     * user. Held first, then those longest without statements. With
+     * `rawRequestKeyPrefix`, the raw response stored under prefix + symbol also
+     * counts as the last fetch.
+     */
+    async syncTargets(provider: ProviderId, exchanges: readonly string[], options: { rawRequestKeyPrefix?: string } = {}): Promise<StatementSyncTarget[]> {
+      if (exchanges.length === 0) return [];
+      const codes = sql.join(exchanges.map((c) => sql`${c}`), sql`, `);
+      const result = await db.execute(sql`
+        with used as (
+          select security_id, true as held from transactions where security_id is not null
+          union all select related_security_id, true from transactions where related_security_id is not null
+          union all select security_id, false from watchlist_items
+          union all select security_id, false from research_reports
+          union all select security_id, false from valuation_versions
+          union all select security_id, false from comparison_set_members
+          union all select security_id, false from peer_sets
+          union all select security_id, false from peer_set_members
+        ), wanted as (
+          select security_id, bool_or(held) as held from used group by security_id
+        )
+        , targets as (
+          select s.id as security_id, s.ticker, e.code as exchange_code, w.held,
+            (select si.symbol from security_identifiers si
+              where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
+              order by si.valid_from desc limit 1) as symbol,
+            (select max(r.retrieved_at) from financial_reports r where r.security_id = s.id and r.provider = ${provider}) as stored_at,
+            (select max(r.period_end)::text from financial_reports r
+              where r.security_id = s.id and r.provider = ${provider} and r.period_length = 'annual') as latest_annual_period_end
+          from wanted w
+          join securities s on s.id = w.security_id
+          join exchanges e on e.id = s.exchange_id
+          where s.status = 'active' and e.code in (${codes})
+        )
+        select t.security_id, t.ticker, t.exchange_code, t.held, t.symbol, t.latest_annual_period_end,
+          greatest(t.stored_at, (
+            select max(pr.retrieved_at) from provider_responses pr
+            where ${options.rawRequestKeyPrefix ?? null}::text is not null and pr.provider = ${provider}
+              and pr.request_key = ${options.rawRequestKeyPrefix ?? null}::text || t.symbol
+          )) as last_retrieved_at
+        from targets t
+        order by t.held desc, last_retrieved_at asc nulls first, t.ticker`);
+      const rows = Array.isArray(result) ? (result as SyncTargetRow[]) : ((result as { rows: SyncTargetRow[] }).rows ?? []);
+      return rows.map((r) => ({
+        securityId: r.security_id,
+        ticker: r.ticker,
+        exchangeCode: r.exchange_code,
+        held: r.held,
+        symbol: r.symbol,
+        lastRetrievedAt: r.last_retrieved_at === null ? null : new Date(r.last_retrieved_at),
+        latestAnnualPeriodEnd: r.latest_annual_period_end === null ? null : plainDate(r.latest_annual_period_end),
+      }));
+    },
+
+    /** Records the provider's symbol for a security from `validFrom` (e.g. a CIK). Does nothing if already recorded. */
+    async recordSymbol(securityId: string, provider: ProviderId, symbol: string, validFrom: PlainDate): Promise<void> {
+      await db.execute(sql`
+        insert into security_identifiers (security_id, provider, symbol, valid_from)
+        select ${securityId}::uuid, ${provider}, ${symbol}, ${validFrom}::date
+        where not exists (
+          select 1 from security_identifiers where security_id = ${securityId}::uuid and provider = ${provider} and valid_to is null
+        )
+        on conflict do nothing`);
     },
   };
 }
