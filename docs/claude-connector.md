@@ -15,13 +15,15 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
+| `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
+| `save_statements` | Checks a statements file and stores the statements as company-reported figures | Statements only |
 
 Tools never change transactions, publish research or trade. Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
 ## How sign-in works
 
 1. Claude calls `/api/mcp` without a token and gets `401` with a pointer to `/.well-known/oauth-protected-resource/api/mcp`.
-2. That document names Supabase Auth (`<project>.supabase.co/auth/v1`) as the authorization server. Claude registers itself there (dynamic client registration) and sends ollie's browser to Supabase.
+2. That document names Supabase Auth (`<project>.supabase.co/auth/v1`) as the authorization server. Claude identifies itself with the OAuth client ID entered when the connector was added, and sends ollie's browser to Supabase.
 3. Supabase sends the browser to Orion's consent page, `/oauth/consent?authorization_id=…`. If ollie is not signed in to Orion, the sign-in page returns there afterwards.
 4. ollie chooses Allow; Orion records it in the audit log (`connector_grants`) and Supabase returns a code to Claude, which exchanges it for an access token.
 5. Every `/api/mcp` call carries that token. Orion accepts it only if Supabase verifies it, it was issued to an OAuth client (`client_id` claim, so a browser session token is refused), the email is on `ORION_ALLOWED_EMAILS`, and the person already has an Orion user row.
@@ -32,11 +34,13 @@ In the Supabase dashboard for the project Orion uses:
 
 1. Authentication > OAuth Server: turn the OAuth 2.1 server on (beta, free on all plans; connector sign-ins count as monthly active users).
 2. Set the Authorization Path to `/oauth/consent` (the Site URL must be Orion's address).
-3. Allow dynamic client registration (Claude registers itself). Supabase advises watching the registered clients under Authentication > OAuth Apps.
+3. Leave dynamic client registration OFF. Supabase warns that it opens a public endpoint anyone can use to register look-alike apps. Instead, Authentication > OAuth Apps has one manual app, "Claude": public client (PKCE, no secret), redirect URI `https://claude.ai/api/mcp/auth_callback`. Its client ID is shown there and is not a secret.
 4. Recommended: asymmetric JWT signing keys, so tokens can be checked against the public key.
-5. Redirect URLs should allow `<Orion address>/auth/confirm?next=…` so an email sign-in can return to the consent page.
+5. Redirect URLs should allow `<Orion address>/auth/confirm?next=…` so an email sign-in can return to the consent page (`<Orion address>/**` covers it).
 
-Then in Claude: Settings > Connectors > Add custom connector, paste `<Orion address>/api/mcp`, connect, sign in and Allow. Settings in Orion shows the exact address.
+Set up on orion-dev on 2026-12-19 (steps 1, 2, 3 and 5).
+
+Then in Claude: Settings > Connectors > Add custom connector, paste `<Orion address>/api/mcp`, open Advanced settings and paste the client ID from the "Claude" OAuth app (leave the secret empty), then connect, sign in and Allow. Claude Code is not covered: it uses a localhost redirect that this app does not list. Settings in Orion shows the exact address.
 
 ## Not yet
 

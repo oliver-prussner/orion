@@ -63,6 +63,13 @@ async function ResearchContent() {
         <p className="mb-3 mt-1 text-sm text-muted">Orion checks every section, claim and source. Imported research stays a draft until you publish it.</p>
         <ImportForm />
       </div>
+      <p className="text-sm">
+        No financial statements for an ASX company?{" "}
+        <Link href="/research/statements" className="underline">
+          Import them from its annual report
+        </Link>
+        .
+      </p>
       <ChecklistSection db={getDb()} userId={user.id} />
     </div>
   );

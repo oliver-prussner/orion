@@ -43,6 +43,46 @@ export interface StoredFinancialStatement extends FinancialStatement {
 }
 
 /**
+ * Writes statements inside a caller's transaction (the repository's upsert, or
+ * an import that also audits). A period's lines are replaced.
+ */
+export async function writeStatements(
+  tx: Database,
+  securityId: string,
+  statements: readonly FinancialStatement[],
+  source: { provider: ProviderId; licence: Licence; retrievedAt: Date },
+): Promise<number> {
+  for (const s of statements) {
+    const values = {
+      fiscalPeriod: s.fiscalPeriod,
+      periodStart: s.periodStart,
+      periodEnd: s.periodEnd,
+      periodLength: s.periodLength,
+      accountingStandard: s.accountingStandard,
+      currency: s.currency,
+      unit: s.unit.toString(),
+      licence: source.licence,
+      retrievedAt: source.retrievedAt,
+    };
+    const [report] = await tx
+      .insert(financialReports)
+      .values({ securityId, statementType: s.type, provider: source.provider, ...values })
+      .onConflictDoUpdate({
+        target: [financialReports.securityId, financialReports.statementType, financialReports.periodLength, financialReports.periodEnd, financialReports.provider],
+        set: values,
+      })
+      .returning({ id: financialReports.id });
+    await tx.delete(financialLineItems).where(eq(financialLineItems.reportId, report!.id));
+    if (s.lineItems.length > 0) {
+      await tx.insert(financialLineItems).values(
+        s.lineItems.map((li, position) => ({ reportId: report!.id, code: li.code, label: li.label, value: li.value.toString(), position })),
+      );
+    }
+  }
+  return statements.length;
+}
+
+/**
  * Financial statements as reported (roadmap B6, issue #38). Reference data
  * shared by all users, written only by server jobs. A re-fetch replaces a
  * period's lines with the provider's latest figures (restatements win); the
@@ -57,36 +97,7 @@ export function financialStatementsRepository(db: Database) {
       source: { provider: ProviderId; licence: Licence; retrievedAt: Date },
     ): Promise<number> {
       if (statements.length === 0) return 0;
-      return db.transaction(async (tx) => {
-        for (const s of statements) {
-          const values = {
-            fiscalPeriod: s.fiscalPeriod,
-            periodStart: s.periodStart,
-            periodEnd: s.periodEnd,
-            periodLength: s.periodLength,
-            accountingStandard: s.accountingStandard,
-            currency: s.currency,
-            unit: s.unit.toString(),
-            licence: source.licence,
-            retrievedAt: source.retrievedAt,
-          };
-          const [report] = await tx
-            .insert(financialReports)
-            .values({ securityId, statementType: s.type, provider: source.provider, ...values })
-            .onConflictDoUpdate({
-              target: [financialReports.securityId, financialReports.statementType, financialReports.periodLength, financialReports.periodEnd, financialReports.provider],
-              set: values,
-            })
-            .returning({ id: financialReports.id });
-          await tx.delete(financialLineItems).where(eq(financialLineItems.reportId, report!.id));
-          if (s.lineItems.length > 0) {
-            await tx.insert(financialLineItems).values(
-              s.lineItems.map((li, position) => ({ reportId: report!.id, code: li.code, label: li.label, value: li.value.toString(), position })),
-            );
-          }
-        }
-        return statements.length;
-      });
+      return db.transaction((tx) => writeStatements(tx, securityId, statements, source));
     },
 
     /** Every stored statement for a security, oldest period first. */
