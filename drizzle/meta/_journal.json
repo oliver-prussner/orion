@@ -204,6 +204,13 @@
       "when": 1797638044025,
       "tag": "0028_rights_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797641992972,
+      "tag": "0029_security_sectors",
+      "breakpoints": true
     }
   ]
 }

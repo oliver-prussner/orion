@@ -63,6 +63,14 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
   await expect(section.getByRole("table", { name: "By market" })).toContainText("Australia");
   await expect(section.getByRole("table", { name: "By currency" })).toContainText("AUD");
 
+  // Sectors are set by hand; unset ones are shown as such.
+  await expect(section.getByRole("table", { name: "By sector" })).toContainText("Sector not set");
+  await section.getByRole("combobox", { name: `Sector of ${big}` }).selectOption("Materials");
+  await section.getByRole("button", { name: `Save sector of ${big}` }).click();
+  const sectors = page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "By sector" });
+  await expect(sectors.getByRole("row", { name: /Materials/ })).toContainText("75.0%");
+  await expect(sectors.getByRole("row", { name: /Sector not set/ })).toContainText("25.0%");
+
   // WCAG A/AA (issue #107).
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
