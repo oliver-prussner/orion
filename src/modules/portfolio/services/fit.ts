@@ -2,7 +2,7 @@ import { toDecimal, type FitPosition } from "@/core/finance";
 import type { AccountSnapshot, ExpectedReturnNow } from "@/core/portfolio";
 import { countryOfExchange } from "./stress-test";
 
-type SecurityInfo = { ticker: string; currency: string; exchangeCode: string };
+type SecurityInfo = { ticker: string; currency: string; exchangeCode: string; type?: string };
 
 /** Priced holdings of the given accounts as portfolio-fit positions; unpriced ones are named separately. */
 export function fitPositions(
@@ -27,6 +27,7 @@ export function fitPositions(
         sector: sectors.get(h.securityId) ?? null,
         // Risk tier from the latest valuation (#192); unknown without one.
         speculative: expected.has(h.securityId) && expected.get(h.securityId)!.riskTier !== null ? expected.get(h.securityId)!.riskTier === "speculative" : null,
+        fund: s.type === "etf",
         country: countryOfExchange(s.exchangeCode),
         currency: s.currency,
         expectedReturn: expected.get(h.securityId)?.expectedReturn ?? null,

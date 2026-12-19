@@ -59,7 +59,7 @@ async function Content() {
     securityMasterRepository(db).findByIds(ids),
     expectedReturnsNow(db, user.id, ids, today),
     currentThesisStates({ journal: journalRepository(db, user.id), checks: thesisChecksRepository(db, user.id) }, ids),
-    investmentPolicyRepository(db, user.id).current(),
+    investmentPolicyRepository(db, user.id).effective(),
   ]);
   const rows: OpportunityRow[] = ids.map((id) => ({
     securityId: id,

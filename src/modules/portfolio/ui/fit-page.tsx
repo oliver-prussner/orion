@@ -90,7 +90,7 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   const [securities, sectors, policy, expected] = await Promise.all([
     master.findByIdsWithExchange(ids),
     sectorsRepository(db, user.id).forSecurities(ids),
-    investmentPolicyRepository(db, user.id).current(),
+    investmentPolicyRepository(db, user.id).effective(),
     expectedReturnsNow(db, user.id, ids, today),
   ]);
   const { positions, unpriced } = fitPositions(healthy, securities, sectors, expected);
@@ -103,17 +103,18 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
       amount: parsedAmount.amount,
       sector: sectors.get(security.id) ?? null,
       speculative: candidateExpected?.riskTier ? candidateExpected.riskTier === "speculative" : null,
+      fund: security.type === "etf",
       country: countryOfExchange(exchange),
       currency: security.currency,
       expectedReturn: candidateExpected?.expectedReturn ?? null,
     },
-    policy ?? { maxPositionPercent: null, maxSectorPercent: null, maxSpeculativePercent: null },
-    policy?.requiredReturnPercent ?? null,
+    policy,
+    policy.requiredReturnPercent,
   );
 
   return (
     <Result form={form}>
-      <FitTables fit={fit} code={security.ticker} amount={`${grouped(parsedAmount.amount, 2)} ${base}`} hasPolicy={policy !== null} />
+      <FitTables fit={fit} code={security.ticker} amount={`${grouped(parsedAmount.amount, 2)} ${base}`} suggestedPolicy={policy.versionNumber === 0} />
       {unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.join(", ")}.</p>}
     </Result>
   );
@@ -130,7 +131,7 @@ function Result({ form, children }: { form: React.ReactNode; children: React.Rea
 
 const pct = (v: { toString(): string } & Parameters<typeof grouped>[0]) => `${grouped(v, 1)}%`;
 
-function FitTables({ fit, code, amount, hasPolicy }: { fit: FitResult; code: string; amount: string; hasPolicy: boolean }) {
+function FitTables({ fit, code, amount, suggestedPolicy }: { fit: FitResult; code: string; amount: string; suggestedPolicy: boolean }) {
   const rows: [string, Exposure][] = [[`${code} weight`, fit.weight], ...(fit.sector ? ([[`Sector: ${fit.sector.key}`, fit.sector]] as [string, Exposure][]) : []), [`Market: ${marketName(fit.country.key)}`, fit.country], [`Currency: ${fit.currency.key}`, fit.currency]];
   return (
     <div className="flex flex-col gap-8">
@@ -165,15 +166,22 @@ function FitTables({ fit, code, amount, hasPolicy }: { fit: FitResult; code: str
             </tr>
           </tbody>
         </table>
-        {!fit.sector && <p className="mt-2 text-sm text-muted">No sector is recorded for {code}; set one on the Allocation page to see the sector change.</p>}
+        {!fit.sector ? (
+          <p className="mt-2 text-sm text-muted">No sector is recorded for {code}; set one on the Allocation page to see the sector change.</p>
+        ) : fit.sector.before.isZero() ? (
+          <p className="mt-2 text-sm">Adds a sector you don&apos;t own yet ({fit.sector.key}), which your policy&apos;s aim of spreading across sectors favours.</p>
+        ) : (
+          <p className="mt-2 text-sm">Adds to {fit.sector.key}, a sector you already own ({pct(fit.sector.before)} of the portfolio now).</p>
+        )}
       </div>
       <div>
         <h2 className="mb-2 text-xl font-semibold">Investment policy</h2>
-        {!hasPolicy ? (
-          <Notice>
-            No investment policy yet. <Link href="/portfolio/policy" className="underline">Write one</Link> to check purchases against your limits.
-          </Notice>
-        ) : fit.policyAfter.length === 0 ? (
+        {suggestedPolicy && (
+          <p className="mb-2 text-sm text-muted">
+            Checked against Orion&apos;s suggested policy. <Link href="/portfolio/policy" className="underline">Review or change it</Link>.
+          </p>
+        )}
+        {fit.policyAfter.length === 0 ? (
           <p className="text-sm text-muted">Your policy sets no position, sector or speculative limits.</p>
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
@@ -181,7 +189,7 @@ function FitTables({ fit, code, amount, hasPolicy }: { fit: FitResult; code: str
               const before = fit.policyBefore.find((b) => b.rule === r.rule);
               const newly = fit.newlyBroken.includes(r.rule);
               return (
-                <li key={r.rule} className={newly ? "text-red-600" : undefined}>
+                <li key={r.rule} className={newly ? "text-red-600 dark:text-red-400" : undefined}>
                   {RULE_LABELS[r.rule]} (limit {pct(r.limitPercent)}):{" "}
                   {r.status === "holds" ? "within the limit after this purchase" : r.status === "breaks" ? `${newly ? "this purchase would break it" : "already over the limit"} (${r.offenders.join(", ")})` : `unknown (${r.offenders.join(", ")} not classified)`}
                   {before && before.status === "breaks" && r.status === "holds" ? ", and back within it" : ""}
