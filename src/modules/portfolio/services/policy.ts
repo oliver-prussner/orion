@@ -41,7 +41,7 @@ export const RULE_LABELS: Record<PolicyRuleResult["rule"], string> = {
   max_speculative: "Speculative ideas combined",
 };
 
-type SecurityInfo = { ticker: string };
+type SecurityInfo = { ticker: string; type?: string };
 
 /**
  * The policy check for the whole portfolio: every healthy account with the given
@@ -70,6 +70,7 @@ export function portfolioPolicyCheck(
         value: h.marketValue,
         sector: sectors.get(h.securityId) ?? null,
         speculative: speculative.get(h.securityId) ?? null,
+        fund: securities.get(h.securityId)?.type === "etf",
       });
     }
   }
