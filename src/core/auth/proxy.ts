@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { isAllowedEmail, isE2eAuthBypass, isPublicPath, readAuthConfig } from "./config";
+import { isAllowedEmail, isE2eAuthBypass, isPublicPath, readAuthConfig, safeNextPath } from "./config";
 
 /**
  * Runs before every request (src/proxy.ts): refreshes the Supabase session cookie
@@ -44,6 +44,9 @@ export async function updateSession(request: NextRequest): Promise<NextResponse>
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
+    // The connector consent page (D-031) is the one page sign-in returns to.
+    const next = safeNextPath(request.nextUrl.pathname + request.nextUrl.search);
+    if (next !== "/") url.searchParams.set("next", next);
     return NextResponse.redirect(url);
   }
   // Return this exact response so refreshed cookies reach the browser.

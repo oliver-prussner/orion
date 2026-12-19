@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import { z } from "zod";
-import { isAllowedEmail, readAuthConfig } from "@/core/auth/config";
+import { isAllowedEmail, readAuthConfig, safeNextPath } from "@/core/auth/config";
 import { createSupabaseServerClient } from "@/core/auth/server";
 
 export interface LoginState {
@@ -28,10 +28,12 @@ export async function requestMagicLink(_previous: LoginState, formData: FormData
   if (!isAllowedEmail(config, parsed.data)) return SENT;
 
   const origin = (await headers()).get("origin") ?? "";
+  const next = safeNextPath(String(formData.get("next") ?? ""));
+  const redirectTo = next === "/" ? `${origin}/auth/confirm` : `${origin}/auth/confirm?next=${encodeURIComponent(next)}`;
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.signInWithOtp({
     email: parsed.data,
-    options: { shouldCreateUser: false, emailRedirectTo: `${origin}/auth/confirm` },
+    options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
   });
   if (error) {
     console.error("Magic link request failed:", error.message);
