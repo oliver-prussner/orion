@@ -7,6 +7,7 @@ import {
   currency,
   dailyValues,
   isBefore,
+  linkedSecurities,
   measurePerformance,
   type CurrencyCode,
   type PerformanceOutcome,
@@ -64,5 +65,5 @@ export async function accountPerformance(
     : undefined;
   // With no start date asked for, measure over the longest stretch that has prices
   // (the free price plan keeps about a year of history).
-  return measurePerformance(days, { startAfterGaps: from === undefined, benchmarkCloses });
+  return measurePerformance(days, { startAfterGaps: from === undefined, benchmarkCloses, linked: linkedSecurities(events) });
 }

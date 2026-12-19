@@ -50,6 +50,8 @@ export interface DailyValue {
   readonly costBase: Decimal;
   /** External flow into the holdings on this day (see module comment). */
   readonly flow: Decimal;
+  /** The same flow split by security (sums to `flow`), so one holding can be left out of a return. */
+  readonly securityFlows?: ReadonlyMap<string, Decimal>;
   /** Securities with no usable price on this day. */
   readonly missingPrices: readonly string[];
 }
@@ -70,7 +72,7 @@ export function dailyValues(
   prices: PriceLookup,
   fx: FxLookup,
 ): DailyValue[] {
-  const flows = flowsByDate(baseCurrency, events);
+  const bySecurity = flowsBySecurityAndDate(baseCurrency, events);
   let applied = 0;
   return dates.map((date) => {
     while (applied < events.length && compareDates(events[applied]!.date, date) <= 0) applied++;
@@ -92,7 +94,8 @@ export function dailyValues(
       holdings,
       value,
       costBase: holdings.reduce((sum, h) => sum.plus(h.costBase), ZERO),
-      flow: flows.get(date) ?? ZERO,
+      flow: [...(bySecurity.get(date)?.values() ?? [])].reduce((sum, f) => sum.plus(f), ZERO),
+      securityFlows: bySecurity.get(date) ?? new Map(),
       missingPrices: missing,
     };
   });
@@ -100,31 +103,58 @@ export function dailyValues(
 
 /** External flows into the holdings per date, in the base currency. */
 export function flowsByDate(baseCurrency: CurrencyCode, events: readonly LedgerEvent[]): Map<string, Decimal> {
+  const flows = new Map<string, Decimal>();
+  for (const [date, bySecurity] of flowsBySecurityAndDate(baseCurrency, events)) {
+    flows.set(date, [...bySecurity.values()].reduce((sum, f) => sum.plus(f), ZERO));
+  }
+  return flows;
+}
+
+/** External flows per date and security, in the base currency. Every flow belongs to one security. */
+export function flowsBySecurityAndDate(baseCurrency: CurrencyCode, events: readonly LedgerEvent[]): Map<string, Map<string, Decimal>> {
   const toBase = (event: LedgerEvent, m: Money): Decimal => {
     if (m.currency === baseCurrency) return m.amount;
     if (!event.fxRate) throw new LedgerError(event.id, `${m.currency} amount needs an exchange rate to ${baseCurrency}`);
     return m.amount.times(event.fxRate);
   };
-  const flows = new Map<string, Decimal>();
-  const add = (date: PlainDate, amount: Decimal) => flows.set(date, (flows.get(date) ?? ZERO).plus(amount));
+  const flows = new Map<string, Map<string, Decimal>>();
+  const add = (date: PlainDate, securityId: string, amount: Decimal) => {
+    const day = flows.get(date) ?? new Map<string, Decimal>();
+    day.set(securityId, (day.get(securityId) ?? ZERO).plus(amount));
+    flows.set(date, day);
+  };
   for (const e of events) {
     switch (e.type) {
       case "buy":
-        add(e.date, toBase(e, e.amount).plus(toBase(e, e.fees)));
+        add(e.date, e.securityId, toBase(e, e.amount).plus(toBase(e, e.fees)));
         break;
       case "sell":
-        add(e.date, toBase(e, e.amount).minus(toBase(e, e.fees)).negated());
+        add(e.date, e.securityId, toBase(e, e.amount).minus(toBase(e, e.fees)).negated());
         break;
       case "dividend":
         // Dated on the ex-date when known: that is when the price drops, so returns, volatility and drawdowns don't show a false move.
-        add(e.exDate ?? e.date, toBase(e, e.amount).minus(e.withholdingTax ? toBase(e, e.withholdingTax) : ZERO).negated());
+        add(e.exDate ?? e.date, e.securityId, toBase(e, e.amount).minus(e.withholdingTax ? toBase(e, e.withholdingTax) : ZERO).negated());
         break;
       case "fee":
-        if (e.securityId) add(e.date, toBase(e, e.amount));
+        if (e.securityId) add(e.date, e.securityId, toBase(e, e.amount));
         break;
       default:
         break;
     }
   }
   return flows;
+}
+
+/**
+ * Securities joined by a takeover or demerger (value moves between them with no
+ * flow), so a return that leaves one out must leave out the others too.
+ */
+export function linkedSecurities(events: readonly LedgerEvent[]): Map<string, Set<string>> {
+  const links = new Map<string, Set<string>>();
+  const join = (a: string, b: string) => {
+    links.set(a, (links.get(a) ?? new Set()).add(b));
+    links.set(b, (links.get(b) ?? new Set()).add(a));
+  };
+  for (const e of events) if (e.type === "takeover" || e.type === "demerger") join(e.securityId, e.newSecurityId);
+  return links;
 }
