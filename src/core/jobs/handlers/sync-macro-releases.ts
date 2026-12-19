@@ -1,6 +1,17 @@
 import type { ProviderEvent, SharedEventsRepository } from "@/core/db/repositories/events";
 import { addDays, dateInTimeZone, type PlainDate } from "@/core/finance";
-import { ProviderError, RBA_CASH_RATE_PROVIDER_ID, RBA_F1_URL, cashRateChanges, type ProviderResult, type SeriesPoint } from "@/core/marketdata";
+import {
+  ABS_HEADLINE_SERIES,
+  ABS_PROVIDER_ID,
+  ProviderError,
+  RBA_CASH_RATE_PROVIDER_ID,
+  RBA_F1_URL,
+  cashRateChanges,
+  type AbsObservation,
+  type AbsSeries,
+  type ProviderResult,
+  type SeriesPoint,
+} from "@/core/marketdata";
 import type { JobHandler } from "../runner";
 
 export const SYNC_MACRO_RELEASES_JOB = "sync-macro-releases";
@@ -28,18 +39,54 @@ export function cashRateEvents(points: readonly SeriesPoint[], since: PlainDate)
     });
 }
 
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const QUARTER_NAMES: Record<string, string> = { Q1: "March", Q2: "June", Q3: "September", Q4: "December" };
+
+/** "2026-10" reads "October 2026"; "2026-Q3" reads "September quarter 2026" (the ABS's own naming). */
+export function absPeriodLabel(period: string): string {
+  const [year, part] = period.split("-");
+  if (part?.startsWith("Q")) return `${QUARTER_NAMES[part] ?? part} quarter ${year}`;
+  return `${MONTH_NAMES[Number(part) - 1] ?? part} ${year}`;
+}
+
 /**
- * Daily job (issue #199): the RBA cash rate target as macro events. One free
- * request a day; each change is stored once (by its date).
+ * The newest figure of an ABS headline series as a market-wide event, stored
+ * once per period. The ABS gives no release time in the data, so the event is
+ * dated the day Orion first saw the figure (`today`, Sydney).
+ */
+export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObservation[], today: PlainDate): ProviderEvent | null {
+  const [latest, previous] = observations;
+  if (!latest) return null;
+  const shown = (o: AbsObservation) => o.value.toFixed(1);
+  return {
+    externalId: `abs:${series.id}:${latest.period}`,
+    kind: "macro_release",
+    category: "other",
+    occurredOn: today,
+    publishedAt: null,
+    title: `${series.label} ${shown(latest)}${series.measure.startsWith("%") ? "" : " "}${series.measure}, ${absPeriodLabel(latest.period)}${previous ? ` (previous ${shown(previous)}${series.measure.startsWith("%") ? "%" : ""})` : ""}`,
+    materiality: "notable",
+    url: series.url,
+    details: { series: series.label, flow: series.flow, key: series.key, period: latest.period, value: latest.value.toString(), previousPeriod: previous?.period ?? null, previousValue: previous?.value.toString() ?? null, firstSeenOn: today },
+    securityIds: [],
+  };
+}
+
+/**
+ * Daily job (issue #199): the RBA cash rate target and the ABS headline
+ * releases (CPI, unemployment, GDP, wages) as macro events. Five free requests
+ * a day; each cash rate change and each ABS period is stored once.
  */
 export function syncMacroReleasesHandler(deps: {
   fetchCashRate: () => Promise<ProviderResult<SeriesPoint[]>>;
+  fetchAbs?: (series: AbsSeries) => Promise<ProviderResult<AbsObservation[]>>;
   events: Pick<SharedEventsRepository, "record">;
   now?: () => Date;
 }): JobHandler {
-  return async (ctx) =>
-    ctx.step("cash-rate", async () => {
-      const since = addDays(dateInTimeZone(deps.now?.() ?? new Date(), "Australia/Sydney"), -MACRO_LOOKBACK_DAYS);
+  return async (ctx) => {
+    const today = dateInTimeZone(deps.now?.() ?? new Date(), "Australia/Sydney");
+    const cashRate = await ctx.step("cash-rate", async () => {
+      const since = addDays(today, -MACRO_LOOKBACK_DAYS);
       let result: ProviderResult<SeriesPoint[]>;
       try {
         result = await deps.fetchCashRate();
@@ -51,4 +98,20 @@ export function syncMacroReleasesHandler(deps: {
       const added = await deps.events.record(RBA_CASH_RATE_PROVIDER_ID, items);
       return { status: "stored", latest: result.data.at(-1)?.date ?? null, changes: items.length, added };
     });
+    const abs: Record<string, unknown> = {};
+    for (const series of deps.fetchAbs ? ABS_HEADLINE_SERIES : []) {
+      abs[series.id] = await ctx.step(`abs:${series.id}`, async () => {
+        try {
+          const result = await deps.fetchAbs!(series);
+          const event = absReleaseEvent(series, result.data, today);
+          const added = event ? await deps.events.record(ABS_PROVIDER_ID, [event]) : 0;
+          return { status: "stored", period: result.data[0]?.period ?? null, added };
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+          return { status: "failed", reason: error.kind };
+        }
+      });
+    }
+    return { cashRate, abs };
+  };
 }
