@@ -19,7 +19,6 @@ import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs"
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
 import { alertsToPush } from "./levels";
-import { portfolioSnapshot } from "@/core/portfolio";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
