@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evPerResourceUnit, riskedNav, valueFromResourceMultiple, ValuationError } from "./index";
+import { evPerResourceUnit, explorerScenarios, riskedNav, valueFromResourceMultiple, ValuationError } from "./index";
 
 const fixed = (d: { toFixed(n: number): string }) => d.toFixed(6);
 
@@ -85,5 +85,22 @@ describe("evPerResourceUnit and valueFromResourceMultiple", () => {
     expect(() => evPerResourceUnit({ ...company, resourceUnits: "0" })).toThrow(/resource/);
     expect(() => evPerResourceUnit({ ...company, price: "0" })).toThrow(/Price/);
     expect(() => valueFromResourceMultiple({ ...company, peerEvPerUnit: "-1" })).toThrow(/negative/);
+  });
+});
+
+describe("explorerScenarios", () => {
+  it("fails every project in the bear case and builds every one in the bull case (hand-worked)", () => {
+    // Bear: 0 + 10 - 5 - 15 = -10m over 100m = -0.10. Bull: 140 + 10 - 5 - 15 = 130m = 1.30. Base 0.50.
+    const s = explorerScenarios(base);
+    expect([s.bear, s.base, s.bull].map((r) => fixed(r.valuePerShare))).toEqual(["-0.100000", "0.500000", "1.300000"]);
+  });
+
+  it("keeps a liability in every case and dilutes each case by the same raise (hand-worked)", () => {
+    // Clean-up of 10m at its stated 100%; 20m raised at 0.40 = 50m new shares, 150m after.
+    // Bear: (-10 + 10 - 5 - 15 + 20) / 150 = 0. Bull: (140 - 10 + 10 - 5 - 15 + 20) / 150 = 0.933333.
+    const s = explorerScenarios({ ...base, assets: [...base.assets, { name: "Clean-up", unriskedValue: "-10000000", probability: "1" }], fundingNeeded: "20000000", issuePrice: "0.40" });
+    expect(fixed(s.bear.valuePerShare)).toBe("0.000000");
+    expect(fixed(s.bull.valuePerShare)).toBe("0.933333");
+    expect(fixed(s.bull.newShares)).toBe("50000000.000000");
   });
 });

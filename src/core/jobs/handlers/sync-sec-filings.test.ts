@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderEvent } from "@/core/db/repositories/events";
 import { plainDate } from "@/core/finance";
-import { ProviderError, type SecFiling } from "@/core/marketdata";
+import { Decimal } from "@/core/finance";
+import { ProviderError, type Form4Summary, type SecFiling } from "@/core/marketdata";
 import type { JobContext } from "../runner";
-import { filingEvent, filingsToEvents, syncSecFilingsHandler } from "./sync-sec-filings";
+import { filingEvent, filingsToEvents, insiderTradeEvent, syncSecFilingsHandler } from "./sync-sec-filings";
 
 // Made-up filings.
 const f = (form: string, items: string[] = [], accessionNumber = `acc-${form}`): SecFiling => ({
@@ -68,5 +69,66 @@ describe("syncSecFilingsHandler", () => {
     expect(out).toMatchObject({ securities: 3, checked: 2, rateLimited: true });
     expect(out.results["NYSE:AAA"]).toEqual({ status: "stored", filings: 1, added: 1 });
     expect(recorded[0]![0]!.securityIds).toEqual(["id-AAA"]);
+  });
+});
+
+describe("insider trades from Form 4", () => {
+  const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
+  const target = { securityId: "id-AAA", ticker: "AAA", exchangeCode: "NYSE", symbol: "1", held: true, latestAnnualPeriodEnd: null, lastRetrievedAt: null };
+  const summary = (over: Partial<Form4Summary> = {}): Form4Summary => ({
+    owner: "Doe Jane",
+    roles: ["director"],
+    officerTitle: null,
+    bought: { shares: new Decimal(0), value: new Decimal(0) },
+    sold: { shares: new Decimal(0), value: new Decimal(0) },
+    otherTransactions: 0,
+    underPlan: false,
+    ...over,
+  });
+
+  it("says what was bought or sold and how much it matters", () => {
+    const buy = insiderTradeEvent(f("4"), summary({ bought: { shares: new Decimal("12500"), value: new Decimal("250000.50") } }));
+    expect(buy).toMatchObject({ materiality: "notable", title: "4: Doe Jane (director) bought 12,500 shares for about US$250,001" });
+    expect(buy.details).toMatchObject({ insider: { boughtShares: "12500", boughtValue: "250000.50", currency: "USD" } });
+    const bigSale = insiderTradeEvent(f("4"), summary({ officerTitle: "CEO", sold: { shares: new Decimal("50000"), value: new Decimal("1000000") } }));
+    expect(bigSale).toMatchObject({ materiality: "notable", title: "4: Doe Jane (CEO) sold 50,000 shares for about US$1,000,000" });
+    const planned = insiderTradeEvent(f("4"), summary({ underPlan: true, sold: { shares: new Decimal("50000"), value: new Decimal("2000000") } }));
+    expect(planned).toMatchObject({ materiality: "info" });
+    expect(planned.title).toContain("under a 10b5-1 plan");
+    expect(insiderTradeEvent(f("4"), summary({ otherTransactions: 2 }))).toMatchObject({ materiality: "info", title: "4: Doe Jane (director) grant, option exercise or tax withholding only" });
+  });
+
+  it("reads Form 4s within a budget and holds back the ones it couldn't read", async () => {
+    const recorded: ProviderEvent[] = [];
+    const read: string[] = [];
+    const handler = syncSecFilingsHandler({
+      now: () => new Date("2027-02-10T00:00:00Z"),
+      statements: { syncTargets: async () => [target] },
+      fetchFilings: async () => ({ data: [f("4", [], "a1"), f("4", [], "a2"), f("4", [], "a3"), f("4", [], "a4"), f("10-Q")] }) as never,
+      fetchForm4: async (accession) => {
+        read.push(accession);
+        if (accession === "a2") throw new ProviderError("sec-edgar", "invalid_response", "not a Form 4");
+        if (accession === "a3") throw new ProviderError("sec-edgar", "unavailable", "down");
+        return { data: summary({ bought: { shares: new Decimal("10"), value: new Decimal("100") } }), fromCache: accession === "a1" };
+      },
+      form4CallsPerRun: 2,
+      events: {
+        record: async (_s, items) => {
+          recorded.push(...items);
+          return items.length;
+        },
+      },
+    });
+    const out = (await handler(ctx)) as { results: Record<string, unknown> };
+    // a1 came from the store (free), a2 used a call and failed to parse, a3 failed in transit, a4 is over budget.
+    expect(read).toEqual(["a1", "a2", "a3"]);
+    expect(recorded.map((e) => [e.externalId, e.materiality])).toEqual([
+      ["a1", "notable"],
+      ["a2", "notable"],
+      ["acc-10-Q", "notable"],
+    ]);
+    expect(recorded[0]!.title).toContain("bought 10 shares");
+    expect(recorded[1]!.title).toBe("4: insider trade by a director, officer or 10% holder");
+    expect(out.results["NYSE:AAA"]).toEqual({ status: "stored", filings: 5, added: 3, form4sWaiting: 2 });
   });
 });

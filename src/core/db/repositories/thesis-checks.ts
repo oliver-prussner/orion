@@ -12,7 +12,7 @@ export interface NewThesisCheck {
   status: ThesisCheckRow["status"];
   value?: string | null;
   period?: string | null;
-  source: "statements" | "prices" | "events" | "manual";
+  source: "statements" | "prices" | "events" | "ledger" | "manual";
   note?: string | null;
 }
 

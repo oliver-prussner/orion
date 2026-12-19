@@ -46,7 +46,7 @@ describe("parseAutomationForm", () => {
     expect(all.input).toMatchObject({ kind: "catalyst_reminder", config: { daysBefore: 7 }, watchlistId: null, accountId: null });
     expect(parseAutomationForm(form({ ...base, kind: "catalyst_reminder", daysBefore: "0" })).code).toBe("XYZ");
     expect(() => parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", daysBefore: "91" }))).toThrow(/0 to 90/);
-    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/Only catalyst reminders, thesis and event alerts and bias reviews/);
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/Only catalyst reminders, thesis, event and risk-signal alerts and bias reviews/);
     const review = parseAutomationForm(form({ ...base, kind: "bias_review", target: "all", code: "" }));
     expect(review.input).toMatchObject({ kind: "bias_review", config: {}, watchlistId: null, accountId: null });
   });

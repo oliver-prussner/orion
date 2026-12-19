@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   date,
   index,
@@ -162,6 +163,7 @@ export const corporateActionTypeEnum = pgEnum("corporate_action_type", ["dividen
  * Dividends and splits as each provider reported them (issue #170). Reference
  * data shared by all users, written only by server jobs; the ledger stays the
  * source of truth for ollie's holdings, and these are only used to check it.
+ * A provider's correction is a new row that supersedes the old one (review T5).
  */
 export const corporateActions = pgTable(
   "corporate_actions",
@@ -185,10 +187,20 @@ export const corporateActions = pgTable(
     provider: text("provider").notNull(),
     licence: licenceEnum("licence").notNull(),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** When Orion first held this version of the action. Never changes. */
+    knownAt: timestamp("known_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The earlier version this correction replaces (point-in-time, ARCHITECTURE §12.7). */
+    supersedesId: uuid("supersedes_id").references((): AnyPgColumn => corporateActions.id),
+    /** When a correction replaced this version; null while current. */
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
-    uniqueIndex("corporate_actions_security_type_date_provider_uq").on(t.securityId, t.type, t.exDate, t.provider),
+    uniqueIndex("corporate_actions_security_type_date_provider_uq")
+      .on(t.securityId, t.type, t.exDate, t.provider)
+      .where(sql`superseded_at is null`),
+    uniqueIndex("corporate_actions_supersedes_uq").on(t.supersedesId),
+    check("corporate_actions_superseded_after_known", sql`superseded_at is null or superseded_at >= known_at`),
     check(
       "corporate_actions_shape",
       sql`(type = 'dividend' and amount is not null and amount >= 0 and currency is not null and split_from is null and split_to is null
