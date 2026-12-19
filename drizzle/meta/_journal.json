@@ -278,8 +278,22 @@
     {
       "idx": 39,
       "version": "7",
-      "when": 1797667020457,
-      "tag": "0039_buy_gate_override",
+      "when": 1797664015709,
+      "tag": "0039_source_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797667967171,
+      "tag": "0040_prediction_method_2",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797668673574,
+      "tag": "0041_buy_gate_override",
       "breakpoints": true
     }
   ]

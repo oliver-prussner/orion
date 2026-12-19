@@ -2,15 +2,22 @@ import type { Db } from "@/core/db/client";
 import { predictionsRepository, type StoredPrediction } from "@/core/db/repositories/predictions";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { toDecimal, type Decimal } from "@/core/finance";
-import { buildScorecard, type ScenarioPrediction, type Scorecard, type ScorecardRow } from "@/core/predictions";
+import { buildScorecard, type FundamentalsPrediction, type ScenarioPrediction, type Scorecard, type ScorecardRow } from "@/core/predictions";
 
 /** Scorecard rows for the ledger: scenario events say which scenario came closest. */
+/** What a scenario prediction is scored on: reported results under method 2, else the price. */
+export function predictionBasis(p: Pick<StoredPrediction, "kind" | "resolutionRule">): "fundamentals" | "price" | null {
+  if (p.kind === "expected_return") return null;
+  return p.resolutionRule.rule === "scenario_fundamentals" ? "fundamentals" : "price";
+}
+
 export function scorecardRows(predictions: readonly StoredPrediction[], sectors: ReadonlyMap<string, string>): ScorecardRow[] {
   return predictions.map((p) => {
     const nearest = p.resolution?.outcome.nearestScenario;
+    const basis = predictionBasis(p);
     const events =
-      p.kind === "scenario_probabilities" && nearest
-        ? (p.prediction as ScenarioPrediction).scenarios.map((s) => ({ probability: s.probability, happened: s.name === nearest }))
+      basis !== null && nearest
+        ? (p.prediction as ScenarioPrediction | FundamentalsPrediction).scenarios.map((s) => ({ probability: s.probability, happened: s.name === nearest }))
         : [];
     return {
       kind: p.kind,
@@ -20,6 +27,7 @@ export function scorecardRows(predictions: readonly StoredPrediction[], sectors:
       brierScore: p.resolution?.brierScore ?? null,
       error: p.resolution?.error ?? null,
       resolved: p.resolution !== null,
+      basis,
       events,
     };
   });
@@ -37,8 +45,21 @@ export const percent = (fraction: Decimal | string) => `${toDecimal(fraction).ti
 /** The result of a prediction in words. */
 export function predictionResult(p: StoredPrediction): string {
   const r = p.resolution;
-  if (!r) return `Open until ${p.resolvesOn}`;
-  const realised = `realised ${percent(r.outcome.realisedYearlyReturn)} a year (close ${r.outcome.close} on ${r.outcome.closeDate})`;
-  if (p.kind === "scenario_probabilities") return `Closest: ${r.outcome.nearestScenario}; ${realised}; Brier ${r.brierScore!.toFixed(3)}`;
+  if (!r) {
+    if (p.resolutionRule.rule === "scenario_fundamentals") return `Open: checked from ${p.resolvesOn} once ${(p.prediction as FundamentalsPrediction).target.fiscalPeriod} results are recorded`;
+    return `Open until ${p.resolvesOn}`;
+  }
+  const o = r.outcome;
+  if (o.basis === "fundamentals") return `Reported ${o.fiscalPeriod} results nearest ${o.nearestScenario}; Brier ${r.brierScore!.toFixed(3)}`;
+  const realised = `realised ${percent(o.realisedYearlyReturn)} a year (close ${o.close} on ${o.closeDate})`;
+  if (p.kind !== "expected_return") return `Price nearest ${o.nearestScenario}; ${realised}; Brier ${r.brierScore!.toFixed(3)}`;
   return `${realised}; off by ${percent(r.error!)}`;
+}
+
+/** How a prediction is measured, for the ledger table. */
+export function predictionMeasure(p: Pick<StoredPrediction, "kind" | "resolutionRule">): string {
+  const method = p.resolutionRule.method ?? 1;
+  if (p.kind === "expected_return") return method === 1 ? "Expected return (method 1: bear value grown too)" : "Return if the price reaches value";
+  if (predictionBasis(p) === "fundamentals") return "Scenario odds on reported results";
+  return p.kind === "price_convergence" ? "Scenario odds on price (market, not forecast)" : "Scenario odds on price (method 1)";
 }

@@ -1,10 +1,11 @@
 import { z } from "zod";
 import type { PricesRepository, StoredClose } from "@/core/db/repositories/prices";
 import type { ResearchStatus } from "@/core/db/repositories/research";
+import type { LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import type { SectorsRepository } from "@/core/db/repositories/sectors";
 import type { SecurityMasterRepository, SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView, WatchlistsRepository } from "@/core/db/repositories/watchlists";
-import { plainDate, priceChange, type Decimal } from "@/core/finance";
+import { assessPrice, plainDate, priceChange, type Decimal } from "@/core/finance";
 import { EXCHANGE_CURRENCY, isValidCode, WATCHLIST_EXCHANGES, type WatchlistEntry } from "../import/watchlist-entry";
 
 /** A problem with what the user typed or uploaded, shown to them as it is. */
@@ -61,6 +62,8 @@ export interface WatchlistReadDeps {
   researchStatus?: (securityIds: readonly string[]) => Promise<Map<string, ResearchStatus>>;
   /** Current thesis statement per security id (research journal). */
   theses?: (securityIds: readonly string[]) => Promise<Map<string, { statement: string; versionNumber: number }>>;
+  /** Latest saved intrinsic value per security id (valuation store). */
+  valuations?: (securityIds: readonly string[]) => Promise<Map<string, LatestIntrinsicValue>>;
 }
 
 const toEntry = (input: AddItemInput): WatchlistEntry => ({
@@ -181,6 +184,10 @@ export interface WatchlistRowView {
   research: ResearchStatus | null;
   /** The current thesis, versioned in the research journal; null when none is written. */
   thesis: { statement: string; versionNumber: number } | null;
+  /** Latest saved valuation version; null when the security has none. */
+  valuation: LatestIntrinsicValue | null;
+  /** (value - last close) / value; null without both, or when their currencies differ. */
+  marginOfSafety: Decimal | null;
 }
 
 function change(from: StoredClose | undefined, to: StoredClose | undefined) {
@@ -194,9 +201,15 @@ export function buildRows(
   whenAdded: Map<string, StoredClose>,
   research: Map<string, ResearchStatus> | null,
   theses: Map<string, { statement: string; versionNumber: number }> | null = null,
+  valuations: Map<string, LatestIntrinsicValue> | null = null,
 ): WatchlistRowView[] {
   return items.map((v) => {
     const last = latest.get(v.security.id);
+    const valuation = valuations?.get(v.security.id) ?? null;
+    const marginOfSafety =
+      valuation && last && valuation.currency === last.currency && valuation.valuePerShare.isPositive() && last.close.isPositive()
+        ? assessPrice(valuation.valuePerShare, last.close, 0).marginOfSafety
+        : null;
     const vsEntry = last && v.item.entryPrice && v.item.priceCurrency === last.currency ? priceChange(v.item.entryPrice, last.close).fraction : null;
     return {
       itemId: v.item.id,
@@ -217,6 +230,8 @@ export function buildRows(
         const t = theses?.get(v.security.id);
         return t ? { statement: t.statement, versionNumber: t.versionNumber } : null;
       })(),
+      valuation,
+      marginOfSafety,
     };
   });
 }
@@ -241,5 +256,6 @@ export async function watchlistRows(deps: WatchlistReadDeps, watchlistId: string
   }
   const research = deps.researchStatus ? await deps.researchStatus(ids) : null;
   const theses = deps.theses ? await deps.theses(ids) : null;
-  return buildRows(items, latest, whenAdded, research, theses);
+  const valuations = deps.valuations ? await deps.valuations(ids) : null;
+  return buildRows(items, latest, whenAdded, research, theses, valuations);
 }
