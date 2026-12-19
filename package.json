@@ -17,10 +17,12 @@
     "db:check": "drizzle-kit check && drizzle-kit generate && git diff --exit-code --stat -- drizzle && test -z \"$(git status --porcelain -- drizzle)\""
   },
   "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
     "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.1",
     "decimal.js": "^10.6.0",
     "drizzle-orm": "^0.45.4",
+    "mcp-handler": "^2.6.0",
     "next": "16.5.1",
     "postgres": "^3.4.11",
     "react": "19.3.1",

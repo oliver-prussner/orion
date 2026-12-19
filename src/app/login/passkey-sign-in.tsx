@@ -8,7 +8,8 @@ import { passkeyErrorMessage } from "@/core/auth/passkey-messages";
  * "Sign in with passkey" (#11). Supabase checks the passkey; the allow-list is
  * enforced afterwards on every request (src/core/auth/proxy.ts).
  */
-export function PasskeySignIn() {
+/** `next` was checked on the server (safeNextPath). */
+export function PasskeySignIn({ next }: { next: string }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [pending, startTransition] = useTransition();
@@ -28,7 +29,7 @@ export function PasskeySignIn() {
         setMessage(passkeyErrorMessage(error));
         return;
       }
-      router.replace("/");
+      router.replace(next);
       router.refresh();
     });
   }

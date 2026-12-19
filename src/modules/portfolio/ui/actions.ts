@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { investmentPolicyRepository, PolicyVersionError } from "@/core/db/repositories/investment-policy";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { isSector, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -18,6 +19,7 @@ import {
   type CommsecFile,
 } from "../services/commsec-import";
 import { checkHoldings } from "../services/holdings-check";
+import { PolicyInput } from "../services/policy";
 import { HoldingsCsvError, MAX_HOLDINGS_CSV_BYTES, parseCommsecHoldingsCsv } from "../import/commsec-holdings-csv";
 import { addManualTransaction, ManualEntryError, ManualTransactionInput } from "../services/manual-entry";
 import { BenchmarkInput, setAccountBenchmark } from "../services/benchmark";
@@ -268,4 +270,30 @@ export async function setSectorAction(form: FormData): Promise<void> {
   const sector = parsed.data.sector === "" ? null : (parsed.data.sector as Sector);
   await sectorsRepository(getDb(), user.id).set(parsed.data.securityId, sector);
   revalidatePath("/portfolio/allocation");
+}
+
+/** Saves a new investment policy version (issue #189). */
+export async function savePolicyAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const field = (name: string) => String(form.get(name) ?? "");
+  const parsed = PolicyInput.safeParse({
+    goals: field("goals"),
+    horizonYears: field("horizonYears"),
+    maxPositionPercent: field("maxPositionPercent"),
+    maxSectorPercent: field("maxSectorPercent"),
+    maxSpeculativePercent: field("maxSpeculativePercent"),
+    requiredReturnPercent: field("requiredReturnPercent"),
+    otherRules: field("otherRules"),
+    changeSummary: field("changeSummary"),
+  });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    const saved = await investmentPolicyRepository(getDb(), user.id).saveVersion(parsed.data);
+    revalidatePath("/portfolio/policy");
+    return { status: "ok", message: `Saved as policy version ${saved.versionNumber}.` };
+  } catch (error) {
+    if (error instanceof PolicyVersionError) return { status: "error", message: error.message };
+    throw error;
+  }
 }

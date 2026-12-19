@@ -4,7 +4,7 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
-import { importResearchFile, ResearchImportError } from "@/modules/research/services/import-research";
+import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";

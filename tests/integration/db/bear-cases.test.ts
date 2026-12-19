@@ -5,7 +5,7 @@ import { bearCasesRepository, BearCasePublishError } from "@/core/db/repositorie
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { importBearCaseFile } from "@/modules/research/services/import-bear-case";
-import { ResearchImportError } from "@/modules/research/services/import-research";
+import { ResearchImportError } from "@/core/research/import";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";

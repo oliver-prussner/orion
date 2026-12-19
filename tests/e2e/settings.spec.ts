@@ -66,3 +66,16 @@ test("data sources show providers, stores, the AI switch and server settings wit
   // The database URL itself must never appear on the page.
   await expect(page.locator("body")).not.toContainText("postgres://");
 });
+
+test("the Claude connector section gives this site's connector address", async ({ page }) => {
+  await page.goto("/settings");
+  const connector = page.getByRole("region", { name: "Claude connector" });
+  await expect(connector).toContainText(/https?:\/\/[^ ]+\/api\/mcp/);
+  await expect(connector).toContainText("cannot publish, change transactions or trade");
+});
+
+test("the connector endpoint refuses calls without an Orion token", async ({ request }) => {
+  const response = await request.post("/api/mcp", { data: { jsonrpc: "2.0", id: 1, method: "tools/list" }, headers: { accept: "application/json, text/event-stream" } });
+  expect(response.status()).toBe(401);
+  expect(response.headers()["www-authenticate"]).toContain("/.well-known/oauth-protected-resource/api/mcp");
+});

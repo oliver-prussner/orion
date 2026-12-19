@@ -12,7 +12,7 @@ import { dateInTimeZone } from "@/core/finance";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { checkBearCaseFile, importBearCaseFile } from "../services/import-bear-case";
-import { ResearchImportError } from "../services/import-research";
+import { ResearchImportError } from "@/core/research/import";
 
 export type BearCaseTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 export type BearCaseImportState =
