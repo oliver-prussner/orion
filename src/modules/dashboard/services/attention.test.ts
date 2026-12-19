@@ -3,7 +3,7 @@ import type { AccountRow } from "@/core/db/repositories/portfolio";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
-import { missingEntryItems } from "./attention";
+import { brokenThesisItems, missingEntryItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -38,5 +38,19 @@ describe("missingEntryItems", () => {
 
   it("leaves out accounts whose ledger fails", () => {
     expect(missingEntryItems(snapshot(true), [dividend])).toEqual([]);
+  });
+});
+
+describe("brokenThesisItems", () => {
+  it("lists each broken thesis by code with its broken pillars", () => {
+    expect(
+      brokenThesisItems([
+        { securityId: "s2", ticker: "ZZZ", pillars: ["Margins expand"] },
+        { securityId: "s1", ticker: "AAA", pillars: ["Debt falls", "Volumes grow"] },
+      ]),
+    ).toEqual([
+      { kind: "thesis-broken", text: "AAA: thesis pillar broken (Debt falls; Volumes grow). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s1" },
+      { kind: "thesis-broken", text: "ZZZ: thesis pillar broken (Margins expand). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s2" },
+    ]);
   });
 });

@@ -1,0 +1,29 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import postgres from "postgres";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+test("opportunity cost lists a watched security without a valuation as not ranked", async ({ page }) => {
+  const code = `O${String(Date.now()).slice(-5)}`;
+  const user = process.env.ORION_E2E_USER_ID ?? "00000000-0000-4000-8000-0000000000e2";
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Opportunity Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    const [list] = await sql<{ id: string }[]>`insert into watchlists (user_id, name) values (${user}, ${`Ideas ${code}`}) returning id`;
+    await sql`insert into watchlist_items (user_id, watchlist_id, security_id) values (${user}, ${list!.id}, ${security!.id})`;
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/portfolio");
+  await page.getByRole("link", { name: "Opportunity cost" }).click();
+  await expect(page.getByRole("heading", { name: "Opportunity cost", level: 1 })).toBeVisible();
+  await expect(page.getByRole("listitem").filter({ hasText: `${code} (watched): No valuation saved yet.` })).toBeVisible();
+
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations).toEqual([]);
+});

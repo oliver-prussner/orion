@@ -1,5 +1,6 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
+import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -18,9 +19,11 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
+import type { CurrentThesis } from "@/core/theses/current";
+import { brokenSummary } from "@/core/theses/current";
 import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
 import type { ConcentrationContext } from "@/core/research/bias-inputs";
-import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
+import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
@@ -48,6 +51,10 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Events the user can see (typed entries and public sources), for event alerts. */
+  readonly events: Pick<EventsRepository, "between">;
+  /** Current thesis and its health per security (all of the user's theses without ids). */
+  readonly theses: (securityIds?: readonly string[]) => Promise<Map<string, CurrentThesis>>;
   /** Bias checks (issue #197): securities with theses or decisions, and the flags for one. */
   readonly bias: {
     readonly securities: () => Promise<string[]>;
@@ -182,8 +189,14 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
-    if (automation.kind === "catalyst_reminder") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
+    if (automation.kind === "thesis_broken") {
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await checkTheses(deps, automation, run.id, options.runDate)) }, now());
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
+    if (automation.kind === "catalyst_reminder" || automation.kind === "events") {
+      const outcome = automation.kind === "catalyst_reminder" ? await remindCatalysts(deps, automation, options.runDate) : await alertEvents(deps, automation, options.runDate);
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...outcome }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -281,6 +294,90 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
   }
   const window = daysBefore === 0 ? "today" : `in the next ${plural(daysBefore, "day")}`;
   return { results, alerts, summary: `${plural(due.length, "event")} ${window}.` };
+}
+
+/**
+ * Broken-pillar alerts (issue #191): one alert when a thesis turns broken,
+ * edge-triggered per security like the price rules, so a thesis that stays
+ * broken alerts once and can alert again after it recovers.
+ */
+async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, runId: string, runDate: PlainDate) {
+  const parsed = thesisBrokenConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid thesis alert settings");
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const theses = await deps.theses(ids);
+  const labels = await deps.securityLabels([...theses.keys()]);
+  const results: Record<string, TargetResult> = {};
+  const current = new Map<string, RuleStatus>();
+  for (const [securityId, { state }] of theses) {
+    if (state.health === null) continue;
+    const broken = state.health === "broken";
+    const reason = broken ? brokenSummary(state).join(" ") : state.health === "watch" ? "Some indicators have no data or check yet." : "Every pillar holds.";
+    results[securityId] = { status: broken ? "fired" : "clear", reason, materiality: broken ? "material" : "info" };
+    current.set(securityId, broken ? "fired" : "clear");
+  }
+  const previous = previousStatuses(await deps.automations.previousFinishedRun(automation.id, runId));
+  const alerts: NewAlert[] = [];
+  for (const securityId of newlyFired(previous, current)) {
+    if (!meetsMateriality("material", automation.minMateriality)) continue;
+    const { thesis } = theses.get(securityId)!;
+    alerts.push({
+      securityId,
+      materiality: "material",
+      title: `${labels.get(securityId)?.ticker ?? "Security"}: a thesis pillar has broken`,
+      reason: results[securityId]!.reason,
+      figures: { thesisId: thesis.id, versionNumber: thesis.versionNumber },
+      evidence: [{ source: `Thesis version ${thesis.versionNumber} and its latest indicator checks` }],
+      dedupeKey: `${automation.id}:thesis:${thesis.id}:${runDate}`,
+    });
+  }
+  const brokenCount = [...current.values()].filter((s) => s === "fired").length;
+  return { results, alerts, summary: `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(alerts.length, "new alert")}.` };
+}
+
+const EVENT_KIND_LABELS: Record<string, string> = {
+  announcement: "Announcement",
+  filing: "Filing",
+  insider_trade: "Insider trade",
+  short_position: "Short position",
+  macro_release: "Data release",
+  shared_link: "Shared link",
+};
+
+/**
+ * Event alerts (issue #199, replacing the announcements rule of draft PR 178):
+ * one alert per event that happened in the look-back window on the
+ * automation's securities (or every event the user can see). Material events
+ * alert as material, the rest as notable. The dedupe key is the event, so each
+ * alerts once whatever the window.
+ */
+async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const parsed = eventsConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid event settings");
+  const { lookbackDays, materialOnly } = parsed.data;
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const found = (await deps.events.between(addDays(runDate, -lookbackDays), runDate, ids)).filter((e) => !materialOnly || e.materiality === "material");
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  for (const e of found) {
+    const materiality = e.materiality === "material" ? "material" : "notable";
+    const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
+    const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"}${e.materiality === "material" ? " (material)" : ""} on ${e.occurredOn}. Source: ${source}.`;
+    results[e.id] = { status: "fired", reason, materiality };
+    if (!meetsMateriality(materiality, automation.minMateriality)) continue;
+    const codes = e.securities.map((s) => s.ticker).join(", ") || "Market";
+    alerts.push({
+      securityId: e.securities.length === 1 ? e.securities[0]!.id : null,
+      materiality,
+      title: `${codes}: ${e.title}`.slice(0, 200),
+      reason,
+      figures: { eventId: e.id, occurredOn: e.occurredOn, kind: e.kind, category: e.category },
+      evidence: [{ source, url: e.url }],
+      dedupeKey: `${automation.id}:event:${e.id}`,
+    });
+  }
+  const scope = materialOnly ? "material event" : "event";
+  return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
 }
 
 /**

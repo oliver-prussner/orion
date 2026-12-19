@@ -29,6 +29,12 @@ describe("checkPolicy (#189)", () => {
     expect(checkPolicy({ ...none, maxPositionPercent: d(40) }, book)[0]!.status).toBe("holds");
   });
 
+  it("leaves funds out of the single-company limit but in the total", () => {
+    // AAA as an ETF: largest company is BBB at 3,000 of 10,000 = 30%.
+    const [r] = checkPolicy({ ...none, maxPositionPercent: d(25) }, [{ ...book[0]!, fund: true }, ...book.slice(1)]);
+    expect([r!.status, r!.actualPercent!.toFixed(2), r!.offenders]).toEqual(["breaks", "30.00", ["BBB"]]);
+  });
+
   it("adds up a security held in two accounts", () => {
     // AAA 4,000 + 2,000 = 6,000 of 12,000 = 50%.
     const [r] = checkPolicy({ ...none, maxPositionPercent: d(45) }, [...book, pos("AAA", "2000", "Materials")]);

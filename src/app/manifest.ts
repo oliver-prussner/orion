@@ -19,6 +19,8 @@ export default function manifest(): MetadataRoute.Manifest {
       { src: "/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
     ],
+    // Share a link from another app (Android, desktop Chrome) into Orion as a sourced event (#199).
+    share_target: { action: "/share", method: "GET", params: { title: "title", text: "text", url: "url" } },
     // Long-press (Android) or right-click (desktop) on the installed app icon.
     shortcuts: [
       { name: "Portfolio", url: "/portfolio", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
