@@ -8,7 +8,7 @@ Last updated: 2026-12-16
 
 ## Completed
 
-- 2026-12-19 Vision assessment against ollie's long-term vision message: proposed amendments to PRODUCT_SPEC (§1, §16 to §19), ROADMAP (§2a), ARCHITECTURE (§12) and decisions D-030, D-032, awaiting ollie's approval.
+- 2026-12-19 Vision assessment against ollie's long-term vision message: proposed amendments to PRODUCT_SPEC (§1, §16 to §19), ROADMAP (§2a), ARCHITECTURE (§12) and decisions D-031, D-032, awaiting ollie's approval.
 
 - 2026-12-09 First tracker-style spec drafted, then superseded by ollie's master directive.
 - 2026-12-09 Decided: single user first, multi-user later (D-001).
