@@ -109,7 +109,7 @@ async function AccountSection({
 
       {performance && (
         <div>
-          <h3 className="mb-2 font-medium">Performance since the first trade</h3>
+          <h3 className="mb-2 font-medium">Performance</h3>
           <PerformanceSummary outcome={performance} securities={securities} currency={account.baseCurrency} />
         </div>
       )}
@@ -232,7 +232,10 @@ function PerformanceSummary({ outcome, securities, currency }: { outcome: Perfor
   }
   const r = outcome.result;
   const rows: [string, string][] = [
-    ["Period", `${r.from} to ${r.to} (${r.days} days)`],
+    [
+      "Period",
+      `${r.from} to ${r.to} (${r.days} days)${r.shortened ? ", from the earliest date with prices for every holding" : ", since the first trade"}`,
+    ],
     [`Value now (${currency})`, grouped(r.endValue, 2)],
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
