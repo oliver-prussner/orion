@@ -6,6 +6,7 @@
  * unregistered prefix or a code built without this helper.
  */
 export const CODE_PREFIXES: Readonly<Record<string, string>> = {
+  "AT": "attribution.spec.ts",
   "B": "bear-case.spec.ts",
   "C": "automations.spec.ts",
   "D": "statements.spec.ts",
