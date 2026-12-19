@@ -66,8 +66,8 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByText("AUD 17.31").first()).toBeVisible();
   await expect(page.getByText("AUD 6.59").first()).toBeVisible();
   await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
-  // Probability-weighted expected return (weights 25/50/25 in this test) and the risk tier.
-  await expect(page.getByRole("table", { name: "Expected yearly return over 1, 3 and 5 years" }).getByRole("row", { name: /^1 year/ })).toContainText("40.0%");
+  // Yearly return if the price reaches the probability-weighted value (weights 25/50/25, bear held flat) and the risk tier.
+  await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("38.6%");
   await expect(page.getByText(/^Downside to the bear value 45\.1% against upside to the bull value 65\.7%/)).toBeVisible();
   await expect(page.getByText(/^Risk tier: Growth/)).toBeVisible();
   // Reverse DCF: a price below the base value needs less growth than entered.

@@ -10,6 +10,8 @@ export interface ScorecardRow {
   readonly brierScore: Decimal | null;
   readonly error: Decimal | null;
   readonly resolved: boolean;
+  /** What a scenario prediction is scored on: reported results (method 2) or the price (method 1 and price convergence); null for expected returns. */
+  readonly basis: "fundamentals" | "price" | null;
   /** Scenario predictions once resolved: each scenario's probability and whether it was the closest. */
   readonly events: readonly ProbabilityEvent[];
 }
@@ -24,7 +26,10 @@ export interface Scorecard {
   readonly total: number;
   readonly resolved: number;
   readonly pending: number;
+  /** Scenario probabilities scored on reported results: the forecast-accuracy record (D-034). */
   readonly probabilities: { readonly count: number; readonly meanBrier: Decimal | null };
+  /** Scenario probabilities scored on where the price went: a measure of the market, kept apart. */
+  readonly priceConvergence: { readonly count: number; readonly meanBrier: Decimal | null };
   readonly byRiskTier: readonly GroupScore[];
   readonly bySector: readonly GroupScore[];
   readonly calibration: readonly CalibrationBucket[];
@@ -41,15 +46,21 @@ function groupScores(rows: readonly ScorecardRow[], key: (r: ScorecardRow) => st
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([group, scores]) => ({ group, count: scores.length, meanBrier: meanScore(scores) }));
 }
 
-/** Sums up the ledger: Brier scores overall, by risk tier and sector, calibration, and expected-return errors (issue #196). */
+/**
+ * Sums up the ledger (issue #196): Brier scores overall, by risk tier and
+ * sector, and calibration, from scenario probabilities scored on reported
+ * results only; price convergence separately; expected-return errors.
+ */
 export function buildScorecard(rows: readonly ScorecardRow[]): Scorecard {
-  const scored = rows.filter((r) => r.resolved && r.kind === "scenario_probabilities" && r.brierScore);
+  const scored = rows.filter((r) => r.resolved && r.basis === "fundamentals" && r.brierScore);
+  const onPrice = rows.filter((r) => r.resolved && r.basis === "price" && r.brierScore);
   const horizons = [...new Set(rows.filter((r) => r.kind === "expected_return").map((r) => r.horizonYears))].sort((a, b) => a - b);
   return {
     total: rows.length,
     resolved: rows.filter((r) => r.resolved).length,
     pending: rows.filter((r) => !r.resolved).length,
     probabilities: { count: scored.length, meanBrier: meanScore(scored.map((r) => r.brierScore!)) },
+    priceConvergence: { count: onPrice.length, meanBrier: meanScore(onPrice.map((r) => r.brierScore!)) },
     byRiskTier: groupScores(scored, (r) => r.riskTier ?? "none"),
     bySector: groupScores(scored, (r) => r.sector ?? "none"),
     calibration: calibrationBuckets(scored.flatMap((r) => r.events)),

@@ -3,18 +3,20 @@ import {
   annualisedReturn,
   brierScore,
   compareDates,
+  nearestOnFundamentals,
   nearestOutcome,
   realisedValuePerShare,
   toDecimal,
   type Decimal,
   type PlainDate,
 } from "@/core/finance";
-import type { ExpectedReturnPrediction, PredictionKind, ScenarioPrediction } from "./from-valuation";
+import type { ExpectedReturnPrediction, FundamentalsPrediction, PredictionKind, ResolutionRule, ScenarioPrediction } from "./from-valuation";
 
 /**
- * Resolves one due prediction against stored prices and corporate actions
- * (issue #196). Pure. Returns `waiting` with a reason when it cannot be
- * resolved yet; nothing is guessed.
+ * Resolves one due prediction (issue #196; method 2, D-034). Scenario
+ * probabilities resolve on reported results; price convergence and expected
+ * returns on stored prices and corporate actions. Pure. Returns `waiting` with
+ * a reason when it cannot be resolved yet; nothing is guessed.
  */
 
 /** The close used must be no more than this many days before the resolution date. */
@@ -25,7 +27,8 @@ export interface PredictionToResolve {
   readonly horizonYears: number;
   readonly madeOn: PlainDate;
   readonly resolvesOn: PlainDate;
-  readonly prediction: ScenarioPrediction | ExpectedReturnPrediction;
+  readonly prediction: ScenarioPrediction | FundamentalsPrediction | ExpectedReturnPrediction;
+  readonly resolutionRule: ResolutionRule;
 }
 
 export interface MarketFacts {
@@ -33,9 +36,24 @@ export interface MarketFacts {
   readonly close: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string } | null;
   readonly splits: readonly { readonly exDate: PlainDate; readonly from: Decimal; readonly to: Decimal }[];
   readonly dividends: readonly { readonly exDate: PlainDate; readonly amount: Decimal; readonly currency: string }[];
+  /** Reported results recorded in Orion's outcomes store (whole currency units). */
+  readonly reported?: readonly { readonly fiscalPeriod: string; readonly metric: string; readonly value: Decimal; readonly currency: string }[];
+}
+
+/** What happened to a scenario prediction resolved on reported results. */
+export interface FundamentalsOutcome {
+  readonly basis: "fundamentals";
+  readonly fiscalPeriod: string;
+  readonly currency: string;
+  readonly reported: readonly { readonly metric: string; readonly value: string }[];
+  /** Average relative distance of each scenario from the reported figures. */
+  readonly distances: Readonly<Record<string, string>>;
+  readonly nearestScenario: string;
 }
 
 export interface ResolutionOutcome {
+  /** Absent on rows resolved before method 2; always the price. */
+  readonly basis?: "price";
   readonly closeDate: string;
   readonly close: string;
   readonly currency: string;
@@ -51,20 +69,57 @@ export interface ResolutionOutcome {
 
 export type ResolutionResult =
   | { readonly status: "waiting"; readonly reason: string }
-  | { readonly status: "resolved"; readonly resolvedOn: PlainDate; readonly outcome: ResolutionOutcome; readonly brierScore: Decimal | null; readonly error: Decimal | null };
+  | { readonly status: "resolved"; readonly resolvedOn: PlainDate; readonly outcome: ResolutionOutcome | FundamentalsOutcome; readonly brierScore: Decimal | null; readonly error: Decimal | null };
+
+function resolveOnFundamentals(p: PredictionToResolve, today: PlainDate, facts: MarketFacts): ResolutionResult {
+  if (compareDates(today, p.resolvesOn) < 0) return { status: "waiting", reason: `Checked from ${p.resolvesOn}.` };
+  const f = p.prediction as FundamentalsPrediction;
+  const { fiscalPeriod, metrics } = f.target;
+  const found = metrics.map((m) => (facts.reported ?? []).find((r) => r.fiscalPeriod === fiscalPeriod && r.metric === m.metric));
+  const missing = metrics.filter((_, i) => !found[i]).map((m) => m.metric);
+  if (missing.length > 0) return { status: "waiting", reason: `Waiting for reported ${missing.join(" and ")} for ${fiscalPeriod} in the outcomes store.` };
+  const other = found.find((r) => r!.currency !== f.currency);
+  if (other) return { status: "waiting", reason: `${fiscalPeriod} results are recorded in ${other.currency}, the forecast in ${f.currency}.` };
+  const names = f.scenarios.map((s) => s.name);
+  let nearest: { index: number; distances: Decimal[] };
+  try {
+    nearest = nearestOnFundamentals(
+      names.map((n) => metrics.map((m) => m[n])),
+      found.map((r) => r!.value),
+    );
+  } catch (error) {
+    return { status: "waiting", reason: error instanceof Error ? error.message : "The reported figures cannot be compared." };
+  }
+  return {
+    status: "resolved",
+    resolvedOn: today,
+    outcome: {
+      basis: "fundamentals",
+      fiscalPeriod,
+      currency: f.currency,
+      reported: metrics.map((m, i) => ({ metric: m.metric, value: found[i]!.value.toString() })),
+      distances: Object.fromEntries(names.map((n, i) => [n, nearest.distances[i]!.toString()])),
+      nearestScenario: names[nearest.index]!,
+    },
+    brierScore: brierScore(f.scenarios.map((x) => x.probability), nearest.index),
+    error: null,
+  };
+}
 
 export function resolvePrediction(p: PredictionToResolve, today: PlainDate, facts: MarketFacts): ResolutionResult {
+  if (p.resolutionRule.rule === "scenario_fundamentals") return resolveOnFundamentals(p, today, facts);
   if (compareDates(today, p.resolvesOn) < 0) return { status: "waiting", reason: `Resolves on ${p.resolvesOn}.` };
   const close = facts.close;
   if (!close || compareDates(close.date, p.resolvesOn) > 0 || compareDates(close.date, addDays(p.resolvesOn, -RESOLUTION_PRICE_WINDOW_DAYS)) < 0) {
     return { status: "waiting", reason: `No stored close in the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${p.resolvesOn}.` };
   }
   const currency = p.prediction.currency;
+  const startPrice = p.prediction.price;
   if (close.currency !== currency) return { status: "waiting", reason: `The stored close is in ${close.currency}, the prediction in ${currency}.` };
 
   const sameCurrency = facts.dividends.filter((d) => d.currency === currency);
   const realised = realisedValuePerShare(close.close, p.madeOn, close.date, facts.splits, sameCurrency);
-  const realisedYearlyReturn = annualisedReturn(p.prediction.price, realised.total, p.horizonYears);
+  const realisedYearlyReturn = annualisedReturn(startPrice, realised.total, p.horizonYears);
   const base: ResolutionOutcome = {
     closeDate: close.date,
     close: close.close.toString(),
@@ -76,7 +131,7 @@ export function resolvePrediction(p: PredictionToResolve, today: PlainDate, fact
     realisedYearlyReturn: realisedYearlyReturn.toString(),
   };
 
-  if (p.kind === "scenario_probabilities") {
+  if (p.resolutionRule.rule === "scenario_nearest") {
     const s = p.prediction as ScenarioPrediction;
     const index = nearestOutcome(s.scenarios.map((x) => x.valueAtHorizon), realised.total);
     return {
