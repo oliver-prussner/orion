@@ -10,10 +10,11 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { sectorFillTargets, sectorsRepository } from "@/core/db/repositories/sectors";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFilings, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFilings, fetchSecIndustry, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -21,6 +22,8 @@ import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/r
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
+import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec-sectors";
+import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
@@ -56,6 +59,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik, since),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
+    }),
+    [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
+      targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
+      fetchIndustry: (cik) => fetchSecIndustry({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik),
+      sectorsFor: (userId) => sectorsRepository(db, userId),
     }),
     [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
