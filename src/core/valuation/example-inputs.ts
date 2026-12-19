@@ -1,4 +1,5 @@
 import type { ValuationInputs } from "./inputs";
+import type { ExplorerInputs } from "./explorer-inputs";
 
 const year = (label: string, overrides: Partial<ValuationInputs["scenarios"]["base"]["years"][number]> = {}) => ({
   label,
@@ -42,4 +43,30 @@ export const exampleValuationInputs: ValuationInputs = {
   price: "12",
   priceDate: "2026-12-15",
   requiredMarginOfSafety: "0.25",
+};
+
+/** A made-up explorer (issue #198), amounts in millions: base value 0.40 a share after a 20m raise at 0.40. */
+export const exampleExplorerInputs: ExplorerInputs = {
+  format: 1,
+  method: "risked_nav",
+  currency: "AUD",
+  unit: "1000000",
+  assets: [
+    { name: "Project A", unriskedValue: "100", probability: "0.4", rationale: "Made-up study." },
+    { name: "Project B", unriskedValue: "50", probability: "0.2", rationale: "" },
+  ],
+  cash: "10",
+  debt: "5",
+  corporateCosts: "15",
+  sharesOnIssue: "100000000",
+  fundingNeeded: "20",
+  issuePrice: "0.40",
+  requiredReturn: "0.15",
+  weights: { bear: "0.25", base: "0.5", bull: "0.25" },
+  price: "0.30",
+  priceDate: "2026-12-18",
+  requiredMarginOfSafety: "0.25",
+  riskTier: "speculative",
+  riskTierReason: "Made-up: no project is funded yet.",
+  balanceSource: "Made-up quarterly report.",
 };

@@ -11,6 +11,7 @@ import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { plainDate, ValuationError } from "@/core/finance";
+import { formToExplorerInputs } from "../services/explorer-form";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
 import { parsePeerLines, PeerLinesError } from "../services/peer-lines";
@@ -23,7 +24,7 @@ export interface ValuationFormState {
 
 const MAX_SNAPSHOT_CHARS = 20_000;
 
-/** Values the form's inputs and saves them as a new immutable version. */
+/** Values the form's inputs (DCF, or the explorer form when `method` is "risked_nav") and saves them as a new immutable version. */
 export async function saveValuationAction(_prev: ValuationFormState, form: FormData): Promise<ValuationFormState> {
   const user = await signedInUser();
   if (!user) return { status: "error", message: "Please sign in again." };
@@ -52,12 +53,13 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
 
   let id: string;
   try {
-    const inputs = formToInputs(values);
+    const explorer = values.method === "risked_nav";
+    const inputs = explorer ? formToExplorerInputs(values) : formToInputs(values);
     const version = await valuationsRepository(getDb(), user.id).saveVersion({
       securityId: meta.data.securityId,
       asOf: plainDate(meta.data.asOf),
       inputs,
-      dataSnapshot: { ...dataSnapshot, enteredBy: "ollie", method: "dcf" },
+      dataSnapshot: { ...dataSnapshot, enteredBy: "ollie", method: explorer ? "risked_nav" : "dcf" },
       notes: meta.data.notes,
       changeSummary: meta.data.changeSummary,
     });
