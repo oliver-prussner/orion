@@ -22,6 +22,7 @@ import { checkHoldings } from "../services/holdings-check";
 import { PolicyInput } from "../services/policy";
 import { HoldingsCsvError, MAX_HOLDINGS_CSV_BYTES, parseCommsecHoldingsCsv } from "../import/commsec-holdings-csv";
 import { addManualTransaction, ManualEntryError, ManualTransactionInput } from "../services/manual-entry";
+import { BenchmarkInput, setAccountBenchmark } from "../services/benchmark";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -232,6 +233,26 @@ export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormD
     if (error instanceof LedgerError) return { status: "error", message: `Orion's holdings cannot be worked out yet: ${error.message}` };
     console.error(error);
     return { status: "error", message: "The check could not be run." };
+  }
+}
+
+export async function setBenchmarkAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = BenchmarkInput.safeParse({ accountId: form.get("accountId"), code: form.get("code") ?? "", name: form.get("name") ?? "" });
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  const db = getDb();
+  try {
+    const message = await setAccountBenchmark(
+      { portfolio: portfolioRepository(db, user.id), securities: securityMasterRepository(db) },
+      user.id,
+      parsed.data,
+    );
+    revalidatePath("/portfolio");
+    return { status: "ok", message };
+  } catch (error) {
+    if (error instanceof ManualEntryError) return { status: "error", message: error.message };
+    throw error;
   }
 }
 
