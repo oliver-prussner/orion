@@ -1,0 +1,278 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { dateInTimeZone, type Decimal } from "@/core/finance";
+import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
+import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
+
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+const FORM_ROWS = 3;
+const LIST_LIMIT = 200;
+
+/** Discovery (issue #203): coverage tiers and transparent screens over the securities Orion knows. */
+export function DiscoverPage({ searchParams }: { searchParams: SearchParams }) {
+  return (
+    <section className="mx-auto max-w-6xl px-6 py-10">
+      <p className="text-sm">
+        <Link href="/research" className="underline">
+          Research
+        </Link>
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Discover</h1>
+      <p className="mt-2 max-w-3xl text-muted">
+        Every security Orion knows, by how closely you follow it, and screens where every criterion and every value is shown. There is no hidden score: a company passes when it meets every
+        criterion you set. Ratios come from stored annual statements, so companies without them show why.
+      </p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <DiscoverContent searchParams={searchParams} />
+      </Suspense>
+    </section>
+  );
+}
+
+function fieldOf(code: string): ScreenField | undefined {
+  return SCREEN_FIELDS.find((f) => f.code === code);
+}
+
+function show(value: ScreenValue, field: ScreenField | undefined): string {
+  if (value.value === null) return value.reason;
+  return format(value.value, field);
+}
+
+function format(d: Decimal, field: ScreenField | undefined): string {
+  if (field?.measure === "ratio") return `${d.times(100).toFixed(1)}%`;
+  if (field?.measure === "multiple") return `${d.toFixed(2)}x`;
+  return d.toFixed(0);
+}
+
+async function DiscoverContent({ searchParams }: { searchParams: SearchParams }) {
+  await connection();
+  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment.</p>;
+  const user = await signedInUser();
+  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const params = await searchParams;
+  const tier = all(params.tier)[0] as CoverageTier | undefined;
+  const newSectorsOnly = all(params.newSectors)[0] === "1";
+  const fields = all(params.field);
+  const operators = all(params.op);
+  const thresholds = all(params.min);
+  const criteria: ScreenCriterion[] = [];
+  const problems: string[] = [];
+  for (let i = 0; i < Math.min(fields.length, MAX_SCREEN_CRITERIA); i++) {
+    const field = fields[i]!;
+    const threshold = (thresholds[i] ?? "").trim();
+    if (!field || threshold === "") continue;
+    try {
+      const c = parseCriterion(`${field}:${operators[i] ?? "at_least"}:${threshold}`);
+      if (!fieldOf(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
+      criteria.push(c);
+    } catch (e) {
+      problems.push(e instanceof ScreenError ? e.message : "That criterion could not be read.");
+    }
+  }
+
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const discovery = await loadDiscovery(getDb(), user.id, today, criteria);
+  const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
+  const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
+  const counts = new Map<CoverageTier, number>();
+  for (const e of discovery.entries) counts.set(e.coverage.tier, (counts.get(e.coverage.tier) ?? 0) + 1);
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      <section aria-labelledby="tiers">
+        <h2 id="tiers" className="text-lg font-semibold">
+          Coverage
+        </h2>
+        <ul className="mt-2 flex flex-col gap-1 text-sm">
+          {COVERAGE_TIERS.map((t) => (
+            <li key={t.tier}>
+              <strong>{t.label}</strong>: {counts.get(t.tier) ?? 0}. <span className="text-muted">{t.meaning}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section aria-labelledby="screen">
+        <h2 id="screen" className="text-lg font-semibold">
+          Screen
+        </h2>
+        <form action="/research/discover" className="mt-3 flex flex-col gap-3 text-sm">
+          {Array.from({ length: FORM_ROWS }, (_, i) => (
+            <fieldset key={i} className="flex flex-wrap items-end gap-2">
+              <legend className="sr-only">Criterion {i + 1}</legend>
+              <label className="flex flex-col gap-1">
+                Field {i + 1}
+                <select name="field" defaultValue={criteria[i]?.field ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5">
+                  <option value="">None</option>
+                  {SCREEN_FIELDS.map((f) => (
+                    <option key={f.code} value={f.code}>
+                      {f.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                Rule {i + 1}
+                <select name="op" defaultValue={criteria[i]?.operator ?? "at_least"} className="rounded border border-border bg-transparent px-2 py-1.5">
+                  <option value="at_least">at least</option>
+                  <option value="at_most">at most</option>
+                </select>
+              </label>
+              <label className="flex flex-col gap-1">
+                Threshold {i + 1}
+                <input name="min" inputMode="decimal" defaultValue={criteria[i]?.threshold.toString() ?? ""} maxLength={20} className="w-28 rounded border border-border bg-transparent px-2 py-1.5" />
+              </label>
+            </fieldset>
+          ))}
+          <p className="text-muted">Percentages as fractions: 0.15 means 15%. Multiples as plain numbers: 2 means 2x.</p>
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="flex flex-col gap-1">
+              Coverage
+              <select name="tier" defaultValue={tier ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5">
+                <option value="">All</option>
+                {COVERAGE_TIERS.map((t) => (
+                  <option key={t.tier} value={t.tier}>
+                    {t.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex items-center gap-2">
+              <input type="checkbox" name="newSectors" value="1" defaultChecked={newSectorsOnly} />
+              Only sectors I don&apos;t hold yet
+            </label>
+            <button type="submit" className="rounded border border-border px-3 py-1.5">
+              Run screen
+            </button>
+          </div>
+        </form>
+        {problems.length > 0 && (
+          <div role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+            <ul>
+              {problems.map((p) => (
+                <li key={p}>{p}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {criteria.length > 0 && (
+          <dl className="mt-3 text-xs text-muted">
+            {criteria.map((c) => (
+              <div key={c.field + c.operator}>
+                <dt className="inline font-medium">{fieldOf(c.field)?.label}: </dt>
+                <dd className="inline">{fieldOf(c.field)?.definition}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </section>
+
+      {discovery.screen ? (
+        <ScreenTable discovery={discovery.screen.filter((r) => inScope(byId.get(r.securityId)!))} byId={byId} criteria={criteria} />
+      ) : (
+        <CoverageList entries={discovery.entries.filter(inScope)} />
+      )}
+    </div>
+  );
+}
+
+function SecurityCell({ entry }: { entry: DiscoveryEntry }) {
+  return (
+    <td className="py-1 pr-3">
+      <Link href={`/research/security/${entry.security.id}`} className="underline">
+        {entry.security.exchangeCode}:{entry.security.ticker}
+      </Link>{" "}
+      <span className="text-muted">{entry.security.name}</span>
+    </td>
+  );
+}
+
+const tierLabel = (t: CoverageTier) => COVERAGE_TIERS.find((x) => x.tier === t)!.label;
+
+function CoverageList({ entries }: { entries: readonly DiscoveryEntry[] }) {
+  if (entries.length === 0) return <p className="text-sm text-muted">No securities match.</p>;
+  return (
+    <section aria-labelledby="list">
+      <h2 id="list" className="text-lg font-semibold">
+        Securities ({entries.length})
+      </h2>
+      <table className="mt-2 w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-border">
+            <th className="py-1 pr-3">Security</th>
+            <th className="py-1 pr-3">Coverage</th>
+            <th className="py-1 pr-3">Sector</th>
+            <th className="py-1 pr-3">For the next tier</th>
+          </tr>
+        </thead>
+        <tbody>
+          {entries.slice(0, LIST_LIMIT).map((e) => (
+            <tr key={e.security.id} className="border-b border-border/50">
+              <SecurityCell entry={e} />
+              <td className="py-1 pr-3">
+                {tierLabel(e.coverage.tier)}
+                {e.held ? ", held" : e.watched ? ", watched" : ""}
+              </td>
+              <td className="py-1 pr-3">{e.sector ?? <span className="text-muted">Not set</span>}</td>
+              <td className="py-1 pr-3 text-muted">{e.coverage.missing.join(", ") || "Nothing"}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {entries.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}; narrow by coverage or add a screen.</p>}
+    </section>
+  );
+}
+
+function ScreenTable({ discovery, byId, criteria }: { discovery: readonly ScreenResult[]; byId: ReadonlyMap<string, DiscoveryEntry>; criteria: readonly ScreenCriterion[] }) {
+  const passing = discovery.filter((r) => r.passedAll).length;
+  return (
+    <section aria-labelledby="results">
+      <h2 id="results" className="text-lg font-semibold">
+        Results: {passing} of {discovery.length} pass every criterion
+      </h2>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="py-1 pr-3">Security</th>
+              <th className="py-1 pr-3">Coverage</th>
+              {criteria.map((c) => (
+                <th key={c.field + c.operator} className="py-1 pr-3">
+                  {fieldOf(c.field)?.label} {c.operator === "at_least" ? "≥" : "≤"} {format(c.threshold, fieldOf(c.field))}
+                </th>
+              ))}
+              <th className="py-1 pr-3">Passed</th>
+            </tr>
+          </thead>
+          <tbody>
+            {discovery.slice(0, LIST_LIMIT).map((r) => {
+              const entry = byId.get(r.securityId)!;
+              return (
+                <tr key={r.securityId} className="border-b border-border/50">
+                  <SecurityCell entry={entry} />
+                  <td className="py-1 pr-3">{tierLabel(entry.coverage.tier)}</td>
+                  {r.results.map((x) => (
+                    <td key={x.criterion.field + x.criterion.operator} className={`py-1 pr-3 ${x.passed ? "" : "text-muted"}`}>
+                      {x.passed ? "Yes: " : "No: "}
+                      {show(x.value, fieldOf(x.criterion.field))}
+                      {x.value.value !== null && x.value.note ? <span className="text-muted"> ({x.value.note})</span> : null}
+                    </td>
+                  ))}
+                  <td className="py-1 pr-3">
+                    {r.passedCount} of {r.results.length}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {discovery.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}.</p>}
+    </section>
+  );
+}
