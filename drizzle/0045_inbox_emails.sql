@@ -5,6 +5,7 @@ CREATE TABLE "inbox_emails" (
 	"from_address" text NOT NULL,
 	"subject" text NOT NULL,
 	"sent_at" timestamp with time zone NOT NULL,
+	"sent_on" date NOT NULL,
 	"body_text" text NOT NULL,
 	"links" text[] DEFAULT '{}'::text[] NOT NULL,
 	"kind" text NOT NULL,

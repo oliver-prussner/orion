@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, customType, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, customType, date, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { id, timestamps } from "./columns";
 import { users } from "./core";
@@ -98,6 +98,8 @@ export const inboxEmails = pgTable(
     fromAddress: text("from_address").notNull(),
     subject: text("subject").notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    /** The Sydney date it was sent on (events' occurred_on). */
+    sentOn: date("sent_on").notNull(),
     /** Plain text of the email, cut to 20,000 characters. */
     bodyText: text("body_text").notNull(),
     links: text("links").array().notNull().default(sql`'{}'::text[]`),

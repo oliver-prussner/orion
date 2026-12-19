@@ -10,11 +10,16 @@ const BOB = "00000000-0000-4000-8000-00000000000b";
 const EVENT = "00000000-0000-4000-8000-0000000000e1";
 let client: PGlite;
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let exm: string;
 
 beforeAll(async () => {
   ({ client, db } = await createTestDatabase());
   await createUser(client, ALICE, "alice@example.com");
   await createUser(client, BOB, "bob@example.com");
+  const sec = await client.query<{ id: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency) select id, 'EXM', 'Example Mining', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+  );
+  exm = sec.rows[0]!.id;
 });
 
 const email = (messageId: string, subject: string, sentAt = "2026-12-18T22:00:00Z") => ({
@@ -37,6 +42,9 @@ describe("inbox emails (#250)", () => {
     const [pending] = await repo.pending();
     expect(pending).toMatchObject({ kind: "announcement", code: "EXM", link: "https://www.asx.com.au/announcements/exm", status: "pending", eventId: null });
     expect(pending!.text).toHaveLength(20_000);
+    // 22:00 UTC on 18 Dec is 9 am on 19 Dec in Sydney (summer time).
+    expect([pending!.sentAt.toISOString(), pending!.sentOn]).toEqual(["2026-12-18T22:00:00.000Z", "2026-12-19"]);
+    expect(pending!.securityId).toBe(exm);
     const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_type = 'inbox_emails' and entity_id = $1", [stored.id]);
     expect(audit.rows[0]!.n).toBe(1);
   });

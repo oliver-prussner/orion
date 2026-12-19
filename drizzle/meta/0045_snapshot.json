@@ -1,5 +1,5 @@
 {
-  "id": "4842d26d-a832-48dd-bbe9-bf588f29f6f2",
+  "id": "4355e1d9-873e-416b-865d-a0d437759d7f",
   "prevId": "068286e5-b575-44cf-a577-edf52a74b034",
   "version": "7",
   "dialect": "postgresql",
@@ -10150,6 +10150,12 @@
         "sent_at": {
           "name": "sent_at",
           "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sent_on": {
+          "name": "sent_on",
+          "type": "date",
           "primaryKey": false,
           "notNull": true
         },
