@@ -106,3 +106,49 @@ export async function fetchSecFilings(options: SecEdgarProviderOptions, cik: str
     parse: (raw) => parseSecSubmissions(raw, since),
   });
 }
+
+/** A company's industry as EDGAR records it: the four-digit SIC code and its name. */
+export interface SecIndustry {
+  readonly sic: string;
+  readonly description: string | null;
+}
+
+const Industry = z.object({ sic: z.union([z.string(), z.number()]).nullish(), sicDescription: z.string().nullish() });
+
+/** The SIC industry in a submissions response; null when EDGAR gives none (funds, some foreign issuers). */
+export function parseSecIndustry(raw: Pick<RawResponse, "body">): SecIndustry | null {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.body);
+  } catch {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "submissions response is not JSON");
+  }
+  const parsed = Industry.safeParse(json);
+  if (!parsed.success) throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `unexpected submissions shape: ${parsed.error.issues[0]?.message}`);
+  const sic = String(parsed.data.sic ?? "").trim();
+  if (!/^\d{3,4}$/.test(sic)) return null;
+  return { sic: sic.padStart(4, "0"), description: parsed.data.sicDescription?.trim() || null };
+}
+
+/**
+ * A company's SIC industry. Reads the same raw submissions response as
+ * `fetchSecFilings`, so after the filings job has run it costs no SEC call.
+ */
+export async function fetchSecIndustry(options: SecEdgarProviderOptions, cik: string): Promise<ProviderResult<SecIndustry | null>> {
+  if (!/^\d{1,10}$/.test(cik)) throw new ProviderError(SEC_PROVIDER_ID, "unsupported", `expected a numeric SEC CIK, got ${cik}`);
+  const padded = paddedCik(cik);
+  const url = `https://data.sec.gov/submissions/CIK${padded}.json`;
+  const request = `GET data.sec.gov/submissions/CIK${padded}.json`;
+  return fetchRawFirst({
+    provider: SEC_PROVIDER_ID,
+    licence: "public",
+    requestKey: `${SEC_SUBMISSIONS_KEY_PREFIX}${padded}`,
+    request,
+    // Industries rarely change: an older stored response is good enough.
+    maxAgeMs: options.maxAgeMs ?? 30 * 24 * 60 * 60 * 1000,
+    store: options.store,
+    now: options.now,
+    fetchRaw: () => fetchProviderText(SEC_PROVIDER_ID, url, request, { ...options, headers: { "User-Agent": options.userAgent, Accept: "application/json", ...options.headers } }),
+    parse: (raw) => parseSecIndustry(raw),
+  });
+}
