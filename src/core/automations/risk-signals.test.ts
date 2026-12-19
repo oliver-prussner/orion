@@ -9,6 +9,7 @@ const base: RiskSignalInputs = {
     ["s2", "BBB"],
   ]),
   reviews: [],
+  agedClaims: [],
   concentration: null,
   shorts: [],
   insiderSales: [],
@@ -68,5 +69,15 @@ describe("riskSignals", () => {
     expect(out).toHaveLength(1);
     expect(out[0]).toMatchObject({ signal: "insider_selling", securityId: "s1", materiality: "material", key: "insider:s1:e1,e2", title: "AAA: insiders sold about US$1,000,000 on market" });
     expect(out[0]!.figures).toMatchObject({ soldValueUsd: "1000000.00", sellers: 2 });
+  });
+
+  it("flags research resting on sources over a year old, notable from a quarter of its sourced claims", () => {
+    const aged = (versionId: string, securityId: string, agedClaims: number, sourcedClaims: number) => ({ securityId, versionId, versionNumber: 2, sourcedClaims, agedClaims, oldestSourceOn: plainDate("2025-08-01") });
+    const out = riskSignals({ ...base, agedClaims: [aged("v1", "s1", 1, 8), aged("v2", "s2", 2, 8), aged("v3", "s2", 0, 8)] });
+    expect(out.map((o) => [o.key, o.materiality])).toEqual([
+      ["claims:v1:info", "info"],
+      ["claims:v2:notable", "notable"],
+    ]);
+    expect(out[1]!.title).toBe("BBB: 2 of 8 research claims rest on sources over a year old");
   });
 });
