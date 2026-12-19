@@ -16,3 +16,4 @@ export * from "./retrospectives";
 export * from "./research-checklist";
 export * from "./catalysts";
 export * from "./classifications";
+export * from "./bear-cases";

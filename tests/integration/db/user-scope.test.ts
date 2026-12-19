@@ -4,6 +4,7 @@ import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { automationsRepository } from "@/core/db/repositories/automations";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
@@ -11,6 +12,7 @@ import { usersRepository } from "@/core/db/repositories/users";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { researchParts } from "@/core/research/report-file";
 import { createTestDatabase, createUser } from "./test-database";
@@ -161,6 +163,34 @@ describe("user scope", () => {
     expect(await bob.replaceMembers(set.id, [ids[1]!, ids[0]!])).toBe(false);
     expect(await bob.deleteSet(set.id)).toBe(false);
     expect((await alice.getSet(set.id))!.members.map((m) => m.security.id)).toEqual(ids);
+  });
+
+  it("bear case repository functions never return or change another user's bear cases", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGX", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const file = exampleBearCaseFile();
+    const alice = bearCasesRepository(db, ALICE);
+    const bob = bearCasesRepository(db, BOB);
+    const row = await alice.importBearCase({
+      securityId: security.id,
+      fileSha256: "b".repeat(64),
+      aiRunId: null,
+      formatVersion: 1,
+      templateVersion: 1,
+      asOf: file.asOf,
+      summary: file.summary,
+      producedBy: "test",
+      verdict: file.verdict,
+      whyTheMarketMightBeRight: file.whyTheMarketMightBeRight,
+      sources: file.sources,
+      arguments: file.arguments,
+    });
+    expect(await bob.get(row.id)).toBeNull();
+    expect(await bob.list(security.id)).toEqual([]);
+    expect(await bob.findByFileHash("b".repeat(64))).toBeNull();
+    await expect(bob.publish(row.id)).rejects.toThrow(/not found/);
+    expect(await bob.deleteDraft(row.id)).toBe(false);
+    expect(await bob.latestPublished(security.id)).toBeNull();
+    expect((await alice.get(row.id))!.bearCase.status).toBe("draft");
   });
 
   it("journal repository functions never return another user's theses, notes or decisions", async () => {

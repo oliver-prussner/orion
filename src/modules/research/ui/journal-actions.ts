@@ -3,9 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
+import { dateInTimeZone, plainDate } from "@/core/finance";
 import { buyDecisionProblems } from "@/core/research/buy-checks";
 
 export type JournalState = { status: "idle" | "ok" | "error"; message: string };
@@ -64,9 +66,15 @@ export async function recordDecisionAction(_prev: JournalState, form: FormData):
   if (action === "buy" && securityId.success) {
     const user = await signedInUser();
     if (!user) return { status: "error", message: "Please sign in again." };
-    const [latest] = await valuationsRepository(getDb(), user.id).listVersions(securityId.data);
+    const db = getDb();
+    const [[latest], bearCase] = await Promise.all([
+      valuationsRepository(db, user.id).listVersions(securityId.data),
+      bearCasesRepository(db, user.id).latestPublished(securityId.data),
+    ]);
     const problems = buyDecisionProblems({
+      today: dateInTimeZone(new Date(), "Australia/Sydney"),
       latestValuation: latest ? { versionNumber: latest.versionNumber, hasProbabilities: latest.inputs.weights !== undefined, riskTier: latest.inputs.riskTier ?? null } : null,
+      latestBearCase: bearCase ? { versionNumber: bearCase.versionNumber, asOf: plainDate(bearCase.asOf) } : null,
     });
     if (problems.length > 0) return { status: "error", message: `Not recorded. ${problems.join(" ")}` };
   }
