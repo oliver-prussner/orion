@@ -320,8 +320,15 @@
     {
       "idx": 45,
       "version": "7",
-      "when": 1797684273798,
-      "tag": "0045_bear_case_debates",
+      "when": 1797684175800,
+      "tag": "0045_theses_cash_flows_events",
+      "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797685049535,
+      "tag": "0046_bear_case_debates",
       "breakpoints": true
     }
   ]

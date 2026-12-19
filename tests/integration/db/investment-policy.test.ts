@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { investmentPolicyRepository, type NewPolicyVersion } from "@/core/db/repositories/investment-policy";
+import { investmentPolicyRepository, SUGGESTED_POLICY, type NewPolicyVersion } from "@/core/db/repositories/investment-policy";
 import { PolicyInput } from "@/modules/portfolio/services/policy";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -36,6 +36,14 @@ describe("investment policy versions (#189)", () => {
     expect(parse({ maxSectorPercent: "1,5" }).success).toBe(false);
     expect(parse({ horizonYears: "2.5" }).error?.issues[0]?.message).toMatch(/whole years/);
     expect(parse({ goals: "  " }).error?.issues[0]?.message).toMatch(/what the money is for/);
+  });
+
+  it("uses Orion's suggested policy until one is saved", async () => {
+    const fresh = "00000000-0000-4000-8000-0000000000d3";
+    await createUser(client, fresh, "policy-fresh@example.com");
+    const p = await investmentPolicyRepository(db, fresh).effective();
+    expect([p.versionNumber, p.maxPositionPercent!.toString(), p.maxSectorPercent!.toString(), p.maxSpeculativePercent!.toString(), p.requiredReturnPercent!.toString(), p.horizonYears]).toEqual([0, "20", "35", "25", "10", 10]);
+    expect(p).toBe(SUGGESTED_POLICY);
   });
 
   it("saves numbered versions, audits each, and refuses an unchanged policy", async () => {

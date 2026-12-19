@@ -56,6 +56,18 @@ export const catalystReminderConfig = z.object({
   daysBefore: z.coerce.number({ message: "Days ahead must be a whole number" }).int("Days ahead must be a whole number").min(0, "Days ahead must be 0 to 90").max(90, "Days ahead must be 0 to 90"),
 });
 
+export const eventsConfig = z.object({
+  /** Look back this many days for events that happened (1 to 30). */
+  lookbackDays: z.coerce.number({ message: "Days back must be a whole number" }).int("Days back must be a whole number").min(1, "Days back must be 1 to 30").max(30, "Days back must be 1 to 30"),
+  /** Only material events (price sensitive, results, takeovers). */
+  materialOnly: z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean()),
+});
+
+export type EventsConfig = z.infer<typeof eventsConfig>;
+
+/** Broken-pillar alerts (#191) have no settings: a pillar breaks when one of its indicators fails. */
+export const thesisBrokenConfig = z.object({}).strict();
+
 export type CatalystReminderConfig = z.infer<typeof catalystReminderConfig>;
 
 export type PriceThresholdConfig = z.infer<typeof priceThresholdConfig>;
@@ -96,7 +108,7 @@ export function ruleFor(kind: "price_threshold" | "price_move" | "margin_of_safe
 }
 
 /** Validates a config for storage; returns the normalised object. */
-export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "bias_review", config: unknown): Record<string, unknown> {
+export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken" | "events" | "bias_review", config: unknown): Record<string, unknown> {
   switch (kind) {
     case "price_threshold":
       return parse(priceThresholdConfig, config);
@@ -108,6 +120,10 @@ export function validateConfig(kind: "price_threshold" | "price_move" | "margin_
       return parse(portfolioSummaryConfig, config);
     case "catalyst_reminder":
       return parse(catalystReminderConfig, config);
+    case "thesis_broken":
+      return parse(thesisBrokenConfig, config);
+    case "events":
+      return parse(eventsConfig, config);
     case "bias_review":
       return {};
   }

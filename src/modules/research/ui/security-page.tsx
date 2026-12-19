@@ -15,7 +15,13 @@ import { VERDICT_LABELS } from "@/core/research/bear-case-file";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
 import { BearCaseImportForm, BearCaseInstructionsForm } from "./bear-case-forms";
 import { deleteNoteAction } from "./journal-actions";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
+import { thesisState } from "@/core/theses/health";
+import { THESIS_METRICS } from "@/core/theses/structure";
+import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { ThesisStructure } from "./thesis-structure";
+import { CashFlowSection } from "./cash-flow-section";
 import { BiasSection } from "./bias-section";
 import { IdeaSection } from "./idea-section";
 import { PredictionsSection } from "./predictions-section";
@@ -70,6 +76,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${published.asOf})` : null,
   };
   const current = theses[0] ?? null;
+  const checks = current ? (await thesisChecksRepository(db, user.id).latest([current.id])).get(current.id) : undefined;
+  const structure = current ? thesisState(current.pillars, checks) : null;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const versionLabel = (id: string | null) => {
     const v = versions.find((x) => x.id === id);
@@ -132,6 +140,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
               <span className="font-medium">Would change my mind: </span>
               {current.wouldChangeMyMind}
             </p>
+            {structure && <ThesisStructure thesisId={current.id} state={structure} sellConditions={current.sellConditions} />}
           </div>
         ) : (
           <p className="text-sm text-muted">No thesis yet.</p>
@@ -152,7 +161,12 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
             </ol>
           </details>
         )}
-        <ThesisForm links={links} />
+        <ThesisForm
+          links={links}
+          pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
+          metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
+          sellConditions={current?.sellConditions ?? ""}
+        />
       </section>
 
       <section aria-labelledby="bear-case" className="flex flex-col gap-3">
@@ -181,6 +195,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <BearCaseInstructionsForm securityId={securityId} />
         <BearCaseImportForm securityId={securityId} />
       </section>
+
+      <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
 
       <section aria-labelledby="decisions" className="flex flex-col gap-3">
         <h2 id="decisions" className="text-lg font-semibold">
