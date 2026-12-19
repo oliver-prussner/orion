@@ -1,1 +1,0 @@
-ALTER TYPE "public"."prediction_kind" ADD VALUE 'price_convergence';
