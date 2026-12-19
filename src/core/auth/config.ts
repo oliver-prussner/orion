@@ -65,6 +65,8 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/icon.svg" ||
     // The Orion connector checks its own OAuth bearer token (D-031).
     pathname === "/api/mcp" ||
+    // Contract notes from the Gmail script; checks its own inbox key (issue #30).
+    pathname === "/api/inbox/contract-notes" ||
     pathname === "/.well-known/oauth-protected-resource" ||
     pathname.startsWith("/.well-known/oauth-protected-resource/")
   );
