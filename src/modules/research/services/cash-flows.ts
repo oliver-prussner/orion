@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { CashFlowReport, CashFlowReportInput } from "@/core/db/repositories/cash-flows";
-import { averageBurn, cashRunway, currency, dilutionEstimate, plainDate, raiseNeeded, toDecimal, type Decimal, type Dilution, type Runway } from "@/core/finance";
+import type { OrionEvent } from "@/core/db/repositories/events";
+import { addDays, averageBurn, cashRunway, currency, dilutionEstimate, plainDate, raiseNeeded, toDecimal, type Decimal, type Dilution, type PlainDate, type Runway } from "@/core/finance";
 
 /**
  * Cash runway and dilution on the security research page (issue #198): the
@@ -125,4 +126,22 @@ export function runwayView(reports: readonly CashFlowReport[], close: { close: D
     dilution,
     dilutionNote,
   };
+}
+
+const QUARTERLY_REPORT = /\b(quarterly\s+(activities|cash\s*flow)|appendix\s*(4c|5b)|4c|5b)\b/i;
+/** Reports are lodged within a month of the quarter's end, so one seen later than this is for a newer quarter. */
+const LODGEMENT_DAYS = 31;
+/** With nothing saved, quarterly reports seen in this many days count. */
+const RECENT_DAYS = 120;
+
+/**
+ * The newest quarterly cash flow report that arrived as an event (CommSec alert
+ * or investor relations email, issue #250) and is newer than the latest saved
+ * quarter: a prompt to read its PDF into the form. Null when none is waiting. Pure.
+ */
+export function waitingQuarterlyReport(events: readonly OrionEvent[], reports: readonly CashFlowReport[], today: PlainDate): OrionEvent | null {
+  const latest = reports.reduce<PlainDate | null>((max, r) => (max === null || r.quarterEnded > max ? r.quarterEnded : max), null);
+  const after = latest ? addDays(latest, LODGEMENT_DAYS) : addDays(today, -RECENT_DAYS);
+  const waiting = events.filter((e) => e.status === "active" && e.occurredOn > after && e.occurredOn <= today && QUARTERLY_REPORT.test(e.title));
+  return waiting.reduce<OrionEvent | null>((newest, e) => (newest === null || e.occurredOn > newest.occurredOn ? e : newest), null);
 }
