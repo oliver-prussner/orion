@@ -233,9 +233,12 @@ export const investmentDecisions = pgTable(
     thesisId: uuid("thesis_id").references(() => theses.id, { onDelete: "restrict" }),
     /** What Orion surfaced that changed or stopped this decision, if anything (proof-of-value scorecard, D-033). */
     changedByOrion: text("changed_by_orion"),
+    /** Why a buy was recorded although the buy checks were not met (issue #252); null when the checks passed or for other actions. */
+    gateOverrideReason: text("gate_override_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("investment_decisions_gate_override_length", sql`gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000`),
     check("investment_decisions_changed_by_orion_length", sql`changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000`),
     index("investment_decisions_user_security_idx").on(t.userId, t.securityId, t.decidedOn),
     check("investment_decisions_reasons_not_blank", sql`length(btrim(reasons)) > 0`),
