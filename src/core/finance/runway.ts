@@ -56,6 +56,13 @@ export function averageBurn(quarters: readonly Pick<QuarterCashFlows, "operating
   return net.isNegative() ? net.negated() : ZERO;
 }
 
+/**
+ * Orion's standard raise assumption for an early-stage company: enough cash to
+ * fund four more quarters at the latest burn, placed at a 15% discount to the
+ * share price (a common ASX placement discount). Shown wherever it is used.
+ */
+export const STANDARD_RAISE = { targetQuarters: 4, discount: toDecimal("0.15") } as const;
+
 export interface DilutionInput {
   /** Amount the company raises, in the report's currency. */
   readonly raise: Decimal;
