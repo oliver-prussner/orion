@@ -215,7 +215,10 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                 <tr key={d.id} className="border-t border-border align-top">
                   <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
                   <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
-                  <td className="py-1 pr-3 whitespace-pre-wrap">{d.reasons}</td>
+                  <td className="py-1 pr-3 whitespace-pre-wrap">
+                    {d.reasons}
+                    {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
+                  </td>
                   <td className="py-1 text-muted">
                     {versionLabel(d.researchVersionId)}
                     {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}

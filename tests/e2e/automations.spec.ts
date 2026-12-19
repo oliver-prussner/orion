@@ -39,6 +39,10 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await expect(alert).toContainText("Closed at AUD 10.5 on 2026-01-06, above your level of AUD 10 (5.00% above).");
   await alert.getByRole("button", { name: "Mark read" }).click();
   await expect(alert.getByRole("button", { name: "Mark read" })).toHaveCount(0);
+  // Rating an alert feeds the proof-of-value check (D-033).
+  await alert.getByRole("button", { name: "Worth reading" }).click();
+  await expect(alert.getByRole("button", { name: "Worth reading" })).toHaveAttribute("aria-pressed", "true");
+  await expect(alert.getByRole("button", { name: "Not useful" })).toHaveAttribute("aria-pressed", "false");
 
   // Running again while the rule stays true raises nothing new.
   await row.getByRole("button", { name: `Run ${code} above 10 now` }).click();

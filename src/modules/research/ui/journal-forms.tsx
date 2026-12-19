@@ -184,6 +184,11 @@ export function DecisionForm({ links, thesisId, today }: { links: Links; thesisI
         Reasons
         <textarea name="reasons" required rows={3} maxLength={4000} className={field} />
       </label>
+      <label className="flex flex-col gap-1 text-sm">
+        What did Orion show you that changed or stopped this decision? (optional)
+        <textarea name="changedByOrion" rows={2} maxLength={1000} className={field} />
+        <span className="text-xs text-muted">Leave empty if Orion did not change your mind. This counts towards the proof-of-value check.</span>
+      </label>
       <ResearchLink links={links} />
       <div>
         <button type="submit" disabled={pending} className={button}>

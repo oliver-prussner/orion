@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { daysBetween, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
+import { freeCashFlow as freeCashFlowOf } from "./cash-flow";
 import type { PeriodLength, StandardLineCode } from "./statement-lines";
 
 /**
@@ -168,7 +169,11 @@ function netWorkingCapital(p: ReportedPeriod): Decimal {
   return operatingAssets.minus(operatingLiabilities);
 }
 
-const freeCashFlow = (p: ReportedPeriod) => line(p, "operating_cash_flow").minus(line(p, "capital_expenditure"));
+const freeCashFlow = (p: ReportedPeriod): Decimal => {
+  const fcf = freeCashFlowOf(line(p, "operating_cash_flow"), line(p, "capital_expenditure"));
+  if (fcf === null) throw new Missing(`Capital expenditure in ${p.fiscalPeriod} is negative; it is stored as a positive payment.`);
+  return fcf;
+};
 const ebitda = (p: ReportedPeriod) => line(p, "operating_income").plus(line(p, "depreciation_amortization"));
 
 const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Outcome })[] = [

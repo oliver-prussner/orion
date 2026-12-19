@@ -17,7 +17,11 @@ import type { Money } from "./money";
  *   parcel's cost and acquisition date over to the new security. Units given up
  *   come from the oldest parcels (partial takeovers). With a cash part, the cost
  *   base is split by cash / (cash + market value of the shares): the cash share
- *   is a disposal, the rest rolls over. An exchange at a loss gets no roll-over.
+ *   is a disposal, the rest rolls over. Roll-over is tested parcel by parcel (as
+ *   the ATO does): a parcel whose share of the consideration is below its cost
+ *   base is a full disposal at a capital loss, and its new shares start at market
+ *   value on the implementation date. With no market value given (scrip only),
+ *   every parcel rolls over.
  * - A capital return (C7, issue #103) is spread over the parcels held by units.
  *   It reduces each parcel's cost base; any amount above a parcel's cost base is
  *   a capital gain on the return date (ATO CGT event G1), recorded with zero units
@@ -25,7 +29,10 @@ import type { Money } from "./money";
  * - A demerger (C7, issue #103) keeps the original parcels and creates matching
  *   parcels in the demerged company: units shared out by units held, and
  *   `costBaseShare` of each parcel's cost base moved across. With demerger
- *   roll-over the new parcels keep the original acquisition date.
+ *   roll-over (the default) the new parcels keep the original acquisition date;
+ *   without it (`rollover: false`) they count as acquired on the demerger date.
+ * - A dividend's `exDate`, when known, is the day the shares stopped carrying it.
+ *   The ledger books the cash on `date` (the pay date); returns use the ex-date.
  */
 
 interface EventBase {
@@ -45,6 +52,8 @@ export type LedgerEvent =
       readonly amount: Money;
       readonly frankingCredit?: Money | null;
       readonly withholdingTax?: Money | null;
+      /** Ex-dividend date. Returns date the payout here so prices and flows line up; falls back to `date`. */
+      readonly exDate?: PlainDate | null;
     })
   | (EventBase & { readonly type: "split"; readonly securityId: string; readonly from: Decimal; readonly to: Decimal })
   | (EventBase & { readonly type: "capital_return"; readonly securityId: string; readonly amount: Money })
@@ -63,6 +72,8 @@ export type LedgerEvent =
       readonly newQuantity: Decimal;
       /** Share of the original cost base moved to the demerged company (0.25 = 25%), as published by the company or the ATO. */
       readonly costBaseShare: Decimal;
+      /** Demerger roll-over chosen (the usual case). Defaults to true. */
+      readonly rollover?: boolean | null;
     })
   | (EventBase & {
       readonly type: "takeover";
@@ -335,6 +346,7 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
         const list = parcels.get(event.securityId);
         if (!list) throw new LedgerError(event.id, "demerger of a security that is not held");
         const held = list.reduce((total, p) => total.plus(p.quantity), ZERO);
+        const rollover = event.rollover ?? true;
         let given = ZERO;
         const created: Parcel[] = [];
         const kept = list.map((p, index) => {
@@ -342,7 +354,11 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
           const quantity = index === list.length - 1 ? event.newQuantity.minus(given) : event.newQuantity.times(p.quantity).dividedBy(held);
           given = given.plus(quantity);
           const moved = p.costBase.times(event.costBaseShare);
-          created.push({ securityId: event.newSecurityId, sourceEventId: p.sourceEventId, acquiredOn: p.acquiredOn, quantity, costBase: moved });
+          created.push(
+            rollover
+              ? { securityId: event.newSecurityId, sourceEventId: p.sourceEventId, acquiredOn: p.acquiredOn, quantity, costBase: moved }
+              : { securityId: event.newSecurityId, sourceEventId: event.id, acquiredOn: event.date, quantity, costBase: moved },
+          );
           return { ...p, costBase: p.costBase.minus(moved) };
         });
         parcels.set(event.securityId, kept);
@@ -383,11 +399,12 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
         }
         if (list.length === 0) parcels.delete(event.securityId);
 
-        const totalCost = slices.reduce((sum, p) => sum.plus(p.costBase), ZERO);
+        // Scrip only: the market value is optional. When given, it lets each parcel be tested for roll-over.
+        if (cashBase.isZero() && event.newMarketValue) {
+          marketValue = toBase(event, event.newMarketValue);
+          positive(event, "market value of the shares received", marketValue);
+        }
         const consideration = cashBase.plus(marketValue);
-        // Scrip-for-scrip roll-over is only available when the exchange makes a gain.
-        // A part-cash exchange at a loss is a full disposal: the new shares start at market value.
-        const rollover = cashBase.isZero() || consideration.greaterThanOrEqualTo(totalCost);
         const cashFraction = cashBase.isZero() ? ZERO : cashBase.dividedBy(consideration);
 
         let given = ZERO;
@@ -409,6 +426,9 @@ export function replayLedger(baseCurrency: CurrencyCode, events: readonly Ledger
               gain: proceeds.minus(cost),
               daysHeld: daysBetween(slice.acquiredOn, event.date),
             });
+          // Scrip-for-scrip roll-over is only available to a parcel the exchange makes a gain on
+          // (tested per parcel). A parcel at a loss is a full disposal: its new shares start at market value.
+          const rollover = consideration.isZero() || consideration.times(share).greaterThanOrEqualTo(slice.costBase);
           if (!rollover) {
             record(consideration.times(share), slice.costBase, slice.quantity);
             return { securityId: event.newSecurityId, sourceEventId: event.id, acquiredOn: event.date, quantity, costBase: marketValue.times(share) };
