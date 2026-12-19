@@ -22,6 +22,7 @@ import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
+import { ScoresSection } from "./scores-section";
 
 /**
  * Everything Orion holds on one security's research (issue #43): research
@@ -92,6 +93,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
+
+      <ScoresSection db={db} userId={user.id} securityId={securityId} />
 
       <section aria-labelledby="research" className="flex flex-col gap-2">
         <h2 id="research" className="text-lg font-semibold">
