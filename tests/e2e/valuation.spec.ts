@@ -68,6 +68,8 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
   // Yearly return if the price reaches the probability-weighted value (weights 25/50/25, bear held flat) and the risk tier.
   await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("38.6%");
+  // Buy-below price: shown with the policy's required return, or a pointer to set one (the e2e user may have no policy yet).
+  await expect(page.getByText(/^Buy-below price/)).toBeVisible();
   await expect(page.getByText(/^Downside to the bear value 45\.1% against upside to the bull value 65\.7%/)).toBeVisible();
   await expect(page.getByText(/^Risk tier: Growth/)).toBeVisible();
   // Reverse DCF: a price below the base value needs less growth than entered.
