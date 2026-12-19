@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-20
+- 2026-12-20 Sign-in fix: `/auth/email-link` added to the public paths. The exact-path list from #244 left it out, so the sign-in form was redirected to /login and showed "Could not send the link".
+
 ## 2026-12-19
 - 2026-12-19 Fix: the Automations page's "Run now" buttons are labelled "Run now: <name>", so the accessible name starts with the visible text (axe label-content-name-mismatch failed main's e2e accessibility test once an automation from another spec was on the page).
 - 2026-12-19 Quarterly cash flow reports from the lodged PDF (issue #250, feeds #198): on a company's research page, "Add a quarter" can read an Appendix 4C or 5B PDF (`src/core/sources/cash-flow-report.ts`: items 1.9, 2.6, 3.10, 4.6, 7.5 and the company's own quarters-of-funding estimate, quarter end, currency and unit) and prefill the form; nothing is saved until the person checks and saves. Layout checked against two lodged 5Bs and a 4C read in GitHub Actions; tests use made-up figures. The section also points out a newer quarterly report that arrived as an email event (CommSec alert or investor relations email) after the latest saved quarter (`waitingQuarterlyReport`). No migration.
