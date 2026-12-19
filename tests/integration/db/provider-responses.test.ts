@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { compressOldProviderResponses, providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 describe("provider responses repository", () => {
@@ -47,5 +47,30 @@ describe("provider responses repository", () => {
       ["other", "A", "application/json", "14", "14"],
     ]);
     expect((await repo.findLatest("test", "k", at("11")))?.contentType).toBe("text/plain");
+  });
+
+  it("compresses old bodies without losing a byte, and reads them back", async () => {
+    const { client, db } = await createTestDatabase();
+    const repo = providerResponsesRepository(db);
+    const base = { provider: "test", request: "GET /k", contentType: "application/json", licence: "personal" as const };
+    const big = JSON.stringify({ rows: Array.from({ length: 200 }, (_, i) => ({ day: i, close: "1.2345", note: "héllo ✓" })) });
+    await repo.save({ ...base, requestKey: "old", body: big, retrievedAt: new Date("2025-06-01T00:00:00Z") });
+    await repo.save({ ...base, requestKey: "new", body: "recent", retrievedAt: new Date("2026-12-01T00:00:00Z") });
+
+    expect(await compressOldProviderResponses(db, new Date("2025-12-19T00:00:00Z"), 10)).toBe(1);
+    expect(await compressOldProviderResponses(db, new Date("2025-12-19T00:00:00Z"), 10)).toBe(0);
+    const rows = await client.query<{ request_key: string; body: string | null; size: number | null }>(
+      `select request_key, body, octet_length(body_gzip) as size from provider_responses order by request_key`,
+    );
+    expect(rows.rows[1]).toMatchObject({ request_key: "old", body: null });
+    expect(rows.rows[1]!.size!).toBeLessThan(big.length / 5);
+    expect(rows.rows[0]).toMatchObject({ request_key: "new", body: "recent", size: null });
+
+    const back = await repo.findLatest("test", "old", new Date(0));
+    expect(back?.body).toBe(big);
+    // The same body received again is recognised and stored as text again.
+    await repo.save({ ...base, requestKey: "old", body: big, retrievedAt: new Date("2026-12-19T00:00:00Z") });
+    const after = await client.query<{ n: number; gz: number }>(`select count(*)::int as n, count(body_gzip)::int as gz from provider_responses where request_key = 'old'`);
+    expect(after.rows[0]).toEqual({ n: 1, gz: 0 });
   });
 });

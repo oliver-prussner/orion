@@ -4,7 +4,7 @@ import { RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automa
 import { automationSchedulerRepository } from "@/core/db/repositories/automations";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { compressOldProviderResponses, providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
@@ -22,6 +22,7 @@ import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/r
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
+import { COMPRESS_RAW_RESPONSES_JOB, compressRawResponsesHandler } from "./handlers/compress-raw-responses";
 import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec-sectors";
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
@@ -63,6 +64,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
+    [COMPRESS_RAW_RESPONSES_JOB]: compressRawResponsesHandler({ compress: (before, limit) => compressOldProviderResponses(db, before, limit) }),
     [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
       targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
       fetchIndustry: (cik) => fetchSecIndustry({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik),
@@ -143,6 +145,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, ...MARKETS_CLOSED },
+  // Raw provider bodies older than a year are gzip-compressed, 200 a day (#257); nothing is deleted.
+  { type: COMPRESS_RAW_RESPONSES_JOB, ...MARKETS_CLOSED },
   // Thesis indicators (issue #191) against the statements and prices stored above.
   { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.

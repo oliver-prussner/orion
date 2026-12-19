@@ -15,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { authenticatedRole } from "drizzle-orm/supabase";
-import { currencyCheck, currencyCode, id, timestamps } from "./columns";
+import { bytea, currencyCheck, currencyCode, id, timestamps } from "./columns";
 
 // Reference and market data (ARCHITECTURE §4, §6). Shared by all users: signed-in
 // users may read it; only server jobs (which bypass row-level security) write it.
@@ -284,7 +284,10 @@ export const providerResponses = pgTable(
     /** Human-readable description of the request, never containing an API key. */
     request: text("request").notNull(),
     contentType: text("content_type").notNull(),
-    body: text("body").notNull(),
+    /** The body as received; null once compressed into body_gzip (bodies older than a year, issue #257). */
+    body: text("body"),
+    /** The same bytes gzip-compressed; set only when body is null. */
+    bodyGzip: bytea("body_gzip"),
     /** SHA-256 of the body in hex, to spot identical responses and tampering. */
     bodySha256: text("body_sha256").notNull(),
     licence: licenceEnum("licence").notNull(),
@@ -301,6 +304,7 @@ export const providerResponses = pgTable(
   (t) => [
     index("provider_responses_lookup_idx").on(t.provider, t.requestKey, t.retrievedAt),
     index("provider_responses_sha256_idx").on(t.bodySha256),
+    check("provider_responses_one_body", sql`(body is null) <> (body_gzip is null)`),
     check("provider_responses_first_retrieved", sql`first_retrieved_at is null or first_retrieved_at <= retrieved_at`),
     check("provider_responses_sha256_format", sql`body_sha256 ~ '^[0-9a-f]{64}$'`),
   ],

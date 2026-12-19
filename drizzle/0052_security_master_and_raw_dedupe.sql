@@ -13,6 +13,8 @@ CREATE TABLE "security_classifications" (
 );
 --> statement-breakpoint
 ALTER TABLE "security_classifications" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+ALTER TABLE "provider_responses" ALTER COLUMN "body" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "provider_responses" ADD COLUMN "body_gzip" "bytea";--> statement-breakpoint
 ALTER TABLE "provider_responses" ADD COLUMN "first_retrieved_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "securities" ADD COLUMN "successor_id" uuid;--> statement-breakpoint
 ALTER TABLE "security_classifications" ADD CONSTRAINT "security_classifications_security_id_securities_id_fk" FOREIGN KEY ("security_id") REFERENCES "public"."securities"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -23,6 +25,7 @@ CREATE UNIQUE INDEX "securities_active_isin_uq" ON "securities" USING btree ("ex
 CREATE INDEX "securities_successor_idx" ON "securities" USING btree ("successor_id");--> statement-breakpoint
 CREATE INDEX "security_identifiers_current_idx" ON "security_identifiers" USING btree ("security_id","provider") WHERE valid_to is null;--> statement-breakpoint
 CREATE INDEX "security_identifiers_current_symbol_idx" ON "security_identifiers" USING btree ("provider","symbol") WHERE valid_to is null;--> statement-breakpoint
+ALTER TABLE "provider_responses" ADD CONSTRAINT "provider_responses_one_body" CHECK ((body is null) <> (body_gzip is null));--> statement-breakpoint
 ALTER TABLE "provider_responses" ADD CONSTRAINT "provider_responses_first_retrieved" CHECK (first_retrieved_at is null or first_retrieved_at <= retrieved_at);--> statement-breakpoint
 ALTER TABLE "securities" ADD CONSTRAINT "securities_successor_not_self" CHECK (successor_id is null or successor_id <> id);--> statement-breakpoint
 CREATE POLICY "security_classifications_read" ON "security_classifications" AS PERMISSIVE FOR SELECT TO "authenticated" USING (true);

@@ -1,4 +1,5 @@
-import { and, desc, eq, gte, sql } from "drizzle-orm";
+import { gunzipSync, gzipSync } from "node:zlib";
+import { and, asc, desc, eq, gte, isNotNull, lt, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { sha256Hex } from "@/lib/sha256";
 import {
@@ -28,15 +29,15 @@ export function providerResponsesRepository(db: Database): RawResponseStore {
       const bodySha256 = await sha256Hex(entry.body);
       return db.transaction(async (tx) => {
         const [latest] = await tx
-          .select({ id: providerResponses.id, bodySha256: providerResponses.bodySha256, body: providerResponses.body, contentType: providerResponses.contentType, licence: providerResponses.licence, retrievedAt: providerResponses.retrievedAt })
+          .select({ id: providerResponses.id, bodySha256: providerResponses.bodySha256, body: providerResponses.body, bodyGzip: providerResponses.bodyGzip, contentType: providerResponses.contentType, licence: providerResponses.licence, retrievedAt: providerResponses.retrievedAt })
           .from(providerResponses)
           .where(and(eq(providerResponses.provider, entry.provider), eq(providerResponses.requestKey, entry.requestKey)))
           .orderBy(desc(providerResponses.retrievedAt))
           .limit(1)
           .for("update");
-        const same = latest && latest.bodySha256 === bodySha256 && latest.body === entry.body && latest.contentType === entry.contentType && latest.licence === entry.licence;
+        const same = latest && latest.bodySha256 === bodySha256 && bodyText(latest) === entry.body && latest.contentType === entry.contentType && latest.licence === entry.licence;
         if (same && entry.retrievedAt >= latest.retrievedAt) {
-          const [row] = await tx.update(providerResponses).set({ retrievedAt: entry.retrievedAt, request: entry.request, firstRetrievedAt: sql`coalesce(${providerResponses.firstRetrievedAt}, ${providerResponses.retrievedAt})` }).where(eq(providerResponses.id, latest.id)).returning();
+          const [row] = await tx.update(providerResponses).set({ body: entry.body, bodyGzip: null, retrievedAt: entry.retrievedAt, request: entry.request, firstRetrievedAt: sql`coalesce(${providerResponses.firstRetrievedAt}, ${providerResponses.retrievedAt})` }).where(eq(providerResponses.id, latest.id)).returning();
           if (!row) throw new Error("provider_responses update returned no row");
           return toStored(row);
         }
@@ -67,13 +68,47 @@ export function providerResponsesRepository(db: Database): RawResponseStore {
   };
 }
 
+/** The body as received, from the text or the compressed copy. */
+function bodyText(row: { body: string | null; bodyGzip: Uint8Array | null }): string {
+  if (row.body !== null) return row.body;
+  if (row.bodyGzip === null) throw new Error("provider_responses row has no body");
+  return gunzipSync(row.bodyGzip).toString("utf8");
+}
+
+/**
+ * Compresses the bodies of responses last received before `before` (issue
+ * #257: the raw store is the fastest-growing table). Nothing is lost: each
+ * compressed copy is checked against the original before the text is cleared,
+ * and readers decompress transparently. Returns how many rows were compressed.
+ */
+export async function compressOldProviderResponses(db: Database, before: Date, limit: number): Promise<number> {
+  const rows = await db
+    .select({ id: providerResponses.id, body: providerResponses.body })
+    .from(providerResponses)
+    .where(and(lt(providerResponses.retrievedAt, before), isNotNull(providerResponses.body)))
+    .orderBy(asc(providerResponses.retrievedAt))
+    .limit(limit);
+  let done = 0;
+  for (const row of rows) {
+    const gzip = new Uint8Array(gzipSync(Buffer.from(row.body!, "utf8"), { level: 9 }));
+    if (gunzipSync(gzip).toString("utf8") !== row.body) throw new Error(`compressed body of ${row.id} does not round-trip`);
+    const updated = await db
+      .update(providerResponses)
+      .set({ body: null, bodyGzip: gzip })
+      .where(and(eq(providerResponses.id, row.id), isNotNull(providerResponses.body)))
+      .returning({ id: providerResponses.id });
+    done += updated.length;
+  }
+  return done;
+}
+
 function toStored(row: typeof providerResponses.$inferSelect): StoredRawResponse {
   return {
     provider: row.provider,
     requestKey: row.requestKey,
     request: row.request,
     contentType: row.contentType,
-    body: row.body,
+    body: bodyText(row),
     bodySha256: row.bodySha256,
     licence: row.licence,
     retrievedAt: row.retrievedAt,
