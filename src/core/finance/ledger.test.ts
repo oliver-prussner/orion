@@ -138,6 +138,50 @@ describe("capital returns (C7, #103)", () => {
   });
 });
 
+describe("sold rights (C7, #102)", () => {
+  const buy = (id: string, date: string, quantity: number, cost: string): LedgerEvent => ({
+    id, type: "buy", date: day(date), securityId: "R", quantity: d(quantity), amount: aud(cost), fees: aud("0"),
+  });
+
+  it("records the whole amount as gains spread by units, dated from each parcel (hand-worked)", () => {
+    // 100 units bought 2024-01-10 and 300 bought 2025-03-01; rights sold for 80 on 2025-06-01.
+    // Shares 80 x 100/400 = 20 (508 days) and the remaining 60 (92 days). Cost bases unchanged.
+    const r = replayLedger("AUD", [
+      buy("b1", "2024-01-10", 100, "500"),
+      buy("b2", "2025-03-01", 300, "900"),
+      { id: "r1", type: "rights_sale", date: day("2025-06-01"), securityId: "R", amount: aud("80") },
+    ]);
+    expect(r.parcels.map((p) => [p.sourceEventId, p.quantity.toFixed(), p.costBase.toFixed(2)])).toEqual([
+      ["b1", "100", "500.00"],
+      ["b2", "300", "900.00"],
+    ]);
+    expect(r.realisedGains.map((g) => [g.saleEventId, g.sourceEventId, g.acquiredOn, g.quantity.toFixed(), g.costBase.toFixed(2), g.gain.toFixed(2), g.daysHeld])).toEqual([
+      ["r1", "b1", "2024-01-10", "0", "0.00", "20.00", 508],
+      ["r1", "b2", "2025-03-01", "0", "0.00", "60.00", 92],
+    ]);
+    expect(r.cash.get("AUD")!.toFixed(2)).toBe("-1320.00");
+  });
+
+  it("keeps the parts adding up to the amount exactly", () => {
+    // Thirds: 10 / 3 = 3.333..., the last parcel takes the remainder.
+    const r = replayLedger("AUD", [
+      buy("b1", "2024-01-10", 1, "1"),
+      buy("b2", "2024-02-10", 1, "1"),
+      buy("b3", "2024-03-10", 1, "1"),
+      { id: "r1", type: "rights_sale", date: day("2025-06-01"), securityId: "R", amount: aud("10") },
+    ]);
+    const total = r.realisedGains.reduce((t, g) => t.plus(g.gain), d(0));
+    expect(total.toString()).toBe("10");
+  });
+
+  it("refuses rights on a security not held, or a zero amount", () => {
+    expect(() => replayLedger("AUD", [{ id: "r1", type: "rights_sale", date: day("2025-06-01"), securityId: "R", amount: aud("1") }])).toThrow(/not held/);
+    expect(() =>
+      replayLedger("AUD", [buy("b1", "2024-01-10", 1, "1"), { id: "r1", type: "rights_sale", date: day("2025-06-01"), securityId: "R", amount: aud("0") }]),
+    ).toThrow(/greater than zero/);
+  });
+});
+
 describe("demergers (C7, #103)", () => {
   const buy = (id: string, date: string, quantity: number, cost: string): LedgerEvent => ({
     id, type: "buy", date: day(date), securityId: "P", quantity: d(quantity), amount: aud(cost), fees: aud("0"),

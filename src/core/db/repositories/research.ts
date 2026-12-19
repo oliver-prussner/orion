@@ -110,12 +110,20 @@ export function researchRepository(db: Database, userId: string) {
           .select({ n: max(researchVersions.versionNumber) })
           .from(researchVersions)
           .where(eq(researchVersions.reportId, report!.id));
+        // A new version of a company's research refreshes its latest published version (issue #106).
+        const [latestPublished] = await tx
+          .select({ id: researchVersions.id })
+          .from(researchVersions)
+          .where(and(eq(researchVersions.reportId, report!.id), eq(researchVersions.status, "published")))
+          .orderBy(desc(researchVersions.versionNumber))
+          .limit(1);
         const [version] = await tx
           .insert(researchVersions)
           .values({
             userId,
             reportId: report!.id,
             versionNumber: (last?.n ?? 0) + 1,
+            refreshesVersionId: latestPublished?.id ?? null,
             formatVersion: input.formatVersion,
             templateVersion: input.templateVersion,
             asOf: input.asOf,

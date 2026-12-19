@@ -80,6 +80,17 @@ describe("measurePerformance", () => {
     expect(measurePerformance(days)).toEqual({ status: "missing_prices", firstMissingOn: "2025-01-02", securityIds: ["A"] });
   });
 
+  it("can start after the last day without prices, and says so", () => {
+    // No price on day 2; from day 3 (1,000) to day 4 (1,100): +10%.
+    const days = [held("900", "0", "2025-01-01"), held(null, "0", "2025-01-02"), held("1000", "0", "2025-01-03"), held("1100", "0", "2025-01-04")];
+    const outcome = measurePerformance(days, { startAfterGaps: true });
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect([outcome.result.from, outcome.result.shortened, outcome.result.timeWeighted.toFixed(6)]).toEqual(["2025-01-03", true, "0.100000"]);
+    // Gap on the last day: nothing left to measure.
+    expect(measurePerformance([held("1000", "0", "2025-01-01"), held(null, "0", "2025-01-02")], { startAfterGaps: true }).status).toBe("missing_prices");
+  });
+
   it("says when nothing was held", () => {
     expect(measurePerformance([empty("2025-01-01"), empty("2025-01-02")])).toEqual({ status: "no_holdings" });
     expect(measurePerformance([])).toEqual({ status: "no_holdings" });

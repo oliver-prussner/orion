@@ -62,5 +62,7 @@ export async function accountPerformance(
   const benchmarkCloses = account.benchmarkSecurityId
     ? (await pricesRepository(db).closesBetween([account.benchmarkSecurityId], start, to)).map((c) => ({ date: c.date, value: c.close }))
     : undefined;
-  return measurePerformance(days, { benchmarkCloses });
+  // With no start date asked for, measure over the longest stretch that has prices
+  // (the free price plan keeps about a year of history).
+  return measurePerformance(days, { startAfterGaps: from === undefined, benchmarkCloses });
 }

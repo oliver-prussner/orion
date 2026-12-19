@@ -6,6 +6,7 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { researchModule } from "../index";
+import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
 
@@ -14,6 +15,15 @@ export function ResearchPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{researchModule.label}</h1>
       <p className="mt-2 text-muted">{researchModule.summary}</p>
+      <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm">
+          Find a security (ticker or name)
+          <input name="q" type="search" maxLength={60} className="rounded border border-border bg-transparent px-2 py-1.5" />
+        </label>
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+          Search
+        </button>
+      </form>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ResearchContent />
       </Suspense>
@@ -38,7 +48,7 @@ async function ResearchContent() {
       <div>
         <h2 className="text-lg font-semibold">1. Make the research instructions</h2>
         <p className="mb-3 mt-1 text-sm text-muted">
-          Research is written in your own Claude chats (no API costs) and imported here. The instructions set Orion&apos;s template and evidence rules.
+          Research is written in your own Claude chats (no API costs) and imported here. The instructions set Orion&apos;s template and evidence rules, plus your research checklist below.
         </p>
         <TemplateForm />
       </div>
@@ -47,6 +57,7 @@ async function ResearchContent() {
         <p className="mb-3 mt-1 text-sm text-muted">Orion checks every section, claim and source. Imported research stays a draft until you publish it.</p>
         <ImportForm />
       </div>
+      <ChecklistSection db={getDb()} userId={user.id} />
     </div>
   );
 }

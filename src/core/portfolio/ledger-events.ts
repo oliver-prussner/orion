@@ -50,6 +50,8 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
         };
       case "capital_return":
         return { ...base, type: "capital_return", securityId: security(), amount: cash(row.amount) };
+      case "rights_sale":
+        return { ...base, type: "rights_sale", securityId: security(), amount: cash(row.amount) };
       case "demerger":
         return {
           ...base,

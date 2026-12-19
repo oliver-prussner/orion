@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
@@ -20,6 +21,15 @@ export function PortfolioPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{portfolioModule.label}</h1>
       <p className="mt-2 text-muted">{portfolioModule.summary}</p>
+      <p className="mt-2 text-sm">
+        <Link href="/portfolio/stress-test" className="underline">
+          Stress test your holdings
+        </Link>
+        {" · "}
+        <Link href="/portfolio/allocation" className="underline">
+          Allocation and concentration
+        </Link>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
       </Suspense>
@@ -106,7 +116,7 @@ async function AccountSection({
 
       {performance && (
         <div>
-          <h3 className="mb-2 font-medium">Performance since the first trade</h3>
+          <h3 className="mb-2 font-medium">Performance</h3>
           <PerformanceSummary
             outcome={performance}
             securities={securities}
@@ -247,7 +257,10 @@ function PerformanceSummary({
   }
   const r = outcome.result;
   const rows: [string, string][] = [
-    ["Period", `${r.from} to ${r.to} (${r.days} days)`],
+    [
+      "Period",
+      `${r.from} to ${r.to} (${r.days} days)${r.shortened ? ", from the earliest date with prices for every holding" : ", since the first trade"}`,
+    ],
     [`Value now (${currency})`, grouped(r.endValue, 2)],
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],

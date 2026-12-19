@@ -85,11 +85,15 @@ Findings:
 
 The `eodhd-sample` part recorded raw responses for the adapter tests (`src/core/marketdata/adapters/fixtures/eodhd-*.json`). Splits come as "new/old" text (AAPL 2014 "7.000000/1.000000"); dividends carry both `value` (adjusted for later splits) and `unadjustedValue` (as paid), and the adapter uses the amount as paid.
 
+### EODHD splits (run 2026-12-19)
+
+15 of 15 requests succeeded and returned no splits for the last 12 months, which matches these companies (none split in that window). The recorded Apple sample (2014 7-for-1, 2020 4-for-1) shows the format when a split exists.
+
 ### Pending
 
-EODHD splits and fundamentals probe (one run a day on the free plan). Dividend amounts checked against ASX announcements.
+Fundamentals probe (expected to be refused on the free plan). Dividend amounts checked against ASX announcements.
 
 ## Decision
 
 - FX: Reserve Bank of Australia, with ECB (Frankfurter) as fallback. US statements: SEC EDGAR. Recorded as D-021 (proposed); adapters built.
-- ASX prices, dividends and splits, and ASX statements: pending the EODHD runs.
+- ASX and US prices, dividends and splits: EODHD free plan (D-030, proposed). ASX statements: no free source; entered by hand from annual reports until a paid source is approved.

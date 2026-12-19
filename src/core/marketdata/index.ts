@@ -7,3 +7,4 @@ export * from "./http";
 export * from "./adapters/rba";
 export * from "./adapters/sec-edgar";
 export * from "./adapters/eodhd";
+export * from "./quality";

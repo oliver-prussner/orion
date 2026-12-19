@@ -7,8 +7,8 @@ const INITIAL: FormState = { status: "idle", message: "" };
 const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
 
-type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary";
-type Target = "security" | "watchlist" | "account";
+type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder";
+type Target = "security" | "watchlist" | "account" | "all";
 
 export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: string; name: string }[]; accounts: { id: string; name: string }[] }) {
   const [state, action, pending] = useActionState(createAutomationAction, INITIAL);
@@ -17,7 +17,8 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
   const chooseKind = (next: Kind) => {
     setKind(next);
     if (next === "portfolio_summary") setTarget("account");
-    else if (target === "account") setTarget("security");
+    else if (next === "catalyst_reminder") setTarget("all");
+    else if (target === "account" || target === "all") setTarget("security");
   };
   const [schedule, setSchedule] = useState("weekdays");
 
@@ -37,6 +38,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             <option value="portfolio_summary" disabled={accounts.length === 0}>
               Daily portfolio summary
             </option>
+            <option value="catalyst_reminder">Upcoming catalyst dates</option>
           </select>
         </label>
       </div>
@@ -49,6 +51,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               <option value="account">An account</option>
             ) : (
               <>
+                {kind === "catalyst_reminder" && <option value="all">Every event in the calendar</option>}
                 <option value="security">One security</option>
                 <option value="watchlist" disabled={watchlists.length === 0}>
                   A watchlist
@@ -68,7 +71,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               ))}
             </select>
           </label>
-        ) : target === "security" ? (
+        ) : target === "all" ? null : target === "security" ? (
           <label className={label}>
             ASX code
             <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} w-28 uppercase`} />
@@ -115,6 +118,13 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               <span className="text-xs text-muted">1 = since the previous close</span>
             </label>
           </>
+        )}
+        {kind === "catalyst_reminder" && (
+          <label className={label}>
+            Remind this many days ahead
+            <input name="daysBefore" required inputMode="numeric" defaultValue="7" className={`${input} w-24`} />
+            <span className="text-xs text-muted">0 = on the day. Uses the catalyst calendar below.</span>
+          </label>
         )}
         {kind === "margin_of_safety" && (
           <label className={label}>

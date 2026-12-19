@@ -2,10 +2,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { dashboardModule } from "../index";
+import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
+import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
 
 export function DashboardPage() {
@@ -29,16 +32,76 @@ async function DashboardContent() {
   const user = await signedInUser();
   if (!user) return <Notice>Please sign in again.</Notice>;
 
-  const data = await loadDashboard(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
+  const db = getDb();
+  const [data, row] = await Promise.all([loadDashboard(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")), findUser(db, user.id)]);
+  const layout = readLayout(row?.dashboardLayout ?? null);
   return (
     <div className="mt-8 grid gap-6 md:grid-cols-2">
       <p className="text-sm text-muted md:col-span-2">Values use the latest stored closing prices on or before {data.asOf} (Sydney date).</p>
       <Attention data={data} />
-      <PortfolioSummary data={data} />
-      <WatchlistMoves data={data} />
-      <Research data={data} />
-      <ValuationGaps data={data} />
+      {layout
+        .filter((w) => w.visible)
+        .map((w) => {
+          const Widget = WIDGETS[w.id];
+          return <Widget key={w.id} data={data} />;
+        })}
+      <ArrangeDashboard layout={layout} />
     </div>
+  );
+}
+
+const WIDGETS: Record<WidgetId, (props: { data: DashboardData }) => ReactNode> = {
+  portfolio: PortfolioSummary,
+  "watchlist-moves": WatchlistMoves,
+  research: Research,
+  "valuation-gaps": ValuationGaps,
+};
+
+/** Choose, order and hide widgets (issue #105). Plain forms: no client JavaScript. */
+function ArrangeDashboard({ layout }: { layout: WidgetSetting[] }) {
+  const label = (id: WidgetId) => DASHBOARD_WIDGETS.find((w) => w.id === id)!.label;
+  const hidden = layout.filter((w) => !w.visible).length;
+  return (
+    <details className="rounded-lg border border-border p-4 text-sm md:col-span-2">
+      <summary className="cursor-pointer text-muted">
+        Arrange dashboard{hidden > 0 ? ` (${hidden} hidden)` : ""}
+      </summary>
+      <p className="mt-3 text-muted">Needs attention always comes first. Choose the order of the rest and hide what you don&apos;t use.</p>
+      <ol aria-label="Dashboard widgets" className="mt-3 flex flex-col gap-2">
+        {layout.map((w, i) => (
+          <li key={w.id} className="flex flex-wrap items-center gap-2">
+            <span className={`w-40 ${w.visible ? "" : "text-muted line-through"}`}>{label(w.id)}</span>
+            <LayoutButton op="up" id={w.id} disabled={i === 0} name={`Move ${label(w.id)} up`}>
+              Up
+            </LayoutButton>
+            <LayoutButton op="down" id={w.id} disabled={i === layout.length - 1} name={`Move ${label(w.id)} down`}>
+              Down
+            </LayoutButton>
+            <LayoutButton op={w.visible ? "hide" : "show"} id={w.id} name={`${w.visible ? "Hide" : "Show"} ${label(w.id)}`}>
+              {w.visible ? "Hide" : "Show"}
+            </LayoutButton>
+          </li>
+        ))}
+      </ol>
+      <form action={layoutAction} className="mt-3">
+        <input type="hidden" name="op" value="reset" />
+        <button type="submit" className="text-muted underline">
+          Reset to the default layout
+        </button>
+      </form>
+    </details>
+  );
+}
+
+function LayoutButton({ op, id, name, disabled = false, children }: { op: string; id: WidgetId; name: string; disabled?: boolean; children: ReactNode }) {
+  return (
+    <form action={layoutAction}>
+      <input type="hidden" name="op" value={op} />
+      <input type="hidden" name="id" value={id} />
+      <button type="submit" aria-label={name} disabled={disabled} className="rounded border border-border px-2 py-0.5 disabled:opacity-40">
+        {children}
+      </button>
+    </form>
   );
 }
 

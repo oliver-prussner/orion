@@ -93,6 +93,7 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
   "takeover",
   "capital_return",
   "demerger",
+  "rights_sale",
 ]);
 
 /**
@@ -107,6 +108,8 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
  *   `related_quantity` of `related_security_id`, cost base carried over, plus any
  *   cash in `amount`; `price` is then the market value of each share received.
  * - capital_return: `amount` returned on the whole holding of `security_id`.
+ * - rights_sale: net `amount` received for renounceable rights on `security_id`
+ *   that were sold (or paid out when not taken up); the rights cost nothing.
  * - demerger: holders of `security_id` receive `related_quantity` of
  *   `related_security_id` in total; `cost_base_percent` of the original cost
  *   base moves to the new shares (as published by the company or the ATO).
@@ -174,6 +177,7 @@ export const transactions = pgTable(
         when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id
           and quantity > 0 and related_quantity > 0
         when 'capital_return' then security_id is not null and coalesce(amount > 0, false)
+        when 'rights_sale' then security_id is not null and coalesce(amount > 0, false)
         when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)
           and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null
       end`,
