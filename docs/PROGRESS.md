@@ -88,13 +88,16 @@ Last updated: 2026-12-16
 - 2026-12-18 Partial and part-cash takeovers (C7, issue #104): units given up come from the oldest parcels; with cash, the cost base is split by cash / (cash + market value of the shares received), the cash part realised as a gain and the rest rolled over with the original dates; an exchange at a loss gets no roll-over (new shares start at market value). The takeover row's `price` holds the value per share received. Entry form updated; pure-cash offers are entered as a sell. Golden and integration tests.
 - 2026-12-18 Sold rights (C7, issue #102): new transaction type `rights_sale` (migration 0028) for renounceable rights sold or paid out for cash. The rights cost nothing, so the net amount is a capital gain spread over the holding's parcels by units and dated from each parcel's purchase; cost bases are unchanged. Exercised rights are entered as a buy. Entry form option, golden and integration tests. With DRP and bonus issues (PR 160) this completes #102.
 - 2026-12-18 D2 stress tests and exposures (issue #114, D-029): `/portfolio/stress-test` (linked from Portfolio) shows each account's exposure by market, currency and type, the value after six preset scenarios (shares fall 20% or 40%, ASX or US falls 25%, AUD up or down 15%), a per-holding breakdown of the chosen scenario, and a form for ollie's own moves. Maths in `src/core/finance/stress.ts` (golden-tested); holdings without a recent price are left out and named. Scenarios are labelled hypothetical. Factor models and VaR are deferred until enough price history and a free factor source exist.
+- 2026-12-19 B5 allocation (issue #37, first part): `/portfolio/allocation` (linked from Portfolio) shows, per account and for all accounts together when they share a base currency, each priced holding's value and share, exposure by market, currency and type, and concentration: largest holding, five largest, and the effective number of holdings (1 / Herfindahl index). Maths in `src/core/finance/allocation.ts` (golden-tested); the stress-test exposures now use it. Sector exposure: no free source gives ASX sectors, so ollie sets each company's sector (one of the 11 GICS sector names) on the same page; stored per user in `security_sectors` (migration 0029, `sectorsRepository`, audited); unset ones show as "Sector not set".
+- 2026-12-19 B1 security page (issue #24): `/research/security/<id>` now opens with key facts (exchange, type, currency, sector, ISIN, status) and the price: last close, range, 1/3/6/12-month price changes (only periods the stored history covers) and a server-rendered chart of daily closes. Maths in `src/core/finance/price-history.ts` (golden-tested). Closes are as reported, not split-adjusted; changes are price moves, not total returns.
+- 2026-12-19 B1 security search (issue #23): `/research/search` (search box on the Research page) finds any listing in the security master by ticker or name and links to its page. A listing Orion has not seen can be added with its exchange, code, company name and type (audited as typed by the user). No free provider lists ASX companies; SEC's exchange list refused a request without a contact email, so US lookup by provider waits on `SEC_USER_AGENT`.
 - 2026-12-19 Reverse DCF (Stage C decision quality, issue #193): `reverseDcf` (`src/core/finance/valuation/reverse-dcf.ts`, hand-worked golden tests) solves the base-case DCF for the single revenue growth, and separately the single EBIT margin, across the forecast years that makes the value per share equal the price, other inputs unchanged; it says when no value between -50% and 100% fits and warns when the answer may not be unique. Every new valuation version with a price stores both (`outputs.price.reverse`) and the version page shows them under "What the price already assumes" beside the entered figures. Older versions are unchanged.
 
 ## Outstanding tasks
 
-1. A6: EODHD dividend and split runs (one a day, 20-call limit), ASX checks, then the price provider decision.
-2. EODHD price adapter (#20) and nightly price sync (#18) after the decision.
-3. Stage B: gains and daily AUD valuations (#33, #34, need prices). ollie can now load real history: import the FY2025 and FY2026 statements and recent contract notes, then add the WA8 to CMM takeover by hand.
+1. (Done 2026-12-19) A6 provider runs and the price decision (D-030, proposed); EODHD adapter (#20, PR 153) and nightly price sync (#18, PR 157).
+2. (Done 2026-12-19) Vercel production has `EODHD_API_KEY` and `DATABASE_URL`, so the nightly price sync runs there.
+3. (Done 2026-12-19) Gains, daily AUD valuations, TWR and XIRR on the portfolio screen (#33-#36, PRs 145, 181).
 4. (Done 2026-12-16) Passkeys: Supabase RP ID and origin set to https://orion-wmoa.vercel.app.
 5. Push notifications: add `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` to Vercel (D-027), then turn notifications on per device on the Automations screen.
 6. (Done 2026-12-18) Margin-of-safety automations read the latest published valuation version (base case per share).
@@ -113,7 +116,7 @@ Last updated: 2026-12-16
 
 ## Next steps
 
-Finish the A6 provider evaluation, then the first real adapter (#20) and nightly sync (#18).
+Stage B: the production checklist (#49). Set `SEC_USER_AGENT` in Vercel (ollie) so the US statements sync can read SEC's ticker list.
 
 ## Implementation notes
 
