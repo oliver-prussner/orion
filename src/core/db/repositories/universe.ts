@@ -108,6 +108,14 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return rows.map((r) => ({ ...r, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }));
     },
 
+    async company(cik: string): Promise<UniverseCompany | null> {
+      const [row] = await db
+        .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
+        .from(universeCompanies)
+        .where(and(eq(universeCompanies.provider, provider), eq(universeCompanies.cik, cik)));
+      return row ?? null;
+    },
+
     async companies(): Promise<UniverseCompany[]> {
       return db
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })

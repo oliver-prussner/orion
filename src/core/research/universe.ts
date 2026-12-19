@@ -108,3 +108,27 @@ export function universeCompanyFigures(cik: string, figures: readonly UniverseFi
   }
   return { cik, periods, ratios: periods.length ? computeRatios(periods) : [], skippedBalances: skipped };
 }
+
+/** Ratios a whole-market screen can use: those the universe concepts can feed. */
+export const MARKET_SCAN_FIELDS = [
+  "revenue_growth",
+  "operating_margin",
+  "net_margin",
+  "free_cash_flow",
+  "fcf_margin",
+  "fcf_conversion",
+  "capex_to_revenue",
+  "return_on_equity",
+  "net_debt",
+  "debt_to_equity",
+] as const;
+
+/** Orion's exchange code for SEC's exchange name; null for listings Orion does not cover (OTC, CBOE...). */
+export function orionExchange(secExchange: string | null): "NASDAQ" | "NYSE" | null {
+  if (secExchange === "Nasdaq") return "NASDAQ";
+  if (secExchange === "NYSE") return "NYSE";
+  return null;
+}
+
+/** SEC ticker -> Orion ticker (BRK-B -> BRK.B), the reverse of the SEC adapter's secTicker. */
+export const orionTicker = (secTicker: string) => secTicker.toUpperCase().replace(/-/g, ".");

@@ -72,3 +72,14 @@ describe("universe figures", () => {
     expect(r.ratios).toEqual([]);
   });
 });
+
+describe("listings", () => {
+  it("maps SEC exchanges and tickers to Orion's", async () => {
+    const { orionExchange, orionTicker } = await import("./universe");
+    expect(orionExchange("Nasdaq")).toBe("NASDAQ");
+    expect(orionExchange("NYSE")).toBe("NYSE");
+    expect(orionExchange("OTC")).toBeNull();
+    expect(orionExchange(null)).toBeNull();
+    expect(orionTicker("brk-b")).toBe("BRK.B");
+  });
+});
