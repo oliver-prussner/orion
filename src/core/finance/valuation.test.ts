@@ -76,3 +76,34 @@ describe("dailyValues", () => {
     expect(() => xirr([...cash, { date: d("2025-01-04"), amount: days[3]!.value! }])).toThrow(/No rate/);
   });
 });
+
+describe("dividends dated on the ex-date", () => {
+  // 100 A bought at 10 on 2025-06-26. Ex-date 2025-06-30 (price falls 10 -> 9.50, 0.50 a share),
+  // paid 2025-07-15 (price unchanged at 9.50). A period boundary falls at 2025-06-30 / 2025-07-01.
+  const dividendEvents: LedgerEvent[] = [
+    { id: "b", type: "buy", date: d("2025-06-26"), securityId: "A", quantity: toDecimal(100), amount: money("1000", AUD), fees: money("0", AUD) },
+    { id: "dv", type: "dividend", date: d("2025-07-15"), exDate: d("2025-06-30"), securityId: "A", amount: money("50", AUD) },
+  ];
+  const close = (date: PlainDate): PricePoint => ({ close: toDecimal(date < "2025-06-30" ? "10" : "9.50"), currency: AUD, date });
+  const series = (from: string, to: string) => {
+    const days = dailyValues(AUD, dividendEvents, calendarDays(d(from), d(to)), (_s, date) => close(date), fx);
+    return timeWeightedReturn(
+      days.map((x) => ({ date: x.date, value: x.value! })),
+      days.slice(1).map((x) => ({ date: x.date, amount: x.flow })),
+    );
+  };
+
+  it("books the payout on the ex-date, in the period whose price fell (hand-worked)", () => {
+    const flows = flowsByDate(AUD, dividendEvents);
+    expect(flows.get("2025-06-30")!.toFixed(2)).toBe("-50.00");
+    expect(flows.has("2025-07-15")).toBe(false);
+    // June: 1,000 -> 950 with 50 paid out = 0%. July: 950 -> 950 = 0%. No false fall then false rise.
+    expect(series("2025-06-26", "2025-06-30").toFixed(10)).toBe("0.0000000000");
+    expect(series("2025-07-01", "2025-07-31").toFixed(10)).toBe("0.0000000000");
+  });
+
+  it("falls back to the pay date when the ex-date is unknown", () => {
+    const flows = flowsByDate(AUD, [{ ...dividendEvents[1]!, exDate: null } as LedgerEvent]);
+    expect(flows.get("2025-07-15")!.toFixed(2)).toBe("-50.00");
+  });
+});
