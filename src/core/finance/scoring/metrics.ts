@@ -1,0 +1,102 @@
+import { daysBetween, type PlainDate } from "../dates";
+import { toDecimal, type Decimal } from "../decimal";
+import { cagr, computeRatios, type ReportedPeriod, type RatioValue } from "../ratios";
+import type { InputEvidence, SubFactorInput } from "./types";
+
+/**
+ * Metric inputs for the standard quality template (QUALITY_STANDARD_V1) from a
+ * company's annual statements. Pure. Each input's evidence date is when the latest
+ * period it uses became known, so a past score only sees what was known then.
+ * A metric that cannot be computed is left out (missing) with the reason.
+ */
+
+export interface MetricSource {
+  /** When a period's figures became known (publication or import date). */
+  readonly knownAt: (periodEnd: PlainDate) => PlainDate;
+  /** Evidence category: 2 for company-reported figures checked against the report, 7 otherwise. */
+  readonly category: number;
+  /** Human-readable source, e.g. "Annual reports, entered by hand". */
+  readonly source: string;
+}
+
+export interface MetricInputs {
+  readonly inputs: Readonly<Record<string, SubFactorInput>>;
+  /** Why a metric was left out, by sub-factor key. */
+  readonly gaps: Readonly<Record<string, string>>;
+}
+
+const ratioSeries = (ratios: readonly RatioValue[], metric: string, ends: readonly PlainDate[]): { end: PlainDate; value: Decimal }[] =>
+  ends.flatMap((end) => {
+    const r = ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === end);
+    return r && r.value !== null ? [{ end, value: r.value }] : [];
+  });
+
+const mean = (xs: readonly Decimal[]) => xs.reduce((s, x) => s.plus(x), toDecimal(0)).dividedBy(xs.length);
+const sampleSd = (xs: readonly Decimal[]) => {
+  const m = mean(xs);
+  return xs.reduce((s, x) => s.plus(x.minus(m).pow(2)), toDecimal(0)).dividedBy(xs.length - 1).sqrt();
+};
+
+export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: MetricSource): MetricInputs {
+  const annual = periods.filter((p) => p.periodLength === "annual").sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
+  const inputs: Record<string, SubFactorInput> = {};
+  const gaps: Record<string, string> = {};
+  if (annual.length === 0) return { inputs, gaps: { all: "No annual statements stored." } };
+  const ratios = computeRatios(annual);
+  const ends = annual.map((p) => p.periodEnd);
+  const last5 = ends.slice(-5);
+  const last3 = ends.slice(-3);
+  const latest = ends.at(-1)!;
+  const evidence = (end: PlainDate, period: string): InputEvidence => ({ asOf: from.knownAt(end), category: from.category, source: from.source, period });
+  const label = (p: PlainDate) => annual.find((a) => a.periodEnd === p)!.fiscalPeriod;
+  const put = (key: string, value: Decimal, end: PlainDate, period: string) => {
+    inputs[key] = { kind: "metric", value, evidence: evidence(end, period) };
+  };
+
+  const roic = ratioSeries(ratios, "roic", last5);
+  if (roic.length >= 3) {
+    const span = `${label(roic[0]!.end)} to ${label(roic.at(-1)!.end)}`;
+    put("roic_5y", mean(roic.map((r) => r.value)), roic.at(-1)!.end, span);
+    put("roic_stability", sampleSd(roic.map((r) => r.value)), roic.at(-1)!.end, span);
+  } else {
+    gaps.roic_5y = gaps.roic_stability = `ROIC needs at least 3 annual periods; ${roic.length} available.`;
+  }
+
+  for (const [key, metric] of [["net_debt_to_ebitda", "net_debt_to_ebitda"], ["interest_cover", "interest_cover"], ["current_ratio", "current_ratio"]] as const) {
+    const r = ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === latest)!;
+    if (r.value !== null) put(key, r.value, latest, label(latest));
+    else gaps[key] = r.reason ?? "Not reported.";
+  }
+
+  const conversion = ratioSeries(ratios, "fcf_conversion", last3);
+  if (conversion.length >= 2) put("cash_conversion", mean(conversion.map((r) => r.value)), conversion.at(-1)!.end, `${label(conversion[0]!.end)} to ${label(conversion.at(-1)!.end)}`);
+  else gaps.cash_conversion = `Cash conversion needs at least 2 years with positive net income; ${conversion.length} available.`;
+
+  const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string) => {
+    const window = annual.slice(-(maxYears + 1));
+    const first = window.find((p) => value(p) !== null);
+    const last = window.at(-1)!;
+    const end = last && value(last);
+    if (!first || first === last || !end) {
+      gaps[key] = `${what} needs at least ${minYears} years of figures.`;
+      return;
+    }
+    const years = toDecimal(daysBetween(first.periodEnd, last.periodEnd)).dividedBy(365).toDecimalPlaces(0);
+    const start = value(first)!;
+    if (years.lessThan(minYears)) gaps[key] = `${what} needs at least ${minYears} years of figures; ${years.toString()} available.`;
+    else if (!start.greaterThan(0) || !end.greaterThan(0)) gaps[key] = `${what} is not meaningful when the start or end value is zero or negative.`;
+    else put(key, cagr(start, end, years), last.periodEnd, `${first.fiscalPeriod} to ${last.fiscalPeriod}`);
+  };
+  const line = (code: keyof ReportedPeriod["lines"]) => (p: ReportedPeriod) => p.lines[code] ?? null;
+  const perShare = (f: (p: ReportedPeriod) => Decimal | null) => (p: ReportedPeriod) => {
+    const v = f(p);
+    const s = p.lines.diluted_shares;
+    return v === null || !s || !s.greaterThan(0) ? null : v.dividedBy(s);
+  };
+  const fcf = (p: ReportedPeriod) => (p.lines.operating_cash_flow && p.lines.capital_expenditure ? p.lines.operating_cash_flow.minus(p.lines.capital_expenditure) : null);
+  growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth");
+  growth("revenue_cagr_5y", 5, 3, line("revenue"), "Revenue growth");
+  growth("eps_cagr_5y", 5, 3, perShare(line("net_income")), "EPS growth");
+  growth("fcf_ps_cagr_5y", 5, 3, perShare(fcf), "Free cash flow per share growth");
+  return { inputs, gaps };
+}

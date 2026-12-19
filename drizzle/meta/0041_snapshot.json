@@ -1,5 +1,5 @@
 {
-  "id": "4a23597b-47c5-4066-a6fc-fecc76154795",
+  "id": "2215ba3b-39e8-46d9-aa7f-95b605d3d4b5",
   "prevId": "e030120b-d702-46a5-a413-a5bac1953a1b",
   "version": "7",
   "dialect": "postgresql",
@@ -10694,8 +10694,8 @@
       },
       "isRLSEnabled": true
     },
-    "public.universe_companies": {
-      "name": "universe_companies",
+    "public.statement_drafts": {
+      "name": "statement_drafts",
       "schema": "",
       "columns": {
         "id": {
@@ -10705,42 +10705,62 @@
           "notNull": true,
           "default": "gen_random_uuid()"
         },
-        "provider": {
-          "name": "provider",
-          "type": "text",
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": true
-        },
-        "cik": {
-          "name": "cik",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ticker": {
-          "name": "ticker",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         },
         "exchange": {
           "name": "exchange",
           "type": "text",
           "primaryKey": false,
+          "notNull": true
+        },
+        "code": {
+          "name": "code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "company_name": {
+          "name": "company_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "periods": {
+          "name": "periods",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "statement_draft_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
           "notNull": false
         },
-        "retrieved_at": {
-          "name": "retrieved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -10757,32 +10777,17 @@
         }
       },
       "indexes": {
-        "universe_companies_cik_uq": {
-          "name": "universe_companies_cik_uq",
+        "statement_drafts_user_status_idx": {
+          "name": "statement_drafts_user_status_idx",
           "columns": [
             {
-              "expression": "provider",
+              "expression": "user_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
             },
             {
-              "expression": "cik",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "universe_companies_ticker_idx": {
-          "name": "universe_companies_ticker_idx",
-          "columns": [
-            {
-              "expression": "ticker",
+              "expression": "status",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -10794,192 +10799,68 @@
           "with": {}
         }
       },
-      "foreignKeys": {},
+      "foreignKeys": {
+        "statement_drafts_user_id_users_id_fk": {
+          "name": "statement_drafts_user_id_users_id_fk",
+          "tableFrom": "statement_drafts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "universe_companies_read": {
-          "name": "universe_companies_read",
+        "statement_drafts_select_own": {
+          "name": "statement_drafts_select_own",
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
             "authenticated"
           ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.universe_figures": {
-      "name": "universe_figures",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
+          "using": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
         },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "cik": {
-          "name": "cik",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "metric": {
-          "name": "metric",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period": {
-          "name": "period",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "period_end": {
-          "name": "period_end",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "currency": {
-          "name": "currency",
-          "type": "char(3)",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "accession": {
-          "name": "accession",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "concept": {
-          "name": "concept",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "retrieved_at": {
-          "name": "retrieved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "universe_figures_fact_uq": {
-          "name": "universe_figures_fact_uq",
-          "columns": [
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "cik",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "metric",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "accession",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "universe_figures_metric_idx": {
-          "name": "universe_figures_metric_idx",
-          "columns": [
-            {
-              "expression": "metric",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "period",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "universe_figures_read": {
-          "name": "universe_figures_read",
+        "statement_drafts_insert_own": {
+          "name": "statement_drafts_insert_own",
           "as": "PERMISSIVE",
-          "for": "SELECT",
+          "for": "INSERT",
           "to": [
             "authenticated"
           ],
-          "using": "true"
+          "withCheck": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
+        },
+        "statement_drafts_update_own": {
+          "name": "statement_drafts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"statement_drafts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
         }
       },
       "checkConstraints": {
-        "universe_figures_currency_format": {
-          "name": "universe_figures_currency_format",
-          "value": "currency ~ '^[A-Z]{3}$'"
+        "statement_drafts_body_size": {
+          "name": "statement_drafts_body_size",
+          "value": "octet_length(body) between 2 and 524288"
+        },
+        "statement_drafts_text_lengths": {
+          "name": "statement_drafts_text_lengths",
+          "value": "char_length(code) between 1 and 10 and char_length(company_name) between 1 and 200 and char_length(source) between 1 and 200"
+        },
+        "statement_drafts_decided": {
+          "name": "statement_drafts_decided",
+          "value": "(status = 'pending') = (decided_at is null)"
         }
       },
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -11396,6 +11277,15 @@
         "unreachable",
         "refused",
         "wrong_type"
+      ]
+    },
+    "public.statement_draft_status": {
+      "name": "statement_draft_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "imported",
+        "discarded"
       ]
     }
   },

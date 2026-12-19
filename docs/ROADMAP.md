@@ -94,9 +94,20 @@ The period runs from 2026-12-19 to 2027-03-19. The gate opens when measures 1, 2
 
 **Stage D, proactive intelligence (first spending, after the gate).** Scheduled research (weekly briefing, refreshes, recurring reviews; first as scheduled Claude sessions on ollie's subscription, API when limits bite); event triage for materiality and thesis impact; ASX announcements feed (email alerts if terms allow, otherwise licensed); discovery (universe, screens, idea pipeline, themes; needs whole-ASX fundamentals, the most likely first paid item); relationship map.
 
+**Intelligence and scoring (D-041, approved 2026-12-19).** Phase 1, free, inside the proof period: FinancialFilings feed into the event spine (D-042); quality and opportunity scores v1 (standard and explorer templates) with score history; signals v1 opening ideas; three alert levels and the opportunity card. Phase 2, free: facts and expectation comparison, developments, the remaining templates, second-order links, AusTender, trial and ABS adapters, the management credibility ledger (#254), a forward-test report. Phase 3, after the gate and only with ollie's approval: a capped Claude API for unattended document reading and more FinancialFilings credits (recommended as the first paid step instead of EODHD fundamentals; decided at the gate), longer price history for backtests, consensus data if it proves worth its cost. Phase 4: patents, news events, hiring data, weight revisions once two years of record exist.
+
 **Stage E, long-term platform.** Analyst consensus data; screens tested on point-in-time history; correlation and factor risk once two years of prices exist (D-029); read-only broker sync (D1); multi-user with business data licences and legal review (D4); trade execution only under D-028 (D5).
 
 Where the original items go: C1 to C5, C7 to C9 and D3's catalyst calendar are built or in progress and stay as they are. C6 announcements: manual part in Stage C (event pipeline), feed in Stage D. D2 risk: measures and stress tests built; factors in Stage E. D1, D4 and D5 move to Stage E.
+
+### Review follow-up (approved by ollie 2026-12-19)
+
+The independent review of 2026-12-19 ([doc](https://claude.ai/artifact/4P34WGNpZkgj4Lkbn3aLhj)) was accepted in full: the essential fixes (T1 to T6, T10, T11, T14, I1, I10; D-034 to D-037), then every "valuable" improvement and every free opportunity and capability it listed. They slot into the stages above as follows; every item is free. Dates are targets for Claude threads working in parallel, one PR at a time.
+
+- **Now (essential, in progress):** release process D-034 (done), production database T2 (orion-prod created; switch pending), point-in-time rows T5, expected returns T11 (PR 231), connector drafts-only T14 (PR 230), source checks and claim review I1 (PR 233), stable thesis indicators T6 (PR 212), proof scorecard D-037 (done), per-parcel roll-over T10 (done).
+- **Stage C, by 27 December:** hourly job runs #243, stale-price handling #246, buy-gate override #252, Morningstar sources #255 (20 to 21 Dec); hardening #244, coverage tooling #245, tighter research schema #247 (21 to 22 Dec); structured analyst fields #248, connector tools #249, methods by company type #198 (23 Dec); free event feed #250 (24 Dec); §12 structures #253 (26 Dec); event-driven alerts #251 (27 Dec); plus the open-source ideas #235 to #238.
+- **Stage D, free part, by 29 December:** scheduled Claude Code tasks #200 (28 Dec, after the connector is connected to production), management credibility ledger #254 (29 Dec).
+- **Later, with a trigger each:** net friction in decision scores #256 (January, once the scorecard has a month of decisions); raw store retention and security master #257 (with discovery); RLS-enforcing connection #258 (before a second user); first paid step #259 (when the proof gate opens: capped API spend before whole-ASX fundamentals, a decision for ollie); correlation and factor exposure (two years of prices, D-029).
 
 ## 3. Reassessment of the provisional MVP issue list
 

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up research only.
@@ -10,8 +11,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   // Step 1: the instructions to paste into a Claude chat.
   await page.getByLabel("Code").fill("egx");
   await page.getByLabel("Company name").fill("Example Graphite Ltd");
+  await page.getByLabel("Company type").selectOption({ label: "Mineral explorer or developer" });
   await page.getByRole("button", { name: "Make instructions" }).click();
   await expect(page.getByLabel("Research instructions")).toHaveValue(/Research Example Graphite Ltd \(ASX: EGX\)/);
+  await expect(page.getByLabel("Research instructions")).toHaveValue(/Company type playbook \(explorer, version 1\)/);
 
   // Step 2: an invalid file is refused with its problems listed.
   const file = exampleResearchFile();
@@ -43,6 +46,26 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByText(/1 of \d+ claims checked/)).toBeVisible();
   await expect(firstReview.getByRole("button", { name: "Checked" })).toHaveAttribute("aria-pressed", "true");
 
+  // A check Claude saved through the connector (issue #238) waits as a draft; accepting it records a review.
+  const versionId = page.url().split("/").pop()!;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`
+      insert into claim_checks (user_id, claim_id, verdict, excerpt, source_read_on, checked_by)
+      select l.user_id, l.claim_id, 'supported', 'Made-up passage', '2026-12-19', 'Claude via the Orion connector'
+      from claim_links l join research_sections s on s.id = l.research_section_id
+      where s.version_id = ${versionId} and l.ref = 'C2' limit 1`;
+  } finally {
+    await sql.end();
+  }
+  await page.reload();
+  await expect(page.getByText(/Claude checked 1 claim against their sources: 1 supported \(100%\) · 1 waiting for you\./)).toBeVisible();
+  const draftCheck = page.getByRole("group", { name: "Claude's check of claim C2", includeHidden: true });
+  await page.locator("details", { has: draftCheck }).locator("summary").click();
+  await draftCheck.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText(/2 of \d+ claims checked/)).toBeVisible();
+  await expect(page.getByText(/Claude checked 1 claim against their sources: 1 supported \(100%\)\./)).toBeVisible();
+
   // Publish: a review date is suggested (no statements stored, so six months on).
   await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
   await expect(page.getByLabel("Review again by")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
@@ -54,6 +77,14 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByText(/Version \d+ · Published \d{4}-\d{2}-\d{2}/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
   await expect(page.getByText(`review by ${reviewBy}`)).toBeVisible();
+
+  // Analyst view (issue #248): metrics to track, and a catalyst copied to the calendar once.
+  const analyst = page.getByRole("region", { name: "Analyst view" });
+  await expect(analyst).toContainText("Cash at bank");
+  await expect(analyst).toContainText("worrying below 20 A$m");
+  const addCatalyst = analyst.getByRole("button", { name: "Add to catalyst calendar: Made-up feasibility study release" });
+  if (await addCatalyst.isVisible()) await addCatalyst.click();
+  await expect(analyst.getByText("In the catalyst calendar")).toBeVisible();
   const publishedUrl = page.url();
 
   // Refresh: instructions carry this version for checking.

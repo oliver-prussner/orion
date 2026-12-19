@@ -72,6 +72,7 @@ const CONFIG: readonly { names: readonly string[]; label: string; purpose: strin
     required: true,
   },
   { names: ["ORION_ALLOWED_EMAILS"], label: "Sign-in allow-list", purpose: "Who may sign in", required: true },
+  { names: ["NEXT_PUBLIC_APP_ORIGIN"], label: "Site address", purpose: "The address shown in connector and Gmail script links", required: false },
   { names: ["CRON_SECRET"], label: "Scheduler token", purpose: "Lets the daily scheduler start background jobs", required: false },
   { names: ["SEC_USER_AGENT"], label: "SEC contact name", purpose: "Identifies Orion to SEC EDGAR, as SEC asks", required: false },
 ];
