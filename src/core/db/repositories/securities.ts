@@ -72,6 +72,18 @@ export function securityMasterRepository(db: Database) {
       return new Map(rows.map((r) => [r.security.id, { ...r.security, exchangeCode: r.exchangeCode }]));
     },
 
+    /** Active listings with their exchange code, by ticker; at most `limit` rows (the discovery universe). */
+    async listActive(limit = 2000): Promise<(SecurityRow & { exchangeCode: string })[]> {
+      const rows = await db
+        .select({ security: securities, exchangeCode: exchanges.code })
+        .from(securities)
+        .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
+        .where(eq(securities.status, "active"))
+        .orderBy(asc(securities.ticker), asc(exchanges.code))
+        .limit(limit);
+      return rows.map((r) => ({ ...r.security, exchangeCode: r.exchangeCode }));
+    },
+
     /**
      * Returns the active listing, creating it when it does not exist yet. The
      * creation is audited with the user whose import caused it.

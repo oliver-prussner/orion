@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { getDb } from "@/core/db/server";
@@ -186,9 +187,11 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
   const deps = { watchlists: watchlistsRepository(db, user.id), securities: securityMasterRepository(db) };
   try {
     if (form.get("step") === "commit") {
-      const { added, skipped } = await importEntries(deps, user.id, input.watchlistId, entries, context);
+      const { added, skipped, sectorsFilled } = await importEntries({ ...deps, sectors: sectorsRepository(db, user.id) }, user.id, input.watchlistId, entries, context);
       revalidatePath("/watchlists");
-      return { status: "done", message: `Added ${added} ${added === 1 ? "security" : "securities"}${skipped ? `; ${skipped} already on the list` : ""}.` };
+      revalidatePath("/portfolio/allocation");
+      const sectors = sectorsFilled ? `; sector set for ${sectorsFilled} ${sectorsFilled === 1 ? "security" : "securities"} from the file` : "";
+      return { status: "done", message: `Added ${added} ${added === 1 ? "security" : "securities"}${skipped ? `; ${skipped} already on the list` : ""}${sectors}.` };
     }
     const rows = await previewImport(deps, input.watchlistId, entries);
     const fresh = rows.filter((r) => r.status === "new").length;

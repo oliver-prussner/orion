@@ -13,7 +13,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { currentThesisStates } from "@/core/theses/current";
-import { biasFlagsFor } from "@/core/research/bias-inputs";
+import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
 
@@ -33,7 +33,8 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
     theses: (ids) => currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     bias: {
       securities: () => journalRepository(db, userId).securitiesWithRecords(),
-      flags: (securityId, today) => biasFlagsFor(db, userId, securityId, today),
+      flags: (securityId, today, context) => biasFlagsFor(db, userId, securityId, today, context),
+      context: (today) => concentrationContext(db, userId, today),
     },
     notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
     automations: automationsRepository(db, userId),

@@ -30,6 +30,12 @@ export function ResearchPage() {
         </Link>{" "}
         <span className="text-muted">shows how your valuations&apos; probabilities and expected returns have turned out.</span>
       </p>
+      <p className="mt-1 text-sm">
+        <Link href="/research/discover" className="underline">
+          Discover
+        </Link>{" "}
+        <span className="text-muted">shows every security by coverage and runs screens where every criterion is visible.</span>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ResearchContent />
       </Suspense>

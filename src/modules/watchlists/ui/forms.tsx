@@ -137,6 +137,7 @@ export function ImportForm({ watchlistId }: { watchlistId: string }) {
           <label className="flex flex-col gap-1 text-sm">
             CSV file
             <input name="file" type="file" accept=".csv,text/csv" required className="text-sm" />
+            <span className="text-xs text-muted">Its Sector column also fills the sector of any company that has none yet.</span>
           </label>
         ) : (
           <label className="flex flex-col gap-1 text-sm">
