@@ -344,6 +344,13 @@
       "when": 1797688460506,
       "tag": "0048_alert_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797690788676,
+      "tag": "0049_bear_case_debates",
+      "breakpoints": true
     }
   ]
 }
