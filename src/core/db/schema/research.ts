@@ -56,6 +56,9 @@ export const researchVersions = pgTable(
     /** Research file format version and template version it was written to. */
     formatVersion: integer("format_version").notNull(),
     templateVersion: integer("template_version").notNull(),
+    /** Company-type playbook and version the research followed (issue #237); null for files made before playbooks. */
+    playbookId: text("playbook_id"),
+    playbookVersion: integer("playbook_version"),
     /** Date the research reflects. */
     asOf: date("as_of").notNull(),
     summary: text("summary").notNull(),
@@ -81,6 +84,7 @@ export const researchVersions = pgTable(
     uniqueIndex("research_versions_user_file_uq").on(t.userId, t.fileSha256),
     index("research_versions_user_status_idx").on(t.userId, t.status),
     check("research_versions_number_positive", sql`version_number > 0`),
+    check("research_versions_playbook", sql`(playbook_id is null) = (playbook_version is null) and coalesce(playbook_version > 0, true)`),
     check("research_versions_sha256_format", sql`file_sha256 ~ '^[0-9a-f]{64}$'`),
     check("research_versions_published_at", sql`(status = 'published') = (published_at is not null)`),
     check("research_versions_change_summary", sql`change_summary is null or length(btrim(change_summary)) > 0`),
