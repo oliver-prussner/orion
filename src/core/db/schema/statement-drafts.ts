@@ -5,7 +5,7 @@ import { id, timestamps } from "./columns";
 import { users } from "./core";
 
 // Statements saved through the Orion connector wait here until ollie confirms
-// them on /research/statements (review finding T14, D-034). The connector
+// them on /research/statements (review finding T14, D-035). The connector
 // promises drafts only, so it never replaces stored figures directly. The file
 // is kept exactly as sent; it is checked again when ollie imports it.
 

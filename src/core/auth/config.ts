@@ -10,7 +10,7 @@ const AuthEnv = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing"),
   /** Comma-separated emails allowed to sign in. Server only. */
   ORION_ALLOWED_EMAILS: z.string().min(3, "ORION_ALLOWED_EMAILS must list at least one email"),
-  /** Comma-separated OAuth client IDs the connector accepts (D-034). Empty: any client registered in Supabase. Server only. */
+  /** Comma-separated OAuth client IDs the connector accepts (D-035). Empty: any client registered in Supabase. Server only. */
   ORION_CONNECTOR_CLIENT_IDS: z.string().optional(),
 });
 

@@ -17,7 +17,7 @@ export interface NewStatementDraft {
 }
 
 /**
- * Statements files waiting for ollie's confirmation (T14, D-034). The connector
+ * Statements files waiting for ollie's confirmation (T14, D-035). The connector
  * creates drafts; only ollie, on /research/statements, imports or discards
  * them. Every change is audited with where the draft came from.
  */

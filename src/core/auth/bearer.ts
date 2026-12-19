@@ -30,7 +30,7 @@ export function supabaseClaimsReader(config: AuthConfig): ClaimsReader {
  * (they carry `client_id`), for an allow-listed email. A browser session token
  * is refused, so a stolen cookie cannot be replayed against the connector.
  * When ORION_CONNECTOR_CLIENT_IDS is set, only those OAuth clients are
- * accepted (D-034). Supabase issues identity scopes only (openid, email,
+ * accepted (D-035). Supabase issues identity scopes only (openid, email,
  * profile), not permissions, so what a token can do is limited by the tools
  * themselves: they read, and write drafts that ollie confirms in Orion.
  * Returns null for anything else; the caller answers 401.

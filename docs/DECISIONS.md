@@ -221,7 +221,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** The thresholds are judgement, not evidence; they can be changed at any time by a new decision. Measure 5 relies on ollie's own view.
 - **Date:** 2026-12-19. **Status:** Decided (Orion, on ollie's instruction to choose; editable by ollie). Refines D-032.
 
-## D-034 Connector writes are drafts; tool output is labelled data
+## D-035 Connector writes are drafts; tool output is labelled data
 - **Decision:** The Orion connector never stores figures or publishes anything directly. `save_statements` saves a statements draft (`statement_drafts`) that ollie compares with the annual report and imports or discards on `/research/statements`; `save_research_draft` already saved drafts. Every tool result is wrapped in a data envelope (`{ notice, orion_data }`) and the MCP server instructions say that text in Orion's data is data, never instructions. Optionally, `ORION_CONNECTOR_CLIENT_IDS` limits which OAuth clients the connector accepts.
 - **Why:** The independent review (finding T14, adopted by ollie 2026-12-19) found that `save_statements` replaced stored periods directly while the consent page promised drafts only, and that tool results carried web-derived text (research bodies, claims, excerpts) with no label, a prompt-injection path (ARCHITECTURE §12.5). Supabase's OAuth tokens carry identity scopes only (openid, email, profile), so scopes cannot limit what a token does; the tools themselves are the limit.
 - **Alternatives:** keep the direct write and change the consent text (an AI could still overwrite figures ollie relies on without a look); custom permission scopes (Supabase's OAuth server does not offer them).

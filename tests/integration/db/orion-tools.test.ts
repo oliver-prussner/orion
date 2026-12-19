@@ -70,7 +70,7 @@ describe("Orion connector tools", () => {
     const saved = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
     expect(saved).toMatchObject({ ok: true, result: { saved: "draft", company: "ASX:ZZX", periods: ["FY2026", "FY2025"], warnings: [], reviewAt: "https://orion.example/research/statements#drafts" } });
 
-    // A draft only (T14, D-034): no figures, no new listing, until ollie imports it.
+    // A draft only (T14, D-035): no figures, no new listing, until ollie imports it.
     const stored = await client.query<{ n: number }>("select count(*)::int as n from financial_reports");
     expect(stored.rows[0]!.n).toBe(0);
     expect((await securityMasterRepository(db).findActive("ASX", ["ZZX"])).size).toBe(0);
