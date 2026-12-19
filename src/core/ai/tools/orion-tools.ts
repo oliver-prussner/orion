@@ -8,10 +8,11 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, SCENARIO_NAMES, toDecimal, ValuationError, type ScenarioName } from "@/core/finance";
+import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -601,6 +602,146 @@ const saveValuationDraft = defineTool({
   },
 });
 
+/** A score run as the connector shows it (D-041): the number always comes with its range, grade and coverage. */
+const scoreSummary = (run: ScoreRun) => ({
+  runId: run.id,
+  kind: run.kind,
+  asOf: run.asOf,
+  template: `${run.templateId} v${run.templateVersion}`,
+  total: run.total === null ? null : run.total.toString(),
+  range: { low: run.low.toString(), high: run.high.toString() },
+  grade: run.grade,
+  evidenceCoverage: run.coverage.toString(),
+  strongest: run.strongest,
+  weakest: run.weakest,
+  ...(run.verdict ? { verdict: { action: run.verdict.action, capped: run.verdict.capped, reasons: run.verdict.reasons } } : {}),
+});
+
+const SCORE_NOTE =
+  "Scores are out of 100 with a range and a confidence grade (A best, D = not enough evidence, so no total). evidenceCoverage is the share of points backed by current evidence. A score is a screening aid, never a reason to buy on its own.";
+
+async function scoredLabels(ctx: ToolContext, ids: readonly string[]) {
+  const found = await securityMasterRepository(ctx.db).findByIdsWithExchange(ids);
+  return (id: string) => {
+    const s = found.get(id);
+    return s ? { security: label(s), name: s.name } : { security: "unknown", name: "" };
+  };
+}
+
+const getScores = defineTool({
+  name: "get_scores",
+  title: "Quality and opportunity scores",
+  description:
+    "ollie's stored quality and opportunity scores (D-041). With a security: the current scores plus recent history of each. Without: the current scores of every scored company. Use explain_score for the pillars, inputs and evidence behind one score.",
+  input: z.object({ security: SecurityRef.optional() }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const repo = scoreRunsRepository(ctx.db, ctx.userId);
+    if (security) {
+      const sec = await resolveSecurity(ctx, security);
+      const [quality, opportunity] = await Promise.all([repo.history(sec.id, "quality", 10), repo.history(sec.id, "opportunity", 10)]);
+      return {
+        security: label(sec),
+        name: sec.name,
+        quality: quality[0] ? scoreSummary(quality[0]) : null,
+        opportunity: opportunity[0] ? scoreSummary(opportunity[0]) : null,
+        history: {
+          quality: quality.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade })),
+          opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
+        },
+        note: SCORE_NOTE,
+        link: `${ctx.origin}/research/security/${sec.id}#scores`,
+      };
+    }
+    const latest = await repo.latestAll();
+    const name = await scoredLabels(ctx, [...latest.keys()]);
+    return {
+      companies: [...latest.entries()].map(([id, runs]) => ({
+        ...name(id),
+        quality: runs.quality ? scoreSummary(runs.quality) : null,
+        opportunity: runs.opportunity ? scoreSummary(runs.opportunity) : null,
+        link: `${ctx.origin}/research/security/${id}#scores`,
+      })),
+      note: SCORE_NOTE,
+    };
+  },
+});
+
+const explainScore = defineTool({
+  name: "explain_score",
+  title: "Why a score is what it is",
+  description:
+    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, and the sub-factors that would move the total most. Give a security (and kind) for the current score, or a runId from get_scores.",
+  input: z.object({
+    security: SecurityRef.optional(),
+    kind: z.enum(["quality", "opportunity"]).default("quality"),
+    runId: z.uuid().optional(),
+  }),
+  readOnly: true,
+  async run(ctx, { security, kind, runId }) {
+    const repo = scoreRunsRepository(ctx.db, ctx.userId);
+    let run: ScoreRun | null | undefined;
+    if (runId) {
+      run = await repo.get(runId);
+      if (!run) throw new ToolInputError("That score run was not found.");
+    } else {
+      if (!security) throw new ToolInputError("Give a security or a runId.");
+      const sec = await resolveSecurity(ctx, security);
+      run = (await repo.history(sec.id, kind, 1))[0];
+      if (!run) throw new ToolInputError(`${label(sec)} has no ${kind} score yet.`);
+    }
+    const name = await scoredLabels(ctx, [run.securityId]);
+    // scoreMovers reads only each sub-factor's points and maximum, so the stored pillars are enough.
+    const movers = scoreMovers({ pillars: run.pillars.map((p) => ({ ...p, subFactors: p.subFactors.map((f) => ({ ...f, points: toDecimal(f.points), maxPoints: toDecimal(f.maxPoints) })) })) } as unknown as ScoreResult, 3);
+    return {
+      ...name(run.securityId),
+      ...scoreSummary(run),
+      pillars: run.pillars.map((p) => ({
+        label: p.label,
+        weight: p.weight,
+        score: p.score,
+        points: p.points,
+        subFactors: p.subFactors.map((f) => ({ key: f.key, label: f.label, status: f.status, score: f.score, range: { low: f.low, high: f.high }, points: f.points, maxPoints: f.maxPoints, input: run.inputs[f.key] ?? null })),
+      })),
+      missing: run.missing,
+      whatWouldMoveIt: movers.map((m) => ({ subFactor: m.label, ifItWentTo10: `+${m.up.toString()} points`, ifItWentTo0: `${m.down.toString()} points` })),
+      trigger: run.trigger,
+      note: `${SCORE_NOTE} Evidence categories (PRODUCT_SPEC §3): 1 verified fact, 2 company-reported history, 3 company guidance, 4 analyst consensus, 5 external research or opinion, 6 Orion assumption, 7 analytical inference, 8 speculation.`,
+      link: `${ctx.origin}/research/security/${run.securityId}#scores`,
+    };
+  },
+});
+
+const ACTION_ORDER = ["buy_candidate", "special_situation", "wait_for_price", "not_now", "insufficient_evidence"] as const;
+
+const listOpportunities = defineTool({
+  name: "list_opportunities",
+  title: "Opportunities ranked",
+  description:
+    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it. Optionally only one verdict.",
+  input: z.object({ action: z.enum(ACTION_ORDER).optional() }),
+  readOnly: true,
+  async run(ctx, { action }) {
+    const latest = await scoreRunsRepository(ctx.db, ctx.userId).latestAll();
+    const rows = [...latest.entries()].filter(([, r]) => r.opportunity && (!action || r.opportunity.verdict?.action === action));
+    const name = await scoredLabels(ctx, rows.map(([id]) => id));
+    const rank = (r: ScoreRun) => ACTION_ORDER.indexOf((r.verdict?.action ?? "insufficient_evidence") as (typeof ACTION_ORDER)[number]);
+    rows.sort(([, a], [, b]) => rank(a.opportunity!) - rank(b.opportunity!) || (b.opportunity!.total ?? toDecimal(-1)).comparedTo(a.opportunity!.total ?? toDecimal(-1)));
+    return {
+      opportunities: rows.map(([id, r]) => ({
+        ...name(id),
+        verdict: r.opportunity!.verdict?.action ?? "insufficient_evidence",
+        reasons: r.opportunity!.verdict?.reasons ?? [],
+        opportunity: scoreSummary(r.opportunity!),
+        quality: r.quality ? { total: r.quality.total?.toString() ?? null, grade: r.quality.grade, asOf: r.quality.asOf } : null,
+        link: `${ctx.origin}/research/security/${id}#scores`,
+      })),
+      unscored: "Companies without an opportunity score are not listed; score them in Orion first.",
+      note: SCORE_NOTE,
+    };
+  },
+});
+
 const getRelationships = defineTool({
   name: "get_relationships",
   title: "Company links",
@@ -651,5 +792,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveBearCase,
   runDcf,
   saveValuationDraft,
+  getScores,
+  explainScore,
+  listOpportunities,
 ] as unknown as readonly OrionTool[];
 
