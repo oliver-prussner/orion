@@ -4,7 +4,10 @@ import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finan
 import {
   predictionsFromVersion,
   type ExpectedReturnPrediction,
+  type FundamentalsOutcome,
+  type FundamentalsPrediction,
   type PredictionKind,
+  type ResolutionRule,
   type ResolutionOutcome,
   type ScenarioPrediction,
 } from "@/core/predictions";
@@ -26,12 +29,12 @@ export interface StoredPrediction {
   readonly knownAt: Date;
   readonly resolvesOn: PlainDate;
   readonly statement: string;
-  readonly prediction: ScenarioPrediction | ExpectedReturnPrediction;
-  readonly resolutionRule: { readonly rule: string; readonly description: string };
+  readonly prediction: ScenarioPrediction | FundamentalsPrediction | ExpectedReturnPrediction;
+  readonly resolutionRule: ResolutionRule;
   readonly riskTier: string | null;
   readonly resolution: {
     readonly resolvedOn: PlainDate;
-    readonly outcome: ResolutionOutcome;
+    readonly outcome: ResolutionOutcome | FundamentalsOutcome;
     readonly brierScore: Decimal | null;
     readonly error: Decimal | null;
     readonly recordedAt: Date;
@@ -40,7 +43,7 @@ export interface StoredPrediction {
 
 export interface NewResolution {
   readonly resolvedOn: PlainDate;
-  readonly outcome: ResolutionOutcome;
+  readonly outcome: ResolutionOutcome | FundamentalsOutcome;
   readonly brierScore: Decimal | null;
   readonly error: Decimal | null;
 }
@@ -74,13 +77,13 @@ export function predictionsRepository(db: Database, userId: string) {
     knownAt: p.knownAt,
     resolvesOn: plainDate(p.resolvesOn),
     statement: p.statement,
-    prediction: p.prediction as ScenarioPrediction | ExpectedReturnPrediction,
+    prediction: p.prediction as StoredPrediction["prediction"],
     resolutionRule: p.resolutionRule as StoredPrediction["resolutionRule"],
     riskTier: p.riskTier,
     resolution: r
       ? {
           resolvedOn: plainDate(r.resolvedOn),
-          outcome: r.outcome as ResolutionOutcome,
+          outcome: r.outcome as ResolutionOutcome | FundamentalsOutcome,
           brierScore: r.brierScore === null ? null : toDecimal(r.brierScore),
           error: r.error === null ? null : toDecimal(r.error),
           recordedAt: r.recordedAt,
@@ -166,7 +169,7 @@ export function predictionsRepository(db: Database, userId: string) {
           entityType: "prediction_resolutions",
           entityId: row!.id,
           after: snapshot(row!),
-          context: "predictions ledger: resolved from stored prices",
+          context: "predictions ledger: resolved from stored prices or reported results",
         });
       });
     },

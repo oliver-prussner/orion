@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Reads whatever made-up securities other specs created.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -52,4 +53,45 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   const board = page.getByRole("region", { name: "Idea pipeline" });
   await expect(board.getByRole("link", { name: `ASX:${code}` })).toBeVisible();
   await expect(board).toContainText("Made-up: worth a look if margins hold.");
+});
+
+test("a theme lists its member companies and which links lack a source (#203)", async ({ page }) => {
+  const suffix = String(Date.now()).slice(-4);
+  const theme = `Made-up theme ${suffix}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const ids: string[] = [];
+  try {
+    for (const code of [`TA${suffix}`, `TB${suffix}`]) {
+      const [row] = await sql<{ id: string }[]>`
+        insert into securities (exchange_id, ticker, name, type, currency)
+        select id, ${code}, ${`THEME TEST ${code} LTD`}, 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+      ids.push(row!.id);
+    }
+  } finally {
+    await sql.end();
+  }
+  const form = page.getByRole("form", { name: "Add a link" });
+  for (const [i, sourced] of [[0, true], [1, false]] as const) {
+    await page.goto(`/research/security/${ids[i]}`);
+    await form.locator("select[name=relation]").selectOption({ label: "is exposed to" });
+    await form.locator("select[name=otherKind]").selectOption({ label: "Theme" });
+    await form.getByLabel("Code or name").fill(theme);
+    if (sourced) {
+      await form.locator("select[name=category]").selectOption({ label: "Company reported" });
+      await form.getByLabel("Source address").fill("https://example.com/made-up-presentation");
+      await form.getByLabel("Source title").fill("Made-up presentation");
+    } else {
+      await form.locator("select[name=category]").selectOption({ label: "Speculation (no source needed)" });
+    }
+    await form.getByRole("button", { name: "Add link" }).click();
+    await expect(form.getByRole("status")).toHaveText("Link added.");
+  }
+
+  await page.goto("/research/discover");
+  const item = page.getByRole("region", { name: "Themes" }).getByRole("listitem").filter({ hasText: theme });
+  await expect(item).toContainText("2 companies, 1 without a source yet");
+  await expect(item.getByRole("link", { name: `ASX:TA${suffix}` })).toBeVisible();
+  await expect(item).toContainText(`ASX:TB${suffix} (no source)`);
+  await item.getByRole("link", { name: theme }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(theme);
 });

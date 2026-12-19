@@ -13,6 +13,8 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Next
 
+- Intelligence and scoring Phase 1 (D-041): FinancialFilings feed, quality and opportunity scores with history, signals, alert levels.
+
 - Stage D proactive intelligence starts only after the gate: scheduled research through Claude scheduled tasks on ollie's subscription, event triage, ASX announcements by free CommSec alert emails if their terms allow, discovery over whole-ASX fundamentals (the first paid item, about US$60 a month, needs ollie's approval).
 - Decide, with ollie, whether the remaining review recommendations (the non-essential ones) are adopted.
 
@@ -27,5 +29,5 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 - Schema changes used to reach the live database with no gate; D-034 adds a rehearsal and a collision check, but the main branch still has no required reviews (GitHub Pro only), so merge discipline is by rule, not by tooling.
 - Claims in research are never verified against their sources (fixing under I1); statements and corporate actions are overwritten in place rather than kept point-in-time (fixing under T5).
 - The app's database connection is the table owner and bypasses row-level security; repository filtering by `user_id` is the real control.
-- Automated ASX announcements need either CommSec alert emails (terms unverified) or a licensed source. No free ASX fundamentals exist.
+- ASX announcements and pre-filled ASX statements come from FinancialFilings' free tier (D-042, adapter in Phase 1 of D-041); 500 credits a month cover monitored companies, not the whole market, and extracted ASX figures need checking against filings.
 - Any future multi-user use needs business data licences and a legal check on financial advice rules.

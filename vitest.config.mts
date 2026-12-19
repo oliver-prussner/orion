@@ -8,5 +8,9 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
     environment: "node",
+    // Integration tests build a fresh PGlite database and replay every migration
+    // (40+), sometimes inside the test itself; on a busy CI runner that passes
+    // the 5 s default. Unit tests finish far below either limit.
+    testTimeout: 20_000,
   },
 });

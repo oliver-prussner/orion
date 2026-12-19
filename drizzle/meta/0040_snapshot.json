@@ -1,5 +1,5 @@
 {
-  "id": "1a6b4bda-f9bc-47a2-bc0c-a96f5e7bbb7c",
+  "id": "e030120b-d702-46a5-a413-a5bac1953a1b",
   "prevId": "0e09e9f9-568f-4f58-948f-e3074b746546",
   "version": "7",
   "dialect": "postgresql",
@@ -431,25 +431,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "known_at": {
-          "name": "known_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "supersedes_id": {
-          "name": "supersedes_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "superseded_at": {
-          "name": "superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -495,22 +476,6 @@
             }
           ],
           "isUnique": true,
-          "where": "superseded_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "corporate_actions_supersedes_uq": {
-          "name": "corporate_actions_supersedes_uq",
-          "columns": [
-            {
-              "expression": "supersedes_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -529,19 +494,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "corporate_actions_supersedes_id_corporate_actions_id_fk": {
-          "name": "corporate_actions_supersedes_id_corporate_actions_id_fk",
-          "tableFrom": "corporate_actions",
-          "tableTo": "corporate_actions",
-          "columnsFrom": [
-            "supersedes_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -558,10 +510,6 @@
         }
       },
       "checkConstraints": {
-        "corporate_actions_superseded_after_known": {
-          "name": "corporate_actions_superseded_after_known",
-          "value": "superseded_at is null or superseded_at >= known_at"
-        },
         "corporate_actions_shape": {
           "name": "corporate_actions_shape",
           "value": "(type = 'dividend' and amount is not null and amount >= 0 and currency is not null and split_from is null and split_to is null\n        and (franking_percent is null or (franking_percent >= 0 and franking_percent <= 100)))\n        or (type = 'split' and split_from > 0 and split_to > 0 and amount is null and currency is null and franking_percent is null)"
@@ -1747,25 +1695,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "known_at": {
-          "name": "known_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "supersedes_id": {
-          "name": "supersedes_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "superseded_at": {
-          "name": "superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1817,22 +1746,6 @@
             }
           ],
           "isUnique": true,
-          "where": "superseded_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "financial_reports_supersedes_uq": {
-          "name": "financial_reports_supersedes_uq",
-          "columns": [
-            {
-              "expression": "supersedes_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1872,19 +1785,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "financial_reports_supersedes_id_financial_reports_id_fk": {
-          "name": "financial_reports_supersedes_id_financial_reports_id_fk",
-          "tableFrom": "financial_reports",
-          "tableTo": "financial_reports",
-          "columnsFrom": [
-            "supersedes_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1901,10 +1801,6 @@
         }
       },
       "checkConstraints": {
-        "financial_reports_superseded_after_known": {
-          "name": "financial_reports_superseded_after_known",
-          "value": "superseded_at is null or superseded_at >= known_at"
-        },
         "financial_reports_currency_format": {
           "name": "financial_reports_currency_format",
           "value": "currency ~ '^[A-Z]{3}$'"
@@ -4033,18 +3929,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "demerger_rollover": {
-          "name": "demerger_rollover",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "ex_date": {
-          "name": "ex_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
         "import_batch_id": {
           "name": "import_batch_id",
           "type": "uuid",
@@ -4286,14 +4170,6 @@
         "transactions_cost_base_percent_only_demergers": {
           "name": "transactions_cost_base_percent_only_demergers",
           "value": "type::text = 'demerger' or cost_base_percent is null"
-        },
-        "transactions_demerger_rollover_only_demergers": {
-          "name": "transactions_demerger_rollover_only_demergers",
-          "value": "type::text = 'demerger' or demerger_rollover is null"
-        },
-        "transactions_ex_date_only_dividends": {
-          "name": "transactions_ex_date_only_dividends",
-          "value": "ex_date is null or (type::text = 'dividend' and ex_date <= trade_date)"
         },
         "transactions_franking_only_dividends": {
           "name": "transactions_franking_only_dividends",
@@ -11200,7 +11076,8 @@
       "schema": "public",
       "values": [
         "scenario_probabilities",
-        "expected_return"
+        "expected_return",
+        "price_convergence"
       ]
     },
     "public.idea_stage": {
