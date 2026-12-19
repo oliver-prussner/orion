@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { EventError, eventsRepository, sharedEventsRepository, type ProviderEvent } from "@/core/db/repositories/events";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -28,12 +29,12 @@ beforeAll(async () => {
 });
 
 const repo = (user = ALICE) => eventsRepository(db, user);
-const typed = (securityId: string, occurredOn: string, title: string, material = false) => ({
+const typed = (securityId: string, occurredOn: string, title: string, material = false, category: "guidance" | "governance" = "guidance") => ({
   securityIds: [securityId],
   kind: "announcement" as const,
   occurredOn: plainDate(occurredOn),
   title,
-  category: "guidance" as const,
+  category,
   materiality: material ? ("material" as const) : ("notable" as const),
   sourceDescription: "Exchange announcements page",
 });
@@ -97,6 +98,14 @@ describe("event store", () => {
     await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
   });
 
+  it("stores market-wide releases without a security and shows them with any security filter", async () => {
+    const shared = sharedEventsRepository(db);
+    await shared.record("rba-cash-rate", [{ ...filing("cash-rate:2026-06-03", "2026-06-03", "RBA cash rate target cut"), kind: "macro_release", securityIds: [] }]);
+    const found = await repo().between(plainDate("2026-06-01"), plainDate("2026-06-30"), [aaa]);
+    expect(found.map((e) => [e.title, e.securities.length])).toEqual([["RBA cash rate target cut", 0]]);
+    await expect(shared.record("sec-edgar", [{ ...filing("unlinked", "2026-06-03"), securityIds: [] }])).rejects.toThrow(EventError);
+  });
+
   it("finds the newest short position recorded for each security", async () => {
     const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
       ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),
@@ -114,30 +123,40 @@ describe("event store", () => {
 });
 
 describe("event alerts", () => {
-  it("alerts once per event in the window, material ones as material", async () => {
+  it("alerts once per event in the window, rated by triage", async () => {
     await repo().addManual(typed(aaa, "2027-03-09", "Capital raising", true));
     await repo().addManual(typed(aaa, "2027-03-01", "Too old"));
     await sharedEventsRepository(db).record("sec-edgar", [filing("0000000000-27-000010", "2027-03-10", "10-K: annual report")]);
+    // A thesis pillar on AAA whose kill criteria the raising touches (issue #201).
+    await journalRepository(db, ALICE).addThesis({
+      securityId: aaa,
+      statement: "Made-up thesis",
+      wouldChangeMyMind: "A dilutive raise",
+      pillars: [{ title: "Funded to first production", killCriteria: "A deeply discounted capital raising", indicators: [] }],
+    });
     const automations = automationsRepository(db, ALICE);
     const a = await automations.create({ name: "News", kind: "events", config: { lookbackDays: 3, materialOnly: false }, schedule: "daily", minMateriality: "notable" });
 
     let out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-03-10") });
-    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 2 });
+    // The 10-K is on a company ollie neither holds nor watches: rated info, below the automation's minimum.
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alerts = (await automations.listAlerts()).filter((x) => x.automationId === a.id);
-    expect(alerts.map((x) => [x.title, x.materiality]).sort()).toEqual([
-      ["AAA: Capital raising", "material"],
-      ["BBB: 10-K: annual report", "notable"],
+    expect(alerts.map((x) => [x.title, x.materiality])).toEqual([["AAA: Capital raising", "material"]]);
+    const raising = alerts[0]!;
+    expect(raising.reason).toContain("Announcement on 2027-03-09, rated material.");
+    expect(raising.reason).toContain("It may touch a kill criterion: Funded to first production.");
+    expect(raising.reason).toContain("Source: typed in from Exchange announcements page.");
+    expect((raising.figures as { pillars: unknown[] }).pillars).toEqual([
+      { securityId: aaa, pillar: "Funded to first production", killCriteria: true, why: 'Mentions "capital", "raising", from this pillar\'s kill criteria.' },
     ]);
-    expect(alerts.find((x) => x.title === "AAA: Capital raising")!.reason).toBe("Announcement (material) on 2027-03-09. Source: typed in from Exchange announcements page.");
-    expect(alerts.find((x) => x.title.startsWith("BBB"))!.reason).toBe("Filing on 2027-03-10. Source: SEC EDGAR 8-K.");
-    expect((await automations.listRuns(a.id))[0]!.summary).toBe("2 events in the last 3 days, 2 new alerts.");
+    expect((await automations.listRuns(a.id))[0]!.summary).toBe("2 events in the last 3 days, 1 new alert.");
 
     out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-03-11") });
     expect(out).toMatchObject({ alertsRaised: 0 });
   });
 
   it("can be limited to material events on one security", async () => {
-    await repo().addManual(typed(bbb, "2027-04-01", "Board change"));
+    await repo().addManual(typed(bbb, "2027-04-01", "Board change", false, "governance"));
     await repo().addManual(typed(bbb, "2027-04-01", "Earnings upgrade", true));
     const a = await automationsRepository(db, ALICE).create({
       name: "BBB material",
@@ -149,6 +168,6 @@ describe("event alerts", () => {
     });
     const out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-04-01") });
     expect(out).toMatchObject({ alertsRaised: 1 });
-    expect((await automationsRepository(db, ALICE).listRuns(a.id))[0]!.summary).toBe("1 material event in the last 1 day, 1 new alert.");
+    expect((await automationsRepository(db, ALICE).listRuns(a.id))[0]!.summary).toBe("2 events in the last 1 day, 1 new alert.");
   });
 });
