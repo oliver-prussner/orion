@@ -7,6 +7,7 @@ import { relationshipsRepository, RelationshipError, type NewRelationship, type 
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { RELATION_CHOICES, OTHER_KINDS } from "./relationship-choices";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type RelationshipState = { status: "idle" | "ok" | "error"; message: string };
 
@@ -34,12 +35,12 @@ const Input = z.object({
 
 /** Adds a link between this security and another company, theme, person or other entity. */
 export async function addRelationshipAction(_prev: RelationshipState, form: FormData): Promise<RelationshipState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = Input.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const input = parsed.data;
-  const db = getDb();
   const repo = relationshipsRepository(db, user.id);
   const choice = RELATION_CHOICES.find((c) => c.value === input.relation)!;
 
@@ -94,12 +95,13 @@ const EndInput = z.object({ securityId: z.uuid(), relationshipId: z.uuid(), vali
 
 /** Marks a link as no longer holding. */
 export async function endRelationshipAction(_prev: RelationshipState, form: FormData): Promise<RelationshipState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = EndInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    await relationshipsRepository(getDb(), user.id).end(parsed.data.relationshipId, parsed.data.validTo);
+    await relationshipsRepository(db, user.id).end(parsed.data.relationshipId, parsed.data.validTo);
   } catch (error) {
     if (error instanceof RelationshipError) return { status: "error", message: error.message };
     throw error;

@@ -2,19 +2,18 @@ import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { appOrigin } from "@/core/auth/origin";
-import { signedInUser } from "@/core/auth/server";
 import { inboxRepository } from "@/core/db/repositories/inbox";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { GmailKeyForm } from "@/modules/settings/ui/gmail-key-form";
 import { revokeInboxKeyAction } from "@/modules/settings/ui/inbox-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 async function GmailContent() {
   await connection();
-  if (!databaseConfigured()) return <p className="text-sm text-muted">The database is not connected in this environment.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const origin = appOrigin(await headers());
-  const keys = await inboxRepository(getDb(), user.id).activeKeys();
+  const keys = await inboxRepository(db, user.id).activeKeys();
   return (
     <div className="flex flex-col gap-4">
       {keys.length > 0 && (

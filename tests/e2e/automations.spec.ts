@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and prices only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("add a price automation, run it now, read and dismiss the alert, see the run history", async ({ page }) => {
-  const code = `Q${String(Date.now()).slice(-5)}`;
+  const code = securityCode("Q");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     const [security] = await sql<{ id: string }[]>`
@@ -87,7 +88,7 @@ test("set up a daily portfolio summary for an account", async ({ page }) => {
 });
 
 test("a margin-of-safety automation uses the security's published valuation", async ({ page }) => {
-  const code = `M${String(Date.now()).slice(-5)}`;
+  const code = securityCode("M");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     const [security] = await sql<{ id: string }[]>`
@@ -145,7 +146,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
 });
 
 test("add a catalyst date and get a reminder for it", async ({ page }) => {
-  const code = `C${String(Date.now()).slice(-5)}`;
+  const code = securityCode("C");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     await sql`
@@ -194,7 +195,7 @@ test("add a catalyst date and get a reminder for it", async ({ page }) => {
 });
 
 test("record an ASX announcement as an event and get an alert for it", async ({ page }) => {
-  const code = `N${String(Date.now()).slice(-5)}`;
+  const code = securityCode("N");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     await sql`

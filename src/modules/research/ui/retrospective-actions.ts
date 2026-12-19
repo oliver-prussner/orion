@@ -2,12 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { retrospectivesRepository } from "@/core/db/repositories/retrospectives";
 import { getDb } from "@/core/db/server";
 import { currency, OUTCOME_METRICS, plainDate, toDecimal } from "@/core/finance";
 import type { JournalState } from "./journal-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const optionalId = z
   .string()
@@ -43,8 +43,9 @@ const RetrospectiveInput = z.object({
 });
 
 async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: string, input: T) => Promise<string>): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   let message: string;

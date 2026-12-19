@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { checkStatementsFile, StatementsImportError } from "@/core/statements";
 import { preview } from "../services/statements-preview";
 import { discardStatementsDraftAction, importStatementsDraftAction } from "./statements-actions";
 import { StatementsImportForm, StatementsTemplateForm } from "./statements-forms";
 import { PreviewTable } from "./statements-preview-table";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
  * Importing a company's financial statements from its annual report (issue
@@ -54,10 +53,10 @@ export function StatementsPage() {
 /** Statements saved through the Orion connector, waiting for ollie (T14, D-035). Hidden when there are none. */
 async function Drafts() {
   await connection();
-  if (!databaseConfigured()) return null;
-  const user = await signedInUser();
-  if (!user) return null;
-  const drafts = await statementDraftsRepository(getDb(), user.id).pending();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return null;
+  const { db, user } = ctx;
+  const drafts = await statementDraftsRepository(db, user.id).pending();
   if (drafts.length === 0) return null;
   return (
     <div id="drafts">
