@@ -31,4 +31,24 @@ describe("opportunityView", () => {
     ]);
     expect(view.rows.get("AAA")!.name).toBe("AAA Ltd");
   });
+
+  it("ranks scored opportunities first, highest score first, and keeps the better-on-both-counts check on return and downside", () => {
+    const scored = (r: OpportunityRow, value: string | null): OpportunityRow => ({ ...r, score: { value: value === null ? null : d(value), action: "wait_for_price", asOf: "2026-12-19" } });
+    const view = opportunityView(
+      [
+        scored(row("AAA", true, valued("0.04", "0.3")), "70"),
+        scored(row("BBB", false, valued("0.15", "0.2")), "55"),
+        row("CCC", false, valued("0.30", "0.1")),
+        scored(row("DDD", false, valued("0.20", "0.4")), null),
+      ],
+      d(10),
+    );
+    // Scored first (AAA 70, BBB 55), then unscored by expected return (CCC 30%, DDD 20%; DDD's evidence was insufficient).
+    expect(view.ranking.ranked.map((r) => [r.label, r.rank, r.betterAlternatives])).toEqual([
+      ["AAA", 1, ["BBB", "CCC"]],
+      ["BBB", 2, []],
+      ["CCC", 3, []],
+      ["DDD", 4, []],
+    ]);
+  });
 });
