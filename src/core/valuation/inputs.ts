@@ -2,6 +2,8 @@ import { z } from "zod";
 import {
   assessPrice,
   currency as toCurrency,
+  downsideToUpside,
+  expectedReturns,
   impliedDiscountRate,
   isCurrencyCode,
   reverseDcf,
@@ -25,6 +27,10 @@ import {
  * outputs. Validated with Zod wherever it crosses a boundary (form, database,
  * Chat tools).
  */
+
+/** Risk tiers (PRODUCT_SPEC §17): chosen by ollie with a reason, never computed. */
+export const RISK_TIERS = ["quality", "value", "growth", "speculative"] as const;
+export type RiskTier = (typeof RISK_TIERS)[number];
 
 const decimalString = z
   .string()
@@ -88,7 +94,10 @@ export const valuationInputsSchema = z.object({
   price: decimalString.optional(),
   priceDate: z.iso.date().optional(),
   requiredMarginOfSafety: decimalString.default("0.25"),
-});
+  /** ollie's risk tier for the idea (issue #192), always with a reason. */
+  riskTier: z.enum(RISK_TIERS).optional(),
+  riskTierReason: z.string().trim().max(1000).optional(),
+}).refine((v) => !v.riskTier || (v.riskTierReason ?? "").length > 0, { message: "Give a reason for the risk tier.", path: ["riskTierReason"] });
 export type ValuationInputs = z.infer<typeof valuationInputsSchema>;
 
 export function parseValuationInputs(value: unknown): ValuationInputs {
@@ -182,6 +191,27 @@ export interface PriceOutput {
    * versions saved before it existed; `error` when no value in the range fits.
    */
   readonly reverse?: { readonly revenueGrowth: ReverseOutput; readonly ebitMargin: ReverseOutput };
+  /** Fall to the bear value and rise to the bull value, as fractions of the price (issue #192). */
+  readonly downsideToUpside?: { readonly downside: string; readonly upside: string; readonly ratio: string | null };
+  /** Probability-weighted expected annual returns over 1, 3 and 5 years; only when probabilities were given. */
+  readonly expectedReturns?: { readonly years: number; readonly expectedValue: string; readonly annualReturn: string }[];
+  /** Why expected returns could not be worked out, e.g. a scenario value below zero. */
+  readonly expectedReturnsError?: string;
+}
+
+function expectedReturnsOutput(
+  inputs: ValuationInputs,
+  results: Record<ScenarioName, DcfResult>,
+  price: ReturnType<typeof toDecimal>,
+): Pick<PriceOutput, "expectedReturns" | "expectedReturnsError"> {
+  if (!inputs.weights) return {};
+  try {
+    const outcomes = SCENARIO_NAMES.map((n) => ({ valuePerShare: results[n].valuePerShare, discountRate: inputs.scenarios[n].discountRate, probability: inputs.weights![n] }));
+    return { expectedReturns: expectedReturns(outcomes, price).map((h) => ({ years: h.years, expectedValue: s(h.expectedValue), annualReturn: s(h.annualReturn) })) };
+  } catch (error) {
+    if (!(error instanceof ValuationError)) throw error;
+    return { expectedReturnsError: error.message };
+  }
 }
 
 export type ReverseOutput = { readonly implied: string; readonly entered: string; readonly gap: string; readonly monotonic: boolean } | { readonly error: string };
@@ -271,6 +301,11 @@ export function runValuation(inputs: ValuationInputs): ValuationOutputs {
       bearUpside: s(result.results.bear.valuePerShare.dividedBy(p).minus(1)),
       bullUpside: s(result.results.bull.valuePerShare.dividedBy(p).minus(1)),
       reverse: { revenueGrowth: reverseOutput(set.base, s(p), "revenue_growth"), ebitMargin: reverseOutput(set.base, s(p), "ebit_margin") },
+      downsideToUpside: (() => {
+        const d = downsideToUpside(result.results.bear.valuePerShare, result.results.bull.valuePerShare, p);
+        return { downside: s(d.downside), upside: s(d.upside), ratio: d.ratio ? s(d.ratio) : null };
+      })(),
+      ...expectedReturnsOutput(inputs, result.results, p),
     };
   }
 

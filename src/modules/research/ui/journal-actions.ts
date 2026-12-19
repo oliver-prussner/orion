@@ -4,7 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
+import { buyDecisionProblems } from "@/core/research/buy-checks";
 
 export type JournalState = { status: "idle" | "ok" | "error"; message: string };
 
@@ -57,6 +59,17 @@ export async function addNoteAction(_prev: JournalState, form: FormData): Promis
 }
 
 export async function recordDecisionAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  const action = form.get("action");
+  const securityId = z.uuid().safeParse(form.get("securityId"));
+  if (action === "buy" && securityId.success) {
+    const user = await signedInUser();
+    if (!user) return { status: "error", message: "Please sign in again." };
+    const [latest] = await valuationsRepository(getDb(), user.id).listVersions(securityId.data);
+    const problems = buyDecisionProblems({
+      latestValuation: latest ? { versionNumber: latest.versionNumber, hasProbabilities: latest.inputs.weights !== undefined, riskTier: latest.inputs.riskTier ?? null } : null,
+    });
+    if (problems.length > 0) return { status: "error", message: `Not recorded. ${problems.join(" ")}` };
+  }
   return run(DecisionInput, form, (userId, input) => journalRepository(getDb(), userId).recordDecision(input), "Decision recorded.");
 }
 

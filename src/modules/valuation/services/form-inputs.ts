@@ -104,10 +104,13 @@ export function formToInputs(values: FormValues): ValuationInputs {
     price,
     priceDate: price && values.priceDate ? values.priceDate : undefined,
     requiredMarginOfSafety: percent(values.requiredMarginOfSafety || "25", "required margin of safety %"),
+    riskTier: values.riskTier ? values.riskTier : undefined,
+    riskTierReason: (values.riskTierReason ?? "").trim() || undefined,
   };
   const parsed = valuationInputsSchema.safeParse(candidate);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
+    if (issue?.path[0] === "riskTierReason") throw new ValuationFormError(issue.message);
     throw new ValuationFormError(`${issue?.path.join(" ") ?? "Input"}: ${issue?.message ?? "invalid"}`);
   }
   return parsed.data;
@@ -134,6 +137,8 @@ export function inputsToForm(inputs: ValuationInputs): FormValues {
     price: inputs.price ?? "",
     priceDate: inputs.priceDate ?? "",
     requiredMarginOfSafety: pct(inputs.requiredMarginOfSafety),
+    riskTier: inputs.riskTier ?? "",
+    riskTierReason: inputs.riskTierReason ?? "",
   };
   for (const s of SCENARIO_NAMES) {
     const sc = inputs.scenarios[s];

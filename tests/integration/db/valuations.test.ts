@@ -47,6 +47,24 @@ describe("valuations repository", () => {
     expect((await valuationsRepository(db, ALICE).listLatest()).map((x) => x.versionNumber)).toEqual([2]);
   });
 
+  it("reads expected returns, downside and risk tier from the latest version (issue #192)", async () => {
+    const v3 = await valuationsRepository(db, ALICE).saveVersion({
+      securityId,
+      asOf: plainDate("2026-12-17"),
+      inputs: { ...exampleValuationInputs, riskTier: "growth", riskTierReason: "Depends on the second product line." },
+      dataSnapshot: { source: "test" },
+      changeSummary: "Risk tier added.",
+    });
+    const r = (await valuationsRepository(db, ALICE).latestExpectedReturns([securityId])).get(securityId)!;
+    expect(r).toMatchObject({ versionId: v3.id, versionNumber: 3, riskTier: "growth", currency: "AUD" });
+    // Weighted value 15.272403 at 10%, price 12 (see src/core/valuation/inputs.test.ts).
+    expect(r.expectedYearlyReturn![1]!.toFixed(6)).toBe("0.399970");
+    expect(r.expectedYearlyReturn![3]).toBeDefined();
+    expect(r.downside!.toFixed(6)).toBe("0.450758");
+    expect(r.price!.toFixed(2)).toBe("12.00");
+    expect((await valuationsRepository(db, BOB).latestExpectedReturns()).size).toBe(0);
+  });
+
   it("refuses to change or delete a saved version or forecast", async () => {
     await expect(client.query("update valuation_versions set notes = 'x'")).rejects.toThrow(/immutable/);
     await expect(client.query("delete from valuation_versions")).rejects.toThrow(/immutable/);

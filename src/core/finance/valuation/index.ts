@@ -7,3 +7,4 @@ export * from "./scenarios";
 export * from "./conclusions";
 export * from "./comparables";
 export * from "./reverse-dcf";
+export * from "./expected-return";

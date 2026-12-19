@@ -12,3 +12,11 @@ export const YEARLY_FIELDS = [
   { key: "nwc", field: "netWorkingCapitalToRevenue", label: "Working capital % of revenue" },
 ] as const;
 
+
+/** Risk tiers (mirrors RISK_TIERS in src/core/valuation/inputs.ts, kept here so the client form stays import-free). */
+export const RISK_TIER_OPTIONS: readonly { value: "quality" | "value" | "growth" | "speculative"; label: string }[] = [
+  { value: "quality", label: "Quality: durable business, lower risk" },
+  { value: "value", label: "Value: priced below what it is worth" },
+  { value: "growth", label: "Growth: value depends on growth coming through" },
+  { value: "speculative", label: "Speculative: could lose most of its value" },
+];

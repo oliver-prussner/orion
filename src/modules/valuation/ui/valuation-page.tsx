@@ -11,6 +11,7 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
+import { RISK_TIER_OPTIONS } from "../services/form-fields";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
 import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
@@ -408,7 +409,14 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
               {o.price.position === "at_or_below_entry_price" ? "at or below it" : o.price.position === "above_value" ? "above the base value" : "between it and the base value"})
             </li>
             <li>Yearly return the price implies if the base case comes true: {o.price.impliedReturn ? percent(o.price.impliedReturn) : "no rate fits"}</li>
+            {o.price.downsideToUpside && (
+              <li>
+                Downside to the bear value {percent(o.price.downsideToUpside.downside)} against upside to the bull value {percent(o.price.downsideToUpside.upside)}
+                {o.price.downsideToUpside.ratio ? ` (downside-to-upside ${toDecimal(o.price.downsideToUpside.ratio).toFixed(2)})` : " (no upside even in the bull case)"}
+              </li>
+            )}
           </ul>
+          <RiskAndReward version={v} />
           {o.price.reverse && (
             <div className="mt-3">
               <h5 className="text-sm font-medium">What the price already assumes (reverse DCF)</h5>
@@ -528,6 +536,49 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
         </p>
       </section>
     </article>
+  );
+}
+
+const RISK_TIER_NAMES: Record<string, string> = Object.fromEntries(RISK_TIER_OPTIONS.map((o) => [o.value, o.label]));
+
+function RiskAndReward({ version: v }: { version: ValuationVersion }) {
+  const price = v.outputs.price;
+  if (!price) return null;
+  return (
+    <div className="mt-3">
+      <h5 className="text-sm font-medium">Expected return, probability-weighted</h5>
+      {price.expectedReturns ? (
+        <table className="mt-1 text-left text-sm">
+          <caption className="sr-only">Expected yearly return over 1, 3 and 5 years</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-4 font-normal">Holding period</th>
+              <th className="py-1 pr-4 font-normal">Expected value then</th>
+              <th className="py-1 pr-4 font-normal">Yearly return</th>
+            </tr>
+          </thead>
+          <tbody>
+            {price.expectedReturns.map((h) => (
+              <tr key={h.years} className="border-t border-border">
+                <th scope="row" className="py-1 pr-4 font-normal">
+                  {h.years} {h.years === 1 ? "year" : "years"}
+                </th>
+                <td className="py-1 pr-4">{perShare(h.expectedValue, v.currency)}</td>
+                <td className="py-1 pr-4">{percent(h.annualReturn)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : (
+        <p className="text-sm">{price.expectedReturnsError ?? "Give bear, base and bull probabilities to see the expected return."}</p>
+      )}
+      <p className="mt-1 text-xs text-muted">
+        Assumes each scenario&apos;s value grows at its discount rate and the price reaches it by the end of the period. Shorter periods lean hardest on that.
+      </p>
+      <p className="mt-2 text-sm">
+        Risk tier: {v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "not chosen"}
+      </p>
+    </div>
   );
 }
 
