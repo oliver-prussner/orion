@@ -5,12 +5,14 @@ import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { plainDate } from "@/core/finance";
+import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -41,7 +43,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -107,6 +109,73 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "run_dcf", { security: "EGX" })).toMatchObject({ ok: false, message: expect.stringContaining("Change at least one assumption") });
     expect(await call(BOB, "run_dcf", { security: "EGX", discountRate: "0.12" })).toMatchObject({ ok: false, message: "ASX:EGX has no saved valuation yet." });
     expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(1);
+  });
+
+  it("saves proposed DCF inputs as a draft that only ollie turns into a version", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    const versionsBefore = (await valuationsRepository(db, ALICE).listVersions(egx.id)).length;
+
+    const bad = structuredClone(exampleValuationInputs);
+    bad.scenarios.base.discountRate = "0.01";
+    expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: bad })).toMatchObject({ ok: false, message: expect.stringContaining("cannot be valued") });
+    expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { format: 1 } })).toMatchObject({ ok: false, message: "The input is not valid." });
+
+    const saved = await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: exampleValuationInputs, notes: "Same as the hand-worked example." });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", currency: "AUD", valuePerShare: { base: "17.3091" } } });
+    if (!saved.ok) return;
+    const { draftId, reviewAt } = saved.result as { draftId: string; reviewAt: string };
+    expect(reviewAt).toBe(`https://orion.example/valuation?security=${egx.id}&draft=${draftId}`);
+
+    // A draft only (D-035): no new valuation version until ollie saves one.
+    expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(versionsBefore);
+    const drafts = valuationDraftsRepository(db, ALICE);
+    expect((await drafts.pending(egx.id)).map((d) => [d.id, d.notes, d.source])).toEqual([[draftId, "Same as the hand-worked example.", "Claude via the Orion connector"]]);
+    expect(await valuationDraftsRepository(db, BOB).pending()).toEqual([]);
+    expect(await valuationDraftsRepository(db, BOB).discard(draftId)).toBe(false);
+
+    const version = await valuationsRepository(db, ALICE).saveVersion({ securityId: egx.id, asOf: plainDate("2026-12-19"), inputs: exampleValuationInputs, dataSnapshot: {}, changeSummary: "From the draft" });
+    expect(await valuationDraftsRepository(db, BOB).markUsed(draftId, version.id)).toBe(false);
+    expect(await drafts.markUsed(draftId, version.id)).toBe(true);
+    expect(await drafts.discard(draftId)).toBe(false);
+    expect(await drafts.get(draftId)).toMatchObject({ status: "used", usedVersionId: version.id });
+    expect(await drafts.pending()).toEqual([]);
+  });
+
+  it("reads scores, explains one with its evidence and ranks opportunities", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    const ev: InputEvidence = { asOf: plainDate("2026-08-28"), category: 2, source: "Annual report FY2026 (made-up)", period: "FY2026" };
+    const metric = (value: string) => ({ kind: "metric" as const, value: toDecimal(value), evidence: ev });
+    const qualityInputs: ScoreInputs = { roic_5y: metric("0.15"), roic_stability: metric("0.03"), net_debt_to_ebitda: metric("1"), interest_cover: metric("8"), current_ratio: metric("1.6"), cash_conversion: metric("0.95"), share_growth_3y: metric("0.01"), revenue_cagr_5y: metric("0.12"), eps_cagr_5y: metric("0.1"), fcf_ps_cagr_5y: metric("0.1") };
+    const asOf = plainDate("2026-12-19");
+    const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
+    const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), price_to_bear: metric("1.2"), growth_gap: metric("0"), claims_checked: metric("0.5") };
+    const opp = computeScore(OPPORTUNITY_V1, oppInputs, asOf);
+    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade });
+    const repo = scoreRunsRepository(db, ALICE);
+    const qRun = await repo.record({ securityId: egx.id, result: quality, inputs: qualityInputs, trigger: "user" });
+    await repo.record({ securityId: egx.id, result: opp, inputs: oppInputs, verdict, trigger: "user" });
+
+    const one = await call(ALICE, "get_scores", { security: "EGX" });
+    expect(one).toMatchObject({ ok: true, result: { security: "ASX:EGX", quality: { runId: qRun.id, grade: quality.grade, range: { low: quality.low.toString() } }, opportunity: { verdict: { action: verdict.action } } } });
+    const all = await call(ALICE, "get_scores");
+    expect(all).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGX", link: `https://orion.example/research/security/${egx.id}#scores` }] } });
+    expect(await call(BOB, "get_scores")).toMatchObject({ ok: true, result: { companies: [] } });
+
+    const explained = await call(ALICE, "explain_score", { security: "EGX" });
+    expect(explained.ok).toBe(true);
+    if (!explained.ok) return;
+    const e = explained.result as { pillars: { subFactors: { key: string; input: { source: string; category: number } | null }[] }[]; whatWouldMoveIt: { subFactor: string; ifItWentTo10: string }[] };
+    const roic = e.pillars.flatMap((p) => p.subFactors).find((f) => f.key === "roic_5y")!;
+    expect(roic.input).toMatchObject({ source: "Annual report FY2026 (made-up)", category: 2 });
+    // Same movers as the finance library computes on the original result.
+    const expected = scoreMovers(quality, 3);
+    expect(e.whatWouldMoveIt.map((m) => [m.subFactor, m.ifItWentTo10])).toEqual(expected.map((m) => [m.label, `+${m.up.toString()} points`]));
+    expect(await call(BOB, "explain_score", { runId: qRun.id })).toMatchObject({ ok: false, message: "That score run was not found." });
+
+    const ranked = await call(ALICE, "list_opportunities");
+    expect(ranked).toMatchObject({ ok: true, result: { opportunities: [{ security: "ASX:EGX", verdict: verdict.action, reasons: [...verdict.reasons] }] } });
+    const other = verdict.action === "buy_candidate" ? "not_now" : "buy_candidate";
+    expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
   });
 
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {

@@ -1,7 +1,44 @@
-import { SCENARIO_NAMES } from "@/core/finance";
-import { explorerInputsSchema, type ExplorerInputs } from "@/core/valuation/explorer-inputs";
-import { MAX_EXPLORER_PROJECTS } from "./form-fields";
+import { SCENARIO_NAMES, toDecimal, ValuationError } from "@/core/finance";
+import { explorerAssetTerms, explorerInputsSchema, type ExplorerInputs, type ExplorerMilestones } from "@/core/valuation/explorer-inputs";
+import { MAX_EXPLORER_PROJECTS, MAX_MILESTONE_PHASES } from "./form-fields";
 import { cleanNumber, percent, pct, SCENARIO_LABELS, ValuationFormError, type FormValues } from "./form-inputs";
+
+const MILESTONE_KEYS = ["launchValue", "launchYears", "discountRate"] as const;
+
+function years(raw: string | undefined, name: string): number {
+  const n = Number(cleanNumber(raw, name));
+  if (!Number.isFinite(n) || n < 0 || n > 50) throw new ValuationFormError(`${name} must be from 0 to 50 years.`);
+  return n;
+}
+
+/** The milestone rows of project `i`, or undefined when none are filled in. */
+function milestonesFrom(values: FormValues, i: number, name: string): ExplorerMilestones | undefined {
+  const field = (k: string) => (values[`project.${i}.${k}`] ?? "").trim();
+  const phases = [];
+  for (let k = 1; k <= MAX_MILESTONE_PHASES; k++) {
+    const phaseName = field(`phase.${k}.name`);
+    const cost = field(`phase.${k}.cost`);
+    const when = field(`phase.${k}.years`);
+    const chance = field(`phase.${k}.chance`);
+    if (!phaseName && !cost && !when && !chance) continue;
+    if (!phaseName) throw new ValuationFormError(`Name phase ${k} of ${name}.`);
+    phases.push({
+      name: phaseName,
+      cost: cleanNumber(cost, `the cost of ${phaseName} (${name})`)!,
+      yearsFromNow: years(when, `Years until ${phaseName} (${name})`),
+      probability: percent(chance, `the chance ${phaseName} passes % (${name})`),
+    });
+  }
+  const used = phases.length > 0 || MILESTONE_KEYS.some((k) => field(k) !== "");
+  if (!used) return undefined;
+  if (phases.length === 0) throw new ValuationFormError(`Add at least one phase for ${name}, or clear its milestone fields.`);
+  return {
+    phases,
+    valueAtLaunch: cleanNumber(field("launchValue"), `the value at launch of ${name}`)!,
+    yearsToLaunch: years(field("launchYears"), `Years to launch (${name})`),
+    discountRate: percent(field("discountRate"), `the discount rate % for ${name}`),
+  };
+}
 
 /**
  * Converts the explorer valuation form (issue #198) to the stored snapshot and
@@ -14,8 +51,28 @@ export function formToExplorerInputs(values: FormValues): ExplorerInputs {
     const name = (values[`project.${i}.name`] ?? "").trim();
     const value = (values[`project.${i}.value`] ?? "").trim();
     const chance = (values[`project.${i}.chance`] ?? "").trim();
-    if (!name && !value && !chance) continue;
+    const milestoneFilled = Object.keys(values).some((k) => k.startsWith(`project.${i}.`) && !["name", "value", "chance", "rationale"].includes(k.slice(`project.${i}.`.length)) && (values[k] ?? "").trim() !== "");
+    if (!name && !value && !chance && !milestoneFilled) continue;
     if (!name) throw new ValuationFormError(`Name project ${i}.`);
+    const milestones = milestonesFrom(values, i, name);
+    if (milestones) {
+      if (value || chance) throw new ValuationFormError(`${name}: give either a value and chance, or milestones, not both.`);
+      let terms;
+      try {
+        terms = explorerAssetTerms({ name, unriskedValue: "0", probability: "0", milestones }, toDecimal(cleanNumber(values.unit || "1000000", "the unit")!));
+      } catch (error) {
+        if (error instanceof ValuationError) throw new ValuationFormError(error.message);
+        throw error;
+      }
+      assets.push({
+        name,
+        unriskedValue: terms.unriskedValue.toString(),
+        probability: terms.probability.toString(),
+        rationale: (values[`project.${i}.rationale`] ?? "").trim(),
+        milestones,
+      });
+      continue;
+    }
     assets.push({
       name,
       unriskedValue: cleanNumber(value, `the value of ${name} if developed`)!,
@@ -77,10 +134,23 @@ export function explorerInputsToForm(inputs: ExplorerInputs): FormValues {
     balanceSource: inputs.balanceSource,
   };
   inputs.assets.forEach((a, i) => {
-    values[`project.${i + 1}.name`] = a.name;
-    values[`project.${i + 1}.value`] = a.unriskedValue;
-    values[`project.${i + 1}.chance`] = pct(a.probability);
-    values[`project.${i + 1}.rationale`] = a.rationale;
+    const p = `project.${i + 1}`;
+    values[`${p}.name`] = a.name;
+    values[`${p}.rationale`] = a.rationale;
+    if (!a.milestones) {
+      values[`${p}.value`] = a.unriskedValue;
+      values[`${p}.chance`] = pct(a.probability);
+      return;
+    }
+    values[`${p}.launchValue`] = a.milestones.valueAtLaunch;
+    values[`${p}.launchYears`] = String(a.milestones.yearsToLaunch);
+    values[`${p}.discountRate`] = pct(a.milestones.discountRate);
+    a.milestones.phases.forEach((ph, k) => {
+      values[`${p}.phase.${k + 1}.name`] = ph.name;
+      values[`${p}.phase.${k + 1}.cost`] = ph.cost;
+      values[`${p}.phase.${k + 1}.years`] = String(ph.yearsFromNow);
+      values[`${p}.phase.${k + 1}.chance`] = pct(ph.probability);
+    });
   });
   if (inputs.weights) for (const s of SCENARIO_NAMES) values[`weight.${s}`] = pct(inputs.weights[s]);
   return values;
