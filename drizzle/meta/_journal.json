@@ -274,6 +274,41 @@
       "when": 1797663184985,
       "tag": "0038_proof_gate",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797664015709,
+      "tag": "0039_source_checks",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797667967171,
+      "tag": "0040_prediction_method_2",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797668619254,
+      "tag": "0041_statement_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797681941547,
+      "tag": "0042_score_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797682440402,
+      "tag": "0043_claim_checks",
+      "breakpoints": true
     }
   ]
 }

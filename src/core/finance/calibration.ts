@@ -162,6 +162,29 @@ export function nearestOutcome(values: readonly DecimalInput[], actual: DecimalI
   return best;
 }
 
+/**
+ * Distance of each scenario's forecast from what was reported (method 2
+ * predictions, D-034): the average over the metrics of |forecast - reported| /
+ * |reported|. Metrics reported as zero are left out, since a relative gap from
+ * zero means nothing; at least one metric must remain. Returns the index of
+ * the nearest scenario (the first on a tie) and every distance.
+ */
+export function nearestOnFundamentals(
+  scenarios: readonly (readonly DecimalInput[])[],
+  reported: readonly DecimalInput[],
+): { index: number; distances: Decimal[] } {
+  if (scenarios.length === 0) throw new PredictionScoringError("There are no predicted values to compare with.");
+  if (scenarios.some((s) => s.length !== reported.length)) throw new PredictionScoringError("Each scenario needs a forecast for every reported figure.");
+  const used = reported.map((r, i) => ({ r: toDecimal(r), i })).filter(({ r }) => !r.isZero());
+  if (used.length === 0) throw new PredictionScoringError("Every reported figure is zero, so no relative gap can be measured.");
+  const distances = scenarios.map((s) => used.reduce((sum, { r, i }) => sum.plus(toDecimal(s[i]!).minus(r).abs().dividedBy(r.abs())), toDecimal(0)).dividedBy(used.length));
+  let index = 0;
+  distances.forEach((d, i) => {
+    if (d.lessThan(distances[index]!)) index = i;
+  });
+  return { index, distances };
+}
+
 export interface ErrorSummary {
   readonly count: number;
   /** Mean of (actual - predicted). Positive: predictions were too low on average. */

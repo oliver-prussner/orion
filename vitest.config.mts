@@ -8,8 +8,9 @@ export default defineConfig({
   test: {
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
     environment: "node",
-    // PGlite integration tests take 3 to 5 seconds each on a busy GitHub runner; the
-    // 5 second default made them time out at random (D-034: flakes are fixed, not re-run).
+    // Integration tests build a fresh PGlite database and replay every migration
+    // (40+), sometimes inside the test itself; on a busy CI runner that passes
+    // the 5 s default. Unit tests finish far below either limit.
     testTimeout: 20_000,
     hookTimeout: 30_000,
   },

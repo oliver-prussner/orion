@@ -241,7 +241,7 @@ describe("user scope", () => {
     const alice = predictionsRepository(db, ALICE);
     const bob = predictionsRepository(db, BOB);
     expect(await bob.syncFromValuations()).toBe(0);
-    expect(await alice.syncFromValuations()).toBe(4);
+    expect(await alice.syncFromValuations()).toBe(5); // scenario odds on results, price convergence and three return horizons (D-036)
     expect(await bob.list()).toEqual([]);
     expect(await bob.due(plainDate("2040-01-01"))).toEqual([]);
     const [p] = await alice.list(security.id);

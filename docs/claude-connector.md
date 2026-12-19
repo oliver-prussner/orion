@@ -17,9 +17,11 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
-| `save_statements` | Checks a statements file and stores the statements as company-reported figures | Statements only |
+| `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
+| `list_claims_to_check` | Claims of a research version that cite a source and have not been reviewed or checked, with their sources | No |
+| `save_claim_checks` | Saves Claude's verdict per claim (supported, contradicted, not found, with the passage read) as a draft that ollie accepts or dismisses on the version page (D-044) | Draft only |
 
-Tools never change transactions, publish research or trade. Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
+Tools never change transactions, publish research, store figures or trade: the two saves create drafts that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
 ## How sign-in works
 
@@ -27,7 +29,7 @@ Tools never change transactions, publish research or trade. Figures come from Or
 2. That document names Supabase Auth (`<project>.supabase.co/auth/v1`) as the authorization server. Claude identifies itself with the OAuth client ID entered when the connector was added, and sends ollie's browser to Supabase.
 3. Supabase sends the browser to Orion's consent page, `/oauth/consent?authorization_id=…`. If ollie is not signed in to Orion, the sign-in page returns there afterwards.
 4. ollie chooses Allow; Orion records it in the audit log (`connector_grants`) and Supabase returns a code to Claude, which exchanges it for an access token.
-5. Every `/api/mcp` call carries that token. Orion accepts it only if Supabase verifies it, it was issued to an OAuth client (`client_id` claim, so a browser session token is refused), the email is on `ORION_ALLOWED_EMAILS`, and the person already has an Orion user row.
+5. Every `/api/mcp` call carries that token. Orion accepts it only if Supabase verifies it, it was issued to an OAuth client (`client_id` claim, so a browser session token is refused), the email is on `ORION_ALLOWED_EMAILS`, the client is on `ORION_CONNECTOR_CLIENT_IDS` when that is set, and the person already has an Orion user row. Supabase's tokens carry identity scopes only (openid, email, profile), not permissions, so what a token can do is limited by the tools: reads and drafts.
 
 ## One-time setup
 

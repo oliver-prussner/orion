@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, type PlainDate } from "../dates";
+import { toDecimal } from "../decimal";
+import type { ReportedPeriod } from "../ratios";
+import { computeScore, qualityMetricInputs, QUALITY_STANDARD_V1 } from "./index";
+
+const d = toDecimal;
+/** Five June years, revenue 100 growing 10% a year, simple round numbers worked by hand. */
+const period = (year: number, revenue: string, netIncome: string, shares: string): ReportedPeriod => ({
+  fiscalPeriod: `FY${year}`,
+  periodEnd: plainDate(`${year}-06-30`),
+  periodLength: "annual",
+  currency: "AUD",
+  lines: {
+    revenue: d(revenue),
+    operating_income: d(netIncome).times(2),
+    income_tax: d(netIncome).times("0.3"),
+    pretax_income: d(netIncome).times("1.3"),
+    interest_expense: d("4"),
+    net_income: d(netIncome),
+    diluted_shares: d(shares),
+    cash: d("50"),
+    current_assets: d("120"),
+    current_liabilities: d("60"),
+    current_debt: d("0"),
+    long_term_debt: d("30"),
+    total_assets: d("400"),
+    shareholders_equity: d("250"),
+    operating_cash_flow: d(netIncome).times("1.2"),
+    capital_expenditure: d(netIncome).times("0.2"),
+    depreciation_amortization: d("10"),
+  },
+});
+const periods = [period(2021, "100", "10", "100"), period(2022, "110", "11", "100"), period(2023, "121", "12.1", "100"), period(2024, "133.1", "13.31", "100"), period(2025, "146.41", "14.641", "100"), period(2026, "161.051", "16.1051", "100")];
+const source = { knownAt: (end: PlainDate) => plainDate(`${end.slice(0, 4)}-08-31`), category: 2, source: "Annual reports" };
+const v = (x: { kind: string; value?: { toFixed(n: number): string } } | undefined) => (x && x.kind === "metric" ? x.value!.toFixed(4) : undefined);
+
+describe("qualityMetricInputs", () => {
+  it("derives growth, balance-sheet and cash metrics from annual statements (hand-worked)", () => {
+    const { inputs, gaps } = qualityMetricInputs(periods, source);
+    // Revenue and EPS grow exactly 10% a year over the last 5 years; shares flat.
+    expect(v(inputs.revenue_cagr_5y)).toBe("0.1000");
+    expect(v(inputs.eps_cagr_5y)).toBe("0.1000");
+    expect(v(inputs.fcf_ps_cagr_5y)).toBe("0.1000");
+    expect(v(inputs.share_growth_3y)).toBe("0.0000");
+    // FCF = 1.2 NI - 0.2 NI = NI: conversion 1.
+    expect(v(inputs.cash_conversion)).toBe("1.0000");
+    // Current ratio 120 / 60 = 2.
+    expect(v(inputs.current_ratio)).toBe("2.0000");
+    // Net debt 30 - 50 = -20 (net cash) over EBITDA 2 x 16.1051 + 10 = 42.2102 -> -0.4738.
+    expect(v(inputs.net_debt_to_ebitda)).toBe("-0.4738");
+    expect(inputs.revenue_cagr_5y!.evidence.asOf).toBe("2026-08-31");
+    expect(inputs.revenue_cagr_5y!.evidence.period).toBe("FY2021 to FY2026");
+    expect(gaps).not.toHaveProperty("revenue_cagr_5y");
+  });
+
+  it("leaves metrics out with a reason when history is too short", () => {
+    const { inputs, gaps } = qualityMetricInputs(periods.slice(-2), source);
+    expect(inputs.revenue_cagr_5y).toBeUndefined();
+    expect(gaps.revenue_cagr_5y).toMatch(/at least 3 years/);
+    expect(gaps.roic_5y).toMatch(/at least 3 annual periods/);
+    expect(inputs.share_growth_3y).toBeDefined();
+  });
+
+  it("feeds the engine directly; a past score date refuses figures not yet known", () => {
+    const { inputs } = qualityMetricInputs(periods, source);
+    const r = computeScore(QUALITY_STANDARD_V1, inputs, plainDate("2026-12-19"));
+    expect(r.missing).toContain("moat_rubric");
+    expect(() => computeScore(QUALITY_STANDARD_V1, inputs, plainDate("2026-07-01"))).toThrow(/look-ahead/);
+  });
+
+  it("returns nothing for a company without annual statements", () => {
+    expect(qualityMetricInputs([], source).gaps).toEqual({ all: "No annual statements stored." });
+  });
+});

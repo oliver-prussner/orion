@@ -13,11 +13,12 @@ import { valuationVersions } from "./valuations";
 // except when the owning user is deleted). User-owned with row-level security.
 
 /**
- * scenario_probabilities: which of bear, base and bull comes closest to the
- * share's value after the horizon. expected_return: the probability-weighted
- * yearly return over the horizon.
+ * scenario_probabilities: which of bear, base and bull the reported results
+ * came closest to (method 2; method 1 rows resolved on price).
+ * price_convergence: which scenario value the price came closest to.
+ * expected_return: the probability-weighted yearly return over the horizon.
  */
-export const predictionKindEnum = pgEnum("prediction_kind", ["scenario_probabilities", "expected_return"]);
+export const predictionKindEnum = pgEnum("prediction_kind", ["scenario_probabilities", "expected_return", "price_convergence"]);
 
 export const predictions = pgTable(
   "predictions",

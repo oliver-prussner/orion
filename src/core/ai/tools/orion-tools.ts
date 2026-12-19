@@ -1,12 +1,13 @@
 import { z } from "zod";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
-import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { relationshipsRepository, RELATIONSHIP_WORDING } from "@/core/db/repositories/relationships";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone } from "@/core/finance";
@@ -14,7 +15,7 @@ import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchSessionPrompt } from "@/core/research/template";
-import { importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
+import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
 /**
@@ -296,31 +297,32 @@ const getStatementsInstructions = defineTool({
 
 const saveStatements = defineTool({
   name: "save_statements",
-  title: "Save financial statements",
+  title: "Save financial statements as a draft",
   description:
-    "Saves a statements file (the JSON described by get_statements_instructions). Orion checks it first (balance sheet balances, subtotals, period lengths) and returns any problems to fix. Saved figures replace earlier ones for the same periods and are used for ratios, valuations and comparisons.",
+    "Saves a statements file (the JSON described by get_statements_instructions) as a draft in Orion. Orion checks it first (balance sheet balances, subtotals, period lengths) and returns any problems to fix. Nothing is stored as figures yet: ollie compares the draft with the annual report and imports or discards it on Orion's statements page.",
   input: z.object({ file: z.string().min(2).describe("The statements file as JSON text.") }),
   readOnly: false,
   async run(ctx, { file }) {
     if (new TextEncoder().encode(file).length > MAX_STATEMENTS_FILE_BYTES) throw new ToolInputError(`The statements file is larger than ${MAX_STATEMENTS_FILE_BYTES / 1024} KB.`);
+    let checked;
     try {
-      const result = await importStatementsFile(
-        { securities: securityMasterRepository(ctx.db), companyStatements: companyStatementsRepository(ctx.db, ctx.userId) },
-        ctx.userId,
-        file,
-        "Orion connector",
-        ctx.now,
-      );
-      return {
-        saved: result.statementsWritten,
-        periods: [...new Set(result.statements.map((s) => s.fiscalPeriod))],
-        warnings: result.warnings,
-        companyAt: `${ctx.origin}/research/security/${result.securityId}`,
-      };
+      checked = checkStatementsFile(file);
     } catch (error) {
       if (error instanceof StatementsImportError) throw new ToolInputError(error.message, error.problems);
       throw error;
     }
+    const { exchange, code, name } = checked.file.company;
+    const periods = [...new Set(checked.statements.map((s) => s.fiscalPeriod))];
+    const draft = await statementDraftsRepository(ctx.db, ctx.userId).create({ exchange, code, companyName: name, periods, body: file, source: "Orion connector" });
+    return {
+      saved: "draft",
+      draftId: draft.id,
+      company: `${exchange}:${code}`,
+      periods,
+      warnings: checked.warnings,
+      nextStep: "ollie compares the key figures with the annual report and imports the draft in Orion. Until then no stored figures change.",
+      reviewAt: `${ctx.origin}/research/statements#drafts`,
+    };
   },
 });
 
@@ -357,6 +359,98 @@ const getRelationships = defineTool({
   },
 });
 
+/** The version a security or id names: latest published, else latest draft. */
+async function chooseVersion(ctx: ToolContext, security: string | undefined, versionId: string | undefined): Promise<string> {
+  if (versionId) return versionId;
+  if (!security) throw new ToolInputError("Give a security or a versionId.");
+  const sec = await resolveSecurity(ctx, security);
+  const report = (await researchRepository(ctx.db, ctx.userId).listReports()).find((r) => r.security.id === sec.id);
+  const chosen = report?.versions.find((v) => v.status === "published") ?? report?.versions[0];
+  if (!chosen) throw new ToolInputError(`Orion has no research on ${label(sec)}.`);
+  return chosen.id;
+}
+
+const MAX_CLAIMS_PER_CALL = 40;
+
+const listClaimsToCheck = defineTool({
+  name: "list_claims_to_check",
+  title: "Claims waiting to be checked against their sources",
+  description:
+    "The claims of one research version that cite a source and that neither ollie nor an earlier check has dealt with: each with its id, text, the quoted excerpt and page, and the source (title, publisher, URL, dates). Read each source yourself and report what it says with save_claim_checks. Give a security for its latest published version (or latest draft), or a versionId.",
+  input: z.object({ security: SecurityRef.optional(), versionId: z.uuid().optional() }),
+  readOnly: true,
+  async run(ctx, { security, versionId }) {
+    const id = await chooseVersion(ctx, security, versionId);
+    const view = await researchRepository(ctx.db, ctx.userId).getVersion(id);
+    if (!view) throw new ToolInputError("That research version was not found.");
+    const all = view.sections.flatMap((s) => s.claims).filter((c) => c.source !== null);
+    const checks = evidenceChecksRepository(ctx.db, ctx.userId);
+    const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(all.map((c) => c.id)), checks.latestClaimChecks(all.map((c) => c.id))]);
+    const waiting = all.filter((c) => !reviews.has(c.id) && !earlier.has(c.id));
+    return {
+      security: label(view.security),
+      versionId: view.version.id,
+      claimsWithSources: all.length,
+      waiting: waiting.length,
+      claims: waiting.slice(0, MAX_CLAIMS_PER_CALL).map((c) => ({
+        claimId: c.id,
+        ref: c.ref,
+        text: c.text,
+        category: c.category,
+        period: c.period,
+        excerpt: c.excerpt,
+        page: c.page,
+        source: { title: c.source!.title, publisher: c.source!.publisher, url: c.source!.url, publishedOn: c.source!.publishedOn },
+      })),
+      howToCheck:
+        "Open each source and find the passage the claim rests on. supported: the source says what the claim says (same figure, period and unit). contradicted: the source says something different; quote what it says. not_found: the source does not contain it, or you could not open it (say which in the note). Quote the passage exactly as excerpt. Do not judge whether the claim is wise, only whether the source backs it.",
+      link: `${ctx.origin}/research/${view.version.id}`,
+    };
+  },
+});
+
+const saveClaimChecks = defineTool({
+  name: "save_claim_checks",
+  title: "Save claim checks as drafts",
+  description:
+    "Saves your verdict on each claim from list_claims_to_check: supported, contradicted or not_found, with the passage you read and the date you read the source. These are drafts: ollie accepts or dismisses each one on the research version page, and nothing counts as reviewed until then.",
+  input: z.object({
+    checks: z
+      .array(
+        z.object({
+          claimId: z.uuid(),
+          verdict: z.enum(["supported", "contradicted", "not_found"]),
+          excerpt: z.string().trim().max(2000).optional().describe("The passage of the source, quoted exactly. Required unless not_found."),
+          sourceReadOn: z.iso.date().describe("The date you read the source, YYYY-MM-DD."),
+          note: z.string().trim().max(1000).optional(),
+        }),
+      )
+      .min(1)
+      .max(MAX_CLAIMS_PER_CALL),
+  }),
+  readOnly: false,
+  async run(ctx, { checks }) {
+    const problems = checks.flatMap((c, i) => (c.verdict !== "not_found" && !c.excerpt ? [`Check ${i + 1}: quote the passage (excerpt) the verdict rests on.`] : []));
+    const day = today(ctx);
+    for (const [i, c] of checks.entries()) if (c.sourceReadOn > day) problems.push(`Check ${i + 1}: sourceReadOn is after today.`);
+    if (problems.length > 0) throw new ToolInputError("Some checks need fixing.", problems);
+    const { saved, unknownClaims } = await evidenceChecksRepository(ctx.db, ctx.userId).saveClaimChecks(
+      checks.map((c) => ({ claimId: c.claimId, verdict: c.verdict, excerpt: c.excerpt ?? null, sourceReadOn: c.sourceReadOn, note: c.note ?? null })),
+      "Claude via the Orion connector",
+      ctx.now,
+    );
+    const counts = { supported: 0, contradicted: 0, not_found: 0 };
+    for (const r of saved) counts[r.verdict] += 1;
+    return {
+      saved: "draft",
+      count: saved.length,
+      verdicts: counts,
+      unknownClaims,
+      nextStep: "ollie accepts or dismisses each check on the research version page. Until then the claims stay unreviewed.",
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -370,5 +464,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveResearchDraft,
   getStatementsInstructions,
   saveStatements,
+  listClaimsToCheck,
+  saveClaimChecks,
 ] as unknown as readonly OrionTool[];
 
