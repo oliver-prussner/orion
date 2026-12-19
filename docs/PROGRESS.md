@@ -88,7 +88,7 @@ Last updated: 2026-12-16
 - 2026-12-18 Partial and part-cash takeovers (C7, issue #104): units given up come from the oldest parcels; with cash, the cost base is split by cash / (cash + market value of the shares received), the cash part realised as a gain and the rest rolled over with the original dates; an exchange at a loss gets no roll-over (new shares start at market value). The takeover row's `price` holds the value per share received. Entry form updated; pure-cash offers are entered as a sell. Golden and integration tests.
 - 2026-12-18 Sold rights (C7, issue #102): new transaction type `rights_sale` (migration 0028) for renounceable rights sold or paid out for cash. The rights cost nothing, so the net amount is a capital gain spread over the holding's parcels by units and dated from each parcel's purchase; cost bases are unchanged. Exercised rights are entered as a buy. Entry form option, golden and integration tests. With DRP and bonus issues (PR 160) this completes #102.
 - 2026-12-18 D2 stress tests and exposures (issue #114, D-029): `/portfolio/stress-test` (linked from Portfolio) shows each account's exposure by market, currency and type, the value after six preset scenarios (shares fall 20% or 40%, ASX or US falls 25%, AUD up or down 15%), a per-holding breakdown of the chosen scenario, and a form for ollie's own moves. Maths in `src/core/finance/stress.ts` (golden-tested); holdings without a recent price are left out and named. Scenarios are labelled hypothetical. Factor models and VaR are deferred until enough price history and a free factor source exist.
-- 2026-12-19 B5 allocation (issue #37, first part): `/portfolio/allocation` (linked from Portfolio) shows, per account and for all accounts together when they share a base currency, each priced holding's value and share, exposure by market, currency and type, and concentration: largest holding, five largest, and the effective number of holdings (1 / Herfindahl index). Maths in `src/core/finance/allocation.ts` (golden-tested); the stress-test exposures now use it. Sector exposure needs a free classification source and comes next.
+- 2026-12-19 B5 allocation (issue #37, first part): `/portfolio/allocation` (linked from Portfolio) shows, per account and for all accounts together when they share a base currency, each priced holding's value and share, exposure by market, currency and type, and concentration: largest holding, five largest, and the effective number of holdings (1 / Herfindahl index). Maths in `src/core/finance/allocation.ts` (golden-tested); the stress-test exposures now use it. Sector exposure: no free source gives ASX sectors, so ollie sets each company's sector (one of the 11 GICS sector names) on the same page; stored per user in `security_sectors` (migration 0029, `sectorsRepository`, audited); unset ones show as "Sector not set".
 
 ## Outstanding tasks
 
@@ -113,7 +113,7 @@ Last updated: 2026-12-16
 
 ## Next steps
 
-Stage B: sector exposure for #37, then the security page with price history (#24) and security search (#23).
+Stage B: the security page with price history (#24) and security search (#23).
 
 ## Implementation notes
 

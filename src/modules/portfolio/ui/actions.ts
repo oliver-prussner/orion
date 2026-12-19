@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { isSector, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { LedgerError } from "@/core/finance";
@@ -230,4 +231,20 @@ export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormD
     console.error(error);
     return { status: "error", message: "The check could not be run." };
   }
+}
+
+const SectorInput = z.object({
+  securityId: z.uuid(),
+  sector: z.string().refine((s) => s === "" || isSector(s), "Pick a sector from the list."),
+});
+
+/** Sets or clears one security's sector (issue #37). Plain form post; the allocation page re-renders. */
+export async function setSectorAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  if (!user) return;
+  const parsed = SectorInput.safeParse({ securityId: form.get("securityId"), sector: form.get("sector") ?? "" });
+  if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid sector.");
+  const sector = parsed.data.sector === "" ? null : (parsed.data.sector as Sector);
+  await sectorsRepository(getDb(), user.id).set(parsed.data.securityId, sector);
+  revalidatePath("/portfolio/allocation");
 }
