@@ -151,6 +151,31 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
       </div>
 
       <div>
+        <Heading>New since you last looked</Heading>
+        {b.sinceLastLooked.length === 0 ? (
+          <p className="text-sm text-muted">Nothing new on the companies you hold or watch.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm" aria-label="New since you last looked">
+            {b.sinceLastLooked.map((s) => (
+              <li key={s.securityId}>
+                <Link href={`/research/security/${s.securityId}#what-changed`} className="font-medium underline">
+                  {s.code}
+                </Link>
+                : {s.total} new ({s.counts}){s.seenOn ? ` since ${s.seenOn}` : " this week"}.
+                <ul className="list-disc pl-5">
+                  {s.highlights.map((h, n) => (
+                    <li key={n}>
+                      {h.date}: {h.title} <span className="text-muted">({h.label}; {h.source})</span>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
         <Heading>Portfolio risk</Heading>
         {!b.risk ? (
           <p className="text-sm text-muted">No priced holdings to stress test.</p>

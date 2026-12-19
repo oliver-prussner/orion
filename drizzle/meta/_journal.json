@@ -435,6 +435,13 @@
       "when": 1797704696643,
       "tag": "0061_policy_marginal_tax_rate",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1797718628074,
+      "tag": "0062_security_seen",
+      "breakpoints": true
     }
   ]
 }

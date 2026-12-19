@@ -154,4 +154,25 @@ describe("weeklyBriefing", () => {
     expect(b.headlines).toContain("Holdings moving together, counted as one position against the policy limit: AAA + CCC.");
     expect(weeklyBriefing(base).risk).toBeNull();
   });
+
+  it("lists companies with something new since last looked, most first", () => {
+    const summary = (total: number, title: string) => ({
+      total,
+      byLabel: { fact: total, guidance: 0, estimate: 0, speculation: 0 },
+      highlights: [{ id: "x", securityId: "aaa", kind: "event" as const, date: "2027-03-10", recordedAt: new Date("2027-03-10T00:00:00Z"), title, detail: null, label: "fact" as const, source: "Example", url: null, important: true }],
+    });
+    const b = weeklyBriefing({
+      ...base,
+      sinceLastLooked: [
+        { securityId: "ccc", seenAt: new Date("2027-03-01T00:00:00Z"), summary: summary(1, "One") },
+        { securityId: "aaa", seenAt: null, summary: summary(2, "Two") },
+      ],
+    });
+    expect(b.sinceLastLooked.map((s) => [s.code, s.total, s.counts, s.seenOn])).toEqual([
+      ["AAA", 2, "2 facts", null],
+      ["CCC", 1, "1 fact", "2027-03-01"],
+    ]);
+    expect(b.headlines).toContain("New since you last looked: AAA (2), CCC (1).");
+    expect(weeklyBriefing(base).sinceLastLooked).toEqual([]);
+  });
 });
