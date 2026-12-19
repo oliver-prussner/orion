@@ -71,6 +71,22 @@ describe("signals", () => {
     expect(audits.rows[0]!.n).toBe(2);
   });
 
+  it("records short interest turning from ASIC events, and skips a price below the bear case when quality is under 65", async () => {
+    const ev = (on: string, percent: string) => ({ kind: "short_position", source: "asic-short-selling", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details: { percent }, securities: [{ id: ids.SGB! }] });
+    const handler = scanSignalsHandler({
+      users: async () => [ALICE],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map([[ids.SGB!, { securityId: ids.SGB!, date: plainDate("2026-12-18"), close: toDecimal("5.00"), currency: "AUD" as never, provider: "test" }]]) },
+      scoresFor: () => ({ latestBySecurity: async () => new Map([[ids.SGB!, { quality: { total: toDecimal(60) } as never }]]) }),
+      eventsFor: () => ({ between: async () => [ev("2026-12-15", "6"), ev("2026-10-20", "9")] as never }),
+    });
+    expect(await handler(ctx("2026-12-19"))).toEqual({ day: "2026-12-19", recorded: 1, opened: 1 });
+    const repo = ideasRepository(db, ALICE);
+    expect((await repo.signals(ids.SGB!)).map((s) => [s.kind, s.reference, s.firstAvailableOn])).toEqual([["short_interest_falling", "asic:2026-12-15", "2026-12-15"]]);
+    expect((await repo.history(ids.SGB!))[0]).toMatchObject({ source: "Orion signal: Short interest falling" });
+  });
+
   it("keeps signals permanent and private", async () => {
     await expect(client.query("update idea_signals set summary = 'x'")).rejects.toThrow();
     expect(await ideasRepository(db, BOB).signals()).toEqual([]);

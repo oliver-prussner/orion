@@ -1,6 +1,6 @@
 {
-  "id": "8d1f8617-4402-4303-8809-a67b8301cfd0",
-  "prevId": "7fd4f185-4a89-45e1-bbca-1ccf9e9ec97c",
+  "id": "e5af0ea8-26fa-41ff-adb8-e38a899c6bd7",
+  "prevId": "7b05354c-adb6-4558-b047-f5431bd15ccf",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10237,310 +10237,6 @@
       },
       "isRLSEnabled": true
     },
-    "public.idea_cards": {
-      "name": "idea_cards",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version_number": {
-          "name": "version_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "answers": {
-          "name": "answers",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "first_available_on": {
-          "name": "first_available_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idea_cards_version_uq": {
-          "name": "idea_cards_version_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "idea_cards_user_id_users_id_fk": {
-          "name": "idea_cards_user_id_users_id_fk",
-          "tableFrom": "idea_cards",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "idea_cards_security_id_securities_id_fk": {
-          "name": "idea_cards_security_id_securities_id_fk",
-          "tableFrom": "idea_cards",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "idea_cards_select_own": {
-          "name": "idea_cards_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"idea_cards\".\"user_id\" = (select auth.uid())"
-        },
-        "idea_cards_insert_own": {
-          "name": "idea_cards_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"idea_cards\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "idea_cards_version_positive": {
-          "name": "idea_cards_version_positive",
-          "value": "version_number > 0"
-        },
-        "idea_cards_source_length": {
-          "name": "idea_cards_source_length",
-          "value": "char_length(btrim(source)) between 1 and 100"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.idea_signals": {
-      "name": "idea_signals",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "direction": {
-          "name": "direction",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "reference": {
-          "name": "reference",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "summary": {
-          "name": "summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "first_available_on": {
-          "name": "first_available_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "idea_signals_once_uq": {
-          "name": "idea_signals_once_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "kind",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "reference",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "idea_signals_user_id_users_id_fk": {
-          "name": "idea_signals_user_id_users_id_fk",
-          "tableFrom": "idea_signals",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "idea_signals_security_id_securities_id_fk": {
-          "name": "idea_signals_security_id_securities_id_fk",
-          "tableFrom": "idea_signals",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "idea_signals_select_own": {
-          "name": "idea_signals_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"idea_signals\".\"user_id\" = (select auth.uid())"
-        },
-        "idea_signals_insert_own": {
-          "name": "idea_signals_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"idea_signals\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "idea_signals_direction": {
-          "name": "idea_signals_direction",
-          "value": "direction in ('opportunity', 'warning')"
-        },
-        "idea_signals_summary_length": {
-          "name": "idea_signals_summary_length",
-          "value": "char_length(btrim(summary)) between 1 and 1000"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.idea_steps": {
       "name": "idea_steps",
       "schema": "",
@@ -10684,6 +10380,436 @@
         "idea_steps_source": {
           "name": "idea_steps_source",
           "value": "(stage = 'spotted') = (source is not null) and (source is null or char_length(btrim(source)) between 1 and 300)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.score_runs": {
+      "name": "score_runs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "score_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_version": {
+          "name": "template_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total": {
+          "name": "total",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "raw_total": {
+          "name": "raw_total",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "low": {
+          "name": "low",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "high": {
+          "name": "high",
+          "type": "numeric(5, 1)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "grade": {
+          "name": "grade",
+          "type": "char(1)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "coverage": {
+          "name": "coverage",
+          "type": "numeric(5, 4)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "strongest": {
+          "name": "strongest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "weakest": {
+          "name": "weakest",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "inputs": {
+          "name": "inputs",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pillars": {
+          "name": "pillars",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "missing": {
+          "name": "missing",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trigger": {
+          "name": "trigger",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "score_runs_security_idx": {
+          "name": "score_runs_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "score_runs_user_id_users_id_fk": {
+          "name": "score_runs_user_id_users_id_fk",
+          "tableFrom": "score_runs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "score_runs_security_id_securities_id_fk": {
+          "name": "score_runs_security_id_securities_id_fk",
+          "tableFrom": "score_runs",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "score_runs_select_own": {
+          "name": "score_runs_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"score_runs\".\"user_id\" = (select auth.uid())"
+        },
+        "score_runs_insert_own": {
+          "name": "score_runs_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"score_runs\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "score_runs_grade": {
+          "name": "score_runs_grade",
+          "value": "grade in ('A', 'B', 'C', 'D')"
+        },
+        "score_runs_total_null_when_d": {
+          "name": "score_runs_total_null_when_d",
+          "value": "(grade = 'D') = (total is null)"
+        },
+        "score_runs_range": {
+          "name": "score_runs_range",
+          "value": "low <= raw_total and raw_total <= high and low >= 0 and high <= 100"
+        },
+        "score_runs_coverage": {
+          "name": "score_runs_coverage",
+          "value": "coverage between 0 and 1"
+        },
+        "score_runs_verdict_kind": {
+          "name": "score_runs_verdict_kind",
+          "value": "(kind = 'opportunity') or (verdict is null)"
+        },
+        "score_runs_template_version": {
+          "name": "score_runs_template_version",
+          "value": "template_version >= 1"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.claim_checks": {
+      "name": "claim_checks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "claim_check_verdict",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excerpt": {
+          "name": "excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_read_on": {
+          "name": "source_read_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_by": {
+          "name": "checked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "claim_check_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "claim_checks_claim_idx": {
+          "name": "claim_checks_claim_idx",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "claim_checks_user_id_users_id_fk": {
+          "name": "claim_checks_user_id_users_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_checks_claim_id_claims_id_fk": {
+          "name": "claim_checks_claim_id_claims_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "claims",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "claim_checks_select_own": {
+          "name": "claim_checks_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_insert_own": {
+          "name": "claim_checks_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_update_own": {
+          "name": "claim_checks_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "claim_checks_excerpt": {
+          "name": "claim_checks_excerpt",
+          "value": "(verdict = 'not_found') or char_length(btrim(coalesce(excerpt, ''))) between 1 and 2000"
+        },
+        "claim_checks_excerpt_length": {
+          "name": "claim_checks_excerpt_length",
+          "value": "excerpt is null or char_length(excerpt) <= 2000"
+        },
+        "claim_checks_note_length": {
+          "name": "claim_checks_note_length",
+          "value": "note is null or char_length(btrim(note)) between 1 and 1000"
+        },
+        "claim_checks_checked_by": {
+          "name": "claim_checks_checked_by",
+          "value": "char_length(checked_by) between 1 and 200"
+        },
+        "claim_checks_decided": {
+          "name": "claim_checks_decided",
+          "value": "(status = 'pending') = (decided_at is null)"
         }
       },
       "isRLSEnabled": true
@@ -11561,6 +11687,32 @@
         "researched",
         "decided",
         "dropped"
+      ]
+    },
+    "public.score_kind": {
+      "name": "score_kind",
+      "schema": "public",
+      "values": [
+        "quality",
+        "opportunity"
+      ]
+    },
+    "public.claim_check_status": {
+      "name": "claim_check_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "accepted",
+        "dismissed"
+      ]
+    },
+    "public.claim_check_verdict": {
+      "name": "claim_check_verdict",
+      "schema": "public",
+      "values": [
+        "supported",
+        "contradicted",
+        "not_found"
       ]
     },
     "public.claim_verdict": {

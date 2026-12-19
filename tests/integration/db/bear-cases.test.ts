@@ -35,7 +35,7 @@ beforeAll(async () => {
 describe("bear case store", () => {
   it("imports a draft with arguments, claims linked by argument and the AI run", async () => {
     const { bearCase, warnings } = await importBearCaseFile(deps(ALICE), ALICE, text(), security);
-    expect(bearCase).toMatchObject({ versionNumber: 1, status: "draft", verdict: "moderate", asOf: "2026-12-17", templateVersion: 1 });
+    expect(bearCase).toMatchObject({ versionNumber: 1, status: "draft", verdict: "moderate", asOf: "2026-12-17", templateVersion: 2, formatVersion: 2 });
     expect(warnings.length).toBeGreaterThan(0);
     const view = await bearCasesRepository(db, ALICE).get(bearCase.id);
     expect(view!.arguments.map((a) => [a.title, a.severity, a.claims.map((c) => c.ref)])).toEqual([

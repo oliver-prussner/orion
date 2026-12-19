@@ -14,6 +14,7 @@
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
+ *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -31,7 +32,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -205,6 +206,31 @@ async function main(): Promise<void> {
           (text) => text,
         ),
       );
+      break;
+    }
+    case "asic": {
+      // ASIC publishes one CSV per trade day, a few business days late. Try back up to 12 days.
+      for (let back = 1; back <= 12; back += 1) {
+        const day = new Date(today.getTime() - back * 86_400_000);
+        if (day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+        const stamp = isoDate(day).replaceAll("-", "");
+        const url = `https://download.asic.gov.au/short-selling/RR${stamp}-001-SSDailyAggShortPos.csv`;
+        const ok = await evaluate(
+          { provider: "asic", day: isoDate(day) },
+          url,
+          (text) => {
+            const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
+            return { rows: lines.length, head: lines.slice(0, 6), tail: lines.slice(-2) };
+          },
+          { "User-Agent": "Orion provider evaluation" },
+          (text) => text,
+        );
+        if (ok) {
+          results.push(true);
+          break;
+        }
+      }
+      if (results.length === 0) results.push(false);
       break;
     }
   }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { judgementHeavyWarning, olderFormatWarning, strictEvidenceIssues } from "./evidence-rules";
 import { citedClaimRefs, MAX_RESEARCH_FILE_BYTES, ResearchClaimSchema, ResearchSourceSchema } from "./report-file";
 
 /**
@@ -11,7 +12,9 @@ import { citedClaimRefs, MAX_RESEARCH_FILE_BYTES, ResearchClaimSchema, ResearchS
  */
 
 export const BEAR_CASE_FILE_FORMAT = "orion-bear-case";
-export const BEAR_CASE_FILE_VERSION = 1;
+/** Format 2 adds the stricter evidence rules of research format 2 (issue #247). */
+export const BEAR_CASE_FILE_VERSION = 2;
+export const SUPPORTED_BEAR_CASE_FILE_VERSIONS = [1, 2] as const;
 
 export const BEAR_CASE_SEVERITIES = ["thesis_breaking", "major", "minor"] as const;
 export type BearCaseSeverity = (typeof BEAR_CASE_SEVERITIES)[number];
@@ -43,7 +46,7 @@ export const BearCaseArgumentSchema = z.strictObject({
 
 const BaseSchema = z.strictObject({
   format: z.literal(BEAR_CASE_FILE_FORMAT),
-  formatVersion: z.literal(BEAR_CASE_FILE_VERSION),
+  formatVersion: z.union(SUPPORTED_BEAR_CASE_FILE_VERSIONS.map((v) => z.literal(v))),
   security: z.strictObject({
     exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
     code: z
@@ -76,9 +79,11 @@ export const BearCaseFileSchema = BaseSchema.superRefine((file, ctx) => {
     if (s.retrievedOn > file.asOf) issue(`Source ${s.ref} was retrieved after the bear case date (${file.asOf}).`, ["sources", i, "retrievedOn"]);
   });
   const claimRefs = new Set<string>();
+  const located: Parameters<typeof strictEvidenceIssues>[1][number][] = [];
   file.arguments.forEach((a, ai) => {
     a.claims.forEach((c, ci) => {
       const at = ["arguments", ai, "claims", ci];
+      located.push({ claim: c, path: at });
       if (claimRefs.has(c.ref)) issue(`Claim ${c.ref} is used twice; each claim needs its own ref.`, [...at, "ref"]);
       claimRefs.add(c.ref);
       if (FACTUAL.has(c.category) && !c.sourceRef) issue(`Claim ${c.ref} is ${c.category} and must cite a source.`, [...at, "sourceRef"]);
@@ -90,6 +95,7 @@ export const BearCaseFileSchema = BaseSchema.superRefine((file, ctx) => {
     const uncited = a.claims.filter((c) => !cited.has(c.ref)).map((c) => c.ref);
     if (uncited.length) issue(`Argument "${a.title}": claims ${uncited.join(", ")} are never cited in its text.`, ["arguments", ai]);
   });
+  if (file.formatVersion >= 2) for (const i of strictEvidenceIssues(file.sources, located)) issue(i.message, i.path);
 });
 
 export type BearCaseFileResult = { ok: true; file: BearCaseFile; warnings: string[] } | { ok: false; errors: string[] };
@@ -100,11 +106,15 @@ function formatPath(path: readonly PropertyKey[]): string {
 
 export function bearCaseWarnings(file: BearCaseFile): string[] {
   const warnings: string[] = [];
+  const older = olderFormatWarning(file.formatVersion, BEAR_CASE_FILE_VERSION);
+  if (older) warnings.push(older);
   const claims = file.arguments.flatMap((a) => a.claims);
   const noExcerpt = claims.filter((c) => FACTUAL.has(c.category) && !c.excerpt).map((c) => c.ref);
   if (noExcerpt.length) warnings.push(`Factual claims without a supporting excerpt: ${noExcerpt.join(", ")}. Check them against the source.`);
   const speculative = claims.filter((c) => c.category === "speculation").length;
   if (speculative) warnings.push(`${speculative} claim${speculative === 1 ? " is" : "s are"} speculation.`);
+  const judgement = judgementHeavyWarning(claims);
+  if (judgement) warnings.push(judgement);
   if (!file.arguments.some((a) => a.severity !== "minor")) warnings.push("Every argument is marked minor. Check the bear case really tried to break the thesis.");
   return warnings;
 }

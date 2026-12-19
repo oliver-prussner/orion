@@ -62,6 +62,17 @@ async function SettingsContent() {
         />
       </Section>
 
+      <Section id="policy" title="Investment policy">
+        <p className="text-sm text-muted">
+          Your goals and limits (largest single company, largest sector, speculative share, required return). Orion checks holdings, purchases and ideas against them.
+        </p>
+        <p className="mt-3 text-sm">
+          <Link href="/portfolio/policy" className="underline">
+            Review or change your investment policy
+          </Link>
+        </p>
+      </Section>
+
       <Section id="data-sources" title="Data sources">
         <DataSourcesSection userId={user.id} timeZone={user.timeZone} />
       </Section>
