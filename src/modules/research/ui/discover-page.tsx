@@ -112,6 +112,11 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
             </li>
           ))}
         </ul>
+        {discovery.truncated && (
+          <p role="status" className="mt-2 text-sm">
+            Only the first {discovery.entries.length.toLocaleString("en-AU")} active listings (by ticker) are read; the rest are left out of these counts and screens.
+          </p>
+        )}
       </section>
 
       <IdeaPipeline ideas={ideas} />

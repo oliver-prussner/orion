@@ -44,18 +44,24 @@ export interface Discovery {
   readonly heldSectors: ReadonlySet<Sector>;
   /** Screen results in order, when criteria were given. */
   readonly screen: readonly ScreenResult[] | null;
+  /** True when the security master has more active listings than discovery reads. */
+  readonly truncated: boolean;
 }
+
+/** Most active listings discovery reads at once (every ASX listing is about 2,000). */
+export const DISCOVERY_LIMIT = 20_000;
 
 const none = (reason: string): ScreenValue => ({ value: null, reason });
 
 /** Coverage tiers for every active security Orion knows, and a screen over them when criteria are given (issue #203). */
 export async function loadDiscovery(db: Database, userId: string, today: PlainDate, criteria: readonly ScreenCriterion[]): Promise<Discovery> {
   const [universe, snapshot, watchlists] = await Promise.all([
-    securityMasterRepository(db).listActive(),
+    securityMasterRepository(db).listActive(DISCOVERY_LIMIT),
     portfolioSnapshot(db, userId, today),
     watchlistsRepository(db, userId).listWatchlists(),
   ]);
   const ids = universe.map((s) => s.id);
+  const truncated = universe.length >= DISCOVERY_LIMIT;
   const held = new Set<string>();
   for (const a of snapshot.accounts) for (const h of a.valuation?.holdings ?? []) if (h.quantity.greaterThan(0)) held.add(h.securityId);
   const watched = new Set<string>();
@@ -80,7 +86,7 @@ export async function loadDiscovery(db: Database, userId: string, today: PlainDa
     return { security, coverage, held: held.has(security.id), watched: watched.has(security.id), sector: sectors.get(security.id) ?? null };
   });
   const heldSectors = new Set([...held].map((id) => sectors.get(id)).filter((s): s is Sector => s !== undefined));
-  if (criteria.length === 0) return { entries, heldSectors, screen: null };
+  if (criteria.length === 0) return { entries, heldSectors, screen: null, truncated };
 
   const needsRatios = criteria.some((c) => !["valuation_gap", "expected_return_3y", "downside_to_upside"].includes(c.field));
   const statementsRepo = financialStatementsRepository(db);
@@ -117,5 +123,5 @@ export async function loadDiscovery(db: Database, userId: string, today: PlainDa
     map.set("downside_to_upside", r?.downsideToUpside ? { value: r.downsideToUpside, note: `valuation v${r.versionNumber}` } : none(r ? "Latest valuation has no price or upside" : "No valuation"));
     return { securityId: security.id, values: map };
   });
-  return { entries, heldSectors, screen: runScreen(rows, criteria, SCREEN_FIELD_CODES) };
+  return { entries, heldSectors, screen: runScreen(rows, criteria, SCREEN_FIELD_CODES), truncated };
 }
