@@ -151,3 +151,27 @@ export function valueFromResourceMultiple(input: Omit<ResourceMultipleInputs, "p
   const equity = peer.times(units).plus(nonNegative(input.cash, "Cash")).minus(nonNegative(input.debt, "Debt"));
   return equity.dividedBy(shares);
 }
+
+export interface ExplorerScenarios {
+  /** Every project fails: what is left is cash less debt and costs, after the raise. */
+  readonly bear: RiskedNav;
+  /** ollie's chances. */
+  readonly base: RiskedNav;
+  /** Every project is developed. */
+  readonly bull: RiskedNav;
+}
+
+/**
+ * Bear, base and bull for an explorer from one set of projects: the bear case
+ * sets every chance to 0, the bull case to 1, and the base case uses ollie's
+ * chances. A project worth less than nothing (a clean-up liability) is kept at
+ * its full cost in every case, since failing does not remove it.
+ */
+export function explorerScenarios(inputs: RiskedNavInputs): ExplorerScenarios {
+  const at = (chance: "0" | "1") =>
+    riskedNav({
+      ...inputs,
+      assets: inputs.assets.map((a) => ({ ...a, probability: toDecimal(a.unriskedValue).isNegative() ? a.probability : chance })),
+    });
+  return { bear: at("0"), base: riskedNav(inputs), bull: at("1") };
+}

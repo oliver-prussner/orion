@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { appOrigin } from "@/core/auth/origin";
 import { signedInUser } from "@/core/auth/server";
 import { inboxRepository } from "@/core/db/repositories/inbox";
 import { databaseConfigured, getDb } from "@/core/db/server";
@@ -12,9 +13,7 @@ async function GmailContent() {
   if (!databaseConfigured()) return <p className="text-sm text-muted">The database is not connected in this environment.</p>;
   const user = await signedInUser();
   if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "this-site";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  const origin = appOrigin(await headers());
   const keys = await inboxRepository(getDb(), user.id).activeKeys();
   return (
     <div className="flex flex-col gap-4">
@@ -36,7 +35,7 @@ async function GmailContent() {
           ))}
         </ul>
       )}
-      <GmailKeyForm endpoint={`${proto}://${host}/api/inbox/contract-notes`} />
+      <GmailKeyForm endpoint={`${origin}/api/inbox/contract-notes`} />
     </div>
   );
 }
@@ -62,6 +61,11 @@ export function GmailSection() {
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <GmailContent />
       </Suspense>
+      <p className="mt-3 max-w-2xl text-sm">
+        The same script also sends CommSec alert emails (announcements, price, volume and ex-dividend alerts, once you switch email alerts on in CommSec) and emails from
+        investor-relations senders you list in its <code>IR_SENDERS</code> line. Orion keeps them as leads to check, never as the record: alerts come from a third party and
+        can be late or missing.
+      </p>
       <p className="mt-3 text-xs text-muted">Revoking a key stops the script at once. The script only reads Gmail; it remembers which emails it sent in its own storage.</p>
     </section>
   );

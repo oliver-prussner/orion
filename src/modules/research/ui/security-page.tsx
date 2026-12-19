@@ -6,7 +6,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { bearCaseDebatesRepository } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -59,7 +61,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   if (!security) notFound();
 
   const journal = journalRepository(db, user.id);
-  const [report, theses, decisions, notes, bearCases] = await Promise.all([
+  const [report, theses, decisions, notes, bearCases, policy] = await Promise.all([
     researchRepository(db, user.id)
       .listReports()
       .then((all) => all.find((r) => r.security.id === securityId) ?? null),
@@ -67,8 +69,11 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     journal.decisions(securityId),
     journal.notes(securityId),
     bearCasesRepository(db, user.id).list(securityId),
+    investmentPolicyRepository(db, user.id).current(),
   ]);
   const coverage = await coverageRepository(db, user.id).forSecurity(securityId);
+  const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
+  const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
   const published = versions.find((v) => v.status === "published") ?? null;
   const links = {
@@ -177,7 +182,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         </h2>
         <p className="text-sm text-muted">
           The strongest case against owning this stock, written in a separate Claude chat that has not seen your research. A buy needs a published bear case from the last{" "}
-          {DEFAULT_BEAR_CASE_MAX_AGE_DAYS} days.
+          {bearCaseMaxAge} days{policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
         </p>
         {bearCases.length > 0 && (
           <ul className="flex flex-col gap-1 text-sm">
@@ -188,6 +193,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                 </Link>{" "}
                 <span className="text-muted">
                   {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
+                  {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
                 </span>
               </li>
             ))}
@@ -224,6 +230,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                   <td className="py-1 pr-3 whitespace-pre-wrap">
                     {d.reasons}
                     {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
+                    {d.gateOverrideReason && <span className="mt-1 block text-xs text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
                   </td>
                   <td className="py-1 text-muted">
                     {versionLabel(d.researchVersionId)}
