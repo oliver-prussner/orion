@@ -20,6 +20,7 @@ const security = (ticker: string, name = `${ticker} Ltd`, currency = "AUD"): Sec
   status: "active",
   listedOn: null,
   delistedOn: null,
+  successorId: null,
   createdAt: new Date(0),
   updatedAt: new Date(0),
 });

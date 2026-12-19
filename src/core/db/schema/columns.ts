@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { char, timestamp, uuid } from "drizzle-orm/pg-core";
+import { char, customType, timestamp, uuid } from "drizzle-orm/pg-core";
 
 /** Primary key used by every table (ARCHITECTURE §4). */
 export const id = () => uuid("id").primaryKey().defaultRandom();
@@ -15,3 +15,11 @@ export const currencyCode = (name: string) => char(name, { length: 3 });
 
 /** SQL check that a currency column is three upper-case letters. */
 export const currencyCheck = (column: string) => sql.raw(`${column} ~ '^[A-Z]{3}$'`);
+
+/** Binary data (Postgres bytea). */
+export const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+  // postgres.js sends a Buffer as bytea; a plain Uint8Array would be sent as an array.
+  toDriver: (value) => Buffer.from(value.buffer, value.byteOffset, value.byteLength),
+  fromDriver: (value) => new Uint8Array(value),
+});
