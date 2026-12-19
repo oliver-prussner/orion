@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { ideasRepository, type IdeaStep } from "@/core/db/repositories/ideas";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { IDEA_STAGE_LABELS, IDEA_STAGES } from "@/core/research/ideas";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -54,9 +53,9 @@ function format(d: Decimal, field: ScreenField | undefined): string {
 
 async function DiscoverContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const params = await searchParams;
   const tier = all(params.tier)[0] as CoverageTier | undefined;
   const newSectorsOnly = all(params.newSectors)[0] === "1";
@@ -79,10 +78,10 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   }
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const relationships = relationshipsRepository(getDb(), user.id);
+  const relationships = relationshipsRepository(db, user.id);
   const [discovery, ideas, themeRows] = await Promise.all([
-    loadDiscovery(getDb(), user.id, today, criteria),
-    ideasRepository(getDb(), user.id).pipeline(),
+    loadDiscovery(db, user.id, today, criteria),
+    ideasRepository(db, user.id).pipeline(),
     relationships.listEntities("theme"),
   ]);
   const themes = await Promise.all(

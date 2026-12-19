@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type Health } from "@/core/finance";
 import { expectedReturnsNow, portfolioSnapshot, RANKING_YEARS } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { opportunityView, type OpportunityRow, type OpportunityView } from "../services/opportunities";
 import { grouped, Notice } from "./exposure-table";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const TIERS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative" };
 const HEALTH: Record<Health, string> = { intact: "Intact", watch: "On watch", broken: "Broken" };
@@ -41,10 +40,9 @@ export function OpportunitiesPage() {
 
 async function Content() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
 
   const snapshot = await portfolioSnapshot(db, user.id, today);

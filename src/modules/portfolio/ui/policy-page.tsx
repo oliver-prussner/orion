@@ -1,16 +1,16 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PolicyRuleResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { portfolioPolicyCheck, RULE_LABELS } from "../services/policy";
 import { grouped, Notice } from "./exposure-table";
 import { PolicyForm, type PolicyFormValues } from "./policy-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** Investment policy (Stage C decision quality, issue #189): ollie's goals and limits, checked against today's holdings. */
 export function PolicyPage() {
@@ -48,10 +48,9 @@ function formValues(p: PolicyVersion | null): PolicyFormValues {
 
 async function PolicyContent() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const repo = investmentPolicyRepository(db, user.id);
   const [saved, history] = await Promise.all([repo.current(), repo.history()]);
   const policy = saved ?? SUGGESTED_POLICY;

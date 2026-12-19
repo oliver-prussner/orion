@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { getDb } from "@/core/db/server";
 import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
@@ -18,6 +17,7 @@ import { prefillFromStatements } from "../services/prefill";
 import { savePeersAction } from "./actions";
 import { ComparablesSection } from "./comparables-section";
 import { ValuationForm } from "./valuation-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -46,11 +46,10 @@ const sydneyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australi
 
 async function ValuationContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const params = await searchParams;
-  const db = getDb();
   const repo = valuationsRepository(db, user.id);
   const securitiesRepo = securityMasterRepository(db);
 

@@ -3,15 +3,15 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { SEVERITY_LABELS, VERDICT_LABELS } from "@/core/research/bear-case-file";
 import { deleteBearCaseDraftAction } from "./bear-case-actions";
 import { PublishBearCaseForm } from "./bear-case-forms";
 import { ResearchText } from "./research-text";
 import { ClaimList } from "./version-page";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** One independent bear case (issue #195): its arguments, claims and verdict. */
 export function BearCasePage({ params }: { params: Promise<{ bearCaseId: string }> }) {
@@ -28,9 +28,9 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
   await connection();
   const { bearCaseId } = await params;
   if (!databaseConfigured() || !z.uuid().safeParse(bearCaseId).success) notFound();
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const view = await bearCasesRepository(db, user.id).get(bearCaseId);
   if (!view) notFound();
   const b = view.bearCase;

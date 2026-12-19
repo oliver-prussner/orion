@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { usersRepository } from "@/core/db/repositories/users";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { settingsModule } from "../index";
 import { currencyOptions, timeZoneOptions } from "../services/preferences";
 import { DataSourcesSection } from "./data-sources-section";
 import { PreferencesForm } from "./forms";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function SettingsPage() {
   return (
@@ -27,9 +27,10 @@ async function SettingsContent() {
   if (!databaseConfigured()) {
     return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   }
-  const signedIn = await signedInUser();
-  if (!signedIn) return <Notice>Please sign in again.</Notice>;
-  const user = await usersRepository(getDb(), signedIn.id).get();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user: signedIn } = ctx;
+  const user = await usersRepository(db, signedIn.id).get();
   if (!user) return <Notice>Your Orion account has not been set up yet. Sign out and sign in again to finish it.</Notice>;
 
   return (

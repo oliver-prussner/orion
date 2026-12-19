@@ -3,6 +3,7 @@ import { buildPdf } from "@/core/sources/testing/build-pdf";
 import { syntheticHoldingsCsv } from "@/modules/portfolio/import/fixtures/synthetic-holdings";
 import { syntheticStatement } from "@/modules/portfolio/import/fixtures/synthetic-statement";
 import { syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Synthetic documents only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -65,7 +66,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(years.getByRole("row", { name: /FY2025/ })).toBeVisible();
 
   // Choose a benchmark for beta and tracking error; an unknown code needs its name.
-  const code = `B${String(Date.now()).slice(-5)}`;
+  const code = securityCode("H");
   await account.getByLabel("Benchmark code").fill(code);
   await account.getByRole("button", { name: "Save benchmark" }).click();
   await expect(account.getByText(/is not in Orion yet/)).toBeVisible();

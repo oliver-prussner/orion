@@ -32,3 +32,9 @@ Facts about how parts of Orion are built that are not obvious from the code: con
 - Links to this deployment (connector address, Gmail script endpoint) come from `appOrigin()` in `src/core/auth/origin.ts`: `NEXT_PUBLIC_APP_ORIGIN` when set, otherwise a validated host header. Set the variable on Vercel so the shown address never depends on request headers.
 - CI runs `npm audit --audit-level=high`. Moderate findings (drizzle-kit's bundled esbuild, development only) do not fail the build; a high or critical one does, and the fix is to update the dependency, not to skip the step.
 
+## Pages, server actions and tests (#245)
+
+- Every page section and server action that reads user data starts with `const ctx = await requireUserDb(); if (!ctx.ok) return ...; const { db, user } = ctx;` (`src/core/auth/require-user-db.ts`). It checks `DATABASE_URL`, then the verified, allow-listed user, and only then hands out the pool. Map `ctx.message` to the caller's shape (a notice, an error state, a redirect); do not call `getDb()` or `signedInUser()` directly in module UI code.
+- End-to-end specs that insert a made-up security use `securityCode("X")` from `tests/e2e/codes.ts`. Register a new prefix there (one spec per prefix); the unit test `tests/unit/e2e-codes.test.ts` fails on a duplicate or an unregistered prefix. Playwright has no retries, so a flaky spec fails CI and gets fixed rather than hidden.
+- `npm run test:coverage` writes `coverage/` (git-ignored); CI prints the totals in the job summary. There is no threshold yet; add one in `vitest.config.mts` once the number is stable.
+

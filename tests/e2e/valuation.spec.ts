@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("value a security with three scenarios, then save a second version", async ({ page }) => {
-  const code = `V${String(Date.now()).slice(-4)}`;
+  const code = securityCode("V");
 
   // The security joins Orion through a watchlist.
   await page.goto("/watchlists");

@@ -13,5 +13,13 @@ export default defineConfig({
     // the 5 s default. Unit tests finish far below either limit.
     testTimeout: 20_000,
     hookTimeout: 30_000,
+    // Soft coverage (#245): reported in CI, no threshold fails the build yet.
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts", "src/**/*.tsx"],
+      exclude: ["src/**/*.test.ts", "src/**/*.d.ts", "src/app/**", "src/**/ui/**"],
+      reporter: ["text-summary", "json-summary"],
+      reportsDirectory: "coverage",
+    },
   },
 });

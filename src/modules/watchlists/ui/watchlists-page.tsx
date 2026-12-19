@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -17,6 +16,7 @@ import { watchlistsModule } from "../index";
 import { watchlistRows, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -42,11 +42,12 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
   if (!databaseConfigured()) {
     return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   }
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
   const params = await searchParams;
-  const repo = watchlistsRepository(getDb(), user.id);
+  const repo = watchlistsRepository(db, user.id);
   const lists = await repo.listWatchlists();
   const selected = lists.find((l) => l.id === first(params.list)) ?? lists[0] ?? null;
 

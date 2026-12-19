@@ -13,6 +13,7 @@ import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { checkBearCaseFile, importBearCaseFile } from "../services/import-bear-case";
 import { ResearchImportError } from "@/core/research/import";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type BearCaseTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 export type BearCaseImportState =
@@ -30,8 +31,8 @@ async function securityFor(id: unknown) {
 
 /** Builds the bear case instructions for a new Claude chat. Stores nothing. */
 export async function bearCaseTemplateAction(_prev: BearCaseTemplateState, form: FormData): Promise<BearCaseTemplateState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
   const security = await securityFor(form.get("securityId"));
   if (!security) return { status: "error", message: "That company was not found." };
   const exchange = EXCHANGES.safeParse(security.exchangeCode);
@@ -57,8 +58,9 @@ async function readFileText(form: FormData): Promise<string | { error: string }>
 
 /** Checks a bear case file and, on "import", stores it as a draft and opens it. */
 export async function bearCaseImportAction(_prev: BearCaseImportState, form: FormData): Promise<BearCaseImportState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again.", problems: [] };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message, problems: [] };
+  const { db, user } = ctx;
   const security = await securityFor(form.get("securityId"));
   if (!security) return { status: "error", message: "That company was not found.", problems: [] };
   const text = await readFileText(form);
@@ -69,7 +71,6 @@ export async function bearCaseImportAction(_prev: BearCaseImportState, form: For
       const { file, warnings } = checkBearCaseFile(text);
       return { status: "checked", message: `The file is valid: a bear case on ${file.security.name} as of ${file.asOf}, ${file.arguments.length} argument${file.arguments.length === 1 ? "" : "s"}.`, warnings };
     }
-    const db = getDb();
     const result = await importBearCaseFile({ bearCases: bearCasesRepository(db, user.id), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, user.id) }, user.id, text, {
       id: security.id,
       ticker: security.ticker,
@@ -88,12 +89,13 @@ export async function bearCaseImportAction(_prev: BearCaseImportState, form: For
 export type BearCasePublishState = { status: "idle" | "error"; message: string };
 
 export async function publishBearCaseAction(_prev: BearCasePublishState, form: FormData): Promise<BearCasePublishState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("bearCaseId"));
   if (!id.success) return { status: "error", message: "That bear case was not found." };
   try {
-    await bearCasesRepository(getDb(), user.id).publish(id.data);
+    await bearCasesRepository(db, user.id).publish(id.data);
   } catch (error) {
     if (error instanceof BearCasePublishError) return { status: "error", message: error.message };
     throw error;
