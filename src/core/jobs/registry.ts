@@ -11,11 +11,14 @@ import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
+import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import type { JobHandler } from "./runner";
@@ -53,6 +56,12 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       actions: corporateActionsRepository(db),
       statements: financialStatementsRepository(db),
     }),
+    [SCAN_SIGNALS_JOB]: scanSignalsHandler({
+      users: () => usersWithValuations(db),
+      valuationsFor: (userId) => valuationsRepository(db, userId),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      prices: pricesRepository(db),
+    }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),
       predictionsFor: (userId) => predictionsRepository(db, userId),
@@ -83,6 +92,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
   { type: RESOLVE_PREDICTIONS_JOB, timeZone: "Australia/Sydney" },
+  // Signals (#203): rules that open ideas, on the prices and valuations stored above.
+  { type: SCAN_SIGNALS_JOB, timeZone: "Australia/Sydney" },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, timeZone: "Australia/Sydney" },
 ];

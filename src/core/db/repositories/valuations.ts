@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { forecastRows, parseValuationInputs, runValuation, type RiskTier, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
@@ -218,6 +218,29 @@ export function valuationsRepository(db: Database, userId: string) {
           currency: currency(r.currency),
           asOf: plainDate(r.asOf),
         });
+      }
+      return result;
+    },
+
+    /** The bear-scenario value per share of the latest version per security (versions without scenarios are skipped). */
+    async latestBearValues(): Promise<Map<string, { versionId: string; versionNumber: number; asOf: PlainDate; currency: CurrencyCode; bearValue: Decimal }>> {
+      const rows = await db
+        .selectDistinctOn([valuationVersions.securityId], {
+          securityId: valuationVersions.securityId,
+          versionId: valuationVersions.id,
+          versionNumber: valuationVersions.versionNumber,
+          asOf: valuationVersions.asOf,
+          currency: valuationVersions.currency,
+          outputs: valuationVersions.outputs,
+        })
+        .from(valuationVersions)
+        .where(eq(valuationVersions.userId, userId))
+        .orderBy(asc(valuationVersions.securityId), desc(valuationVersions.versionNumber));
+      const result = new Map<string, { versionId: string; versionNumber: number; asOf: PlainDate; currency: CurrencyCode; bearValue: Decimal }>();
+      for (const r of rows) {
+        const bear = (r.outputs as { scenarios?: { bear?: { valuePerShare?: string } } } | null)?.scenarios?.bear?.valuePerShare;
+        if (!bear) continue;
+        result.set(r.securityId, { versionId: r.versionId, versionNumber: r.versionNumber, asOf: plainDate(r.asOf), currency: currency(r.currency), bearValue: toDecimal(bear) });
       }
       return result;
     },

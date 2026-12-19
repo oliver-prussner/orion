@@ -70,3 +70,35 @@ export const ideaCards = pgTable(
     pgPolicy("idea_cards_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
   ],
 ).enableRLS();
+
+// Signals (intelligence design Phase 1): each time a rule in
+// core/research/signals fires for a security. One row per signal and source
+// item (`reference`: the notice, report or valuation version it came from), so
+// a daily scan records it once. A new opportunity signal opens an idea and
+// writes its first card. Permanent record (trigger), user-owned, audited.
+export const ideaSignals = pgTable(
+  "idea_signals",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id),
+    /** SIGNAL_KINDS in core/research/signals. */
+    kind: text("kind").notNull(),
+    direction: text("direction").notNull(),
+    reference: text("reference").notNull(),
+    summary: text("summary").notNull(),
+    firstAvailableOn: date("first_available_on").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("idea_signals_once_uq").on(t.userId, t.securityId, t.kind, t.reference),
+    check("idea_signals_direction", sql`direction in ('opportunity', 'warning')`),
+    check("idea_signals_summary_length", sql`char_length(btrim(summary)) between 1 and 1000`),
+    pgPolicy("idea_signals_select_own", { for: "select", to: authenticatedRole, using: own(t.userId) }),
+    pgPolicy("idea_signals_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
+  ],
+).enableRLS();

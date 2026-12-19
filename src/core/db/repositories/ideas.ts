@@ -1,10 +1,11 @@
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type PlainDate } from "@/core/finance";
-import { IdeaCardAnswersSchema, type IdeaCardAnswers } from "@/core/research/idea-card";
+import { ideaCard, IdeaCardAnswersSchema, type IdeaCardAnswers } from "@/core/research/idea-card";
+import { SIGNAL_LABELS, type Signal, type SignalKind } from "@/core/research/signals";
 import { checkIdeaStep, currentIdeaStages, IdeaStepError, type IdeaStage, type IdeaStepInput } from "@/core/research/ideas";
 import * as schema from "../schema";
-import { auditLog, exchanges, ideaCards, ideaSteps, securities } from "../schema";
+import { auditLog, exchanges, ideaCards, ideaSignals, ideaSteps, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -41,6 +42,28 @@ const toCard = (r: typeof ideaCards.$inferSelect): IdeaCard => ({
   createdAt: r.createdAt,
 });
 
+export interface IdeaSignal {
+  readonly id: string;
+  readonly securityId: string;
+  readonly kind: SignalKind;
+  readonly direction: "opportunity" | "warning";
+  readonly reference: string;
+  readonly summary: string;
+  readonly firstAvailableOn: PlainDate;
+  readonly createdAt: Date;
+}
+
+const toSignal = (r: typeof ideaSignals.$inferSelect): IdeaSignal => ({
+  id: r.id,
+  securityId: r.securityId,
+  kind: r.kind as SignalKind,
+  direction: r.direction as IdeaSignal["direction"],
+  reference: r.reference,
+  summary: r.summary,
+  firstAvailableOn: plainDate(r.firstAvailableOn),
+  createdAt: r.createdAt,
+});
+
 /** Idea pipeline (issue #203): permanent, audited steps per security. */
 export function ideasRepository(db: Database, userId: string) {
   const select = () =>
@@ -65,7 +88,7 @@ export function ideasRepository(db: Database, userId: string) {
 
   return {
     /** Records the next step for a security; refused when the move, reason or date does not fit. */
-    async addStep(securityId: string, input: IdeaStepInput & { occurredOn: PlainDate }): Promise<IdeaStep> {
+    async addStep(securityId: string, input: IdeaStepInput & { occurredOn: PlainDate }, actor: "user" | "system" = "user"): Promise<IdeaStep> {
       const id = await db.transaction(async (tx) => {
         const [latest] = await tx
           .select()
@@ -79,7 +102,7 @@ export function ideasRepository(db: Database, userId: string) {
         const [row] = await tx.insert(ideaSteps).values({ userId, securityId, ...step, occurredOn: input.occurredOn }).returning();
         await tx.insert(auditLog).values({
           userId,
-          actor: "user",
+          actor,
           action: "create",
           entityType: "idea_steps",
           entityId: row!.id,
@@ -144,6 +167,50 @@ export function ideasRepository(db: Database, userId: string) {
         .where(and(eq(ideaCards.userId, userId), eq(ideaCards.securityId, securityId)))
         .orderBy(desc(ideaCards.versionNumber));
       return rows.map(toCard);
+    },
+
+    /**
+     * Records a signal once per security, kind and source item. A new
+     * opportunity signal on a security that has never been an idea opens one
+     * ("spotted", source "Orion signal: ...") and writes its first card from
+     * what the data supports; an existing idea or card is left for ollie.
+     */
+    async recordSignal(securityId: string, signal: Signal, reference: string, today: PlainDate): Promise<{ recorded: boolean; openedIdea: boolean; wroteCard: boolean }> {
+      const [row] = await db
+        .insert(ideaSignals)
+        .values({ userId, securityId, kind: signal.kind, direction: signal.direction, reference, summary: signal.summary.slice(0, 1000), firstAvailableOn: signal.firstAvailableOn })
+        .onConflictDoNothing()
+        .returning();
+      if (!row) return { recorded: false, openedIdea: false, wroteCard: false };
+      await db.insert(auditLog).values({
+        userId,
+        actor: "system",
+        action: "create",
+        entityType: "idea_signals",
+        entityId: row.id,
+        after: { securityId, kind: row.kind, reference, firstAvailableOn: row.firstAvailableOn },
+      });
+      if (signal.direction !== "opportunity") return { recorded: true, openedIdea: false, wroteCard: false };
+      const [step] = await db.select({ id: ideaSteps.id }).from(ideaSteps).where(and(eq(ideaSteps.userId, userId), eq(ideaSteps.securityId, securityId))).limit(1);
+      let openedIdea = false;
+      if (!step) {
+        await this.addStep(securityId, { stage: "spotted", reason: signal.summary.slice(0, 1000), source: `Orion signal: ${SIGNAL_LABELS[signal.kind]}`, occurredOn: today }, "system");
+        openedIdea = true;
+      }
+      const [card] = await db.select({ id: ideaCards.id }).from(ideaCards).where(and(eq(ideaCards.userId, userId), eq(ideaCards.securityId, securityId))).limit(1);
+      if (card) return { recorded: true, openedIdea, wroteCard: false };
+      await this.saveCard(securityId, { answers: ideaCard(signal.card), source: signal.kind, firstAvailableOn: signal.firstAvailableOn });
+      return { recorded: true, openedIdea, wroteCard: true };
+    },
+
+    /** Signals recorded for one security, newest first (all securities when none is given). */
+    async signals(securityId?: string): Promise<IdeaSignal[]> {
+      const rows = await db
+        .select()
+        .from(ideaSignals)
+        .where(and(eq(ideaSignals.userId, userId), securityId ? eq(ideaSignals.securityId, securityId) : undefined))
+        .orderBy(desc(ideaSignals.createdAt));
+      return rows.map(toSignal);
     },
 
     /** The current step of every idea, newest first. */

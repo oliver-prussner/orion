@@ -3,6 +3,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import type * as schema from "@/core/db/schema";
 import { answeredCount, IDEA_CARD_FIELDS, judgementAnswers } from "@/core/research/idea-card";
 import { IDEA_STAGE_LABELS, IDEA_STAGE_MEANINGS, nextIdeaStages } from "@/core/research/ideas";
+import { SIGNAL_LABELS } from "@/core/research/signals";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { IdeaCardForm } from "./idea-card-form";
 import { IdeaStepForm } from "./idea-form";
@@ -12,7 +13,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 /** A security's place in the idea pipeline (issue #203), every step with its reason, and the next step. */
 export async function IdeaSection({ db, userId, securityId, today }: { db: Database; userId: string; securityId: string; today: string }) {
   const ideas = ideasRepository(db, userId);
-  const [history, cards] = await Promise.all([ideas.history(securityId), ideas.cardHistory(securityId)]);
+  const [history, cards, signals] = await Promise.all([ideas.history(securityId), ideas.cardHistory(securityId), ideas.signals(securityId)]);
   const card = cards[0] ?? null;
   const categoryLabel = (id: string) => EVIDENCE_CATEGORIES.find((c) => c.id === id)?.label ?? id;
   const current = history.at(-1)?.stage ?? null;
@@ -33,6 +34,21 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
             </li>
           ))}
         </ol>
+      )}
+      {signals.length > 0 && (
+        <section aria-labelledby="idea-signals" className="mt-6">
+          <h3 id="idea-signals" className="font-semibold">
+            Signals
+          </h3>
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {signals.map((s) => (
+              <li key={s.id}>
+                <strong>{SIGNAL_LABELS[s.kind] ?? s.kind}</strong>
+                {s.direction === "warning" ? " (warning)" : ""}, first available {s.firstAvailableOn}: {s.summary}
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
       <section aria-labelledby="opportunity-card" className="mt-6">
         <h3 id="opportunity-card" className="font-semibold">
