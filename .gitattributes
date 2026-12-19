@@ -1,0 +1,2 @@
+# The changelog is appended by many pull requests; keep both sides on a conflict (D-034).
+docs/CHANGELOG.md merge=union

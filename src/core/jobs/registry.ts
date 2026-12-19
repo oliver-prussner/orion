@@ -10,6 +10,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
 import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFilings, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
@@ -79,6 +80,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       predictionsFor: (userId) => predictionsRepository(db, userId),
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
+      reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
     }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),

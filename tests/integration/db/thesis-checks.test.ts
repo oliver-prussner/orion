@@ -61,7 +61,7 @@ describe("structured theses (#191)", () => {
     expect(audit.rows[0]!.n).toBe(1);
   });
 
-  it("carries checks into a new version when indicators keep their ids, even reordered (D-034)", async () => {
+  it("carries checks into a new version when indicators keep their ids, even reordered (D-045)", async () => {
     const journal = journalRepository(db, ALICE);
     const checks = thesisChecksRepository(db, ALICE);
     const v1 = await journal.addThesis({ securityId, statement: "s4", wouldChangeMyMind: "w4", pillars });

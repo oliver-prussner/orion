@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
+import { PLAYBOOKS } from "@/core/research/playbooks";
 import { templateAction, type TemplateState } from "./actions";
 
 const INITIAL: TemplateState = { status: "idle", message: "" };
@@ -34,6 +35,16 @@ export function TemplateForm() {
         <label className="flex flex-col gap-1 text-sm">
           Company name
           <input name="name" required maxLength={200} placeholder="Company name" className="w-64 rounded border border-border bg-transparent px-2 py-1.5" />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          Company type
+          <select name="playbook" defaultValue="general" className="rounded border border-border bg-transparent px-2 py-1.5">
+            {PLAYBOOKS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
         </label>
         <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
           {pending ? "Working…" : "Make instructions"}

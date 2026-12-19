@@ -58,7 +58,7 @@ export function thesisChecksRepository(db: Database, userId: string) {
 
     /**
      * The newest check of each indicator, per thesis id. Indicators keep a
-     * stable id across versions (D-034), so a check recorded against an earlier
+     * stable id across versions (D-045), so a check recorded against an earlier
      * version of the same security's thesis still counts for the new version.
      */
     async latest(thesisIds: readonly string[]): Promise<Map<string, Map<string, ThesisCheckRow>>> {

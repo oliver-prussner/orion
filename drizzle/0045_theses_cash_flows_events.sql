@@ -107,7 +107,8 @@ CREATE POLICY "event_links_insert_own" ON "event_links" AS PERMISSIVE FOR INSERT
 CREATE POLICY "event_links_delete_own" ON "event_links" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("event_links"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "events_select_readable" ON "events" AS PERMISSIVE FOR SELECT TO "authenticated" USING ("events"."user_id" is null or "events"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "events_insert_own" ON "events" AS PERMISSIVE FOR INSERT TO "authenticated" WITH CHECK ("events"."user_id" = (select auth.uid()));--> statement-breakpoint
-CREATE POLICY "events_delete_own" ON "events" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("events"."user_id" = (select auth.uid()));--> statement-breakpoint
+CREATE POLICY "events_delete_own" ON "events" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("events"."user_id" = (select auth.uid()));
+--> statement-breakpoint
 -- Thesis checks are a permanent record of each evaluation (issue #191).
 CREATE TRIGGER thesis_checks_permanent BEFORE UPDATE OR DELETE ON public.thesis_checks FOR EACH ROW EXECUTE FUNCTION public.permanent_record_guard();
 --> statement-breakpoint

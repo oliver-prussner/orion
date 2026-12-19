@@ -1,0 +1,122 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { evidenceRepository } from "@/core/db/repositories/evidence";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import type { SourceCheck } from "@/core/sources/check-url";
+import { asUser, createTestDatabase, createUser } from "./test-database";
+
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+const meta = {
+  type: "website" as const,
+  title: "Made-up company page",
+  publisher: "Test Resources Ltd",
+  publishedOn: "2026-08-28",
+  retrievedAt: new Date("2026-12-16T07:00:00Z"),
+  url: "https://example.com/report",
+};
+
+const reachable: SourceCheck = {
+  outcome: "reachable",
+  httpStatus: 200,
+  finalUrl: "https://example.com/report",
+  contentType: "text/html",
+  bytesRead: 1200,
+  sha256: "a".repeat(64),
+  truncated: false,
+  note: "Fetched.",
+  text: "Revenue $123.4m",
+};
+const missing: SourceCheck = { ...reachable, outcome: "not_found", httpStatus: 404, sha256: null, bytesRead: 0, note: "The page returned 404.", text: null };
+
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let sourceId: string;
+let claimId: string;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+  const repo = evidenceRepository(db, ALICE);
+  const source = await repo.insertSource(meta);
+  sourceId = source.id;
+  const claim = await repo.insertClaim({ text: "Revenue was $123.4 million in FY2026.", category: "company_reported", sourceId, excerpt: "Revenue $123.4m", period: "FY2026" });
+  claimId = claim.id;
+});
+
+describe("evidence checks", () => {
+  it("records source checks and returns the latest per source", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    await repo.recordSourceCheck(sourceId, missing, { found: 0, checked: 0 }, new Date("2026-12-17T00:00:00Z"));
+    const row = await repo.recordSourceCheck(sourceId, reachable, { found: 1, checked: 1 }, new Date("2026-12-18T00:00:00Z"));
+    expect(row).toMatchObject({ outcome: "reachable", httpStatus: 200, excerptsFound: 1, excerptsChecked: 1 });
+    const latest = await repo.latestSourceChecks([sourceId]);
+    expect(latest.get(sourceId)?.outcome).toBe("reachable");
+    expect(await repo.latestSourceChecks([])).toEqual(new Map());
+  });
+
+  it("does not record a check on another user's source", async () => {
+    expect(await evidenceChecksRepository(db, BOB).recordSourceCheck(sourceId, reachable, { found: 0, checked: 0 })).toBeNull();
+    expect((await evidenceChecksRepository(db, BOB).latestSourceChecks([sourceId])).size).toBe(0);
+  });
+
+  it("records claim reviews with an audit entry, latest verdict wins", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    expect(await repo.reviewClaim(claimId, "checked", null, new Date("2026-12-18T00:00:00Z"))).toBe(true);
+    expect(await repo.reviewClaim(claimId, "outdated", "  FY2027 results are out ", new Date("2026-12-19T00:00:00Z"))).toBe(true);
+    const latest = await repo.latestClaimReviews([claimId]);
+    expect(latest.get(claimId)).toMatchObject({ verdict: "outdated", note: "FY2027 results are out" });
+    const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_type = 'claim_reviews' and user_id = $1", [ALICE]);
+    expect(audit.rows[0]?.n).toBe(2);
+  });
+
+  it("does not let another user review a claim", async () => {
+    expect(await evidenceChecksRepository(db, BOB).reviewClaim(claimId, "conflicting")).toBe(false);
+  });
+
+  it("keeps checks and reviews private and append-only under row-level security", async () => {
+    const bobReviews = await asUser(client, BOB, (tx) => tx.query("select * from claim_reviews"));
+    expect(bobReviews.rows).toHaveLength(0);
+    const bobChecks = await asUser(client, BOB, (tx) => tx.query("select * from source_checks"));
+    expect(bobChecks.rows).toHaveLength(0);
+    const updated = await asUser(client, ALICE, (tx) => tx.query("update claim_reviews set verdict = 'checked'"));
+    expect(updated.affectedRows).toBe(0);
+    const deleted = await asUser(client, ALICE, (tx) => tx.query("delete from source_checks"));
+    expect(deleted.affectedRows).toBe(0);
+    const aliceChecks = await asUser(client, ALICE, (tx) => tx.query("select * from source_checks"));
+    expect(aliceChecks.rows).toHaveLength(2);
+  });
+});
+
+describe("claim checks (issue #238)", () => {
+  it("saves drafts for owned claims only, and accepting records ollie's review", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    const { saved, unknownClaims } = await repo.saveClaimChecks(
+      [
+        { claimId, verdict: "contradicted", excerpt: "Revenue $120.0m", sourceReadOn: "2026-12-19", note: null },
+        { claimId: "00000000-0000-4000-8000-0000000000ff", verdict: "not_found", excerpt: null, sourceReadOn: "2026-12-19", note: null },
+      ],
+      "Claude via the Orion connector",
+      new Date("2026-12-19T02:00:00Z"),
+    );
+    expect(saved).toHaveLength(1);
+    expect(unknownClaims).toEqual(["00000000-0000-4000-8000-0000000000ff"]);
+    expect((await repo.latestClaimChecks([claimId])).get(claimId)).toMatchObject({ verdict: "contradicted", status: "pending" });
+
+    expect(await evidenceChecksRepository(db, BOB).acceptClaimCheck(saved[0]!.id)).toBe(false);
+    expect(await repo.acceptClaimCheck(saved[0]!.id, new Date("2026-12-20T00:00:00Z"))).toBe(true);
+    expect(await repo.acceptClaimCheck(saved[0]!.id)).toBe(false);
+    const review = (await repo.latestClaimReviews([claimId])).get(claimId);
+    expect(review).toMatchObject({ verdict: "conflicting" });
+    expect(review!.note).toContain("contradicted by the source");
+  });
+
+  it("refuses a verdict without its passage, and leaves dismissed checks out", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    await expect(repo.saveClaimChecks([{ claimId, verdict: "supported", excerpt: null, sourceReadOn: "2026-12-19", note: null }], "Claude")).rejects.toThrow();
+    const { saved } = await repo.saveClaimChecks([{ claimId, verdict: "not_found", excerpt: null, sourceReadOn: "2026-12-21", note: "Page moved." }], "Claude", new Date("2026-12-21T00:00:00Z"));
+    expect(await repo.dismissClaimCheck(saved[0]!.id)).toBe(true);
+    expect((await repo.latestClaimChecks([claimId])).get(claimId)).toMatchObject({ verdict: "contradicted", status: "accepted" });
+  });
+});

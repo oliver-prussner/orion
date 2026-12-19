@@ -13,8 +13,9 @@ test("the proof-of-value page lists the four counted measures and the judgement 
   const measures = page.getByRole("list", { name: "Proof measures" }).getByRole("listitem");
   await expect(measures).toHaveCount(5);
   await expect(measures.nth(0)).toContainText("Buys and sells with a written thesis");
-  await expect(measures.nth(1)).toContainText("Target: At least 10");
-  await expect(measures.nth(2)).toContainText("Alerts worth reading");
+  await expect(measures.nth(1)).toContainText("Target: At least 5");
+  await expect(measures.nth(2)).toContainText("Event alerts worth reading");
+  await expect(measures.nth(2)).toContainText("Not measured yet");
   await expect(measures.nth(4)).toContainText("Time spent reviewing");
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations).toEqual([]);

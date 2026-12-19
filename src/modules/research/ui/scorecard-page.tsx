@@ -23,8 +23,8 @@ export function ScorecardPage() {
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Prediction scorecard</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        Every valuation with a price and scenario probabilities is a prediction. When its date comes, Orion checks it against the stored price, with splits and stored dividends counted, and
-        scores it. Nothing here can be edited afterwards.
+        Every valuation with a price and scenario probabilities is a prediction. Scenario odds are scored on the company&apos;s reported results for the forecast year, once you record
+        them; returns are checked against the stored price, with splits and stored dividends counted. Nothing here can be edited afterwards.
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ScorecardContent />
@@ -56,8 +56,15 @@ async function ScorecardContent() {
           {scorecard.total} predictions: {scorecard.resolved} scored, {scorecard.pending} still open.
         </p>
         <p className="mt-1 text-sm">
-          Average Brier score for scenario probabilities: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over {scorecard.probabilities.count} scored.{" "}
+          Average Brier score for scenario probabilities, scored on reported results: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over{" "}
+          {scorecard.probabilities.count} scored.{" "}
           <span className="text-muted">0 is perfect; always saying 25% bear, 50% base, 25% bull scores 0.375 when the base case happens.</span>
+        </p>
+        <p className="mt-1 text-sm">
+          Scored on where the share price went instead: <strong>{score(scorecard.priceConvergence.meanBrier)}</strong> over {scorecard.priceConvergence.count}.{" "}
+          <span className="text-muted">
+            This measures the market, not your forecast, so it is kept out of the tables below. Predictions recorded before 19 December 2026 (method 1) were only scored this way.
+          </span>
         </p>
       </section>
 

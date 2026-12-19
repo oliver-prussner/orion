@@ -1,0 +1,108 @@
+import type { Db } from "@/core/db/client";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
+import { describeTemplate, QUALITY_TEMPLATES } from "../services/quality-score";
+import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
+
+const ACTION_LABELS = {
+  buy_candidate: "Buy candidate",
+  wait_for_price: "Good company, wait for a better price",
+  special_situation: "Special situation",
+  not_now: "Not now",
+  insufficient_evidence: "Not enough evidence",
+} as const;
+
+const STATUS_LABELS: Record<string, string> = { measured: "measured", judged: "judged", stale: "stale", missing: "missing" };
+
+/** Starting form values from the latest run of each template, so re-scoring changes only what moved. */
+function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
+  const out: ScoreFormDefaults = {};
+  for (const run of [...runs].reverse()) {
+    const d: Record<string, string> = {};
+    for (const [key, input] of Object.entries(run.inputs)) {
+      if (input.kind === "rubric") {
+        d[`score.${key}`] = String(input.score);
+        d[`reason.${key}`] = input.reason;
+      } else if (input.source !== "Stored annual statements") {
+        d[`value.${key}`] = input.value;
+        d[`source.${key}`] = input.source;
+        d[`category.${key}`] = String(input.category);
+      }
+    }
+    out[run.templateId] = d;
+  }
+  return out;
+}
+
+function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined }) {
+  if (!run) return null;
+  const change = run.total && previous?.total ? run.total.minus(previous.total) : null;
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
+      <p className="text-xs text-muted">
+        {title} · {run.templateId} v{run.templateVersion} · as of {run.asOf}
+      </p>
+      <p className="text-2xl font-semibold">
+        {run.total ? `${run.total.toFixed(1)} / 100` : "No total"} <span className="text-base font-normal text-muted">grade {run.grade}</span>
+      </p>
+      <p className="text-muted">
+        Range {run.low.toFixed(1)} to {run.high.toFixed(1)} · {run.coverage.times(100).toFixed(0)}% of points backed by current evidence
+        {change && !change.isZero() ? ` · ${change.greaterThan(0) ? "up" : "down"} ${change.abs().toFixed(1)} since ${previous!.asOf}` : ""}
+      </p>
+      {run.verdict && (
+        <p>
+          <span className="font-medium">{ACTION_LABELS[run.verdict.action]}</span>
+          {run.verdict.reasons.length > 0 && <span className="text-muted"> · {run.verdict.reasons.join(" ")}</span>}
+        </p>
+      )}
+      <table className="w-full text-left">
+        <caption className="sr-only">{title} by pillar</caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-3 font-normal">Pillar</th>
+            <th className="py-1 pr-3 font-normal">Points</th>
+            <th className="py-1 font-normal">Factors</th>
+          </tr>
+        </thead>
+        <tbody>
+          {run.pillars.map((p) => (
+            <tr key={p.key} className="border-t border-border align-top">
+              <td className="py-1 pr-3">{p.label}</td>
+              <td className="py-1 pr-3 whitespace-nowrap">
+                {Number(p.points).toFixed(1)} of {p.weight}
+              </td>
+              <td className="py-1 text-muted">{p.subFactors.map((f) => `${f.label} ${Number(f.score).toFixed(1)} (${STATUS_LABELS[f.status] ?? f.status})`).join("; ")}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {run.missing.length > 0 && <p className="text-xs text-muted">Missing: {run.missing.length} factors. Strongest pillar: {run.strongest}; weakest: {run.weakest}.</p>}
+    </div>
+  );
+}
+
+/** Quality and opportunity scores for one security (D-041). */
+export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
+  const repo = scoreRunsRepository(db, userId);
+  const [quality, opportunity] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2)]);
+  const templates = QUALITY_TEMPLATES.map(describeTemplate).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
+  return (
+    <section aria-labelledby="scores" className="flex flex-col gap-3">
+      <h2 id="scores" className="text-lg font-semibold">
+        Scores
+      </h2>
+      <p className="text-sm text-muted">
+        Quality asks how good the business is; opportunity asks whether the price is right now. Each is out of 100 with a range and a confidence grade (A to D; D gives no total). A
+        new score adds to the history and never overwrites an old one.
+      </p>
+      {quality.length === 0 && opportunity.length === 0 && <p className="text-sm text-muted">No scores yet.</p>}
+      <ScoreCard title="Quality" run={quality[0]} previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)} />
+      <ScoreCard title="Opportunity" run={opportunity[0]} previous={opportunity[1]} />
+      <details className="text-sm">
+        <summary className="cursor-pointer">{quality.length === 0 ? "Score quality" : "Score quality again"}</summary>
+        <div className="mt-3">
+          <QualityScoreForm securityId={securityId} templates={templates} defaults={defaultsFrom(quality)} initialTemplate={quality[0]?.templateId ?? templates[0]!.id} />
+        </div>
+      </details>
+    </section>
+  );
+}

@@ -6,7 +6,9 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import type { Decimal } from "@/core/finance";
@@ -95,10 +97,12 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         const states = await currentThesisStates({ journal, checks: thesisChecksRepository(db, userId) }, ids);
         return new Map([...states].map(([id, { thesis, state }]) => [id, { statement: thesis.statement, versionNumber: thesis.versionNumber, health: state.health }]));
       },
+      valuations: (ids) => valuationsRepository(db, userId).latestIntrinsicValues(ids),
     },
     list.id,
   );
   const onList = new Set(rows.map((r) => r.securityId));
+  const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
   const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
 
   return (
@@ -110,7 +114,7 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         {list.description && <p className="text-sm text-muted">{list.description}</p>}
       </div>
 
-      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} />}
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} />}
       {rows.some((r) => r.lastClose === null) && (
         <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
       )}
@@ -145,7 +149,16 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
   );
 }
 
-function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
+type LatestScores = Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>;
+
+/** "Quality 72.0 (B) · Opportunity –" for a watchlist row (D-041). */
+function scoreLabel(s: { quality?: ScoreRun; opportunity?: ScoreRun } | undefined): string | null {
+  if (!s) return null;
+  const one = (name: string, r: ScoreRun | undefined) => (r ? `${name} ${r.total ? r.total.toFixed(1) : "no total"} (${r.grade})` : `${name} –`);
+  return `${one("Quality", s.quality)} · ${one("Opportunity", s.opportunity)}`;
+}
+
+function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: LatestScores }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -200,6 +213,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                   Research
                 </Link>
                 <div className="text-xs text-muted">{researchLabel(r.research)}</div>
+                <div className="text-xs text-muted tabular-nums">{scoreLabel(scores.get(r.securityId)) ?? "Not scored yet"}</div>
                 <div className="mt-1 max-w-xs text-xs">
                   {r.thesis ? (
                     <>
@@ -212,10 +226,26 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 </div>
               </td>
               <td className="py-1.5 pr-3">
-                <Link href={`/valuation?security=${r.securityId}`} className="underline">
-                  Valuation
-                </Link>
-                <div className="text-xs text-muted">No valuation yet</div>
+{r.valuation ? (
+                  <>
+                    <Link href={`/valuation?version=${r.valuation.versionId}`} className="underline tabular-nums">
+                      {r.valuation.currency} {r.valuation.valuePerShare.toFixed(2)}
+                    </Link>
+                    <div className="text-xs text-muted tabular-nums">
+                      {r.valuation.low.toFixed(2)}–{r.valuation.high.toFixed(2)} · v{r.valuation.versionNumber} as of {r.valuation.asOf}
+                    </div>
+                    <div className="text-xs tabular-nums">
+                      {r.marginOfSafety ? `Margin of safety ${percent(r.marginOfSafety)}` : <span className="text-muted">Margin of safety pending a price</span>}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Link href={`/valuation?security=${r.securityId}`} className="underline">
+                      Valuation
+                    </Link>
+                    <div className="text-xs text-muted">No valuation yet</div>
+                  </>
+                )}
               </td>
               <td className="py-1.5 pr-3">
                 {r.note ?? <span className="text-muted">–</span>}
