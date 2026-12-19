@@ -13,7 +13,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFilings, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchForm4, fetchSecFilings, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -54,6 +54,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik, since),
+      fetchForm4: (accession, url) => fetchForm4({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, accession, url),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
