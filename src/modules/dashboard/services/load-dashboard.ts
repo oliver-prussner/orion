@@ -1,8 +1,10 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import {
@@ -17,7 +19,8 @@ import {
   type ValuationSummary,
 } from "@/core/finance";
 import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "@/core/portfolio";
-import { attentionItems, missingEntryItems, type AttentionItem } from "./attention";
+import { currentThesisStates } from "@/core/theses/current";
+import { attentionItems, brokenThesisItems, missingEntryItems, type AttentionItem } from "./attention";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
@@ -97,9 +100,24 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
 
   const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
   const actions = await corporateActionsRepository(db).listForSecurities(traded);
-  // Ledger problems first, then entries that look missing, then prices.
+  const theses = await currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) });
+  const brokenIds = [...theses].filter(([, t]) => t.state.health === "broken").map(([id]) => id);
+  const brokenSecurities = await securityMasterRepository(db).findByIds(brokenIds);
+  const broken = brokenThesisItems(
+    brokenIds.map((id) => ({
+      securityId: id,
+      ticker: brokenSecurities.get(id)?.ticker ?? "Unknown",
+      pillars: theses.get(id)!.state.pillars.filter((p) => p.health === "broken").map((p) => p.pillar.title),
+    })),
+  );
+  // Ledger problems first, then broken theses, then entries that look missing, then prices.
   const portfolioItems = attentionItems(snapshot);
-  const attention = [...portfolioItems.filter((i) => i.kind === "ledger"), ...missingEntryItems(snapshot, actions), ...portfolioItems.filter((i) => i.kind !== "ledger")];
+  const attention = [
+    ...portfolioItems.filter((i) => i.kind === "ledger"),
+    ...broken,
+    ...missingEntryItems(snapshot, actions),
+    ...portfolioItems.filter((i) => i.kind !== "ledger"),
+  ];
   const dataProblems = await dataQualityRepository(db).openIssues([...new Set(held)]);
   if (dataProblems.length > 0) {
     const tickers = [...new Set(dataProblems.map((p) => p.ticker))].join(", ");
