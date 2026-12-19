@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import type { JournalState } from "./journal-actions";
-import { scoreQualityAction } from "./score-actions";
+import { scoreOpportunityAction, scoreQualityAction } from "./score-actions";
 
 // No @/core/finance or Zod imports here: client bundle budget (see Valuation notes).
 const INITIAL: JournalState = { status: "idle", message: "" };
@@ -23,7 +23,7 @@ export interface ScoreFormField {
   kind: "metric" | "rubric";
   unit?: string;
   levels?: readonly string[];
-  fromStatements: boolean;
+  automatic: string | null;
 }
 
 export interface ScoreFormTemplate {
@@ -35,8 +35,20 @@ export interface ScoreFormTemplate {
 /** Starting values by form field name (score.x, reason.x, value.x, source.x, category.x). */
 export type ScoreFormDefaults = Record<string, Record<string, string>>;
 
-export function QualityScoreForm({ securityId, templates, defaults, initialTemplate }: { securityId: string; templates: readonly ScoreFormTemplate[]; defaults: ScoreFormDefaults; initialTemplate: string }) {
-  const [state, action, pending] = useActionState(scoreQualityAction, INITIAL);
+export function QualityScoreForm({
+  securityId,
+  templates,
+  defaults,
+  initialTemplate,
+  kind = "quality",
+}: {
+  securityId: string;
+  templates: readonly ScoreFormTemplate[];
+  defaults: ScoreFormDefaults;
+  initialTemplate: string;
+  kind?: "quality" | "opportunity";
+}) {
+  const [state, action, pending] = useActionState(kind === "quality" ? scoreQualityAction : scoreOpportunityAction, INITIAL);
   const [templateId, setTemplateId] = useState(initialTemplate);
   // Controlled so a refused score keeps what was typed (a form action resets the form).
   const [values, setValues] = useState<ScoreFormDefaults>(defaults);
@@ -46,9 +58,9 @@ export function QualityScoreForm({ securityId, templates, defaults, initialTempl
   const pillars = [...new Set(template.fields.map((f) => f.pillar))];
 
   return (
-    <form action={action} aria-label="Score quality" className="flex flex-col gap-3">
+    <form action={action} aria-label={kind === "quality" ? "Score quality" : "Score opportunity"} className="flex flex-col gap-3">
       <input type="hidden" name="securityId" value={securityId} />
-      <label className="flex flex-col gap-1 text-sm">
+      <label className={templates.length > 1 ? "flex flex-col gap-1 text-sm" : "sr-only"}>
         Template
         <select name="templateId" value={templateId} onChange={(e) => setTemplateId(e.target.value)} className={input}>
           {templates.map((t) => (
@@ -65,9 +77,9 @@ export function QualityScoreForm({ securityId, templates, defaults, initialTempl
           {template.fields
             .filter((f) => f.pillar === pillar)
             .map((f) =>
-              f.fromStatements ? (
+              f.automatic ? (
                 <p key={f.key} className="text-sm text-muted">
-                  {f.label}: from stored statements
+                  {f.label}: {f.automatic}
                 </p>
               ) : f.kind === "rubric" ? (
                 <div key={f.key} className="flex flex-col gap-1 text-sm">
@@ -120,7 +132,7 @@ export function QualityScoreForm({ securityId, templates, defaults, initialTempl
       ))}
       <div className="flex items-center gap-3">
         <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
-          Save quality score
+          {kind === "quality" ? "Save quality score" : "Save opportunity score"}
         </button>
         {state.message && (
           <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
