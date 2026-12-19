@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal } from "@/core/finance";
+import { biasChecks, type BiasInputs } from "./bias-checks";
+
+// Made-up records and prices.
+const d = plainDate;
+const closes = [
+  ["2026-01-02", "10"],
+  ["2026-03-02", "8.5"],
+  ["2026-04-01", "7.9"],
+  ["2026-06-01", "7.5"],
+].map(([date, close]) => ({ date: d(date!), close: toDecimal(close!) }));
+const base: BiasInputs = { theses: [], buys: [], holds: [], information: [], closes };
+
+describe("biasChecks", () => {
+  it("flags a thesis rewritten after a 20% fall with nothing new in between", () => {
+    const theses = [
+      { id: "t1", versionNumber: 1, createdOn: d("2026-01-02") },
+      { id: "t2", versionNumber: 2, createdOn: d("2026-04-01") },
+    ];
+    const flags = biasChecks({ ...base, theses });
+    // 10 to 7.9 is a 21% fall
+    expect(flags).toEqual([
+      {
+        kind: "thesis_after_fall",
+        on: "2026-04-01",
+        message: "Thesis v2 was written after the price fell 21.0% (10 to 7.9) since v1, with no new research, bear case or valuation in between.",
+        records: ["t1", "t2"],
+      },
+    ]);
+    // A valuation in between clears it; a note does not.
+    expect(biasChecks({ ...base, theses, information: [{ kind: "valuation", date: d("2026-03-15"), label: "v2" }] })).toEqual([]);
+    expect(biasChecks({ ...base, theses, information: [{ kind: "note", date: d("2026-03-15"), label: "n" }] })).toHaveLength(1);
+  });
+
+  it("does not flag a fall under the threshold", () => {
+    const theses = [
+      { id: "t1", versionNumber: 1, createdOn: d("2026-01-02") },
+      { id: "t2", versionNumber: 2, createdOn: d("2026-03-02") }, // 15% fall
+    ];
+    expect(biasChecks({ ...base, theses })).toEqual([]);
+  });
+
+  it("flags buying 10% lower without new information, using trade prices or the close", () => {
+    const buys = [
+      { id: "b1", source: "trade" as const, date: d("2026-01-02"), price: toDecimal("10.2") },
+      { id: "b2", source: "decision" as const, date: d("2026-03-03"), price: null }, // close 8.5: 16.7% lower
+    ];
+    const [flag] = biasChecks({ ...base, buys });
+    expect(flag).toMatchObject({ kind: "averaging_down", on: "2026-03-03", records: ["b1", "b2"] });
+    expect(flag!.message).toBe("Bought again on 2026-03-03 at 8.5, 16.7% below the buy on 2026-01-02 at 10.2, with no new research, bear case, valuation or note in between.");
+    expect(biasChecks({ ...base, buys, information: [{ kind: "note", date: d("2026-02-01"), label: "n" }] })).toEqual([]);
+  });
+
+  it("flags holding 20% below the first buy with no valuation since", () => {
+    const buys = [{ id: "b1", source: "trade" as const, date: d("2026-01-02"), price: toDecimal("10") }];
+    const holds = [{ id: "h1", decidedOn: d("2026-06-02") }];
+    const flags = biasChecks({ ...base, buys, holds });
+    expect(flags.map((f) => [f.kind, f.records])).toEqual([["holding_without_revaluing", ["b1", "h1"]]]);
+    expect(flags[0]!.message).toContain("25.0% below the first buy (10 to 7.5)");
+    expect(biasChecks({ ...base, buys, holds, information: [{ kind: "valuation", date: d("2026-05-01"), label: "v3" }] })).toEqual([]);
+  });
+});
