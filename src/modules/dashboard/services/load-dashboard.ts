@@ -20,6 +20,7 @@ import {
 } from "@/core/finance";
 import { loadPortfolioRules, portfolioSnapshot, type PortfolioDatabase, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
+import { loadDailyDigest } from "@/core/automations";
 import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
@@ -130,6 +131,11 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
       text: `${dataProblems.length} possible problem${dataProblems.length === 1 ? "" : "s"} in the stored market data for ${tickers}.`,
       href: "/settings#data-quality",
     });
+  }
+  // Alerts that ask for ollie today (D-041): one line linking to the daily digest.
+  const digest = await loadDailyDigest(db, userId);
+  if (digest.actNow.length + digest.reviewToday.length > 0) {
+    attention.push({ kind: "digest", text: `Daily digest: ${digest.headline}`, href: "/digest" });
   }
   if (research.dueForReview.length > 0) {
     const tickers = research.dueForReview.map((e) => e.ticker).join(", ");

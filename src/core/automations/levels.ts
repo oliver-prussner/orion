@@ -29,6 +29,8 @@ export interface AlertLevelInput {
   held: boolean;
   /** For event alerts: the event's kind and category. */
   event?: { kind: string; category: string } | null;
+  /** For risk-signal alerts (#251): which signal fired. */
+  signal?: string | null;
 }
 
 export function alertLevel(input: AlertLevelInput): AlertLevel {
@@ -50,6 +52,9 @@ export function alertLevel(input: AlertLevelInput): AlertLevel {
       return input.materiality === "info" ? "for_record" : "review_today";
     case "bias_review":
       return "review_today";
+    case "risk_signals":
+      // A small rise in shorts is for the record; every other signal asks for a look today.
+      return input.signal === "shorts_rising" && input.materiality !== "material" ? "for_record" : "review_today";
     case "portfolio_summary":
       return "for_record";
   }
