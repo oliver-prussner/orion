@@ -3,15 +3,16 @@ import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "
 
 /**
  * Risk signals before the price moves (issue #251, review I7): research due
- * for review, a position over the policy's single-company limit after a price
+ * for review, research claims resting on sources over a year old, a position over the policy's single-company limit after a price
  * move, a short position rising, and results within seven days. Pure: the run
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
+  claims_aged: "Research evidence aged",
   policy_breach: "Over the policy limit",
   shorts_rising: "Short position rising",
   insider_selling: "Insider selling",
@@ -19,6 +20,8 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
 };
 
 export const RESULTS_SOON_DAYS = 7;
+/** A sourced claim whose source is older than this many days counts as aged (a year of results and announcements has passed). */
+export const CLAIMS_MAX_AGE_DAYS = 365;
 export const SHORTS_LOOKBACK_DAYS = 7;
 /** On-market insider sales (not under a 10b5-1 plan) in the lookback that together reach this many US dollars raise a signal. */
 export const INSIDER_SELLING_USD = "1000000";
@@ -28,6 +31,8 @@ export interface RiskSignalInputs {
   tickers: ReadonlyMap<string, string>;
   /** Published research versions with a review date. */
   reviews: readonly { securityId: string; versionId: string; versionNumber: number; reviewDueOn: PlainDate }[];
+  /** Latest published research with sourced claims older than CLAIMS_MAX_AGE_DAYS. */
+  agedClaims: readonly { securityId: string; versionId: string; versionNumber: number; sourcedClaims: number; agedClaims: number; oldestSourceOn: PlainDate }[];
   /** Policy single-company limit and position weights, when there is a policy and a priced portfolio. */
   concentration: { limitPercent: Decimal; policyVersion: number; weights: ReadonlyMap<string, Decimal> } | null;
   /** Short position events of the last SHORTS_LOOKBACK_DAYS. */
@@ -57,6 +62,22 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       reason: `Research v${r.versionNumber} was due for review on ${r.reviewDueOn}. Check its claims and figures against the latest results and announcements.`,
       figures: { signal: "review_due", versionId: r.versionId, reviewDueOn: r.reviewDueOn },
       evidence: [{ source: `Research version ${r.versionNumber}` }],
+    });
+  }
+
+  for (const c of input.agedClaims) {
+    if (c.agedClaims <= 0 || c.sourcedClaims <= 0) continue;
+    // Notable once at least a quarter of the sourced claims have aged; one alert per version and level.
+    const notable = c.agedClaims * 4 >= c.sourcedClaims;
+    out.push({
+      signal: "claims_aged",
+      key: `claims:${c.versionId}:${notable ? "notable" : "info"}`,
+      securityId: c.securityId,
+      materiality: notable ? "notable" : "info",
+      title: `${t(c.securityId)}: ${c.agedClaims} of ${c.sourcedClaims} research claims rest on sources over a year old`,
+      reason: `Research v${c.versionNumber} cites sources from as early as ${c.oldestSourceOn}; ${c.agedClaims} of its ${c.sourcedClaims} sourced claims rest on sources more than ${CLAIMS_MAX_AGE_DAYS} days old on ${input.today}. Check them against the latest reports before relying on the research.`,
+      figures: { signal: "claims_aged", versionId: c.versionId, agedClaims: c.agedClaims, sourcedClaims: c.sourcedClaims, oldestSourceOn: c.oldestSourceOn },
+      evidence: [{ source: `Research version ${c.versionNumber}` }],
     });
   }
 

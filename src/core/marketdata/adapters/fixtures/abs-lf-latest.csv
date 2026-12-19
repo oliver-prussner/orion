@@ -1,0 +1,3 @@
+DATAFLOW,MEASURE: Measure,SEX: Sex,AGE: Age,TSEST: Adjustment Type,REGION: Region,FREQ: Frequency,TIME_PERIOD: Time Period,OBS_VALUE,UNIT_MEASURE: Unit of Measure,UNIT_MULT: Unit of Multiplier,OBS_STATUS: Observation Status,OBS_COMMENT: Observation Comment,DECIMALS: Decimals
+ABS:LF(1.0.0),M13: Unemployment rate,3: Persons,1599: Total (age),20: Seasonally Adjusted,AUS: Australia,M: Monthly,2026-11,4.83083193,PCT: Percent,0: Units,,,1: One
+ABS:LF(1.0.0),M13: Unemployment rate,3: Persons,1599: Total (age),20: Seasonally Adjusted,AUS: Australia,M: Monthly,2026-10,4.86222005,PCT: Percent,0: Units,,,1: One

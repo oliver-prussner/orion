@@ -71,6 +71,10 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
         return published?.reviewDueOn ? [{ securityId: r.security.id, versionId: published.id, versionNumber: published.versionNumber, reviewDueOn: published.reviewDueOn as PlainDate }] : [];
       });
     },
+    async agedClaims(cutoff, securityIds) {
+      const rows = await researchRepository(db, userId).agedClaims(cutoff, securityIds);
+      return rows.map((r) => ({ ...r, oldestSourceOn: r.oldestSourceOn as PlainDate }));
+    },
     async heldSecurities(today) {
       const snapshot = await portfolioSnapshot(db, userId, today);
       return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));

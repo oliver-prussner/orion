@@ -3,7 +3,8 @@ import type { AccountRow } from "@/core/db/repositories/portfolio";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
-import { brokenThesisItems, missingEntryItems } from "./attention";
+import { rankRules } from "@/core/portfolio";
+import { brokenThesisItems, missingEntryItems, policyItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -52,5 +53,18 @@ describe("brokenThesisItems", () => {
       { kind: "thesis-broken", text: "AAA: thesis pillar broken (Debt falls; Volumes grow). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s1" },
       { kind: "thesis-broken", text: "ZZZ: thesis pillar broken (Margins expand). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s2" },
     ]);
+  });
+
+  it("lists each policy limit the portfolio is over, and nothing when the check could not run", () => {
+    const rules = rankRules([
+      { rule: "max_position", status: "breaks", limitPercent: d(20), actualPercent: d(30), offenders: ["ZZA"] },
+      { rule: "max_sector", status: "holds", limitPercent: d(35), actualPercent: d(34), offenders: [] },
+    ]);
+    const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, unpriced: [], skipped: [] };
+    expect(policyItems(checked)).toEqual([
+      { kind: "policy", text: "Largest position: over the 20% limit at 30% (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
+    ]);
+    expect(policyItems({ ...checked, suggested: false })[0]!.text).toBe("Largest position: over the 20% limit at 30% (ZZA).");
+    expect(policyItems({ status: "no-accounts" })).toEqual([]);
   });
 });
