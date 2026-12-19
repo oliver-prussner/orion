@@ -20,3 +20,9 @@ export const RISK_TIER_OPTIONS: readonly { value: "quality" | "value" | "growth"
   { value: "growth", label: "Growth: value depends on growth coming through" },
   { value: "speculative", label: "Speculative: could lose most of its value" },
 ];
+
+/** Project rows on the explorer form (the snapshot allows up to 20; five covers a typical explorer). */
+export const MAX_EXPLORER_PROJECTS = 5;
+
+/** Phase rows per project for milestone projects such as drug candidates (the snapshot allows up to 6). */
+export const MAX_MILESTONE_PHASES = 4;

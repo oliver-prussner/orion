@@ -50,6 +50,19 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await form.getByRole("button", { name: "Record step" }).click();
   await expect(pipeline.getByRole("listitem")).toHaveCount(2);
 
+  // The opportunity card: an answer needs its evidence category; blanks stay unknown.
+  const card = page.getByRole("region", { name: "Opportunity card" });
+  await card.getByText("Write the card").click();
+  const cardForm = card.getByRole("form", { name: "Write the opportunity card" });
+  await cardForm.getByRole("textbox", { name: "What has happened or is developing" }).fill("Made-up: a new contract worth a fifth of revenue.");
+  await cardForm.getByRole("button", { name: "Save card" }).click();
+  await expect(cardForm.getByRole("status")).toContainText("What has happened or is developing: choose the evidence category");
+  await cardForm.getByRole("combobox", { name: "Evidence category: What has happened or is developing" }).selectOption({ label: "2. Company-reported historical information" });
+  await cardForm.getByRole("button", { name: "Save card" }).click();
+  await expect(cardForm.getByRole("status")).toContainText("Saved card version 1.");
+  await expect(card).toContainText("1 of 10 questions answered");
+  await expect(card).toContainText("Made-up: a new contract worth a fifth of revenue.");
+
   await page.goto("/research/discover");
   const board = page.getByRole("region", { name: "Idea pipeline" });
   await expect(board.getByRole("link", { name: `ASX:${code}` })).toBeVisible();

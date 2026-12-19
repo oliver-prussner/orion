@@ -1,6 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
+import { sectorFillTargets, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities only.
@@ -70,5 +70,30 @@ describe("sectorsRepository", () => {
     );
     expect(audit.rows.map((r) => r.after.source)).toEqual(["commsec-watchlist-csv"]);
     await expect(repo.fillMissing([{ securityId: aaa, sector: "Crypto" as Sector }], "x")).rejects.toThrow(RangeError);
+  });
+
+  it("lists followed US securities with a CIK and no sector, per user, and fills them as the system", async () => {
+    const CAROL = "00000000-0000-4000-8000-00000000000c";
+    await createUser(client, CAROL, "carol@example.com");
+    await client.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('NYSE', 'XNYS', 'New York', 'US', 'USD', 'America/New_York') on conflict (code) do nothing`);
+    const us = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency)
+       select id, t, n, 'stock', 'USD' from exchanges, (values ('UAA', 'Ua Inc'), ('UBB', 'Ub Inc'), ('UCC', 'Uc Inc')) v(t, n)
+       where code = 'NYSE' order by t returning id`,
+    );
+    const [uaa, ubb, ucc] = us.rows.map((r) => r.id) as [string, string, string];
+    await client.query(`insert into security_identifiers (security_id, provider, symbol, valid_from) values ($1, 'sec-edgar', '0000000001', '2026-01-01'), ($2, 'sec-edgar', '0000000002', '2026-01-01')`, [uaa, ubb]);
+    const list = await client.query<{ id: string }>(`insert into watchlists (user_id, name) values ($1, 'US') returning id`, [CAROL]);
+    await client.query(`insert into watchlist_items (user_id, watchlist_id, security_id) values ($1, $2, $3), ($1, $2, $4), ($1, $2, $5), ($1, $2, $6)`, [CAROL, list.rows[0]!.id, uaa, ubb, ucc, aaa]);
+    await sectorsRepository(db, CAROL).set(ubb, "Energy");
+
+    // UBB has a sector, UCC has no CIK, AAA is not on a US exchange.
+    expect(await sectorFillTargets(db, "sec-edgar", ["NYSE", "NASDAQ"])).toEqual([{ userId: CAROL, securityId: uaa, symbol: "0000000001" }]);
+    expect(await sectorFillTargets(db, "sec-edgar", [])).toEqual([]);
+
+    expect(await sectorsRepository(db, CAROL).fillMissing([{ securityId: uaa, sector: "Information Technology" }], "SEC SIC 3571", "system")).toBe(1);
+    const audit = await client.query<{ actor: string }>(`select actor from audit_log where entity_type = 'security_sectors' and user_id = $1 and action = 'create' order by created_at desc limit 1`, [CAROL]);
+    expect(audit.rows[0]!.actor).toBe("system");
+    expect(await sectorFillTargets(db, "sec-edgar", ["NYSE"])).toEqual([]);
   });
 });

@@ -13,6 +13,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_valuations` | Saved DCF versions with bear, base and bull values | No |
 | `get_journal` | Theses, decisions and notes for a security | No |
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
+| `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
 | `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
@@ -24,6 +25,10 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_bear_case_instructions` | Orion's independent bear case instructions and JSON Schema for one company; best run in a new chat (#249) | No |
 | `save_bear_case` | Checks a bear case file and saves it as a draft bear case; only a published one counts for a buy decision (#249) | Draft only |
 | `run_dcf` | What-if on a saved DCF version: changed discount rate, terminal growth or exit multiple, revenue growth, EBIT margin or price, next to the saved figures; saves nothing (#249) | No |
+| `save_valuation_draft` | Values proposed DCF inputs and saves them as a draft; ollie opens it in the valuation form and saves it as a version, or discards it (#249) | Draft only |
+| `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
+| `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |
+| `list_opportunities` | Current opportunity scores grouped by verdict (buy candidate, special situation, wait for price, not now, insufficient evidence), highest first | No |
 
 Tools never change transactions, publish research, store figures or trade: every save creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 

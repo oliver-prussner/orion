@@ -305,33 +305,47 @@ function PerformanceSummary({
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
     ["Time-weighted return", percent(r.timeWeighted)],
-    ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : "Under a year"],
-    ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : "Not enough history"],
-    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : "Needs about a month of prices"],
+    ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : (r.notes.timeWeightedAnnualised ?? "Not available")],
+    ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : (r.notes.moneyWeighted ?? "Not available")],
+    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available")],
     [
       "Largest fall",
       r.risk
         ? r.risk.maxDrawdown.depth.isZero()
           ? "None"
           : `${percent(r.risk.maxDrawdown.depth)} (${r.risk.maxDrawdown.peakDate} to ${r.risk.maxDrawdown.troughDate}, ${r.risk.maxDrawdown.recoveryDate ? `recovered ${r.risk.maxDrawdown.recoveryDate}` : "not yet recovered"})`
-        : "Needs about a month of prices",
+        : (r.notes.risk ?? "Not available"),
     ],
   ];
   if (benchmark) {
     const rel = r.risk?.relative;
-    const missing = "Needs about a month of benchmark prices";
+    const missing = r.notes.relative ?? "Not available";
     rows.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
     rows.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
   }
   return (
-    <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-      {rows.map(([label, value]) => (
-        <div key={label} className="contents">
-          <dt className="text-muted">{label}</dt>
-          <dd className="tabular-nums">{value}</dd>
+    <>
+      {r.excluded.length > 0 && (
+        <div role="note" className="mb-2 rounded border border-amber-500 p-2 text-sm">
+          <p>Left out of these figures (value, flows and returns), so the rest can still be measured:</p>
+          <ul className="list-disc pl-5">
+            {r.excluded.map((e) => (
+              <li key={e.securityId}>
+                {securities.get(e.securityId)?.ticker ?? "?"}: {e.detail}
+              </li>
+            ))}
+          </ul>
         </div>
-      ))}
-    </dl>
+      )}
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-muted">{label}</dt>
+            <dd className="tabular-nums">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
   );
 }
 

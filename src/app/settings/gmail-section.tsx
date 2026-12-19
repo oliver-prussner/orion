@@ -60,6 +60,11 @@ export function GmailSection() {
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <GmailContent />
       </Suspense>
+      <p className="mt-3 max-w-2xl text-sm">
+        The same script also sends CommSec alert emails (announcements, price, volume and ex-dividend alerts, once you switch email alerts on in CommSec) and emails from
+        investor-relations senders you list in its <code>IR_SENDERS</code> line. Orion keeps them as leads to check, never as the record: alerts come from a third party and
+        can be late or missing.
+      </p>
       <p className="mt-3 text-xs text-muted">Revoking a key stops the script at once. The script only reads Gmail; it remembers which emails it sent in its own storage.</p>
     </section>
   );

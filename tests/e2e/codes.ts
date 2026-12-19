@@ -16,6 +16,7 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "IP": "discover.spec.ts",
   "J": "debate.spec.ts",
   "K": "security-search.spec.ts",
+  "L": "credibility.spec.ts",
   "M": "automations.spec.ts",
   "N": "automations.spec.ts",
   "O": "opportunities.spec.ts",
@@ -25,7 +26,9 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "S": "share.spec.ts",
   "T": "theses.spec.ts",
   "V": "valuation.spec.ts",
+  "VD": "valuation.spec.ts",
   "X": "stress-test.spec.ts",
+  "XN": "valuation.spec.ts",
 };
 
 /** A six-character code: the prefix and the last digits of the clock. */
