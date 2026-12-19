@@ -1,7 +1,7 @@
 import { createMcpHandler, getPublicOrigin, withMcpAuth } from "mcp-handler";
 import { supabaseClaimsReader, verifyBearerToken } from "@/core/auth/bearer";
 import { readAuthConfig } from "@/core/auth/config";
-import { CONNECTOR_NAME, CONNECTOR_VERSION, registerOrionTools } from "@/core/ai/tools";
+import { CONNECTOR_INSTRUCTIONS, CONNECTOR_NAME, CONNECTOR_VERSION, registerOrionTools } from "@/core/ai/tools";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured, getDb } from "@/core/db/server";
 
@@ -23,7 +23,7 @@ const mcp = createMcpHandler(
       return { db: getDb(), userId, origin, now: new Date() };
     });
   },
-  { serverInfo: { name: CONNECTOR_NAME, version: CONNECTOR_VERSION } },
+  { serverInfo: { name: CONNECTOR_NAME, version: CONNECTOR_VERSION }, instructions: CONNECTOR_INSTRUCTIONS },
 );
 
 async function verifyToken(request: Request, token?: string) {

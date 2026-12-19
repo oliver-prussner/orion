@@ -7,8 +7,10 @@ import { companyStatementsRepository } from "@/core/db/repositories/company-stat
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
-import type { FinancialStatement } from "@/core/marketdata/types";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { checkStatementsFile, importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
+
+import { preview, type PreviewRow } from "../services/statements-preview";
 
 export type StatementsTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
@@ -31,17 +33,6 @@ export async function statementsTemplateAction(_prev: StatementsTemplateState, f
   return { status: "idle", message: "", prompt: statementsSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }) };
 }
 
-/** One row of the preview: key figures of a period, in the file's units. */
-export interface PreviewRow {
-  period: string;
-  periodEnd: string;
-  revenue: string;
-  netIncome: string;
-  totalAssets: string;
-  equity: string;
-  operatingCashFlow: string;
-}
-
 export type StatementsImportState =
   | { status: "idle"; message: string }
   | { status: "error"; message: string; problems: string[] }
@@ -58,19 +49,6 @@ async function readFileText(form: FormData): Promise<{ text: string; name: strin
   }
   if (typeof pasted === "string" && pasted.trim()) return { text: pasted.trim(), name: "pasted text" };
   return { error: "Choose a statements file or paste its contents." };
-}
-
-function preview(statements: readonly FinancialStatement[]): PreviewRow[] {
-  const rows = new Map<string, PreviewRow>();
-  for (const s of statements) {
-    const row = rows.get(s.periodEnd) ?? { period: s.fiscalPeriod, periodEnd: s.periodEnd, revenue: "", netIncome: "", totalAssets: "", equity: "", operatingCashFlow: "" };
-    const value = (code: string) => s.lineItems.find((l) => l.code === code)?.value.toString() ?? "";
-    if (s.type === "income") Object.assign(row, { revenue: value("revenue"), netIncome: value("net_income") });
-    if (s.type === "balance_sheet") Object.assign(row, { totalAssets: value("total_assets"), equity: value("shareholders_equity") });
-    if (s.type === "cash_flow") Object.assign(row, { operatingCashFlow: value("operating_cash_flow") });
-    rows.set(s.periodEnd, row);
-  }
-  return [...rows.values()].sort((a, b) => b.periodEnd.localeCompare(a.periodEnd));
 }
 
 /** Checks a statements file (with a preview) and, on "import", stores the statements. */
@@ -111,4 +89,39 @@ export async function statementsImportAction(_prev: StatementsImportState, form:
     console.error(error);
     return { status: "error", message: "Something went wrong importing that file. Nothing was saved.", problems: [] };
   }
+}
+
+const DraftId = z.uuid();
+
+/** Imports a statements draft saved through the connector (T14, D-035), after ollie compared it with the report. */
+export async function importStatementsDraftAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const id = DraftId.safeParse(form.get("id"));
+  if (!user || !id.success) return;
+  const db = getDb();
+  const drafts = statementDraftsRepository(db, user.id);
+  const draft = await drafts.get(id.data);
+  if (!draft || draft.status !== "pending") return;
+  try {
+    const result = await importStatementsFile(
+      { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, user.id) },
+      user.id,
+      draft.body,
+      `Orion connector draft ${draft.id}`,
+    );
+    await drafts.markImported(draft.id);
+    revalidatePath(`/research/security/${result.securityId}`);
+  } catch (error) {
+    // A draft that no longer passes the checks stays pending; the page shows its problems.
+    if (!(error instanceof StatementsImportError)) throw error;
+  }
+  revalidatePath("/research/statements");
+}
+
+export async function discardStatementsDraftAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const id = DraftId.safeParse(form.get("id"));
+  if (!user || !id.success) return;
+  await statementDraftsRepository(getDb(), user.id).discard(id.data);
+  revalidatePath("/research/statements");
 }

@@ -1,12 +1,12 @@
 import { z } from "zod";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
-import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { relationshipsRepository, RELATIONSHIP_WORDING } from "@/core/db/repositories/relationships";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone } from "@/core/finance";
@@ -15,7 +15,7 @@ import { importResearchFile, ResearchImportError } from "@/core/research/import"
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
-import { importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
+import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
 /**
@@ -301,31 +301,32 @@ const getStatementsInstructions = defineTool({
 
 const saveStatements = defineTool({
   name: "save_statements",
-  title: "Save financial statements",
+  title: "Save financial statements as a draft",
   description:
-    "Saves a statements file (the JSON described by get_statements_instructions). Orion checks it first (balance sheet balances, subtotals, period lengths) and returns any problems to fix. Saved figures replace earlier ones for the same periods and are used for ratios, valuations and comparisons.",
+    "Saves a statements file (the JSON described by get_statements_instructions) as a draft in Orion. Orion checks it first (balance sheet balances, subtotals, period lengths) and returns any problems to fix. Nothing is stored as figures yet: ollie compares the draft with the annual report and imports or discards it on Orion's statements page.",
   input: z.object({ file: z.string().min(2).describe("The statements file as JSON text.") }),
   readOnly: false,
   async run(ctx, { file }) {
     if (new TextEncoder().encode(file).length > MAX_STATEMENTS_FILE_BYTES) throw new ToolInputError(`The statements file is larger than ${MAX_STATEMENTS_FILE_BYTES / 1024} KB.`);
+    let checked;
     try {
-      const result = await importStatementsFile(
-        { securities: securityMasterRepository(ctx.db), companyStatements: companyStatementsRepository(ctx.db, ctx.userId) },
-        ctx.userId,
-        file,
-        "Orion connector",
-        ctx.now,
-      );
-      return {
-        saved: result.statementsWritten,
-        periods: [...new Set(result.statements.map((s) => s.fiscalPeriod))],
-        warnings: result.warnings,
-        companyAt: `${ctx.origin}/research/security/${result.securityId}`,
-      };
+      checked = checkStatementsFile(file);
     } catch (error) {
       if (error instanceof StatementsImportError) throw new ToolInputError(error.message, error.problems);
       throw error;
     }
+    const { exchange, code, name } = checked.file.company;
+    const periods = [...new Set(checked.statements.map((s) => s.fiscalPeriod))];
+    const draft = await statementDraftsRepository(ctx.db, ctx.userId).create({ exchange, code, companyName: name, periods, body: file, source: "Orion connector" });
+    return {
+      saved: "draft",
+      draftId: draft.id,
+      company: `${exchange}:${code}`,
+      periods,
+      warnings: checked.warnings,
+      nextStep: "ollie compares the key figures with the annual report and imports the draft in Orion. Until then no stored figures change.",
+      reviewAt: `${ctx.origin}/research/statements#drafts`,
+    };
   },
 });
 
