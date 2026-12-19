@@ -127,7 +127,15 @@ export function pricesRepository(db: Database) {
         join securities s on s.id = w.security_id
         join exchanges e on e.id = s.exchange_id
         where s.status = 'active'
-        order by w.held desc, latest_date asc nulls first, s.ticker`);
+        -- Spend calls by coverage tier (issue #253): held first, then covered companies (researched, valued or
+        -- pinned covered by any user), then the stalest; companies pinned to "universe" by every user go last.
+        order by w.held desc,
+          (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier = 'covered')
+            or exists (select 1 from research_reports r where r.security_id = s.id)
+            or exists (select 1 from valuation_versions v where v.security_id = s.id)) desc,
+          (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier <> 'universe')
+            or not exists (select 1 from coverage_tiers c where c.security_id = s.id)) desc,
+          latest_date asc nulls first, s.ticker`);
       return rowsOf<SyncTargetRow>(result).map((r) => ({
         securityId: r.security_id,
         ticker: r.ticker,

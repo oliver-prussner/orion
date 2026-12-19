@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type Materiality, type PlainDate } from "@/core/finance";
 import type * as schema from "../schema";
-import { auditLog, eventLinks, events, exchanges, securities } from "../schema";
+import { auditLog, entities, eventLinks, events, exchanges, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -163,9 +163,46 @@ export function eventsRepository(db: Database, userId: string) {
           .where(and(eq(events.userId, userId), eq(events.id, id)))
           .returning();
         if (!row) return false;
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "delete", entityType: "events", entityId: id, before: snapshot(row, links.map((l) => l.securityId)) });
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "delete", entityType: "events", entityId: id, before: snapshot(row, links.flatMap((l) => (l.securityId ? [l.securityId] : []))) });
         return true;
       });
+    },
+
+    /**
+     * Links an event the user can see (theirs or a public one) to one of their
+     * entities: a theme, commodity, person or unlisted company (issue #253).
+     * Returns false when the event or entity is not theirs to link; a repeat
+     * link is a no-op.
+     */
+    async linkEntity(eventId: string, entityId: string): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [event] = await tx.select({ id: events.id }).from(events).where(and(visible, eq(events.id, eventId)));
+        const [entity] = await tx.select({ id: entities.id }).from(entities).where(and(eq(entities.userId, userId), eq(entities.id, entityId)));
+        if (!event || !entity) return false;
+        const [link] = await tx.insert(eventLinks).values({ eventId, entityId, userId }).onConflictDoNothing().returning();
+        if (link) {
+          await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "event_links", entityId: link.id, after: { eventId, entityId } });
+        }
+        return true;
+      });
+    },
+
+    /** Active events linked to one of the user's entities, newest first. */
+    async forEntity(entityId: string, from: PlainDate, to: PlainDate): Promise<OrionEvent[]> {
+      const rows = await db
+        .select()
+        .from(events)
+        .where(
+          and(
+            visible,
+            eq(events.status, "active"),
+            gte(events.occurredOn, from),
+            lte(events.occurredOn, to),
+            inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(and(eq(eventLinks.entityId, entityId), eq(eventLinks.userId, userId)))),
+          ),
+        )
+        .orderBy(desc(events.occurredOn), desc(events.retrievedAt));
+      return withSecurities(db, rows);
     },
 
     async get(id: string): Promise<OrionEvent | null> {
@@ -236,7 +273,7 @@ export function sharedEventsRepository(db: Database) {
         .innerJoin(events, eq(events.id, eventLinks.eventId))
         .where(and(eq(events.source, source), eq(events.kind, kind), isNull(events.userId), eq(events.status, "active"), inArray(eventLinks.securityId, [...securityIds])))
         .orderBy(eventLinks.securityId, desc(events.occurredOn), desc(events.retrievedAt));
-      for (const r of rows) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
+      for (const r of rows) if (r.securityId) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
       return out;
     },
   };

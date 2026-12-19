@@ -1,3 +1,5 @@
+import { coverageRepository } from "@/core/db/repositories/coverage";
+import { CoverageLine } from "./coverage-line";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -66,6 +68,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     journal.notes(securityId),
     bearCasesRepository(db, user.id).list(securityId),
   ]);
+  const coverage = await coverageRepository(db, user.id).forSecurity(securityId);
   const versions = report?.versions ?? [];
   const published = versions.find((v) => v.status === "published") ?? null;
   const links = {
@@ -95,6 +98,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <h1 className="text-2xl font-semibold tracking-tight">
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
+        <CoverageLine securityId={securityId} coverage={coverage} />
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />

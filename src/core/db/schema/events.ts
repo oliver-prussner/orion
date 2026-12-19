@@ -5,6 +5,7 @@ import { materialityEnum } from "./automations";
 import { id, timestamps } from "./columns";
 import { users } from "./core";
 import { securities } from "./market";
+import { entities } from "./relationships";
 
 // Event spine (Stage C, issue #199; ARCHITECTURE §12.1). One table for every
 // dated thing that happened to a company or market: announcements, filings,
@@ -66,7 +67,12 @@ export const events = pgTable(
   ],
 ).enableRLS();
 
-/** Which securities an event is about (entities join here later, ARCHITECTURE §12.2). Same owner as the event. */
+/**
+ * What an event is about: a security, or one of ollie's entities (a theme,
+ * commodity, person or unlisted company; ARCHITECTURE §12.2, issue #253).
+ * Security links have the event's owner (null for public sources); entity
+ * links are always ollie's own, even on a public event, because entities are.
+ */
 export const eventLinks = pgTable(
   "event_links",
   {
@@ -75,14 +81,17 @@ export const eventLinks = pgTable(
       .notNull()
       .references(() => events.id, { onDelete: "cascade" }),
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
-    securityId: uuid("security_id")
-      .notNull()
-      .references(() => securities.id),
+    securityId: uuid("security_id").references(() => securities.id),
+    entityId: uuid("entity_id").references(() => entities.id, { onDelete: "cascade" }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("event_links_event_security_uq").on(t.eventId, t.securityId),
+    uniqueIndex("event_links_event_entity_uq").on(t.eventId, t.entityId),
     index("event_links_security_idx").on(t.securityId),
+    index("event_links_entity_idx").on(t.entityId),
+    check("event_links_one_target", sql`(security_id is null) <> (entity_id is null)`),
+    check("event_links_entity_owned", sql`entity_id is null or user_id is not null`),
     pgPolicy("event_links_select_readable", { for: "select", to: authenticatedRole, using: readable(t.userId) }),
     pgPolicy("event_links_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
     pgPolicy("event_links_delete_own", { for: "delete", to: authenticatedRole, using: own(t.userId) }),

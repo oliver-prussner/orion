@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { EventError, eventsRepository, sharedEventsRepository, type ProviderEvent } from "@/core/db/repositories/events";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -95,6 +96,25 @@ describe("event store", () => {
     await expect(client.query(`update events set title = 'Changed' where external_id = '0000000000-26-000777'`)).rejects.toThrow(/permanent record/);
     await expect(client.query(`delete from events where external_id = '0000000000-26-000777'`)).rejects.toThrow(/permanent record/);
     await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
+  });
+
+  it("links events to the user's own entities, and reads events by entity (issue #253)", async () => {
+    const theme = await relationshipsRepository(db, ALICE).ensureEntity({ kind: "theme", name: "Lithium supply" });
+    const bobs = await relationshipsRepository(db, BOB).ensureEntity({ kind: "theme", name: "Bob's theme" });
+    await sharedEventsRepository(db).record("sec-edgar", [filing("entity-1", "2026-12-02")]);
+    const shared = (await repo().between(plainDate("2026-12-02"), plainDate("2026-12-02"))).find((e) => e.title === "8-K: current report")!;
+    expect(await repo().linkEntity(shared.id, theme.id)).toBe(true);
+    expect(await repo().linkEntity(shared.id, theme.id)).toBe(true); // repeat: no second row
+    expect(await repo().linkEntity(shared.id, bobs.id)).toBe(false); // not Alice's entity
+    expect((await repo().forEntity(theme.id, plainDate("2026-12-01"), plainDate("2026-12-31"))).map((e) => e.id)).toEqual([shared.id]);
+    expect(await repo(BOB).forEntity(theme.id, plainDate("2026-12-01"), plainDate("2026-12-31"))).toEqual([]);
+    const links = await client.query<{ n: number }>("select count(*)::int as n from event_links where entity_id = $1", [theme.id]);
+    expect(links.rows[0]!.n).toBe(1);
+    // An entity link names one target and is always owned; another user's entity is refused by the database too.
+    await expect(client.query("insert into event_links (event_id, user_id, entity_id) values ($1, $2, $3)", [shared.id, ALICE, bobs.id])).rejects.toThrow(/same user/);
+    await expect(client.query("insert into event_links (event_id, user_id) values ($1, $2)", [shared.id, ALICE])).rejects.toThrow(/event_links_one_target/);
+    // The entity link does not change the event's securities.
+    expect((await repo().get(shared.id))!.securities.map((s) => s.id)).toEqual([bbb]);
   });
 
   it("finds the newest short position recorded for each security", async () => {

@@ -59,6 +59,9 @@ describe("investment policy versions (#189)", () => {
     expect((await repo.history()).map((v) => v.changeSummary)).toEqual(["Tighter", "First version"]);
     const audit = await db.execute(sql`select count(*)::int as n from audit_log where entity_type = 'investment_policy_versions' and user_id = ${USER}`);
     expect((audit.rows ?? audit)[0]).toEqual({ n: 2 });
+    // A saved version is a permanent record (review T7, issue #253).
+    await expect(client.query(`update investment_policy_versions set goals = 'changed' where user_id = $1`, [USER])).rejects.toThrow(/permanent record/);
+    await expect(client.query(`delete from investment_policy_versions where user_id = $1`, [USER])).rejects.toThrow(/permanent record/);
   });
 
   it("keeps each user's policy apart and rejects bad limits", async () => {
