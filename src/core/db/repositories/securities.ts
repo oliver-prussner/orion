@@ -72,8 +72,13 @@ export function securityMasterRepository(db: Database) {
       return new Map(rows.map((r) => [r.security.id, { ...r.security, exchangeCode: r.exchangeCode }]));
     },
 
-    /** Active listings with their exchange code, by ticker; at most `limit` rows (the discovery universe). */
-    async listActive(limit = 2000): Promise<(SecurityRow & { exchangeCode: string })[]> {
+    /**
+     * Active listings with their exchange code, by ticker (the discovery universe).
+     * The cap is a guard against a runaway master, set well above every ASX
+     * listing plus the US companies Orion tracks; ids are later passed to
+     * `inArray`, so keep it under Postgres's 65,535 parameter limit.
+     */
+    async listActive(limit = 20_000): Promise<(SecurityRow & { exchangeCode: string })[]> {
       const rows = await db
         .select({ security: securities, exchangeCode: exchanges.code })
         .from(securities)

@@ -22,6 +22,7 @@ import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } fro
 import { currentThesisStates } from "@/core/theses/current";
 import { loadDailyDigest } from "@/core/automations";
 import { attentionItems, brokenThesisItems, missingEntryItems, type AttentionItem } from "./attention";
+import { loadOpportunityCards, type OpportunityCards } from "./opportunities";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
@@ -45,6 +46,8 @@ export interface DashboardData {
   research: ResearchOverview;
   /** Price against each saved intrinsic value; empty when no valuation is saved. */
   gaps: ValuationGap[];
+  /** Top companies by opportunity score (D-041). */
+  opportunities: OpportunityCards;
 }
 
 /** Everything the dashboard shows, read-only, for one user. */
@@ -138,6 +141,9 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     attention.push({ kind: "review-due", text: `Research due for review: ${tickers}.`, href: "/research" });
   }
 
+  const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
+  const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
+
   return {
     asOf,
     financialYear,
@@ -148,5 +154,6 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     moves: watchlistMoves(listItems, latestWatched, whenAdded),
     research,
     gaps,
+    opportunities,
   };
 }
