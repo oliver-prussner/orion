@@ -1,0 +1,49 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import { securityCode } from "./codes";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and trades only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
+
+test("see capital gains by financial year and parcels nearing the 12-month discount", async ({ page }) => {
+  const name = `CGT ${Date.now()}`;
+  const code = securityCode("CG");
+
+  await page.goto("/portfolio");
+  await page.getByLabel("Account name").fill(name);
+  await page.getByRole("button", { name: "Add account" }).click();
+  const account = page.getByRole("article", { name: new RegExp(name) });
+  const trade = async (type: "buy" | "sell", date: string, units: string, price: string, company?: string) => {
+    await account.getByLabel("Type").selectOption(type);
+    await account.getByLabel("Date", { exact: true }).fill(date);
+    await account.getByLabel("ASX code").fill(code);
+    await account.getByLabel("Units").fill(units);
+    await account.getByLabel("Price per unit").fill(price);
+    if (company) await account.getByLabel("Company name").fill(company);
+    await account.getByRole("button", { name: "Add transaction" }).click();
+  };
+  // 100 bought on 2024-01-10, 40 sold on 2025-03-03 at 12: an 80 gain, held over 12 months (FY2025).
+  await trade("buy", "2024-01-10", "100", "10", "CAPITAL GAINS TEST LTD");
+  await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);
+  await trade("sell", "2025-03-03", "40", "12");
+  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(3);
+  // 10 more bought 330 days ago: qualify for the discount in 36 days.
+  await trade("buy", daysAgo(330), "10", "10");
+  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(4);
+
+  await page.getByRole("link", { name: "Capital gains by financial year" }).first().click();
+  await expect(page.getByRole("heading", { level: 1, name: "Capital gains" })).toBeVisible();
+  await expect(page.getByRole("note")).toContainText("not tax advice");
+  const sale = page.getByRole("table", { name: "Parcels sold in FY2025" }).getByRole("row", { name: new RegExp(code) });
+  await expect(sale).toContainText("80.00");
+  await expect(sale).toContainText("Yes");
+  const nearing = page.getByRole("table", { name: "Parcels nearing the 12-month discount" }).getByRole("row", { name: new RegExp(code) });
+  await expect(nearing).toContainText(daysAgo(330));
+  await expect(page.getByRole("table", { name: "Capital gains by financial year" })).toContainText("FY2025");
+
+  // WCAG A/AA (issue #107).
+  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+});

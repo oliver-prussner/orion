@@ -9,3 +9,4 @@ export * from "./policy-rules";
 export * from "./correlations";
 export * from "./stress";
 export * from "./income";
+export * from "./capital-gains";

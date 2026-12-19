@@ -39,6 +39,8 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await expect(page.getByRole("heading", { level: 1, name: "Bear case 1" })).toBeVisible();
   await expect(page.getByText("Moderate case against")).toBeVisible();
   await expect(page.getByRole("heading", { name: /Funding gap means heavy dilution/ })).toBeVisible();
+  // The import navigates here from a Server Action and Next.js streams the <title> in after; check once it is there.
+  await expect(page).toHaveTitle(/\S/);
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   await page.getByRole("button", { name: "Publish bear case" }).click();
