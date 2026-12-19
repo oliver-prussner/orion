@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { type AnyPgColumn, check, date, index, integer, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole } from "drizzle-orm/supabase";
 import { currencyCheck, currencyCode, id, timestamps } from "./columns";
 import { licenceEnum, securities } from "./market";
@@ -7,8 +7,12 @@ import { licenceEnum, securities } from "./market";
 // Financial statements as reported (ARCHITECTURE §4, roadmap B6, issue #38).
 // Reference data shared by all users: signed-in users read it; only server jobs
 // write it. The provider's raw response stays in provider_responses (found by
-// provider and retrieved_at), so a restated figure replaces the stored line but
-// the original remains on record.
+// provider and retrieved_at).
+//
+// Point-in-time (ARCHITECTURE §12.7, review T5): a restated period is a new
+// report row that `supersedes_id` the one before, with its own lines; the old
+// row only gets `superseded_at`. Readers take the row with no `superseded_at`,
+// or, as of a past moment, the row known then and not yet superseded.
 
 const readForSignedIn = (name: string) => pgPolicy(name, { for: "select", to: authenticatedRole, using: sql`true` });
 
@@ -36,11 +40,22 @@ export const financialReports = pgTable(
     unit: numeric("unit").notNull(),
     provider: text("provider").notNull(),
     licence: licenceEnum("licence").notNull(),
+    /** When the figures were last confirmed by the provider (a re-fetch with the same figures moves only this). */
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** When Orion first held these figures. Never changes. */
+    knownAt: timestamp("known_at", { withTimezone: true }).notNull(),
+    /** The earlier version of the same period that this restatement replaces. */
+    supersedesId: uuid("supersedes_id").references((): AnyPgColumn => financialReports.id),
+    /** When a restatement replaced these figures; null while current. */
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
-    uniqueIndex("financial_reports_period_uq").on(t.securityId, t.statementType, t.periodLength, t.periodEnd, t.provider),
+    uniqueIndex("financial_reports_period_uq")
+      .on(t.securityId, t.statementType, t.periodLength, t.periodEnd, t.provider)
+      .where(sql`superseded_at is null`),
+    uniqueIndex("financial_reports_supersedes_uq").on(t.supersedesId),
+    check("financial_reports_superseded_after_known", sql`superseded_at is null or superseded_at >= known_at`),
     index("financial_reports_security_idx").on(t.securityId, t.periodEnd),
     check("financial_reports_currency_format", currencyCheck("currency")),
     check("financial_reports_period_order", sql`period_start <= period_end`),
