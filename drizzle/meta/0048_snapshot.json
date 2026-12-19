@@ -1,5 +1,5 @@
 {
-  "id": "565ced32-e610-48d9-b45c-2217ca6ea141",
+  "id": "ea4be97d-c784-40ea-a9f6-9e2259bc0c0f",
   "prevId": "0621874d-f854-4558-837c-ef9ac370bfed",
   "version": "7",
   "dialect": "postgresql",
@@ -5755,12 +5755,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "conviction": {
-          "name": "conviction",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5881,10 +5875,6 @@
         }
       },
       "checkConstraints": {
-        "theses_conviction_range": {
-          "name": "theses_conviction_range",
-          "value": "conviction is null or conviction between 1 and 5"
-        },
         "theses_pillars_array": {
           "name": "theses_pillars_array",
           "value": "jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6"
@@ -6441,6 +6431,20 @@
           "primaryKey": false,
           "notNull": true
         },
+        "level": {
+          "name": "level",
+          "type": "alert_level",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'review_today'"
+        },
+        "pushed_at": {
+          "name": "pushed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "title": {
           "name": "title",
           "type": "text",
@@ -6546,6 +6550,27 @@
             },
             {
               "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "alerts_user_pushed_idx": {
+          "name": "alerts_user_pushed_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "pushed_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -12390,6 +12415,15 @@
         "pass",
         "fail",
         "unknown"
+      ]
+    },
+    "public.alert_level": {
+      "name": "alert_level",
+      "schema": "public",
+      "values": [
+        "act_now",
+        "review_today",
+        "for_record"
       ]
     },
     "public.alert_rating": {

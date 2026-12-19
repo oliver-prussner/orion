@@ -5,3 +5,6 @@ export * from "./run";
 export * from "./handler";
 export * from "./deps";
 export * from "./summary";
+export * from "./levels";
+export * from "./digest";
+export * from "./digest-load";

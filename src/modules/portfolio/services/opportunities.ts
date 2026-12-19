@@ -14,6 +14,8 @@ export interface OpportunityRow {
   readonly held: boolean;
   readonly expected: ExpectedReturnNow | null;
   readonly thesis: Health | null | undefined;
+  /** Latest opportunity score run (capped score and action), when one exists. */
+  readonly score?: { readonly value: Decimal | null; readonly action: string; readonly asOf: string } | null;
 }
 
 export interface OpportunityView {
@@ -29,6 +31,7 @@ export function opportunityView(rows: readonly OpportunityRow[], requiredReturnP
     expectedReturn: r.expected?.expectedReturn ?? null,
     downside: r.expected?.downside ?? null,
     unrankedReason: r.expected === null ? "No valuation saved yet." : (r.expected.reason ?? undefined),
+    opportunityScore: r.score?.value ?? null,
   }));
   return { ranking: rankOpportunities(candidates, requiredReturnPercent), rows: new Map(rows.map((r) => [r.securityId, r])) };
 }
