@@ -190,3 +190,61 @@ test("value a company against its peers' multiples and save the version", async 
   await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Comparables versions" })).toContainText("AUD 13.00 to 23.00, mid 18.00 (3 peers)");
 });
+
+test("open a valuation proposed through the connector, then save it as a version", async ({ page }) => {
+  const code = `VD${String(Date.now()).slice(-4)}`;
+  // The hand-worked example (base 17.31 per share), saved as a draft the way the connector does.
+  const year = (label: string, growth: string, margin: string) => ({
+    label,
+    revenueGrowth: growth,
+    ebitMargin: margin,
+    taxRate: "0.30",
+    depreciationToRevenue: "0.05",
+    capexToRevenue: "0.05",
+    netWorkingCapitalToRevenue: "0.10",
+  });
+  const scenario = (growth: string, margin: string, g: string) => ({
+    discountRate: "0.10",
+    terminal: { method: "perpetuity_growth", growthRate: g },
+    years: [year("FY2027", growth, margin), year("FY2028", growth, margin)],
+    rationale: "",
+  });
+  const inputs = {
+    format: 1,
+    currency: "AUD",
+    unit: "1000000",
+    timing: "end_of_year",
+    baseRevenue: "100",
+    baseNetWorkingCapital: "10",
+    debt: "30",
+    cash: "10",
+    otherClaims: "0",
+    nonOperatingAssets: "0",
+    sharesOutstanding: "10000000",
+    scenarios: { bear: scenario("0", "0.10", "0.02"), base: scenario("0.10", "0.20", "0.02"), bull: scenario("0.10", "0.20", "0.03") },
+    requiredMarginOfSafety: "0.25",
+  };
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Example Draft Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    await sql`insert into valuation_drafts (user_id, security_id, inputs, notes, source)
+              values (${process.env.ORION_E2E_USER_ID!}, ${security!.id}, ${sql.json(inputs)}, 'Growth from the made-up annual report.', 'Claude via the Orion connector')`;
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/valuation");
+  const waiting = page.getByRole("region", { name: /Waiting for you/ });
+  await waiting.getByRole("link", { name: `ASX:${code}` }).click();
+  await expect(page.getByRole("region", { name: "Waiting for you: proposed valuations" })).toContainText("base AUD 17.31");
+  await expect(page.locator('[name="baseRevenue"]')).toHaveValue("100");
+  await expect(page.getByRole("textbox", { name: /^Notes: reasons/ })).toHaveValue("Growth from the made-up annual report.");
+  await page.getByRole("button", { name: "Value and save version" }).click();
+
+  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+  await expect(page.getByText("AUD 17.31").first()).toBeVisible();
+  await page.goto("/valuation");
+  await expect(page.getByRole("region", { name: /Waiting for you/ })).toHaveCount(0);
+});

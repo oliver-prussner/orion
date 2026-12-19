@@ -8,6 +8,7 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone, SCENARIO_NAMES, toDecimal, ValuationError, type ScenarioName } from "@/core/finance";
@@ -17,7 +18,7 @@ import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchSessionPrompt } from "@/core/research/template";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
-import { runValuation, type ValuationInputs } from "@/core/valuation/inputs";
+import { runValuation, valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
@@ -561,6 +562,45 @@ const runDcf = defineTool({
   },
 });
 
+const saveValuationDraft = defineTool({
+  name: "save_valuation_draft",
+  title: "Save DCF inputs as a draft",
+  description:
+    "Saves proposed DCF inputs (bear, base and bull scenarios: discount rate, terminal method, yearly revenue growth, EBIT margin, tax, depreciation, capex and working capital ratios, plus the balance sheet base) as a draft for one security. Orion values them with its tested finance library and returns the values per share, or the problem to fix. Nothing becomes a valuation version: ollie opens the draft in the valuation form, changes what they want and saves it as their own, or discards it. Use get_valuations to start from the saved inputs.",
+  input: z.object({
+    security: SecurityRef,
+    inputs: valuationInputsSchema.describe("The full DCF input snapshot, in the same shape get_valuations returns as inputs. Rates are fractions (0.09 = 9%)."),
+    notes: z.string().trim().max(5000).optional().describe("Why these assumptions, with the sources they rest on."),
+  }),
+  readOnly: false,
+  async run(ctx, { security, inputs, notes }) {
+    const sec = await resolveSecurity(ctx, security);
+    let saved;
+    try {
+      saved = await valuationDraftsRepository(ctx.db, ctx.userId).create({ securityId: sec.id, inputs, notes: notes || null, source: "Claude via the Orion connector" });
+    } catch (error) {
+      if (error instanceof ValuationError) throw new ToolInputError(`These inputs cannot be valued: ${error.message}`);
+      throw error;
+    }
+    const { draft, outputs } = saved;
+    return {
+      saved: "draft",
+      draftId: draft.id,
+      security: label(sec),
+      currency: outputs.currency,
+      valuePerShare: {
+        bear: r4(outputs.scenarios.bear.valuePerShare),
+        base: r4(outputs.scenarios.base.valuePerShare),
+        bull: r4(outputs.scenarios.bull.valuePerShare),
+        probabilityWeighted: r4(outputs.weightedValuePerShare),
+      },
+      terminalShareOfBaseValue: r4(outputs.scenarios.base.terminalShareOfEnterpriseValue),
+      nextStep: "ollie opens the draft in the valuation form, checks and changes the assumptions, and saves it as a version, or discards it. Until then no valuation changes.",
+      reviewAt: `${ctx.origin}/valuation?security=${sec.id}&draft=${draft.id}`,
+    };
+  },
+});
+
 const getRelationships = defineTool({
   name: "get_relationships",
   title: "Company links",
@@ -610,5 +650,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getBearCaseInstructions,
   saveBearCase,
   runDcf,
+  saveValuationDraft,
 ] as unknown as readonly OrionTool[];
 
