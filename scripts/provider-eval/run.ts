@@ -257,7 +257,28 @@ async function main(): Promise<void> {
     }
     case "quarterly": {
       // Layout of Appendix 5B / 4C PDFs as pdf.js reads them, from company websites (public documents).
-      const { extractPdfCells, groupIntoLines } = await import("../../src/core/sources/pdf-text.ts");
+      const { getDocumentProxy } = await import("unpdf");
+      type Cell = { text: string; x: number; y: number; page: number };
+      const readLines = async (bytes: Uint8Array) => {
+        const pdf = await getDocumentProxy(bytes);
+        const out: { page: number; y: number; cells: Cell[] }[] = [];
+        for (let p = 1; p <= Math.min(pdf.numPages, 120); p += 1) {
+          const content = await (await pdf.getPage(p)).getTextContent();
+          const cells: Cell[] = [];
+          for (const item of content.items as { str?: string; transform?: number[] }[]) {
+            if (!item.str || !item.str.trim() || !item.transform) continue;
+            cells.push({ text: item.str, x: item.transform[4]!, y: item.transform[5]!, page: p });
+          }
+          cells.sort((a, b) => b.y - a.y || a.x - b.x);
+          for (const c of cells) {
+            const last = out.at(-1);
+            if (last && last.page === p && Math.abs(last.y - c.y) <= 2) last.cells.push(c);
+            else out.push({ page: p, y: c.y, cells: [c] });
+          }
+          for (const l of out) l.cells.sort((a, b) => a.x - b.x);
+        }
+        return out;
+      };
       const docs = [
         ["5B", "https://carnarvon.com.au/wp-content/uploads/2026/07/3095141.pdf"],
         ["4C", "https://investorsmedia.mesoblast.com/static-files/ff0edb0e-99fc-4c2c-bd9b-db3bebddcb6f"],
@@ -271,7 +292,7 @@ async function main(): Promise<void> {
             results.push(false);
             continue;
           }
-          const lines = groupIntoLines(await extractPdfCells(bytes, { maxBytes: 30 * 1024 * 1024, maxPages: 120 }));
+          const lines = await readLines(bytes);
           const start = lines.findIndex((l) => /Appendix (4C|5B)/i.test(l.cells.map((c) => c.text).join(" ")) && /cash flow report/i.test(l.cells.map((c) => c.text).join(" ")));
           const slice = start < 0 ? lines.slice(0, 40) : lines.slice(start, start + 260);
           log({ form, url, status: res.status, bytes: bytes.byteLength, lines: lines.length, start, ok: true });
