@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import type { PlainDate } from "./dates";
 import type { Decimal } from "./decimal";
+import { freeCashFlow } from "./cash-flow";
 import { mergeStatements, type StatementInput } from "./ratios";
 
 /**
@@ -45,11 +46,12 @@ export function outcomesFromStatements(statements: readonly StatementInput[]): O
     const { revenue, operating_income: ebit, operating_cash_flow: ocf, capital_expenditure: capex } = p.lines;
     if (revenue) out.push({ ...base, metric: "revenue", value: revenue, lines: { revenue: revenue.toString() } });
     if (ebit) out.push({ ...base, metric: "ebit", value: ebit, lines: { operating_income: ebit.toString() } });
-    if (ocf && capex) {
+    const fcf = ocf && capex ? freeCashFlow(ocf, capex) : null;
+    if (ocf && capex && fcf) {
       out.push({
         ...base,
         metric: "free_cash_flow",
-        value: ocf.minus(capex.abs()),
+        value: fcf,
         lines: { operating_cash_flow: ocf.toString(), capital_expenditure: capex.toString() },
       });
     }
