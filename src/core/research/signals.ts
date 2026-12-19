@@ -1,0 +1,407 @@
+import { addDays, compareDates, daysBetween, toDecimal, type DecimalInput, type PlainDate } from "@/core/finance";
+import type { EvidenceCategory } from "@/core/sources/evidence";
+import type { IdeaCardAnswers } from "./idea-card";
+
+/**
+ * Signals v1 (intelligence design Phase 1, issue #203): rules that open an idea
+ * when something worth a look happens. Each detector is a pure function over
+ * figures read from sources (ASX notices, 4C/5B reports, ASIC short positions,
+ * stored prices and valuations); it returns a signal with a plain summary, the
+ * date the information first became available and the opportunity-card answers
+ * the data supports. Everything else on the card stays "unknown".
+ *
+ * Thresholds are the ones ollie approved in the design (2026-12-19). Change them
+ * here and in the design note together.
+ */
+
+export const SIGNAL_THRESHOLDS = {
+  /** Director buying: 2+ directors buying on market within this many days. */
+  directorClusterDays: 30,
+  directorClusterCount: 2,
+  /** Or one on-market director buy of at least this many Australian dollars. */
+  directorLargeBuyAud: "100000",
+  /** A contract worth at least this share of last financial year's revenue. */
+  contractShareOfRevenue: "0.10",
+  /** Quarters running in which receipts beat both the prior quarter and the same quarter a year earlier. */
+  receiptsQuartersRunning: 2,
+  /** Substantial holding: crossing this percentage, or adding at least the second figure. */
+  substantialHoldingPercent: "5",
+  substantialAddPercent: "1",
+  /** Short interest: from a peak above this level within the look-back, a fall of at least a third. */
+  shortPeakPercent: "5",
+  shortFallShare: "0.3333333333",
+  shortLookbackDays: 90,
+  /** Warning: short interest at or above the peak level after rising by half within this many days. */
+  shortRiseShare: "0.5",
+  shortRiseDays: 30,
+  /** Price below the bear case counts only for companies with at least this quality score, once scores exist. */
+  bearCaseMinQuality: 65,
+} as const;
+
+export const SIGNAL_KINDS = [
+  "director_buying",
+  "large_contract",
+  "receipts_accelerating",
+  "guidance_raised",
+  "guidance_beaten",
+  "substantial_holder",
+  "short_interest_falling",
+  "short_interest_rising",
+  "price_below_bear_case",
+] as const;
+export type SignalKind = (typeof SIGNAL_KINDS)[number];
+
+export const SIGNAL_LABELS: Record<SignalKind, string> = {
+  director_buying: "Director buying",
+  large_contract: "Large contract",
+  receipts_accelerating: "Receipts accelerating",
+  guidance_raised: "Guidance raised",
+  guidance_beaten: "Guidance beaten",
+  substantial_holder: "New or larger substantial holder",
+  short_interest_falling: "Short interest falling",
+  short_interest_rising: "Short interest rising",
+  price_below_bear_case: "Price below the bear case",
+};
+
+export interface Signal {
+  readonly kind: SignalKind;
+  /** Warnings flag risk on something already held or watched; they never open a buy idea on their own. */
+  readonly direction: "opportunity" | "warning";
+  readonly summary: string;
+  readonly firstAvailableOn: PlainDate;
+  readonly card: Partial<IdeaCardAnswers>;
+}
+
+function answer(text: string, category: EvidenceCategory) {
+  return { status: "answered" as const, text, category };
+}
+
+function firstAvailable(on: PlainDate, what: string, category: EvidenceCategory) {
+  return answer(`${on}: ${what}.`, category);
+}
+
+const pct = (value: DecimalInput) => `${toDecimal(value).toDecimalPlaces(1).toString()}%`;
+const money = (value: DecimalInput, currency: string) => `${currency} ${toDecimal(value).toDecimalPlaces(0).toNumber().toLocaleString("en-AU")}`;
+
+// --- Director buying -------------------------------------------------------
+
+export interface DirectorTrade {
+  readonly director: string;
+  /** Date the change of interest notice (Appendix 3Y) was released, which is when the market could know. */
+  readonly disclosedOn: PlainDate;
+  readonly onMarket: boolean;
+  readonly side: "buy" | "sell";
+  /** Consideration in Australian dollars. */
+  readonly valueAud: DecimalInput;
+}
+
+/** A cluster of on-market director buys in the 30 days to `asOf`, or one large buy. */
+export function directorBuyingSignal(trades: readonly DirectorTrade[], asOf: PlainDate): Signal | null {
+  const t = SIGNAL_THRESHOLDS;
+  const from = addDays(asOf, -t.directorClusterDays);
+  const buys = trades
+    .filter((x) => x.onMarket && x.side === "buy" && compareDates(x.disclosedOn, from) > 0 && compareDates(x.disclosedOn, asOf) <= 0)
+    .sort((a, b) => compareDates(a.disclosedOn, b.disclosedOn));
+  if (buys.length === 0) return null;
+  const directors = [...new Set(buys.map((b) => b.director))];
+  const total = buys.reduce((s, b) => s.plus(toDecimal(b.valueAud)), toDecimal(0));
+  const large = buys.filter((b) => toDecimal(b.valueAud).gte(t.directorLargeBuyAud));
+  if (directors.length < t.directorClusterCount && large.length === 0) return null;
+
+  // First available: the notice that completed the condition.
+  let completedOn: PlainDate;
+  if (directors.length >= t.directorClusterCount) {
+    const seen = new Set<string>();
+    completedOn = buys.find((b) => (seen.add(b.director), seen.size >= t.directorClusterCount))!.disclosedOn;
+    if (large.length > 0 && compareDates(large[0]!.disclosedOn, completedOn) < 0) completedOn = large[0]!.disclosedOn;
+  } else {
+    completedOn = large[0]!.disclosedOn;
+  }
+  const what =
+    directors.length >= t.directorClusterCount
+      ? `${directors.length} directors bought shares on market within ${t.directorClusterDays} days (${money(total, "A$")} in total)`
+      : `A director bought ${money(large[0]!.valueAud, "A$")} of shares on market`;
+  return {
+    kind: "director_buying",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: completedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(`Change of director's interest notices (Appendix 3Y): ${buys.map((b) => `${b.director} ${b.disclosedOn} ${money(b.valueAud, "A$")}`).join("; ")}.`, "company_reported"),
+      first_available: firstAvailable(completedOn, "the notice that completed the signal", "company_reported"),
+    },
+  };
+}
+
+// --- Large contract --------------------------------------------------------
+
+export interface ContractAnnouncement {
+  readonly announcedOn: PlainDate;
+  readonly description: string;
+  readonly value: DecimalInput;
+  readonly currency: string;
+  /** Revenue for the last full financial year, in the same currency. */
+  readonly lastYearRevenue: DecimalInput;
+  readonly revenueCurrency: string;
+  readonly revenuePeriod: string;
+}
+
+/** A contract worth at least a tenth of last year's revenue. */
+export function largeContractSignal(c: ContractAnnouncement): Signal | null {
+  if (c.currency !== c.revenueCurrency) throw new Error(`Contract value is in ${c.currency} but revenue is in ${c.revenueCurrency}: convert first.`);
+  const revenue = toDecimal(c.lastYearRevenue);
+  if (revenue.lte(0)) return null;
+  const share = toDecimal(c.value).div(revenue);
+  if (share.lt(SIGNAL_THRESHOLDS.contractShareOfRevenue)) return null;
+  const what = `${c.description}: worth ${money(c.value, c.currency)}, ${pct(share.times(100))} of ${c.revenuePeriod} revenue`;
+  return {
+    kind: "large_contract",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: c.announcedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      first_available: firstAvailable(c.announcedOn, "the contract announcement", "company_reported"),
+      financial_impact: answer(`The contract equals ${pct(share.times(100))} of ${c.revenuePeriod} revenue (${money(c.lastYearRevenue, c.currency)}); how much of it lands in any one year depends on its term.`, "analytical_inference"),
+    },
+  };
+}
+
+// --- 4C / 5B receipts --------------------------------------------------------
+
+export interface QuarterReceipts {
+  /** Quarter label as reported, e.g. "Q1 FY2027". */
+  readonly period: string;
+  readonly quarterEnd: PlainDate;
+  readonly reportedOn: PlainDate;
+  readonly receipts: DecimalInput;
+  readonly currency: string;
+}
+
+/**
+ * Receipts from customers beat both the prior quarter and the same quarter a
+ * year earlier, in each of the latest two quarters. Quarters must be
+ * consecutive; a gap stops the check.
+ */
+export function receiptsAcceleratingSignal(quarters: readonly QuarterReceipts[]): Signal | null {
+  const q = [...quarters].sort((a, b) => compareDates(a.quarterEnd, b.quarterEnd));
+  const running = SIGNAL_THRESHOLDS.receiptsQuartersRunning;
+  if (q.length < 4 + running) return null;
+  const currencies = new Set(q.map((x) => x.currency));
+  if (currencies.size > 1) throw new Error("Receipts are in more than one currency.");
+  for (let i = 1; i < q.length; i++) {
+    const gap = daysBetween(q[i - 1]!.quarterEnd, q[i]!.quarterEnd);
+    if (gap < 80 || gap > 100) return null;
+  }
+  const up = (i: number) => toDecimal(q[i]!.receipts).gt(toDecimal(q[i - 1]!.receipts)) && toDecimal(q[i]!.receipts).gt(toDecimal(q[i - 4]!.receipts));
+  for (let k = 0; k < running; k++) if (!up(q.length - 1 - k)) return null;
+  const last = q[q.length - 1]!;
+  const yearAgo = q[q.length - 5]!;
+  const growth = toDecimal(last.receipts).div(toDecimal(yearAgo.receipts)).minus(1).times(100);
+  const what = `Receipts from customers rose on the prior quarter and the prior year for ${running} quarters running; ${last.period} ${money(last.receipts, last.currency)}, ${growth.gte(0) ? "up" : "down"} ${pct(growth.abs())} on ${yearAgo.period}`;
+  return {
+    kind: "receipts_accelerating",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: last.reportedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(`Quarterly cash flow reports (4C/5B): ${q.slice(-1 - running).map((x) => `${x.period} ${money(x.receipts, x.currency)}`).join("; ")}; year earlier ${yearAgo.period} ${money(yearAgo.receipts, yearAgo.currency)}.`, "company_reported"),
+      first_available: firstAvailable(last.reportedOn, `the ${last.period} cash flow report`, "company_reported"),
+    },
+  };
+}
+
+// --- Guidance --------------------------------------------------------------
+
+export interface GuidanceRange {
+  readonly low: DecimalInput;
+  readonly high: DecimalInput;
+}
+
+export interface GuidanceChange {
+  readonly metric: string;
+  readonly period: string;
+  readonly currency: string;
+  readonly previous: GuidanceRange;
+  readonly revised: GuidanceRange;
+  readonly announcedOn: PlainDate;
+}
+
+const mid = (r: GuidanceRange) => toDecimal(r.low).plus(toDecimal(r.high)).div(2);
+
+/** Guidance raised: the revised range's midpoint is above the previous one's. */
+export function guidanceRaisedSignal(g: GuidanceChange): Signal | null {
+  const before = mid(g.previous);
+  const after = mid(g.revised);
+  if (!after.gt(before)) return null;
+  const what = `${g.period} ${g.metric} guidance raised to ${money(g.revised.low, g.currency)}-${money(g.revised.high, g.currency).replace(`${g.currency} `, "")} from ${money(g.previous.low, g.currency)}-${money(g.previous.high, g.currency).replace(`${g.currency} `, "")}`;
+  return {
+    kind: "guidance_raised",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: g.announcedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_guidance"),
+      first_available: firstAvailable(g.announcedOn, "the guidance update", "company_guidance"),
+      financial_impact: answer(`Midpoint up ${pct(after.div(before).minus(1).times(100))}.`, "analytical_inference"),
+    },
+  };
+}
+
+export interface ResultAgainstGuidance {
+  readonly metric: string;
+  readonly period: string;
+  readonly currency: string;
+  readonly guidance: GuidanceRange;
+  readonly actual: DecimalInput;
+  readonly reportedOn: PlainDate;
+}
+
+/** Guidance beaten: the reported figure is above the top of the guided range. */
+export function guidanceBeatenSignal(r: ResultAgainstGuidance): Signal | null {
+  const actual = toDecimal(r.actual);
+  const high = toDecimal(r.guidance.high);
+  if (!actual.gt(high)) return null;
+  const what = `${r.period} ${r.metric} of ${money(actual, r.currency)} beat the top of guidance (${money(high, r.currency)}) by ${pct(actual.div(high).minus(1).times(100))}`;
+  return {
+    kind: "guidance_beaten",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: r.reportedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      first_available: firstAvailable(r.reportedOn, "the results release", "company_reported"),
+    },
+  };
+}
+
+// --- Substantial holders ---------------------------------------------------
+
+export interface SubstantialHolderNotice {
+  readonly holder: string;
+  readonly noticeOn: PlainDate;
+  /** Voting power before and after, in percent. Zero before for a new holder. */
+  readonly beforePercent: DecimalInput;
+  readonly afterPercent: DecimalInput;
+}
+
+/** A new substantial holder (crosses 5%), or an existing one adding at least a point. */
+export function substantialHolderSignal(n: SubstantialHolderNotice): Signal | null {
+  const t = SIGNAL_THRESHOLDS;
+  const before = toDecimal(n.beforePercent);
+  const after = toDecimal(n.afterPercent);
+  const crossed = before.lt(t.substantialHoldingPercent) && after.gte(t.substantialHoldingPercent);
+  const added = before.gte(t.substantialHoldingPercent) && after.minus(before).gte(t.substantialAddPercent);
+  if (!crossed && !added) return null;
+  const what = crossed ? `${n.holder} became a substantial holder with ${pct(after)}` : `${n.holder} raised its holding from ${pct(before)} to ${pct(after)}`;
+  return {
+    kind: "substantial_holder",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: n.noticeOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(`Substantial holder notice (Form 603/604) released ${n.noticeOn}.`, "company_reported"),
+      first_available: firstAvailable(n.noticeOn, "the substantial holder notice", "company_reported"),
+    },
+  };
+}
+
+// --- Short interest --------------------------------------------------------
+
+export interface ShortPosition {
+  /** Date of the reported short position (ASIC publishes with a lag). */
+  readonly on: PlainDate;
+  /** Reported short position as a percentage of shares on issue. */
+  readonly percent: DecimalInput;
+  readonly publishedOn: PlainDate;
+}
+
+/**
+ * Short interest turning. Falling: from a peak above 5% in the last 90 days,
+ * the latest figure is at least a third lower (shorts covering). Rising: the
+ * latest figure is at or above 5% and at least half above the lowest figure of
+ * the last 30 days, a warning.
+ */
+export function shortInterestSignal(series: readonly ShortPosition[]): Signal | null {
+  const t = SIGNAL_THRESHOLDS;
+  const s = [...series].sort((a, b) => compareDates(a.on, b.on));
+  const last = s.at(-1);
+  if (!last) return null;
+  const latest = toDecimal(last.percent);
+  const lookback = s.filter((x) => x !== last && compareDates(x.on, addDays(last.on, -t.shortLookbackDays)) >= 0);
+  const peak = lookback.reduce<ShortPosition | null>((p, x) => (p === null || toDecimal(x.percent).gt(toDecimal(p.percent)) ? x : p), null);
+  if (peak && toDecimal(peak.percent).gt(t.shortPeakPercent) && latest.lte(toDecimal(peak.percent).times(toDecimal(1).minus(t.shortFallShare)))) {
+    const what = `Short interest fell to ${pct(latest)} from ${pct(peak.percent)} on ${peak.on}`;
+    return {
+      kind: "short_interest_falling",
+      direction: "opportunity",
+      summary: what,
+      firstAvailableOn: last.publishedOn,
+      card: {
+        what_happened: answer(`${what}.`, "verified_fact"),
+        evidence: answer(`ASIC short position reports for ${peak.on} and ${last.on}.`, "verified_fact"),
+        first_available: firstAvailable(last.publishedOn, `ASIC published the ${last.on} short position`, "verified_fact"),
+        why_overlooked: answer("Short sellers closing positions can mean the bearish view behind them has weakened; it can also be routine covering.", "analytical_inference"),
+      },
+    };
+  }
+  const recent = s.filter((x) => x !== last && compareDates(x.on, addDays(last.on, -t.shortRiseDays)) >= 0);
+  const low = recent.reduce<ShortPosition | null>((p, x) => (p === null || toDecimal(x.percent).lt(toDecimal(p.percent)) ? x : p), null);
+  if (low && latest.gte(t.shortPeakPercent) && toDecimal(low.percent).gt(0) && latest.gte(toDecimal(low.percent).times(toDecimal(1).plus(t.shortRiseShare)))) {
+    const what = `Short interest rose to ${pct(latest)} from ${pct(low.percent)} on ${low.on}`;
+    return {
+      kind: "short_interest_rising",
+      direction: "warning",
+      summary: what,
+      firstAvailableOn: last.publishedOn,
+      card: {
+        what_happened: answer(`${what}.`, "verified_fact"),
+        first_available: firstAvailable(last.publishedOn, `ASIC published the ${last.on} short position`, "verified_fact"),
+      },
+    };
+  }
+  return null;
+}
+
+// --- Price below bear case -------------------------------------------------
+
+export interface PriceAgainstBearCase {
+  readonly price: DecimalInput;
+  readonly priceOn: PlainDate;
+  readonly bearValue: DecimalInput;
+  readonly currency: string;
+  /** Valuation version the bear value comes from, for the evidence line. */
+  readonly valuationLabel: string;
+  /** Company quality score out of 100, or null until the score engine exists. */
+  readonly qualityScore: number | null;
+}
+
+/**
+ * The share price is below the value in Orion's own bear scenario. Once
+ * quality scores exist the signal needs a score of at least 65; until then it
+ * fires and says the quality check is missing.
+ */
+export function priceBelowBearCaseSignal(p: PriceAgainstBearCase): Signal | null {
+  const price = toDecimal(p.price);
+  const bear = toDecimal(p.bearValue);
+  if (!price.lt(bear) || bear.lte(0)) return null;
+  if (p.qualityScore !== null && p.qualityScore < SIGNAL_THRESHOLDS.bearCaseMinQuality) return null;
+  const below = toDecimal(1).minus(price.div(bear)).times(100);
+  const quality = p.qualityScore === null ? " No quality score yet, so the quality check (65 or more) has not been applied." : ` Quality score ${p.qualityScore}.`;
+  const what = `Price ${p.currency} ${price.toFixed(2)} on ${p.priceOn} is ${pct(below)} below the bear-case value of ${p.currency} ${bear.toFixed(2)}`;
+  return {
+    kind: "price_below_bear_case",
+    direction: "opportunity",
+    summary: `${what}.${quality}`,
+    firstAvailableOn: p.priceOn,
+    card: {
+      what_happened: answer(`${what}.`, "verified_fact"),
+      evidence: answer(`Closing price ${p.priceOn}; bear value from ${p.valuationLabel}.`, "orion_assumption"),
+      first_available: firstAvailable(p.priceOn, "the close that went below the bear-case value", "verified_fact"),
+      priced_in: answer(`The price is below Orion's own bear case (${p.valuationLabel}), so the market prices in worse than that scenario, or the bear case is too kind.`, "analytical_inference"),
+    },
+  };
+}

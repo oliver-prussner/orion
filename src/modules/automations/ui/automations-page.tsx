@@ -436,12 +436,15 @@ function AlertsInbox({ alerts: all, tickers }: { alerts: AlertRow[]; tickers: Ma
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Alerts">
           {alerts.map((a) => (
-            <li key={a.id} className={`rounded-lg border border-border px-4 py-3 ${a.readAt ? "opacity-70" : ""}`}>
+            <li key={a.id} className={`rounded-lg border px-4 py-3 ${a.readAt ? "border-dashed border-border" : "border-border"}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className={`rounded border px-1.5 text-xs ${LEVEL_BADGE[a.level]}`}>{ALERT_LEVEL_LABELS[a.level]}</span>
                 <span className={`rounded border px-1.5 text-xs uppercase ${BADGE[a.materiality]}`}>{a.materiality}</span>
                 <span className="font-medium">{a.title}</span>
-                <span className="text-xs text-muted">{sydneyTime(a.createdAt)}</span>
+                <span className="text-xs text-muted">
+                  {sydneyTime(a.createdAt)}
+                  {a.readAt ? " · read" : ""}
+                </span>
               </div>
               <p className="mt-1 text-sm">{a.reason}</p>
               <Evidence evidence={a.evidence} ticker={a.securityId ? tickers.get(a.securityId) : undefined} />
