@@ -76,6 +76,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Franked %" name="frankingPercent" {...number} />
             <Field label="Franking credit" name="frankingCredit" {...number} hint="As shown on the dividend statement" />
             <Field label="Withholding tax" name="withholdingTax" {...number} />
+            <Field label="Ex-dividend date" name="exDate" type="date" hint="Optional; makes returns line up with the price drop" />
             <Field label="Company name" name="securityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
@@ -93,7 +94,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Code received" name="relatedCode" required maxLength={6} />
             <Field label="Units received" name="relatedQuantity" required {...number} />
             <Field label="Cash received" name="cash" {...number} hint="Only for part-cash offers" />
-            <Field label="Value per share received" name="valuePerShare" {...number} hint="Needed with cash: closing price on the implementation date" />
+            <Field label="Value per share received" name="valuePerShare" {...number} hint="Closing price on the implementation date. Needed with cash; without it every parcel rolls over" />
             <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
@@ -132,6 +133,10 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Code received" name="relatedCode" required maxLength={6} />
             <Field label="Units received" name="relatedQuantity" required {...number} />
             <Field label="Cost base moved %" name="costBasePercent" required {...number} hint="From the company's or ATO's demerger notice" />
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" name="noRollover" />
+              Demerger roll-over not chosen
+            </label>
             <Field label="Company name received" name="relatedSecurityName" hint="Only if Orion does not know the code yet" />
           </>
         )}
@@ -141,7 +146,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         </button>
       </div>
       {kind === "takeover" && (
-        <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip roll-over); if you give up only some units, the oldest go first. With cash, the cost base is split by value: the cash part counts as a sale, the rest rolls over. An offer paid only in cash is entered as a sell.</p>
+        <p className="text-xs text-muted">The cost base and purchase dates of the shares given up carry over to the shares received (scrip-for-scrip roll-over); if you give up only some units, the oldest go first. With cash, the cost base is split by value: the cash part counts as a sale, the rest rolls over. Roll-over is tested parcel by parcel: a parcel worth less than it cost counts as sold at a loss, and its new shares start at the value received. An offer paid only in cash is entered as a sell.</p>
       )}
       {kind === "drp" && (
         <p className="text-xs text-muted">Saved as the dividend plus a purchase of the allotted units at the DRP price, so the new units get their own cost and date. Any cash left over stays as cash. Exercised rights are entered as a buy at the offer price.</p>
@@ -154,7 +159,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         <p className="text-xs text-muted">Rights cost nothing, so the whole amount is a capital gain, shared over your parcels and dated from when you bought them. Rights you took up are entered as a buy at the offer price.</p>
       )}
       {kind === "demerger" && (
-        <p className="text-xs text-muted">You keep the shares you hold. The new shares take the stated % of their cost base and keep the original purchase dates (demerger roll-over).</p>
+        <p className="text-xs text-muted">You keep the shares you hold. The new shares take the stated % of their cost base and keep the original purchase dates (demerger roll-over). Without roll-over they count as bought on the implementation date.</p>
       )}
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>

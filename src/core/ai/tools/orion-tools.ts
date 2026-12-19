@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -8,14 +9,18 @@ import { researchChecklistRepository } from "@/core/db/repositories/research-che
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, SCENARIO_NAMES, toDecimal, ValuationError, type ScenarioName } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
+import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
+import { runValuation, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
@@ -331,6 +336,243 @@ const saveStatements = defineTool({
   },
 });
 
+const getBearCaseInstructions = defineTool({
+  name: "get_bear_case_instructions",
+  title: "Bear case instructions",
+  description:
+    "Orion's instructions for an independent bear case on one company: the strongest honest case against owning it, with sourced claims, and the JSON Schema of the bear case file. Best written in a new chat that has not seen the research or ollie's reasons, so it stays independent. Then pass the JSON to save_bear_case.",
+  input: z.object({
+    exchange: z.enum(EXCHANGES),
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
+    name: z.string().trim().min(1).max(200),
+  }),
+  readOnly: true,
+  async run(ctx, input) {
+    return {
+      instructions: bearCaseSessionPrompt({ ...input, asOf: today(ctx) }),
+    };
+  },
+});
+
+const saveBearCase = defineTool({
+  name: "save_bear_case",
+  title: "Save a bear case as a draft",
+  description:
+    "Saves a bear case file (the JSON described by get_bear_case_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews the draft in Orion, and only a published bear case counts for a buy decision.",
+  input: z.object({
+    file: z.string().min(2).describe("The bear case file as JSON text."),
+  }),
+  readOnly: false,
+  async run(ctx, { file }) {
+    if (new TextEncoder().encode(file).length > MAX_RESEARCH_FILE_BYTES)
+      throw new ToolInputError("The bear case file is larger than 1 MB.");
+    try {
+      const { file: checked } = checkBearCaseFile(file);
+      const security = await resolveSecurity(
+        ctx,
+        `${checked.security.exchange}:${checked.security.code}`,
+      );
+      const { bearCase, warnings } = await importBearCaseFile(
+        {
+          bearCases: bearCasesRepository(ctx.db, ctx.userId),
+          securities: securityMasterRepository(ctx.db),
+          aiRuns: aiRunsRepository(ctx.db, ctx.userId),
+        },
+        ctx.userId,
+        file,
+        {
+          id: security.id,
+          ticker: security.ticker,
+          exchangeCode: security.exchangeCode,
+        },
+      );
+      return {
+        saved: "draft",
+        bearCaseId: bearCase.id,
+        security: label(security),
+        versionNumber: bearCase.versionNumber,
+        verdict: bearCase.verdict,
+        warnings,
+        reviewAt: `${ctx.origin}/research/bear-case/${bearCase.id}`,
+      };
+    } catch (error) {
+      if (error instanceof ResearchImportError)
+        throw new ToolInputError(error.message, error.problems);
+      throw error;
+    }
+  },
+});
+
+const DecimalText = z
+  .string()
+  .trim()
+  .regex(/^[+-]?(\d+(\.\d*)?|\.\d+)$/, "Use a plain number, e.g. 0.09.");
+
+/** Rounds a stored decimal string for reading; the maths itself stays exact. */
+const r4 = (value: string | null | undefined) =>
+  value === null || value === undefined
+    ? null
+    : toDecimal(value).toDecimalPlaces(4).toString();
+
+const runDcf = defineTool({
+  name: "run_dcf",
+  title: "What-if on a valuation",
+  description:
+    "Re-runs a saved DCF valuation with changed assumptions and returns the figures next to the saved ones. Rates are fractions (0.09 = 9%). Changes apply to every scenario unless one scenario is named; revenueGrowth and ebitMargin replace every forecast year. Saves nothing: to keep new assumptions, use save_valuation_draft.",
+  input: z.object({
+    security: SecurityRef.optional(),
+    versionId: z
+      .uuid()
+      .optional()
+      .describe(
+        "A valuation version from get_valuations; default is the security's latest.",
+      ),
+    scenario: z
+      .enum(["bear", "base", "bull"])
+      .optional()
+      .describe("Change only this scenario."),
+    discountRate: DecimalText.optional(),
+    terminalGrowth: DecimalText.optional().describe(
+      "For scenarios valued with perpetuity growth.",
+    ),
+    exitMultiple: DecimalText.optional().describe(
+      "EV/EBITDA, for scenarios valued with an exit multiple.",
+    ),
+    revenueGrowth: DecimalText.optional(),
+    ebitMargin: DecimalText.optional(),
+    price: DecimalText.optional().describe(
+      "Compare with this share price instead of the saved one.",
+    ),
+  }),
+  readOnly: true,
+  async run(ctx, input) {
+    if (!input.security && !input.versionId)
+      throw new ToolInputError("Give a security or a versionId.");
+    if (
+      [
+        input.discountRate,
+        input.terminalGrowth,
+        input.exitMultiple,
+        input.revenueGrowth,
+        input.ebitMargin,
+        input.price,
+      ].every((x) => x === undefined)
+    ) {
+      throw new ToolInputError(
+        "Change at least one assumption, e.g. discountRate.",
+      );
+    }
+    const repo = valuationsRepository(ctx.db, ctx.userId);
+    let version;
+    if (input.versionId) {
+      version = await repo.getVersion(input.versionId);
+      if (!version)
+        throw new ToolInputError("That valuation version was not found.");
+    } else {
+      const sec = await resolveSecurity(ctx, input.security!);
+      version = (await repo.listVersions(sec.id))[0];
+      if (!version)
+        throw new ToolInputError(`${label(sec)} has no saved valuation yet.`);
+    }
+    if (version.method !== "dcf")
+      throw new ToolInputError(
+        "What-ifs work on discounted cash flow valuations only; this one is an explorer valuation (risked net asset value).",
+      );
+    const dcf = version;
+    const inputs: ValuationInputs = structuredClone(dcf.inputs);
+    const names: readonly ScenarioName[] = input.scenario
+      ? [input.scenario]
+      : SCENARIO_NAMES;
+    for (const name of names) {
+      const s = inputs.scenarios[name];
+      if (input.discountRate !== undefined) s.discountRate = input.discountRate;
+      if (input.terminalGrowth !== undefined) {
+        if (s.terminal.method !== "perpetuity_growth")
+          throw new ToolInputError(
+            `The ${name} case uses an exit multiple, not terminal growth. Change exitMultiple instead.`,
+          );
+        s.terminal = {
+          method: "perpetuity_growth",
+          growthRate: input.terminalGrowth,
+        };
+      }
+      if (input.exitMultiple !== undefined) {
+        if (s.terminal.method !== "exit_multiple")
+          throw new ToolInputError(
+            `The ${name} case uses terminal growth, not an exit multiple. Change terminalGrowth instead.`,
+          );
+        s.terminal = {
+          method: "exit_multiple",
+          evToEbitda: input.exitMultiple,
+        };
+      }
+      if (input.revenueGrowth !== undefined)
+        s.years = s.years.map((y) => ({
+          ...y,
+          revenueGrowth: input.revenueGrowth!,
+        }));
+      if (input.ebitMargin !== undefined)
+        s.years = s.years.map((y) => ({ ...y, ebitMargin: input.ebitMargin! }));
+    }
+    if (input.price !== undefined) {
+      inputs.price = input.price;
+      inputs.priceDate = undefined;
+    }
+    let outputs;
+    try {
+      outputs = runValuation(inputs);
+    } catch (error) {
+      if (error instanceof ValuationError)
+        throw new ToolInputError(
+          `These assumptions cannot be valued: ${error.message}`,
+        );
+      throw error;
+    }
+    const summary = (o: typeof outputs) => ({
+      valuePerShare: {
+        bear: r4(o.scenarios.bear.valuePerShare),
+        base: r4(o.scenarios.base.valuePerShare),
+        bull: r4(o.scenarios.bull.valuePerShare),
+        probabilityWeighted: r4(o.weightedValuePerShare),
+      },
+      terminalShareOfBaseValue: r4(
+        o.scenarios.base.terminalShareOfEnterpriseValue,
+      ),
+      price: o.price
+        ? {
+            price: o.price.price,
+            marginOfSafety: r4(o.price.marginOfSafety),
+            upside: r4(o.price.upside),
+            impliedYearlyReturn: r4(o.price.impliedReturn),
+          }
+        : null,
+    });
+    return {
+      security: label(version),
+      valuationVersion: version.versionNumber,
+      asOf: version.asOf,
+      currency: version.currency,
+      changed: {
+        scenarios: names,
+        ...Object.fromEntries(
+          Object.entries(input).filter(
+            ([k, v]) =>
+              v !== undefined &&
+              !["security", "versionId", "scenario"].includes(k),
+          ),
+        ),
+      },
+      saved: summary(dcf.outputs),
+      whatIf: summary(outputs),
+      note: "A what-if only: nothing was saved. Figures from Orion's tested finance library, rounded to 4 decimal places.",
+    };
+  },
+});
+
 const getRelationships = defineTool({
   name: "get_relationships",
   title: "Company links",
@@ -361,6 +603,19 @@ const getRelationships = defineTool({
       }),
       related: related.map((r) => ({ security: r.label, via: r.via })),
     };
+  },
+});
+
+const getWeeklyBriefing = defineTool({
+  name: "get_weekly_briefing",
+  title: "Weekly briefing",
+  description:
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due and the idea pipeline. Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
+    return { ...b, link: `${ctx.origin}/briefing` };
   },
 });
 
@@ -464,6 +719,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getValuations,
   getJournal,
   getRelationships,
+  getWeeklyBriefing,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
@@ -471,5 +727,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveStatements,
   listClaimsToCheck,
   saveClaimChecks,
+  getBearCaseInstructions,
+  saveBearCase,
+  runDcf,
 ] as unknown as readonly OrionTool[];
 

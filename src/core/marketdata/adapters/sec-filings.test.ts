@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
 import { ProviderError } from "../errors";
-import { parseSecSubmissions } from "./sec-filings";
+import { parseSecIndustry, parseSecSubmissions } from "./sec-filings";
 
 // A made-up company in the shape EDGAR's submissions endpoint returns.
 const body = JSON.stringify({
@@ -42,5 +42,27 @@ describe("parseSecSubmissions", () => {
   it("refuses responses it cannot read", () => {
     expect(() => parseSecSubmissions({ body: "<html>" })).toThrow(ProviderError);
     expect(() => parseSecSubmissions({ body: JSON.stringify({ cik: 1, filings: { recent: { accessionNumber: ["a"], filingDate: [], form: ["4"] } } }) })).toThrow(/length/);
+  });
+});
+
+describe("parseSecIndustry", () => {
+  it("reads the SIC code and its name", () => {
+    expect(parseSecIndustry({ body: JSON.stringify({ cik: "0000999999", sic: "3571", sicDescription: "Electronic Computers", filings: {} }) })).toEqual({
+      sic: "3571",
+      description: "Electronic Computers",
+    });
+  });
+
+  it("pads a three-digit code and accepts a number", () => {
+    expect(parseSecIndustry({ body: JSON.stringify({ sic: 100 }) })).toEqual({ sic: "0100", description: null });
+  });
+
+  it("gives null when EDGAR has no industry", () => {
+    expect(parseSecIndustry({ body: JSON.stringify({ sic: "", sicDescription: "" }) })).toBeNull();
+    expect(parseSecIndustry({ body: JSON.stringify({}) })).toBeNull();
+  });
+
+  it("rejects a body that is not JSON", () => {
+    expect(() => parseSecIndustry({ body: "<html>" })).toThrow(ProviderError);
   });
 });
