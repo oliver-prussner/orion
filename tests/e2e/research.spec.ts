@@ -99,8 +99,11 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
   await page.getByRole("combobox", { name: "Conviction" }).selectOption("4");
   await page.getByRole("button", { name: "Save as new thesis version" }).click();
-  await expect(page.getByText(thesis)).toBeVisible();
-  await expect(page.getByText(/conviction 4 of 5/)).toBeVisible();
+  // The thesis also shows on the "What changed" timeline, so look in the Thesis section.
+  const thesisSection = page.getByRole("region", { name: "Thesis", exact: true });
+  await expect(thesisSection.getByText(thesis)).toBeVisible();
+  await expect(thesisSection.getByText(/conviction 4 of 5/)).toBeVisible();
+  await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
   await page.getByLabel("Reasons").fill("Looks cheap.");
