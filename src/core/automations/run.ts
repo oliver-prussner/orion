@@ -27,7 +27,7 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
-import { RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -69,6 +69,8 @@ export interface AutomationRunDeps {
   };
   /** Published research versions with a review date, for risk signals (#251). */
   readonly reviews: (securityIds?: readonly string[]) => Promise<RiskSignalInputs["reviews"]>;
+  /** Latest published research with sourced claims older than `cutoff`. */
+  readonly agedClaims: (cutoff: PlainDate, securityIds?: readonly string[]) => Promise<RiskSignalInputs["agedClaims"]>;
   /** Securities held in any of ollie's accounts on a date, for alert levels (none when absent). */
   readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
@@ -454,15 +456,16 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
 }
 
 /**
- * Risk signals (issue #251): research review due, over the policy limit,
+ * Risk signals (issue #251): research review due, aged research claims, over the policy limit,
  * short position rising, insider selling, results within seven days. Each signal raises one
  * alert (its dedupe key names the version, policy version, event or date).
  */
 async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
   const scoped = (id: string) => ids === undefined || ids.includes(id);
-  const [reviews, context, events, catalysts] = await Promise.all([
+  const [reviews, agedClaims, context, events, catalysts] = await Promise.all([
     deps.reviews(ids),
+    deps.agedClaims(addDays(runDate, -CLAIMS_MAX_AGE_DAYS), ids),
     deps.bias.context(runDate),
     deps.events.between(addDays(runDate, -SHORTS_LOOKBACK_DAYS), runDate, ids),
     deps.catalysts.between(runDate, addDays(runDate, RESULTS_SOON_DAYS), ids),
@@ -500,9 +503,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .filter((c) => c.kind === "results")
     .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
-  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, concentration, shorts, insiderSales, results });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {
