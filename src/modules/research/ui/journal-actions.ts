@@ -12,6 +12,7 @@ import { getDb } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { buyDecisionProblems } from "@/core/research/buy-checks";
 import { pillarsFromForm } from "../services/thesis-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const MIN_OVERRIDE_REASON = 10;
 
@@ -66,8 +67,9 @@ const DecisionInput = z.object({
 });
 
 async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: string, input: T) => Promise<unknown>, done: string): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
@@ -101,12 +103,13 @@ const ManualCheckInput = z.object({
 
 /** Records ollie's check of a manual thesis indicator (issue #191). */
 export async function recordManualCheckAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = ManualCheckInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    await thesisChecksRepository(getDb(), user.id).record([{ ...parsed.data, source: "manual" }], "user");
+    await thesisChecksRepository(db, user.id).record([{ ...parsed.data, source: "manual" }], "user");
   } catch (error) {
     if (error instanceof ThesisCheckError) return { status: "error", message: error.message };
     throw error;
@@ -125,9 +128,9 @@ export async function recordDecisionAction(_prev: JournalState, form: FormData):
   const override = String(form.get("gateOverrideReason") ?? "").trim();
   let overridden = false;
   if (action === "buy" && securityId.success) {
-    const user = await signedInUser();
-    if (!user) return { status: "error", message: "Please sign in again." };
-    const db = getDb();
+    const ctx = await requireUserDb();
+    if (!ctx.ok) return { status: "error", message: ctx.message };
+    const { db, user } = ctx;
     const [[latest], bearCase, policy] = await Promise.all([
       valuationsRepository(db, user.id).listVersions(securityId.data),
       bearCasesRepository(db, user.id).latestPublished(securityId.data),

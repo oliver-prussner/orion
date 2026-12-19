@@ -65,9 +65,10 @@ export function isE2eAuthBypass(env: Record<string, string | undefined> = proces
 export function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
-    // The two auth routes that exist, named exactly (#244): a new route under
+    // The auth routes that exist, named exactly (#244): a new route under
     // /auth/ is private until it is listed here.
     pathname === "/auth/confirm" ||
+    pathname === "/auth/email-link" ||
     pathname === "/auth/sign-out" ||
     // Protected by its own CRON_SECRET.
     pathname.startsWith("/api/cron/") ||

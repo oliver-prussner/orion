@@ -24,6 +24,7 @@ import { PolicyInput } from "../services/policy";
 import { HoldingsCsvError, MAX_HOLDINGS_CSV_BYTES, parseCommsecHoldingsCsv } from "../import/commsec-holdings-csv";
 import { addManualTransaction, ManualEntryError, ManualTransactionInput } from "../services/manual-entry";
 import { BenchmarkInput, setAccountBenchmark } from "../services/benchmark";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -37,8 +38,9 @@ const AccountInput = z.object({
 });
 
 export async function createAccountAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = AccountInput.safeParse({
     name: form.get("name"),
     broker: form.get("broker") || undefined,
@@ -46,7 +48,7 @@ export async function createAccountAction(_prev: FormState, form: FormData): Pro
   });
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    await portfolioRepository(getDb(), user.id).createAccount(parsed.data);
+    await portfolioRepository(db, user.id).createAccount(parsed.data);
   } catch (error) {
     if (String((error as { cause?: unknown }).cause ?? error).includes("accounts_user_name_uq")) {
       return { status: "error", message: "You already have an account with that name." };
@@ -89,8 +91,9 @@ export type ImportState =
   | { status: "done"; message: string };
 
 async function readImport(form: FormData): Promise<{ userId: string; accountId: string; file: CommsecFile } | { error: string }> {
-  const user = await signedInUser();
-  if (!user) return { error: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { error: ctx.message };
+  const { user } = ctx;
   const parsed = ImportInput.safeParse({ accountId: form.get("accountId"), kind: form.get("kind"), file: form.get("file") });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   const { accountId, kind, file } = parsed.data;
@@ -157,8 +160,9 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
 }
 
 export async function addTransactionAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   // Only the fields the chosen type uses are read; empty optional fields arrive as "".
   const parsed = ManualTransactionInput.safeParse(Object.fromEntries([...form.entries()].filter(([, v]) => typeof v === "string")));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
@@ -205,8 +209,9 @@ const HoldingsInput = z.object({
 });
 
 export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormData): Promise<HoldingsCheckState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   const parsed = HoldingsInput.safeParse({ accountId: form.get("accountId"), file: form.get("file") });
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
@@ -238,11 +243,11 @@ export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormD
 }
 
 export async function setBenchmarkAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = BenchmarkInput.safeParse({ accountId: form.get("accountId"), code: form.get("code") ?? "", name: form.get("name") ?? "" });
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
-  const db = getDb();
   try {
     const message = await setAccountBenchmark(
       { portfolio: portfolioRepository(db, user.id), securities: securityMasterRepository(db) },
@@ -264,19 +269,21 @@ const SectorInput = z.object({
 
 /** Sets or clears one security's sector (issue #37). Plain form post; the allocation page re-renders. */
 export async function setSectorAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  if (!user) return;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const { db, user } = ctx;
   const parsed = SectorInput.safeParse({ securityId: form.get("securityId"), sector: form.get("sector") ?? "" });
   if (!parsed.success) throw new Error(parsed.error.issues[0]?.message ?? "Invalid sector.");
   const sector = parsed.data.sector === "" ? null : (parsed.data.sector as Sector);
-  await sectorsRepository(getDb(), user.id).set(parsed.data.securityId, sector);
+  await sectorsRepository(db, user.id).set(parsed.data.securityId, sector);
   revalidatePath("/portfolio/allocation");
 }
 
 /** Saves a new investment policy version (issue #189). */
 export async function savePolicyAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const field = (name: string) => String(form.get(name) ?? "");
   const parsed = PolicyInput.safeParse({
     goals: field("goals"),
@@ -292,7 +299,7 @@ export async function savePolicyAction(_prev: FormState, form: FormData): Promis
   });
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    const saved = await investmentPolicyRepository(getDb(), user.id).saveVersion(parsed.data);
+    const saved = await investmentPolicyRepository(db, user.id).saveVersion(parsed.data);
     revalidatePath("/portfolio/policy");
     return { status: "ok", message: `Saved as policy version ${saved.versionNumber}.` };
   } catch (error) {
@@ -307,11 +314,12 @@ const InboxNoteInput = z.object({ documentId: z.uuid(), accountId: z.uuid().opti
 
 /** Imports a contract note that arrived from Gmail into an account, or dismisses it (issue #30). */
 export async function inboxNoteAction(_prev: InboxNoteState, form: FormData): Promise<InboxNoteState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = InboxNoteInput.safeParse({ documentId: form.get("documentId"), accountId: form.get("accountId") || undefined, step: form.get("step") });
   if (!parsed.success) return { status: "error", message: "Choose an account first." };
-  const inbox = inboxRepository(getDb(), user.id);
+  const inbox = inboxRepository(db, user.id);
   if (parsed.data.step === "dismiss") {
     await inbox.close(parsed.data.documentId, "dismissed");
     revalidatePath("/portfolio");

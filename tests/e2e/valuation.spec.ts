@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("value a security with three scenarios, then save a second version", async ({ page }) => {
-  const code = `V${String(Date.now()).slice(-4)}`;
+  const code = securityCode("V");
 
   // The security joins Orion through a watchlist.
   await page.goto("/watchlists");
@@ -194,7 +195,7 @@ test("value a company against its peers' multiples and save the version", async 
 });
 
 test("open a valuation proposed through the connector, then save it as a version", async ({ page }) => {
-  const code = `VD${String(Date.now()).slice(-4)}`;
+  const code = securityCode("VD");
   // The hand-worked example (base 17.31 per share), saved as a draft the way the connector does.
   const year = (label: string, growth: string, margin: string) => ({
     label,
@@ -252,7 +253,7 @@ test("open a valuation proposed through the connector, then save it as a version
 });
 
 test("value an explorer's projects with the risked NAV method (#198)", async ({ page }) => {
-  const code = `XN${String(Date.now()).slice(-4)}`;
+  const code = securityCode("XN");
   await page.goto("/watchlists");
   const listName = `Explorer E2E ${Date.now()}`;
   await page.getByLabel("Watchlist name").fill(listName);

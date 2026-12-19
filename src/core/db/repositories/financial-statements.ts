@@ -3,7 +3,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type PeriodLength, type PlainDate } from "@/core/finance";
 import type { FinancialStatement, Licence, ProviderId, StatementType } from "@/core/marketdata/types";
 import * as schema from "../schema";
-import { financialLineItems, financialReports } from "../schema";
+import { financialLineItems, financialReports, securityIdentifiers } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -267,6 +267,26 @@ export function financialStatementsRepository(db: Database) {
           select 1 from security_identifiers where security_id = ${securityId}::uuid and provider = ${provider} and valid_to is null
         )
         on conflict do nothing`);
+    },
+
+    /** Current security for each provider symbol (e.g. a FinancialFilings company id); symbols with none are absent. */
+    async securitiesBySymbol(provider: ProviderId, symbols: readonly string[]): Promise<Map<string, string>> {
+      if (symbols.length === 0) return new Map();
+      const rows = await db
+        .select({ symbol: securityIdentifiers.symbol, securityId: securityIdentifiers.securityId })
+        .from(securityIdentifiers)
+        .where(and(eq(securityIdentifiers.provider, provider), inArray(securityIdentifiers.symbol, [...symbols]), isNull(securityIdentifiers.validTo)));
+      return new Map(rows.map((r) => [r.symbol, r.securityId]));
+    },
+
+    /** Current provider symbol for each security; securities with none are absent. */
+    async symbolsFor(provider: ProviderId, securityIds: readonly string[]): Promise<Map<string, string>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await db
+        .select({ symbol: securityIdentifiers.symbol, securityId: securityIdentifiers.securityId })
+        .from(securityIdentifiers)
+        .where(and(eq(securityIdentifiers.provider, provider), inArray(securityIdentifiers.securityId, [...securityIds]), isNull(securityIdentifiers.validTo)));
+      return new Map(rows.map((r) => [r.securityId, r.symbol]));
     },
   };
 }

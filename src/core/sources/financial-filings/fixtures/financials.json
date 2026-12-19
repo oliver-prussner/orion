@@ -1,0 +1,371 @@
+{
+ "company_id": 1001,
+ "template": "industrial",
+ "currency": {
+  "code": "AUD"
+ },
+ "period_count": 3,
+ "periods": [
+  {
+   "fiscal_year": 2025,
+   "fiscal_period": "FY",
+   "period_start_date": "2024-07-01",
+   "period_end_date": "2025-06-30",
+   "statements": [
+    {
+     "statement_type": "IS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "revenue",
+       "name": "revenue",
+       "value": "240000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "operating_income_loss",
+       "name": "operating_income_loss",
+       "value": "48000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "net_income_loss",
+       "name": "net_income_loss",
+       "value": "30000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "basic_eps",
+       "name": "basic_eps",
+       "value": "0.10",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "CFS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "cash_from_operations",
+       "name": "cash_from_operations",
+       "value": "40000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_expenditure_cf",
+       "name": "capital_expenditure_cf",
+       "value": "-10000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "IS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": true,
+     "line_items": [
+      {
+       "code": "revenue",
+       "name": "revenue",
+       "value": "1.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "BS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "total_equity",
+       "name": "total_equity",
+       "value": "205000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_common_equity",
+       "name": "total_common_equity",
+       "value": "200000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_debt_bs",
+       "name": "total_debt_bs",
+       "value": "50000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_current_debt_bs",
+       "name": "total_current_debt_bs",
+       "value": "10000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_non_current_debt_bs",
+       "name": "total_non_current_debt_bs",
+       "value": "40000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_leases",
+       "name": "capital_leases",
+       "value": "7000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fiscal_year": 2024,
+   "fiscal_period": "FY",
+   "period_start_date": "2023-07-01",
+   "period_end_date": "2024-06-30",
+   "statements": [
+    {
+     "statement_type": "IS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "revenue",
+       "name": "revenue",
+       "value": "200000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "operating_income_loss",
+       "name": "operating_income_loss",
+       "value": "36000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "net_income_loss",
+       "name": "net_income_loss",
+       "value": "24000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "basic_eps",
+       "name": "basic_eps",
+       "value": "0.10",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "CFS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "cash_from_operations",
+       "name": "cash_from_operations",
+       "value": "30000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_expenditure_cf",
+       "name": "capital_expenditure_cf",
+       "value": "-8000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "BS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "total_equity",
+       "name": "total_equity",
+       "value": "185000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_common_equity",
+       "name": "total_common_equity",
+       "value": "180000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_debt_bs",
+       "name": "total_debt_bs",
+       "value": "45000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_current_debt_bs",
+       "name": "total_current_debt_bs",
+       "value": "5000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_non_current_debt_bs",
+       "name": "total_non_current_debt_bs",
+       "value": "45000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_leases",
+       "name": "capital_leases",
+       "value": "7000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "fiscal_year": 2025,
+   "fiscal_period": "H1",
+   "period_start_date": "2024-07-01",
+   "period_end_date": "2024-12-31",
+   "statements": []
+  }
+ ]
+}

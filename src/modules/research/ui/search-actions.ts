@@ -2,9 +2,8 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { getDb } from "@/core/db/server";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const CURRENCY = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" } as const;
 
@@ -25,15 +24,16 @@ const AddSecurityInput = z.object({
  * such in the audit entry. An existing listing is reused, not duplicated.
  */
 export async function addSecurityAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  if (!user) redirect("/login");
+  const ctx = await requireUserDb();
+  if (!ctx.ok) redirect("/login");
+  const { db, user } = ctx;
   const parsed = AddSecurityInput.safeParse({ exchange: form.get("exchange"), code: form.get("code"), name: form.get("name"), type: form.get("type") });
   if (!parsed.success) {
     const params = new URLSearchParams({ q: String(form.get("code") ?? ""), error: parsed.error.issues[0]?.message ?? "Check the details." });
     redirect(`/research/search?${params}`);
   }
   const { exchange, code, name, type } = parsed.data;
-  const security = await securityMasterRepository(getDb()).ensure(
+  const security = await securityMasterRepository(db).ensure(
     { exchangeCode: exchange, ticker: code, name, type, currency: CURRENCY[exchange] },
     user.id,
     "security search: name typed by the user",

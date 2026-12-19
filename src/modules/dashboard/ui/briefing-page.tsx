@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { WeeklyBriefing } from "@/core/briefing/weekly";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** Weekly briefing (issue #200, free part): the last seven days for what ollie holds and watches, from stored data. */
 export function BriefingPage() {
@@ -35,10 +34,10 @@ function Notice({ children }: { children: ReactNode }) {
 
 async function Content() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const briefing = await loadWeeklyBriefing(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
+  const briefing = await loadWeeklyBriefing(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
   return <Briefing b={briefing} />;
 }
 

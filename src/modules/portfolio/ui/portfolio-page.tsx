@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -20,6 +19,7 @@ import { HoldingsCheckForm } from "./holdings-check-form";
 import { ImportForm } from "./import-form";
 import { InboxSection } from "./inbox-section";
 import { TransactionForm } from "./transaction-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function PortfolioPage() {
   return (
@@ -60,10 +60,10 @@ async function PortfolioContent() {
   if (!databaseConfigured()) {
     return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   }
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
-  const db = getDb();
   const repo = portfolioRepository(db, user.id);
   const accounts = await repo.listAccounts();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");

@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
-import { getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
 import type { JournalState } from "./journal-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const Form = z.object({ securityId: z.uuid(), templateId: z.string().max(100) });
 const MAX_FIELD = 1000;
@@ -18,8 +17,9 @@ const MAX_FIELD = 1000;
  * the form, and records the run. Blank judgements and figures count as missing.
  */
 export async function scoreQualityAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = Form.safeParse({ securityId: form.get("securityId"), templateId: form.get("templateId") });
   if (!parsed.success) return { status: "error", message: "Check the form." };
   const template = QUALITY_TEMPLATES.find((t) => t.id === parsed.data.templateId);
@@ -44,7 +44,6 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
   }
 
   try {
-    const db = getDb();
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const statements = await financialStatementsRepository(db).listForSecurity(parsed.data.securityId, { periodLength: "annual" });
     const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });

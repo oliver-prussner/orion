@@ -5,14 +5,13 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { bearCaseDebatesRepository } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { VERDICT_LABELS } from "@/core/research/bear-case-file";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
@@ -33,6 +32,7 @@ import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
 import { ScoresSection } from "./scores-section";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
  * Everything Orion holds on one security's research (issue #43): research
@@ -55,9 +55,9 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   await connection();
   const { securityId } = await params;
   if (!databaseConfigured() || !z.uuid().safeParse(securityId).success) notFound();
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const security = (await securityMasterRepository(db).findByIdsWithExchange([securityId])).get(securityId);
   if (!security) notFound();
 

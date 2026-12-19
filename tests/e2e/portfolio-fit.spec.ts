@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up securities only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("what if I add this: weights, exposures and policy before and after", async ({ page }) => {
   const name = `Fit ${Date.now()}`;
-  const code = `F${String(Date.now()).slice(-4)}`;
+  const code = securityCode("F");
   await page.goto("/portfolio");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();

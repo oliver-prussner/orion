@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
@@ -11,7 +10,7 @@ import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { getDb } from "@/core/db/server";
 import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
 import { adjustedReturn, returnAdjustment, type ReturnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
@@ -28,6 +27,7 @@ import { ComparablesSection } from "./comparables-section";
 import { ExplorerDetail } from "./explorer-detail";
 import { ExplorerForm } from "./explorer-form";
 import { ValuationForm } from "./valuation-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -56,11 +56,10 @@ const sydneyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australi
 
 async function ValuationContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const params = await searchParams;
-  const db = getDb();
   const repo = valuationsRepository(db, user.id);
   const securitiesRepo = securityMasterRepository(db);
 

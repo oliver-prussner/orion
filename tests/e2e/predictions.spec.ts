@@ -3,12 +3,13 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { runValuation } from "@/core/valuation/inputs";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("see scored predictions on the scorecard and the security page", async ({ page }) => {
-  const code = `P${String(Date.now()).slice(-5)}`;
+  const code = securityCode("P");
   const userId = process.env.ORION_E2E_USER_ID!;
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let securityId: string;
