@@ -19,6 +19,7 @@ import {
   type RuleStatus,
 } from "@/core/finance";
 import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
+import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
@@ -50,7 +51,9 @@ export interface AutomationRunDeps {
   /** Bias checks (issue #197): securities with theses or decisions, and the flags for one. */
   readonly bias: {
     readonly securities: () => Promise<string[]>;
-    readonly flags: (securityId: string, today: PlainDate) => Promise<readonly BiasFlag[]>;
+    readonly flags: (securityId: string, today: PlainDate, context?: ConcentrationContext | null) => Promise<readonly BiasFlag[]>;
+    /** Values the portfolio once per run for the concentration check. */
+    readonly context: (today: PlainDate) => Promise<ConcentrationContext | null>;
   };
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
@@ -288,11 +291,12 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
 async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : await deps.bias.securities();
   const labels = await deps.securityLabels(ids);
+  const context = await deps.bias.context(runDate);
   const results: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   let count = 0;
   for (const id of ids) {
-    const flags = await deps.bias.flags(id, runDate);
+    const flags = await deps.bias.flags(id, runDate, context);
     count += flags.length;
     results[id] = flags.length === 0 ? { status: "clear", reason: "No bias flags.", materiality: "info" } : { status: "fired", reason: flags.map((f) => f.message).join(" "), materiality: "notable" };
     if (!meetsMateriality("notable", automation.minMateriality)) continue;

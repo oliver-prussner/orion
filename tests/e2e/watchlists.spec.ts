@@ -91,7 +91,8 @@ test("import a CommSec watchlist CSV and a pasted list", async ({ page }) => {
   await expect(list.getByRole("status")).toHaveText("2 securities to add.");
   await expect(list.getByRole("table", { name: "Securities to import" })).toContainText("2026-10-28");
   await list.getByRole("button", { name: "Confirm import" }).click();
-  await expect(list.getByRole("status")).toHaveText("Added 2 securities.");
+  // New codes have no sector yet, so the file's Sector column fills them (#187).
+  await expect(list.getByRole("status")).toHaveText("Added 2 securities; sector set for 2 securities from the file.");
 
   const table = list.getByRole("table", { name: "Watchlist securities" });
   await expect(table.getByRole("row", { name: new RegExp(a) })).toContainText("Added 2026-10-28");

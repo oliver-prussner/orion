@@ -105,8 +105,22 @@ describe("import", () => {
   it("adds new entries with their date added and prices, skipping those already listed", async () => {
     const { d, addItem } = deps([security("AAA"), security("BBB")], [view("BBB")]);
     const result = await importEntries(d, "u", LIST, [entry("AAA", { addedOn: "2026-10-28", entryPrice: "2.10" }), entry("BBB")], "import x.csv");
-    expect(result).toEqual({ added: 1, skipped: 1 });
+    expect(result).toEqual({ added: 1, skipped: 1, sectorsFilled: 0 });
     expect(addItem).toHaveBeenCalledWith({ watchlistId: LIST, securityId: "sec-AAA", addedOn: "2026-10-28", entryPrice: "2.10", targetPrice: null, priceCurrency: "AUD" }, "import x.csv");
+  });
+
+  it("passes the file's sectors, including for entries already listed, to fill missing sectors (#187)", async () => {
+    const { d } = deps([security("AAA"), security("BBB")], [view("BBB")]);
+    const fillMissing = vi.fn(async (items: readonly object[]) => items.length);
+    const result = await importEntries({ ...d, sectors: { fillMissing } }, "u", LIST, [entry("AAA", { sector: "Materials" }), entry("BBB", { sector: "Health Care" }), entry("CCC", { name: "C", sector: null })], "x.csv");
+    expect(result.sectorsFilled).toBe(2);
+    expect(fillMissing).toHaveBeenCalledWith(
+      [
+        { securityId: "sec-AAA", sector: "Materials" },
+        { securityId: "sec-BBB", sector: "Health Care" },
+      ],
+      "commsec-watchlist-csv",
+    );
   });
 });
 

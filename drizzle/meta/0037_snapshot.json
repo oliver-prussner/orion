@@ -1,5 +1,5 @@
 {
-  "id": "219ab1c6-b4d2-4c36-bc4f-3d1812406a64",
+  "id": "c82388ae-36c0-4efa-805a-79ac4cd83653",
   "prevId": "52c28040-8e36-44c5-9aca-2cdc769ff7fe",
   "version": "7",
   "dialect": "postgresql",
@@ -4755,12 +4755,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "changed_by_orion": {
-          "name": "changed_by_orion",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4894,10 +4888,6 @@
         }
       },
       "checkConstraints": {
-        "investment_decisions_changed_by_orion_length": {
-          "name": "investment_decisions_changed_by_orion_length",
-          "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
-        },
         "investment_decisions_reasons_not_blank": {
           "name": "investment_decisions_reasons_not_blank",
           "value": "length(btrim(reasons)) > 0"
@@ -6267,19 +6257,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "rating": {
-          "name": "rating",
-          "type": "alert_rating",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rated_at": {
-          "name": "rated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6435,10 +6412,6 @@
         }
       },
       "checkConstraints": {
-        "alerts_rating_dated": {
-          "name": "alerts_rating_dated",
-          "value": "(rating is null) = (rated_at is null)"
-        },
         "alerts_title_length": {
           "name": "alerts_title_length",
           "value": "char_length(title) between 1 and 200"
@@ -10236,6 +10209,153 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.idea_steps": {
+      "name": "idea_steps",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "idea_stage",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "idea_steps_user_security_idx": {
+          "name": "idea_steps_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "idea_steps_user_id_users_id_fk": {
+          "name": "idea_steps_user_id_users_id_fk",
+          "tableFrom": "idea_steps",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "idea_steps_security_id_securities_id_fk": {
+          "name": "idea_steps_security_id_securities_id_fk",
+          "tableFrom": "idea_steps",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "idea_steps_select_own": {
+          "name": "idea_steps_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"idea_steps\".\"user_id\" = (select auth.uid())"
+        },
+        "idea_steps_insert_own": {
+          "name": "idea_steps_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"idea_steps\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "idea_steps_reason_length": {
+          "name": "idea_steps_reason_length",
+          "value": "char_length(btrim(reason)) between 1 and 1000"
+        },
+        "idea_steps_source": {
+          "name": "idea_steps_source",
+          "value": "(stage = 'spotted') = (source is not null) and (source is null or char_length(btrim(source)) between 1 and 300)"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -10498,14 +10618,6 @@
         "published"
       ]
     },
-    "public.alert_rating": {
-      "name": "alert_rating",
-      "schema": "public",
-      "values": [
-        "worth_reading",
-        "not_useful"
-      ]
-    },
     "public.automation_kind": {
       "name": "automation_kind",
       "schema": "public",
@@ -10620,6 +10732,17 @@
       "values": [
         "scenario_probabilities",
         "expected_return"
+      ]
+    },
+    "public.idea_stage": {
+      "name": "idea_stage",
+      "schema": "public",
+      "values": [
+        "spotted",
+        "triaged",
+        "researched",
+        "decided",
+        "dropped"
       ]
     }
   },

@@ -269,9 +269,10 @@ function SectorForms({
         Sectors
       </summary>
       <p className="mt-2 text-sm text-muted">
-        No free data source gives sectors for ASX companies, so set them here.
-        They use the 11 GICS sector names and apply to the company in every
-        account.
+        No free data source gives sectors for ASX companies, so set them here,
+        or import a CommSec watchlist download that holds these companies on the
+        Watchlists page: its Sector column fills any sector not yet set. They
+        use the 11 GICS sector names and apply to the company in every account.
       </p>
       <ul className="mt-3 flex flex-col gap-2">
         {unique.map((h) => (

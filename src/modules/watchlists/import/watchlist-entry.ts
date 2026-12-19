@@ -1,3 +1,4 @@
+import type { Sector } from "@/core/db/repositories/sectors";
 /** Exchanges a watchlist security can be listed on (D-012: ASX and US). */
 export const WATCHLIST_EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
 export type WatchlistExchange = (typeof WATCHLIST_EXCHANGES)[number];
@@ -29,4 +30,6 @@ export interface WatchlistEntry {
   /** Plain decimal strings in the exchange's currency. */
   entryPrice: string | null;
   targetPrice: string | null;
+  /** GICS sector the source gives (CommSec's "Sector" column), when it is one of Orion's 11. */
+  sector?: Sector | null;
 }

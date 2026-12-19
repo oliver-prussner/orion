@@ -100,6 +100,12 @@ export function financialStatementsRepository(db: Database) {
       return db.transaction((tx) => writeStatements(tx, securityId, statements, source));
     },
 
+    /** Securities with at least one stored annual statement. */
+    async securitiesWithAnnualStatements(): Promise<string[]> {
+      const rows = await db.selectDistinct({ securityId: financialReports.securityId }).from(financialReports).where(eq(financialReports.periodLength, "annual"));
+      return rows.map((r) => r.securityId);
+    },
+
     /** Every stored statement for a security, oldest period first. */
     async listForSecurity(securityId: string, options: { periodLength?: PeriodLength; provider?: ProviderId } = {}): Promise<StoredFinancialStatement[]> {
       const conditions = [eq(financialReports.securityId, securityId)];

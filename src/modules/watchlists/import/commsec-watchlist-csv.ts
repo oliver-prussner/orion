@@ -1,3 +1,4 @@
+import { isSector, SECTORS } from "@/core/db/repositories/sectors";
 import { dateFromParts } from "@/core/finance";
 import { EXCHANGE_CURRENCY, isValidCode, isWatchlistExchange, type WatchlistEntry } from "./watchlist-entry";
 
@@ -10,8 +11,9 @@ import { EXCHANGE_CURRENCY, isValidCode, isWatchlistExchange, type WatchlistEntr
  *   Open Interest (%),Expiry,Entry Price (editable),Target Price (editable),Date Added
  * then one row per security. Dates are DD/MM/YYYY; "-" or an empty cell means no value.
  *
- * Only the code, name, exchange, currency, entry price, target price and date
- * added are read. The quote columns (Last, Bid, Close and so on) are CommSec's
+ * Only the code, name, exchange, currency, entry price, target price, date
+ * added and sector are read. The sector is kept only when it is one of the 11
+ * GICS sector names Orion uses (issue #187); anything else is ignored. The quote columns (Last, Bid, Close and so on) are CommSec's
  * market data at download time and are ignored: prices come from Orion's price store.
  */
 
@@ -54,6 +56,13 @@ export function splitCsvLine(line: string): string[] {
 
 const blank = (value: string) => value === "" || value === "-";
 
+const sectorOf = (value: string | undefined) => {
+  if (value === undefined) return null;
+  // CommSec writes "Health Care"; tolerate case and spacing differences.
+  const match = SECTORS.find((s) => s.toLowerCase() === value.replace(/\s+/g, " ").toLowerCase());
+  return match && isSector(match) ? match : null;
+};
+
 export function parseCommsecWatchlistCsv(text: string): WatchlistEntry[] {
   if (text.length > MAX_WATCHLIST_CSV_BYTES) throw new WatchlistCsvError("file is too large to be a watchlist download.");
   const lines = text.replace(/^﻿/, "").split(/\r?\n/).filter((l) => l.trim() !== "");
@@ -64,6 +73,7 @@ export function parseCommsecWatchlistCsv(text: string): WatchlistEntry[] {
   const missing = REQUIRED.filter((name) => column[name] < 0);
   if (missing.length) throw new WatchlistCsvError(`column headings are not the expected ones (missing ${missing.join(", ")}).`);
 
+  const sectorColumn = header.indexOf("Sector");
   const entries: WatchlistEntry[] = [];
   const seen = new Set<string>();
   for (const line of lines.slice(1)) {
@@ -98,7 +108,7 @@ export function parseCommsecWatchlistCsv(text: string): WatchlistEntry[] {
     const key = `${exchange}:${code}`;
     if (seen.has(key)) throw new WatchlistCsvError(`${code} appears twice.`);
     seen.add(key);
-    entries.push({ exchange, code, name: blank(get("Name")) ? null : get("Name"), addedOn, entryPrice: price("Entry Price (editable)"), targetPrice: price("Target Price (editable)") });
+    entries.push({ exchange, code, name: blank(get("Name")) ? null : get("Name"), addedOn, entryPrice: price("Entry Price (editable)"), targetPrice: price("Target Price (editable)"), sector: sectorOf(cells[sectorColumn]) });
   }
   if (entries.length === 0) throw new WatchlistCsvError("no securities in the file.");
   return entries;

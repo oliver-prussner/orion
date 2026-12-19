@@ -7,12 +7,13 @@ import { compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/fi
  * #191) or portfolio weights over time join later.
  */
 
-export type BiasKind = "thesis_after_fall" | "averaging_down" | "holding_without_revaluing";
+export type BiasKind = "thesis_after_fall" | "averaging_down" | "holding_without_revaluing" | "concentration_creep";
 
 export const BIAS_LABELS: Record<BiasKind, string> = {
   thesis_after_fall: "Thesis rewritten after a price fall",
   averaging_down: "Averaging down without new information",
   holding_without_revaluing: "Holding a fall without valuing again",
+  concentration_creep: "Position above the policy limit",
 };
 
 /** Default thresholds, as fractions of the earlier price. */
@@ -25,6 +26,10 @@ export interface BiasInputs {
   readonly holds: readonly { readonly id: string; readonly decidedOn: PlainDate }[];
   /** New information: research versions, bear cases, valuation versions, notes. */
   readonly information: readonly { readonly kind: "research" | "bear_case" | "valuation" | "note"; readonly date: PlainDate; readonly label: string }[];
+  /** The security's share of the portfolio and the investment policy's largest-position limit, both in percent. */
+  readonly concentration?: { readonly weightPercent: Decimal; readonly limitPercent: Decimal; readonly policyVersion: number; readonly asOf: PlainDate } | null;
+  /** Sell decisions, to tell whether the position was looked at since the last buy. */
+  readonly sells?: readonly { readonly id: string; readonly decidedOn: PlainDate }[];
   /** Closes, any order. */
   readonly closes: readonly { readonly date: PlainDate; readonly close: Decimal }[];
 }
@@ -109,6 +114,20 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
         on: h.decidedOn,
         message: `Decided to hold on ${h.decidedOn} with the price ${pct(f)} below the first buy (${firstBuy.at.toString()} to ${p.toString()}) and no valuation since buying. Is the purchase price the anchor?`,
         records: [firstBuy.id, h.id],
+      });
+    }
+  }
+
+  const c = input.concentration;
+  if (c && c.weightPercent.greaterThan(c.limitPercent)) {
+    const lastBuy = buys.at(-1);
+    const sellSince = (input.sells ?? []).some((x) => !lastBuy || compareDates(x.decidedOn, lastBuy.date) >= 0);
+    if (!sellSince) {
+      flags.push({
+        kind: "concentration_creep",
+        on: c.asOf,
+        message: `This position is ${c.weightPercent.toFixed(1)}% of the portfolio, above the ${c.limitPercent.toFixed(1)}% limit in investment policy v${c.policyVersion}, with no sell decision since ${lastBuy ? `the last buy on ${lastBuy.date}` : "it was bought"}.`,
+        records: lastBuy ? [lastBuy.id] : [],
       });
     }
   }
