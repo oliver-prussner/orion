@@ -218,17 +218,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
       />
 
-      <BiasSection
-        db={db}
-        userId={user.id}
-        securityId={securityId}
-        today={today}
-        theses={theses}
-        decisions={decisions}
-        notes={notes}
-        bearCases={bearCases}
-        researchVersions={versions}
-      />
+      <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
 
       <PredictionsSection db={db} userId={user.id} securityId={securityId} />
 

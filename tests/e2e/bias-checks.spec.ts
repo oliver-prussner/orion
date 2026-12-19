@@ -6,7 +6,7 @@ import postgres from "postgres";
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("a thesis rewritten after a price fall is flagged on the research page", async ({ page }) => {
-  const code = `Q${String(Date.now()).slice(-5)}`;
+  const code = `BZ${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
   const userId = process.env.ORION_E2E_USER_ID!;
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let securityId: string;

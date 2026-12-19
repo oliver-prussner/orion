@@ -118,6 +118,15 @@ export function journalRepository(db: Database, userId: string) {
       });
     },
 
+    /** Securities with a thesis or a decision (bias review, #197). */
+    async securitiesWithRecords(): Promise<string[]> {
+      const [t, d] = await Promise.all([
+        db.selectDistinct({ id: theses.securityId }).from(theses).where(eq(theses.userId, userId)),
+        db.selectDistinct({ id: investmentDecisions.securityId }).from(investmentDecisions).where(eq(investmentDecisions.userId, userId)),
+      ]);
+      return [...new Set([...t, ...d].map((r) => r.id))];
+    },
+
     /** Decisions on a security, newest first. */
     async decisions(securityId: string): Promise<DecisionRow[]> {
       return db
