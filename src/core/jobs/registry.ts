@@ -1,24 +1,28 @@
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationRunDeps } from "@/core/automations/deps";
 import { RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations/handler";
 import { automationSchedulerRepository } from "@/core/db/repositories/automations";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { compressOldProviderResponses, providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { sectorFillTargets, sectorsRepository } from "@/core/db/repositories/sectors";
+import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { inboxEmailsRepository, usersWithPendingEmails } from "@/core/db/repositories/inbox-emails";
+import { CONVERT_INBOX_EMAILS_JOB, convertInboxEmailsHandler } from "./handlers/convert-inbox-emails";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -28,6 +32,8 @@ import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
+import { COMPRESS_RAW_RESPONSES_JOB, compressRawResponsesHandler } from "./handlers/compress-raw-responses";
+import { SYNC_ASX_LISTINGS_JOB, syncAsxListingsHandler } from "./handlers/sync-asx-listings";
 import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec-sectors";
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
@@ -76,13 +82,20 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
+      fetchForm4: (accession, url) => fetchForm4({ store, userAgent: secUserAgent() }, accession, url),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
+    }),
+    [COMPRESS_RAW_RESPONSES_JOB]: compressRawResponsesHandler({ compress: (before, limit) => compressOldProviderResponses(db, before, limit) }),
+    [SYNC_ASX_LISTINGS_JOB]: syncAsxListingsHandler({
+      fetchList: () => fetchAsxListedCompanies({ store }),
+      securities: securityMasterRepository(db),
+      shared: sharedSectorsRepository(db),
     }),
     [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
       targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
       fetchIndustry: (cik) => fetchSecIndustry({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik),
-      sectorsFor: (userId) => sectorsRepository(db, userId),
+      shared: sharedSectorsRepository(db),
     }),
     [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
@@ -99,6 +112,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
+      fetchAbs: (series) => fetchAbsSeries({ store }, series),
       events: sharedEventsRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
@@ -121,6 +135,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       statements: financialStatementsRepository(db),
       prices: pricesRepository(db),
       events: sharedEventsRepository(db),
+      credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),
@@ -128,6 +143,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
       reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
+    }),
+    [CONVERT_INBOX_EMAILS_JOB]: convertInboxEmailsHandler({
+      users: () => usersWithPendingEmails(db),
+      inboxFor: (userId) => inboxEmailsRepository(db, userId),
+      eventsFor: (userId) => eventsRepository(db, userId),
     }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),
@@ -158,6 +178,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
   // Sectors for US securities that have none, from SEC industry codes (#187); reuses the filings responses.
   { type: SYNC_SEC_SECTORS_JOB, ...MARKETS_CLOSED },
+  // Every ASX-listed company in the security master with its shared sector (#203, #257), from ASX's free list.
+  { type: SYNC_ASX_LISTINGS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
@@ -165,10 +187,15 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
   // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
   { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
-  // RBA cash rate changes as market-wide events (#199), one free request.
-  { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
+  // RBA cash rate changes and ABS headline releases (CPI, jobs, GDP, wages) as market-wide events (#199),
+  // every hour from 09:00 Sydney so a release at 11:30 shows the same day; five free requests a run.
+  { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED, hourly: true },
+  // ollie's CommSec alert and investor-relations emails (#250) become events, every hour.
+  { type: CONVERT_INBOX_EMAILS_JOB, ...MARKETS_CLOSED, hourly: true },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, ...MARKETS_CLOSED },
+  // Raw provider bodies older than a year are gzip-compressed, 200 a day (#257); nothing is deleted.
+  { type: COMPRESS_RAW_RESPONSES_JOB, ...MARKETS_CLOSED },
   // Thesis indicators (issue #191) against the statements and prices stored above.
   { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.

@@ -40,6 +40,7 @@ describe("loadDiscovery", () => {
     const tier = Object.fromEntries(d.entries.filter((e) => e.security.ticker.startsWith("DV")).map((e) => [e.security.ticker, e.coverage.tier]));
     expect(tier).toEqual({ DVA: "monitored", DVB: "universe", DVC: "universe" });
     expect(d.screen).toBeNull();
+    expect(d.truncated).toBe(false);
   });
 
   it("screens on the latest year's ratios and says why a value is missing", async () => {

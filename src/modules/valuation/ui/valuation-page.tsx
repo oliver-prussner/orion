@@ -2,22 +2,25 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
-import type { ReverseOutput } from "@/core/valuation/inputs";
+import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
 import { explorerInputsToForm } from "../services/explorer-form";
+import { explorerPrefillFromCashFlows } from "../services/explorer-prefill";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
 import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
-import { savePeersAction } from "./actions";
+import { discardValuationDraftAction, savePeersAction } from "./actions";
 import { ComparablesSection } from "./comparables-section";
 import { ExplorerDetail } from "./explorer-detail";
 import { ExplorerForm } from "./explorer-form";
@@ -82,6 +85,7 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
     }
     securityId = found.id;
   }
+  const draftId = first(params.draft);
   if (securityId && UUID.test(securityId))
     return (
       <SecurityView
@@ -90,14 +94,39 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
         userId={user.id}
         peersError={first(params.peersError)}
         comparablesError={first(params.comparablesError)}
+        draftId={draftId && UUID.test(draftId) ? draftId : undefined}
         method={first(params.method) === "risked_nav" ? "risked_nav" : first(params.method) === "dcf" ? "dcf" : undefined}
       />
     );
 
   const latest = await repo.listLatest();
   const prices = await pricesRepository(db).latestCloses(latest.map((v) => v.securityId));
+  const waiting = await valuationDraftsRepository(db, user.id).pending();
+  const waitingSecurities = await securitiesRepo.findByIdsWithExchange([...new Set(waiting.map((d) => d.securityId))]);
   return (
     <div className="mt-8 flex flex-col gap-10">
+      {waiting.length > 0 && (
+        <section aria-labelledby="waiting-heading" className="rounded-lg border border-border p-4">
+          <h2 id="waiting-heading" className="mb-2 font-medium">
+            Waiting for you: {waiting.length} proposed {waiting.length === 1 ? "valuation" : "valuations"}
+          </h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {waiting.map((d) => {
+              const sec = waitingSecurities.get(d.securityId);
+              return (
+                <li key={d.id}>
+                  <Link href={`/valuation?security=${d.securityId}&draft=${d.id}#new-heading`} className="underline">
+                    {sec ? `${sec.exchangeCode}:${sec.ticker}` : "Security"}
+                  </Link>{" "}
+                  <span className="text-muted">
+                    {d.source}, {d.createdAt.toISOString().slice(0, 10)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section aria-labelledby="valued-heading">
         <h2 id="valued-heading" className="mb-3 text-lg font-semibold">
           Your valuations
@@ -186,6 +215,7 @@ async function SecurityView({
   userId,
   peersError,
   comparablesError,
+  draftId,
   method: chosenMethod,
 }: {
   securityId: string;
@@ -193,6 +223,7 @@ async function SecurityView({
   userId: string;
   peersError?: string;
   comparablesError?: string;
+  draftId?: string;
   /** The new-version form's method; defaults to the latest version's. */
   method?: ValuationVersion["method"];
 }) {
@@ -204,26 +235,44 @@ async function SecurityView({
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
   const requiredReturnPercent = (await investmentPolicyRepository(db, userId).current())?.requiredReturnPercent ?? null;
   const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
+  const drafts = await valuationDraftsRepository(db, userId).pending(securityId);
+  const openDraft = draftId ? drafts.find((d) => d.id === draftId) : undefined;
 
   let defaults: FormValues;
   let dataSnapshot: Record<string, unknown>;
   let history: { fiscalPeriod: string; metric: string; value: string | null }[] = [];
   const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
   const prefill = prefillFromStatements(statements);
-  const method = chosenMethod ?? versions[0]?.method ?? "dcf";
+  // A connector draft is always a discounted cash flow valuation.
+  const method = openDraft ? "dcf" : (chosenMethod ?? versions[0]?.method ?? "dcf");
   // A new version starts from the latest version of the same method.
   const startFrom = versions.find((v) => v.method === method);
+  // The latest quarterly cash flow report starts an explorer's balance sheet and funding (issue #198).
+  const latestReport = method === "risked_nav" ? ((await cashFlowReportsRepository(db, userId).list(securityId))[0] ?? null) : null;
+  const cashPrefill = latestReport ? explorerPrefillFromCashFlows(latestReport, close ?? null) : null;
   if (startFrom) {
     defaults = startFrom.method === "risked_nav" ? explorerInputsToForm(startFrom.inputs) : inputsToForm(startFrom.inputs);
     dataSnapshot = { startedFrom: `version ${startFrom.versionNumber}`, ...(startFrom.method === "dcf" ? (prefill?.snapshot ?? {}) : {}) };
+    // A newer quarter than the version replaces cash, shares and their source; funding stays ollie's.
+    if (startFrom.method === "risked_nav" && latestReport && cashPrefill && latestReport.quarterEnded > startFrom.asOf && defaults.unit === "1000000") {
+      const { cash, sharesOnIssue, balanceSource } = cashPrefill.values;
+      defaults = { ...defaults, cash: cash!, balanceSource: balanceSource!, ...(sharesOnIssue ? { sharesOnIssue } : {}) };
+      dataSnapshot = { ...dataSnapshot, ...cashPrefill.snapshot };
+    }
   } else if (method === "risked_nav") {
-    defaults = { currency: security.currency, unit: "1000000", requiredMarginOfSafety: "25" };
-    dataSnapshot = { note: "Explorer valuation; projects, balance sheet and chances entered by ollie." };
+    defaults = { currency: security.currency, unit: "1000000", requiredMarginOfSafety: "25", ...(cashPrefill?.values ?? {}) };
+    dataSnapshot = cashPrefill
+      ? { note: "Explorer valuation; cash, shares and funding from the latest quarterly cash flow report, projects and chances entered by ollie.", ...cashPrefill.snapshot }
+      : { note: "Explorer valuation; projects, balance sheet and chances entered by ollie." };
   } else {
     defaults = prefill?.values ?? { currency: security.currency, unit: "1000000", years: "5" };
     dataSnapshot = prefill?.snapshot ?? { note: "No stored statements; all figures entered by ollie." };
   }
   history = prefill?.history ?? [];
+  if (openDraft) {
+    defaults = { ...inputsToForm(openDraft.inputs), notes: openDraft.notes ?? "", changeSummary: `From ${openDraft.source}'s draft of ${openDraft.createdAt.toISOString().slice(0, 10)}` };
+    dataSnapshot = { startedFrom: `draft ${openDraft.id}`, proposedBy: openDraft.source, ...(prefill?.snapshot ?? {}) };
+  }
   if (close) {
     defaults = { ...defaults, price: close.close.toString(), priceDate: close.date };
     dataSnapshot = { ...dataSnapshot, price: { close: close.close.toString(), date: close.date, currency: close.currency, provider: close.provider } };
@@ -239,6 +288,8 @@ async function SecurityView({
       <h2 className="text-xl font-semibold">
         {security.ticker} <span className="font-normal text-muted">{security.name}</span>
       </h2>
+      {drafts.length > 0 && <DraftsSection securityId={securityId} drafts={drafts} openDraftId={openDraft?.id} />}
+
       {shown ? (
         shown.method === "risked_nav" ? (
           <ExplorerDetail version={shown} riskAndReward={<RiskAndReward version={shown} requiredReturnPercent={requiredReturnPercent} />} />
@@ -299,13 +350,64 @@ async function SecurityView({
               : "No financial statements are stored for this security, so enter the base-year figures from its annual report."}
           </p>
         )}
+        {openDraft && <p className="mb-4 text-sm">Filled from the draft below. Check every assumption and its sources before you save; saving makes it your version.</p>}
         {method === "risked_nav" ? (
           <ExplorerForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
         ) : (
-          <ValuationForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
+          <ValuationForm
+            key={openDraft?.id ?? "fresh"}
+            securityId={securityId}
+            defaults={defaults}
+            dataSnapshot={JSON.stringify(dataSnapshot)}
+            asOf={sydneyToday()}
+            isFirstVersion={versions.length === 0}
+            draftId={openDraft?.id}
+          />
         )}
       </section>
     </div>
+  );
+}
+
+/** Connector drafts waiting for ollie (issue #249): open one in the form, or discard it. */
+function DraftsSection({ securityId, drafts, openDraftId }: { securityId: string; drafts: ValuationDraft[]; openDraftId?: string }) {
+  return (
+    <section aria-labelledby="drafts-heading" className="rounded-lg border border-border p-4">
+      <h3 id="drafts-heading" className="mb-1 font-medium">
+        Waiting for you: proposed valuations
+      </h3>
+      <p className="mb-3 text-sm text-muted">Proposed through the Orion connector. A draft is not a valuation until you save it as a version.</p>
+      <ul className="flex flex-col gap-3 text-sm">
+        {drafts.map((d) => {
+          const outputs = runValuation(d.inputs);
+          return (
+            <li key={d.id} className="flex flex-col gap-1">
+              <span>
+                {d.source}, {d.createdAt.toISOString().slice(0, 10)}: bear {perShare(outputs.scenarios.bear.valuePerShare, outputs.currency)}, base{" "}
+                {perShare(outputs.scenarios.base.valuePerShare, outputs.currency)}, bull {perShare(outputs.scenarios.bull.valuePerShare, outputs.currency)}
+              </span>
+              {d.notes && <span className="whitespace-pre-line text-muted">{d.notes}</span>}
+              <span className="flex flex-wrap gap-3">
+                {d.id === openDraftId ? (
+                  <span className="text-muted">Open in the form below</span>
+                ) : (
+                  <Link href={`/valuation?security=${securityId}&draft=${d.id}#new-heading`} className="underline">
+                    Open in the form
+                  </Link>
+                )}
+                <form action={discardValuationDraftAction}>
+                  <input type="hidden" name="draftId" value={d.id} />
+                  <input type="hidden" name="securityId" value={securityId} />
+                  <button type="submit" className="underline">
+                    Discard
+                  </button>
+                </form>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

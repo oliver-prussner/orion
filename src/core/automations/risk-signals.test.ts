@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal } from "@/core/finance";
+import { riskSignals, type RiskSignalInputs } from "./risk-signals";
+
+const base: RiskSignalInputs = {
+  today: plainDate("2027-02-10"),
+  tickers: new Map([
+    ["s1", "AAA"],
+    ["s2", "BBB"],
+  ]),
+  reviews: [],
+  agedClaims: [],
+  concentration: null,
+  shorts: [],
+  insiderSales: [],
+  results: [],
+};
+
+describe("riskSignals", () => {
+  it("flags research whose review date has come, not before", () => {
+    const out = riskSignals({
+      ...base,
+      reviews: [
+        { securityId: "s1", versionId: "v1", versionNumber: 3, reviewDueOn: plainDate("2027-02-10") },
+        { securityId: "s2", versionId: "v2", versionNumber: 1, reviewDueOn: plainDate("2027-02-11") },
+      ],
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "review_due", key: "review:v1", title: "AAA: research review due", materiality: "notable" });
+    expect(out[0]!.reason).toBe("Research v3 was due for review on 2027-02-10. Check its claims and figures against the latest results and announcements.");
+  });
+
+  it("flags positions above the single-company limit, once per policy version", () => {
+    const out = riskSignals({
+      ...base,
+      concentration: { limitPercent: toDecimal("20"), policyVersion: 2, weights: new Map([["s1", toDecimal("23.456")], ["s2", toDecimal("20")]]) },
+    });
+    expect(out.map((a) => a.key)).toEqual(["policy:s1:v2"]);
+    expect(out[0]!.reason).toBe("AAA is 23.46% of the priced portfolio on 2027-02-10, above the 20.00% limit in policy version 2. Review whether to trim or to change the limit.");
+  });
+
+  it("flags short positions that rose, material ones as material, and ignores falls and first sightings", () => {
+    const short = (eventId: string, changePoints: string | null, material = false) => ({ eventId, securityId: "s2", occurredOn: plainDate("2027-02-07"), percent: "6.10", changePoints, material, source: "ASIC short position reports", url: null });
+    const out = riskSignals({ ...base, shorts: [short("e1", "1.20", true), short("e2", "-1.50"), short("e3", null)] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "shorts_rising", materiality: "material", title: "BBB: short position up to 6.10%" });
+    expect(out[0]!.reason).toBe("Reported short positions rose 1.20 points to 6.10% of shares on 2027-02-07. Source: ASIC short position reports.");
+  });
+
+  it("flags results dates from today to seven days ahead", () => {
+    const r = (catalystId: string, eventDate: string) => ({ catalystId, securityId: "s1", eventDate: plainDate(eventDate), confirmed: true, source: "Company calendar" });
+    const out = riskSignals({ ...base, results: [r("c0", "2027-02-09"), r("c1", "2027-02-10"), r("c2", "2027-02-17"), r("c3", "2027-02-18")] });
+    expect(out.map((a) => a.key)).toEqual(["results:c1:2027-02-10", "results:c2:2027-02-17"]);
+  });
+
+  it("flags on-market insider selling of US$1m or more, leaving out planned sales", () => {
+    const sale = (eventId: string, securityId: string, owner: string, soldValue: string, underPlan = false) => ({ eventId, securityId, occurredOn: plainDate("2027-02-08"), owner, soldValue, underPlan, url: null });
+    const out = riskSignals({
+      ...base,
+      insiderSales: [
+        // AAA: two sellers, 600,000 + 400,000 = 1,000,000 -> material; the planned 5m sale doesn't count.
+        sale("e1", "s1", "Doe Jane", "600000.00"),
+        sale("e2", "s1", "Roe Rick", "400000.00"),
+        sale("e3", "s1", "Big Holder", "5000000.00", true),
+        // BBB: one seller under the threshold.
+        sale("e4", "s2", "Doe Jane", "999999.99"),
+      ],
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "insider_selling", securityId: "s1", materiality: "material", key: "insider:s1:e1,e2", title: "AAA: insiders sold about US$1,000,000 on market" });
+    expect(out[0]!.figures).toMatchObject({ soldValueUsd: "1000000.00", sellers: 2 });
+  });
+
+  it("flags research resting on sources over a year old, notable from a quarter of its sourced claims", () => {
+    const aged = (versionId: string, securityId: string, agedClaims: number, sourcedClaims: number) => ({ securityId, versionId, versionNumber: 2, sourcedClaims, agedClaims, oldestSourceOn: plainDate("2025-08-01") });
+    const out = riskSignals({ ...base, agedClaims: [aged("v1", "s1", 1, 8), aged("v2", "s2", 2, 8), aged("v3", "s2", 0, 8)] });
+    expect(out.map((o) => [o.key, o.materiality])).toEqual([
+      ["claims:v1:info", "info"],
+      ["claims:v2:notable", "notable"],
+    ]);
+    expect(out[1]!.title).toBe("BBB: 2 of 8 research claims rest on sources over a year old");
+  });
+});

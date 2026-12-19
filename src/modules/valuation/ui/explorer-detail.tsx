@@ -1,5 +1,6 @@
 import { SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import type { ExplorerValuationVersion } from "@/core/db/repositories/valuations";
+import { milestoneValue, type ExplorerMilestones } from "@/core/valuation/explorer-inputs";
 import { SCENARIO_LABELS } from "../services/form-fields";
 
 const percent = (value: string | null | undefined, dp = 1) => (value == null ? "n/a" : `${toDecimal(value).times(100).toFixed(dp)}%`);
@@ -75,6 +76,7 @@ export function ExplorerDetail({ version: v, riskAndReward }: { version: Explore
             ))}
           </tbody>
         </table>
+        {i.assets.map((a) => (a.milestones ? <MilestoneTable key={`m-${a.name}`} name={a.name} milestones={a.milestones} /> : null))}
         <ul className="mt-2 flex flex-col gap-1 text-sm">
           <li>
             Base case: risked projects {amount(base.riskedAssetValue)} plus cash {amount(i.cash)}, less borrowings {amount(i.debt)} and head office costs{" "}
@@ -129,5 +131,48 @@ export function ExplorerDetail({ version: v, riskAndReward }: { version: Explore
         </p>
       </section>
     </article>
+  );
+}
+
+/** How a milestone project's value and chance were worked out (amounts in the version's unit). */
+function MilestoneTable({ name, milestones: m }: { name: string; milestones: ExplorerMilestones }) {
+  const v = milestoneValue(name, m, toDecimal(1));
+  return (
+    <div className="mt-3">
+      <table className="text-left text-sm">
+        <caption className="text-left font-medium">
+          {name}: milestones at {percent(m.discountRate)} a year
+        </caption>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-1 pr-4 font-normal">Phase</th>
+            <th className="py-1 pr-4 font-normal">Years from now</th>
+            <th className="py-1 pr-4 font-normal">Chance it passes</th>
+            <th className="py-1 pr-4 font-normal">Chance of reaching it</th>
+            <th className="py-1 pr-4 font-normal">Cost today</th>
+            <th className="py-1 pr-4 font-normal">Risked cost</th>
+          </tr>
+        </thead>
+        <tbody>
+          {m.phases.map((p, k) => (
+            <tr key={p.name} className="border-t border-border">
+              <th scope="row" className="py-1 pr-4 font-normal">
+                {p.name}
+              </th>
+              <td className="py-1 pr-4">{p.yearsFromNow}</td>
+              <td className="py-1 pr-4">{percent(p.probability, 0)}</td>
+              <td className="py-1 pr-4">{percent(v.phases[k]!.probabilityReached.toString())}</td>
+              <td className="py-1 pr-4">{amount(v.phases[k]!.presentCost.toString())}</td>
+              <td className="py-1 pr-4">{amount(v.phases[k]!.riskedCost.toString())}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="mt-1 text-sm">
+        Launch in {m.yearsToLaunch} years, worth {amount(m.valueAtLaunch)} then and {amount(v.presentLaunchValue.toString())} today; chance of launch{" "}
+        {percent(v.probabilityOfLaunch.toString())}. Value if every phase passes {amount(v.unriskedValue.toString())}; risk-adjusted value (rNPV){" "}
+        {amount(v.riskedValue.toString())}. The chance in the projects table is the rNPV as a share of the value if every phase passes, so the base case equals the rNPV.
+      </p>
+    </div>
   );
 }

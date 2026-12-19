@@ -118,9 +118,12 @@ describe("dashboard data", () => {
     expect(data.totals[0]!.summary.pricedValue.toFixed(2)).toBe("1887.00");
     expect(data.totals[0]!.thisYear!.netCapitalGain.toFixed(2)).toBe("50.00"); // DN3: 10 sold for 150, cost 100, held < 12 months
 
-    expect(data.attention.map((a) => a.kind)).toEqual(["no-price", "stale-price"]);
-    expect(data.attention[0]!.text).toContain("DN3");
-    expect(data.attention[1]!.text).toContain("DS4: last price is from 2026-12-08, 8 days ago");
+    // No policy saved, so Orion's suggested one (largest position 20%) is checked: the priced holdings break it.
+    expect(data.attention.map((a) => a.kind)).toEqual(["policy", "no-price", "stale-price"]);
+    expect(data.attention[0]!.text).toMatch(/^Largest position: over the 20% limit at .* \(Orion's suggested policy\)\.$/);
+    expect(data.attention[1]!.text).toContain("DN3");
+    expect(data.attention[2]!.text).toContain("DS4: last price is from 2026-12-08, 8 days ago");
+    expect(data.rules).toMatchObject({ status: "checked", suggested: true, unpriced: ["DN3"] });
 
     expect(data.research.recent).toEqual([]);
     expect(data.research.unresearchedHoldings).toHaveLength(4);

@@ -1,5 +1,5 @@
 {
-  "id": "5d413e08-a69e-472f-9e2c-4c146c25485e",
+  "id": "200a2382-e4dd-4d1d-9ef4-3d727f05a5cc",
   "prevId": "c573f355-c453-4591-b3ef-1a1eb324fba7",
   "version": "7",
   "dialect": "postgresql",
@@ -5879,12 +5879,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "conviction": {
-          "name": "conviction",
-          "type": "smallint",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6005,10 +5999,6 @@
         }
       },
       "checkConstraints": {
-        "theses_conviction_range": {
-          "name": "theses_conviction_range",
-          "value": "conviction is null or conviction between 1 and 5"
-        },
         "theses_pillars_array": {
           "name": "theses_pillars_array",
           "value": "jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6"
@@ -13920,7 +13910,8 @@
         "catalyst_reminder",
         "thesis_broken",
         "events",
-        "bias_review"
+        "bias_review",
+        "risk_signals"
       ]
     },
     "public.automation_run_status": {

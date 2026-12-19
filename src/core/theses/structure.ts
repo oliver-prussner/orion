@@ -19,6 +19,7 @@ export const THESIS_METRICS: readonly ThesisMetric[] = [
   ...RATIO_DEFINITIONS.map((r) => ({ code: r.code, label: r.label, measure: r.measure })),
   { code: "price", label: "Share price (latest close)", measure: "price" },
   { code: "short_interest", label: "Short position, % of shares (ASX, from ASIC)", measure: "percent" },
+  { code: "management_hit_rate", label: "Management promises kept, % (credibility ledger)", measure: "percent" },
 ];
 
 export const thesisMetric = (code: string): ThesisMetric | undefined => THESIS_METRICS.find((m) => m.code === code);

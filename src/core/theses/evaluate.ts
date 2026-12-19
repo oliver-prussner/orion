@@ -2,7 +2,7 @@ import { computeRatios, evaluateMetric, mergeStatements, toDecimal, type Decimal
 import type { ThesisPillar } from "./structure";
 
 /** The latest value of each metric for one security, with what it describes. */
-export type MetricSource = "statements" | "prices" | "events";
+export type MetricSource = "statements" | "prices" | "events" | "ledger";
 export type MetricValues = ReadonlyMap<string, { value: Decimal | null; period: string; source: MetricSource }>;
 
 /**
@@ -13,6 +13,7 @@ export function latestMetricValues(
   statements: readonly StatementInput[],
   close: { value: Decimal; date: string } | null,
   shortInterest: { percent: Decimal; date: string } | null = null,
+  hitRate: { percent: Decimal; asOf: string } | null = null,
 ): MetricValues {
   const out = new Map<string, { value: Decimal | null; period: string; source: MetricSource }>();
   const periods = mergeStatements(statements.filter((s) => s.periodLength === "annual"));
@@ -24,6 +25,7 @@ export function latestMetricValues(
   }
   if (close) out.set("price", { value: close.value, period: close.date, source: "prices" });
   if (shortInterest) out.set("short_interest", { value: shortInterest.percent, period: shortInterest.date, source: "events" });
+  if (hitRate) out.set("management_hit_rate", { value: hitRate.percent, period: hitRate.asOf, source: "ledger" });
   return out;
 }
 
@@ -47,7 +49,7 @@ export function evaluatePillars(pillars: readonly ThesisPillar[], values: Metric
         status: evaluateMetric(v?.value ?? null, ind.comparator, toDecimal(ind.threshold)),
         value: v?.value?.toString() ?? null,
         period: v?.period ?? null,
-        source: v?.source ?? (ind.metric === "price" ? "prices" : ind.metric === "short_interest" ? "events" : "statements"),
+        source: v?.source ?? (ind.metric === "price" ? "prices" : ind.metric === "short_interest" ? "events" : ind.metric === "management_hit_rate" ? "ledger" : "statements"),
       });
     }
   }

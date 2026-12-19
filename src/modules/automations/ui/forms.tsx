@@ -7,7 +7,7 @@ const INITIAL: FormState = { status: "idle", message: "" };
 const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
 
-type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken" | "events" | "bias_review";
+type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken" | "events" | "bias_review" | "risk_signals";
 type Target = "security" | "watchlist" | "account" | "all";
 
 export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: string; name: string }[]; accounts: { id: string; name: string }[] }) {
@@ -17,7 +17,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
   const chooseKind = (next: Kind) => {
     setKind(next);
     if (next === "portfolio_summary") setTarget("account");
-    else if (next === "catalyst_reminder" || next === "thesis_broken" || next === "events" || next === "bias_review") setTarget("all");
+    else if (next === "catalyst_reminder" || next === "thesis_broken" || next === "events" || next === "bias_review" || next === "risk_signals") setTarget("all");
     else if (target === "account" || target === "all") setTarget("security");
   };
   const [schedule, setSchedule] = useState("weekdays");
@@ -42,6 +42,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             <option value="thesis_broken">A thesis pillar breaks</option>
             <option value="events">New announcements and filings</option>
             <option value="bias_review">Bias checks on my decisions</option>
+            <option value="risk_signals">Risk signals before the price moves</option>
           </select>
         </label>
       </div>
@@ -58,6 +59,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
                 {kind === "thesis_broken" && <option value="all">Every thesis</option>}
                 {kind === "events" && <option value="all">Every event</option>}
                 {kind === "bias_review" && <option value="all">Every security with a thesis or decision</option>}
+                {kind === "risk_signals" && <option value="all">Everything I hold, research or follow</option>}
                 <option value="security">One security</option>
                 <option value="watchlist" disabled={watchlists.length === 0}>
                   A watchlist

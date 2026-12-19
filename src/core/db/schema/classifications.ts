@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, pgPolicy, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, pgPolicy, pgTable, text, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { id, timestamps } from "./columns";
 import { users } from "./core";
@@ -48,5 +48,40 @@ export const securitySectors = pgTable(
     pgPolicy("security_sectors_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
     pgPolicy("security_sectors_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),
     pgPolicy("security_sectors_delete_own", { for: "delete", to: authenticatedRole, using: own(t.userId) }),
+  ],
+).enableRLS();
+
+/**
+ * Classifications every user shares (issue #257), filled by jobs from public
+ * sources such as SEC industry codes. A user's own row in security_sectors
+ * overrides the shared sector. Reference data: no user_id, read by any signed-in
+ * user, written only by the server connection.
+ */
+export const CLASSIFICATION_SCHEMES = ["gics_sector"] as const;
+
+export const securityClassifications = pgTable(
+  "security_classifications",
+  {
+    id: id(),
+    securityId: uuid("security_id")
+      .notNull()
+      .references(() => securities.id, { onDelete: "cascade" }),
+    scheme: text("scheme").notNull(),
+    value: text("value").notNull(),
+    /** Where it came from, e.g. "SEC SIC 3571 (Electronic Computers)". */
+    source: text("source").notNull(),
+    /** Date the source gave this classification. */
+    asOf: date("as_of").notNull(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("security_classifications_security_scheme_uq").on(t.securityId, t.scheme),
+    check("security_classifications_scheme", sql.raw(`scheme in (${CLASSIFICATION_SCHEMES.map((s) => `'${s}'`).join(", ")})`)),
+    check(
+      "security_classifications_sector",
+      sql.raw(`scheme <> 'gics_sector' or value in (${SECTORS.map((s) => `'${s}'`).join(", ")})`),
+    ),
+    check("security_classifications_source_length", sql`char_length(btrim(source)) between 1 and 100`),
+    pgPolicy("security_classifications_read", { for: "select", to: authenticatedRole, using: sql`true` }),
   ],
 ).enableRLS();

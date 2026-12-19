@@ -1,3 +1,5 @@
+import { coverageRepository } from "@/core/db/repositories/coverage";
+import { CoverageLine } from "./coverage-line";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -23,6 +25,7 @@ import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ThesisStructure } from "./thesis-structure";
 import { CashFlowSection } from "./cash-flow-section";
+import { CredibilitySection } from "./credibility-section";
 import { BiasSection } from "./bias-section";
 import { IdeaSection } from "./idea-section";
 import { PredictionsSection } from "./predictions-section";
@@ -69,6 +72,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     bearCasesRepository(db, user.id).list(securityId),
     investmentPolicyRepository(db, user.id).current(),
   ]);
+  const coverage = await coverageRepository(db, user.id).forSecurity(securityId);
   const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
   const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
@@ -100,6 +104,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <h1 className="text-2xl font-semibold tracking-tight">
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
+        <CoverageLine securityId={securityId} coverage={coverage} />
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
@@ -202,6 +207,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
       </section>
 
       <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
+
+      <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
 
       <section aria-labelledby="decisions" className="flex flex-col gap-3">
         <h2 id="decisions" className="text-lg font-semibold">

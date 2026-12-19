@@ -2,7 +2,8 @@ import type { SharedEventsRepository } from "@/core/db/repositories/events";
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ThesisChecksRepository, ThesisEvaluationTarget } from "@/core/db/repositories/thesis-checks";
-import { toDecimal } from "@/core/finance";
+import type { CredibilityRepository } from "@/core/db/repositories/credibility";
+import { dateInTimeZone, toDecimal, type PlainDate } from "@/core/finance";
 import { ASIC_SHORTS_PROVIDER_ID } from "@/core/marketdata";
 import { changed, evaluatePillars, latestMetricValues } from "@/core/theses/evaluate";
 import { readPillars } from "@/core/theses/structure";
@@ -23,17 +24,23 @@ export function evaluateThesesHandler(deps: {
   statements: Pick<FinancialStatementsRepository, "listForSecurity">;
   prices: Pick<PricesRepository, "latestCloses">;
   events?: Pick<SharedEventsRepository, "latestBySecurity">;
+  /** Management credibility per user (issue #254), for the "promises kept" indicator. */
+  credibilityFor?: (userId: string) => Pick<CredibilityRepository, "scores">;
+  today?: () => PlainDate;
 }): JobHandler {
   return async (ctx) => {
     const targets = await deps.targets();
     let recorded = 0;
     for (const t of targets) {
       recorded += await ctx.step(t.thesisId, async () => {
-        const [statements, closes, shorts] = await Promise.all([
+        const today = deps.today ? deps.today() : dateInTimeZone(new Date(), "Australia/Sydney");
+        const [statements, closes, shorts, ledger] = await Promise.all([
           deps.statements.listForSecurity(t.securityId, { periodLength: "annual" }),
           deps.prices.latestCloses([t.securityId]),
           deps.events?.latestBySecurity(ASIC_SHORTS_PROVIDER_ID, "short_position", [t.securityId]),
+          deps.credibilityFor?.(t.userId).scores([t.securityId], today),
         ]);
+        const hitRate = ledger?.get(t.securityId)?.hitRatePercent ?? null;
         const close = closes.get(t.securityId);
         const short = shorts?.get(t.securityId);
         const percent = typeof short?.details.percent === "string" ? short.details.percent : null;
@@ -41,6 +48,7 @@ export function evaluateThesesHandler(deps: {
           statements,
           close ? { value: close.close, date: close.date } : null,
           short && percent ? { percent: toDecimal(percent), date: short.occurredOn } : null,
+          hitRate ? { percent: hitRate, asOf: today } : null,
         );
         const checks = deps.checksFor(t.userId);
         const previous = (await checks.latest([t.thesisId])).get(t.thesisId);

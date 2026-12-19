@@ -1,20 +1,13 @@
 import { sql } from "drizzle-orm";
-import { check, customType, date, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, date, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
-import { id, timestamps } from "./columns";
+import { bytea, id, timestamps } from "./columns";
 import { users } from "./core";
 
 // Document inbox (roadmap B3, issue #30): CommSec contract notes sent from
 // ollie's Gmail by a Google Apps Script with a private key. Documents wait here
 // until ollie imports them into an account or dismisses them. User-owned with
 // row-level security; the server checks the key and writes as that user.
-
-const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
-  dataType: () => "bytea",
-  // postgres.js sends a Buffer as bytea; a plain Uint8Array would be sent as an array.
-  toDriver: (value) => Buffer.from(value.buffer, value.byteOffset, value.byteLength),
-  fromDriver: (value) => new Uint8Array(value),
-});
 
 const own = (userId: unknown) => sql`${userId} = ${authUid}`;
 
