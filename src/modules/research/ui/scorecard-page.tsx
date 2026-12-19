@@ -7,6 +7,7 @@ import { dateInTimeZone, type Decimal } from "@/core/finance";
 import type { GroupScore } from "@/core/predictions";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
+import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
 import { PredictionTable } from "./predictions-section";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
@@ -39,9 +40,10 @@ async function ScorecardContent() {
   if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
   const user = await signedInUser();
   if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
-  const [{ predictions, scorecard }, decisions] = await Promise.all([
+  const [{ predictions, scorecard }, decisions, forecasts] = await Promise.all([
     loadScorecard(getDb(), user.id),
     loadDecisionScores(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
+    loadForecastAccuracy(getDb(), user.id),
   ]);
 
   return (
@@ -125,6 +127,26 @@ async function ScorecardContent() {
       </section>
 
       <DecisionsTable scores={decisions} />
+
+      <section aria-labelledby="forecast-figures">
+        <h2 id="forecast-figures" className="text-lg font-semibold">
+          Forecast figures against reported results
+        </h2>
+        <p className="mt-1 text-sm text-muted">Revenue, EBIT and free cash flow forecasts from every valuation version, against what the companies later reported.</p>
+        <p className="mt-2 text-sm">{describeAccuracy(forecasts.overall) ?? "No forecast year has a reported result yet."}</p>
+        {forecasts.rows.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1 text-sm">
+            {forecasts.rows.map((r) => (
+              <li key={r.securityId}>
+                <Link href={`/research/security/${r.securityId}#forecasts-vs-results`} className="underline">
+                  {r.security}
+                </Link>
+                : {describeAccuracy(r.summary)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section aria-labelledby="ledger">
         <h2 id="ledger" className="mb-3 text-lg font-semibold">
