@@ -12,6 +12,9 @@ export interface PolicyVersion extends PolicyLimits {
   readonly goals: string;
   readonly horizonYears: number | null;
   readonly requiredReturnPercent: Decimal | null;
+  /** Buy-gate and bias thresholds (issue #252); null = Orion's defaults. */
+  readonly bearCaseMaxAgeDays: number | null;
+  readonly averagingDownFallPercent: Decimal | null;
   readonly otherRules: string | null;
   readonly changeSummary: string;
   readonly createdAt: Date;
@@ -25,6 +28,9 @@ export interface NewPolicyVersion {
   readonly maxSectorPercent: string | null;
   readonly maxSpeculativePercent: string | null;
   readonly requiredReturnPercent: string | null;
+  /** Optional; absent or null = Orion's default. */
+  readonly bearCaseMaxAgeDays?: number | null;
+  readonly averagingDownFallPercent?: string | null;
   readonly otherRules: string | null;
   readonly changeSummary: string;
 }
@@ -47,13 +53,47 @@ const toVersion = (r: typeof investmentPolicyVersions.$inferSelect): PolicyVersi
   maxSectorPercent: dec(r.maxSectorPercent),
   maxSpeculativePercent: dec(r.maxSpeculativePercent),
   requiredReturnPercent: dec(r.requiredReturnPercent),
+  bearCaseMaxAgeDays: r.bearCaseMaxAgeDays,
+  averagingDownFallPercent: dec(r.averagingDownFallPercent),
   otherRules: r.otherRules,
   changeSummary: r.changeSummary,
   createdAt: r.createdAt,
 });
 
-const NUMERIC_KEYS = new Set<string>(["maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent"]);
-const CONTENT_KEYS = ["goals", "horizonYears", "maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent", "otherRules"] as const;
+/**
+ * Orion's suggested policy, in force until ollie saves their own (2026-12-19:
+ * ollie asked Orion to choose: long-term, willing to be somewhat more
+ * aggressive, wants to spread across more sectors). Version 0 means "not saved".
+ */
+export const SUGGESTED_POLICY: PolicyVersion = {
+  id: "suggested",
+  versionNumber: 0,
+  goals:
+    "Grow wealth over the long term. Accept somewhat more risk than a broad index fund for a higher expected return. Spread the portfolio across more sectors and markets: a new idea that adds a sector not yet owned is preferred to adding to a sector already held.",
+  horizonYears: 10,
+  maxPositionPercent: toDecimal(20),
+  maxSectorPercent: toDecimal(35),
+  maxSpeculativePercent: toDecimal(25),
+  requiredReturnPercent: toDecimal(10),
+  bearCaseMaxAgeDays: null,
+  averagingDownFallPercent: null,
+  otherRules: "Index ETFs do not count towards the single-company limit. Review any holding whose thesis breaks before adding to it.",
+  changeSummary: "Suggested by Orion from your answers on 19 December 2026. Not saved yet: save it as it is or change any number.",
+  createdAt: new Date("2026-12-19T00:00:00Z"),
+};
+
+const NUMERIC_KEYS = new Set<string>(["maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent", "averagingDownFallPercent"]);
+const CONTENT_KEYS = [
+  "goals",
+  "horizonYears",
+  "maxPositionPercent",
+  "maxSectorPercent",
+  "maxSpeculativePercent",
+  "requiredReturnPercent",
+  "bearCaseMaxAgeDays",
+  "averagingDownFallPercent",
+  "otherRules",
+] as const;
 
 /**
  * ollie's investment policy (issue #189). Every change is a new immutable
@@ -66,13 +106,24 @@ export function investmentPolicyRepository(db: Database, userId: string) {
       return row ? toVersion(row) : null;
     },
 
+    /** The saved policy in force, or Orion's suggested policy (version 0) until one is saved. */
+    async effective(): Promise<PolicyVersion> {
+      return (await this.current()) ?? SUGGESTED_POLICY;
+    },
+
     /** Every version, newest first. */
     async history(): Promise<PolicyVersion[]> {
       const rows = await db.select().from(investmentPolicyVersions).where(eq(investmentPolicyVersions.userId, userId)).orderBy(desc(investmentPolicyVersions.versionNumber));
       return rows.map(toVersion);
     },
 
-    async saveVersion(input: NewPolicyVersion): Promise<PolicyVersion> {
+    async saveVersion(raw: NewPolicyVersion): Promise<PolicyVersion> {
+      const input = { ...raw, bearCaseMaxAgeDays: raw.bearCaseMaxAgeDays ?? null, averagingDownFallPercent: raw.averagingDownFallPercent ?? null };
+      if (input.bearCaseMaxAgeDays !== null && !(Number.isInteger(input.bearCaseMaxAgeDays) && input.bearCaseMaxAgeDays >= 7 && input.bearCaseMaxAgeDays <= 1095)) {
+        throw new PolicyVersionError("The bear case age must be a whole number of days from 7 to 1095.");
+      }
+      const fall = dec(input.averagingDownFallPercent);
+      if (fall !== null && !(fall.greaterThan(0) && fall.lessThan(100))) throw new PolicyVersionError("The averaging-down fall must be above 0 and below 100 percent.");
       for (const limit of [input.maxPositionPercent, input.maxSectorPercent, input.maxSpeculativePercent]) {
         if (!validLimit(dec(limit))) throw new PolicyVersionError("A limit must be above 0 and at most 100 percent.");
       }

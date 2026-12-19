@@ -40,6 +40,8 @@ describe("research import", () => {
 
     const view = await researchRepository(db, ALICE).getVersion(version.id);
     expect(view!.security).toMatchObject({ ticker: "EGX", exchange: "ASX" });
+    // Structured analyst fields (issue #248) are kept with the version.
+    expect(view!.version.analyst).toMatchObject({ catalysts: [{ date: "2027-03-01", certainty: "expected" }] });
     expect(view!.sections.map((s) => s.key)).toEqual([
       "business",
       "competitive_advantages",
@@ -78,6 +80,19 @@ describe("research import", () => {
     // Sources at the same URL are reused, not duplicated.
     const sources = await client.query<{ n: number }>("select count(*)::int as n from sources where user_id = $1", [ALICE]);
     expect(sources.rows[0]!.n).toBe(2);
+  });
+
+  it("records the company-type playbook the file followed, and none for files without one", async () => {
+    const { version } = await importResearchFile(
+      deps(ALICE),
+      ALICE,
+      fileText((f) => Object.assign(f, { security: { ...f.security, code: "PBK" }, playbook: { id: "explorer", version: 1 } })),
+      "egx-playbook.json",
+    );
+    expect(version).toMatchObject({ playbookId: "explorer", playbookVersion: 1 });
+    const { version: plain } = await importResearchFile(deps(ALICE), ALICE, fileText((f) => Object.assign(f, { security: { ...f.security, code: "PBL" } })), "egx-plain.json");
+    expect(plain).toMatchObject({ playbookId: null, playbookVersion: null });
+    await expect(client.query("update research_versions set playbook_id = 'bank' where id = $1", [plain.id])).rejects.toThrow(/research_versions_playbook/);
   });
 
   it("adds a US listing to the security master", async () => {

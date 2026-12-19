@@ -52,3 +52,16 @@ export async function reviewClaimAction(form: FormData): Promise<void> {
   await evidenceChecksRepository(getDb(), user.id).reviewClaim(parsed.data.claimId, parsed.data.verdict);
   revalidatePath(`/research/${parsed.data.versionId}`);
 }
+
+const Decide = z.object({ versionId: z.uuid(), checkId: z.uuid(), decision: z.enum(["accept", "dismiss"]) });
+
+/** Accepts or dismisses a claim check Claude saved through the connector (issue #238, D-044). */
+export async function decideClaimCheckAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const parsed = Decide.safeParse(Object.fromEntries(form));
+  if (!user || !parsed.success) return;
+  const repo = evidenceChecksRepository(getDb(), user.id);
+  if (parsed.data.decision === "accept") await repo.acceptClaimCheck(parsed.data.checkId);
+  else await repo.dismissClaimCheck(parsed.data.checkId);
+  revalidatePath(`/research/${parsed.data.versionId}`);
+}

@@ -1,7 +1,7 @@
-import { and, asc, count, eq } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, or } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
-import { auditLog, exchanges, securities, watchlistItems, watchlists } from "../schema";
+import { auditLog, exchanges, securities, transactions, watchlistItems, watchlists } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export type WatchlistRow = typeof watchlists.$inferSelect;
@@ -193,3 +193,37 @@ export function watchlistsRepository(db: Database, userId: string) {
 }
 
 export type WatchlistsRepository = ReturnType<typeof watchlistsRepository>;
+
+/** A security Orion follows announcements for. */
+export interface TrackedSecurity {
+  securityId: string;
+  exchange: string;
+  ticker: string;
+  isin: string | null;
+}
+
+/**
+ * Every active security any user holds or has held (it appears in a
+ * transaction, including the new side of a takeover) or has on a watchlist,
+ * once each, by exchange and ticker. Server jobs only: it reads across users
+ * and returns no user data, just which listings to follow. Securities sold out
+ * stay tracked; that costs nothing per filing and keeps their history whole.
+ */
+export async function trackedSecurities(db: Database): Promise<TrackedSecurity[]> {
+  const rows = await db
+    .select({ securityId: securities.id, exchange: exchanges.code, ticker: securities.ticker, isin: securities.isin })
+    .from(securities)
+    .innerJoin(exchanges, eq(exchanges.id, securities.exchangeId))
+    .where(
+      and(
+        eq(securities.status, "active"),
+        or(
+          inArray(securities.id, db.select({ id: transactions.securityId }).from(transactions).where(isNotNull(transactions.securityId))),
+          inArray(securities.id, db.select({ id: transactions.relatedSecurityId }).from(transactions).where(isNotNull(transactions.relatedSecurityId))),
+          inArray(securities.id, db.select({ id: watchlistItems.securityId }).from(watchlistItems)),
+        ),
+      ),
+    )
+    .orderBy(asc(exchanges.code), asc(securities.ticker));
+  return rows;
+}

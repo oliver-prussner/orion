@@ -10,12 +10,16 @@ const AuthEnv = z.object({
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: z.string().min(20, "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY is missing"),
   /** Comma-separated emails allowed to sign in. Server only. */
   ORION_ALLOWED_EMAILS: z.string().min(3, "ORION_ALLOWED_EMAILS must list at least one email"),
+  /** Comma-separated OAuth client IDs the connector accepts (D-035). Empty: any client registered in Supabase. Server only. */
+  ORION_CONNECTOR_CLIENT_IDS: z.string().optional(),
 });
 
 export interface AuthConfig {
   readonly supabaseUrl: string;
   readonly supabaseKey: string;
   readonly allowedEmails: ReadonlySet<string>;
+  /** OAuth clients the connector accepts; empty means any client Supabase issued a token to. */
+  readonly connectorClientIds: ReadonlySet<string>;
 }
 
 export function normaliseEmail(email: string): string {
@@ -34,6 +38,12 @@ export function readAuthConfig(env: Record<string, string | undefined> = process
     supabaseUrl: parsed.NEXT_PUBLIC_SUPABASE_URL,
     supabaseKey: parsed.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     allowedEmails,
+    connectorClientIds: new Set(
+      (parsed.ORION_CONNECTOR_CLIENT_IDS ?? "")
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    ),
   };
 }
 
@@ -55,7 +65,10 @@ export function isE2eAuthBypass(env: Record<string, string | undefined> = proces
 export function isPublicPath(pathname: string): boolean {
   return (
     pathname === "/login" ||
-    pathname.startsWith("/auth/") ||
+    // The two auth routes that exist, named exactly (#244): a new route under
+    // /auth/ is private until it is listed here.
+    pathname === "/auth/confirm" ||
+    pathname === "/auth/sign-out" ||
     // Protected by its own CRON_SECRET.
     pathname.startsWith("/api/cron/") ||
     pathname === "/manifest.webmanifest" ||

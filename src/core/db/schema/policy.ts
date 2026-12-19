@@ -27,6 +27,10 @@ export const investmentPolicyVersions = pgTable(
     maxSpeculativePercent: numeric("max_speculative_percent"),
     /** Yearly return a new idea must be expected to beat, percent. */
     requiredReturnPercent: numeric("required_return_percent"),
+    /** How recent a published bear case must be before a buy, in days; null = Orion's default (issue #252). */
+    bearCaseMaxAgeDays: integer("bear_case_max_age_days"),
+    /** Fall since the last buy, percent, at which buying again without new information is flagged; null = Orion's default. */
+    averagingDownFallPercent: numeric("averaging_down_fall_percent"),
     /** Any other rules, one per line. */
     otherRules: text("other_rules"),
     /** What changed and why. */
@@ -39,6 +43,8 @@ export const investmentPolicyVersions = pgTable(
     check("investment_policy_versions_goals", sql`length(btrim(goals)) > 0 and char_length(goals) <= 2000`),
     check("investment_policy_versions_summary", sql`length(btrim(change_summary)) > 0 and char_length(change_summary) <= 2000`),
     check("investment_policy_versions_other_rules", sql`other_rules is null or char_length(other_rules) <= 4000`),
+    check("investment_policy_versions_bear_case_age", sql`bear_case_max_age_days is null or bear_case_max_age_days between 7 and 1095`),
+    check("investment_policy_versions_averaging_down", sql`averaging_down_fall_percent is null or (averaging_down_fall_percent > 0 and averaging_down_fall_percent < 100)`),
     check("investment_policy_versions_horizon", sql`horizon_years is null or horizon_years between 1 and 100`),
     check(
       "investment_policy_versions_limits",
