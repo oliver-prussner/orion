@@ -16,6 +16,11 @@ export function DashboardPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{dashboardModule.label}</h1>
       <p className="mt-2 text-muted">{dashboardModule.summary}</p>
+      <p className="mt-2 text-sm">
+        <Link className="underline" href="/briefing">
+          Weekly briefing
+        </Link>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <DashboardContent />
       </Suspense>

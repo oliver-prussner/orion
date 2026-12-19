@@ -327,8 +327,29 @@
     {
       "idx": 46,
       "version": "7",
-      "when": 1797685659559,
-      "tag": "0046_valuation_drafts",
+      "when": 1797685043635,
+      "tag": "0046_buy_gate_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797686819192,
+      "tag": "0047_research_analyst_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797688460506,
+      "tag": "0048_alert_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797690348360,
+      "tag": "0049_valuation_drafts",
       "breakpoints": true
     }
   ]

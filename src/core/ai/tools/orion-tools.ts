@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -8,16 +9,12 @@ import { researchChecklistRepository } from "@/core/db/repositories/research-che
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
-import { automationsRepository } from "@/core/db/repositories/automations";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
-import { catalystsRepository } from "@/core/db/repositories/catalysts";
-import { eventsRepository } from "@/core/db/repositories/events";
-import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { addDays, dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -752,81 +749,6 @@ const listOpportunities = defineTool({
   },
 });
 
-const getBriefing = defineTool({
-  name: "get_briefing",
-  title: "Briefing: what changed and what's due",
-  description:
-    "Everything a periodic briefing needs in one call (issue #200): price moves of held and watched companies over the last N days, events on them, unread alerts, research reviews due, catalysts in the next 14 days, the idea pipeline and drafts waiting for ollie. Figures are Orion's stored data; summarise them, do not recompute them.",
-  input: z.object({ days: z.number().int().min(1).max(31).default(7).describe("How far back to look, in days.") }),
-  readOnly: true,
-  async run(ctx, { days }) {
-    const asOf = today(ctx);
-    const from = addDays(asOf, -days);
-    const snapshot = await portfolioSnapshot(ctx.db, ctx.userId, asOf);
-    const held = new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
-    const watch = watchlistsRepository(ctx.db, ctx.userId);
-    const lists = await watch.listWatchlists();
-    const watched = new Set((await Promise.all(lists.map((l) => watch.listItems(l.id)))).flat().map((i) => i.security.id));
-    const ids = [...new Set([...held, ...watched])];
-    const names = await securityMasterRepository(ctx.db).findByIdsWithExchange(ids);
-    const who = (id: string) => {
-      const s = names.get(id);
-      return { security: s ? label(s) : id, name: s?.name ?? "", held: held.has(id), watched: watched.has(id) };
-    };
-
-    const [closes, events, alerts, research, catalysts, ideas, statementDrafts, valuationDrafts] = await Promise.all([
-      pricesRepository(ctx.db).closesBetween(ids, from, asOf),
-      eventsRepository(ctx.db, ctx.userId).between(from, asOf, ids),
-      automationsRepository(ctx.db, ctx.userId).listAlerts({ limit: 50 }),
-      researchRepository(ctx.db, ctx.userId).statusBySecurity(ids, addDays(asOf, 14)),
-      catalystsRepository(ctx.db, ctx.userId).between(asOf, addDays(asOf, 14), ids),
-      ideasRepository(ctx.db, ctx.userId).pipeline(),
-      statementDraftsRepository(ctx.db, ctx.userId).pending(),
-      valuationDraftsRepository(ctx.db, ctx.userId).pending(),
-    ]);
-
-    const bySecurity = new Map<string, typeof closes>();
-    for (const c of closes) bySecurity.set(c.securityId, [...(bySecurity.get(c.securityId) ?? []), c]);
-    const priceMoves = [...bySecurity.entries()]
-      .map(([id, rows]) => {
-        const sorted = [...rows].sort((a, b) => (a.date < b.date ? -1 : 1));
-        const first = sorted[0]!;
-        const last = sorted.at(-1)!;
-        const change = first.close.isZero() || sorted.length < 2 ? null : last.close.dividedBy(first.close).minus(1);
-        return { ...who(id), currency: last.currency, from: { date: first.date, close: first.close.toString() }, to: { date: last.date, close: last.close.toString() }, change: change ? change.toDecimalPlaces(4).toString() : null };
-      })
-      .sort((a, b) => toDecimal(b.change ?? "0").abs().comparedTo(toDecimal(a.change ?? "0").abs()));
-
-    return {
-      asOf,
-      window: { from, to: asOf, days },
-      coverage: { held: held.size, watched: watched.size, withoutPrices: ids.filter((id) => !bySecurity.has(id)).map((id) => who(id).security) },
-      priceMoves,
-      events: events.map((e) => ({
-        occurredOn: e.occurredOn,
-        kind: e.kind,
-        title: e.title,
-        materiality: e.materiality,
-        source: e.sourceDescription ?? e.source,
-        url: e.url,
-        companies: e.securities.map((s) => ({ ...who(s.id), security: `${s.exchangeCode}:${s.ticker}` })),
-      })),
-      unreadAlerts: alerts.filter((a) => !a.readAt && !a.dismissedAt).map((a) => ({ title: a.title, materiality: a.materiality, reason: a.reason, createdAt: a.createdAt })),
-      reviewsDue: [...research.entries()]
-        .filter(([, r]) => r.status === "review_due")
-        .map(([id, r]) => ({ ...who(id), reviewDueOn: r.status === "review_due" ? r.reviewDueOn : null, overdue: r.status === "review_due" && r.reviewDueOn <= asOf, link: `${ctx.origin}/research/security/${id}` })),
-      catalysts: catalysts.map((c) => ({ security: `${c.exchangeCode}:${c.ticker}`, name: c.securityName, kind: c.kind, eventDate: c.eventDate, confirmed: c.confirmed, title: c.title, source: c.sourceDescription })),
-      ideas: ideas.map((i) => ({ security: `${i.exchangeCode}:${i.ticker}`, name: i.securityName, stage: i.stage, since: i.occurredOn, reason: i.reason })),
-      waitingForOllie: {
-        statementDrafts: statementDrafts.map((d) => `${d.exchange}:${d.code} ${d.periods.join(", ")}`),
-        valuationDrafts: valuationDrafts.map((d) => who(d.securityId).security),
-        unreadAlerts: alerts.filter((a) => !a.readAt && !a.dismissedAt).length,
-      },
-      note: "Price changes are from Orion's stored closes (first to last close in the window); companies without stored prices are listed under coverage. Write the briefing from these figures only and say what is missing.",
-    };
-  },
-});
-
 const getRelationships = defineTool({
   name: "get_relationships",
   title: "Company links",
@@ -857,6 +779,19 @@ const getRelationships = defineTool({
       }),
       related: related.map((r) => ({ security: r.label, via: r.via })),
     };
+  },
+});
+
+const getWeeklyBriefing = defineTool({
+  name: "get_weekly_briefing",
+  title: "Weekly briefing",
+  description:
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due and the idea pipeline. Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
+    return { ...b, link: `${ctx.origin}/briefing` };
   },
 });
 
@@ -960,6 +895,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getValuations,
   getJournal,
   getRelationships,
+  getWeeklyBriefing,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
@@ -974,6 +910,5 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getScores,
   explainScore,
   listOpportunities,
-  getBriefing,
 ] as unknown as readonly OrionTool[];
 

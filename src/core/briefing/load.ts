@@ -1,0 +1,51 @@
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { researchRepository } from "@/core/db/repositories/research";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import type * as schema from "@/core/db/schema";
+import { addDays, plainDate, type PlainDate } from "@/core/finance";
+import { portfolioSnapshot } from "@/core/portfolio";
+import { currentThesisStates } from "@/core/theses/current";
+import { BRIEFING_DAYS, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/**
+ * Gathers the weekly briefing's inputs for one user from stored data (holdings,
+ * watchlists, closes, events, theses, research review dates, ideas). Read only.
+ * Shared by the briefing page and the Orion connector tool.
+ */
+export async function loadWeeklyBriefing(db: Database, userId: string, today: PlainDate): Promise<WeeklyBriefing> {
+  const snapshot = await portfolioSnapshot(db, userId, today);
+  const securities = new Map<string, BriefingSecurity>();
+  const add = (id: string, code: string, name: string, flag: "held" | "watched") => {
+    const s = securities.get(id) ?? { id, code, name, held: false, watched: false };
+    securities.set(id, { ...s, [flag]: true });
+  };
+  for (const account of snapshot.accounts) {
+    for (const w of account.weights) {
+      const s = snapshot.securities.get(w.securityId);
+      if (s) add(s.id, s.ticker, s.name, "held");
+    }
+  }
+  const lists = watchlistsRepository(db, userId);
+  for (const list of await lists.listWatchlists()) {
+    for (const item of await lists.listItems(list.id)) add(item.security.id, item.security.ticker, item.security.name, "watched");
+  }
+  const ids = [...securities.keys()];
+  const from = addDays(today, -BRIEFING_DAYS);
+  const [closes, events, theses, research, ideas] = await Promise.all([
+    ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
+    ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
+    currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
+    researchRepository(db, userId).statusBySecurity(ids, today),
+    ideasRepository(db, userId).pipeline(),
+  ]);
+  const reviewsDue = new Map<string, PlainDate>();
+  for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
+  return weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas });
+}

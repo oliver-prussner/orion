@@ -3,16 +3,16 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { catalystsRepository } from "@/core/db/repositories/catalysts";
-import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -204,27 +204,6 @@ describe("Orion connector tools", () => {
     expect(reviews.rows).toHaveLength(0);
   });
 
-  it("gives a briefing of price moves, catalysts and drafts for watched companies", async () => {
-    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
-    const lists = watchlistsRepository(db, ALICE);
-    const list = await lists.createWatchlist({ name: "Briefing test" });
-    await lists.addItem({ watchlistId: list.id, securityId: egx.id });
-    // Made-up closes: 10.00 to 11.00 inside the 7-day window.
-    for (const [date, close] of [["2026-12-14", "10.00"], ["2026-12-18", "11.00"]]) {
-      await client.query("insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, $3, 'AUD', 'test', 'personal', now())", [egx.id, date, close]);
-    }
-    await catalystsRepository(db, ALICE).add({ securityId: egx.id, kind: "results", eventDate: plainDate("2026-12-28"), confirmed: true, title: "Half-year results (made-up)", sourceDescription: "Company calendar" });
-
-    const outcome = await call(ALICE, "get_briefing", { days: 7 });
-    expect(outcome.ok).toBe(true);
-    if (!outcome.ok) return;
-    const b = outcome.result as Record<string, unknown> & { priceMoves: { security: string; change: string; watched: boolean }[]; catalysts: { title: string }[]; waitingForOllie: { valuationDrafts: string[] } };
-    expect(b).toMatchObject({ asOf: "2026-12-19", window: { from: "2026-12-12", days: 7 }, coverage: { held: 0, watched: 1, withoutPrices: [] } });
-    expect(b.priceMoves).toEqual([expect.objectContaining({ security: "ASX:EGX", watched: true, change: "0.1", from: { date: "2026-12-14", close: "10" }, to: { date: "2026-12-18", close: "11" } })]);
-    expect(b.catalysts.map((c) => c.title)).toEqual(["Half-year results (made-up)"]);
-    expect(await call(BOB, "get_briefing")).toMatchObject({ ok: true, result: { coverage: { held: 0, watched: 0 }, priceMoves: [], catalysts: [] } });
-  });
-
   it("gives statements instructions and saves a checked statements file", async () => {
     const instructions = await call(ALICE, "get_statements_instructions", { exchange: "ASX", code: "zzx", name: "Example Ltd" });
     expect(instructions).toMatchObject({ ok: true, result: { instructions: expect.stringContaining("Example Ltd (ASX:ZZX)") } });
@@ -268,6 +247,22 @@ describe("Orion connector tools", () => {
         related: [{ security: "ASX:ZZX", via: "has as a customer" }],
       },
     });
+  });
+
+  it("gives the weekly briefing: events on watched companies, and a quiet week for someone with nothing", async () => {
+    const quiet = await call(BOB, "get_weekly_briefing");
+    expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no broken theses, material events, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
+
+    const sec = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BRF", name: "BRIEFING EXAMPLE LTD", type: "stock", currency: "AUD" }, ALICE, "test");
+    const lists = watchlistsRepository(db, ALICE);
+    const list = await lists.createWatchlist({ name: "Briefing" });
+    await lists.addItem({ watchlistId: list.id, securityId: sec.id });
+    const result = await call(ALICE, "get_weekly_briefing");
+    if (!result.ok) throw new Error("briefing failed");
+    const day = (result.result as { to: string }).to;
+    await eventsRepository(db, ALICE).addManual({ securityIds: [sec.id], kind: "announcement", category: "results", occurredOn: plainDate(day), title: "Quarterly report", materiality: "material", sourceDescription: "Exchange announcements page" });
+    const again = await call(ALICE, "get_weekly_briefing");
+    expect(again).toMatchObject({ ok: true, result: { events: [expect.objectContaining({ codes: "BRF", title: "Quarterly report", material: true, touchesThesis: false })] } });
   });
 
   it("refuses a file that does not pass the research checks, saving nothing", async () => {

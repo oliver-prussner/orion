@@ -36,6 +36,8 @@ describe("investment policy versions (#189)", () => {
     expect(parse({ maxSectorPercent: "1,5" }).success).toBe(false);
     expect(parse({ horizonYears: "2.5" }).error?.issues[0]?.message).toMatch(/whole years/);
     expect(parse({ goals: "  " }).error?.issues[0]?.message).toMatch(/what the money is for/);
+    expect(parse({ bearCaseMaxAgeDays: "90", averagingDownFallPercent: "12.5" }).data).toMatchObject({ bearCaseMaxAgeDays: 90, averagingDownFallPercent: "12.5" });
+    expect(parse({ bearCaseMaxAgeDays: "3" }).error?.issues[0]?.message).toMatch(/7 to 1095/);
   });
 
   it("uses Orion's suggested policy until one is saved", async () => {
@@ -65,5 +67,14 @@ describe("investment policy versions (#189)", () => {
     expect(await investmentPolicyRepository(db, OTHER).current()).toBeNull();
     await expect(investmentPolicyRepository(db, OTHER).saveVersion({ ...base, maxSectorPercent: "120" })).rejects.toThrow(/at most 100/);
     await expect(client.query(`insert into investment_policy_versions (user_id, version_number, goals, change_summary, max_position_percent) values ($1, 1, 'g', 'c', 0)`, [OTHER])).rejects.toThrow();
+  });
+
+  it("stores the buy-gate and averaging-down thresholds, and counts them as a change (issue #252)", async () => {
+    const repo = investmentPolicyRepository(db, USER);
+    const v3 = await repo.saveVersion({ ...base, maxPositionPercent: "15", bearCaseMaxAgeDays: 90, averagingDownFallPercent: "15", changeSummary: "Gate thresholds" });
+    expect([v3.versionNumber, v3.bearCaseMaxAgeDays, v3.averagingDownFallPercent?.toString()]).toEqual([3, 90, "15"]);
+    await expect(repo.saveVersion({ ...base, maxPositionPercent: "15", bearCaseMaxAgeDays: 90, averagingDownFallPercent: "15.0", changeSummary: "same" })).rejects.toThrow(/not changed/);
+    await expect(repo.saveVersion({ ...base, bearCaseMaxAgeDays: 3, changeSummary: "too short" })).rejects.toThrow(/7 to 1095/);
+    await expect(repo.saveVersion({ ...base, averagingDownFallPercent: "100", changeSummary: "too far" })).rejects.toThrow(/below 100/);
   });
 });
