@@ -23,6 +23,15 @@ describe("parseStatementsFile", () => {
     expect(income.lineItems.find((l) => l.code === "revenue")?.value.toString()).toBe("41230");
   });
 
+  it("records figures copied through Morningstar DatAnalysis and asks for a spot check", () => {
+    const result = parse({ ...example(), copiedVia: "morningstar_datanalysis" });
+    if (!result.ok) throw new Error(result.errors.join("\n"));
+    expect(result.file.copiedVia).toBe("morningstar_datanalysis");
+    expect(result.warnings).toEqual([expect.stringMatching(/^Figures were copied through Morningstar DatAnalysis/)]);
+    const other = parse({ ...example(), copiedVia: "a_website" });
+    expect(other.ok).toBe(false);
+  });
+
   it("keeps lines without a code, labels as printed", () => {
     const file = example();
     file.periods[0]!.income.push({ label: "Other income", value: "-12.5" });

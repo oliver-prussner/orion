@@ -93,6 +93,11 @@ export async function biasFlagsFor(
   const weight = context?.weights.get(securityId);
   const withConcentration = { ...input, concentration: context && weight ? { weightPercent: weight, limitPercent: context.limitPercent, policyVersion: context.policyVersion, asOf: context.asOf } : null };
   const dates = [...input.theses.map((t) => t.createdOn), ...input.buys.map((b) => b.date), ...input.holds.map((h) => h.decidedOn)].sort();
-  const closes = dates.length === 0 ? [] : await pricesRepository(db).closesBetween([securityId], dates[0]!, today);
-  return biasChecks({ ...withConcentration, closes: closes.map((c) => ({ date: c.date, close: c.close })) });
+  const [closes, policy] = await Promise.all([
+    dates.length === 0 ? [] : pricesRepository(db).closesBetween([securityId], dates[0]!, today),
+    investmentPolicyRepository(db, userId).current(),
+  ]);
+  // The investment policy can set its own averaging-down threshold (issue #252); percent in the policy, fraction here.
+  const fall = policy?.averagingDownFallPercent;
+  return biasChecks({ ...withConcentration, closes: closes.map((c) => ({ date: c.date, close: c.close })) }, fall ? { averagingDownFall: fall.dividedBy(100).toString() } : {});
 }
