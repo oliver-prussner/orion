@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
@@ -66,6 +68,30 @@ describe("Orion connector tools", () => {
 
     const saved = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
     expect(saved).toMatchObject({ ok: true, result: { saved: 6, periods: ["FY2026", "FY2025"], warnings: [] } });
+  });
+
+  it("reads a company's links with their sources and related companies", async () => {
+    const statements = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
+    expect(statements.ok).toBe(true);
+    const found = await securityMasterRepository(db).findActive("ASX", ["ZZX", "EGX"]);
+    const id = (ticker: string) => found.get(ticker)!.id;
+    const repo = relationshipsRepository(db, ALICE);
+    const graphite = await repo.ensureEntity({ kind: "commodity", name: "Graphite" });
+    await repo.add({ kind: "exposed_to", from: { securityId: id("EGX") }, to: { entityId: graphite.id }, category: "analytical_inference" });
+    await repo.add({ kind: "customer_of", from: { securityId: id("ZZX") }, to: { securityId: id("EGX") }, category: "company_reported", source: { type: "news", title: "Example news", publisher: "Example", url: "https://example.com/news" } });
+
+    const outcome = await call(ALICE, "get_relationships", { security: "EGX" });
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: {
+        security: "ASX:EGX",
+        links: expect.arrayContaining([
+          expect.objectContaining({ statement: "ASX:EGX has as a customer ASX:ZZX", source: expect.objectContaining({ url: "https://example.com/news" }) }),
+          expect.objectContaining({ statement: "ASX:EGX is exposed to Graphite", category: "analytical_inference" }),
+        ]),
+        related: [{ security: "ASX:ZZX", via: "has as a customer" }],
+      },
+    });
   });
 
   it("refuses a file that does not pass the research checks, saving nothing", async () => {
