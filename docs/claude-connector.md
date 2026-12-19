@@ -12,6 +12,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_research` | One version in full, claims with evidence category and source | No |
 | `get_valuations` | Saved DCF versions with bear, base and bull values | No |
 | `get_journal` | Theses, decisions and notes for a security | No |
+| `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
