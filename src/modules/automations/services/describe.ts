@@ -18,6 +18,8 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
       return "A thesis pillar breaks (an indicator fails)";
     case "catalyst_reminder":
       return Number(c.daysBefore) === 0 ? "Calendar events on the day" : `Calendar events up to ${c.daysBefore} day${Number(c.daysBefore) === 1 ? "" : "s"} ahead`;
+    case "bias_review":
+      return "Bias checks on securities with your theses or decisions";
   }
 }
 

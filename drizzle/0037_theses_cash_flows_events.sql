@@ -3,8 +3,8 @@ CREATE TYPE "public"."cash_flow_form" AS ENUM('4C', '5B');--> statement-breakpoi
 CREATE TYPE "public"."event_category" AS ENUM('results', 'periodic_report', 'dividend', 'capital', 'takeover', 'guidance', 'governance', 'ownership', 'other');--> statement-breakpoint
 CREATE TYPE "public"."event_kind" AS ENUM('announcement', 'filing', 'insider_trade', 'short_position', 'macro_release', 'shared_link');--> statement-breakpoint
 CREATE TYPE "public"."event_status" AS ENUM('active', 'withdrawn');--> statement-breakpoint
-ALTER TYPE "public"."automation_kind" ADD VALUE 'thesis_broken';--> statement-breakpoint
-ALTER TYPE "public"."automation_kind" ADD VALUE 'events';--> statement-breakpoint
+ALTER TYPE "public"."automation_kind" ADD VALUE 'thesis_broken' BEFORE 'bias_review';--> statement-breakpoint
+ALTER TYPE "public"."automation_kind" ADD VALUE 'events' BEFORE 'bias_review';--> statement-breakpoint
 CREATE TABLE "thesis_checks" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"user_id" uuid NOT NULL,
