@@ -31,6 +31,7 @@ describe("configurationStatus", () => {
       "Database connection": true,
       "Supabase sign-in": false,
       "Sign-in allow-list": false,
+      "Site address": false,
       "Scheduler token": true,
       "SEC contact name": false,
     });
