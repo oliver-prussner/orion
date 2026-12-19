@@ -74,5 +74,5 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByLabel("Benchmark code").fill(code);
   await account.getByLabel("Benchmark name").fill("EXAMPLE 200 ETF");
   await account.getByRole("button", { name: "Save benchmark" }).click();
-  await expect(account.getByText(/^Benchmark set to B\d{5}\./)).toBeVisible();
+  await expect(account.getByText(`Benchmark set to ${code}.`)).toBeVisible();
 });
