@@ -1,5 +1,5 @@
 import { toDecimal, type Decimal, type PlainDate } from "@/core/finance";
-import { inflectionCompany, MIN_INFLECTION_REVENUE } from "./inflection";
+import { inflectionCompany, MIN_INFLECTION_REVENUE, rankInflections, type InflectionResult } from "./inflection";
 import { prescreenCompany, rankPrescreens, type PrescreenResult } from "./prescreen";
 import { universeCompanyFigures, type UniverseFigure } from "./universe";
 
@@ -32,12 +32,20 @@ export interface BacktestYear {
   readonly rest: CohortOutcome;
   /** Inflection screen (two or more checks passed), compared in the same years. */
   readonly turning: CohortOutcome;
+  /** The first INFLECTION_PICKS as ranked: what the monthly job would flag (before insider buying). */
+  readonly turningPicked: CohortOutcome;
+  /** Turning up with three or more checks passed. */
+  readonly turningStrong: CohortOutcome;
+  /** Turning up and in the top half of the pre-screen ranking (improving and already sound). */
+  readonly turningSound: CohortOutcome;
   /** Every company over the inflection screen's revenue floor in the base year: the baseline. */
   readonly all: CohortOutcome;
 }
 
 /** Top tenth of the ranked pre-screen (at least one company). */
 export const TOP_SHARE = toDecimal("0.1");
+/** As many as the monthly job flags a run (rank-universe INFLECTION_CANDIDATES). */
+export const INFLECTION_PICKS = 10;
 
 export function median(values: readonly Decimal[]): Decimal | null {
   if (values.length === 0) return null;
@@ -92,22 +100,28 @@ export function backtestYear(figures: readonly UniverseFigure[], baseYear: numbe
   }
   const ranked = rankPrescreens(results).map((r) => r.cik);
   const topCount = Math.max(1, Math.ceil(ranked.length * TOP_SHARE.toNumber()));
-  const turning: string[] = [];
+  const turning: InflectionResult[] = [];
   const all: string[] = [];
   for (const [cik, list] of byCik) {
     const periods = universeCompanyFigures(cik, list, [baseYear - 2, baseYear - 1, baseYear]).periods;
     const revenue = periods.find((p) => p.fiscalPeriod === `CY${baseYear}`)?.lines.revenue;
     if (!revenue || revenue.lessThan(MIN_INFLECTION_REVENUE)) continue;
     all.push(cik);
-    if (inflectionCompany(cik, periods, asOf)) turning.push(cik);
+    const r = inflectionCompany(cik, periods, asOf);
+    if (r) turning.push(r);
   }
   const later = baseYear + 2;
+  const soundHalf = new Set(ranked.slice(0, Math.ceil(ranked.length / 2)));
+  const ciks = (rs: readonly InflectionResult[]) => rs.map((r) => r.cik);
   return {
     baseYear,
     prescreened: ranked.length,
     top: cohortOutcome(ranked.slice(0, topCount), byCik, baseYear, later),
     rest: cohortOutcome(ranked.slice(topCount), byCik, baseYear, later),
-    turning: cohortOutcome(turning, byCik, baseYear, later),
+    turning: cohortOutcome(ciks(turning), byCik, baseYear, later),
+    turningPicked: cohortOutcome(ciks(rankInflections(turning).slice(0, INFLECTION_PICKS)), byCik, baseYear, later),
+    turningStrong: cohortOutcome(ciks(turning.filter((r) => r.passed.length >= 3)), byCik, baseYear, later),
+    turningSound: cohortOutcome(ciks(turning.filter((r) => soundHalf.has(r.cik))), byCik, baseYear, later),
     all: cohortOutcome(all, byCik, baseYear, later),
   };
 }
@@ -122,6 +136,9 @@ export function backtestReport(years: readonly BacktestYear[]): string[] {
     row("top tenth", y.top),
     row("rest", y.rest),
     row("turning up (inflection)", y.turning),
+    row("  of which the 10 the job would flag", y.turningPicked),
+    row("  of which 3+ checks", y.turningStrong),
+    row("  of which pre-screen top half", y.turningSound),
     row("all over US$50m", y.all),
   ]);
 }
