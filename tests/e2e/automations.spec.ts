@@ -37,6 +37,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
 
   const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above AUD 10` });
   await expect(alert).toContainText("Closed at AUD 10.5 on 2026-01-06, above your level of AUD 10 (5.00% above).");
+  await expect(alert).toContainText("Review today");
   await alert.getByRole("button", { name: "Mark read" }).click();
   await expect(alert.getByRole("button", { name: "Mark read" })).toHaveCount(0);
   // Rating an alert feeds the proof-of-value check (D-033).

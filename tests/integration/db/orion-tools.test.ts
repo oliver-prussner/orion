@@ -180,6 +180,21 @@ describe("Orion connector tools", () => {
     });
   });
 
+  it("reads the daily digest: unread act-now and review-today alerts only (D-041)", async () => {
+    await client.query(
+      `insert into alerts (user_id, materiality, level, title, reason, dedupe_key, created_at) values
+        ($1, 'material', 'act_now', 'EGX: a thesis pillar has broken', 'Margins expand failed.', 'digest-1', '2026-12-18T12:00:00Z'),
+        ($1, 'info', 'for_record', 'Portfolio summary', 'Unchanged.', 'digest-2', '2026-12-18T12:00:00Z'),
+        ($2, 'material', 'act_now', 'Not Alice', 'Other user.', 'digest-3', '2026-12-18T12:00:00Z')`,
+      [ALICE, BOB],
+    );
+    const outcome = await call(ALICE, "get_daily_digest");
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: { actNow: [expect.objectContaining({ title: "EGX: a thesis pillar has broken" })], reviewToday: [], forTheRecord: 1, headline: "1 alert to act on now." },
+    });
+  });
+
   it("gives the weekly briefing: events on watched companies, and a quiet week for someone with nothing", async () => {
     const quiet = await call(BOB, "get_weekly_briefing");
     expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no broken theses, material events, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
