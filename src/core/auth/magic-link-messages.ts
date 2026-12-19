@@ -7,6 +7,11 @@
  *   after which requests fail with `over_email_send_rate_limit` (HTTP 429).
  */
 
+export interface LoginState {
+  readonly status: "idle" | "sent" | "error";
+  readonly message: string;
+}
+
 export const LINK_SENT_MESSAGE =
   "If that email can use Orion, a sign-in link is on its way. Use the newest email only: each new link cancels the earlier ones. Open it in this browser.";
 
