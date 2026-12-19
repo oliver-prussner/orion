@@ -12,5 +12,6 @@ export default defineConfig({
     // (40+), sometimes inside the test itself; on a busy CI runner that passes
     // the 5 s default. Unit tests finish far below either limit.
     testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
 });
