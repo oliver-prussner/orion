@@ -1,6 +1,6 @@
 {
-  "id": "827ee330-c152-4b6d-9b3a-fdb9d577dfb2",
-  "prevId": "f9b5483e-f783-4535-b180-25c75af92266",
+  "id": "d856cfe5-1e5e-485a-a329-98f0c3b9487b",
+  "prevId": "0ee72a18-8399-4d4c-bc5b-0e02f2e0cb0c",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -8687,6 +8687,691 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.cash_flow_reports": {
+      "name": "cash_flow_reports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "form": {
+          "name": "form",
+          "type": "cash_flow_form",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quarter_ended": {
+          "name": "quarter_ended",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "char(3)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cash": {
+          "name": "cash",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "operating": {
+          "name": "operating",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "investing": {
+          "name": "investing",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "financing": {
+          "name": "financing",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "unused_facilities": {
+          "name": "unused_facilities",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'0'"
+        },
+        "shares_on_issue": {
+          "name": "shares_on_issue",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_description": {
+          "name": "source_description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_url": {
+          "name": "source_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "cash_flow_reports_quarter_uq": {
+          "name": "cash_flow_reports_quarter_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "quarter_ended",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "cash_flow_reports_user_id_users_id_fk": {
+          "name": "cash_flow_reports_user_id_users_id_fk",
+          "tableFrom": "cash_flow_reports",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "cash_flow_reports_security_id_securities_id_fk": {
+          "name": "cash_flow_reports_security_id_securities_id_fk",
+          "tableFrom": "cash_flow_reports",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "cash_flow_reports_select_own": {
+          "name": "cash_flow_reports_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"cash_flow_reports\".\"user_id\" = (select auth.uid())"
+        },
+        "cash_flow_reports_insert_own": {
+          "name": "cash_flow_reports_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"cash_flow_reports\".\"user_id\" = (select auth.uid())"
+        },
+        "cash_flow_reports_delete_own": {
+          "name": "cash_flow_reports_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"cash_flow_reports\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "cash_flow_reports_currency": {
+          "name": "cash_flow_reports_currency",
+          "value": "currency ~ '^[A-Z]{3}$'"
+        },
+        "cash_flow_reports_amounts": {
+          "name": "cash_flow_reports_amounts",
+          "value": "cash >= 0 and unused_facilities >= 0 and (shares_on_issue is null or shares_on_issue > 0)"
+        },
+        "cash_flow_reports_source_length": {
+          "name": "cash_flow_reports_source_length",
+          "value": "char_length(btrim(source_description)) between 1 and 500"
+        },
+        "cash_flow_reports_source_url": {
+          "name": "cash_flow_reports_source_url",
+          "value": "source_url is null or source_url ~ '^https://'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.bear_case_claim_links": {
+      "name": "bear_case_claim_links",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "bear_case_id": {
+          "name": "bear_case_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "argument_index": {
+          "name": "argument_index",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ref": {
+          "name": "ref",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bear_case_claim_links_ref_uq": {
+          "name": "bear_case_claim_links_ref_uq",
+          "columns": [
+            {
+              "expression": "bear_case_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "ref",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bear_case_claim_links_claim_idx": {
+          "name": "bear_case_claim_links_claim_idx",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bear_case_claim_links_user_id_users_id_fk": {
+          "name": "bear_case_claim_links_user_id_users_id_fk",
+          "tableFrom": "bear_case_claim_links",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "bear_case_claim_links_bear_case_id_bear_cases_id_fk": {
+          "name": "bear_case_claim_links_bear_case_id_bear_cases_id_fk",
+          "tableFrom": "bear_case_claim_links",
+          "tableTo": "bear_cases",
+          "columnsFrom": [
+            "bear_case_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "bear_case_claim_links_claim_id_claims_id_fk": {
+          "name": "bear_case_claim_links_claim_id_claims_id_fk",
+          "tableFrom": "bear_case_claim_links",
+          "tableTo": "claims",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "bear_case_claim_links_select_own": {
+          "name": "bear_case_claim_links_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_case_claim_links\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_case_claim_links_insert_own": {
+          "name": "bear_case_claim_links_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"bear_case_claim_links\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_case_claim_links_update_own": {
+          "name": "bear_case_claim_links_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_case_claim_links\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"bear_case_claim_links\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_case_claim_links_delete_own": {
+          "name": "bear_case_claim_links_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_case_claim_links\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "bear_case_claim_links_ref_format": {
+          "name": "bear_case_claim_links_ref_format",
+          "value": "ref ~ '^C[0-9]{1,4}$'"
+        },
+        "bear_case_claim_links_argument_index": {
+          "name": "bear_case_claim_links_argument_index",
+          "value": "argument_index >= 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.bear_cases": {
+      "name": "bear_cases",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "version_number": {
+          "name": "version_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "bear_case_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'draft'"
+        },
+        "format_version": {
+          "name": "format_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_version": {
+          "name": "template_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "summary": {
+          "name": "summary",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arguments": {
+          "name": "arguments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "why_the_market_might_be_right": {
+          "name": "why_the_market_might_be_right",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "bear_case_verdict",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "produced_by": {
+          "name": "produced_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "ai_run_id": {
+          "name": "ai_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_sha256": {
+          "name": "file_sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "published_at": {
+          "name": "published_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bear_cases_security_number_uq": {
+          "name": "bear_cases_security_number_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "version_number",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bear_cases_user_file_uq": {
+          "name": "bear_cases_user_file_uq",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "file_sha256",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "bear_cases_user_security_idx": {
+          "name": "bear_cases_user_security_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bear_cases_user_id_users_id_fk": {
+          "name": "bear_cases_user_id_users_id_fk",
+          "tableFrom": "bear_cases",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "bear_cases_security_id_securities_id_fk": {
+          "name": "bear_cases_security_id_securities_id_fk",
+          "tableFrom": "bear_cases",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bear_cases_ai_run_id_ai_runs_id_fk": {
+          "name": "bear_cases_ai_run_id_ai_runs_id_fk",
+          "tableFrom": "bear_cases",
+          "tableTo": "ai_runs",
+          "columnsFrom": [
+            "ai_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "bear_cases_select_own": {
+          "name": "bear_cases_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_cases\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_cases_insert_own": {
+          "name": "bear_cases_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"bear_cases\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_cases_update_own": {
+          "name": "bear_cases_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_cases\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"bear_cases\".\"user_id\" = (select auth.uid())"
+        },
+        "bear_cases_delete_own": {
+          "name": "bear_cases_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"bear_cases\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "bear_cases_number_positive": {
+          "name": "bear_cases_number_positive",
+          "value": "version_number > 0"
+        },
+        "bear_cases_published_at": {
+          "name": "bear_cases_published_at",
+          "value": "(status = 'published') = (published_at is not null)"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -9023,6 +9708,32 @@
         "dividend_payment",
         "investor_day",
         "other"
+      ]
+    },
+    "public.cash_flow_form": {
+      "name": "cash_flow_form",
+      "schema": "public",
+      "values": [
+        "4C",
+        "5B"
+      ]
+    },
+    "public.bear_case_status": {
+      "name": "bear_case_status",
+      "schema": "public",
+      "values": [
+        "draft",
+        "published"
+      ]
+    },
+    "public.bear_case_verdict": {
+      "name": "bear_case_verdict",
+      "schema": "public",
+      "values": [
+        "strong",
+        "moderate",
+        "weak",
+        "insufficient_evidence"
       ]
     }
   },

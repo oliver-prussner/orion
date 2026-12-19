@@ -29,6 +29,9 @@ export function ConnectorSection() {
             <ConnectorAddress />
           </Suspense>
         </li>
+        <li>
+          Under Advanced settings, paste the client ID of the &ldquo;Claude&rdquo; app from Supabase (Authentication, then OAuth Apps). Leave the secret empty.
+        </li>
         <li>Claude opens Orion: sign in if asked, then choose Allow.</li>
       </ol>
       <p className="text-xs text-muted">Every approval is recorded in the audit log. Remove the connector in Claude to stop access.</p>

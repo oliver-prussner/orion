@@ -229,22 +229,15 @@
     {
       "idx": 32,
       "version": "7",
-      "when": 1797646178182,
-      "tag": "0032_thesis_structure",
+      "when": 1797646907039,
+      "tag": "0032_bear_cases",
       "breakpoints": true
     },
     {
       "idx": 33,
       "version": "7",
-      "when": 1797646727376,
-      "tag": "0033_thesis_broken_alerts",
-      "breakpoints": true
-    },
-    {
-      "idx": 34,
-      "version": "7",
-      "when": 1797647390737,
-      "tag": "0034_cash_flow_reports",
+      "when": 1797647681883,
+      "tag": "0033_thesis_structure_alerts_cash_flows",
       "breakpoints": true
     }
   ]
