@@ -1,14 +1,20 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import type * as schema from "@/core/db/schema";
+import { answeredCount, IDEA_CARD_FIELDS, judgementAnswers } from "@/core/research/idea-card";
 import { IDEA_STAGE_LABELS, IDEA_STAGE_MEANINGS, nextIdeaStages } from "@/core/research/ideas";
+import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { IdeaCardForm } from "./idea-card-form";
 import { IdeaStepForm } from "./idea-form";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** A security's place in the idea pipeline (issue #203), every step with its reason, and the next step. */
 export async function IdeaSection({ db, userId, securityId, today }: { db: Database; userId: string; securityId: string; today: string }) {
-  const history = await ideasRepository(db, userId).history(securityId);
+  const ideas = ideasRepository(db, userId);
+  const [history, cards] = await Promise.all([ideas.history(securityId), ideas.cardHistory(securityId)]);
+  const card = cards[0] ?? null;
+  const categoryLabel = (id: string) => EVIDENCE_CATEGORIES.find((c) => c.id === id)?.label ?? id;
   const current = history.at(-1)?.stage ?? null;
   const stages = nextIdeaStages(current).map((s) => ({ value: s, label: IDEA_STAGE_LABELS[s], meaning: IDEA_STAGE_MEANINGS[s] }));
   return (
@@ -28,6 +34,49 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
           ))}
         </ol>
       )}
+      <section aria-labelledby="opportunity-card" className="mt-6">
+        <h3 id="opportunity-card" className="font-semibold">
+          Opportunity card
+        </h3>
+        {card ? (
+          <>
+            <p className="mt-1 text-sm text-muted">
+              Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {card.createdAt.toISOString().slice(0, 10)}: {answeredCount(card.answers)} of{" "}
+              {IDEA_CARD_FIELDS.length} questions answered
+              {judgementAnswers(card.answers).length > 0 ? `, ${judgementAnswers(card.answers).length} resting on judgement rather than a source` : ""}.
+              {card.firstAvailableOn ? ` First available ${card.firstAvailableOn}.` : ""}
+            </p>
+            <dl className="mt-2 flex flex-col gap-2 text-sm">
+              {IDEA_CARD_FIELDS.map((f) => {
+                const a = card.answers[f.key];
+                return (
+                  <div key={f.key}>
+                    <dt className="font-medium">{f.label}</dt>
+                    <dd>{a.status === "answered" ? <>{a.text} <span className="text-xs text-muted">({categoryLabel(a.category)})</span></> : <span className="text-muted">Unknown</span>}</dd>
+                  </div>
+                );
+              })}
+            </dl>
+          </>
+        ) : (
+          <p className="mt-1 text-sm text-muted">No card yet. Answer what you can; leave the rest unknown.</p>
+        )}
+        <details className="mt-3">
+          <summary className="cursor-pointer text-sm underline">{card ? "Write a new version" : "Write the card"}</summary>
+          <div className="mt-2">
+            <IdeaCardForm
+              key={securityId}
+              securityId={securityId}
+              categories={EVIDENCE_CATEGORIES.map((c) => ({ id: c.id, label: `${c.number}. ${c.label}` }))}
+              firstAvailableOn={card?.firstAvailableOn ?? ""}
+              fields={IDEA_CARD_FIELDS.map((f) => {
+                const a = card?.answers[f.key];
+                return { key: f.key, label: f.label, text: a?.status === "answered" ? a.text : "", category: a?.status === "answered" ? a.category : "" };
+              })}
+            />
+          </div>
+        </details>
+      </section>
       <div className="mt-3">
         <IdeaStepForm key={`${history.length}`} securityId={securityId} stages={stages} today={today} />
       </div>

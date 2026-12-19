@@ -1,9 +1,10 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type PlainDate } from "@/core/finance";
+import { IdeaCardAnswersSchema, type IdeaCardAnswers } from "@/core/research/idea-card";
 import { checkIdeaStep, currentIdeaStages, IdeaStepError, type IdeaStage, type IdeaStepInput } from "@/core/research/ideas";
 import * as schema from "../schema";
-import { auditLog, exchanges, ideaSteps, securities } from "../schema";
+import { auditLog, exchanges, ideaCards, ideaSteps, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -19,6 +20,26 @@ export interface IdeaStep {
   readonly securityName: string;
   readonly exchangeCode: string;
 }
+
+export interface IdeaCard {
+  readonly id: string;
+  readonly securityId: string;
+  readonly versionNumber: number;
+  readonly answers: IdeaCardAnswers;
+  readonly source: string;
+  readonly firstAvailableOn: PlainDate | null;
+  readonly createdAt: Date;
+}
+
+const toCard = (r: typeof ideaCards.$inferSelect): IdeaCard => ({
+  id: r.id,
+  securityId: r.securityId,
+  versionNumber: r.versionNumber,
+  answers: IdeaCardAnswersSchema.parse(r.answers),
+  source: r.source,
+  firstAvailableOn: r.firstAvailableOn ? plainDate(r.firstAvailableOn) : null,
+  createdAt: r.createdAt,
+});
 
 /** Idea pipeline (issue #203): permanent, audited steps per security. */
 export function ideasRepository(db: Database, userId: string) {
@@ -76,6 +97,53 @@ export function ideasRepository(db: Database, userId: string) {
         .where(and(eq(ideaSteps.userId, userId), eq(ideaSteps.securityId, securityId)))
         .orderBy(asc(ideaSteps.createdAt));
       return rows.map(toStep);
+    },
+
+    /** Saves a new version of a security's opportunity card; earlier versions stay as they were. */
+    async saveCard(securityId: string, input: { answers: IdeaCardAnswers; source: string; firstAvailableOn?: PlainDate | null }): Promise<IdeaCard> {
+      const answers = IdeaCardAnswersSchema.parse(input.answers);
+      return db.transaction(async (tx) => {
+        // Serialise versions per security for this user.
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`idea_cards:${userId}:${securityId}`}))`);
+        const [last] = await tx
+          .select({ v: sql<number>`max(${ideaCards.versionNumber})` })
+          .from(ideaCards)
+          .where(and(eq(ideaCards.userId, userId), eq(ideaCards.securityId, securityId)));
+        const [row] = await tx
+          .insert(ideaCards)
+          .values({ userId, securityId, versionNumber: Number(last?.v ?? 0) + 1, answers, source: input.source, firstAvailableOn: input.firstAvailableOn ?? null })
+          .returning();
+        await tx.insert(auditLog).values({
+          userId,
+          actor: input.source === "ollie" ? "user" : "system",
+          action: "create",
+          entityType: "idea_cards",
+          entityId: row!.id,
+          after: { securityId, versionNumber: row!.versionNumber, source: row!.source },
+        });
+        return toCard(row!);
+      });
+    },
+
+    /** The latest card of each given security (all when no ids are given). */
+    async latestCards(securityIds?: readonly string[]): Promise<Map<string, IdeaCard>> {
+      if (securityIds && securityIds.length === 0) return new Map();
+      const rows = await db
+        .selectDistinctOn([ideaCards.securityId])
+        .from(ideaCards)
+        .where(and(eq(ideaCards.userId, userId), securityIds ? inArray(ideaCards.securityId, [...securityIds]) : undefined))
+        .orderBy(asc(ideaCards.securityId), desc(ideaCards.versionNumber));
+      return new Map(rows.map((r) => [r.securityId, toCard(r)]));
+    },
+
+    /** Every card version of one security, newest first. */
+    async cardHistory(securityId: string): Promise<IdeaCard[]> {
+      const rows = await db
+        .select()
+        .from(ideaCards)
+        .where(and(eq(ideaCards.userId, userId), eq(ideaCards.securityId, securityId)))
+        .orderBy(desc(ideaCards.versionNumber));
+      return rows.map(toCard);
     },
 
     /** The current step of every idea, newest first. */
