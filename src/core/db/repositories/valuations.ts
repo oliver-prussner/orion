@@ -1,7 +1,7 @@
-import { and, desc, eq, max } from "drizzle-orm";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
-import { forecastRows, parseValuationInputs, runValuation, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
+import { forecastRows, parseValuationInputs, runValuation, type RiskTier, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities, valuationForecasts, valuationVersions } from "../schema";
 
@@ -39,6 +39,32 @@ export interface LatestIntrinsicValue {
   readonly high: Decimal;
   readonly currency: CurrencyCode;
   readonly asOf: PlainDate;
+}
+
+/**
+ * Risk and reward from a security's latest valuation version (issue #192), for
+ * the portfolio-fit check and the opportunity-cost ranking. Every figure is
+ * null when that version has no price, no probabilities or predates #192.
+ */
+export interface LatestExpectedReturn {
+  readonly securityId: string;
+  readonly versionId: string;
+  readonly versionNumber: number;
+  readonly asOf: PlainDate;
+  readonly currency: CurrencyCode;
+  /** The price the version was compared with, per share. */
+  readonly price: Decimal | null;
+  readonly priceDate: PlainDate | null;
+  /** Probability-weighted expected yearly return, as a fraction, by holding period in years (1, 3, 5). */
+  readonly expectedYearlyReturn: Readonly<Record<number, Decimal>> | null;
+  /** Fall from the price to the bear value, as a fraction of the price. */
+  readonly downside: Decimal | null;
+  /** Rise from the price to the bull value, as a fraction of the price. */
+  readonly upside: Decimal | null;
+  /** downside / upside; null when there is no upside or no price. */
+  readonly downsideToUpside: Decimal | null;
+  readonly riskTier: RiskTier | null;
+  readonly riskTierReason: string | null;
 }
 
 export interface NewValuationVersion {
@@ -191,6 +217,46 @@ export function valuationsRepository(db: Database, userId: string) {
           high: toDecimal(r.high),
           currency: currency(r.currency),
           asOf: plainDate(r.asOf),
+        });
+      }
+      return result;
+    },
+
+    /** Expected returns, downside and risk tier from the latest version per security, keyed by security id. */
+    async latestExpectedReturns(securityIds?: readonly string[]): Promise<Map<string, LatestExpectedReturn>> {
+      const rows = await db
+        .select({
+          securityId: valuationVersions.securityId,
+          versionId: valuationVersions.id,
+          versionNumber: valuationVersions.versionNumber,
+          asOf: valuationVersions.asOf,
+          currency: valuationVersions.currency,
+          inputs: valuationVersions.inputs,
+          outputs: valuationVersions.outputs,
+        })
+        .from(valuationVersions)
+        .where(securityIds ? and(eq(valuationVersions.userId, userId), inArray(valuationVersions.securityId, [...securityIds])) : eq(valuationVersions.userId, userId))
+        .orderBy(desc(valuationVersions.versionNumber));
+      const result = new Map<string, LatestExpectedReturn>();
+      for (const r of rows) {
+        if (result.has(r.securityId)) continue;
+        const inputs = r.inputs as Partial<ValuationInputs>;
+        const price = (r.outputs as ValuationOutputs).price;
+        const d = price?.downsideToUpside;
+        result.set(r.securityId, {
+          securityId: r.securityId,
+          versionId: r.versionId,
+          versionNumber: r.versionNumber,
+          asOf: plainDate(r.asOf),
+          currency: currency(r.currency),
+          price: price ? toDecimal(price.price) : null,
+          priceDate: price?.priceDate ? plainDate(price.priceDate) : null,
+          expectedYearlyReturn: price?.expectedReturns ? Object.fromEntries(price.expectedReturns.map((h) => [h.years, toDecimal(h.annualReturn)])) : null,
+          downside: d ? toDecimal(d.downside) : null,
+          upside: d ? toDecimal(d.upside) : null,
+          downsideToUpside: d?.ratio ? toDecimal(d.ratio) : null,
+          riskTier: inputs.riskTier ?? null,
+          riskTierReason: inputs.riskTierReason ?? null,
         });
       }
       return result;

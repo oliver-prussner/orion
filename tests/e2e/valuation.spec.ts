@@ -50,6 +50,9 @@ test("value a security with three scenarios, then save a second version", async 
     await page.locator(`[name="${s}.terminalValue"]`).fill(g);
   }
   await fill("price", "12");
+  for (const [s, w] of [["bear", "25"], ["base", "50"], ["bull", "25"]] as const) await page.locator(`[name="weight.${s}"]`).fill(w);
+  await page.getByLabel("Tier (your judgement)").selectOption("growth");
+  await page.getByLabel("Why this tier").fill("Value depends on the second product line.");
 
   // A mistake is explained and the typed values stay.
   await page.locator('[name="bear.growth"]').fill("1, 2, 3");
@@ -63,6 +66,10 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByText("AUD 17.31").first()).toBeVisible();
   await expect(page.getByText("AUD 6.59").first()).toBeVisible();
   await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
+  // Probability-weighted expected return (weights 25/50/25 in this test) and the risk tier.
+  await expect(page.getByRole("table", { name: "Expected yearly return over 1, 3 and 5 years" }).getByRole("row", { name: /^1 year/ })).toContainText("40.0%");
+  await expect(page.getByText(/^Downside to the bear value 45\.1% against upside to the bull value 65\.7%/)).toBeVisible();
+  await expect(page.getByText(/^Risk tier: Growth/)).toBeVisible();
   // Reverse DCF: a price below the base value needs less growth than entered.
   await expect(page.getByText(/^Revenue growth: the price needs .* against your 10\.0% \(.* less\)/)).toBeVisible();
   await expect(page.getByText(/^EBIT margin: the price needs .* against your 20\.0%/)).toBeVisible();

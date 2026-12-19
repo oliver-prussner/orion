@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { SCENARIO_LABELS, YEARLY_FIELDS } from "../services/form-fields";
+import { RISK_TIER_OPTIONS, SCENARIO_LABELS, YEARLY_FIELDS } from "../services/form-fields";
 import { saveValuationAction, type ValuationFormState } from "./actions";
 
 type FormValues = Record<string, string>;
@@ -106,6 +106,25 @@ export function ValuationForm(props: {
         <Field name="price" label="Share price" values={values} hint="Optional; filled from the last stored close" />
         <Field name="priceDate" label="Price date" type="date" values={values} />
         <Field name="requiredMarginOfSafety" label="Required margin of safety %" values={values} />
+      </fieldset>
+
+      <fieldset className="flex flex-wrap gap-4">
+        <legend className="mb-2 font-medium">Risk tier</legend>
+        <label className="flex flex-col gap-1 text-sm">
+          Tier (your judgement)
+          <select name="riskTier" defaultValue={values.riskTier ?? ""} className={input}>
+            <option value="">Not chosen</option>
+            {RISK_TIER_OPTIONS.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex min-w-64 flex-1 flex-col gap-1 text-sm">
+          Why this tier
+          <input name="riskTierReason" maxLength={1000} defaultValue={values.riskTierReason ?? ""} className={`${input} w-full`} />
+        </label>
       </fieldset>
 
       <label className="flex flex-col gap-1 text-sm">

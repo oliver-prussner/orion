@@ -33,6 +33,31 @@ describe("runValuation", () => {
     expect(Number(ebitMargin.gap)).toBeLessThan(0);
   });
 
+  it("adds downside-to-upside and probability-weighted expected returns (issue #192)", () => {
+    // Bear 6.590909, bull 19.880519, price 12: down 5.409091 / 12 = 0.450758, up 7.880519 / 12 = 0.656710.
+    expect(fixed(out.price!.downsideToUpside!.downside)).toBe("0.450758");
+    expect(fixed(out.price!.downsideToUpside!.upside)).toBe("0.656710");
+    // Weighted value 15.272403, every scenario at 10%: one year 15.272403 x 1.1 / 12 - 1 = 0.399970.
+    const [one, three, five] = out.price!.expectedReturns!;
+    expect(fixed(one!.annualReturn)).toBe("0.399970");
+    // Five years: (15.272403 / 12)^(1/5) x 1.1 - 1.
+    expect(fixed(five!.annualReturn)).toBe(((15.272403 / 12) ** (1 / 5) * 1.1 - 1).toFixed(6));
+    expect(three!.years).toBe(3);
+  });
+
+  it("explains instead of failing when a scenario value is below zero", () => {
+    // Debt 110 instead of 30: the bear equity is negative, the base still positive.
+    const bad = runValuation({ ...exampleValuationInputs, debt: "110" });
+    expect(Number(bad.scenarios.bear.valuePerShare)).toBeLessThan(0);
+    expect(bad.price!.expectedReturns).toBeUndefined();
+    expect(bad.price!.expectedReturnsError).toMatch(/below zero/);
+  });
+
+  it("requires a reason with a risk tier", () => {
+    expect(() => parseValuationInputs({ ...exampleValuationInputs, riskTier: "speculative" })).toThrow(/reason for the risk tier/);
+    expect(parseValuationInputs({ ...exampleValuationInputs, riskTier: "speculative", riskTierReason: "Pre-revenue explorer." }).riskTier).toBe("speculative");
+  });
+
   it("builds a 5 x 5 sensitivity table centred on the base case", () => {
     expect(out.sensitivity.rows).toEqual(["0.08", "0.09", "0.1", "0.11", "0.12"]);
     expect(out.sensitivity.columns).toEqual(["0.01", "0.015", "0.02", "0.025", "0.03"]);
