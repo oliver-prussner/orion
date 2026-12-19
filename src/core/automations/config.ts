@@ -96,7 +96,7 @@ export function ruleFor(kind: "price_threshold" | "price_move" | "margin_of_safe
 }
 
 /** Validates a config for storage; returns the normalised object. */
-export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder", config: unknown): Record<string, unknown> {
+export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "bias_review", config: unknown): Record<string, unknown> {
   switch (kind) {
     case "price_threshold":
       return parse(priceThresholdConfig, config);
@@ -108,5 +108,7 @@ export function validateConfig(kind: "price_threshold" | "price_move" | "margin_
       return parse(portfolioSummaryConfig, config);
     case "catalyst_reminder":
       return parse(catalystReminderConfig, config);
+    case "bias_review":
+      return {};
   }
 }

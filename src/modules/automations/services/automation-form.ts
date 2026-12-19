@@ -17,7 +17,7 @@ export class AutomationFormError extends Error {
 
 const Base = z.object({
   name: z.string({ message: "Give the automation a name." }).trim().min(1, "Give the automation a name.").max(80, "Use at most 80 characters for the name."),
-  kind: z.enum(["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder"], { message: "Choose what to watch for." }),
+  kind: z.enum(["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder", "bias_review"], { message: "Choose what to watch for." }),
   target: z.enum(["security", "watchlist", "account", "all"], { message: "Choose a security, a watchlist or an account." }),
   code: z.string().trim().toUpperCase().optional(),
   watchlistId: z.string().optional(),
@@ -55,7 +55,7 @@ export function parseAutomationForm(form: FormData): ParsedAutomationForm {
 
   if (b.kind === "portfolio_summary" && b.target !== "account") throw new AutomationFormError("A portfolio summary is for an account.");
   if (b.kind !== "portfolio_summary" && b.target === "account") throw new AutomationFormError("Price rules watch a security or a watchlist, not an account.");
-  if (b.target === "all" && b.kind !== "catalyst_reminder") throw new AutomationFormError("Only catalyst reminders can cover the whole calendar.");
+  if (b.target === "all" && b.kind !== "catalyst_reminder" && b.kind !== "bias_review") throw new AutomationFormError("Only catalyst reminders and bias reviews can cover everything.");
   if (b.target === "account" && !b.accountId) throw new AutomationFormError("Choose the account to summarise.");
   if (b.target === "security" && !b.code) throw new AutomationFormError("Enter the ASX code to watch.");
   if (b.target === "security" && !/^[A-Z0-9]{1,6}$/.test(b.code!)) throw new AutomationFormError("ASX codes are 1 to 6 letters or digits.");

@@ -18,6 +18,7 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
+import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
 import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
@@ -46,6 +47,11 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Bias checks (issue #197): securities with theses or decisions, and the flags for one. */
+  readonly bias: {
+    readonly securities: () => Promise<string[]>;
+    readonly flags: (securityId: string, today: PlainDate) => Promise<readonly BiasFlag[]>;
+  };
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -168,6 +174,11 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
+    if (automation.kind === "bias_review") {
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await reviewBiases(deps, automation, options.runDate)) }, now());
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
     if (automation.kind === "catalyst_reminder") {
       const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
@@ -267,6 +278,37 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
   }
   const window = daysBefore === 0 ? "today" : `in the next ${plural(daysBefore, "day")}`;
   return { results, alerts, summary: `${plural(due.length, "event")} ${window}.` };
+}
+
+/**
+ * Bias review (issue #197): one alert per bias flag on the securities with
+ * ollie's theses or decisions (or the chosen security or watchlist). The dedupe
+ * key names the flag and its records, so each flag is raised once.
+ */
+async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : await deps.bias.securities();
+  const labels = await deps.securityLabels(ids);
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  let count = 0;
+  for (const id of ids) {
+    const flags = await deps.bias.flags(id, runDate);
+    count += flags.length;
+    results[id] = flags.length === 0 ? { status: "clear", reason: "No bias flags.", materiality: "info" } : { status: "fired", reason: flags.map((f) => f.message).join(" "), materiality: "notable" };
+    if (!meetsMateriality("notable", automation.minMateriality)) continue;
+    for (const f of flags) {
+      alerts.push({
+        securityId: id,
+        materiality: "notable",
+        title: `${labels.get(id)?.ticker ?? "Security"}: ${BIAS_LABELS[f.kind]}`,
+        reason: f.message,
+        figures: { kind: f.kind, on: f.on, records: [...f.records] },
+        evidence: f.records.map((r) => ({ record: r })),
+        dedupeKey: `${automation.id}:bias:${f.kind}:${f.records.join(",")}`,
+      });
+    }
+  }
+  return { results, alerts, summary: `Checked ${plural(ids.length, "security", "securities")}, ${plural(count, "bias flag")}.` };
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

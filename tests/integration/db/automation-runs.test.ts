@@ -207,4 +207,21 @@ describe("running automations", () => {
     expect(alert.reason).toContain("30.67% below your intrinsic value of AUD 17.31 (valued 2026-12-16)");
     expect(alert.figures).toMatchObject({ close: "12", valuationVersionId: version.id });
   });
+
+  it("raises each bias flag once in a bias review (issue #197)", async () => {
+    // Thesis v1 at 10, v2 written after a fall to 7.5 with nothing new in between.
+    await price(bbb, "2026-01-02", "10");
+    await price(bbb, "2026-04-01", "7.5");
+    for (const [n, at] of [[1, "2026-01-02T03:00:00Z"], [2, "2026-04-01T03:00:00Z"]] as const) {
+      await client.query(`insert into theses (user_id, security_id, version_number, statement, would_change_my_mind, created_at) values ($1, $2, $3, 'Made-up thesis.', 'Made-up test.', $4)`, [ALICE, bbb, n, at]);
+    }
+    const a = await repo().create({ name: "Bias review", kind: "bias_review", config: {}, schedule: "weekly", weekday: 1, minMateriality: "notable" });
+    let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-04-06") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert.title).toBe("BBB: Thesis rewritten after a price fall");
+    expect(alert.reason).toContain("fell 25.0% (10 to 7.5)");
+    out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-04-13") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+  });
 });
