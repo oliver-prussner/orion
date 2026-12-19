@@ -379,6 +379,13 @@
       "when": 1797694715854,
       "tag": "0053_explorer_valuation_method",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797695742848,
+      "tag": "0054_idea_cards_and_signals",
+      "breakpoints": true
     }
   ]
 }

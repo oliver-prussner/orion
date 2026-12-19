@@ -2,6 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { plainDate } from "@/core/finance";
+import { ideaCard } from "@/core/research/idea-card";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities and reasons.
@@ -55,5 +56,24 @@ describe("ideas repository", () => {
     await expect(client.query("delete from idea_steps")).rejects.toThrow(/permanent record/);
     const bobSees = await asUser(client, BOB, (tx) => tx.query<{ n: number }>("select count(*)::int as n from idea_steps"));
     expect(bobSees.rows[0]!.n).toBe(0);
+  });
+
+  it("versions opportunity cards, keeps them permanent and private, and audits each", async () => {
+    const repo = ideasRepository(db, ALICE);
+    const first = await repo.saveCard(ids.IPB!, {
+      answers: ideaCard({ what_happened: { status: "answered", text: "Made-up contract.", category: "company_reported" } }),
+      source: "ollie",
+      firstAvailableOn: plainDate("2026-12-01"),
+    });
+    const second = await repo.saveCard(ids.IPB!, { answers: ideaCard(), source: "director_buying" });
+    expect([first.versionNumber, second.versionNumber]).toEqual([1, 2]);
+    expect(first.firstAvailableOn).toBe("2026-12-01");
+    expect((await repo.latestCards([ids.IPB!])).get(ids.IPB!)?.versionNumber).toBe(2);
+    expect((await repo.cardHistory(ids.IPB!)).map((c) => c.source)).toEqual(["director_buying", "ollie"]);
+    expect(await ideasRepository(db, BOB).latestCards()).toEqual(new Map());
+    await expect(client.query("update idea_cards set source = 'changed'")).rejects.toThrow(/permanent record/);
+    const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_type = 'idea_cards'");
+    expect(audit.rows[0]!.n).toBe(2);
+    await expect(repo.saveCard(ids.IPB!, { answers: { ...ideaCard(), evidence: { status: "answered", text: "x" } } as never, source: "ollie" })).rejects.toThrow();
   });
 });

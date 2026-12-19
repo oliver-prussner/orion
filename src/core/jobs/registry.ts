@@ -8,18 +8,22 @@ import { providerResponsesRepository } from "@/core/db/repositories/provider-res
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
-import { sharedEventsRepository } from "@/core/db/repositories/events";
+import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorFillTargets, sectorsRepository } from "@/core/db/repositories/sectors";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { EODHD_PROVIDER_ID, EodhdProvider, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
+import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
@@ -103,6 +107,14 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       actions: corporateActionsRepository(db),
       statements: financialStatementsRepository(db),
     }),
+    [SCAN_SIGNALS_JOB]: scanSignalsHandler({
+      users: () => usersWithValuations(db),
+      valuationsFor: (userId) => valuationsRepository(db, userId),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      scoresFor: (userId) => scoreRunsRepository(db, userId),
+      eventsFor: (userId) => eventsRepository(db, userId),
+      prices: pricesRepository(db),
+    }),
     [EVALUATE_THESES_JOB]: evaluateThesesHandler({
       targets: () => thesisEvaluationTargets(db),
       checksFor: (userId) => thesisChecksRepository(db, userId),
@@ -161,6 +173,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
+  // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.
+  { type: SCAN_SIGNALS_JOB, ...MARKETS_CLOSED },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, ...MARKETS_CLOSED },
 ];
