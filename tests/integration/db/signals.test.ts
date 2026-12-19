@@ -1,0 +1,96 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { plainDate, toDecimal } from "@/core/finance";
+import { scanSignalsHandler } from "@/core/jobs/handlers/scan-signals";
+import type { JobContext } from "@/core/jobs/runner";
+import { answeredCount } from "@/core/research/idea-card";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { asUser, createTestDatabase, createUser } from "./test-database";
+
+// Made-up securities, prices and valuations.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+const BOB = "00000000-0000-4000-8000-00000000000b";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+const ids: Record<string, string> = {};
+const ctx = (day: string) => ({ job: { payload: { day } }, step: <T>(_key: string, fn: () => Promise<T>) => fn() }) as unknown as JobContext;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  await createUser(client, BOB, "bob@example.com");
+  for (const code of ["SGA", "SGB", "SGC"]) {
+    const r = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Made-up', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`, [code]);
+    ids[code] = r.rows[0]!.id;
+  }
+  for (const code of ["SGA", "SGB", "SGC"]) {
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: ids[code]!, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+  }
+  // SGC is already an idea with ollie's own card: the signal is recorded but changes neither.
+  await ideasRepository(db, ALICE).addStep(ids.SGC!, { stage: "spotted", reason: "Made-up: ollie's own idea.", source: "Made-up newsletter", occurredOn: plainDate("2026-12-01") });
+});
+
+describe("signals", () => {
+  it("reads the bear value of the latest valuation per security", async () => {
+    const bears = await valuationsRepository(db, ALICE).latestBearValues();
+    expect(bears.size).toBe(3);
+    // Golden value of the example inputs' bear scenario (core/valuation/inputs.test.ts).
+    expect(bears.get(ids.SGA!)!.bearValue.toFixed(6)).toBe("6.590909");
+    expect((await valuationsRepository(db, BOB).latestBearValues()).size).toBe(0);
+  });
+
+  it("opens an idea with a first card when the close is below the bear value, once per valuation version", async () => {
+    const close = (securityId: string, price: string) => ({ securityId, date: plainDate("2026-12-18"), close: toDecimal(price), currency: "AUD" as never, provider: "test" });
+    const handler = scanSignalsHandler({
+      users: async () => [ALICE],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map([ [ids.SGA!, close(ids.SGA!, "5.00")], [ids.SGB!, close(ids.SGB!, "7.00")], [ids.SGC!, close(ids.SGC!, "6.00")] ]) },
+    });
+    expect(await handler(ctx("2026-12-19"))).toEqual({ day: "2026-12-19", recorded: 2, opened: 1 });
+    // Same valuation version: nothing new the next day.
+    expect(await handler(ctx("2026-12-20"))).toEqual({ day: "2026-12-20", recorded: 0, opened: 0 });
+
+    const repo = ideasRepository(db, ALICE);
+    const [step] = await repo.history(ids.SGA!);
+    expect(step).toMatchObject({ stage: "spotted", source: "Orion signal: Price below the bear case", occurredOn: "2026-12-19" });
+    expect(step!.reason).toMatch(/^Price AUD 5\.00 on 2026-12-18 is 24\.1% below the bear-case value of AUD 6\.59/);
+    const card = (await repo.latestCards([ids.SGA!])).get(ids.SGA!)!;
+    expect(card).toMatchObject({ versionNumber: 1, source: "price_below_bear_case", firstAvailableOn: "2026-12-18" });
+    expect(answeredCount(card.answers)).toBe(4);
+
+    expect(await repo.history(ids.SGB!)).toEqual([]);
+    expect((await repo.history(ids.SGC!)).map((s) => s.source)).toEqual(["Made-up newsletter"]);
+    expect((await repo.signals(ids.SGC!)).map((s) => s.kind)).toEqual(["price_below_bear_case"]);
+    // ollie had no card on SGC, so the signal writes the first one.
+    expect((await repo.latestCards([ids.SGC!])).get(ids.SGC!)?.source).toBe("price_below_bear_case");
+
+    const audits = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_type = 'idea_signals'");
+    expect(audits.rows[0]!.n).toBe(2);
+  });
+
+  it("records short interest turning from ASIC events, and skips a price below the bear case when quality is under 65", async () => {
+    const ev = (on: string, percent: string) => ({ kind: "short_position", source: "asic-short-selling", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details: { percent }, securities: [{ id: ids.SGB! }] });
+    const handler = scanSignalsHandler({
+      users: async () => [ALICE],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map([[ids.SGB!, { securityId: ids.SGB!, date: plainDate("2026-12-18"), close: toDecimal("5.00"), currency: "AUD" as never, provider: "test" }]]) },
+      scoresFor: () => ({ latestBySecurity: async () => new Map([[ids.SGB!, { quality: { total: toDecimal(60) } as never }]]) }),
+      eventsFor: () => ({ between: async () => [ev("2026-12-15", "6"), ev("2026-10-20", "9")] as never }),
+    });
+    expect(await handler(ctx("2026-12-19"))).toEqual({ day: "2026-12-19", recorded: 1, opened: 1 });
+    const repo = ideasRepository(db, ALICE);
+    expect((await repo.signals(ids.SGB!)).map((s) => [s.kind, s.reference, s.firstAvailableOn])).toEqual([["short_interest_falling", "asic:2026-12-15", "2026-12-15"]]);
+    expect((await repo.history(ids.SGB!))[0]).toMatchObject({ source: "Orion signal: Short interest falling" });
+  });
+
+  it("keeps signals permanent and private", async () => {
+    await expect(client.query("update idea_signals set summary = 'x'")).rejects.toThrow();
+    expect(await ideasRepository(db, BOB).signals()).toEqual([]);
+    const rows = await asUser(client, BOB, (c) => c.query("select * from idea_signals"));
+    expect(rows.rows).toEqual([]);
+  });
+});

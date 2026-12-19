@@ -54,6 +54,7 @@ async function withAutomation(form: FormData, fn: (userId: string, id: string) =
   if (!user || !id.success) return;
   await fn(user.id, id.data);
   revalidatePath(PATH);
+  revalidatePath("/digest");
 }
 
 export async function toggleAutomationAction(form: FormData): Promise<void> {

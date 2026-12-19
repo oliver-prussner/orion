@@ -1,3 +1,4 @@
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationRunDeps } from "@/core/automations/deps";
 import { RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations/handler";
@@ -8,19 +9,25 @@ import { compressOldProviderResponses, providerResponsesRepository } from "@/cor
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
-import { sharedEventsRepository } from "@/core/db/repositories/events";
+import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { inboxEmailsRepository, usersWithPendingEmails } from "@/core/db/repositories/inbox-emails";
+import { CONVERT_INBOX_EMAILS_JOB, convertInboxEmailsHandler } from "./handlers/convert-inbox-emails";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchAsxListedCompanies, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
+import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
@@ -75,6 +82,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
+      fetchForm4: (accession, url) => fetchForm4({ store, userAgent: secUserAgent() }, accession, url),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
@@ -112,12 +120,21 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       actions: corporateActionsRepository(db),
       statements: financialStatementsRepository(db),
     }),
+    [SCAN_SIGNALS_JOB]: scanSignalsHandler({
+      users: () => usersWithValuations(db),
+      valuationsFor: (userId) => valuationsRepository(db, userId),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      scoresFor: (userId) => scoreRunsRepository(db, userId),
+      eventsFor: (userId) => eventsRepository(db, userId),
+      prices: pricesRepository(db),
+    }),
     [EVALUATE_THESES_JOB]: evaluateThesesHandler({
       targets: () => thesisEvaluationTargets(db),
       checksFor: (userId) => thesisChecksRepository(db, userId),
       statements: financialStatementsRepository(db),
       prices: pricesRepository(db),
       events: sharedEventsRepository(db),
+      credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),
@@ -125,6 +142,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
       reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
+    }),
+    [CONVERT_INBOX_EMAILS_JOB]: convertInboxEmailsHandler({
+      users: () => usersWithPendingEmails(db),
+      inboxFor: (userId) => inboxEmailsRepository(db, userId),
+      eventsFor: (userId) => eventsRepository(db, userId),
     }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),
@@ -166,6 +188,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
   // RBA cash rate changes as market-wide events (#199), one free request.
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
+  // ollie's CommSec alert and investor-relations emails (#250) become events, every hour.
+  { type: CONVERT_INBOX_EMAILS_JOB, ...MARKETS_CLOSED, hourly: true },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, ...MARKETS_CLOSED },
   // Raw provider bodies older than a year are gzip-compressed, 200 a day (#257); nothing is deleted.
@@ -174,6 +198,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
+  // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.
+  { type: SCAN_SIGNALS_JOB, ...MARKETS_CLOSED },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, ...MARKETS_CLOSED },
 ];

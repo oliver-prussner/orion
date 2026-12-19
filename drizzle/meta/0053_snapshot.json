@@ -1,5 +1,5 @@
 {
-  "id": "62d92e9d-8615-4723-8c44-90adfb6f24ba",
+  "id": "c91e79d6-74e8-4f5d-9f74-cd797ec06ccb",
   "prevId": "8db95fc1-f9af-4bf7-b1bc-7171d450da82",
   "version": "7",
   "dialect": "postgresql",
@@ -1166,13 +1166,7 @@
           "name": "body",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "body_gzip": {
-          "name": "body_gzip",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true
         },
         "body_sha256": {
           "name": "body_sha256",
@@ -1192,12 +1186,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": true
-        },
-        "first_retrieved_at": {
-          "name": "first_retrieved_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
         },
         "created_at": {
           "name": "created_at",
@@ -1234,21 +1222,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "provider_responses_sha256_idx": {
-          "name": "provider_responses_sha256_idx",
-          "columns": [
-            {
-              "expression": "body_sha256",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {},
@@ -1256,14 +1229,6 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
-        "provider_responses_one_body": {
-          "name": "provider_responses_one_body",
-          "value": "(body is null) <> (body_gzip is null)"
-        },
-        "provider_responses_first_retrieved": {
-          "name": "provider_responses_first_retrieved",
-          "value": "first_retrieved_at is null or first_retrieved_at <= retrieved_at"
-        },
         "provider_responses_sha256_format": {
           "name": "provider_responses_sha256_format",
           "value": "body_sha256 ~ '^[0-9a-f]{64}$'"
@@ -1339,12 +1304,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "successor_id": {
-          "name": "successor_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1382,43 +1341,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "securities_active_isin_uq": {
-          "name": "securities_active_isin_uq",
-          "columns": [
-            {
-              "expression": "exchange_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "isin",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "isin is not null and status = 'active'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "securities_successor_idx": {
-          "name": "securities_successor_idx",
-          "columns": [
-            {
-              "expression": "successor_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -1428,19 +1350,6 @@
           "tableTo": "exchanges",
           "columnsFrom": [
             "exchange_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "securities_successor_id_securities_id_fk": {
-          "name": "securities_successor_id_securities_id_fk",
-          "tableFrom": "securities",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "successor_id"
           ],
           "columnsTo": [
             "id"
@@ -1463,10 +1372,6 @@
         }
       },
       "checkConstraints": {
-        "securities_successor_not_self": {
-          "name": "securities_successor_not_self",
-          "value": "successor_id is null or successor_id <> id"
-        },
         "securities_currency_format": {
           "name": "securities_currency_format",
           "value": "currency ~ '^[A-Z]{3}$'"
@@ -1577,50 +1482,6 @@
             }
           ],
           "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "security_identifiers_current_idx": {
-          "name": "security_identifiers_current_idx",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "valid_to is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "security_identifiers_current_symbol_idx": {
-          "name": "security_identifiers_current_symbol_idx",
-          "columns": [
-            {
-              "expression": "provider",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "symbol",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "valid_to is null",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -8910,129 +8771,6 @@
       },
       "isRLSEnabled": true
     },
-    "public.security_classifications": {
-      "name": "security_classifications",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "scheme": {
-          "name": "scheme",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "security_classifications_security_scheme_uq": {
-          "name": "security_classifications_security_scheme_uq",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "scheme",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "security_classifications_security_id_securities_id_fk": {
-          "name": "security_classifications_security_id_securities_id_fk",
-          "tableFrom": "security_classifications",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "security_classifications_read": {
-          "name": "security_classifications_read",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "true"
-        }
-      },
-      "checkConstraints": {
-        "security_classifications_scheme": {
-          "name": "security_classifications_scheme",
-          "value": "scheme in ('gics_sector')"
-        },
-        "security_classifications_sector": {
-          "name": "security_classifications_sector",
-          "value": "scheme <> 'gics_sector' or value in ('Communication Services', 'Consumer Discretionary', 'Consumer Staples', 'Energy', 'Financials', 'Health Care', 'Industrials', 'Information Technology', 'Materials', 'Real Estate', 'Utilities')"
-        },
-        "security_classifications_source_length": {
-          "name": "security_classifications_source_length",
-          "value": "char_length(btrim(source)) between 1 and 100"
-        }
-      },
-      "isRLSEnabled": true
-    },
     "public.security_sectors": {
       "name": "security_sectors",
       "schema": "",
@@ -13665,7 +13403,8 @@
       "name": "valuation_method",
       "schema": "public",
       "values": [
-        "dcf"
+        "dcf",
+        "risked_nav"
       ]
     },
     "public.valuation_scenario": {
