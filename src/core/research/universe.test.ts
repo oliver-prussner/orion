@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { toDecimal } from "@/core/finance";
+import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, type UniverseFigure } from "./universe";
+
+// Made-up companies; figures hand-checked below.
+const fig = (metric: string, concept: string, period: string, periodEnd: string, value: string): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd, value: toDecimal(value) });
+
+const decemberCompany: UniverseFigure[] = [
+  fig("revenue", "Revenues", "CY2024", "2024-12-31", "100"),
+  fig("operating_income", "OperatingIncomeLoss", "CY2024", "2024-12-31", "10"),
+  fig("net_income", "NetIncomeLoss", "CY2024", "2024-12-31", "8"),
+  fig("shareholders_equity", "StockholdersEquity", "CY2024Q4I", "2024-12-31", "50"),
+  // The newer concept wins over Revenues when both are present.
+  fig("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", "CY2025", "2025-12-31", "120"),
+  fig("revenue", "Revenues", "CY2025", "2025-12-31", "999"),
+  fig("operating_income", "OperatingIncomeLoss", "CY2025", "2025-12-31", "18"),
+  fig("net_income", "NetIncomeLoss", "CY2025", "2025-12-31", "12"),
+  fig("operating_cash_flow", "NetCashProvidedByUsedInOperatingActivities", "CY2025", "2025-12-31", "20"),
+  fig("capital_expenditure", "PaymentsToAcquirePropertyPlantAndEquipment", "CY2025", "2025-12-31", "5"),
+  fig("long_term_debt", "LongTermDebtNoncurrent", "CY2025Q4I", "2025-12-31", "14"),
+  fig("shareholders_equity", "StockholdersEquity", "CY2025Q4I", "2025-12-31", "70"),
+];
+
+const ratio = (r: ReturnType<typeof universeCompanyFigures>, metric: string) => r.ratios.find((x) => x.metric === metric && x.fiscalPeriod === "CY2025");
+
+describe("universe figures", () => {
+  it("lists every frame for the years, yearly totals as CY and balances as year-end instants", () => {
+    const requests = universeFrameRequests([2025]);
+    expect(requests).toHaveLength(UNIVERSE_CONCEPTS.reduce((n, c) => n + c.concepts.length, 0));
+    expect(requests).toContainEqual({ concept: "Revenues", metric: "revenue", period: "CY2025", year: 2025 });
+    expect(requests).toContainEqual({ concept: "StockholdersEquity", metric: "shareholders_equity", period: "CY2025Q4I", year: 2025 });
+    expect(framePeriod(UNIVERSE_CONCEPTS[0]!, 2024)).toBe("CY2024");
+  });
+
+  it("takes the last calendar year once filers have had time to report", () => {
+    expect(latestCompleteYear("2026-12-19")).toBe(2025);
+    expect(latestCompleteYear("2026-04-14")).toBe(2024);
+    expect(latestCompleteYear("2026-04-15")).toBe(2025);
+  });
+
+  it("runs Orion's ratio library over two years", () => {
+    const r = universeCompanyFigures("1", decemberCompany, [2025, 2024]);
+    expect(r.periods.map((p) => p.fiscalPeriod)).toEqual(["CY2024", "CY2025"]);
+    // 120 / 100 - 1
+    expect(ratio(r, "revenue_growth")?.value?.toString()).toBe("0.2");
+    // 18 / 120
+    expect(ratio(r, "operating_margin")?.value?.toString()).toBe("0.15");
+    // (20 - 5) / 120
+    expect(ratio(r, "fcf_margin")?.value?.toString()).toBe("0.125");
+    // 12 / ((50 + 70) / 2)
+    expect(ratio(r, "return_on_equity")?.value?.toString()).toBe("0.2");
+    // 14 / 70
+    expect(ratio(r, "debt_to_equity")?.value?.toString()).toBe("0.2");
+    expect(r.skippedBalances).toEqual([]);
+  });
+
+  it("leaves out a balance dated far from the year it would pair with", () => {
+    const juneCompany = [
+      fig("revenue", "Revenues", "CY2025", "2025-06-30", "80"),
+      fig("net_income", "NetIncomeLoss", "CY2025", "2025-06-30", "4"),
+      fig("shareholders_equity", "StockholdersEquity", "CY2025Q4I", "2025-12-31", "40"),
+    ];
+    const r = universeCompanyFigures("2", juneCompany, [2025]);
+    expect(r.periods[0]!.lines.shareholders_equity).toBeUndefined();
+    expect(r.skippedBalances).toEqual(["shareholders_equity at 2025-12-31 (year to 2025-06-30)"]);
+    expect(ratio(r, "net_margin")?.value?.toString()).toBe("0.05");
+  });
+
+  it("gives no periods for a company with only balances", () => {
+    const r = universeCompanyFigures("3", [fig("total_assets", "Assets", "CY2025Q4I", "2025-12-31", "10")], [2025]);
+    expect(r.periods).toEqual([]);
+    expect(r.ratios).toEqual([]);
+  });
+});

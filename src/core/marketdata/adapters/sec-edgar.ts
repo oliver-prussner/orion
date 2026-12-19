@@ -293,3 +293,91 @@ export class SecEdgarProvider implements FundamentalsProvider {
   }
 }
 
+
+/**
+ * One XBRL figure for every US filer for one period: SEC's "frames" API
+ * (https://www.sec.gov/edgar/sec-api-documentation). A duration period is
+ * written CY2025 (calendar year, about 365 days); an instant is CY2025Q4I
+ * (the balance at the end of the year). Each filer's fact is the one that best
+ * fits the calendar period, so fiscal years that end in, say, June are aligned
+ * to the nearest calendar year by SEC. Free and public domain.
+ */
+export interface SecFrameRow {
+  /** CIK without leading zeros. */
+  readonly cik: string;
+  readonly entityName: string;
+  /** Accession number of the filing the fact comes from. */
+  readonly accession: string;
+  /** Last day of the period the fact covers. */
+  readonly end: string;
+  readonly value: Decimal;
+}
+
+export interface SecFrame {
+  readonly concept: string;
+  readonly unit: string;
+  readonly period: string;
+  readonly rows: readonly SecFrameRow[];
+}
+
+const FRAME_PERIOD = /^CY\d{4}(Q[1-4])?I?$/;
+const FrameSchema = z.object({
+  tag: z.string(),
+  ccp: z.string(),
+  uom: z.string(),
+  data: z.array(
+    z.object({
+      accn: z.string(),
+      cik: z.number().int().positive(),
+      entityName: z.string(),
+      end: z.iso.date(),
+      val: z.union([z.number(), z.string()]),
+    }),
+  ),
+});
+
+/** Parses a frames response. Values keep the exact digits SEC sent (JSON reviver context.source). */
+export function parseSecFrame(raw: Pick<RawResponse, "body">): SecFrame {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.body, (key, value, context?: { source?: string }) => (key === "val" && typeof value === "number" && context?.source ? context.source : value));
+  } catch {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "frames response is not JSON");
+  }
+  const parsed = FrameSchema.safeParse(json);
+  if (!parsed.success) throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `unexpected frames shape: ${parsed.error.issues[0]?.message}`);
+  const { tag, ccp, uom, data } = parsed.data;
+  return {
+    concept: tag,
+    unit: uom,
+    period: ccp,
+    rows: data.map((d) => ({ cik: String(d.cik), entityName: d.entityName.trim(), accession: d.accn, end: d.end, value: toDecimal(String(d.val)) })),
+  };
+}
+
+/** Raw-store key of a frames response. */
+export const secFrameKey = (concept: string, unit: string, period: string) => `frames/us-gaap/${concept}/${unit}/${period}`;
+
+/** Fetches one frame; reused for a week, since filers add facts slowly. */
+export async function fetchSecFrame(options: SecEdgarProviderOptions, concept: string, unit: "USD" | "shares", period: string): Promise<ProviderResult<SecFrame>> {
+  if (!/^[A-Za-z]+$/.test(concept) || !FRAME_PERIOD.test(period)) {
+    throw new ProviderError(SEC_PROVIDER_ID, "unsupported", `not a frames request: ${concept} ${period}`);
+  }
+  const path = `${concept}/${unit}/${period}`;
+  const request = `GET data.sec.gov/api/xbrl/frames/us-gaap/${path}.json`;
+  return fetchRawFirst({
+    provider: SEC_PROVIDER_ID,
+    licence: "public",
+    requestKey: secFrameKey(concept, unit, period),
+    request,
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+    store: options.store,
+    now: options.now,
+    fetchRaw: () =>
+      fetchProviderText(SEC_PROVIDER_ID, `https://data.sec.gov/api/xbrl/frames/us-gaap/${path}.json`, request, {
+        ...options,
+        headers: { "User-Agent": options.userAgent, Accept: "application/json", ...options.headers },
+      }),
+    parse: parseSecFrame,
+  });
+}
