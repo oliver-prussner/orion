@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -357,6 +358,19 @@ const getRelationships = defineTool({
   },
 });
 
+const getWeeklyBriefing = defineTool({
+  name: "get_weekly_briefing",
+  title: "Weekly briefing",
+  description:
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due and the idea pipeline. Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
+    return { ...b, link: `${ctx.origin}/briefing` };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -365,6 +379,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getValuations,
   getJournal,
   getRelationships,
+  getWeeklyBriefing,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
