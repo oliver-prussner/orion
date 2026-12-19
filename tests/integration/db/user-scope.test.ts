@@ -10,6 +10,7 @@ import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { plainDate } from "@/core/finance";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -248,6 +249,16 @@ describe("user scope", () => {
     await expect(
       bob.recordResolution(p!.id, { resolvedOn: plainDate("2030-01-01"), outcome: {} as never, brierScore: null, error: null }),
     ).rejects.toThrow();
+  });
+
+  it("valuation drafts repository functions never read or decide another user's drafts", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "VDS", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    const { draft } = await valuationDraftsRepository(db, ALICE).create({ securityId: security.id, inputs: exampleValuationInputs, source: "test" });
+    const bob = valuationDraftsRepository(db, BOB);
+    expect(await bob.get(draft.id)).toBeNull();
+    expect(await bob.pending()).toEqual([]);
+    expect(await bob.discard(draft.id)).toBe(false);
+    expect((await valuationDraftsRepository(db, ALICE).get(draft.id))?.status).toBe("pending");
   });
 
   it("connector consents are written to the consenting user's audit log only", async () => {
