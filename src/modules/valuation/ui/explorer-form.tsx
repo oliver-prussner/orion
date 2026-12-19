@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { MAX_EXPLORER_PROJECTS, RISK_TIER_OPTIONS, SCENARIO_LABELS } from "../services/form-fields";
+import { MAX_EXPLORER_PROJECTS, MAX_MILESTONE_PHASES, RISK_TIER_OPTIONS, SCENARIO_LABELS } from "../services/form-fields";
 import { saveValuationAction, type ValuationFormState } from "./actions";
 
 type FormValues = Record<string, string>;
@@ -16,6 +16,36 @@ function Field({ name, label, values, hint, wide, type = "text" }: { name: strin
       <input name={name} type={type} inputMode={type === "text" ? "decimal" : undefined} autoComplete="off" defaultValue={values[name] ?? ""} className={`${input} ${wide ? "w-full" : "w-36"}`} />
       {hint && <span className="text-xs text-muted">{hint}</span>}
     </label>
+  );
+}
+
+/** Milestone rows for project `n`: open when any are filled in. */
+function MilestoneFields({ n, values }: { n: number; values: FormValues }) {
+  const p = `project.${n}`;
+  const filled = Object.keys(values).some((k) => k.startsWith(`${p}.`) && /\.(launchValue|launchYears|discountRate|phase\.)/.test(k) && (values[k] ?? "") !== "");
+  return (
+    <details open={filled} className="w-full text-sm">
+      <summary className="cursor-pointer">Milestones (drug candidate or other gated project)</summary>
+      <p className="mt-2 text-xs text-muted">
+        Each phase costs money and passes with a chance; a phase is only paid for if every earlier one passed. Orion works out the value if every phase passes and the
+        risk-adjusted value (rNPV), which becomes the base case. Amounts are in the unit chosen below, for the company&apos;s share.
+      </p>
+      <div className="mt-2 flex flex-wrap gap-3">
+        <Field name={`${p}.launchValue`} label="Value at launch" values={values} hint="Value of sales after launch, at the launch date" />
+        <Field name={`${p}.launchYears`} label="Years to launch" values={values} />
+        <Field name={`${p}.discountRate`} label="Discount rate %" values={values} />
+      </div>
+      <div className="mt-2 flex flex-col gap-2">
+        {Array.from({ length: MAX_MILESTONE_PHASES }, (_, i) => i + 1).map((k) => (
+          <div key={k} className="flex flex-wrap items-end gap-3">
+            <Field name={`${p}.phase.${k}.name`} label={`Phase ${k}`} values={values} />
+            <Field name={`${p}.phase.${k}.cost`} label="Cost" values={values} />
+            <Field name={`${p}.phase.${k}.years`} label="Years from now" values={values} />
+            <Field name={`${p}.phase.${k}.chance`} label="Chance it passes %" values={values} />
+          </div>
+        ))}
+      </div>
+    </details>
   );
 }
 
@@ -40,7 +70,8 @@ export function ExplorerForm(props: { securityId: string; defaults: FormValues; 
         <legend className="mb-2 font-medium">Projects</legend>
         <p className="mb-3 text-sm text-muted">
           Value each project as if it is developed: the company&apos;s share, after its own build cost, from a study, a peer deal or your estimate. Then give the chance it is
-          developed (40 means 40%). Leave unused rows empty.
+          developed (40 means 40%). For a drug candidate or another project that must pass gates, leave value and chance empty and fill in its milestones instead.
+          Leave unused rows empty.
         </p>
         <div className="flex flex-col gap-3">
           {Array.from({ length: MAX_EXPLORER_PROJECTS }, (_, i) => i + 1).map((n) => (
@@ -52,6 +83,7 @@ export function ExplorerForm(props: { securityId: string; defaults: FormValues; 
                 Where the value and chance come from
                 <input name={`project.${n}.rationale`} maxLength={1000} defaultValue={values[`project.${n}.rationale`] ?? ""} className={`${input} w-full`} />
               </label>
+              <MilestoneFields n={n} values={values} />
             </div>
           ))}
         </div>
