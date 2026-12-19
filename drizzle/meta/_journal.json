@@ -281,6 +281,13 @@
       "when": 1797664147467,
       "tag": "0039_prediction_method_2",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797664220687,
+      "tag": "0040_explorer_valuation_method",
+      "breakpoints": true
     }
   ]
 }

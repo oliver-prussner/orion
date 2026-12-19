@@ -2,7 +2,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
-import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { predictionsRepository } from "@/core/db/repositories/predictions";
+import { exampleExplorerInputs, exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";
@@ -80,5 +81,33 @@ describe("valuations repository", () => {
     await expect(
       client.query("insert into valuation_forecasts (user_id, version_id, scenario, year, fiscal_period, metric, value) values ($1, $2, 'base', 9, 'FY2035', 'revenue', 1)", [BOB, aliceVersion!.id]),
     ).rejects.toThrow(/does not belong/);
+  });
+});
+
+describe("explorer versions (issue #198)", () => {
+  it("saves a risked NAV version without forecasts, reads it back narrowed and records price-only predictions", async () => {
+    const sec = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency) select id, 'TSX', 'Test Explorer Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+    );
+    const explorerId = sec.rows[0]!.id;
+    const repo = valuationsRepository(db, ALICE);
+    const v = await repo.saveVersion({ securityId: explorerId, asOf: plainDate("2026-12-18"), inputs: exampleExplorerInputs, dataSnapshot: { source: "test" } });
+    expect(v.method).toBe("risked_nav");
+    if (v.method !== "risked_nav") throw new Error("expected an explorer version");
+    expect(v.baseValuePerShare.toDecimalPlaces(6).toString()).toBe("0.4");
+    expect(v.lowValuePerShare.toDecimalPlaces(6).toString()).toBe("0.066667");
+    expect(v.inputs.assets).toHaveLength(2);
+    expect(v.outputs.scenarios.base.netAssetValue).toBe("40");
+    const forecasts = await client.query("select 1 from valuation_forecasts where version_id = $1", [v.id]);
+    expect(forecasts.rows).toHaveLength(0);
+
+    const latest = (await repo.latestExpectedReturns([explorerId])).get(explorerId)!;
+    expect(latest.riskTier).toBe("speculative");
+    expect(latest.expectedYearlyReturn![1]!.toDecimalPlaces(6).toString()).toBe("0.844444");
+
+    await predictionsRepository(db, ALICE).syncFromValuations();
+    const kinds = await client.query<{ kind: string }>("select kind from predictions where valuation_version_id = $1 order by kind, horizon_years", [v.id]);
+    // No forecast years, so no results-based scenario prediction: price convergence and the three return horizons.
+    expect(kinds.rows.map((r) => r.kind)).toEqual(["expected_return", "expected_return", "expected_return", "price_convergence"]);
   });
 });
