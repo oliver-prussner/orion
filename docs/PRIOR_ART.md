@@ -1,6 +1,6 @@
 # Prior art: open-source projects Orion learns from
 
-Ideas taken from other projects, with their source and licence (D-039). Licences were read from each project's LICENSE file on 2026-12-19. The full survey, with the ideas not adopted and why, is ollie's doc "Ideas for Orion from open-source investing projects" (https://claude.ai/artifact/NeZxEqEqP8FbvD9wTijNZ6).
+Ideas taken from other projects, with their source and licence (D-043). Licences were read from each project's LICENSE file on 2026-12-19. The full survey, with the ideas not adopted and why, is ollie's doc "Ideas for Orion from open-source investing projects" (https://claude.ai/artifact/NeZxEqEqP8FbvD9wTijNZ6).
 
 Rule: ideas may come from anywhere; code only from MIT, BSD or Apache-2.0 projects, credited in `THIRD_PARTY_NOTICES.md`. No code has been copied so far.
 

@@ -2,7 +2,7 @@
 
 Investment research, valuation and portfolio management for one investor (for now).
 
-Start with [`CLAUDE.md`](CLAUDE.md) and [`docs/PROGRESS.md`](docs/PROGRESS.md). The specification, architecture, roadmap and decisions are in [`docs/`](docs/).
+Start with [`CLAUDE.md`](CLAUDE.md) and [`docs/PROGRESS.md`](docs/PROGRESS.md) (status), then [`docs/CHANGELOG.md`](docs/CHANGELOG.md) (what was built, newest first). The specification, architecture, roadmap and decisions are in [`docs/`](docs/).
 
 ## Run it on your computer
 

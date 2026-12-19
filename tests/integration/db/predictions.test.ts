@@ -1,11 +1,13 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { currency, plainDate, toDecimal } from "@/core/finance";
 import type { JobContext } from "@/core/jobs/runner";
+import type { FundamentalsPrediction } from "@/core/predictions";
 import { resolvePredictionsHandler } from "@/core/jobs/handlers/resolve-predictions";
 import type { PriceBar } from "@/core/marketdata/types";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -44,16 +46,19 @@ beforeAll(async () => {
 describe("predictions ledger", () => {
   it("reads predictions from valuation versions once", async () => {
     const ledger = predictionsRepository(db, ALICE);
-    expect(await ledger.syncFromValuations()).toBe(4);
+    expect(await ledger.syncFromValuations()).toBe(5);
     expect(await ledger.syncFromValuations()).toBe(0);
     const rows = await ledger.list(securityId);
-    // Enum order: scenario probabilities first.
-    expect(rows.map((r) => [r.kind, r.horizonYears, r.resolvesOn])).toEqual([
-      ["scenario_probabilities", 3, "2029-12-15"],
-      ["expected_return", 1, "2027-12-15"],
-      ["expected_return", 3, "2029-12-15"],
-      ["expected_return", 5, "2031-12-15"],
+    // Enum order: scenario probabilities first, price convergence (added later) last.
+    expect(rows.map((r) => [r.kind, r.horizonYears, r.resolvesOn, r.resolutionRule.rule, r.resolutionRule.method])).toEqual([
+      ["scenario_probabilities", 3, "2029-12-15", "scenario_fundamentals", 2],
+      ["expected_return", 1, "2027-12-15", "realised_return", 2],
+      ["expected_return", 3, "2029-12-15", "realised_return", 2],
+      ["expected_return", 5, "2031-12-15", "realised_return", 2],
+      ["price_convergence", 3, "2029-12-15", "scenario_nearest", 2],
     ]);
+    // The example forecasts two years, so scenario odds are checked against FY2028 results.
+    expect((rows[0]!.prediction as FundamentalsPrediction).target.fiscalPeriod).toBe("FY2028");
     expect(rows.every((r) => r.madeOn === "2026-12-15" && r.resolution === null && r.ticker === "PRD")).toBe(true);
     expect(await usersWithValuations(db)).toEqual([ALICE]);
     const audit = await client.query("select 1 from audit_log where entity_type = 'predictions'");
@@ -77,16 +82,48 @@ describe("predictions ledger", () => {
       predictionsFor: (userId) => predictionsRepository(db, userId),
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
+      reportedFor: (userId, id) => outcomesRepository(db, userId).current(id),
     });
     expect(await handler(ctx("2027-12-16"))).toEqual({ day: "2027-12-16", added: 0, resolved: 1, waiting: 0 });
     const oneYear = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.horizonYears === 1)!;
     // 13 + 0.2 dividend from 12: 10% realised
     expect(oneYear.resolution).toMatchObject({ resolvedOn: "2027-12-14" });
-    expect(oneYear.resolution!.outcome.realisedValue).toBe("13.2");
-    expect(toDecimal(oneYear.resolution!.outcome.realisedYearlyReturn).toFixed(6)).toBe("0.100000");
+    const outcome = oneYear.resolution!.outcome;
+    if (outcome.basis === "fundamentals") throw new Error("expected a price outcome");
+    expect(outcome.realisedValue).toBe("13.2");
+    expect(toDecimal(outcome.realisedYearlyReturn).toFixed(6)).toBe("0.100000");
     expect(oneYear.resolution!.error).not.toBeNull();
     // Resolved once only.
     expect(await handler(ctx("2027-12-17"))).toEqual({ day: "2027-12-17", added: 0, resolved: 0, waiting: 0 });
     await expect(client.query("update prediction_resolutions set error = 0")).rejects.toThrow(/immutable/);
+  });
+
+  it("resolves scenario odds on reported results once they are recorded", async () => {
+    const handler = resolvePredictionsHandler({
+      users: () => usersWithValuations(db),
+      predictionsFor: (userId) => predictionsRepository(db, userId),
+      prices: pricesRepository(db),
+      actions: corporateActionsRepository(db),
+      reportedFor: (userId, id) => outcomesRepository(db, userId).current(id),
+    });
+    const target = ((await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.kind === "scenario_probabilities")!.prediction as FundamentalsPrediction).target;
+    // Due on 2029-12-15 but no results recorded yet: waits.
+    expect(await handler(ctx("2029-12-16"))).toMatchObject({ resolved: 0 });
+    // Made-up reported figures equal to the base forecast.
+    for (const m of target.metrics) {
+      await outcomesRepository(db, ALICE).recordManual({
+        securityId,
+        fiscalPeriod: target.fiscalPeriod,
+        periodEnd: plainDate("2028-06-30"),
+        metric: m.metric,
+        value: toDecimal(m.base),
+        currency: currency("AUD"),
+        description: "Made-up annual report",
+      });
+    }
+    await handler(ctx("2029-12-17"));
+    const scenario = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.kind === "scenario_probabilities")!;
+    expect(scenario.resolution!.outcome).toMatchObject({ basis: "fundamentals", fiscalPeriod: "FY2028", nearestScenario: "base" });
+    expect(scenario.resolution!.brierScore!.toString()).toBe("0.375");
   });
 });

@@ -1,0 +1,96 @@
+name: Copy database dev to prod
+
+# One-off, by hand only (D-034, review T2): copies the orion-dev database into
+# the empty orion-prod project so the live site can move to its own project.
+# Copies the public and drizzle schemas (all Orion data and the migration
+# bookkeeping) and the auth rows Orion needs (users, identities and passkeys),
+# so sign-in keeps working with the same user ids. Sessions are not copied:
+# sign in again afterwards. Documents in Supabase Storage are not copied.
+#
+# Refuses to run unless the target database is empty (no public.users table
+# or no rows in it), so it can never overwrite a production database in use.
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Type COPY to confirm copying orion-dev into orion-prod
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: copy-database
+  cancel-in-progress: false
+
+env:
+  PGCLIENT: postgresql-client-17
+
+jobs:
+  copy:
+    name: Copy dev into prod
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check the confirmation and secrets
+        env:
+          CONFIRM: ${{ inputs.confirm }}
+          DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          PROD_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+        run: |
+          [ "$CONFIRM" = "COPY" ] || { echo "::error::Type COPY in the confirm box to run this."; exit 1; }
+          [ -n "$DEV_URL" ] && [ -n "$PROD_URL" ] || { echo "::error::SUPABASE_DEV_DATABASE_URL and SUPABASE_PROD_DATABASE_URL must both be set."; exit 1; }
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Encode the passwords if needed
+        env:
+          DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          PROD_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+        run: |
+          dev=$(DATABASE_URL="$DEV_URL" node scripts/db/print-database-url.ts); echo "::add-mask::$dev"; echo "DEV_URL=$dev" >> "$GITHUB_ENV"
+          prod=$(DATABASE_URL="$PROD_URL" node scripts/db/print-database-url.ts); echo "::add-mask::$prod"; echo "PROD_URL=$prod" >> "$GITHUB_ENV"
+      - name: Install Postgres 17 client
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq "$PGCLIENT"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Refuse unless the target is empty
+        run: |
+          rows=$(psql "$PROD_URL" -At -c "select coalesce((select count(*) from public.users), 0)" 2>/dev/null || echo 0)
+          if [ "$rows" != "0" ]; then
+            echo "::error::The target database already has $rows user row(s). This workflow only fills an empty database."
+            exit 1
+          fi
+      - name: Export from dev
+        run: |
+          cd "$RUNNER_TEMP"
+          pg_dump "$DEV_URL" --format=custom --schema=public --schema=drizzle --no-owner --file=orion.dump  # privileges kept: the anon/authenticated/service_role grants
+          tables=""
+          for t in users identities mfa_factors webauthn_credentials; do
+            if [ "$(psql "$DEV_URL" -At -c "select to_regclass('auth.$t') is not null")" = "t" ]; then tables="$tables --table=auth.$t"; fi
+          done
+          echo "Auth tables copied:$tables"
+          # shellcheck disable=SC2086
+          pg_dump "$DEV_URL" --data-only --format=custom --no-owner --no-privileges $tables --file=auth.dump
+          psql "$DEV_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > dev-counts.csv
+      - name: Import into prod
+        run: |
+          cd "$RUNNER_TEMP"
+          pg_restore --dbname="$PROD_URL" --data-only --no-owner --no-privileges --exit-on-error auth.dump
+          pg_restore --dbname="$PROD_URL" --clean --if-exists --no-owner --exit-on-error orion.dump
+          rm -f orion.dump auth.dump
+      - name: Compare row counts
+        run: |
+          cd "$RUNNER_TEMP"
+          psql "$PROD_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > prod-counts.csv
+          if diff -u dev-counts.csv prod-counts.csv; then
+            echo "Copy complete: $(wc -l < prod-counts.csv) tables, row counts match."
+          else
+            echo "::error::Row counts in prod differ from dev."
+            exit 1
+          fi

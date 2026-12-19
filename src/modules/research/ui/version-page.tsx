@@ -5,13 +5,16 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { evidenceChecksRepository, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, plainDate } from "@/core/finance";
+import { evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
 import { ASSESSMENT_DIMENSIONS } from "@/core/research/report-file";
-import { defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
+import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
+import { checkSourcesAction, reviewClaimAction } from "./evidence-actions";
 import { EvidenceLabel } from "./evidence-label";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
@@ -52,7 +55,37 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
     const statements = await financialStatementsRepository(db).listForSecurity(view.security.id);
     review = defaultReviewDate(dateInTimeZone(new Date(), "Australia/Sydney"), reportingRhythm(statements));
   }
-  return <VersionView view={view} hasPublished={hasPublished} review={review} refreshes={refreshes} canRefresh={canRefresh} />;
+  const allClaims = view.sections.flatMap((sec) => sec.claims);
+  const checks = evidenceChecksRepository(db, user.id);
+  const [sourceChecks, reviews] = await Promise.all([
+    checks.latestSourceChecks([...new Set(allClaims.flatMap((c) => (c.source ? [c.source.id] : [])))]),
+    checks.latestClaimReviews(allClaims.map((c) => c.id)),
+  ]);
+  const verdicts = new Map([...reviews].map(([id, r]) => [id, r.verdict] as const));
+  const evidence = evidenceStatus(
+    allClaims.map((c) => ({
+      id: c.id,
+      sourceId: c.source?.id ?? null,
+      excerpt: c.excerpt,
+      evidenceDate: c.source ? plainDate(c.source.publishedOn ?? c.source.retrievedAt.toISOString().slice(0, 10)) : null,
+    })),
+    verdicts,
+    new Map([...sourceChecks].map(([id, c]) => [id, c.outcome] as const)),
+    dateInTimeZone(new Date(), "Australia/Sydney"),
+    DEFAULT_REVIEW_INTERVAL_MONTHS,
+  );
+  return (
+    <VersionView
+      view={view}
+      hasPublished={hasPublished}
+      review={review}
+      refreshes={refreshes}
+      canRefresh={canRefresh}
+      evidence={evidence}
+      sourceChecks={sourceChecks}
+      verdicts={verdicts}
+    />
+  );
 }
 
 function VersionView({
@@ -61,7 +94,13 @@ function VersionView({
   review,
   refreshes,
   canRefresh,
+  evidence,
+  sourceChecks,
+  verdicts,
 }: {
+  evidence: EvidenceStatus;
+  sourceChecks: ReadonlyMap<string, SourceCheckRow>;
+  verdicts: ReadonlyMap<string, ClaimVerdict>;
   view: VersionView;
   hasPublished: boolean;
   review: ReviewDate | null;
@@ -115,6 +154,20 @@ function VersionView({
             This research was written by Claude and has not been reviewed. Its claims are marked unverified: check the key figures against the linked sources before you publish or rely on it.
           </p>
         )}
+        <div className="flex flex-wrap items-center gap-3 text-sm" aria-label="Evidence status">
+          <span>
+            <span className="font-medium">Evidence: </span>
+            {evidence.summary}
+          </span>
+          {evidence.sources > 0 && (
+            <form action={checkSourcesAction}>
+              <input type="hidden" name="versionId" value={version.id} />
+              <button type="submit" className="rounded border border-border px-2 py-1 text-xs">
+                {evidence.sourcesChecked ? "Check sources again" : "Check sources"}
+              </button>
+            </form>
+          )}
+        </div>
       </header>
 
       {sections.map((section) => (
@@ -126,7 +179,7 @@ function VersionView({
             <ResearchText text={section.body} />
           </div>
           {section.key === "assessment" && assessment.success && <AssessmentTable assessment={assessment.data} />}
-          <ClaimList claims={section.claims} />
+          <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} />
         </section>
       ))}
 
@@ -145,6 +198,7 @@ function VersionView({
                 {s.publishedOn ? `, published ${s.publishedOn}` : ""}
                 {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, retrieved {s.retrievedAt.toISOString().slice(0, 10)}
               </span>
+              <SourceCheckNote check={sourceChecks.get(s.id)} />
             </li>
           ))}
         </ol>
@@ -181,7 +235,53 @@ function VersionView({
   );
 }
 
-export function ClaimList({ claims }: { claims: ClaimView[] }) {
+const OUTCOME_STYLE: Record<SourceCheckRow["outcome"], string> = {
+  reachable: "text-green-700 dark:text-green-400",
+  not_found: "text-red-600",
+  unreachable: "text-amber-700 dark:text-amber-300",
+  refused: "text-muted",
+  wrong_type: "text-amber-700 dark:text-amber-300",
+};
+
+function SourceCheckNote({ check }: { check: SourceCheckRow | undefined }) {
+  if (!check) return <span className="block text-xs text-muted">Not fetched yet.</span>;
+  return (
+    <span className={`block text-xs ${OUTCOME_STYLE[check.outcome]}`}>
+      {check.note} Checked {check.checkedAt.toISOString().slice(0, 10)}.
+      {check.excerptsChecked > 0 ? ` ${check.excerptsFound} of ${check.excerptsChecked} quoted excerpts found on the page.` : ""}
+    </span>
+  );
+}
+
+const VERDICTS: { value: ClaimVerdict; label: string }[] = [
+  { value: "checked", label: "Checked" },
+  { value: "outdated", label: "Outdated" },
+  { value: "conflicting", label: "Conflicting" },
+];
+
+/** ollie's verdict on a claim after reading its source. */
+function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; versionId: string; verdict: ClaimVerdict | undefined; label: string }) {
+  return (
+    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Review claim ${label}`}>
+      {VERDICTS.map((v) => (
+        <form key={v.value} action={reviewClaimAction}>
+          <input type="hidden" name="versionId" value={versionId} />
+          <input type="hidden" name="claimId" value={claimId} />
+          <input type="hidden" name="verdict" value={v.value} />
+          <button
+            type="submit"
+            aria-pressed={verdict === v.value}
+            className={`rounded border px-1.5 text-xs ${verdict === v.value ? "border-foreground font-medium" : "border-border text-muted"}`}
+          >
+            {v.label}
+          </button>
+        </form>
+      ))}
+    </div>
+  );
+}
+
+export function ClaimList({ claims, verdicts, versionId }: { claims: ClaimView[]; verdicts?: ReadonlyMap<string, ClaimVerdict>; versionId?: string }) {
   return (
     <details className="rounded border border-border px-3 py-2 text-sm">
       <summary className="cursor-pointer text-muted">
@@ -193,7 +293,11 @@ export function ClaimList({ claims }: { claims: ClaimView[] }) {
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-muted">{c.ref}</span>
               <EvidenceLabel category={c.category} />
-              {c.status !== "current" && <span className="text-xs text-muted">{c.status}</span>}
+              {verdicts?.get(c.id) ? (
+                <span className="text-xs font-medium">{verdicts.get(c.id)}</span>
+              ) : (
+                c.status !== "current" && <span className="text-xs text-muted">{c.status}</span>
+              )}
               {c.period && <span className="text-xs text-muted">{c.period}</span>}
             </div>
             <p>{c.text}</p>
@@ -207,6 +311,7 @@ export function ClaimList({ claims }: { claims: ClaimView[] }) {
                 {c.excerpt ? ` · “${c.excerpt}”` : ""}
               </p>
             )}
+            {versionId && <ClaimReview claimId={c.id} versionId={versionId} verdict={verdicts?.get(c.id)} label={c.ref} />}
           </li>
         ))}
       </ul>
