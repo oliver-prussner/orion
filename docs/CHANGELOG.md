@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-20
+- 2026-12-20 Sign-in fix: `/auth/email-link` added to the public paths. The exact-path list from #244 left it out, so the sign-in form was redirected to /login and showed "Could not send the link".
+
 ## 2026-12-19
 - 2026-12-19 Discovery pre-screen backtest (D-048, #203): `src/core/research/prescreen-backtest.ts` pre-screens US filers as of base years 2016-2021 on free SEC frames and compares the top tenth with the rest two years later (still reporting, revenue growth, operating margin, positive free cash flow). Fundamentals only: no free multi-year US price history, so it tests whether quality persists, not share-price returns. Run by the new "Backtest" workflow (`scripts/backtest/prescreen.test.ts`, skipped in normal test runs); the public log prints aggregates only.
 - 2026-12-19 "Found by Orion" cards say why each company surfaced and what evidence is still missing before a decision (stored price, full quality score, published research, valuation, published bear case, opportunity score): `missingDiscoveryEvidence` and `discoveryEvidenceLine` in `src/core/research/discovery-evidence.ts`, loader `loadFoundEvidence` in `src/modules/research/services/found-evidence.ts`.
