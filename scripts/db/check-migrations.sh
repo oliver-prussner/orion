@@ -5,7 +5,7 @@
 #   3. no migration that already exists on the base branch was changed, renamed or removed
 #      (an applied migration is never edited: add a new one instead);
 #   4. no new migration reuses a number that the base branch already has under another name;
-#   5. decision numbers in docs/DECISIONS.md (## D-NNN) are unique, contiguous, and a new one
+#   5. decision numbers in docs/DECISIONS.md (## D-NNN) are unique (gaps are allowed while parallel branches hold numbers), and a new one
 #      does not reuse a number the base branch already gave another decision.
 # Usage: scripts/db/check-migrations.sh [base-ref]   (default origin/main)
 set -euo pipefail
@@ -55,9 +55,6 @@ fi
 decisions=$(grep -oE '^## D-[0-9]{3}' docs/DECISIONS.md | sed 's/## D-//')
 dups=$(echo "$decisions" | sort | uniq -d)
 [ -z "$dups" ] || err "docs/DECISIONS.md: decision number(s) used twice: $(for d in $dups; do printf 'D-%s ' "$d"; done). Take the next free number."
-last=$(echo "$decisions" | sort -n | tail -1)
-count=$(echo "$decisions" | wc -l)
-[ "$((10#$last))" -eq "$count" ] || err "docs/DECISIONS.md: $count decisions but the last is D-$last; numbers must run D-001, D-002, ... without gaps."
 if git rev-parse --verify -q "$base" >/dev/null; then
   while IFS= read -r line; do
     [ -n "$line" ] || continue

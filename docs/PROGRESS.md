@@ -4,11 +4,11 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Current stage
 
-**Stage C, decision quality, inside the proof period (D-032, D-033).** Stages A (foundations) and B (MVP) are built and live at https://orion-wmoa.vercel.app, which still runs on the orion-dev Supabase project. The proof period runs 2026-12-19 to 2027-03-19 and its scorecard is tracked at `/research/proof-gate` (PR 221). No money is spent until the scorecard is met.
+**Stage C, decision quality, inside the proof period (D-032, scorecard D-037).** Stages A (foundations) and B (MVP) are built and live at https://orion-wmoa.vercel.app, which still runs on the orion-dev Supabase project. The proof period runs 2026-12-19 to 2027-03-19 and its scorecard is tracked at `/research/proof-gate` (PR 221). No money is spent until the scorecard is met.
 
 ## Being built now
 
-- Essential fixes from the independent review of 2026-12-19 (approved by ollie): release process and migration rehearsal (D-034, this change); a separate production Supabase project (T2); point-in-time rows for statements and corporate actions (T5); per-parcel takeover roll-over and ex-date dividends (T10, done in PR 228); stable ids for thesis pillars (T6, PR 212); a sounder expected-return method and prediction resolution (T11); a realistic proof scorecard (I10); connector writes as drafts only (T14); claims verified against fetched sources (I1).
+- Essential fixes from the independent review of 2026-12-19 (approved by ollie): release process and migration rehearsal (D-034, this change); a separate production Supabase project (T2); point-in-time rows for statements and corporate actions (T5); per-parcel takeover roll-over and ex-date dividends (T10, done in PR 228); stable ids for thesis pillars (T6, PR 212); a sounder expected-return method and prediction resolution (T11); a realistic proof scorecard (I10, done in D-037); connector writes as drafts only (T14); claims verified against fetched sources (I1).
 - Stage C decision quality: theses with kill criteria, opportunity cost, cash runway and the event spine (PR 212); the proof-of-value tracker (PR 221); explorer valuation methods on valuation versions (#198 part 2); the last bias check (#197) once theses are structured.
 
 ## Next
