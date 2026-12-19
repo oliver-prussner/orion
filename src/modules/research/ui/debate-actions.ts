@@ -7,12 +7,14 @@ import { signedInUser } from "@/core/auth/server";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { bearCaseDebatesRepository, DebatePublishError } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { debateSessionPrompt } from "@/core/research/debate-template";
 import { ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
+import { withDebateKillCriterion } from "@/core/theses/adopt";
 import { checkDebateFile, importDebateFile } from "../services/import-debate";
 
 export type DebateTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
@@ -132,4 +134,40 @@ export async function deleteDebateDraftAction(form: FormData): Promise<void> {
   const deleted = await bearCaseDebatesRepository(getDb(), user.id).deleteDraft(id.data);
   revalidatePath("/research", "layout");
   if (deleted) redirect(`/research/bear-case/${deleted.bearCaseId}#debates`);
+}
+
+export type AdoptKillCriterionState = { status: "idle" | "ok" | "error"; message: string };
+
+/**
+ * Adds an open debate point to the current thesis as a new pillar with the
+ * judge's suggested kill criterion, saved as a new thesis version (issue #235).
+ */
+export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, form: FormData): Promise<AdoptKillCriterionState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const id = z.uuid().safeParse(form.get("debateId"));
+  const round = z.coerce.number().int().min(0).safeParse(form.get("round"));
+  if (!id.success || !round.success) return { status: "error", message: "That debate point was not found." };
+  const db = getDb();
+  const view = await bearCaseDebatesRepository(db, user.id).get(id.data);
+  const point = view?.rounds[round.data];
+  if (!view || !point) return { status: "error", message: "That debate point was not found." };
+  if (view.debate.status !== "published") return { status: "error", message: "Publish the debate first." };
+  if (point.outcome === "answered" || !point.suggestedKillCriterion) return { status: "error", message: "This point has no open kill criterion to add." };
+  const journal = journalRepository(db, user.id);
+  const thesis = (await journal.currentTheses([view.debate.securityId])).get(view.debate.securityId);
+  if (!thesis) return { status: "error", message: "Write a thesis for this company first, then add the kill criterion." };
+  const bearCase = await bearCasesRepository(db, user.id).get(view.debate.bearCaseId);
+  const result = withDebateKillCriterion(thesis.pillars, { argumentTitle: bearCase?.arguments[point.argument - 1]?.title ?? `Argument ${point.argument}`, killCriterion: point.suggestedKillCriterion });
+  if (!result.ok) return { status: "error", message: result.reason };
+  const saved = await journal.addThesis({
+    securityId: thesis.securityId,
+    statement: thesis.statement,
+    wouldChangeMyMind: thesis.wouldChangeMyMind,
+    researchVersionId: thesis.researchVersionId,
+    sellConditions: thesis.sellConditions,
+    pillars: result.pillars,
+  });
+  revalidatePath("/research", "layout");
+  return { status: "ok", message: `Added to the thesis as a kill criterion (thesis version ${saved.versionNumber}).` };
 }

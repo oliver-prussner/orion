@@ -17,6 +17,10 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
       insert into securities (exchange_id, ticker, name, type, currency)
       select id, ${code}, ${name}, 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
     securityId = row!.id;
+    // A plain thesis to add the debate's kill criteria to.
+    await sql`
+      insert into theses (user_id, security_id, version_number, statement, would_change_my_mind)
+      values (${process.env.ORION_E2E_USER_ID!}, ${securityId}, 1, 'Made-up thesis.', 'Made-up test.')`;
   } finally {
     await sql.end();
   }
@@ -62,6 +66,14 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   await page.getByRole("button", { name: "Publish debate" }).click();
   await expect(page.getByRole("article").getByText(/^Published \d{4}-\d{2}-\d{2} · as of/)).toBeVisible();
 
+
+  // An open point becomes a kill criterion in a new thesis version.
+  const point = page.getByRole("region", { name: /Price assumptions look generous/ });
+  await point.getByRole("button", { name: "Add to thesis as a kill criterion" }).click();
+  await expect(point).toContainText("In the current thesis as a kill criterion.");
+  await expect(page.getByRole("region", { name: /Funding gap means heavy dilution/ }).getByRole("button", { name: "Add to thesis as a kill criterion" })).toBeVisible();
+
   await page.goto(`/research/security/${securityId}`);
   await expect(page.getByRole("region", { name: "Independent bear case" })).toContainText("debate: 1 unanswered, 1 partly answered");
+  await expect(page.getByText("Contract prices below the study's deck for two consecutive quarters.").first()).toBeVisible();
 });

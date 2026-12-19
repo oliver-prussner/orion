@@ -2,9 +2,11 @@
 
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import {
+  adoptKillCriterionAction,
   debateImportAction,
   debateTemplateAction,
   publishDebateAction,
+  type AdoptKillCriterionState,
   type DebateImportState,
   type DebatePublishState,
   type DebateTemplateState,
@@ -109,6 +111,27 @@ export function PublishDebateForm({ debateId }: { debateId: string }) {
       <button type="submit" disabled={pending} className={button}>
         {pending ? "Publishing…" : "Publish debate"}
       </button>
+      {state.message && (
+        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+          {state.message}
+        </p>
+      )}
+    </form>
+  );
+}
+
+/** Adds an open debate point to the current thesis as a kill criterion. */
+export function AdoptKillCriterionForm({ debateId, round }: { debateId: string; round: number }) {
+  const [state, action, pending] = useActionState(adoptKillCriterionAction, { status: "idle", message: "" } as AdoptKillCriterionState);
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-3">
+      <input type="hidden" name="debateId" value={debateId} />
+      <input type="hidden" name="round" value={round} />
+      {state.status !== "ok" && (
+        <button type="submit" disabled={pending} className={button}>
+          {pending ? "Adding…" : "Add to thesis as a kill criterion"}
+        </button>
+      )}
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
           {state.message}
