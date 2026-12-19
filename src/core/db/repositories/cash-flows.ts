@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import type * as schema from "../schema";
@@ -104,6 +104,16 @@ export function cashFlowReportsRepository(db: Database, userId: string) {
     },
 
     /** A security's reports, latest quarter first. */
+    /** Which of these securities have any saved quarterly report (they report quarterly). */
+    async securitiesWithReports(securityIds: readonly string[]): Promise<Set<string>> {
+      if (securityIds.length === 0) return new Set();
+      const rows = await db
+        .selectDistinct({ securityId: cashFlowReports.securityId })
+        .from(cashFlowReports)
+        .where(and(eq(cashFlowReports.userId, userId), inArray(cashFlowReports.securityId, [...securityIds])));
+      return new Set(rows.map((r) => r.securityId));
+    },
+
     async list(securityId: string): Promise<CashFlowReport[]> {
       const rows = await db
         .select()

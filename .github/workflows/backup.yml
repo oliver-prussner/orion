@@ -13,6 +13,13 @@ name: Database backup
 # The nightly run backs up the project named by the repository variable
 # BACKUP_SOURCE (dev until production exists; then prod, D-034). Hand runs can
 # pick dev, prod or self-test.
+#
+# The repository is public, so logs never show data or row counts. Sunday's
+# backup is kept for 90 days (the most GitHub allows), the others for 30.
+# Each real run records its outcome as a "database-backup" row in the backed-up
+# database's jobs table, so Orion's job health (src/core/jobs/health.ts) flags a
+# failed backup, or none for two days, on the dashboard and in the digest.
+# Scheduled runs need main to be the repository's default branch.
 
 on:
   push:
@@ -102,7 +109,8 @@ jobs:
           pg_dump "$DATABASE_URL" --format=custom --schema=public --schema=drizzle --no-owner --no-privileges --file=orion.dump
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "\copy (SELECT id, email FROM auth.users ORDER BY id) TO 'auth-users.csv' WITH CSV HEADER"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > row-counts.csv
-          echo "Rows per table:" && cat row-counts.csv
+          # Public logs: the number of tables only, never their counts or rows.
+          echo "Exported $(wc -l < row-counts.csv | tr -d ' ') tables."
       - name: Encrypt
         id: pack
         run: |
@@ -112,12 +120,14 @@ jobs:
             | gpg --batch --yes --symmetric --cipher-algo AES256 --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase" -o "$RUNNER_TEMP/$name.tar.gz.gpg"
           rm -rf "$RUNNER_TEMP/backup"
           echo "artifact=$name" >> "$GITHUB_OUTPUT"
+          # Sunday (UTC) backups are kept longer.
+          if [ "$(date -u +%u)" = "7" ]; then echo "retention=90" >> "$GITHUB_OUTPUT"; else echo "retention=30" >> "$GITHUB_OUTPUT"; fi
           echo "FILE=$RUNNER_TEMP/$name.tar.gz.gpg" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.pack.outputs.artifact }}
           path: ${{ env.FILE }}
-          retention-days: 30
+          retention-days: ${{ steps.pack.outputs.retention }}
           if-no-files-found: error
 
   restore-rehearsal:
@@ -146,26 +156,40 @@ jobs:
         with:
           name: ${{ needs.backup.outputs.artifact }}
           path: ${{ runner.temp }}/in
-      - name: Decrypt
+      - name: Restore with scripts/backup/restore.sh and compare row counts
         env:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          if [ "$SOURCE" = "self-test" ]; then printf '%s' "self-test-made-up-data-only" > "$RUNNER_TEMP/passphrase"; else printf '%s' "$BACKUP_PASSPHRASE" > "$RUNNER_TEMP/passphrase"; fi
-          mkdir -p "$RUNNER_TEMP/out"
-          gpg --batch --yes --decrypt --pinentry-mode loopback --passphrase-file "$RUNNER_TEMP/passphrase" "$RUNNER_TEMP"/in/*.gpg | tar xzf - -C "$RUNNER_TEMP/out"
-      - name: Restore
+          if [ "$SOURCE" = "self-test" ]; then export BACKUP_PASSPHRASE="self-test-made-up-data-only"; fi
+          bash scripts/backup/restore.sh "$(ls "$RUNNER_TEMP"/in/*.gpg)" "$TARGET_URL" --plain-postgres
+
+  record:
+    name: Record the outcome for Orion's job health
+    needs: [backup, restore-rehearsal]
+    if: always() && (inputs.source || (github.event_name == 'push' && 'self-test') || vars.BACKUP_SOURCE || 'dev') != 'self-test'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+      - name: Record
+        env:
+          DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          PROD_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+          OK: ${{ needs.backup.result == 'success' && needs.restore-rehearsal.result == 'success' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          KEY: database-backup:${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          cd "$RUNNER_TEMP/out"
-          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -q -f "$GITHUB_WORKSPACE/tests/integration/db/supabase-stub.sql"
-          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -c "\copy auth.users (id, email) FROM 'auth-users.csv' WITH CSV HEADER"
-          pg_restore --dbname="$TARGET_URL" --clean --if-exists --no-owner --no-privileges --exit-on-error orion.dump
-      - name: Compare row counts
-        run: |
-          cd "$RUNNER_TEMP/out"
-          psql "$TARGET_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > restored-counts.csv
-          if diff -u row-counts.csv restored-counts.csv; then
-            echo "Restore rehearsal passed: $(wc -l < row-counts.csv) tables, row counts match."
-          else
-            echo "::error::Restored row counts differ from the export."
-            exit 1
-          fi
+          if [ "$SOURCE" = "prod" ]; then url=$PROD_URL; else url=$DEV_URL; fi
+          if [ -z "$url" ]; then echo "::warning::No database URL to record the outcome in."; exit 0; fi
+          DATABASE_URL=$(DATABASE_URL=$url node scripts/db/print-database-url.ts)
+          echo "::add-mask::$DATABASE_URL"
+          if [ "$OK" = "true" ]; then status=succeeded; error=""; else status=failed; error="Backup or restore rehearsal failed: $RUN_URL"; fi
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -v status="$status" -v error="$error" -v key="$KEY" <<'SQL'
+          insert into jobs (type, status, idempotency_key, attempts, max_attempts, last_error, finished_at, run_after)
+          values ('database-backup', :'status', :'key', 1, 1, nullif(:'error', ''), now(), now())
+          on conflict (idempotency_key) do nothing;
+          SQL
+          echo "Recorded: $status."

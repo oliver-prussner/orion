@@ -2,7 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
-import type { GroupScore } from "@/core/predictions";
+import { CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type TrackRecordGroup } from "@/core/predictions";
+import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
@@ -44,6 +45,7 @@ async function ScorecardContent() {
     loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
     loadForecastAccuracy(db, user.id),
   ]);
+  const record = await loadTrackRecord(db, user.id);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -131,6 +133,8 @@ async function ScorecardContent() {
         </table>
         <p className="mt-2 text-sm text-muted">Error is realised minus expected: below zero means the expected returns were too high. Dividends count only where Orion has stored them.</p>
       </section>
+
+      <TrackRecordSection record={record} />
 
       <DecisionsTable scores={decisions} />
 
@@ -239,12 +243,16 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
           <p className="mt-2 text-sm">
             {summary.scored === 0
               ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of brokerage, ${summary.helpedNet}${
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of costs, ${summary.helpedNet}${
                   summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""
                 }.`}
           </p>
           <p className="mt-1 text-xs text-muted">
-            Net of brokerage: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it. Tax is not counted.
+            Net of costs: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it.{" "}
+            {scores.taxRatePercent !== null
+              ? `A sell also counts the capital gains tax it crystallised at your ${scores.taxRatePercent.toString()}% marginal rate (from your investment policy), with gains on shares held over 12 months halved and losses counted as nothing. A calculation, not tax advice.`
+              : "Tax is not counted: add your marginal tax rate to your investment policy to see sells after capital gains tax (a calculation, not tax advice)."}
+            {scores.taxNotWorkedOut.length > 0 && ` Tax could not be worked out for ${scores.taxNotWorkedOut.join(", ")}: its ledger has a problem shown on the portfolio page.`}
           </p>
           <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
@@ -256,7 +264,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                 <th className="py-1 pr-3 font-normal">Decision</th>
                 <th className="py-1 pr-3 text-right font-normal">Security</th>
                 <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
-                <th className="py-1 pr-3 text-right font-normal">Brokerage</th>
+                <th className="py-1 pr-3 text-right font-normal">Brokerage and tax</th>
                 <th className="py-1 font-normal">Result</th>
               </tr>
             </thead>
@@ -281,11 +289,15 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
                       <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
-                      <td className="py-1 pr-3 text-right">{r.score.friction ? percent(r.score.friction) : "none matched"}</td>
+                      <td className="py-1 pr-3 text-right">
+                        {r.costs.brokerage === null && r.costs.tax === null
+                          ? "none matched"
+                          : [r.costs.brokerage && `${percent(r.costs.brokerage)} brokerage`, r.costs.tax && `${percent(r.costs.tax)} tax`].filter(Boolean).join(" + ")}
+                      </td>
                       <td className="py-1">
                         {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
                         {r.score.friction && r.score.helpedNet !== r.score.helped && (
-                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of brokerage</span>
+                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of costs</span>
                         )}
                       </td>
                     </>
@@ -299,6 +311,60 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
             </tbody>
           </table>
         </>
+      )}
+    </section>
+  );
+}
+
+function groupLabel(g: TrackRecordGroup): string {
+  if (g.key === "all") return "All forecasts";
+  if (g.method && g.sector) return `${METHOD_LABELS[g.method]} · ${g.sector}`;
+  return g.method ? METHOD_LABELS[g.method] : g.sector!;
+}
+
+/** What Orion has learned from its resolved forecasts, by method and sector. */
+function TrackRecordSection({ record }: { record: readonly TrackRecordGroup[] }) {
+  return (
+    <section aria-labelledby="track-record">
+      <h2 id="track-record" className="text-lg font-semibold">
+        What Orion has learned from its forecasts
+      </h2>
+      <p className="mt-2 text-sm text-muted">
+        Resolved forecasts grouped by valuation method and sector. Bias is realised minus expected yearly return: below zero means the forecasts were too high. &ldquo;Most
+        likely came closest&rdquo; counts scenario forecasts scored on reported results where the scenario given the highest probability was the nearest. Once a group has{" "}
+        {MIN_RESOLVED_FOR_ADJUSTMENT} resolved returns, new valuations in it show their returns read through this record, weighted by how much record there is (n ÷ (n +{" "}
+        {CREDIBILITY_K})).
+      </p>
+      {record.length === 0 ? (
+        <p className="mt-2 text-sm">Nothing has resolved yet, so there is no record to learn from.</p>
+      ) : (
+        <table className="mt-3 w-full text-left text-sm">
+          <caption className="sr-only">Forecast track record by method and sector</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Group</th>
+              <th className="py-1 pr-3 text-right font-normal">Returns resolved</th>
+              <th className="py-1 pr-3 text-right font-normal">Bias</th>
+              <th className="py-1 pr-3 text-right font-normal">Average miss</th>
+              <th className="py-1 pr-3 text-right font-normal">Scenario forecasts</th>
+              <th className="py-1 text-right font-normal">Most likely came closest</th>
+            </tr>
+          </thead>
+          <tbody>
+            {record.map((g) => (
+              <tr key={g.key} className="border-t border-border">
+                <th scope="row" className="py-1 pr-3 font-normal">
+                  {groupLabel(g)}
+                </th>
+                <td className="py-1 pr-3 text-right">{g.returns.count}</td>
+                <td className="py-1 pr-3 text-right">{g.returns.bias ? percent(g.returns.bias) : "–"}</td>
+                <td className="py-1 pr-3 text-right">{g.returns.meanAbsoluteError ? percent(g.returns.meanAbsoluteError) : "–"}</td>
+                <td className="py-1 pr-3 text-right">{g.scenarios.count}</td>
+                <td className="py-1 text-right">{g.scenarios.hitRate ? `${percent(g.scenarios.hitRate)} (${g.scenarios.hits} of ${g.scenarios.count})` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );

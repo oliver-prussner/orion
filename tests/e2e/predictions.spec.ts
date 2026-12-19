@@ -49,6 +49,7 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   await expect(page.getByText(/^Scored on where the share price went instead: 0\.375 over 1\./)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Forecast figures against reported results" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What Orion has learned from its forecasts" })).toBeVisible();
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 

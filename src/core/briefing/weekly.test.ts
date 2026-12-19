@@ -72,6 +72,7 @@ describe("weeklyBriefing", () => {
       { id: "i2", securityId: "y", stage: "spotted", reason: "Old idea", source: null, occurredOn: plainDate("2027-01-01"), createdAt: new Date(), ticker: "YYY", securityName: "", exchangeCode: "ASX" },
       { id: "i3", securityId: "z", stage: "dropped", reason: "Too dear", source: null, occurredOn: plainDate("2027-03-10"), createdAt: new Date(), ticker: "ZZZ", securityName: "", exchangeCode: "ASX" },
     ] satisfies IdeaStep[],
+    upcoming: [],
   };
 
   it("lists moves biggest first, keeping held ones and watched ones of 5% or more", () => {
@@ -111,5 +112,30 @@ describe("weeklyBriefing", () => {
     const b = weeklyBriefing({ ...base, closes: [close("aaa", "2027-03-05", "2", "AUD"), close("aaa", "2027-03-12", "2", "USD")], events: [], theses: new Map(), reviewsDue: new Map() });
     expect(b.moves).toEqual([]);
     expect(b.headlines).toEqual(["A quiet week: no broken theses, material events, big moves or reviews due."]);
+  });
+
+  it("lists the coming week's dates and names reporting companies and the RBA in the headlines", () => {
+    const entry = (id: string, date: string, ticker: string | null, title: string) => ({
+      id,
+      securityId: ticker ? "aaa" : null,
+      ticker,
+      kind: "results" as const,
+      eventDate: plainDate(date),
+      confirmed: false,
+      title,
+      sourceDescription: "Latest date allowed",
+      sourceUrl: null,
+      manual: false,
+      watch: [],
+    });
+    const b = weeklyBriefing({
+      ...base,
+      upcoming: [entry("x1", "2027-03-15", "AAA", "Half-year results (Appendix 4D), period ended 31 December 2026 (expected)"), entry("x2", "2027-03-16", null, "RBA cash rate decision (2.30 pm Sydney)"), entry("x3", "2027-03-30", "BBB", "AGM")],
+    });
+    expect(b.upcoming.map((u) => [u.code, u.date])).toEqual([
+      ["AAA", "2027-03-15"],
+      ["Market", "2027-03-16"],
+    ]);
+    expect(b.headlines.slice(-2)).toEqual(["Reporting next week: AAA.", "RBA cash rate decision on 2027-03-16."]);
   });
 });

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { currency, plainDate, toDecimal } from "@/core/finance";
@@ -125,5 +126,14 @@ describe("predictions ledger", () => {
     const scenario = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.kind === "scenario_probabilities")!;
     expect(scenario.resolution!.outcome).toMatchObject({ basis: "fundamentals", fiscalPeriod: "FY2028", nearestScenario: "base" });
     expect(scenario.resolution!.brierScore!.toString()).toBe("0.375");
+    expect(scenario.valuationMethod).toBe("dcf");
+  });
+
+  it("builds the track record by method and sector from the resolved ledger", async () => {
+    const record = await loadTrackRecord(db, ALICE);
+    const all = record.find((g) => g.key === "all")!;
+    // The base scenario (highest probability) came closest above.
+    expect(all.scenarios).toMatchObject({ count: 1, hits: 1 });
+    expect(record.some((g) => g.key === "dcf")).toBe(true);
   });
 });

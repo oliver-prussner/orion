@@ -1,5 +1,8 @@
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
+import { dateInTimeZone } from "@/core/finance";
+import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
+import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/opportunity-score";
 import { describeTemplate, QUALITY_TEMPLATES } from "../services/quality-score";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
 
@@ -22,7 +25,7 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
       if (input.kind === "rubric") {
         d[`score.${key}`] = String(input.score);
         d[`reason.${key}`] = input.reason;
-      } else if (input.source !== "Stored annual statements") {
+      } else if (input.source !== "Stored annual statements" && !(run.kind === "opportunity" && OPPORTUNITY_MEASURED_KEYS.has(key))) {
         d[`value.${key}`] = input.value;
         d[`source.${key}`] = input.source;
         d[`category.${key}`] = String(input.category);
@@ -35,6 +38,8 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
 
 function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined }) {
   if (!run) return null;
+  const labels = new Map(run.pillars.flatMap((p) => p.subFactors.map((f) => [f.key, f.label] as const)));
+  const measured = run.kind === "opportunity" ? Object.entries(run.inputs).filter(([key, input]) => input.kind === "metric" && OPPORTUNITY_MEASURED_KEYS.has(key)) : [];
   const change = run.total && previous?.total ? run.total.minus(previous.total) : null;
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
@@ -75,16 +80,38 @@ function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | un
           ))}
         </tbody>
       </table>
+      {measured.length > 0 && (
+        <details className="text-xs">
+          <summary className="cursor-pointer text-muted">How Orion measured {measured.length === 1 ? "one factor" : `${measured.length} factors`}</summary>
+          <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
+            {measured.map(([key, input]) => (
+              <li key={key}>
+                <span className="font-medium">{labels.get(key) ?? key}</span>: {input.kind === "metric" ? toFixedText(input.value) : ""}. {input.source}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {run.missing.length > 0 && <p className="text-xs text-muted">Missing: {run.missing.length} factors. Strongest pillar: {run.strongest}; weakest: {run.weakest}.</p>}
     </div>
   );
+}
+
+/** A stored decimal string to four places at most, for the measured-factor list. */
+function toFixedText(value: string): string {
+  const n = Number(value);
+  return Number.isFinite(n) ? String(Math.round(n * 10_000) / 10_000) : value;
 }
 
 /** Quality and opportunity scores for one security (D-041). */
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
   const [quality, opportunity] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2)]);
-  const templates = QUALITY_TEMPLATES.map(describeTemplate).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
+  const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
+  const opportunityTemplate = describeOpportunityTemplate();
+  const { facts } = await loadOpportunityFacts(db, userId, securityId, dateInTimeZone(new Date(), "Australia/Sydney"));
+  const gaps = Object.entries(facts.gaps);
+  const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
   return (
     <section aria-labelledby="scores" className="flex flex-col gap-3">
       <h2 id="scores" className="text-lg font-semibold">
@@ -101,6 +128,31 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
         <summary className="cursor-pointer">{quality.length === 0 ? "Score quality" : "Score quality again"}</summary>
         <div className="mt-3">
           <QualityScoreForm securityId={securityId} templates={templates} defaults={defaultsFrom(quality)} initialTemplate={quality[0]?.templateId ?? templates[0]!.id} />
+        </div>
+      </details>
+      <details className="text-sm">
+        <summary className="cursor-pointer">{opportunity.length === 0 ? "Score opportunity" : "Score opportunity again"}</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <p className="text-muted">
+            Orion works out {OPPORTUNITY_MEASURED_KEYS.size - gaps.length} of the {OPPORTUNITY_MEASURED_KEYS.size} measured factors from your latest valuation, stored prices and its
+            own forecast track record when you save; give the judgements below. Choosing &quot;Breaks a policy limit&quot; for portfolio fit blocks a buy-candidate label.
+          </p>
+          {gaps.length > 0 && (
+            <ul aria-label="Factors Orion cannot measure yet" className="list-disc pl-5 text-xs text-muted">
+              {gaps.map(([key, why]) => (
+                <li key={key}>
+                  {fieldLabel.get(key) ?? key}: {why}
+                </li>
+              ))}
+            </ul>
+          )}
+          <QualityScoreForm
+            kind="opportunity"
+            securityId={securityId}
+            templates={[{ id: opportunityTemplate.id, label: opportunityTemplate.label, fields: opportunityTemplate.fields }]}
+            defaults={defaultsFrom(opportunity)}
+            initialTemplate={opportunityTemplate.id}
+          />
         </div>
       </details>
     </section>

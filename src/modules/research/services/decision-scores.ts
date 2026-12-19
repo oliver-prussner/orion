@@ -1,4 +1,5 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { corporateActionsRepository, type StoredCorporateAction } from "@/core/db/repositories/corporate-actions";
 import { journalRepository, type DecisionRow } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
@@ -8,13 +9,20 @@ import type * as schema from "@/core/db/schema";
 import {
   addDays,
   compareDates,
+  crystallisedTaxShare,
   realisedValuePerShare,
+  replayLedger,
   scoreDecision,
   summariseDecisions,
+  toDecimal,
   tradeFriction,
+  currency,
+  type Decimal,
   type DecisionScore,
+  type RealisedGain,
   type PlainDate,
 } from "@/core/finance";
+import { toLedgerEvents } from "@/core/portfolio";
 import { RESOLUTION_PRICE_WINDOW_DAYS } from "@/core/predictions";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -34,13 +42,24 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 /** Days after a decision in which a trade counts as carrying it out. */
 export const TRADE_MATCH_DAYS = 14;
 
+/** What carrying out a decision cost, as shares of the value traded. */
+export interface DecisionCosts {
+  readonly brokerage: Decimal | null;
+  /** Capital gains tax a sell crystallised at ollie's own rate; null when no rate is set, not a sell, or nothing matched. */
+  readonly tax: Decimal | null;
+}
+
 export type DecisionScoreRow = {
   readonly decision: DecisionRow;
   readonly security: string;
-} & ({ readonly status: "scored"; readonly from: PlainDate; readonly to: PlainDate; readonly score: DecisionScore } | { readonly status: "waiting"; readonly reason: string });
+} & ({ readonly status: "scored"; readonly from: PlainDate; readonly to: PlainDate; readonly score: DecisionScore; readonly costs: DecisionCosts } | { readonly status: "waiting"; readonly reason: string });
 
 export interface DecisionScores {
   readonly benchmark: string | null;
+  /** ollie's marginal tax rate from the investment policy, percent; null = tax not counted. */
+  readonly taxRatePercent: Decimal | null;
+  /** Accounts whose ledger could not be replayed, so their sales show no tax. */
+  readonly taxNotWorkedOut: readonly string[];
   readonly rows: readonly DecisionScoreRow[];
   readonly summary: ReturnType<typeof summariseDecisions>;
 }
@@ -85,9 +104,25 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
   const actionsOf = (id: string) => actions.filter((a) => a.securityId === id);
 
   const portfolio = portfolioRepository(db, userId);
-  const trades = (await Promise.all(accounts.map((a) => portfolio.listTransactions(a.id)))).flat();
-  const frictionFor = (decision: DecisionRow) => {
-    if (decision.action !== "buy" && decision.action !== "sell") return null;
+  const ledgers = await Promise.all(accounts.map(async (a) => ({ account: a, rows: await portfolio.listTransactions(a.id) })));
+  const trades = ledgers.flatMap((l) => l.rows);
+  const taxRatePercent = (await investmentPolicyRepository(db, userId).current())?.marginalTaxRatePercent ?? null;
+  // Realised gains by sale, only needed when a tax rate is set.
+  const gainsBySale = new Map<string, RealisedGain[]>();
+  const taxNotWorkedOut: string[] = [];
+  if (taxRatePercent !== null) {
+    for (const l of ledgers) {
+      if (l.rows.length === 0) continue;
+      try {
+        for (const g of replayLedger(currency(l.account.baseCurrency), toLedgerEvents(l.rows)).realisedGains) gainsBySale.set(g.saleEventId, [...(gainsBySale.get(g.saleEventId) ?? []), g]);
+      } catch {
+        // The portfolio page explains a ledger that cannot be replayed; here its sales show no tax, and say so.
+        taxNotWorkedOut.push(l.account.name);
+      }
+    }
+  }
+  const costsFor = (decision: DecisionRow): DecisionCosts => {
+    if (decision.action !== "buy" && decision.action !== "sell") return { brokerage: null, tax: null };
     const from = decision.decidedOn as PlainDate;
     const until = addDays(from, TRADE_MATCH_DAYS);
     const matched = trades.filter(
@@ -98,8 +133,13 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
         compareDates(t.tradeDate as PlainDate, from) >= 0 &&
         compareDates(t.tradeDate as PlainDate, until) <= 0,
     );
-    return tradeFriction(matched.map((t) => ({ amount: t.amount!, fees: t.fees })));
+    const brokerage = tradeFriction(matched.map((t) => ({ amount: t.amount!, fees: t.fees })));
+    const gains = decision.action === "sell" ? matched.flatMap((t) => gainsBySale.get(t.id) ?? []) : [];
+    const tax = taxRatePercent !== null && gains.length > 0 ? crystallisedTaxShare(gains, taxRatePercent).share : null;
+    return { brokerage, tax };
   };
+
+  const total = (c: DecisionCosts) => (c.brokerage === null && c.tax === null ? null : (c.brokerage ?? toDecimal(0)).plus(c.tax ?? 0));
 
   const rows: DecisionScoreRow[] = decisions.map((decision) => {
     const security = label(decision.securityId);
@@ -108,9 +148,10 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
     const s = totalReturn(closesOf(decision.securityId), actionsOf(decision.securityId), from, today);
     if ("error" in s) return { decision, security, status: "waiting", reason: `${security}: ${s.error}.` };
     const b = totalReturn(closesOf(benchmarkId), actionsOf(benchmarkId), from, s.to);
+    const costs = costsFor(decision);
     if ("error" in b) return { decision, security, status: "waiting", reason: `Benchmark ${label(benchmarkId)}: ${b.error}.` };
-    return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value, frictionFor(decision)) };
+    return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value, total(costs)), costs };
   });
   const scored = rows.flatMap((r) => (r.status === "scored" ? [{ action: r.decision.action, helped: r.score.helped, helpedNet: r.score.helpedNet, excessReturn: r.score.excessReturn }] : []));
-  return { benchmark: benchmarkId ? label(benchmarkId) : null, rows, summary: summariseDecisions(scored) };
+  return { benchmark: benchmarkId ? label(benchmarkId) : null, taxRatePercent, taxNotWorkedOut, rows, summary: summariseDecisions(scored) };
 }

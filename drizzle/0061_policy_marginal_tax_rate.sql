@@ -1,0 +1,2 @@
+ALTER TABLE "investment_policy_versions" ADD COLUMN "marginal_tax_rate_percent" numeric;--> statement-breakpoint
+ALTER TABLE "investment_policy_versions" ADD CONSTRAINT "investment_policy_versions_tax_rate" CHECK (marginal_tax_rate_percent is null or (marginal_tax_rate_percent >= 0 and marginal_tax_rate_percent <= 60));
