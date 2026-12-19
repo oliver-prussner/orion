@@ -1,6 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -76,5 +77,41 @@ describe("loadDecisionScores", () => {
     expect(buy.score.netExcessReturn.toString()).toBe("0.19");
     expect(buy.score.helpedNet).toBe(true);
     expect(s.summary).toMatchObject({ helped: 2, helpedNet: 2 });
+  });
+
+  it("counts the capital gains tax a sell crystallised at ollie's own rate, only once a rate is set (#256)", async () => {
+    const portfolio = portfolioRepository(db, ALICE);
+    const [account] = await portfolio.listAccounts();
+    const prices = pricesRepository(db);
+    await prices.upsert(ids.DSA!, [bar("2026-03-02", "12")], source);
+    await prices.upsert(ids.IDX!, [bar("2026-03-02", "102")], source);
+    await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSA!, action: "sell", decidedOn: "2026-03-02", reasons: "Made-up reason." });
+    // Made-up sale of the first parcel (cost 1,000 + 20 brokerage): 1,200 - 10 = 1,190 proceeds, 170 gain, held under a year.
+    await portfolio.addTransaction({ accountId: account!.id, type: "sell", tradeDate: "2026-03-03", securityId: ids.DSA!, quantity: "100", price: "12", amount: "1200", fees: "10", currency: "AUD" });
+    const sellRow = async () => {
+      const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
+      const r = s.rows.find((x) => x.decision.action === "sell")!;
+      if (r.status !== "scored") throw new Error(`expected scored, got ${r.reason}`);
+      return { s, r };
+    };
+    const before = await sellRow();
+    expect(before.s.taxRatePercent).toBeNull();
+    expect(before.r.costs.tax).toBeNull();
+    await investmentPolicyRepository(db, ALICE).saveVersion({
+      goals: "Made-up goals",
+      horizonYears: 10,
+      maxPositionPercent: null,
+      maxSectorPercent: null,
+      maxSpeculativePercent: null,
+      requiredReturnPercent: "10",
+      marginalTaxRatePercent: "37",
+      otherRules: null,
+      changeSummary: "Made-up rate",
+    });
+    const after = await sellRow();
+    // 170 x 37% = 62.9 on 1,190 of proceeds = 5.2857%.
+    expect(after.r.costs.tax!.toFixed(6)).toBe("0.052857");
+    expect(after.r.costs.brokerage!.toFixed(6)).toBe("0.008333");
+    expect(after.r.score.friction!.toFixed(6)).toBe("0.061190");
   });
 });
