@@ -119,8 +119,10 @@ jobs:
           cd "$RUNNER_TEMP"
           pg_restore --dbname="$PROD_URL" --data-only --no-owner --no-privileges --exit-on-error auth.dump
           # The target was cleared above, so nothing is dropped first (DROP ... IF EXISTS of a
-          # policy on a missing table fails). The public schema itself already exists.
-          pg_restore -l orion.dump | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - public ' > orion.list
+          # policy on a missing table fails). The public schema itself already exists, and the
+          # default privileges (owned by supabase_admin, which the pooler user may not alter)
+          # were set in the clearing step, so both are left out of the restore list.
+          pg_restore -l orion.dump | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public |DEFAULT ACL )' > orion.list
           pg_restore --dbname="$PROD_URL" --use-list=orion.list --no-owner --exit-on-error orion.dump
           rm -f orion.dump auth.dump
       - name: Compare row counts
