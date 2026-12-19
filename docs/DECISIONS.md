@@ -277,3 +277,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** no outside code or ideas (slower, repeats known mistakes); copy freely (licence breach, AGPL would apply to the web app).
 - **Trade-offs:** Most surveyed projects are Python, so ideas are re-implemented in TypeScript rather than copied; that costs time but keeps Orion's tests and conventions.
 - **Date:** 2026-12-19. **Status:** Decided (ollie's question and approval of the first five ideas, 2026-12-19).
+
+## D-044 Claude checks claims against their sources as drafts
+- **Decision:** Through the connector, Claude lists a research version's claims that cite a source and have no review or earlier check (`list_claims_to_check`), reads each source and saves a verdict per claim (`save_claim_checks`): supported, contradicted or not found, with the passage quoted and the date read. Each verdict is a draft in `claim_checks`. ollie accepts it, which records a claim review (supported becomes checked; contradicted or not found becomes conflicting), or dismisses it. The version page shows the supported share: claims supported out of claims checked, with dismissed checks left out.
+- **Why:** Review finding I1 follow-up (issue #238). The method comes from claim-level fact checking in Loki, FActScore and STORM (all MIT; method only, no code copied). Fetching a page (D-038) proves that it exists, not that it says what the claim says.
+- **Alternatives:** an Orion-side model call (no API spend under D-018); letting the connector write claim reviews directly (breaks D-035, connector writes are drafts).
+- **Trade-offs:** The verdicts are only as good as Claude's reading, and Claude may not be able to open PDFs behind logins. ollie still decides every one.
+- **Date:** 2026-12-19. **Status:** Decided (issue #238, approved by ollie).

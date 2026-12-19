@@ -1,5 +1,5 @@
 {
-  "id": "4fea8e68-d980-4892-ad92-3a663c71706e",
+  "id": "e5af0ea8-26fa-41ff-adb8-e38a899c6bd7",
   "prevId": "7b05354c-adb6-4558-b047-f5431bd15ccf",
   "version": "7",
   "dialect": "postgresql",
@@ -5408,18 +5408,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "playbook_id": {
-          "name": "playbook_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "playbook_version": {
-          "name": "playbook_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
         "as_of": {
           "name": "as_of",
           "type": "date",
@@ -5659,10 +5647,6 @@
         "research_versions_number_positive": {
           "name": "research_versions_number_positive",
           "value": "version_number > 0"
-        },
-        "research_versions_playbook": {
-          "name": "research_versions_playbook",
-          "value": "(playbook_id is null) = (playbook_version is null) and coalesce(playbook_version > 0, true)"
         },
         "research_versions_sha256_format": {
           "name": "research_versions_sha256_format",
@@ -10647,6 +10631,189 @@
       },
       "isRLSEnabled": true
     },
+    "public.claim_checks": {
+      "name": "claim_checks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "claim_check_verdict",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excerpt": {
+          "name": "excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_read_on": {
+          "name": "source_read_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_by": {
+          "name": "checked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "claim_check_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "claim_checks_claim_idx": {
+          "name": "claim_checks_claim_idx",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "claim_checks_user_id_users_id_fk": {
+          "name": "claim_checks_user_id_users_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_checks_claim_id_claims_id_fk": {
+          "name": "claim_checks_claim_id_claims_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "claims",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "claim_checks_select_own": {
+          "name": "claim_checks_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_insert_own": {
+          "name": "claim_checks_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_update_own": {
+          "name": "claim_checks_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "claim_checks_excerpt": {
+          "name": "claim_checks_excerpt",
+          "value": "(verdict = 'not_found') or char_length(btrim(coalesce(excerpt, ''))) between 1 and 2000"
+        },
+        "claim_checks_excerpt_length": {
+          "name": "claim_checks_excerpt_length",
+          "value": "excerpt is null or char_length(excerpt) <= 2000"
+        },
+        "claim_checks_note_length": {
+          "name": "claim_checks_note_length",
+          "value": "note is null or char_length(btrim(note)) between 1 and 1000"
+        },
+        "claim_checks_checked_by": {
+          "name": "claim_checks_checked_by",
+          "value": "char_length(checked_by) between 1 and 200"
+        },
+        "claim_checks_decided": {
+          "name": "claim_checks_decided",
+          "value": "(status = 'pending') = (decided_at is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.claim_reviews": {
       "name": "claim_reviews",
       "schema": "",
@@ -11528,6 +11695,24 @@
       "values": [
         "quality",
         "opportunity"
+      ]
+    },
+    "public.claim_check_status": {
+      "name": "claim_check_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "accepted",
+        "dismissed"
+      ]
+    },
+    "public.claim_check_verdict": {
+      "name": "claim_check_verdict",
+      "schema": "public",
+      "values": [
+        "supported",
+        "contradicted",
+        "not_found"
       ]
     },
     "public.claim_verdict": {

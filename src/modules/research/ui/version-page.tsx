@@ -5,16 +5,16 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
-import { evidenceChecksRepository, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
+import { evidenceChecksRepository, type ClaimCheckRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
-import { evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
+import { claimCheckSummary, evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
 import { ASSESSMENT_DIMENSIONS } from "@/core/research/report-file";
 import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
-import { checkSourcesAction, reviewClaimAction } from "./evidence-actions";
+import { checkSourcesAction, decideClaimCheckAction, reviewClaimAction } from "./evidence-actions";
 import { EvidenceLabel } from "./evidence-label";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
@@ -57,9 +57,10 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
   }
   const allClaims = view.sections.flatMap((sec) => sec.claims);
   const checks = evidenceChecksRepository(db, user.id);
-  const [sourceChecks, reviews] = await Promise.all([
+  const [sourceChecks, reviews, claimChecks] = await Promise.all([
     checks.latestSourceChecks([...new Set(allClaims.flatMap((c) => (c.source ? [c.source.id] : [])))]),
     checks.latestClaimReviews(allClaims.map((c) => c.id)),
+    checks.latestClaimChecks(allClaims.map((c) => c.id)),
   ]);
   const verdicts = new Map([...reviews].map(([id, r]) => [id, r.verdict] as const));
   const evidence = evidenceStatus(
@@ -84,6 +85,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
       evidence={evidence}
       sourceChecks={sourceChecks}
       verdicts={verdicts}
+      claimChecks={claimChecks}
     />
   );
 }
@@ -97,7 +99,9 @@ function VersionView({
   evidence,
   sourceChecks,
   verdicts,
+  claimChecks,
 }: {
+  claimChecks: ReadonlyMap<string, ClaimCheckRow>;
   evidence: EvidenceStatus;
   sourceChecks: ReadonlyMap<string, SourceCheckRow>;
   verdicts: ReadonlyMap<string, ClaimVerdict>;
@@ -108,6 +112,7 @@ function VersionView({
   canRefresh: boolean;
 }) {
   const { version, security, sections } = view;
+  const checkSummary = claimCheckSummary([...claimChecks.values()]);
   const assessment = Assessment.safeParse(version.assessment);
   const sources = new Map(sections.flatMap((s) => s.claims).flatMap((c) => (c.source ? [[c.source.id, c.source] as const] : [])));
   const claimCount = sections.reduce((n, s) => n + s.claims.length, 0);
@@ -159,6 +164,7 @@ function VersionView({
             <span className="font-medium">Evidence: </span>
             {evidence.summary}
           </span>
+          {checkSummary.summary && <span>{checkSummary.summary}</span>}
           {evidence.sources > 0 && (
             <form action={checkSourcesAction}>
               <input type="hidden" name="versionId" value={version.id} />
@@ -179,7 +185,7 @@ function VersionView({
             <ResearchText text={section.body} />
           </div>
           {section.key === "assessment" && assessment.success && <AssessmentTable assessment={assessment.data} />}
-          <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} />
+          <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} />
         </section>
       ))}
 
@@ -259,6 +265,36 @@ const VERDICTS: { value: ClaimVerdict; label: string }[] = [
   { value: "conflicting", label: "Conflicting" },
 ];
 
+const CHECK_WORDS: Record<ClaimCheckRow["verdict"], string> = { supported: "supported by the source", contradicted: "contradicted by the source", not_found: "not found in the source" };
+
+/** A check Claude saved through the connector (issue #238): accept to record it as ollie's review, or dismiss it. */
+function ClaimCheckNote({ check, versionId, label }: { check: ClaimCheckRow; versionId: string; label: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded border border-border px-2 py-1 text-xs" role="group" aria-label={`Claude's check of claim ${label}`}>
+      <p>
+        <span className="font-medium">Claude: {CHECK_WORDS[check.verdict]}</span> (read {check.sourceReadOn}
+        {check.status === "accepted" ? ", accepted" : ", draft"})
+        {check.excerpt ? ` · “${check.excerpt}”` : ""}
+        {check.note ? ` · ${check.note}` : ""}
+      </p>
+      {check.status === "pending" && (
+        <div className="flex gap-1">
+          {(["accept", "dismiss"] as const).map((decision) => (
+            <form key={decision} action={decideClaimCheckAction}>
+              <input type="hidden" name="versionId" value={versionId} />
+              <input type="hidden" name="checkId" value={check.id} />
+              <input type="hidden" name="decision" value={decision} />
+              <button type="submit" className="rounded border border-border px-1.5">
+                {decision === "accept" ? "Accept" : "Dismiss"}
+              </button>
+            </form>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** ollie's verdict on a claim after reading its source. */
 function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; versionId: string; verdict: ClaimVerdict | undefined; label: string }) {
   return (
@@ -281,7 +317,17 @@ function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; 
   );
 }
 
-export function ClaimList({ claims, verdicts, versionId }: { claims: ClaimView[]; verdicts?: ReadonlyMap<string, ClaimVerdict>; versionId?: string }) {
+export function ClaimList({
+  claims,
+  verdicts,
+  versionId,
+  claimChecks,
+}: {
+  claims: ClaimView[];
+  verdicts?: ReadonlyMap<string, ClaimVerdict>;
+  versionId?: string;
+  claimChecks?: ReadonlyMap<string, ClaimCheckRow>;
+}) {
   return (
     <details className="rounded border border-border px-3 py-2 text-sm">
       <summary className="cursor-pointer text-muted">
@@ -311,6 +357,7 @@ export function ClaimList({ claims, verdicts, versionId }: { claims: ClaimView[]
                 {c.excerpt ? ` · “${c.excerpt}”` : ""}
               </p>
             )}
+            {versionId && claimChecks?.get(c.id) && <ClaimCheckNote check={claimChecks.get(c.id)!} versionId={versionId} label={c.ref} />}
             {versionId && <ClaimReview claimId={c.id} versionId={versionId} verdict={verdicts?.get(c.id)} label={c.ref} />}
           </li>
         ))}
