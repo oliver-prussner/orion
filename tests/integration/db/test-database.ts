@@ -3,18 +3,32 @@ import { fileURLToPath } from "node:url";
 import { PGlite, type Transaction } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import { migrate } from "drizzle-orm/pglite/migrator";
+import { inject } from "vitest";
 import * as schema from "@/core/db/schema";
 
 const stubSql = readFileSync(fileURLToPath(new URL("./supabase-stub.sql", import.meta.url)), "utf8");
 const migrationsFolder = fileURLToPath(new URL("../../../drizzle", import.meta.url));
 
-/** A fresh in-memory Postgres with the Supabase stub and every Orion migration applied. */
-export async function createTestDatabase() {
+/** Replays the Supabase stub and every Orion migration on a new in-memory Postgres. */
+export async function migratedDatabase() {
   const client = new PGlite();
   await client.exec(stubSql);
   const db = drizzle(client, { schema });
   await migrate(db, { migrationsFolder });
   return { client, db };
+}
+
+/**
+ * A fresh in-memory Postgres with the Supabase stub and every Orion migration
+ * applied: a copy of the database the global setup migrated once for this run
+ * (tests/global-setup.ts), or a full replay when there is none.
+ */
+export async function createTestDatabase() {
+  const file = inject("migratedDatabaseFile");
+  if (!file) return migratedDatabase();
+  const client = new PGlite({ loadDataDir: new Blob([readFileSync(file)]) });
+  await client.waitReady;
+  return { client, db: drizzle(client, { schema }) };
 }
 
 /** Creates an auth user and the matching Orion user, as server code will on first sign-in. */

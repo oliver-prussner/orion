@@ -29,6 +29,19 @@ export const PolicyInput = z.object({
   maxSectorPercent: percent("Largest sector %", 100),
   maxSpeculativePercent: percent("Speculative ideas %", 100),
   requiredReturnPercent: percent("Required return %", 1000),
+  // Optional fields (issue #252): absent or blank = Orion's default.
+  bearCaseMaxAgeDays: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || (/^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 1095), "Bear case age must be whole days from 7 to 1095, or blank.")
+    .transform((v) => (v ? Number(v) : null)),
+  averagingDownFallPercent: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || (PLAIN.test(v) && Number(v) > 0 && Number(v) < 100), "Averaging-down fall % must be above 0 and below 100, or blank.")
+    .transform((v) => (v ? v : null)),
   otherRules: optionalText(4000),
   changeSummary: z.string().trim().min(1, "Say what changed and why.").max(2000),
 }) satisfies z.ZodType<NewPolicyVersion, unknown>;
