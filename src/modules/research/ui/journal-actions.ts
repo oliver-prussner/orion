@@ -35,6 +35,12 @@ const DecisionInput = z.object({
   reasons: text("Reasons", 4000),
   researchVersionId: optionalId,
   thesisId: optionalId,
+  changedByOrion: z
+    .string()
+    .trim()
+    .max(1000, "What Orion showed you is too long.")
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: string, input: T) => Promise<unknown>, done: string): Promise<JournalState> {
