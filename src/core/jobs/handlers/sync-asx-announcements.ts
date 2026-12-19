@@ -1,12 +1,16 @@
 import type { SharedEventsRepository } from "@/core/db/repositories/events";
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, type PlainDate } from "@/core/finance";
 import { ProviderError } from "@/core/marketdata";
 import {
   announcementEvents,
+  announcementKind,
+  asxCodeFromIsin,
   CREDIT_RESERVE,
   FINANCIAL_FILINGS_PROVIDER_ID,
+  selectSignalCandidates,
   selectTracked,
+  type Announcement,
   syncDecision,
   sydneyClock,
   type FilingsPage,
@@ -24,6 +28,16 @@ export const UNMATCHED_SYMBOL = "unmatched";
 const FIRST_LOOKBACK_MS = 3 * 24 * 3600 * 1000;
 /** Most companies resolved in one run (1 credit each). */
 const RESOLVE_PER_RUN = 10;
+/** Most untracked ASX companies added per run from signal-relevant announcements (each costs a 1-credit lookup), D-048. */
+export const NEW_CANDIDATES_PER_RUN = 5;
+
+/** Adds untracked ASX companies seen in director-dealing, substantial-holder or takeover announcements (D-048). */
+export interface CandidateDeps {
+  /** Current security for each FinancialFilings company id already recorded. */
+  readonly known: (companyIds: readonly string[]) => Promise<Map<string, string>>;
+  /** Creates or finds the ASX listing and records its company id; returns the security id. */
+  readonly add: (code: string, name: string, companyId: number, today: PlainDate) => Promise<string | null>;
+}
 
 /**
  * ASX announcements for every ASX security Orion uses (D-042), from
@@ -38,6 +52,8 @@ export function syncAsxAnnouncementsHandler(deps: {
   resolve: (apiKey: string, ticker: string, country: string) => Promise<{ company: ResolvedCompany | null; credits: CreditStatus }>;
   statements: Pick<FinancialStatementsRepository, "syncTargets" | "recordSymbol">;
   events: Pick<SharedEventsRepository, "record" | "latestPublishedAt">;
+  /** Discovery candidates from the same pages; left out, untracked companies are dropped as before. */
+  candidates?: CandidateDeps;
   now?: () => Date;
 }): JobHandler {
   return async (ctx) => {
@@ -72,6 +88,8 @@ export function syncAsxAnnouncementsHandler(deps: {
       const releasedFrom = new Date(Math.max(since.getTime() - 60_000, now.getTime() - FIRST_LOOKBACK_MS));
       return await ctx.step(`list-from-${releasedFrom.toISOString()}`, async () => {
         const matched: MatchedAnnouncement[] = [];
+        const candidates: Announcement[] = [];
+        const trackedIds = new Set(tracked.flatMap((t) => (t.providerCompanyId ? [t.providerCompanyId] : [])));
         let cursor: string | undefined;
         let pages = 0;
         let remaining = resolved.remaining;
@@ -81,10 +99,36 @@ export function syncAsxAnnouncementsHandler(deps: {
           pages++;
           remaining = page.credits.monthlyRemaining;
           matched.push(...selectTracked(page.announcements, tracked));
+          if (deps.candidates) candidates.push(...selectSignalCandidates(page.announcements, trackedIds));
           cursor = page.nextCursor ?? undefined;
         } while (cursor && pages < decision.maxPages);
+        let newCompanies = 0;
+        if (deps.candidates && candidates.length > 0) {
+          const known = await deps.candidates.known([...new Set(candidates.map((a) => String(a.providerCompanyId)))]);
+          const rejected = new Set<number>();
+          for (const a of candidates) {
+            if (rejected.has(a.providerCompanyId)) continue;
+            let securityId = known.get(String(a.providerCompanyId));
+            if (!securityId && newCompanies < NEW_CANDIDATES_PER_RUN && (remaining === null || remaining > CREDIT_RESERVE)) {
+              const code = a.isins.map(asxCodeFromIsin).find((c) => c !== null);
+              if (!code) continue;
+              // Confirm the code with the provider's ticker lookup (1 credit); never create a listing from the name alone.
+              const { company, credits } = await deps.resolve(apiKey, code, "AU");
+              remaining = credits.monthlyRemaining;
+              newCompanies++;
+              if (company?.id !== a.providerCompanyId) {
+                rejected.add(a.providerCompanyId);
+                continue;
+              }
+              securityId = (await deps.candidates.add(code, a.companyName, a.providerCompanyId, today)) ?? undefined;
+              if (securityId) known.set(String(a.providerCompanyId), securityId);
+              else rejected.add(a.providerCompanyId);
+            }
+            if (securityId) matched.push({ securityId, announcement: a, kind: announcementKind(a.typeCode, a.typeName) });
+          }
+        }
         const added = await deps.events.record(FINANCIAL_FILINGS_PROVIDER_ID, announcementEvents(matched));
-        return { status: "stored", resolved: resolved.count, pages, matched: matched.length, added, creditsRemaining: remaining, complete: !cursor };
+        return { status: "stored", resolved: resolved.count, pages, matched: matched.length, added, newCompanies, creditsRemaining: remaining, complete: !cursor };
       });
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;

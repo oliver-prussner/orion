@@ -10,6 +10,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await page.getByRole("link", { name: "Discover" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
+  await expect(page.getByRole("region", { name: "Found by Orion" })).toContainText("not a quality score");
 
   await page.getByLabel("Field 1").selectOption({ label: "Gross margin (latest year)" });
   await page.getByLabel("Threshold 1").fill("0.5");

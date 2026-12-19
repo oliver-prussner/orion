@@ -39,3 +39,33 @@ export function selectTracked(announcements: readonly Announcement[], tracked: r
   }
   return out;
 }
+
+/** Announcement kinds kept for ASX companies Orion does not follow yet (D-048): director dealings, substantial holders, takeovers. */
+export const SIGNAL_CANDIDATE_CODES = ["DIRS", "MRQ", "TAR"] as const;
+
+/**
+ * Announcements of untracked companies that may signal an opportunity, for
+ * discovery. Only the three signal-relevant kinds are kept; everything else
+ * from untracked companies is dropped (the provider's terms allow internal
+ * copies, not bulk copies). Duplicates by provider id are removed.
+ */
+export function selectSignalCandidates(announcements: readonly Announcement[], trackedCompanyIds: ReadonlySet<number>, codes: readonly string[] = SIGNAL_CANDIDATE_CODES): Announcement[] {
+  const seen = new Set<string>();
+  const out: Announcement[] = [];
+  for (const a of announcements) {
+    if (seen.has(a.providerId) || trackedCompanyIds.has(a.providerCompanyId) || !codes.includes(a.typeCode)) continue;
+    seen.add(a.providerId);
+    out.push(a);
+  }
+  return out;
+}
+
+/**
+ * The ASX code an older ordinary-share ISIN embeds (AU000000XXXN: code XXX,
+ * check digit N); null for newer ISINs, which do not embed it. Only a
+ * candidate: confirm it with the provider's ticker lookup before use.
+ */
+export function asxCodeFromIsin(isin: string): string | null {
+  const m = /^AU000000([A-Z0-9]{3})\d$/.exec(isin.toUpperCase());
+  return m ? m[1]! : null;
+}
