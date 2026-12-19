@@ -2,6 +2,7 @@ import { z } from "zod";
 import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { EVIDENCE_RULES_INSTRUCTIONS } from "./evidence-rules";
 import {
   ASSESSMENT_DIMENSIONS,
   RESEARCH_FILE_FORMAT,
@@ -17,7 +18,8 @@ import {
  * file) and an API run later (the prompt definition below).
  */
 
-export const RESEARCH_TEMPLATE_VERSION = 1;
+/** 2: format 2 evidence rules (issue #247). */
+export const RESEARCH_TEMPLATE_VERSION = 2;
 
 export interface ResearchRequest {
   exchange: "ASX" | "NASDAQ" | "NYSE";
@@ -44,7 +46,8 @@ export const RESEARCH_INSTRUCTIONS = `You are writing an equity research report 
 ${categoryLines}
 - Keep categories honest: management saying they have a moat is \`company_guidance\` or \`company_reported\`, never \`verified_fact\`. Your own reasoning is \`analytical_inference\`. Anything you are guessing is \`speculation\`.
 - Report financial figures exactly as the company reported them, with currency, units and period (e.g. "Revenue A$412.3m in FY2026"). Do not calculate ratios, growth rates, margins or valuations yourself: Orion's finance library computes those from stored statements. You may describe a trend in words when the reported figures show it.
-- Give every source a working URL to the document itself, the date it was published and the date you retrieved it. Quote a short supporting excerpt and the page number for factual claims wherever you can.
+- Give every source a working URL to the document itself, the date it was published and the date you retrieved it.
+${EVIDENCE_RULES_INSTRUCTIONS}
 - Keep each figure in its original currency and accounting basis. If you adjust or normalise anything, say what and why.
 - Do not use information dated after the research date.
 - You may conclude "insufficient evidence". Do not force a positive or negative view.

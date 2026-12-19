@@ -13,7 +13,7 @@ export function exampleResearchFile(): ResearchFile {
   });
   return {
     format: "orion-research",
-    formatVersion: 1,
+    formatVersion: 2,
     security: { exchange: "ASX", code: "EGX", name: "Example Graphite Ltd (made-up)" },
     asOf: "2026-12-16",
     producedBy: { tool: "claude.ai", model: "Claude Opus 5.5" },
