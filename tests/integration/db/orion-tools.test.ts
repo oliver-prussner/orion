@@ -128,6 +128,21 @@ describe("Orion connector tools", () => {
     });
   });
 
+  it("reads the daily digest: unread act-now and review-today alerts only (D-041)", async () => {
+    await client.query(
+      `insert into alerts (user_id, materiality, level, title, reason, dedupe_key, created_at) values
+        ($1, 'material', 'act_now', 'EGX: a thesis pillar has broken', 'Margins expand failed.', 'digest-1', '2026-12-18T12:00:00Z'),
+        ($1, 'info', 'for_record', 'Portfolio summary', 'Unchanged.', 'digest-2', '2026-12-18T12:00:00Z'),
+        ($2, 'material', 'act_now', 'Not Alice', 'Other user.', 'digest-3', '2026-12-18T12:00:00Z')`,
+      [ALICE, BOB],
+    );
+    const outcome = await call(ALICE, "get_daily_digest");
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: { actNow: [expect.objectContaining({ title: "EGX: a thesis pillar has broken" })], reviewToday: [], forTheRecord: 1, headline: "1 alert to act on now." },
+    });
+  });
+
   it("refuses a file that does not pass the research checks, saving nothing", async () => {
     const outcome = await call(ALICE, "save_research_draft", { file: '{"format":"nope"}' });
     expect(outcome.ok).toBe(false);

@@ -114,7 +114,7 @@ function Attention({ data }: { data: DashboardData }) {
         <ul className="flex flex-col gap-2 text-sm">
           {data.attention.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
+              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
                 ●
               </span>
               <Link className="hover:underline" href={item.href}>
