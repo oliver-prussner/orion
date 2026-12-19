@@ -1,4 +1,4 @@
-import { and, asc, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type PlainDate } from "@/core/finance";
 import type { CorporateAction, Licence, ProviderId } from "@/core/marketdata/types";
@@ -40,13 +40,17 @@ const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? (result as 
  */
 export function corporateActionsRepository(db: Database) {
   return {
-    /** Inserts new actions and corrects changed ones; returns how many rows were written. */
+    /**
+     * Inserts new actions; a changed action (the provider corrected it) becomes
+     * a new row that supersedes the current one (point-in-time, review T5).
+     * Unchanged actions are left alone. Returns how many rows were written.
+     */
     async upsert(securityId: string, actions: readonly CorporateAction[], source: { provider: ProviderId; licence: Licence; retrievedAt: Date }): Promise<number> {
       if (actions.length === 0) return 0;
-      const rows = await db
-        .insert(corporateActions)
-        .values(
-          actions.map((a) => ({
+      return db.transaction(async (tx) => {
+        let written = 0;
+        for (const a of actions) {
+          const values = {
             securityId,
             type: a.type,
             exDate: a.exDate,
@@ -59,26 +63,28 @@ export function corporateActionsRepository(db: Database) {
             provider: source.provider,
             licence: source.licence,
             retrievedAt: source.retrievedAt,
-          })),
-        )
-        .onConflictDoUpdate({
-          target: [corporateActions.securityId, corporateActions.type, corporateActions.exDate, corporateActions.provider],
-          set: {
-            payDate: sql`excluded.pay_date`,
-            amount: sql`excluded.amount`,
-            currency: sql`excluded.currency`,
-            frankingPercent: sql`excluded.franking_percent`,
-            splitFrom: sql`excluded.split_from`,
-            splitTo: sql`excluded.split_to`,
-            licence: sql`excluded.licence`,
-            retrievedAt: sql`excluded.retrieved_at`,
-            updatedAt: sql`now()`,
-          },
-          setWhere: sql`(${corporateActions.payDate}, ${corporateActions.amount}, ${corporateActions.currency}, ${corporateActions.frankingPercent}, ${corporateActions.splitFrom}, ${corporateActions.splitTo})
-            is distinct from (excluded.pay_date, excluded.amount, excluded.currency, excluded.franking_percent, excluded.split_from, excluded.split_to)`,
-        })
-        .returning({ id: corporateActions.id });
-      return rows.length;
+          };
+          const [current] = await tx
+            .select()
+            .from(corporateActions)
+            .where(
+              and(
+                eq(corporateActions.securityId, securityId),
+                eq(corporateActions.type, a.type),
+                eq(corporateActions.exDate, a.exDate),
+                eq(corporateActions.provider, source.provider),
+                isNull(corporateActions.supersededAt),
+              ),
+            )
+            .for("update");
+          if (current && sameAction(current, values)) continue;
+          const knownAt = current && source.retrievedAt < current.knownAt ? current.knownAt : source.retrievedAt;
+          if (current) await tx.update(corporateActions).set({ supersededAt: knownAt, updatedAt: new Date() }).where(eq(corporateActions.id, current.id));
+          await tx.insert(corporateActions).values({ ...values, knownAt, supersedesId: current?.id ?? null });
+          written++;
+        }
+        return written;
+      });
     },
 
     /** Records that a security's actions were read from `provider` up to `checkedTo`. */
@@ -121,13 +127,21 @@ export function corporateActionsRepository(db: Database) {
       }));
     },
 
-    /** Stored actions for the securities, oldest ex-date first. */
-    async listForSecurities(securityIds: readonly string[]): Promise<StoredCorporateAction[]> {
+    /** Current actions for the securities (or those held at `asOf`), oldest ex-date first. */
+    async listForSecurities(securityIds: readonly string[], options: { asOf?: Date } = {}): Promise<StoredCorporateAction[]> {
       if (securityIds.length === 0) return [];
+      const asOf = options.asOf;
       const rows = await db
         .select()
         .from(corporateActions)
-        .where(and(inArray(corporateActions.securityId, [...securityIds])))
+        .where(
+          and(
+            inArray(corporateActions.securityId, [...securityIds]),
+            asOf
+              ? and(lte(corporateActions.knownAt, asOf), or(isNull(corporateActions.supersededAt), gt(corporateActions.supersededAt, asOf)))
+              : isNull(corporateActions.supersededAt),
+          ),
+        )
         .orderBy(asc(corporateActions.exDate));
       return rows.map((r): StoredCorporateAction => {
         const base = { securityId: r.securityId, provider: r.provider, exDate: plainDate(r.exDate) };
@@ -147,3 +161,20 @@ export function corporateActionsRepository(db: Database) {
 }
 
 export type CorporateActionsRepository = ReturnType<typeof corporateActionsRepository>;
+
+const sameNumber = (a: string | null, b: string | null) => (a === null || b === null ? a === b : toDecimal(a).equals(toDecimal(b)));
+
+/** True when the stored action says exactly what the provider says now. */
+function sameAction(
+  stored: typeof corporateActions.$inferSelect,
+  next: { payDate: string | null; amount: string | null; currency: string | null; frankingPercent: string | null; splitFrom: string | null; splitTo: string | null },
+): boolean {
+  return (
+    stored.payDate === next.payDate &&
+    stored.currency === next.currency &&
+    sameNumber(stored.amount, next.amount) &&
+    sameNumber(stored.frankingPercent, next.frankingPercent) &&
+    sameNumber(stored.splitFrom, next.splitFrom) &&
+    sameNumber(stored.splitTo, next.splitTo)
+  );
+}
