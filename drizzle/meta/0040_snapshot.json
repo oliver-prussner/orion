@@ -1,5 +1,5 @@
 {
-  "id": "d0505d27-35d0-4a7b-8aff-48f0b8f359fd",
+  "id": "e030120b-d702-46a5-a413-a5bac1953a1b",
   "prevId": "0e09e9f9-568f-4f58-948f-e3074b746546",
   "version": "7",
   "dialect": "postgresql",
@@ -5425,12 +5425,6 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": true
-        },
-        "analyst": {
-          "name": "analyst",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
         },
         "produced_by": {
           "name": "produced_by",
@@ -11082,7 +11076,8 @@
       "schema": "public",
       "values": [
         "scenario_probabilities",
-        "expected_return"
+        "expected_return",
+        "price_convergence"
       ]
     },
     "public.idea_stage": {

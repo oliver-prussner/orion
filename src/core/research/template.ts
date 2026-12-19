@@ -4,6 +4,7 @@ import { definePrompt } from "@/core/ai/prompts";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { ANALYST_FIELDS_INSTRUCTIONS } from "./analyst-fields";
 import { EVIDENCE_RULES_INSTRUCTIONS } from "./evidence-rules";
+import { findPlaybook, playbookInstructions, type PlaybookId } from "./playbooks";
 import {
   ASSESSMENT_DIMENSIONS,
   RESEARCH_FILE_FORMAT,
@@ -28,6 +29,8 @@ export interface ResearchRequest {
   name: string;
   /** Today's date in Sydney, which becomes the file's asOf. */
   asOf: string;
+  /** Company-type playbook (issue #237); "general" when not given. */
+  playbook?: PlaybookId;
 }
 
 const categoryLines = EVIDENCE_CATEGORIES.map(
@@ -129,7 +132,7 @@ ${checklist.items.map((item) => `- ${item}`).join("\n")}`;
 
 /** The text ollie pastes into a Claude session to research one company. */
 export function researchSessionPrompt(request: ResearchRequest, checklist?: ResearchChecklist | null): string {
-  return `${RESEARCH_INSTRUCTIONS}${checklistInstructions(checklist)}
+  return `${RESEARCH_INSTRUCTIONS}${checklistInstructions(checklist)}${playbookInstructions(findPlaybook(request.playbook ?? "general")!)}
 
 ## JSON Schema
 

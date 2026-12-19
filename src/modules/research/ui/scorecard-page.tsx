@@ -23,8 +23,8 @@ export function ScorecardPage() {
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Prediction scorecard</h1>
       <p className="mt-2 max-w-3xl text-muted">
-        Every valuation with a price and scenario probabilities is a prediction. When its date comes, Orion checks it against the stored price, with splits and stored dividends counted, and
-        scores it. Nothing here can be edited afterwards.
+        Every valuation with a price and scenario probabilities is a prediction. Scenario odds are scored on the company&apos;s reported results for the forecast year, once you record
+        them; returns are checked against the stored price, with splits and stored dividends counted. Nothing here can be edited afterwards.
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ScorecardContent />
@@ -56,8 +56,15 @@ async function ScorecardContent() {
           {scorecard.total} predictions: {scorecard.resolved} scored, {scorecard.pending} still open.
         </p>
         <p className="mt-1 text-sm">
-          Average Brier score for scenario probabilities: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over {scorecard.probabilities.count} scored.{" "}
+          Average Brier score for scenario probabilities, scored on reported results: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over{" "}
+          {scorecard.probabilities.count} scored.{" "}
           <span className="text-muted">0 is perfect; always saying 25% bear, 50% base, 25% bull scores 0.375 when the base case happens.</span>
+        </p>
+        <p className="mt-1 text-sm">
+          Scored on where the share price went instead: <strong>{score(scorecard.priceConvergence.meanBrier)}</strong> over {scorecard.priceConvergence.count}.{" "}
+          <span className="text-muted">
+            This measures the market, not your forecast, so it is kept out of the tables below. Predictions recorded before 19 December 2026 (method 1) were only scored this way.
+          </span>
         </p>
       </section>
 
@@ -191,6 +198,20 @@ function GroupTable({ title, rows, label }: { title: string; rows: readonly Grou
 
 const ACTION_LABELS: Record<string, string> = { buy: "Buy", hold: "Hold", sell: "Sell", pass: "Pass", watch: "Watch" };
 
+/** How often the buy checks were overridden and how those buys did (issue #252), so overrides stay visible rather than becoming a habit. */
+function OverrideSummary({ rows }: { rows: DecisionScores["rows"] }) {
+  const overridden = rows.filter((r) => r.decision.gateOverrideReason);
+  if (overridden.length === 0) return null;
+  const scored = overridden.filter((r) => r.status === "scored" && r.score.helped !== null);
+  const helped = scored.filter((r) => r.status === "scored" && r.score.helped).length;
+  return (
+    <p className="mt-1 text-sm">
+      {overridden.length} {overridden.length === 1 ? "buy was" : "buys were"} recorded with the buy checks overridden
+      {scored.length > 0 ? `; ${helped} of ${scored.length} with a verdict helped.` : "; none can be scored yet."}
+    </p>
+  );
+}
+
 function DecisionsTable({ scores }: { scores: DecisionScores }) {
   const { summary } = scores;
   return (
@@ -221,6 +242,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
               ? "No decision can be scored yet."
               : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}).`}
           </p>
+          <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
             <caption className="sr-only">Decisions against the benchmark</caption>
             <thead className="text-muted">
@@ -242,7 +264,14 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                       {r.security}
                     </Link>
                   </td>
-                  <td className="py-1 pr-3">{ACTION_LABELS[r.decision.action] ?? r.decision.action}</td>
+                  <td className="py-1 pr-3">
+                    {ACTION_LABELS[r.decision.action] ?? r.decision.action}
+                    {r.decision.gateOverrideReason && (
+                      <span className="block text-xs text-muted" title={r.decision.gateOverrideReason}>
+                        Buy checks overridden: {r.decision.gateOverrideReason}
+                      </span>
+                    )}
+                  </td>
                   {r.status === "scored" ? (
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>

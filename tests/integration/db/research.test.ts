@@ -82,6 +82,19 @@ describe("research import", () => {
     expect(sources.rows[0]!.n).toBe(2);
   });
 
+  it("records the company-type playbook the file followed, and none for files without one", async () => {
+    const { version } = await importResearchFile(
+      deps(ALICE),
+      ALICE,
+      fileText((f) => Object.assign(f, { security: { ...f.security, code: "PBK" }, playbook: { id: "explorer", version: 1 } })),
+      "egx-playbook.json",
+    );
+    expect(version).toMatchObject({ playbookId: "explorer", playbookVersion: 1 });
+    const { version: plain } = await importResearchFile(deps(ALICE), ALICE, fileText((f) => Object.assign(f, { security: { ...f.security, code: "PBL" } })), "egx-plain.json");
+    expect(plain).toMatchObject({ playbookId: null, playbookVersion: null });
+    await expect(client.query("update research_versions set playbook_id = 'bank' where id = $1", [plain.id])).rejects.toThrow(/research_versions_playbook/);
+  });
+
   it("adds a US listing to the security master", async () => {
     const { version } = await importResearchFile(
       deps(ALICE),

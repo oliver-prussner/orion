@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { investmentPolicyRepository, type NewPolicyVersion } from "@/core/db/repositories/investment-policy";
+import { investmentPolicyRepository, SUGGESTED_POLICY, type NewPolicyVersion } from "@/core/db/repositories/investment-policy";
 import { PolicyInput } from "@/modules/portfolio/services/policy";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -36,6 +36,16 @@ describe("investment policy versions (#189)", () => {
     expect(parse({ maxSectorPercent: "1,5" }).success).toBe(false);
     expect(parse({ horizonYears: "2.5" }).error?.issues[0]?.message).toMatch(/whole years/);
     expect(parse({ goals: "  " }).error?.issues[0]?.message).toMatch(/what the money is for/);
+    expect(parse({ bearCaseMaxAgeDays: "90", averagingDownFallPercent: "12.5" }).data).toMatchObject({ bearCaseMaxAgeDays: 90, averagingDownFallPercent: "12.5" });
+    expect(parse({ bearCaseMaxAgeDays: "3" }).error?.issues[0]?.message).toMatch(/7 to 1095/);
+  });
+
+  it("uses Orion's suggested policy until one is saved", async () => {
+    const fresh = "00000000-0000-4000-8000-0000000000d3";
+    await createUser(client, fresh, "policy-fresh@example.com");
+    const p = await investmentPolicyRepository(db, fresh).effective();
+    expect([p.versionNumber, p.maxPositionPercent!.toString(), p.maxSectorPercent!.toString(), p.maxSpeculativePercent!.toString(), p.requiredReturnPercent!.toString(), p.horizonYears]).toEqual([0, "20", "35", "25", "10", 10]);
+    expect(p).toBe(SUGGESTED_POLICY);
   });
 
   it("saves numbered versions, audits each, and refuses an unchanged policy", async () => {
@@ -57,5 +67,14 @@ describe("investment policy versions (#189)", () => {
     expect(await investmentPolicyRepository(db, OTHER).current()).toBeNull();
     await expect(investmentPolicyRepository(db, OTHER).saveVersion({ ...base, maxSectorPercent: "120" })).rejects.toThrow(/at most 100/);
     await expect(client.query(`insert into investment_policy_versions (user_id, version_number, goals, change_summary, max_position_percent) values ($1, 1, 'g', 'c', 0)`, [OTHER])).rejects.toThrow();
+  });
+
+  it("stores the buy-gate and averaging-down thresholds, and counts them as a change (issue #252)", async () => {
+    const repo = investmentPolicyRepository(db, USER);
+    const v3 = await repo.saveVersion({ ...base, maxPositionPercent: "15", bearCaseMaxAgeDays: 90, averagingDownFallPercent: "15", changeSummary: "Gate thresholds" });
+    expect([v3.versionNumber, v3.bearCaseMaxAgeDays, v3.averagingDownFallPercent?.toString()]).toEqual([3, 90, "15"]);
+    await expect(repo.saveVersion({ ...base, maxPositionPercent: "15", bearCaseMaxAgeDays: 90, averagingDownFallPercent: "15.0", changeSummary: "same" })).rejects.toThrow(/not changed/);
+    await expect(repo.saveVersion({ ...base, bearCaseMaxAgeDays: 3, changeSummary: "too short" })).rejects.toThrow(/7 to 1095/);
+    await expect(repo.saveVersion({ ...base, averagingDownFallPercent: "100", changeSummary: "too far" })).rejects.toThrow(/below 100/);
   });
 });

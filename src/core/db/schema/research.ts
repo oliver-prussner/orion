@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { aiRuns } from "./ai";
 import { id, timestamps } from "./columns";
@@ -56,6 +56,9 @@ export const researchVersions = pgTable(
     /** Research file format version and template version it was written to. */
     formatVersion: integer("format_version").notNull(),
     templateVersion: integer("template_version").notNull(),
+    /** Company-type playbook and version the research followed (issue #237); null for files made before playbooks. */
+    playbookId: text("playbook_id"),
+    playbookVersion: integer("playbook_version"),
     /** Date the research reflects. */
     asOf: date("as_of").notNull(),
     summary: text("summary").notNull(),
@@ -83,6 +86,7 @@ export const researchVersions = pgTable(
     uniqueIndex("research_versions_user_file_uq").on(t.userId, t.fileSha256),
     index("research_versions_user_status_idx").on(t.userId, t.status),
     check("research_versions_number_positive", sql`version_number > 0`),
+    check("research_versions_playbook", sql`(playbook_id is null) = (playbook_version is null) and coalesce(playbook_version > 0, true)`),
     check("research_versions_sha256_format", sql`file_sha256 ~ '^[0-9a-f]{64}$'`),
     check("research_versions_published_at", sql`(status = 'published') = (published_at is not null)`),
     check("research_versions_change_summary", sql`change_summary is null or length(btrim(change_summary)) > 0`),
@@ -174,9 +178,14 @@ export const theses = pgTable(
     wouldChangeMyMind: text("would_change_my_mind").notNull(),
     /** The research version the thesis rests on, if any. */
     researchVersionId: uuid("research_version_id").references(() => researchVersions.id, { onDelete: "restrict" }),
+    /** Pillars with indicators and kill criteria (issue #191); shape in src/core/theses/structure.ts. Empty for older theses. */
+    pillars: jsonb("pillars").notNull().default(sql`'[]'::jsonb`),
+    /** When ollie would sell, written before buying. */
+    sellConditions: text("sell_conditions"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("theses_pillars_array", sql`jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6`),
     uniqueIndex("theses_user_security_version_uq").on(t.userId, t.securityId, t.versionNumber),
     check("theses_version_positive", sql`version_number > 0`),
     check("theses_text_not_blank", sql`length(btrim(statement)) > 0 and length(btrim(would_change_my_mind)) > 0`),
@@ -226,12 +235,52 @@ export const investmentDecisions = pgTable(
     thesisId: uuid("thesis_id").references(() => theses.id, { onDelete: "restrict" }),
     /** What Orion surfaced that changed or stopped this decision, if anything (proof-of-value scorecard, D-033). */
     changedByOrion: text("changed_by_orion"),
+    /** Why a buy was recorded although the buy checks were not met (issue #252); null when the checks passed or for other actions. */
+    gateOverrideReason: text("gate_override_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("investment_decisions_gate_override_length", sql`gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000`),
     check("investment_decisions_changed_by_orion_length", sql`changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000`),
     index("investment_decisions_user_security_idx").on(t.userId, t.securityId, t.decidedOn),
     check("investment_decisions_reasons_not_blank", sql`length(btrim(reasons)) > 0`),
     ...ownRows("investment_decisions", t.userId),
+  ],
+).enableRLS();
+
+export const thesisCheckStatusEnum = pgEnum("thesis_check_status", ["pass", "fail", "unknown"]);
+
+/**
+ * Each evaluation of a thesis indicator (issue #191), kept over time: by the
+ * daily job for metric indicators, by ollie for manual ones. Append-only.
+ */
+export const thesisChecks = pgTable(
+  "thesis_checks",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    thesisId: uuid("thesis_id")
+      .notNull()
+      .references(() => theses.id, { onDelete: "cascade" }),
+    /** The indicator's stable id (a UUID inside theses.pillars, kept across versions; D-045). */
+    indicatorKey: text("indicator_key").notNull(),
+    status: thesisCheckStatusEnum("status").notNull(),
+    /** The metric value compared, in the metric's unit; null for manual checks or missing data. */
+    value: numeric("value"),
+    /** What the value describes: a fiscal period ("FY2025") or a price date. */
+    period: text("period"),
+    /** "statements", "prices" or "manual". */
+    source: text("source").notNull(),
+    note: text("note"),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("thesis_checks_thesis_key_idx").on(t.thesisId, t.indicatorKey, t.checkedAt),
+    check("thesis_checks_source", sql`source in ('statements', 'prices', 'events', 'manual')`),
+    check("thesis_checks_note_length", sql`note is null or char_length(note) <= 2000`),
+    pgPolicy("thesis_checks_select_own", { for: "select", to: authenticatedRole, using: sql`${t.userId} = ${authUid}` }),
+    pgPolicy("thesis_checks_insert_own", { for: "insert", to: authenticatedRole, withCheck: sql`${t.userId} = ${authUid}` }),
   ],
 ).enableRLS();

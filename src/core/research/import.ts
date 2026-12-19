@@ -72,6 +72,7 @@ export async function importResearchFile(deps: ResearchImportDeps, userId: strin
     aiRunId: run.runId,
     formatVersion: file.formatVersion,
     templateVersion: RESEARCH_TEMPLATE_VERSION,
+    playbook: file.playbook ?? null,
     asOf: file.asOf,
     summary: file.summary,
     assessment: { ratings: file.sections.assessment.ratings, conclusion: file.sections.assessment.conclusion },
