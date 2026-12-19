@@ -3,17 +3,17 @@ import { compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/fi
 /**
  * Bias checks (PRODUCT_SPEC §18, issue #197): rule-based flags on ollie's own
  * records, each naming the records behind it. Pure. A flag is a prompt to look
- * again, not a verdict. Checks that need conviction levels (structured theses,
- * #191) or portfolio weights over time join later.
+ * again, not a verdict.
  */
 
-export type BiasKind = "thesis_after_fall" | "averaging_down" | "holding_without_revaluing" | "concentration_creep";
+export type BiasKind = "thesis_after_fall" | "averaging_down" | "holding_without_revaluing" | "concentration_creep" | "conviction_without_evidence";
 
 export const BIAS_LABELS: Record<BiasKind, string> = {
   thesis_after_fall: "Thesis rewritten after a price fall",
   averaging_down: "Averaging down without new information",
   holding_without_revaluing: "Holding a fall without valuing again",
   concentration_creep: "Position above the policy limit",
+  conviction_without_evidence: "Conviction raised without new evidence",
 };
 
 /** Default thresholds, as fractions of the earlier price. */
@@ -27,7 +27,7 @@ export const BIAS_THRESHOLDS = { thesisFall: "0.2", averagingDownFall: "0.1", ho
 export const NEW_INFORMATION_KINDS = ["research", "bear_case", "valuation"] as const;
 
 export interface BiasInputs {
-  readonly theses: readonly { readonly id: string; readonly versionNumber: number; readonly createdOn: PlainDate }[];
+  readonly theses: readonly { readonly id: string; readonly versionNumber: number; readonly createdOn: PlainDate; readonly conviction?: number | null }[];
   /** Buy decisions and buy trades; `price` is the trade price per unit, or null to use the close that day. */
   readonly buys: readonly { readonly id: string; readonly source: "decision" | "trade"; readonly date: PlainDate; readonly price: Decimal | null }[];
   readonly holds: readonly { readonly id: string; readonly decidedOn: PlainDate }[];
@@ -84,6 +84,20 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
       kind: "thesis_after_fall",
       on: next.createdOn,
       message: `Thesis v${next.versionNumber} was written after the price fell ${pct(f)} (${p0.toString()} to ${p1.toString()}) since v${prev.versionNumber}, with no new research, bear case or valuation in between.`,
+      records: [prev.id, next.id],
+    });
+  }
+
+  // Conviction raised between thesis versions with nothing new to justify it.
+  for (let i = 1; i < theses.length; i++) {
+    const prev = theses[i - 1]!;
+    const next = theses[i]!;
+    if (!prev.conviction || !next.conviction || next.conviction <= prev.conviction) continue;
+    if (informationBetween(input.information, prev.createdOn, next.createdOn, NEW_INFORMATION_KINDS).length > 0) continue;
+    flags.push({
+      kind: "conviction_without_evidence",
+      on: next.createdOn,
+      message: `Conviction went from ${prev.conviction} to ${next.conviction} of 5 in thesis v${next.versionNumber}, with no new research, bear case or valuation since v${prev.versionNumber} (${prev.createdOn}).`,
       records: [prev.id, next.id],
     });
   }
