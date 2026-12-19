@@ -45,7 +45,7 @@ async function ScorecardContent() {
     loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
     loadForecastAccuracy(db, user.id),
   ]);
-  const record = await loadTrackRecord(getDb(), user.id);
+  const record = await loadTrackRecord(db, user.id);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
