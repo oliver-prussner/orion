@@ -220,3 +220,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** wait for ollie to choose numbers (stalls the gate); a stricter bar such as 20 companies (too slow for one person in three months); a looser one with no alert or decision measures (would not show Orion changes decisions).
 - **Trade-offs:** The thresholds are judgement, not evidence; they can be changed at any time by a new decision. Measure 5 relies on ollie's own view.
 - **Date:** 2026-12-19. **Status:** Decided (Orion, on ollie's instruction to choose; editable by ollie). Refines D-032.
+
+## D-037 Sources are fetched and claims reviewed; checks are append-only
+- **Decision:** A research version's cited web sources can be fetched on demand ("Check sources" on the version page). Each fetch is recorded in `source_checks` (outcome, HTTP status, final address, content type, bytes read, SHA-256, whether each quoted excerpt was found). ollie marks each claim checked, outdated or conflicting; each verdict is a row in `claim_reviews`, audited. Both tables are append-only (no update or delete policy); the newest row is the current state. The version page shows "N of M claims checked, K sources unreachable" and counts claims whose evidence is older than the review window.
+- **Why:** Independent review finding I1 (2026-12-19): claims were stored with sources but nothing ever checked that a source existed or said what the claim quoted, and `registerDocument` was unused.
+- **Safety:** Fetches are HTTPS only, to public host names on port 443, with no credentials in the address, at most 3 redirects (each checked again), an 8 second time limit and a 5 MB cap. Page text is used only for excerpt matching and is not stored. PDFs are hashed, not parsed.
+- **Alternatives:** fetch every source at import (slows import and fails offline); store fetched pages (storage cost and copyright); let an LLM judge claims (no API spend under D-018, and a judgement ollie should make).
+- **Trade-offs:** A reachable page does not prove the claim; excerpt matching only covers HTML and text pages. A scheduled check of never-checked sources can come later.
+- **Date:** 2026-12-19. **Status:** Decided (review fix approved by ollie 2026-12-19).
