@@ -47,6 +47,8 @@ export interface OpportunityCandidate {
   readonly downside: Decimal | null;
   /** Why there is no expected return (shown for unranked entries). */
   readonly unrankedReason?: string;
+  /** Opportunity score out of 100 after the hard rules (D-041), when one has been run; ranks ahead of expected return. */
+  readonly opportunityScore?: Decimal | null;
 }
 
 export interface RankedOpportunity extends OpportunityCandidate {
@@ -68,14 +70,18 @@ export interface OpportunityRanking {
 }
 
 /**
- * Ranks candidates by expected yearly return, highest first; ties go to the
- * smaller known downside, then the label. Required return is a percentage
- * (e.g. 10 for 10% a year).
+ * Ranks candidates with an expected return: those with an opportunity score
+ * first, highest score first (intelligence design Phase 1, D-041); then by
+ * expected yearly return, highest first; ties go to the smaller known
+ * downside, then the label. The "better on both counts" check stays on
+ * expected return and downside. Required return is a percentage (e.g. 10 for
+ * 10% a year).
  */
 export function rankOpportunities(candidates: readonly OpportunityCandidate[], requiredReturnPercent: Decimal | null = null): OpportunityRanking {
   const known = candidates.filter((c): c is OpportunityCandidate & { expectedReturn: Decimal } => c.expectedReturn !== null);
   const sorted = [...known].sort(
     (a, b) =>
+      (a.opportunityScore && b.opportunityScore ? b.opportunityScore.comparedTo(a.opportunityScore) : a.opportunityScore ? -1 : b.opportunityScore ? 1 : 0) ||
       b.expectedReturn.comparedTo(a.expectedReturn) ||
       (a.downside && b.downside ? a.downside.comparedTo(b.downside) : a.downside ? -1 : b.downside ? 1 : 0) ||
       a.label.localeCompare(b.label),
