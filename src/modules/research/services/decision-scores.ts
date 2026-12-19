@@ -1,9 +1,10 @@
-import type { Db } from "@/core/db/client";
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { corporateActionsRepository, type StoredCorporateAction } from "@/core/db/repositories/corporate-actions";
 import { journalRepository, type DecisionRow } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import type * as schema from "@/core/db/schema";
 import {
   addDays,
   compareDates,
@@ -14,6 +15,8 @@ import {
   type PlainDate,
 } from "@/core/finance";
 import { RESOLUTION_PRICE_WINDOW_DAYS } from "@/core/predictions";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /**
  * Every decision against the benchmark over the same days (issue #196): the
@@ -56,7 +59,7 @@ function totalReturn(closes: readonly StoredClose[], actions: readonly StoredCor
   return { value: v.total.dividedBy(start.close).minus(1), to: end.date };
 }
 
-export async function loadDecisionScores(db: Db, userId: string, today: PlainDate): Promise<DecisionScores> {
+export async function loadDecisionScores(db: Database, userId: string, today: PlainDate): Promise<DecisionScores> {
   const [decisions, accounts] = await Promise.all([journalRepository(db, userId).allDecisions(), portfolioRepository(db, userId).listAccounts()]);
   const benchmarkId = accounts.find((a) => a.benchmarkSecurityId)?.benchmarkSecurityId ?? null;
   const ids = [...new Set([...decisions.map((d) => d.securityId), ...(benchmarkId ? [benchmarkId] : [])])];
