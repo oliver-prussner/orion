@@ -32,6 +32,10 @@ export function PortfolioPage() {
         <Link href="/portfolio/policy" className="underline">
           Investment policy
         </Link>
+        {" · "}
+        <Link href="/portfolio/fit" className="underline">
+          What if I add this?
+        </Link>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
