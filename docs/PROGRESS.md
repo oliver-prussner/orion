@@ -18,6 +18,7 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Waiting on ollie
 
+- Approve moving the live site from `orion-dev` to the new `orion-prod` project (copy of the data, then a Vercel setting change; `docs/deploy-vercel.md`).
 - Install the Gmail Apps Script for contract notes (Settings, "Contract notes from Gmail") and add the Orion connector in Claude; both after the Vercel daily deploy limit resets.
 - Add the three web-push `VAPID_*` variables to Vercel (D-027) to turn on push notifications.
 
