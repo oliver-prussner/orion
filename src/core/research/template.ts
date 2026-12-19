@@ -2,6 +2,8 @@ import { z } from "zod";
 import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { ANALYST_FIELDS_INSTRUCTIONS } from "./analyst-fields";
+import { EVIDENCE_RULES_INSTRUCTIONS } from "./evidence-rules";
 import { findPlaybook, playbookInstructions, type PlaybookId } from "./playbooks";
 import {
   ASSESSMENT_DIMENSIONS,
@@ -18,7 +20,8 @@ import {
  * file) and an API run later (the prompt definition below).
  */
 
-export const RESEARCH_TEMPLATE_VERSION = 1;
+/** 2: format 2 evidence rules (issue #247). 3: structured analyst fields (issue #248). */
+export const RESEARCH_TEMPLATE_VERSION = 3;
 
 export interface ResearchRequest {
   exchange: "ASX" | "NASDAQ" | "NYSE";
@@ -47,7 +50,8 @@ export const RESEARCH_INSTRUCTIONS = `You are writing an equity research report 
 ${categoryLines}
 - Keep categories honest: management saying they have a moat is \`company_guidance\` or \`company_reported\`, never \`verified_fact\`. Your own reasoning is \`analytical_inference\`. Anything you are guessing is \`speculation\`.
 - Report financial figures exactly as the company reported them, with currency, units and period (e.g. "Revenue A$412.3m in FY2026"). Do not calculate ratios, growth rates, margins or valuations yourself: Orion's finance library computes those from stored statements. You may describe a trend in words when the reported figures show it.
-- Give every source a working URL to the document itself, the date it was published and the date you retrieved it. Quote a short supporting excerpt and the page number for factual claims wherever you can.
+- Give every source a working URL to the document itself, the date it was published and the date you retrieved it.
+${EVIDENCE_RULES_INSTRUCTIONS}
 - Keep each figure in its original currency and accounting basis. If you adjust or normalise anything, say what and why.
 - Do not use information dated after the research date.
 - You may conclude "insufficient evidence". Do not force a positive or negative view.
@@ -62,6 +66,10 @@ Each section has a Markdown \`body\` and a list of \`claims\`. Cite claims inlin
 Section 6 (\`growth_and_risks\`) also has \`whyThisCouldFail\`: a body and claims that argue against owning the stock and describe the paths to a permanent loss of capital. Make it as strong as the bull case.
 
 Section 7 (\`assessment\`) also has \`ratings\`, one for each of: ${dimensionLines}. Each rating has a \`view\` (strong, adequate, weak or insufficient_evidence), an \`uncertainty\` (low, medium or high) and \`reasoning\` that cites claims. Then a \`conclusion\` paragraph.
+
+## Analyst fields
+
+${ANALYST_FIELDS_INSTRUCTIONS}
 
 ## Output
 
@@ -84,6 +92,15 @@ Return only the JSON, with no text before or after it, in this shape (the JSON S
     "industry": { "body": "...", "claims": [] },
     "growth_and_risks": { "body": "...", "claims": [], "whyThisCouldFail": { "body": "...", "claims": [] } },
     "assessment": { "body": "...", "claims": [], "ratings": [{ "dimension": "business_quality", "view": "adequate", "uncertainty": "medium", "reasoning": "... [C4] ..." }], "conclusion": "..." }
+  },
+  "analyst": {
+    "metricsToTrack": [{ "name": "Receipts from customers", "latest": "41.2", "unit": "A$m", "period": "Q1 FY2027", "worryIf": "falls", "why": "...", "claimRef": "C2" }],
+    "catalysts": [{ "date": "YYYY-MM-DD", "certainty": "expected", "description": "...", "whatToWatch": "...", "claimRef": "C3" }],
+    "ownership": { "insiderPercent": "8.5", "substantialHolders": [{ "holder": "...", "percent": "6.1", "asOf": "YYYY-MM-DD", "claimRef": "C5" }], "notes": "...", "claimRefs": [] },
+    "incentives": { "summary": "...", "claimRefs": ["C6"] },
+    "variantPerception": { "consensus": "...", "orionView": "...", "whyDifferent": "...", "claimRefs": [] },
+    "baseRates": [{ "statement": "...", "claimRef": "C7" }],
+    "preMortem": { "story": "...", "earlyWarnings": ["..."] }
   }
 }
 \`\`\`
