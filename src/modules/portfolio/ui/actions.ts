@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { investmentPolicyRepository, PolicyVersionError } from "@/core/db/repositories/investment-policy";
+import { inboxRepository } from "@/core/db/repositories/inbox";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { isSector, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -295,5 +296,49 @@ export async function savePolicyAction(_prev: FormState, form: FormData): Promis
   } catch (error) {
     if (error instanceof PolicyVersionError) return { status: "error", message: error.message };
     throw error;
+  }
+}
+
+export type InboxNoteState = { status: "idle" | "ok" | "error"; message: string };
+
+const InboxNoteInput = z.object({ documentId: z.uuid(), accountId: z.uuid().optional(), step: z.enum(["import", "dismiss"]) });
+
+/** Imports a contract note that arrived from Gmail into an account, or dismisses it (issue #30). */
+export async function inboxNoteAction(_prev: InboxNoteState, form: FormData): Promise<InboxNoteState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = InboxNoteInput.safeParse({ documentId: form.get("documentId"), accountId: form.get("accountId") || undefined, step: form.get("step") });
+  if (!parsed.success) return { status: "error", message: "Choose an account first." };
+  const inbox = inboxRepository(getDb(), user.id);
+  if (parsed.data.step === "dismiss") {
+    await inbox.close(parsed.data.documentId, "dismissed");
+    revalidatePath("/portfolio");
+    return { status: "ok", message: "Dismissed." };
+  }
+  if (!parsed.data.accountId) return { status: "error", message: "Choose an account first." };
+  const document = await inbox.file(parsed.data.documentId);
+  if (!document || document.summary.status !== "pending") return { status: "error", message: "That note is no longer waiting." };
+  try {
+    const result = await commitCommsecImport(deps(user.id), user.id, parsed.data.accountId, {
+      kind: "contract_note",
+      fileName: document.summary.fileName,
+      bytes: document.content,
+    });
+    await inbox.close(document.summary.id, "imported");
+    revalidatePath("/portfolio");
+    return {
+      status: "ok",
+      message: result.inserted.length > 0 ? "Imported." : "This trade was already in the account, so nothing was added.",
+    };
+  } catch (error) {
+    if (error instanceof ImportRefusedError && error.message === "This file has already been imported.") {
+      await inbox.close(document.summary.id, "imported");
+      revalidatePath("/portfolio");
+      return { status: "ok", message: "This note was already imported, so nothing was added." };
+    }
+    const problem = documentProblem(error);
+    if (problem) return { status: "error", message: problem };
+    console.error(error);
+    return { status: "error", message: "The note could not be imported. Nothing was saved." };
   }
 }
