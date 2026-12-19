@@ -1,0 +1,81 @@
+import { STANDARD_LINES } from "@/core/finance";
+import { MAX_STATEMENTS_FILE_BYTES, STATEMENT_UNITS, STATEMENTS_FILE_FORMAT, STATEMENTS_FILE_VERSION } from "./file";
+
+/**
+ * Instructions for copying a company's statements into an Orion statements
+ * file in a Claude session (issue #188, D-018). ollie pastes them into Claude,
+ * or Claude reads them through the Orion connector, then imports the file.
+ */
+
+export interface StatementsRequest {
+  exchange: "ASX" | "NASDAQ" | "NYSE";
+  code: string;
+  name: string;
+  /** Today's date in Sydney, used as the retrieval date. */
+  asOf: string;
+}
+
+const STATEMENT_NAMES = { income: "income", balance_sheet: "balanceSheet", cash_flow: "cashFlow" } as const;
+
+const codeLines = STANDARD_LINES.map((l) => `- \`${l.code}\` (${STATEMENT_NAMES[l.statement]}): ${l.label}. ${l.definition}`).join("\n");
+
+export const STATEMENTS_INSTRUCTIONS = `You are copying a listed company's financial statements, exactly as reported, into a JSON file for Orion, a private investment research tool. Orion checks the file and computes every ratio itself. Accuracy matters more than anything else.
+
+## Rules
+
+- Copy figures only from the company's own annual report (or the audited financial statements lodged with the exchange or regulator). Never estimate, adjust, annualise or fill a gap from another source. If a figure is not in the report, leave the line out.
+- Use the consolidated statements, not the parent entity's.
+- Copy each line's label exactly as printed and keep the report's sign: costs printed in brackets are negative numbers, except the lines below that Orion stores as positive amounts.
+- Use one unit for the whole file (the report's own, usually thousands or millions) and plain numbers: no commas, brackets, currency signs or units in the values.
+- Include the current year and the comparative year printed beside it. Add earlier years only from earlier annual reports, one file per report.
+- Mark a line with a \`code\` only when it is that line. Leave \`code\` out for every other line. Do not mark subtotals that are not on the list.
+- Amounts Orion stores as positive: cost of revenue, interest expense, income tax expense, capital expenditure, dividends paid, depreciation and amortisation. Write those as positive numbers even if the report shows them in brackets.
+- \`shareholders_equity\` is equity attributable to the parent's shareholders, not total equity including non-controlling interests.
+- \`periodStart\` and \`periodEnd\` are the first and last days of the financial year, e.g. 2025-07-01 and 2026-06-30. A balance sheet uses its year's dates too.
+
+## Line codes
+
+${codeLines}
+
+## File format
+
+Return only the JSON, no commentary, saved as a .json file (at most ${MAX_STATEMENTS_FILE_BYTES / 1024} KB):
+
+\`\`\`json
+{
+  "format": "${STATEMENTS_FILE_FORMAT}",
+  "version": ${STATEMENTS_FILE_VERSION},
+  "company": { "exchange": "ASX", "code": "XYZ", "name": "Example Ltd" },
+  "source": {
+    "title": "Example Ltd Annual Report 2026",
+    "publisher": "Example Ltd",
+    "url": "https://… link to the report itself …",
+    "publishedOn": "2026-08-20",
+    "retrievedOn": "2026-12-19"
+  },
+  "accountingStandard": "ifrs",
+  "currency": "AUD",
+  "unit": "thousands",
+  "periods": [
+    {
+      "fiscalPeriod": "FY2026",
+      "periodStart": "2025-07-01",
+      "periodEnd": "2026-06-30",
+      "page": 54,
+      "income": [{ "label": "Revenue from contracts with customers", "code": "revenue", "value": "41230" }],
+      "balanceSheet": [{ "label": "Total assets", "code": "total_assets", "value": "98000" }],
+      "cashFlow": [{ "label": "Net cash from operating activities", "code": "operating_cash_flow", "value": "8120" }]
+    }
+  ]
+}
+\`\`\`
+
+\`accountingStandard\` is one of ifrs (Australian Accounting Standards count as IFRS), us_gaap or other. \`unit\` is one of ${Object.keys(STATEMENT_UNITS).join(", ")}.`;
+
+export function statementsSessionPrompt(request: StatementsRequest): string {
+  return `${STATEMENTS_INSTRUCTIONS}
+
+## This file
+
+Company: ${request.name} (${request.exchange}:${request.code}). Use the most recent annual report published on or before ${request.asOf}, and ${request.asOf} as \`retrievedOn\`.`;
+}

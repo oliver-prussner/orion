@@ -32,13 +32,13 @@ export function ThesisStructure({ thesisId, state, sellConditions }: { thesisId:
       {state.health && (
         <p>
           <span className="font-medium">Thesis health: </span>
-          <span className={state.health === "broken" ? "text-red-600" : undefined}>{HEALTH[state.health]}</span>
+          <span className={state.health === "broken" ? "text-red-600 dark:text-red-400" : undefined}>{HEALTH[state.health]}</span>
         </p>
       )}
       {state.pillars.map((p, i) => (
         <div key={i} className="rounded border border-border p-3">
           <p className="font-medium">
-            {p.pillar.title} <span className={p.health === "broken" ? "text-red-600" : "text-muted"}>({HEALTH[p.health]})</span>
+            {p.pillar.title} <span className={p.health === "broken" ? "text-red-600 dark:text-red-400" : "text-muted"}>({HEALTH[p.health]})</span>
           </p>
           <p className="text-muted">Kill criteria: {p.pillar.killCriteria}</p>
           {p.indicators.length === 0 ? (
@@ -47,7 +47,7 @@ export function ThesisStructure({ thesisId, state, sellConditions }: { thesisId:
             <ul className="mt-2 flex flex-col gap-2">
               {p.indicators.map(({ indicator, status, check }) => (
                 <li key={indicator.key}>
-                  <span className={status === "fail" ? "text-red-600" : undefined}>
+                  <span className={status === "fail" ? "text-red-600 dark:text-red-400" : undefined}>
                     {indicator.label}: {STATUS[status]}
                   </span>
                   <span className="text-muted">

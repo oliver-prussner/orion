@@ -124,7 +124,7 @@ function Tables({ view, required }: { view: OpportunityView; required: Decimal |
                   <td className={cell}>{e.riskTier ? TIERS[e.riskTier] : "Not set"}</td>
                   <td className={cell}>{row.thesis === undefined ? "None" : row.thesis === null ? "Written" : HEALTH[row.thesis]}</td>
                   {required !== null && <td className={cell}>{r.meetsRequired ? "Yes" : "No"}</td>}
-                  <td className={`py-1 ${r.betterAlternatives.length > 0 ? "text-red-600" : ""}`}>{r.held ? r.betterAlternatives.join(", ") || "None" : ""}</td>
+                  <td className={`py-1 ${r.betterAlternatives.length > 0 ? "text-red-600 dark:text-red-400" : ""}`}>{r.held ? r.betterAlternatives.join(", ") || "None" : ""}</td>
                 </tr>
               );
             })}

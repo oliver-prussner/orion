@@ -21,6 +21,7 @@ import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ThesisStructure } from "./thesis-structure";
 import { CashFlowSection } from "./cash-flow-section";
+import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RetrospectiveSection } from "./retrospective-section";
 
@@ -232,6 +233,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         today={today}
         decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
       />
+
+      <PredictionsSection db={db} userId={user.id} securityId={securityId} />
 
       <section aria-labelledby="notes" className="flex flex-col gap-3">
         <h2 id="notes" className="text-lg font-semibold">

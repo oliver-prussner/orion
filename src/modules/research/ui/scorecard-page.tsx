@@ -1,0 +1,162 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import type { Decimal } from "@/core/finance";
+import type { GroupScore } from "@/core/predictions";
+import { loadScorecard, percent } from "../services/predictions";
+import { PredictionTable } from "./predictions-section";
+
+const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
+
+/** Prediction scorecard (issue #196): how good ollie's probabilities and expected returns have been. */
+export function ScorecardPage() {
+  return (
+    <section className="mx-auto max-w-5xl px-6 py-10">
+      <p className="text-sm">
+        <Link href="/research" className="underline">
+          Research
+        </Link>
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Prediction scorecard</h1>
+      <p className="mt-2 max-w-3xl text-muted">
+        Every valuation with a price and scenario probabilities is a prediction. When its date comes, Orion checks it against the stored price, with splits and stored dividends counted, and
+        scores it. Nothing here can be edited afterwards.
+      </p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <ScorecardContent />
+      </Suspense>
+    </section>
+  );
+}
+
+const score = (d: Decimal | null) => (d === null ? "–" : d.toFixed(3));
+
+async function ScorecardContent() {
+  await connection();
+  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
+  const user = await signedInUser();
+  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const { predictions, scorecard } = await loadScorecard(getDb(), user.id);
+
+  return (
+    <div className="mt-8 flex flex-col gap-10">
+      <section aria-labelledby="summary">
+        <h2 id="summary" className="text-lg font-semibold">
+          Summary
+        </h2>
+        <p className="mt-2 text-sm">
+          {scorecard.total} predictions: {scorecard.resolved} scored, {scorecard.pending} still open.
+        </p>
+        <p className="mt-1 text-sm">
+          Average Brier score for scenario probabilities: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over {scorecard.probabilities.count} scored.{" "}
+          <span className="text-muted">0 is perfect; always saying 25% bear, 50% base, 25% bull scores 0.375 when the base case happens.</span>
+        </p>
+      </section>
+
+      <div className="grid gap-8 md:grid-cols-2">
+        <GroupTable title="By risk tier" rows={scorecard.byRiskTier} label={(g) => TIER_LABELS[g] ?? g} />
+        <GroupTable title="By sector" rows={scorecard.bySector} label={(g) => (g === "none" ? "No sector set" : g)} />
+      </div>
+
+      <section aria-labelledby="calibration">
+        <h2 id="calibration" className="text-lg font-semibold">
+          Calibration
+        </h2>
+        <p className="mt-1 text-sm text-muted">Each scenario probability, grouped: well calibrated means scenarios given about 30% come closest about 30% of the time.</p>
+        <table className="mt-3 w-full max-w-xl text-left text-sm">
+          <caption className="sr-only">Probability given against how often it happened</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Probability given</th>
+              <th className="py-1 pr-3 text-right font-normal">Count</th>
+              <th className="py-1 pr-3 text-right font-normal">Average given</th>
+              <th className="py-1 text-right font-normal">Happened</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scorecard.calibration.map((b) => (
+              <tr key={b.from.toString()} className="border-t border-border">
+                <td className="py-1 pr-3">
+                  {percent(b.from).replace(".0", "")} to {percent(b.to).replace(".0", "")}
+                </td>
+                <td className="py-1 pr-3 text-right">{b.count}</td>
+                <td className="py-1 pr-3 text-right">{b.meanProbability ? percent(b.meanProbability) : "–"}</td>
+                <td className="py-1 text-right">{b.observedFrequency ? percent(b.observedFrequency) : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="returns">
+        <h2 id="returns" className="text-lg font-semibold">
+          Expected against realised yearly returns
+        </h2>
+        <table className="mt-3 w-full max-w-xl text-left text-sm">
+          <caption className="sr-only">Expected return errors by holding period</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Holding period</th>
+              <th className="py-1 pr-3 text-right font-normal">Scored</th>
+              <th className="py-1 pr-3 text-right font-normal">Average error</th>
+              <th className="py-1 text-right font-normal">Average size of error</th>
+            </tr>
+          </thead>
+          <tbody>
+            {scorecard.returnsByHorizon.map((h) => (
+              <tr key={h.horizonYears} className="border-t border-border">
+                <td className="py-1 pr-3">
+                  {h.horizonYears} year{h.horizonYears === 1 ? "" : "s"}
+                </td>
+                <td className="py-1 pr-3 text-right">{h.count}</td>
+                <td className="py-1 pr-3 text-right">{h.meanError ? percent(h.meanError) : "–"}</td>
+                <td className="py-1 text-right">{h.meanAbsoluteError ? percent(h.meanAbsoluteError) : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-sm text-muted">Error is realised minus expected: below zero means the expected returns were too high. Dividends count only where Orion has stored them.</p>
+      </section>
+
+      <section aria-labelledby="ledger">
+        <h2 id="ledger" className="mb-3 text-lg font-semibold">
+          All predictions
+        </h2>
+        {predictions.length === 0 ? <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and scenario probabilities.</p> : <PredictionTable predictions={predictions} showSecurity />}
+      </section>
+    </div>
+  );
+}
+
+function GroupTable({ title, rows, label }: { title: string; rows: readonly GroupScore[]; label: (group: string) => string }) {
+  return (
+    <section aria-label={title}>
+      <h2 className="text-lg font-semibold">{title}</h2>
+      {rows.length === 0 ? (
+        <p className="mt-1 text-sm text-muted">Nothing scored yet.</p>
+      ) : (
+        <table className="mt-2 w-full text-left text-sm">
+          <caption className="sr-only">{`Average Brier score ${title.toLowerCase()}`}</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Group</th>
+              <th className="py-1 pr-3 text-right font-normal">Scored</th>
+              <th className="py-1 text-right font-normal">Average Brier</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((g) => (
+              <tr key={g.group} className="border-t border-border">
+                <td className="py-1 pr-3">{label(g.group)}</td>
+                <td className="py-1 pr-3 text-right">{g.count}</td>
+                <td className="py-1 text-right">{score(g.meanBrier)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}

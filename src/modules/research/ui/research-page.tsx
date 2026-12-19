@@ -24,6 +24,12 @@ export function ResearchPage() {
           Search
         </button>
       </form>
+      <p className="mt-3 text-sm">
+        <Link href="/research/scorecard" className="underline">
+          Prediction scorecard
+        </Link>{" "}
+        <span className="text-muted">shows how your valuations&apos; probabilities and expected returns have turned out.</span>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ResearchContent />
       </Suspense>
@@ -57,6 +63,13 @@ async function ResearchContent() {
         <p className="mb-3 mt-1 text-sm text-muted">Orion checks every section, claim and source. Imported research stays a draft until you publish it.</p>
         <ImportForm />
       </div>
+      <p className="text-sm">
+        No financial statements for an ASX company?{" "}
+        <Link href="/research/statements" className="underline">
+          Import them from its annual report
+        </Link>
+        .
+      </p>
       <ChecklistSection db={getDb()} userId={user.id} />
     </div>
   );

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
@@ -12,6 +13,7 @@ import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchSessionPrompt } from "@/core/research/template";
+import { importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
 /**
@@ -275,6 +277,52 @@ const saveResearchDraft = defineTool({
   },
 });
 
+const getStatementsInstructions = defineTool({
+  name: "get_statements_instructions",
+  title: "Statements instructions",
+  description:
+    "How to copy one company's income statement, balance sheet and cash flow from its annual report into Orion's statements file: rules, Orion's line codes and the JSON format. For companies Orion has no statements source for, such as ASX listings. Then pass the JSON to save_statements.",
+  input: z.object({
+    exchange: z.enum(EXCHANGES),
+    code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
+    name: z.string().trim().min(1).max(200),
+  }),
+  readOnly: true,
+  async run(ctx, input) {
+    return { instructions: statementsSessionPrompt({ ...input, asOf: today(ctx) }) };
+  },
+});
+
+const saveStatements = defineTool({
+  name: "save_statements",
+  title: "Save financial statements",
+  description:
+    "Saves a statements file (the JSON described by get_statements_instructions). Orion checks it first (balance sheet balances, subtotals, period lengths) and returns any problems to fix. Saved figures replace earlier ones for the same periods and are used for ratios, valuations and comparisons.",
+  input: z.object({ file: z.string().min(2).describe("The statements file as JSON text.") }),
+  readOnly: false,
+  async run(ctx, { file }) {
+    if (new TextEncoder().encode(file).length > MAX_STATEMENTS_FILE_BYTES) throw new ToolInputError(`The statements file is larger than ${MAX_STATEMENTS_FILE_BYTES / 1024} KB.`);
+    try {
+      const result = await importStatementsFile(
+        { securities: securityMasterRepository(ctx.db), companyStatements: companyStatementsRepository(ctx.db, ctx.userId) },
+        ctx.userId,
+        file,
+        "Orion connector",
+        ctx.now,
+      );
+      return {
+        saved: result.statementsWritten,
+        periods: [...new Set(result.statements.map((s) => s.fiscalPeriod))],
+        warnings: result.warnings,
+        companyAt: `${ctx.origin}/research/security/${result.securityId}`,
+      };
+    } catch (error) {
+      if (error instanceof StatementsImportError) throw new ToolInputError(error.message, error.problems);
+      throw error;
+    }
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -285,5 +333,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
+  getStatementsInstructions,
+  saveStatements,
 ] as unknown as readonly OrionTool[];
 

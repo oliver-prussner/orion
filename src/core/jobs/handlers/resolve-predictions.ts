@@ -1,0 +1,60 @@
+import { plainDate } from "@/core/finance";
+import type { CorporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import type { PredictionsRepository } from "@/core/db/repositories/predictions";
+import type { PricesRepository } from "@/core/db/repositories/prices";
+import { resolvePrediction } from "@/core/predictions";
+import { PermanentJobError, type JobHandler } from "../runner";
+
+export const RESOLVE_PREDICTIONS_JOB = "resolve-predictions";
+
+/**
+ * Daily job (issue #196): for each user with valuations, adds predictions from
+ * new valuation versions, then resolves the ones that are due from stored
+ * prices, splits and dividends. No provider calls. Each user is one step;
+ * a prediction without a usable price waits for a later run.
+ */
+export function resolvePredictionsHandler(deps: {
+  users: () => Promise<string[]>;
+  predictionsFor: (userId: string) => Pick<PredictionsRepository, "syncFromValuations" | "due" | "recordResolution">;
+  prices: Pick<PricesRepository, "latestCloses">;
+  actions: Pick<CorporateActionsRepository, "listForSecurities">;
+}): JobHandler {
+  return async (ctx) => {
+    const payload = ctx.job.payload as { day?: unknown } | null;
+    if (typeof payload?.day !== "string") throw new PermanentJobError("resolve-predictions payload needs a day (YYYY-MM-DD)");
+    const day = plainDate(payload.day);
+    let added = 0;
+    let resolved = 0;
+    let waiting = 0;
+    for (const userId of await deps.users()) {
+      const result = await ctx.step(userId, async () => {
+        const ledger = deps.predictionsFor(userId);
+        const newOnes = await ledger.syncFromValuations();
+        let done = 0;
+        let notYet = 0;
+        for (const p of await ledger.due(day)) {
+          const [closes, actions] = await Promise.all([deps.prices.latestCloses([p.securityId], p.resolvesOn), deps.actions.listForSecurities([p.securityId])]);
+          // One action per type and ex date, in case two providers report it.
+          const unique = [...new Map(actions.map((a) => [`${a.type}:${a.exDate}`, a])).values()];
+          const close = closes.get(p.securityId);
+          const r = resolvePrediction(p, day, {
+            close: close ? { date: close.date, close: close.close, currency: close.currency } : null,
+            splits: unique.flatMap((a) => (a.type === "split" ? [{ exDate: a.exDate, from: a.from, to: a.to }] : [])),
+            dividends: unique.flatMap((a) => (a.type === "dividend" ? [{ exDate: a.exDate, amount: a.amount, currency: a.currency }] : [])),
+          });
+          if (r.status === "waiting") {
+            notYet += 1;
+            continue;
+          }
+          await ledger.recordResolution(p.id, r);
+          done += 1;
+        }
+        return { added: newOnes, resolved: done, waiting: notYet };
+      });
+      added += result.added;
+      resolved += result.resolved;
+      waiting += result.waiting;
+    }
+    return { day, added, resolved, waiting };
+  };
+}

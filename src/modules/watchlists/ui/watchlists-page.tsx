@@ -204,7 +204,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                   {r.thesis ? (
                     <>
                       <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
-                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-red-600" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
+                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-red-600 dark:text-red-400" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
                     </>
                   ) : (
                     <span className="text-muted">No thesis yet</span>
@@ -229,7 +229,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
               <td className="py-1.5">
                 <form action={removeItemAction}>
                   <input type="hidden" name="id" value={r.itemId} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-red-600" aria-label={`Remove ${r.ticker}`}>
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Remove ${r.ticker}`}>
                     Remove
                   </button>
                 </form>
@@ -292,7 +292,7 @@ function DeleteWatchlist({ list }: { list: WatchlistRow }) {
         <label className="flex items-center gap-2">
           <input type="checkbox" name="confirm" value="yes" required /> Yes, delete {list.name} and its securities (your holdings are not affected)
         </label>
-        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600">
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600 dark:text-red-400">
           Delete watchlist
         </button>
       </form>

@@ -130,7 +130,7 @@ async function AccountSection({
       <div>
         <h3 className="mb-2 font-medium">Holdings</h3>
         {ledgerProblem && (
-          <p role="alert" className="mb-2 text-sm text-red-600">
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
             Holdings cannot be worked out until this is fixed: {ledgerProblem}
           </p>
         )}
@@ -227,7 +227,7 @@ function HoldingsTable({
               <PriceCells value={values.get(h.securityId)} />
               <td className="py-1 pr-3">{h.firstAcquiredOn}</td>
               <td className="py-1">
-                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-red-600 underline" : "underline"}>
+                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-red-600 dark:text-red-400 underline" : "underline"}>
                   {thesisWords(theses, h.securityId)}
                 </Link>
               </td>
@@ -263,7 +263,7 @@ function PriceCells({ value }: { value: HoldingValue | undefined }) {
         {grouped(value.price.close, 3)} {value.price.currency}
       </td>
       <td className={cell}>{grouped(value.marketValue, 2)}</td>
-      <td className={`${cell} ${gain.isNegative() ? "text-red-600" : ""}`}>{grouped(gain, 2)}</td>
+      <td className={`${cell} ${gain.isNegative() ? "text-red-600 dark:text-red-400" : ""}`}>{grouped(gain, 2)}</td>
     </>
   );
 }
@@ -417,7 +417,7 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
               <td className="py-1">
                 <form action={deleteTransactionAction}>
                   <input type="hidden" name="id" value={t.id} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-red-600" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
                     Delete
                   </button>
                 </form>

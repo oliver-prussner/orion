@@ -207,7 +207,7 @@ function RecentEvents({ items }: { items: OrionEvent[] }) {
                     {e.manual && (
                       <form action={deleteEventAction}>
                         <input type="hidden" name="id" value={e.id} />
-                        <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
+                        <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
                           Delete
                         </button>
                       </form>
@@ -279,7 +279,7 @@ function CatalystCalendar({ events, today }: { events: CatalystEvent[]; today: P
                   <td className="py-2">
                     <form action={deleteCatalystAction}>
                       <input type="hidden" name="id" value={e.id} />
-                      <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${e.ticker} ${e.title}`}>
+                      <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.ticker} ${e.title}`}>
                         Delete
                       </button>
                     </form>
@@ -310,7 +310,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
       <td className="py-2 pr-4">
         {lastRun ? (
           <>
-            <span className={lastRun.status === "failed" ? "text-red-600" : undefined}>{lastRun.status === "failed" ? "Failed" : lastRun.status === "running" ? "Running" : "OK"}</span>
+            <span className={lastRun.status === "failed" ? "text-red-600 dark:text-red-400" : undefined}>{lastRun.status === "failed" ? "Failed" : lastRun.status === "running" ? "Running" : "OK"}</span>
             <span className="text-muted"> · {sydneyTime(lastRun.startedAt)}</span>
             <div className="text-xs text-muted">{lastRun.error ?? lastRun.summary}</div>
           </>
@@ -338,7 +338,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
           </Link>
           <form action={deleteAutomationAction}>
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${a.name}`}>
+            <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${a.name}`}>
               Delete
             </button>
           </form>
@@ -371,7 +371,7 @@ function RunHistory({ automation, runs }: { automation: AutomationRow; runs: Aut
               <tr key={r.id} className="border-t border-border align-top">
                 <td className="py-2 pr-4">{sydneyTime(r.startedAt)}</td>
                 <td className="py-2 pr-4">{r.trigger === "schedule" ? "Scheduled" : "Run now"}</td>
-                <td className={`py-2 pr-4 ${r.status === "failed" ? "text-red-600" : ""}`}>{r.status === "succeeded" ? "OK" : r.status === "failed" ? "Failed" : "Running"}</td>
+                <td className={`py-2 pr-4 ${r.status === "failed" ? "text-red-600 dark:text-red-400" : ""}`}>{r.status === "succeeded" ? "OK" : r.status === "failed" ? "Failed" : "Running"}</td>
                 <td className="py-2 pr-4">
                   {r.error ?? r.summary}
                   <TargetDetails results={r.results} />
@@ -400,7 +400,7 @@ function TargetDetails({ results }: { results: unknown }) {
 }
 
 const BADGE: Record<AlertRow["materiality"], string> = {
-  material: "border-red-600 text-red-600 dark:border-red-400 dark:text-red-400",
+  material: "border-red-600 text-red-600 dark:text-red-400 dark:border-red-400 dark:text-red-400",
   notable: "border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
   info: "border-border text-muted",
 };
