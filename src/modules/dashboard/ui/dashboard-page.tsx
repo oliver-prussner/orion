@@ -4,10 +4,12 @@ import { Suspense, type ReactNode } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, NEAR_LIMIT_POINTS, type PolicyRuleLevel } from "@/core/finance";
+import { ruleText } from "@/core/portfolio";
 import { dashboardModule } from "../index";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
+import { riskWords } from "../services/opportunities";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
 
@@ -57,9 +59,11 @@ async function DashboardContent() {
 
 const WIDGETS: Record<WidgetId, (props: { data: DashboardData }) => ReactNode> = {
   portfolio: PortfolioSummary,
+  opportunities: TopOpportunities,
   "watchlist-moves": WatchlistMoves,
   research: Research,
   "valuation-gaps": ValuationGaps,
+  "portfolio-rules": PortfolioRulesCard,
 };
 
 /** Choose, order and hide widgets (issue #105). Plain forms: no client JavaScript. */
@@ -119,7 +123,7 @@ function Attention({ data }: { data: DashboardData }) {
         <ul className="flex flex-col gap-2 text-sm">
           {data.attention.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
+              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || item.kind === "policy" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
                 ●
               </span>
               <Link className="hover:underline" href={item.href}>
@@ -349,6 +353,109 @@ function Research({ data }: { data: DashboardData }) {
   );
 }
 
+const ACTION_LABELS = {
+  buy_candidate: "Buy candidate",
+  wait_for_price: "Good company, wait for a better price",
+  special_situation: "Special situation",
+  not_now: "Not now",
+  insufficient_evidence: "Not enough evidence",
+} as const;
+
+const BEAR_VERDICTS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence" } as const;
+
+/** The opportunity card (D-041 Phase 1): top companies by opportunity score with the case against each. */
+function TopOpportunities({ data }: { data: DashboardData }) {
+  const { cards, more, notEnoughEvidence } = data.opportunities;
+  if (cards.length === 0 && notEnoughEvidence.length === 0) {
+    return (
+      <Card title="Top opportunities" headingId="top-opportunities">
+        <Pending>
+          No company has an opportunity score yet. Score one from its page in{" "}
+          <Link className="underline" href="/research">
+            Research
+          </Link>{" "}
+          and the best ones will be ranked here.
+        </Pending>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Top opportunities" headingId="top-opportunities" wide>
+      {cards.length === 0 ? (
+        <Pending>No company has enough evidence for an opportunity score yet.</Pending>
+      ) : (
+        <ol className="flex flex-col gap-4 text-sm">
+          {cards.map((c, i) => (
+            <li key={c.securityId} aria-label={`${i + 1}. ${c.ticker}`} className="border-t border-border pt-3 first:border-t-0 first:pt-0">
+              <div className="flex flex-wrap items-baseline gap-x-3">
+                <Link className="font-medium hover:underline" href={`/research/security/${c.securityId}#scores`}>
+                  {i + 1}. {c.ticker}
+                </Link>
+                <span className="text-muted">{c.name}</span>
+              </div>
+              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+                <dt className="text-muted">Opportunity</dt>
+                <dd className="tabular-nums">
+                  {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
+                  {c.action && <> · {ACTION_LABELS[c.action]}</>}
+                </dd>
+                <dt className="text-muted">Quality</dt>
+                <dd className="tabular-nums">{c.quality ? (c.quality.total ? `${c.quality.total.toFixed(1)}/100, confidence ${c.quality.grade}` : `not enough evidence (confidence ${c.quality.grade})`) : "Not scored yet"}</dd>
+                <dt className="text-muted">Risk</dt>
+                <dd>{c.risk ? riskWords(c.risk) : "Not rated: under a month of prices stored"}</dd>
+                <dt className="text-muted">Confidence</dt>
+                <dd>
+                  {c.confidence} · scored {c.asOf}
+                </dd>
+                <dt className="text-muted">Why</dt>
+                <dd>
+                  <ul className="list-disc pl-4">
+                    {c.reasons.map((r) => (
+                      <li key={r}>{r}</li>
+                    ))}
+                  </ul>
+                </dd>
+                <dt className="text-muted">Bear case</dt>
+                <dd>
+                  {c.bearCase ? (
+                    <>
+                      {c.bearCase.summary} <span className="text-xs text-muted">(v{c.bearCase.versionNumber}, judged {BEAR_VERDICTS[c.bearCase.verdict]})</span>
+                    </>
+                  ) : (
+                    <span className="text-muted">No published bear case</span>
+                  )}
+                  {c.bearValue && (
+                    <span className="block text-xs text-muted tabular-nums">
+                      Bear-case value {c.bearValue.bearValue.toFixed(2)} {c.bearValue.currency} (valuation v{c.bearValue.versionNumber})
+                    </span>
+                  )}
+                </dd>
+                <dt className="text-muted">Proven wrong if</dt>
+                <dd>
+                  {c.provenWrong.length === 0 ? (
+                    <span className="text-muted">Not written yet: answer &quot;What would invalidate it&quot; on the idea card or add kill criteria to the thesis</span>
+                  ) : (
+                    <ul className="list-disc pl-4">
+                      {c.provenWrong.map((w) => (
+                        <li key={w}>{w}</li>
+                      ))}
+                    </ul>
+                  )}
+                </dd>
+              </dl>
+            </li>
+          ))}
+        </ol>
+      )}
+      {more > 0 && <p className="mt-2 text-xs text-muted">{more} more scored companies are not shown.</p>}
+      {notEnoughEvidence.length > 0 && (
+        <p className="mt-2 text-xs text-muted">Not enough evidence to score: {notEnoughEvidence.map((n) => n.ticker).join(", ")}.</p>
+      )}
+      <p className="mt-2 text-xs text-muted">Ranked by opportunity score after hard rules. Scores are a guide for research, not advice.</p>
+    </Card>
+  );
+}
+
 function ValuationGaps({ data }: { data: DashboardData }) {
   const { gaps } = data;
   if (gaps.length === 0) {
@@ -464,6 +571,59 @@ function WatchlistMoves({ data }: { data: DashboardData }) {
           </Link>
         </div>
       )}
+    </Card>
+  );
+}
+
+const LEVEL_TEXT: Record<PolicyRuleLevel, string> = { over: "Over", unknown: "Unknown", near: "Close", within: "OK" };
+const LEVEL_CLASS: Record<PolicyRuleLevel, string> = {
+  over: "text-red-600 dark:text-red-400",
+  unknown: "text-muted",
+  near: "text-amber-600",
+  within: "text-green-700 dark:text-green-400",
+};
+
+/** Investment policy limits against today's holdings, worst first (issue #236). */
+function PortfolioRulesCard({ data }: { data: DashboardData }) {
+  const { rules } = data;
+  const link = (
+    <Link className="underline" href="/portfolio/policy">
+      investment policy
+    </Link>
+  );
+  if (rules.status === "no-accounts") {
+    return (
+      <Card title="Portfolio rules" headingId="portfolio-rules">
+        <Pending>No accounts with working holdings yet, so nothing to check against your {link}.</Pending>
+      </Card>
+    );
+  }
+  if (rules.status === "mixed-currencies") {
+    return (
+      <Card title="Portfolio rules" headingId="portfolio-rules">
+        <Pending>Your accounts use different base currencies ({rules.currencies.join(", ")}), which the policy check does not combine yet.</Pending>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Portfolio rules" headingId="portfolio-rules">
+      {rules.rules.length === 0 ? (
+        <p className="text-sm text-muted">The {link} sets no position, sector or speculative limits, or nothing is priced yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm">
+          {rules.rules.map((r) => (
+            <li key={r.result.rule} className="flex gap-2">
+              <span className={`w-16 shrink-0 font-medium ${LEVEL_CLASS[r.level]}`}>{LEVEL_TEXT[r.level]}</span>
+              <span>{ruleText(r)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        Checked against {rules.suggested ? "Orion's suggested policy (not saved yet)" : `your policy, version ${rules.policy.versionNumber}`}. &quot;Close&quot; means within{" "}
+        {NEAR_LIMIT_POINTS.toString()} points of a limit. Change the limits in your {link}.
+        {rules.unpriced.length > 0 ? ` Left out for lack of a recent price: ${rules.unpriced.join(", ")}.` : ""}
+      </p>
     </Card>
   );
 }
