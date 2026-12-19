@@ -42,3 +42,4 @@ export * from "./scoring/index";
 export * from "./credibility";
 export * from "./attribution";
 export * from "./income";
+export * from "./capital-gains";

@@ -41,6 +41,10 @@ export function PortfolioPage() {
           Dividend income
         </Link>
         {" · "}
+        <Link href="/portfolio/capital-gains" className="underline">
+          Capital gains by financial year
+        </Link>
+        {" · "}
         <Link href="/portfolio/policy" className="underline">
           Investment policy
         </Link>
@@ -415,7 +419,7 @@ function YearTable({ state }: { state: AccountState }) {
       </table>
       <p className="mt-1 text-xs text-muted">
         Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
-        carried forward or your other assets. Check with your tax adviser.
+        carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
       </p>
     </div>
   );
