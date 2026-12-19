@@ -24,7 +24,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -164,6 +164,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
+      fetchAbs: (series) => fetchAbsSeries({ store }, series),
       events: sharedEventsRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
@@ -243,8 +244,9 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   // Discovery, ASX (D-048): companies seen in director, substantial-holder or takeover announcements
   // get the pre-screen on FinancialFilings statements, on the 20th, at most two paid calls a month.
   { type: PRESCREEN_ASX_JOB, ...MARKETS_CLOSED },
-  // RBA cash rate changes as market-wide events (#199), one free request.
-  { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
+  // RBA cash rate changes and ABS headline releases (CPI, jobs, GDP, wages) as market-wide events (#199),
+  // every hour from 09:00 Sydney so a release at 11:30 shows the same day; five free requests a run.
+  { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED, hourly: true },
   // ollie's CommSec alert and investor-relations emails (#250) become events, every hour.
   { type: CONVERT_INBOX_EMAILS_JOB, ...MARKETS_CLOSED, hourly: true },
   // Checks on the stored prices and statements, after the syncs above.
