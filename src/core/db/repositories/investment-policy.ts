@@ -15,6 +15,8 @@ export interface PolicyVersion extends PolicyLimits {
   /** Buy-gate and bias thresholds (issue #252); null = Orion's defaults. */
   readonly bearCaseMaxAgeDays: number | null;
   readonly averagingDownFallPercent: Decimal | null;
+  /** ollie's marginal tax rate, percent; null = tax not counted. */
+  readonly marginalTaxRatePercent: Decimal | null;
   readonly otherRules: string | null;
   readonly changeSummary: string;
   readonly createdAt: Date;
@@ -31,6 +33,7 @@ export interface NewPolicyVersion {
   /** Optional; absent or null = Orion's default. */
   readonly bearCaseMaxAgeDays?: number | null;
   readonly averagingDownFallPercent?: string | null;
+  readonly marginalTaxRatePercent?: string | null;
   readonly otherRules: string | null;
   readonly changeSummary: string;
 }
@@ -55,6 +58,7 @@ const toVersion = (r: typeof investmentPolicyVersions.$inferSelect): PolicyVersi
   requiredReturnPercent: dec(r.requiredReturnPercent),
   bearCaseMaxAgeDays: r.bearCaseMaxAgeDays,
   averagingDownFallPercent: dec(r.averagingDownFallPercent),
+  marginalTaxRatePercent: dec(r.marginalTaxRatePercent),
   otherRules: r.otherRules,
   changeSummary: r.changeSummary,
   createdAt: r.createdAt,
@@ -77,12 +81,13 @@ export const SUGGESTED_POLICY: PolicyVersion = {
   requiredReturnPercent: toDecimal(10),
   bearCaseMaxAgeDays: null,
   averagingDownFallPercent: null,
+  marginalTaxRatePercent: null,
   otherRules: "Index ETFs do not count towards the single-company limit. Review any holding whose thesis breaks before adding to it.",
   changeSummary: "Suggested by Orion from your answers on 19 December 2026. Not saved yet: save it as it is or change any number.",
   createdAt: new Date("2026-12-19T00:00:00Z"),
 };
 
-const NUMERIC_KEYS = new Set<string>(["maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent", "averagingDownFallPercent"]);
+const NUMERIC_KEYS = new Set<string>(["maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent", "averagingDownFallPercent", "marginalTaxRatePercent"]);
 const CONTENT_KEYS = [
   "goals",
   "horizonYears",
@@ -92,6 +97,7 @@ const CONTENT_KEYS = [
   "requiredReturnPercent",
   "bearCaseMaxAgeDays",
   "averagingDownFallPercent",
+  "marginalTaxRatePercent",
   "otherRules",
 ] as const;
 
@@ -118,12 +124,14 @@ export function investmentPolicyRepository(db: Database, userId: string) {
     },
 
     async saveVersion(raw: NewPolicyVersion): Promise<PolicyVersion> {
-      const input = { ...raw, bearCaseMaxAgeDays: raw.bearCaseMaxAgeDays ?? null, averagingDownFallPercent: raw.averagingDownFallPercent ?? null };
+      const input = { ...raw, bearCaseMaxAgeDays: raw.bearCaseMaxAgeDays ?? null, averagingDownFallPercent: raw.averagingDownFallPercent ?? null, marginalTaxRatePercent: raw.marginalTaxRatePercent ?? null };
       if (input.bearCaseMaxAgeDays !== null && !(Number.isInteger(input.bearCaseMaxAgeDays) && input.bearCaseMaxAgeDays >= 7 && input.bearCaseMaxAgeDays <= 1095)) {
         throw new PolicyVersionError("The bear case age must be a whole number of days from 7 to 1095.");
       }
       const fall = dec(input.averagingDownFallPercent);
       if (fall !== null && !(fall.greaterThan(0) && fall.lessThan(100))) throw new PolicyVersionError("The averaging-down fall must be above 0 and below 100 percent.");
+      const rate = dec(input.marginalTaxRatePercent);
+      if (rate !== null && (rate.isNegative() || rate.greaterThan(60))) throw new PolicyVersionError("The marginal tax rate must be from 0 to 60 percent.");
       for (const limit of [input.maxPositionPercent, input.maxSectorPercent, input.maxSpeculativePercent]) {
         if (!validLimit(dec(limit))) throw new PolicyVersionError("A limit must be above 0 and at most 100 percent.");
       }

@@ -42,6 +42,12 @@ export const PolicyInput = z.object({
     .optional()
     .refine((v) => !v || (PLAIN.test(v) && Number(v) > 0 && Number(v) < 100), "Averaging-down fall % must be above 0 and below 100, or blank.")
     .transform((v) => (v ? v : null)),
+  marginalTaxRatePercent: z
+    .string()
+    .trim()
+    .optional()
+    .refine((v) => !v || (PLAIN.test(v) && Number(v) >= 0 && Number(v) <= 60), "Marginal tax rate % must be from 0 to 60, or blank.")
+    .transform((v) => (v ? v : null)),
   otherRules: optionalText(4000),
   changeSummary: z.string().trim().min(1, "Say what changed and why.").max(2000),
 }) satisfies z.ZodType<NewPolicyVersion, unknown>;

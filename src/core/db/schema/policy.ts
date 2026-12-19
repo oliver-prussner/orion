@@ -31,6 +31,8 @@ export const investmentPolicyVersions = pgTable(
     bearCaseMaxAgeDays: integer("bear_case_max_age_days"),
     /** Fall since the last buy, percent, at which buying again without new information is flagged; null = Orion's default. */
     averagingDownFallPercent: numeric("averaging_down_fall_percent"),
+    /** ollie's own marginal tax rate, percent, for after-tax decision scores (a calculation, not advice); null = tax not counted. */
+    marginalTaxRatePercent: numeric("marginal_tax_rate_percent"),
     /** Any other rules, one per line. */
     otherRules: text("other_rules"),
     /** What changed and why. */
@@ -45,6 +47,7 @@ export const investmentPolicyVersions = pgTable(
     check("investment_policy_versions_other_rules", sql`other_rules is null or char_length(other_rules) <= 4000`),
     check("investment_policy_versions_bear_case_age", sql`bear_case_max_age_days is null or bear_case_max_age_days between 7 and 1095`),
     check("investment_policy_versions_averaging_down", sql`averaging_down_fall_percent is null or (averaging_down_fall_percent > 0 and averaging_down_fall_percent < 100)`),
+    check("investment_policy_versions_tax_rate", sql`marginal_tax_rate_percent is null or (marginal_tax_rate_percent >= 0 and marginal_tax_rate_percent <= 60)`),
     check("investment_policy_versions_horizon", sql`horizon_years is null or horizon_years between 1 and 100`),
     check(
       "investment_policy_versions_limits",

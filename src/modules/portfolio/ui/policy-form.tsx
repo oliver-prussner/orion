@@ -15,6 +15,7 @@ export interface PolicyFormValues {
   requiredReturnPercent: string;
   bearCaseMaxAgeDays: string;
   averagingDownFallPercent: string;
+  marginalTaxRatePercent: string;
   otherRules: string;
 }
 
@@ -46,6 +47,12 @@ export function PolicyForm({ current }: { current: PolicyFormValues }) {
         <Limit label="Required return % a year" name="requiredReturnPercent" value={current.requiredReturnPercent} hint="What a new idea must be expected to beat." />
         <Limit label="Bear case age for a buy, days" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} hint="How fresh the bear case must be. Blank: 180 days." />
         <Limit label="Averaging-down flag at a fall of %" name="averagingDownFallPercent" value={current.averagingDownFallPercent} hint="Buying again this far below the last buy, with nothing new, is flagged. Blank: 10%." />
+        <Limit
+          label="Your marginal tax rate %"
+          name="marginalTaxRatePercent"
+          value={current.marginalTaxRatePercent}
+          hint="Optional. Used only to show sell decisions after capital gains tax, with the 50% discount for shares held over 12 months. A calculation, not tax advice. Blank: tax not counted."
+        />
       </div>
       <label className="flex flex-col gap-1 text-sm">
         Other rules, one per line

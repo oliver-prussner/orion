@@ -243,12 +243,16 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
           <p className="mt-2 text-sm">
             {summary.scored === 0
               ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of brokerage, ${summary.helpedNet}${
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of costs, ${summary.helpedNet}${
                   summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""
                 }.`}
           </p>
           <p className="mt-1 text-xs text-muted">
-            Net of brokerage: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it. Tax is not counted.
+            Net of costs: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it.{" "}
+            {scores.taxRatePercent !== null
+              ? `A sell also counts the capital gains tax it crystallised at your ${scores.taxRatePercent.toString()}% marginal rate (from your investment policy), with gains on shares held over 12 months halved and losses counted as nothing. A calculation, not tax advice.`
+              : "Tax is not counted: add your marginal tax rate to your investment policy to see sells after capital gains tax (a calculation, not tax advice)."}
+            {scores.taxNotWorkedOut.length > 0 && ` Tax could not be worked out for ${scores.taxNotWorkedOut.join(", ")}: its ledger has a problem shown on the portfolio page.`}
           </p>
           <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
@@ -260,7 +264,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                 <th className="py-1 pr-3 font-normal">Decision</th>
                 <th className="py-1 pr-3 text-right font-normal">Security</th>
                 <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
-                <th className="py-1 pr-3 text-right font-normal">Brokerage</th>
+                <th className="py-1 pr-3 text-right font-normal">Brokerage and tax</th>
                 <th className="py-1 font-normal">Result</th>
               </tr>
             </thead>
@@ -285,11 +289,15 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
                       <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
-                      <td className="py-1 pr-3 text-right">{r.score.friction ? percent(r.score.friction) : "none matched"}</td>
+                      <td className="py-1 pr-3 text-right">
+                        {r.costs.brokerage === null && r.costs.tax === null
+                          ? "none matched"
+                          : [r.costs.brokerage && `${percent(r.costs.brokerage)} brokerage`, r.costs.tax && `${percent(r.costs.tax)} tax`].filter(Boolean).join(" + ")}
+                      </td>
                       <td className="py-1">
                         {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
                         {r.score.friction && r.score.helpedNet !== r.score.helped && (
-                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of brokerage</span>
+                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of costs</span>
                         )}
                       </td>
                     </>

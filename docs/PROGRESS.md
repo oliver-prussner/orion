@@ -4,7 +4,7 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Current stage
 
-**Stage C, decision quality, inside the proof period (D-032, scorecard D-037).** Stages A (foundations) and B (MVP) are built and live at https://orion-wmoa.vercel.app, which still runs on the orion-dev Supabase project. The proof period runs 2026-12-19 to 2027-03-19 and its scorecard is tracked at `/research/proof-gate` (PR 221). No money is spent until the scorecard is met.
+**Stage C, decision quality, inside the proof period (D-032, scorecard D-037).** Stages A (foundations) and B (MVP) are built and live at https://orion-wmoa.vercel.app, which runs on the orion-prod Supabase project (Sydney) since 2026-12-19. The proof period runs 2026-12-19 to 2027-03-19 and its scorecard is tracked at `/research/proof-gate` (PR 221). No money is spent until the scorecard is met.
 
 ## Being built now
 
@@ -20,8 +20,8 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Waiting on ollie
 
-- Approve moving the live site from `orion-dev` to the new `orion-prod` project (copy of the data, then a Vercel setting change; `docs/deploy-vercel.md`).
-- Install the Gmail Apps Script for contract notes (Settings, "Contract notes from Gmail") and add the Orion connector in Claude; both after the Vercel daily deploy limit resets.
+- Sign in to the live site again after the move to `orion-prod` (same email link or passkey) and re-add the Orion connector in Claude with the new client ID (`docs/claude-connector.md`).
+- Install the Gmail Apps Script for contract notes (Settings, "Contract notes from Gmail") and add the Orion connector in Claude; both after signing in on the moved site.
 - Add the three web-push `VAPID_*` variables to Vercel (D-027) to turn on push notifications.
 
 ## Known problems and risks
