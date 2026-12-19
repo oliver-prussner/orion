@@ -31,7 +31,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "rba-cash"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -205,6 +205,24 @@ async function main(): Promise<void> {
           (text) => text,
         ),
       );
+      break;
+    }
+    case "rba-cash": {
+      for (const table of ["f1.1", "f1"]) {
+        const url = `https://www.rba.gov.au/statistics/tables/csv/${table}-data.csv`;
+        results.push(
+          await evaluate(
+            { provider: "rba", table },
+            url,
+            (text) => {
+              const lines = String(text).split(/\r?\n/);
+              return { head: lines.slice(0, 12).map((l) => l.slice(0, 400)), tail: lines.filter((l) => l.trim() !== "").slice(-3).map((l) => l.slice(0, 200)) };
+            },
+            { "User-Agent": "Orion provider evaluation" },
+            (text) => text,
+          ),
+        );
+      }
       break;
     }
   }
