@@ -3,6 +3,7 @@
 import { headers } from "next/headers";
 import { z } from "zod";
 import { isAllowedEmail, readAuthConfig, safeNextPath } from "@/core/auth/config";
+import { LINK_SENT_MESSAGE, linkRequestErrorMessage } from "@/core/auth/magic-link-messages";
 import { createSupabaseServerClient } from "@/core/auth/server";
 
 export interface LoginState {
@@ -12,7 +13,7 @@ export interface LoginState {
 
 const SENT: LoginState = {
   status: "sent",
-  message: "If that email can use Orion, a sign-in link is on its way. Check your inbox.",
+  message: LINK_SENT_MESSAGE,
 };
 
 /**
@@ -36,8 +37,8 @@ export async function requestMagicLink(_previous: LoginState, formData: FormData
     options: { shouldCreateUser: false, emailRedirectTo: redirectTo },
   });
   if (error) {
-    console.error("Magic link request failed:", error.message);
-    return { status: "error", message: "Could not send the link. Try again in a minute." };
+    console.error("Magic link request failed:", error.code ?? error.status, error.message);
+    return { status: "error", message: linkRequestErrorMessage(error) };
   }
   return SENT;
 }
