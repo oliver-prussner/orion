@@ -33,7 +33,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
         What changed
       </h2>
       <p className="text-sm text-muted">
-        Announcements, filings, insider trades, scores, valuations, thesis changes, claim checks and management promises since {t.from}, newest first. Each is labelled
+        Price moves of 10% or more in a day, announcements, filings, insider trades, scores, valuations, thesis changes, claim checks and management promises since {t.from}, newest first. Each is labelled
         fact, guidance, estimate or speculation, with its source.
       </p>
 

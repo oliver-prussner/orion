@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
-import { plainDate } from "@/core/finance";
+import { plainDate, toDecimal } from "@/core/finance";
 import { buildTimeline, labelCounts, labelOfCategory, newSince, sinceSummary } from "./timeline";
 
 // Made-up company and records.
@@ -79,5 +79,15 @@ describe("buildTimeline", () => {
     const s = sinceSummary(fresh, 1);
     expect([s.total, s.highlights.map((h) => h.id), labelCounts(s.byLabel)]).toEqual([2, ["event:e1"], "1 fact, 1 estimate"]);
     expect(labelCounts({ fact: 2, guidance: 1, estimate: 0, speculation: 3 })).toBe("2 facts, 1 guidance item, 3 speculative items");
+  });
+
+  it("adds one-day price moves of 10% or more as facts, per currency", () => {
+    const c = (date: string, close: string, currency = "AUD") => ({ securityId: S, date: plainDate(date), close: toDecimal(close), currency: currency as never, provider: "eodhd" });
+    // 1.00 -> 1.12 (+12%), 1.12 -> 1.10 (-1.8%), 1.10 -> 0.88 (-20%), then a currency change is skipped.
+    const items = buildTimeline([], empty, [S], [c("2026-11-04", "1.12"), c("2026-11-03", "1.00"), c("2026-11-05", "1.10"), c("2026-11-06", "0.88"), c("2026-11-07", "5", "USD")]);
+    expect(items.map((i) => [i.date, i.title, i.label, i.source, i.important])).toEqual([
+      ["2026-11-06", "Price down 20.0% in a day: AUD 1.1 on 2026-11-05 to 0.88", "fact", "Stored daily closes (eodhd)", true],
+      ["2026-11-04", "Price up 12.0% in a day: AUD 1 on 2026-11-03 to 1.12", "fact", "Stored daily closes (eodhd)", false],
+    ]);
   });
 });

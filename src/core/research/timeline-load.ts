@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { eventsRepository } from "@/core/db/repositories/events";
+import { pricesRepository } from "@/core/db/repositories/prices";
 import { timelineRepository } from "@/core/db/repositories/timeline";
 import type * as schema from "@/core/db/schema";
 import { addDays, type PlainDate } from "@/core/finance";
@@ -15,11 +16,13 @@ export const DEFAULT_NEW_DAYS = 7;
 const startOf = (date: PlainDate) => new Date(`${date}T00:00:00Z`);
 
 async function itemsFor(db: Database, userId: string, securityIds: readonly string[], from: PlainDate, today: PlainDate, recordedSince: Date = startOf(from)): Promise<TimelineItem[]> {
-  const [events, rows] = await Promise.all([
+  const closesFrom = recordedSince.toISOString().slice(0, 10) as PlainDate;
+  const [events, rows, closes] = await Promise.all([
     eventsRepository(db, userId).between(from, today, securityIds),
     timelineRepository(db, userId).rows(securityIds, recordedSince),
+    pricesRepository(db).closesBetween(securityIds, closesFrom < from ? from : closesFrom, today),
   ]);
-  return buildTimeline(events, rows, securityIds);
+  return buildTimeline(events, rows, securityIds, closes);
 }
 
 export interface CompanyTimeline {
