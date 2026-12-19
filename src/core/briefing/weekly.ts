@@ -1,0 +1,136 @@
+import type { OrionEvent } from "@/core/db/repositories/events";
+import type { IdeaStep } from "@/core/db/repositories/ideas";
+import type { StoredClose } from "@/core/db/repositories/prices";
+import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
+import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
+import { brokenSummary, type CurrentThesis } from "@/core/theses/current";
+
+/**
+ * Weekly briefing (issue #200, free part): what changed in the last seven days
+ * for the securities ollie holds or watches, built from stored data only. No
+ * AI and no provider calls: a scheduled Claude session reads the same briefing
+ * through the Orion connector and drafts commentary on top (outputs are drafts).
+ * Pure: the loader in ./load.ts gathers the inputs.
+ */
+
+export const BRIEFING_DAYS = 7;
+/** Moves smaller than this (5%) are left out of "biggest moves" unless held. */
+export const NOTABLE_MOVE = "0.05";
+
+export interface BriefingSecurity {
+  readonly id: string;
+  readonly code: string;
+  readonly name: string;
+  readonly held: boolean;
+  readonly watched: boolean;
+}
+
+export interface BriefingInput {
+  readonly today: PlainDate;
+  readonly securities: readonly BriefingSecurity[];
+  /** Closes from at least BRIEFING_DAYS + 7 days back, so a start price exists across weekends. */
+  readonly closes: readonly StoredClose[];
+  readonly events: readonly OrionEvent[];
+  readonly theses: ReadonlyMap<string, CurrentThesis>;
+  /** Securities whose published research is due for review, with the due date. */
+  readonly reviewsDue: ReadonlyMap<string, PlainDate>;
+  readonly ideas: readonly IdeaStep[];
+}
+
+export interface BriefingMove {
+  readonly securityId: string;
+  readonly code: string;
+  readonly held: boolean;
+  readonly from: { readonly date: PlainDate; readonly close: string };
+  readonly to: { readonly date: PlainDate; readonly close: string };
+  readonly currency: string;
+  /** Percentage, two decimals, e.g. "-7.25". */
+  readonly changePercent: string;
+}
+
+export interface WeeklyBriefing {
+  readonly from: PlainDate;
+  readonly to: PlainDate;
+  readonly moves: readonly BriefingMove[];
+  readonly events: readonly { readonly id: string; readonly occurredOn: PlainDate; readonly codes: string; readonly title: string; readonly material: boolean; readonly touchesThesis: boolean; readonly url: string | null }[];
+  readonly theses: readonly { readonly securityId: string; readonly code: string; readonly health: "broken" | "watch"; readonly detail: string }[];
+  readonly reviewsDue: readonly { readonly securityId: string; readonly code: string; readonly dueOn: PlainDate }[];
+  readonly ideas: { readonly open: Readonly<Record<string, number>>; readonly recent: readonly { readonly code: string; readonly stage: string; readonly reason: string; readonly on: PlainDate }[] };
+  /** Plain sentences for the top of the page and for a scheduled session to start from. */
+  readonly headlines: readonly string[];
+}
+
+function lastOnOrBefore(series: readonly StoredClose[], date: PlainDate): StoredClose | undefined {
+  let found: StoredClose | undefined;
+  for (const c of series) if (c.date <= date && (!found || c.date > found.date)) found = c;
+  return found;
+}
+
+export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
+  const from = addDays(input.today, -BRIEFING_DAYS);
+  const byId = new Map(input.securities.map((s) => [s.id, s]));
+
+  const moves: BriefingMove[] = [];
+  for (const s of input.securities) {
+    const series = input.closes.filter((c) => c.securityId === s.id);
+    const start = lastOnOrBefore(series, from);
+    const end = lastOnOrBefore(series, input.today);
+    if (!start || !end || end.date <= start.date || start.currency !== end.currency || start.close.isZero()) continue;
+    const change = priceChange(start.close, end.close).fraction;
+    if (!s.held && change.abs().lt(NOTABLE_MOVE)) continue;
+    moves.push({
+      securityId: s.id,
+      code: s.code,
+      held: s.held,
+      from: { date: start.date, close: start.close.toString() },
+      to: { date: end.date, close: end.close.toString() },
+      currency: end.currency,
+      changePercent: change.times(100).toFixed(2),
+    });
+  }
+  moves.sort((a, b) => toDecimal(b.changePercent).abs().comparedTo(toDecimal(a.changePercent).abs()) || a.code.localeCompare(b.code));
+
+  const events = input.events
+    .filter((e) => e.occurredOn > from && e.occurredOn <= input.today && e.status === "active")
+    .map((e) => ({
+      id: e.id,
+      occurredOn: e.occurredOn,
+      codes: e.securities.map((s) => byId.get(s.id)?.code ?? s.ticker).join(", ") || "Market",
+      title: e.title,
+      material: e.materiality === "material",
+      touchesThesis: e.securities.some((s) => (input.theses.get(s.id)?.state.pillars.length ?? 0) > 0),
+      url: e.url,
+    }))
+    .sort((a, b) => Number(b.material) - Number(a.material) || Number(b.touchesThesis) - Number(a.touchesThesis) || (a.occurredOn < b.occurredOn ? 1 : -1));
+
+  const theses: WeeklyBriefing["theses"][number][] = [];
+  for (const [securityId, t] of input.theses) {
+    const health = t.state.health;
+    if (health !== "broken" && health !== "watch") continue;
+    const code = byId.get(securityId)?.code ?? "Security";
+    theses.push({ securityId, code, health, detail: health === "broken" ? brokenSummary(t.state).join(" ") : "Some indicators have no data or check yet." });
+  }
+  theses.sort((a, b) => (a.health === b.health ? a.code.localeCompare(b.code) : a.health === "broken" ? -1 : 1));
+
+  const reviewsDue = [...input.reviewsDue]
+    .map(([securityId, dueOn]) => ({ securityId, code: byId.get(securityId)?.code ?? "Security", dueOn }))
+    .sort((a, b) => (a.dueOn < b.dueOn ? -1 : a.dueOn > b.dueOn ? 1 : a.code.localeCompare(b.code)));
+
+  const open: Record<string, number> = {};
+  for (const i of input.ideas) if (i.stage !== "decided" && i.stage !== "dropped") open[IDEA_STAGE_LABELS[i.stage as IdeaStage]] = (open[IDEA_STAGE_LABELS[i.stage as IdeaStage]] ?? 0) + 1;
+  const recent = input.ideas
+    .filter((i) => i.occurredOn > from && i.occurredOn <= input.today)
+    .map((i) => ({ code: `${i.exchangeCode}:${i.ticker}`, stage: IDEA_STAGE_LABELS[i.stage], reason: i.reason, on: i.occurredOn }));
+
+  const headlines: string[] = [];
+  const broken = theses.filter((t) => t.health === "broken");
+  if (broken.length > 0) headlines.push(`${broken.length === 1 ? "A thesis has" : `${broken.length} theses have`} a broken pillar: ${broken.map((t) => t.code).join(", ")}.`);
+  const material = events.filter((e) => e.material);
+  if (material.length > 0) headlines.push(`${material.length} material ${material.length === 1 ? "event" : "events"} this week, ${material.filter((e) => e.touchesThesis).length} on a company with a thesis.`);
+  const big = moves.filter((m) => toDecimal(m.changePercent).abs().gte(10));
+  if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${toDecimal(m.changePercent).isPositive() && !toDecimal(m.changePercent).isZero() ? "+" : ""}${m.changePercent}%`).join(", ")}.`);
+  if (reviewsDue.length > 0) headlines.push(`${reviewsDue.length} research ${reviewsDue.length === 1 ? "review is" : "reviews are"} due.`);
+  if (headlines.length === 0) headlines.push("A quiet week: no broken theses, material events, big moves or reviews due.");
+
+  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, headlines };
+}

@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { alerts, auditLog, automationRuns, automations } from "../schema";
@@ -27,6 +27,8 @@ export interface AutomationInput {
 export interface NewAlert {
   securityId: string | null;
   materiality: MaterialityLevel;
+  /** Alert level (D-041); set by the run from `alertLevel` when not given. */
+  level?: AlertRow["level"];
   title: string;
   reason: string;
   figures: Record<string, unknown>;
@@ -240,6 +242,26 @@ export function automationsRepository(db: Database, userId: string) {
     async getAlert(id: string): Promise<AlertRow | null> {
       const [row] = await db.select().from(alerts).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
       return row ?? null;
+    },
+
+    /** How many alerts were pushed since a moment (the weekly push cap, D-041). */
+    async pushedSince(since: Date): Promise<number> {
+      const [row] = await db
+        .select({ n: count() })
+        .from(alerts)
+        .where(and(eq(alerts.userId, userId), gte(alerts.pushedAt, since)));
+      return Number(row?.n ?? 0);
+    },
+
+    /** Records that alerts were pushed (only ones not pushed before). */
+    async markPushed(ids: readonly string[], at: Date = new Date()): Promise<number> {
+      if (ids.length === 0) return 0;
+      const rows = await db
+        .update(alerts)
+        .set({ pushedAt: at })
+        .where(and(eq(alerts.userId, userId), inArray(alerts.id, [...ids]), isNull(alerts.pushedAt)))
+        .returning({ id: alerts.id });
+      return rows.length;
     },
 
     async unreadAlertCount(): Promise<number> {

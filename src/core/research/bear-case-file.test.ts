@@ -8,10 +8,24 @@ import { exampleResearchFile } from "./fixtures/example-report";
 const parse = (f: object) => parseBearCaseFile(JSON.stringify(f));
 
 describe("bear case file", () => {
-  it("accepts the example and warns about speculation", () => {
+  it("accepts the example and warns about speculation and a judgement-heavy file", () => {
     const r = parse(exampleBearCaseFile());
     expect(r.ok).toBe(true);
-    if (r.ok) expect(r.warnings).toEqual([expect.stringMatching(/1 claim is speculation/)]);
+    if (r.ok) expect(r.warnings).toEqual([expect.stringMatching(/1 claim is speculation/), expect.stringMatching(/^2 of 3 claims are assumptions, inference or speculation, and only 1 cite a source/)]);
+  });
+
+  it("applies the format 2 evidence rules, and only warns for format 1", () => {
+    const f = exampleBearCaseFile();
+    f.arguments[0]!.claims[0] = { ...f.arguments[0]!.claims[0]!, excerpt: undefined, period: "June 2026" };
+    const r = parse(f);
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.errors).toContainEqual(expect.stringMatching(/claims\[0\]\.excerpt: Claim C1 is company_reported and must quote/));
+      expect(r.errors).toContainEqual(expect.stringMatching(/claims\[0\]\.period: Claim C1 period "June 2026" is not a period/));
+    }
+    const old = parse({ ...f, formatVersion: 1 });
+    expect(old.ok).toBe(true);
+    if (old.ok) expect(old.warnings[0]).toMatch(/^This file uses format 1/);
   });
 
   it("needs factual claims to cite a listed source", () => {
