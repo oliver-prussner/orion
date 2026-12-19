@@ -6,7 +6,7 @@ import type { PortfolioSnapshot } from "@/core/portfolio";
 export const STALE_PRICE_DAYS = 5;
 
 export interface AttentionItem {
-  kind: "ledger" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due";
+  kind: "ledger" | "thesis-broken" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due";
   /** Plain-language description of what needs attention. */
   text: string;
   href: string;
@@ -51,6 +51,17 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
     items.push({ kind: "stale-price", text: `${label(snapshot.securities, id)}: last price is from ${date}, ${daysBetween(date, snapshot.asOf)} days ago.`, href: "/portfolio" });
   }
   return items;
+}
+
+/** One item per security whose current thesis has a broken pillar (issue #191), by code. */
+export function brokenThesisItems(broken: readonly { securityId: string; ticker: string; pillars: readonly string[] }[]): AttentionItem[] {
+  return [...broken]
+    .sort((a, b) => a.ticker.localeCompare(b.ticker))
+    .map((b) => ({
+      kind: "thesis-broken" as const,
+      text: `${b.ticker}: thesis pillar broken (${b.pillars.join("; ")}). Check the kill criteria and decide whether the thesis still holds.`,
+      href: `/research/security/${b.securityId}`,
+    }));
 }
 
 /**

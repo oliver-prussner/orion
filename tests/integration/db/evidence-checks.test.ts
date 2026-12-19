@@ -88,3 +88,35 @@ describe("evidence checks", () => {
     expect(aliceChecks.rows).toHaveLength(2);
   });
 });
+
+describe("claim checks (issue #238)", () => {
+  it("saves drafts for owned claims only, and accepting records ollie's review", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    const { saved, unknownClaims } = await repo.saveClaimChecks(
+      [
+        { claimId, verdict: "contradicted", excerpt: "Revenue $120.0m", sourceReadOn: "2026-12-19", note: null },
+        { claimId: "00000000-0000-4000-8000-0000000000ff", verdict: "not_found", excerpt: null, sourceReadOn: "2026-12-19", note: null },
+      ],
+      "Claude via the Orion connector",
+      new Date("2026-12-19T02:00:00Z"),
+    );
+    expect(saved).toHaveLength(1);
+    expect(unknownClaims).toEqual(["00000000-0000-4000-8000-0000000000ff"]);
+    expect((await repo.latestClaimChecks([claimId])).get(claimId)).toMatchObject({ verdict: "contradicted", status: "pending" });
+
+    expect(await evidenceChecksRepository(db, BOB).acceptClaimCheck(saved[0]!.id)).toBe(false);
+    expect(await repo.acceptClaimCheck(saved[0]!.id, new Date("2026-12-20T00:00:00Z"))).toBe(true);
+    expect(await repo.acceptClaimCheck(saved[0]!.id)).toBe(false);
+    const review = (await repo.latestClaimReviews([claimId])).get(claimId);
+    expect(review).toMatchObject({ verdict: "conflicting" });
+    expect(review!.note).toContain("contradicted by the source");
+  });
+
+  it("refuses a verdict without its passage, and leaves dismissed checks out", async () => {
+    const repo = evidenceChecksRepository(db, ALICE);
+    await expect(repo.saveClaimChecks([{ claimId, verdict: "supported", excerpt: null, sourceReadOn: "2026-12-19", note: null }], "Claude")).rejects.toThrow();
+    const { saved } = await repo.saveClaimChecks([{ claimId, verdict: "not_found", excerpt: null, sourceReadOn: "2026-12-21", note: "Page moved." }], "Claude", new Date("2026-12-21T00:00:00Z"));
+    expect(await repo.dismissClaimCheck(saved[0]!.id)).toBe(true);
+    expect((await repo.latestClaimChecks([claimId])).get(claimId)).toMatchObject({ verdict: "contradicted", status: "accepted" });
+  });
+});
