@@ -1,6 +1,6 @@
 import type { EmailOtpType } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
-import { isAllowedEmail, readAuthConfig } from "@/core/auth/config";
+import { isAllowedEmail, readAuthConfig, safeNextPath } from "@/core/auth/config";
 import { createSupabaseServerClient } from "@/core/auth/server";
 import { createDb } from "@/core/db/client";
 import { provisionUser } from "@/core/db/repositories/users";
@@ -45,5 +45,5 @@ export async function GET(request: NextRequest) {
     return fail();
   }
   await provisionUser(createDb(), { id: user.id, email: user.email });
-  return NextResponse.redirect(new URL("/", request.url));
+  return NextResponse.redirect(new URL(safeNextPath(params.get("next")), request.url));
 }

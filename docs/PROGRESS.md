@@ -8,6 +8,8 @@ Last updated: 2026-12-16
 
 ## Completed
 
+- 2026-12-19 B11 Orion connector (issue #186, D-031): a remote MCP server at `/api/mcp` (`mcp-handler` 2 with the MCP SDK v2) with nine tools from a new agent tool layer (`src/core/ai/tools`): portfolio, security search, research list and full versions with claims and sources, valuations, journal, watchlists, research instructions, and saving a research file as a draft. Sign-in through Supabase Auth's OAuth 2.1 server: resource metadata at `/.well-known/oauth-protected-resource/api/mcp`, consent page `/oauth/consent` (approvals audited as `connector_grants`), sign-in returns to the consent page. Only OAuth-issued tokens for allow-listed users with an Orion user row are accepted. The research import service moved to `src/core/research/import.ts`. Settings shows the connector address. Setup and how it works: `docs/claude-connector.md`. Needs the Supabase OAuth server switched on before ollie can connect.
+
 - 2026-12-19 Vision assessment against ollie's long-term vision message: proposed amendments to PRODUCT_SPEC (§1, §16 to §19), ROADMAP (§2a), ARCHITECTURE (§12) and decisions D-031, D-032; approved by ollie the same day.
 
 - 2026-12-09 First tracker-style spec drafted, then superseded by ollie's master directive.

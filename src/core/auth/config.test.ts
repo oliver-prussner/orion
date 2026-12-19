@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isAllowedEmail, isE2eAuthBypass, isPublicPath, readAuthConfig } from "./config";
+import { isAllowedEmail, isE2eAuthBypass, isPublicPath, readAuthConfig, safeNextPath } from "./config";
 
 const env = {
   NEXT_PUBLIC_SUPABASE_URL: "https://abcdefgh.supabase.co",
@@ -30,11 +30,18 @@ describe("auth config", () => {
   });
 
   it("keeps every module page behind sign-in", () => {
-    for (const path of ["/", "/portfolio", "/research", "/settings", "/api/other", "/loginx", "/auth"]) {
+    for (const path of ["/", "/portfolio", "/research", "/settings", "/api/other", "/loginx", "/auth", "/oauth/consent", "/api/mcpx"]) {
       expect(isPublicPath(path)).toBe(false);
     }
-    for (const path of ["/login", "/auth/confirm", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js", "/offline.html"]) {
+    for (const path of ["/login", "/auth/confirm", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js", "/offline.html", "/api/mcp", "/.well-known/oauth-protected-resource/api/mcp"]) {
       expect(isPublicPath(path)).toBe(true);
+    }
+  });
+
+  it("returns only to the connector consent page after sign-in", () => {
+    expect(safeNextPath("/oauth/consent?authorization_id=abc-123_X")).toBe("/oauth/consent?authorization_id=abc-123_X");
+    for (const next of [null, undefined, "", "/portfolio", "//evil.example", "https://evil.example/oauth/consent?authorization_id=a", "/oauth/consent?authorization_id=a&x=1"]) {
+      expect(safeNextPath(next)).toBe("/");
     }
   });
 });

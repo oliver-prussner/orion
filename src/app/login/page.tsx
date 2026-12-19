@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { safeNextPath } from "@/core/auth/config";
 import { LoginForm } from "./login-form";
 import { PasskeySignIn } from "./passkey-sign-in";
 
@@ -15,6 +16,18 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/login">["
   );
 }
 
+/** Both sign-in methods, returning to the connector consent page when that is where sign-in began. */
+async function SignInForms({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
+  const { next } = await searchParams;
+  const target = safeNextPath(typeof next === "string" ? next : null);
+  return (
+    <>
+      <LoginForm next={target} />
+      <PasskeySignIn next={target} />
+    </>
+  );
+}
+
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <div className="px-6 py-8">
@@ -23,8 +36,16 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
       <Suspense>
         <LinkError searchParams={searchParams} />
       </Suspense>
-      <LoginForm />
-      <PasskeySignIn />
+      <Suspense
+        fallback={
+          <>
+            <LoginForm next="/" />
+            <PasskeySignIn next="/" />
+          </>
+        }
+      >
+        <SignInForms searchParams={searchParams} />
+      </Suspense>
     </div>
   );
 }
