@@ -3,13 +3,15 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { plainDate } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { plainDate } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -207,6 +209,22 @@ describe("Orion connector tools", () => {
         related: [{ security: "ASX:ZZX", via: "has as a customer" }],
       },
     });
+  });
+
+  it("gives the weekly briefing: events on watched companies, and a quiet week for someone with nothing", async () => {
+    const quiet = await call(BOB, "get_weekly_briefing");
+    expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no broken theses, material events, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
+
+    const sec = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BRF", name: "BRIEFING EXAMPLE LTD", type: "stock", currency: "AUD" }, ALICE, "test");
+    const lists = watchlistsRepository(db, ALICE);
+    const list = await lists.createWatchlist({ name: "Briefing" });
+    await lists.addItem({ watchlistId: list.id, securityId: sec.id });
+    const result = await call(ALICE, "get_weekly_briefing");
+    if (!result.ok) throw new Error("briefing failed");
+    const day = (result.result as { to: string }).to;
+    await eventsRepository(db, ALICE).addManual({ securityIds: [sec.id], kind: "announcement", category: "results", occurredOn: plainDate(day), title: "Quarterly report", materiality: "material", sourceDescription: "Exchange announcements page" });
+    const again = await call(ALICE, "get_weekly_briefing");
+    expect(again).toMatchObject({ ok: true, result: { events: [expect.objectContaining({ codes: "BRF", title: "Quarterly report", material: true, touchesThesis: false })] } });
   });
 
   it("refuses a file that does not pass the research checks, saving nothing", async () => {

@@ -1,5 +1,5 @@
 {
-  "id": "c7803657-4062-47f8-803b-e315f0c35f5b",
+  "id": "9e1b1b04-3b9f-4b13-8607-1b7d1955d13e",
   "prevId": "c4d016a9-86ee-4e6e-b339-5cd0d232d496",
   "version": "7",
   "dialect": "postgresql",
@@ -4761,6 +4761,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gate_override_reason": {
+          "name": "gate_override_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4894,6 +4900,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_gate_override_length": {
+          "name": "investment_decisions_gate_override_length",
+          "value": "gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000"
+        },
         "investment_decisions_changed_by_orion_length": {
           "name": "investment_decisions_changed_by_orion_length",
           "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
@@ -8284,6 +8294,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "bear_case_max_age_days": {
+          "name": "bear_case_max_age_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "averaging_down_fall_percent": {
+          "name": "averaging_down_fall_percent",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "other_rules": {
           "name": "other_rules",
           "type": "text",
@@ -8380,6 +8402,14 @@
         "investment_policy_versions_other_rules": {
           "name": "investment_policy_versions_other_rules",
           "value": "other_rules is null or char_length(other_rules) <= 4000"
+        },
+        "investment_policy_versions_bear_case_age": {
+          "name": "investment_policy_versions_bear_case_age",
+          "value": "bear_case_max_age_days is null or bear_case_max_age_days between 7 and 1095"
+        },
+        "investment_policy_versions_averaging_down": {
+          "name": "investment_policy_versions_averaging_down",
+          "value": "averaging_down_fall_percent is null or (averaging_down_fall_percent > 0 and averaging_down_fall_percent < 100)"
         },
         "investment_policy_versions_horizon": {
           "name": "investment_policy_versions_horizon",
@@ -12075,197 +12105,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.valuation_drafts": {
-      "name": "valuation_drafts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inputs": {
-          "name": "inputs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "valuation_draft_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "used_version_id": {
-          "name": "used_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "valuation_drafts_user_security_status_idx": {
-          "name": "valuation_drafts_user_security_status_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "valuation_drafts_user_id_users_id_fk": {
-          "name": "valuation_drafts_user_id_users_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "valuation_drafts_security_id_securities_id_fk": {
-          "name": "valuation_drafts_security_id_securities_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "valuation_drafts_used_version_id_valuation_versions_id_fk": {
-          "name": "valuation_drafts_used_version_id_valuation_versions_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "valuation_versions",
-          "columnsFrom": [
-            "used_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "valuation_drafts_select_own": {
-          "name": "valuation_drafts_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "valuation_drafts_insert_own": {
-          "name": "valuation_drafts_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "valuation_drafts_update_own": {
-          "name": "valuation_drafts_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"valuation_drafts\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "valuation_drafts_notes_length": {
-          "name": "valuation_drafts_notes_length",
-          "value": "notes is null or char_length(notes) <= 5000"
-        },
-        "valuation_drafts_source_length": {
-          "name": "valuation_drafts_source_length",
-          "value": "char_length(source) between 1 and 200"
-        },
-        "valuation_drafts_decided": {
-          "name": "valuation_drafts_decided",
-          "value": "(status = 'pending') = (decided_at is null)"
-        },
-        "valuation_drafts_used_version": {
-          "name": "valuation_drafts_used_version",
-          "value": "(status = 'used') = (used_version_id is not null)"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -12770,15 +12609,6 @@
       "values": [
         "pending",
         "imported",
-        "discarded"
-      ]
-    },
-    "public.valuation_draft_status": {
-      "name": "valuation_draft_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "used",
         "discarded"
       ]
     }
