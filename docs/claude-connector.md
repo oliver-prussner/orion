@@ -13,6 +13,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_valuations` | Saved DCF versions with bear, base and bull values | No |
 | `get_journal` | Theses, decisions and notes for a security | No |
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
+| `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
 | `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
