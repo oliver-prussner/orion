@@ -3,12 +3,13 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
+import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
@@ -185,6 +186,7 @@ async function SecurityView({
   const versions = await valuationsRepository(db, userId).listVersions(securityId);
   const shown = shownVersion ?? versions[0] ?? null;
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
+  const requiredReturnPercent = (await investmentPolicyRepository(db, userId).current())?.requiredReturnPercent ?? null;
   const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
 
   let defaults: FormValues;
@@ -215,7 +217,7 @@ async function SecurityView({
       <h2 className="text-xl font-semibold">
         {security.ticker} <span className="font-normal text-muted">{security.name}</span>
       </h2>
-      {shown ? <VersionDetail version={shown} /> : <p className="text-sm text-muted">Not valued yet.</p>}
+      {shown ? <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} /> : <p className="text-sm text-muted">Not valued yet.</p>}
 
       {versions.length > 0 && (
         <section aria-labelledby="history-heading">
@@ -356,7 +358,7 @@ function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: st
   );
 }
 
-function VersionDetail({ version: v }: { version: ValuationVersion }) {
+function VersionDetail({ version: v, requiredReturnPercent }: { version: ValuationVersion; requiredReturnPercent: Decimal | null }) {
   const o = v.outputs;
   const c = v.currency;
   const unitName = v.inputs.unit === "1000000" ? "millions" : v.inputs.unit === "1000" ? "thousands" : "units";
@@ -416,7 +418,7 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
               </li>
             )}
           </ul>
-          <RiskAndReward version={v} />
+          <RiskAndReward version={v} requiredReturnPercent={requiredReturnPercent} />
           {o.price.reverse && (
             <div className="mt-3">
               <h5 className="text-sm font-medium">What the price already assumes (reverse DCF)</h5>
@@ -541,9 +543,10 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
 
 const RISK_TIER_NAMES: Record<string, string> = Object.fromEntries(RISK_TIER_OPTIONS.map((o) => [o.value, o.label]));
 
-function RiskAndReward({ version: v }: { version: ValuationVersion }) {
+function RiskAndReward({ version: v, requiredReturnPercent }: { version: ValuationVersion; requiredReturnPercent: Decimal | null }) {
   const price = v.outputs.price;
   if (!price) return null;
+  const atHorizon = price.expectedReturns?.find((h) => h.years === BUY_BELOW_HORIZON_YEARS);
   return (
     <div className="mt-3">
       <h5 className="text-sm font-medium">Return if the forecast is right</h5>
@@ -582,10 +585,36 @@ function RiskAndReward({ version: v }: { version: ValuationVersion }) {
         The bear value is held flat and base and bull grow at their discount rate while waiting
         {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
       </p>
+      <BuyBelow expectedValue={atHorizon?.expectedValue ?? null} requiredReturnPercent={requiredReturnPercent} price={price.price} currency={v.currency} />
       <p className="mt-2 text-sm">
         Risk tier: {v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "not chosen"}
       </p>
     </div>
+  );
+}
+
+/** The buy-below price (intelligence design, Phase 1): expected 3-year return = required return + 3 points. */
+function BuyBelow({ expectedValue, requiredReturnPercent, price, currency }: { expectedValue: string | null; requiredReturnPercent: Decimal | null; price: string; currency: string }) {
+  if (!expectedValue) return null;
+  if (!requiredReturnPercent) {
+    return (
+      <p className="mt-2 text-sm">
+        Buy-below price: set a required return in your{" "}
+        <Link href="/portfolio/policy" className="underline">
+          investment policy
+        </Link>{" "}
+        to see it.
+      </p>
+    );
+  }
+  const buy = buyBelowPrice(expectedValue, requiredReturnPercent.dividedBy(100));
+  const below = toDecimal(price).lessThanOrEqualTo(buy.price);
+  return (
+    <p className="mt-2 text-sm">
+      <strong>Buy-below price: {perShare(buy.price.toString(), currency)}</strong>. At or below it the probability-weighted {buy.years}-year expected return is at least{" "}
+      {percent(buy.targetReturn.toString(), 1)} a year: your required return of {requiredReturnPercent.toString()}% plus {BUY_BELOW_MARGIN.times(100).toString()} points. The price
+      of {perShare(price, currency)} is {below ? "at or below it." : "above it, so waiting for a lower price meets the bar."}
+    </p>
   );
 }
 
