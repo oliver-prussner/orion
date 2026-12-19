@@ -1,6 +1,6 @@
 {
-  "id": "a27cb4ca-f994-4192-b224-8c0af6973822",
-  "prevId": "bbc21434-8a99-47f4-b671-4a6ea95049a0",
+  "id": "e030120b-d702-46a5-a413-a5bac1953a1b",
+  "prevId": "0e09e9f9-568f-4f58-948f-e3074b746546",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -10383,6 +10383,316 @@
         }
       },
       "isRLSEnabled": true
+    },
+    "public.claim_reviews": {
+      "name": "claim_reviews",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "claim_verdict",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "reviewed_at": {
+          "name": "reviewed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "claim_reviews_claim_idx": {
+          "name": "claim_reviews_claim_idx",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "reviewed_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "claim_reviews_user_id_users_id_fk": {
+          "name": "claim_reviews_user_id_users_id_fk",
+          "tableFrom": "claim_reviews",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_reviews_claim_id_claims_id_fk": {
+          "name": "claim_reviews_claim_id_claims_id_fk",
+          "tableFrom": "claim_reviews",
+          "tableTo": "claims",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "claim_reviews_select_own": {
+          "name": "claim_reviews_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_reviews\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_reviews_insert_own": {
+          "name": "claim_reviews_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"claim_reviews\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "claim_reviews_note_length": {
+          "name": "claim_reviews_note_length",
+          "value": "note is null or char_length(btrim(note)) between 1 and 1000"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.source_checks": {
+      "name": "source_checks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source_id": {
+          "name": "source_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "checked_at": {
+          "name": "checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "source_check_outcome",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "http_status": {
+          "name": "http_status",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "final_url": {
+          "name": "final_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "content_type": {
+          "name": "content_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "bytes_read": {
+          "name": "bytes_read",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sha256": {
+          "name": "sha256",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "truncated": {
+          "name": "truncated",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excerpts_found": {
+          "name": "excerpts_found",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "excerpts_checked": {
+          "name": "excerpts_checked",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "source_checks_source_idx": {
+          "name": "source_checks_source_idx",
+          "columns": [
+            {
+              "expression": "source_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "checked_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "source_checks_user_id_users_id_fk": {
+          "name": "source_checks_user_id_users_id_fk",
+          "tableFrom": "source_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "source_checks_source_id_sources_id_fk": {
+          "name": "source_checks_source_id_sources_id_fk",
+          "tableFrom": "source_checks",
+          "tableTo": "sources",
+          "columnsFrom": [
+            "source_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "source_checks_select_own": {
+          "name": "source_checks_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"source_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "source_checks_insert_own": {
+          "name": "source_checks_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"source_checks\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "source_checks_sha256_format": {
+          "name": "source_checks_sha256_format",
+          "value": "sha256 is null or sha256 ~ '^[0-9a-f]{64}$'"
+        },
+        "source_checks_note_length": {
+          "name": "source_checks_note_length",
+          "value": "char_length(note) between 1 and 500"
+        },
+        "source_checks_excerpts": {
+          "name": "source_checks_excerpts",
+          "value": "excerpts_found between 0 and excerpts_checked"
+        }
+      },
+      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -10480,8 +10790,7 @@
       "name": "valuation_method",
       "schema": "public",
       "values": [
-        "dcf",
-        "risked_nav"
+        "dcf"
       ]
     },
     "public.valuation_scenario": {
@@ -10780,6 +11089,26 @@
         "researched",
         "decided",
         "dropped"
+      ]
+    },
+    "public.claim_verdict": {
+      "name": "claim_verdict",
+      "schema": "public",
+      "values": [
+        "checked",
+        "outdated",
+        "conflicting"
+      ]
+    },
+    "public.source_check_outcome": {
+      "name": "source_check_outcome",
+      "schema": "public",
+      "values": [
+        "reachable",
+        "not_found",
+        "unreachable",
+        "refused",
+        "wrong_type"
       ]
     }
   },
