@@ -36,10 +36,10 @@ beforeAll(async () => {
 });
 
 describe("Orion connector tools", () => {
-  it("names every tool once and marks only the two saves as writes", () => {
+  it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_bear_case"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -105,6 +105,32 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "run_dcf", { security: "EGX" })).toMatchObject({ ok: false, message: expect.stringContaining("Change at least one assumption") });
     expect(await call(BOB, "run_dcf", { security: "EGX", discountRate: "0.12" })).toMatchObject({ ok: false, message: "ASX:EGX has no saved valuation yet." });
     expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(1);
+  });
+
+  it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
+    const listed = await call(ALICE, "list_claims_to_check", { security: "egx" });
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    const first = listed.result as { versionId: string; waiting: number; claims: { claimId: string; source: { url: string } }[] };
+    expect(first.waiting).toBeGreaterThan(0);
+    const target = first.claims[0]!;
+
+    const refused = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "supported", sourceReadOn: "2026-12-19" }] });
+    expect(refused).toMatchObject({ ok: false, problems: [expect.stringContaining("quote the passage")] });
+    const future = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "not_found", sourceReadOn: "2027-01-01" }] });
+    expect(future).toMatchObject({ ok: false, problems: [expect.stringContaining("after today")] });
+
+    // Bob cannot check Alice's claims: nothing is saved for him.
+    const bob = await call(BOB, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "not_found", sourceReadOn: "2026-12-19" }] });
+    expect(bob).toMatchObject({ ok: true, result: { count: 0, unknownClaims: [target.claimId] } });
+
+    const saved = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "supported", excerpt: "Revenue $123.4m", sourceReadOn: "2026-12-19" }] });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", count: 1, verdicts: { supported: 1, contradicted: 0, not_found: 0 } } });
+    const after = await call(ALICE, "list_claims_to_check", { versionId: first.versionId });
+    expect(after).toMatchObject({ ok: true, result: { waiting: first.waiting - 1 } });
+    // A draft only: no claim review exists until ollie accepts it.
+    const reviews = await client.query("select * from claim_reviews where claim_id = $1", [target.claimId]);
+    expect(reviews.rows).toHaveLength(0);
   });
 
   it("gives statements instructions and saves a checked statements file", async () => {

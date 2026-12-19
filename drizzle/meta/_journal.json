@@ -295,6 +295,20 @@
       "when": 1797668619254,
       "tag": "0041_statement_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797681941547,
+      "tag": "0042_score_runs",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797682440402,
+      "tag": "0043_claim_checks",
+      "breakpoints": true
     }
   ]
 }
