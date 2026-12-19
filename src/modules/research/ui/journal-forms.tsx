@@ -88,6 +88,14 @@ export function DecisionForm({ links, thesisId, today }: { links: Links; thesisI
         <textarea name="changedByOrion" rows={2} maxLength={1000} className={field} />
         <span className="text-xs text-muted">Leave empty if Orion did not change your mind. This counts towards the proof-of-value check.</span>
       </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Buy anyway: why the buy checks do not fit here (optional)
+        <textarea name="gateOverrideReason" rows={2} maxLength={1000} className={field} />
+        <span className="text-xs text-muted">
+          Only for a buy that fails the checks, e.g. an ETF, a small top-up, or a company a DCF cannot value. At least 10 characters; it is kept with the decision and shown on
+          the scorecard.
+        </span>
+      </label>
       <ResearchLink links={links} />
       <div>
         <button type="submit" disabled={pending} className={button}>
