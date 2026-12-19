@@ -14,7 +14,7 @@ Build shared foundations first, then a **narrow but deep** MVP that proves Orion
 - 0.2 Outstanding decisions answered (§6). Done 2026-12-10; P13 decided 2026-12-13.
 - 0.3 Provisional GitHub issues rebuilt from the approved roadmap.
 
-### Stage A — Essential foundations (now)
+### Stage A — Essential foundations (done 2026-12-19)
 
 Depends on Stage 0. Everything later depends on these.
 
@@ -30,7 +30,7 @@ Depends on Stage 0. Everything later depends on these.
 | A8 | AI gateway: Claude client, versioned prompts, structured outputs, run logging, cost caps | A2 |
 | A9 | Source and evidence store: documents in storage, `sources` and `claims` tables, 8 evidence categories | A2 |
 
-### Stage B — Initial MVP
+### Stage B — Initial MVP (done 2026-12-19; production checklist #49 finishes with the production database)
 
 The smallest version that is genuinely useful for both research and portfolio management.
 
@@ -130,7 +130,7 @@ The earlier 26-issue list described a portfolio tracker. Against the directive:
 
 ## 5. Rough effort
 
-Estimates assume Claude writes the code and ollie reviews and tests: Stage A about 3-5 weeks, Stage B about 8-12 weeks, at a steady part-time pace. These are guesses to be revised in PROGRESS.md as work completes.
+Estimates assume Claude writes the code and ollie reviews and tests: Stage A about 3-5 weeks, Stage B about 8-12 weeks, at a steady part-time pace. These are guesses; actual dates are in CHANGELOG.md.
 
 ## 6. Decisions
 
