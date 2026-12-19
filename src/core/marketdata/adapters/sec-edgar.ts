@@ -381,3 +381,50 @@ export async function fetchSecFrame(options: SecEdgarProviderOptions, concept: s
     parse: parseSecFrame,
   });
 }
+
+export interface SecListing {
+  readonly cik: string;
+  readonly name: string;
+  readonly ticker: string;
+  /** SEC's exchange name, e.g. "Nasdaq", "NYSE", "OTC"; null when SEC gives none. */
+  readonly exchange: string | null;
+}
+
+const TickersExchange = z.object({
+  fields: z.tuple([z.literal("cik"), z.literal("name"), z.literal("ticker"), z.literal("exchange")]),
+  data: z.array(z.tuple([z.number().int().positive(), z.string(), z.string(), z.string().nullable()])),
+});
+
+/** Parses SEC's company_tickers_exchange.json: every listed filer with its ticker and exchange. */
+export function parseSecTickersExchange(raw: Pick<RawResponse, "body">): SecListing[] {
+  let json: unknown;
+  try {
+    json = JSON.parse(raw.body);
+  } catch {
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company tickers and exchanges response is not JSON");
+  }
+  const parsed = TickersExchange.safeParse(json);
+  if (!parsed.success) throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `unexpected company tickers and exchanges shape: ${parsed.error.issues[0]?.message}`);
+  return parsed.data.data.map(([cik, name, ticker, exchange]) => ({ cik: String(cik), name: name.trim(), ticker: ticker.toUpperCase(), exchange }));
+}
+
+/** Every listed filer with ticker and exchange; reused for a week. */
+export async function fetchSecListings(options: SecEdgarProviderOptions): Promise<ProviderResult<SecListing[]>> {
+  const url = "https://www.sec.gov/files/company_tickers_exchange.json";
+  const request = "GET www.sec.gov/files/company_tickers_exchange.json";
+  return fetchRawFirst({
+    provider: SEC_PROVIDER_ID,
+    licence: "public",
+    requestKey: "company_tickers_exchange",
+    request,
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+    store: options.store,
+    now: options.now,
+    fetchRaw: () =>
+      fetchProviderText(SEC_PROVIDER_ID, url, request, {
+        ...options,
+        headers: { "User-Agent": options.userAgent, Accept: "application/json", ...options.headers },
+      }),
+    parse: parseSecTickersExchange,
+  });
+}

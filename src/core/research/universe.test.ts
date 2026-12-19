@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { toDecimal } from "@/core/finance";
+import { plainDate, toDecimal } from "@/core/finance";
 import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, type UniverseFigure } from "./universe";
 
 // Made-up companies; figures hand-checked below.
-const fig = (metric: string, concept: string, period: string, periodEnd: string, value: string): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd, value: toDecimal(value) });
+const fig = (metric: string, concept: string, period: string, periodEnd: string, value: string): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd: plainDate(periodEnd), value: toDecimal(value) });
 
 const decemberCompany: UniverseFigure[] = [
   fig("revenue", "Revenues", "CY2024", "2024-12-31", "100"),
@@ -33,9 +33,9 @@ describe("universe figures", () => {
   });
 
   it("takes the last calendar year once filers have had time to report", () => {
-    expect(latestCompleteYear("2026-12-19")).toBe(2025);
-    expect(latestCompleteYear("2026-04-14")).toBe(2024);
-    expect(latestCompleteYear("2026-04-15")).toBe(2025);
+    expect(latestCompleteYear(plainDate("2026-12-19"))).toBe(2025);
+    expect(latestCompleteYear(plainDate("2026-04-14"))).toBe(2024);
+    expect(latestCompleteYear(plainDate("2026-04-15"))).toBe(2025);
   });
 
   it("runs Orion's ratio library over two years", () => {
