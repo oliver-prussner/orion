@@ -3,12 +3,12 @@ import { FREE_MONTHLY_CREDITS } from "./types";
 /**
  * When the announcement sync may run, so the free 500 credits a month last
  * (D-042). One list page costs 1 credit. Plan: every hour while the ASX is open
- * on weekdays (10:00 to 17:00 Sydney, 8 runs) plus one overnight catch-up at
- * 07:00, about 9 pages a weekday, roughly 200 a month, leaving the rest for
+ * on weekdays (10:00 to 17:00 Sydney, 8 runs) plus the overnight catch-up at
+ * 09:00 with the daily jobs, about 9 pages a weekday, roughly 200 a month, leaving the rest for
  * reading documents. The sync also stops while the provider reports fewer
  * credits left than the reserve.
  */
-export const SYNC_HOURS_SYDNEY = [7, 10, 11, 12, 13, 14, 15, 16, 17] as const;
+export const SYNC_HOURS_SYDNEY = [9, 10, 11, 12, 13, 14, 15, 16, 17] as const;
 /** Credits always kept back for documents ollie opens and for retries. */
 export const CREDIT_RESERVE = 100;
 /** Most pages one run may read; a busy results day can pass 100 announcements an hour. */

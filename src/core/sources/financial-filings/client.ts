@@ -90,31 +90,55 @@ export function listUrl(o: ListOptions): string {
   return `${FINANCIAL_FILINGS_BASE_URL}/filings/?${q.toString()}`;
 }
 
+const CompanyPage = z.object({ count: z.number().int().nonnegative(), results: z.array(z.object({ id: z.number().int().positive(), name: z.string().max(500), isins: z.array(z.string().max(20)).default([]) })).max(100) });
+
+export interface ResolvedCompany {
+  readonly id: number;
+  readonly name: string;
+  readonly isins: readonly string[];
+}
+
+async function getJson(apiKey: string, url: string, what: string, fetchImpl: FetchLike): Promise<{ json: unknown; raw: string; credits: CreditStatus }> {
+  if (!apiKey) throw new ProviderError(P, "unauthorised", "no API key configured");
+  let response: Response;
+  try {
+    response = await fetchImpl(url, { headers: { "X-API-Key": apiKey, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+  } catch (error) {
+    throw new ProviderError(P, "unavailable", `request failed: ${what}`, { cause: error });
+  }
+  if (!response.ok) {
+    const kind = response.status === 429 || response.status === 402 ? "rate_limited" : response.status === 401 || response.status === 403 ? "unauthorised" : response.status === 404 ? "not_found" : "unavailable";
+    throw new ProviderError(P, kind, `HTTP ${response.status} for ${what}`);
+  }
+  const raw = await response.text();
+  try {
+    return { json: JSON.parse(raw), raw, credits: readCredits(response.headers) };
+  } catch (error) {
+    throw new ProviderError(P, "invalid_response", `${what}: body is not JSON`, { cause: error });
+  }
+}
+
+/**
+ * Finds the provider's company for an exchange ticker (1 credit). Null unless
+ * exactly one company matches, so a wrong company is never linked.
+ */
+export async function resolveCompany(apiKey: string, ticker: string, country: string, fetchImpl: FetchLike = fetch): Promise<{ company: ResolvedCompany | null; credits: CreditStatus }> {
+  if (!/^[A-Z0-9.]{1,12}$/.test(ticker) || !/^[A-Z]{2}$/.test(country)) throw new ProviderError(P, "unsupported", "ticker or country not in the expected form");
+  const q = new URLSearchParams({ ticker, countries: country, page_size: "2" });
+  const { json, credits } = await getJson(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/companies/?${q.toString()}`, "resolve company", fetchImpl);
+  const parsed = CompanyPage.safeParse(json);
+  if (!parsed.success) throw new ProviderError(P, "invalid_response", `resolve company: ${parsed.error.issues[0]?.message ?? "unexpected shape"}`);
+  const only = parsed.data.count === 1 ? parsed.data.results[0] : undefined;
+  return { company: only ? { id: only.id, name: only.name, isins: only.isins } : null, credits };
+}
+
 /**
  * Lists filings released since a time, oldest first (1 credit a page). Every
  * failure becomes a ProviderError; the key is sent only in the X-API-Key header.
  */
 export async function listFilings(apiKey: string, o: ListOptions, fetchImpl: FetchLike = fetch): Promise<FilingsPage> {
-  if (!apiKey) throw new ProviderError(P, "unauthorised", "no API key configured");
-  const url = listUrl(o);
-  let response: Response;
-  try {
-    response = await fetchImpl(url, { headers: { "X-API-Key": apiKey, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
-  } catch (error) {
-    throw new ProviderError(P, "unavailable", "request failed: list filings", { cause: error });
-  }
-  if (!response.ok) {
-    const kind = response.status === 429 || response.status === 402 ? "rate_limited" : response.status === 401 || response.status === 403 ? "unauthorised" : response.status === 404 ? "not_found" : "unavailable";
-    throw new ProviderError(P, kind, `HTTP ${response.status} for list filings`);
-  }
-  const raw = await response.text();
-  let json: unknown;
-  try {
-    json = JSON.parse(raw);
-  } catch (error) {
-    throw new ProviderError(P, "invalid_response", "list filings: body is not JSON", { cause: error });
-  }
+  const { json, raw, credits } = await getJson(apiKey, listUrl(o), "list filings", fetchImpl);
   const parsed = FilingPage.safeParse(json);
   if (!parsed.success) throw new ProviderError(P, "invalid_response", `list filings: ${parsed.error.issues[0]?.message ?? "unexpected shape"}`);
-  return { announcements: parsed.data.results.map(toAnnouncement), nextCursor: cursorFrom(parsed.data.next), credits: readCredits(response.headers), raw };
+  return { announcements: parsed.data.results.map(toAnnouncement), nextCursor: cursorFrom(parsed.data.next), credits, raw };
 }

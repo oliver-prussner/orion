@@ -22,6 +22,8 @@ import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
+import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
+import { listFilings, resolveCompany } from "@/core/sources/financial-filings";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
@@ -59,6 +61,14 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [SYNC_ASX_ANNOUNCEMENTS_JOB]: syncAsxAnnouncementsHandler({
+      // Free plan key (D-042); a missing key skips the job plainly.
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      list: (key, options) => listFilings(key, options),
+      resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
@@ -105,6 +115,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SEC_FILINGS_JOB, timeZone: "Australia/Sydney" },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, timeZone: "Australia/Sydney" },
+  // ASX announcements from FinancialFilings (D-042): the 09:00 catch-up; hourly runs come with the hourly schedule (#243).
+  { type: SYNC_ASX_ANNOUNCEMENTS_JOB, timeZone: "Australia/Sydney" },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
   // Thesis indicators (issue #191) against the statements and prices stored above.

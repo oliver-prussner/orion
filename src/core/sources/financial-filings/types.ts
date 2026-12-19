@@ -20,6 +20,8 @@ export interface AnnouncementKind {
   readonly code: string;
   readonly label: string;
   readonly importance: AnnouncementImportance;
+  /** Event spine category (events.category). */
+  readonly category: "results" | "periodic_report" | "dividend" | "capital" | "takeover" | "guidance" | "governance" | "ownership" | "other";
   /** Signal rules (D-041) this kind can feed; empty when none. */
   readonly signals: readonly string[];
 }

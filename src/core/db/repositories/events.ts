@@ -16,6 +16,7 @@ export const MANUAL_SOURCE = "manual";
 const SOURCE_NAMES: Record<string, string> = {
   "sec-edgar": "SEC EDGAR",
   "asic-short-selling": "ASIC short position reports",
+  "financial-filings": "ASX announcement (via FinancialFilings)",
 };
 
 /** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
@@ -224,6 +225,15 @@ export function sharedEventsRepository(db: Database) {
         });
       }
       return added;
+    },
+
+    /** Release time of the newest event stored from `source`, or null when none (where an incremental sync resumes). */
+    async latestPublishedAt(source: string): Promise<Date | null> {
+      const [row] = await db
+        .select({ at: sql<Date | string | null>`max(${events.publishedAt})` })
+        .from(events)
+        .where(and(eq(events.source, source), isNull(events.userId)));
+      return row?.at ? new Date(row.at) : null;
     },
 
     /** The newest event from `source` for each security (e.g. the last recorded short position), keyed by security id. */

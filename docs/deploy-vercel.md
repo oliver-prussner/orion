@@ -35,6 +35,7 @@ Do not deploy real portfolio data to production until the nightly backup points 
 | `ORION_CONNECTOR_CLIENT_IDS` | Optional: the client ID of the "Claude" OAuth app in Supabase (Authentication, OAuth Apps), so the connector accepts no other client | No (client IDs are public) |
 | `CRON_SECRET` | 32 or more random characters, for example from a password manager | Yes |
 | `SEC_USER_AGENT` | `Orion` followed by a contact email, as SEC EDGAR asks. Needed for US statements: www.sec.gov refused a request without a contact ("Request Rate Threshold Exceeded", 403) on 2026-12-19 | Keep private |
+| `FINANCIAL_FILINGS_API_KEY` | FinancialFilings free-plan API key (financialfilings.com, Developers, API keys; 500 credits a month, no card). Needed for ASX announcements (D-042); without it the job skips | Yes |
 
 Never set `ORION_E2E_AUTH_BYPASS` or `ORION_E2E_USER_ID` in Vercel. The bypass refuses to work on Vercel anyway (`src/core/auth/config.ts`), and the app fails closed (every page returns 503) if sign-in settings are missing.
 

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "@/core/marketdata/errors";
-import { ANNOUNCEMENT_KINDS, announcementKind, cursorFrom, listFilings, listUrl, selectTracked, sydneyClock, syncDecision, CREDIT_RESERVE } from "./index";
+import { ANNOUNCEMENT_KINDS, announcementEvents, announcementKind, cursorFrom, listFilings, listUrl, resolveCompany, selectTracked, sydneyClock, syncDecision, CREDIT_RESERVE } from "./index";
 
 // Recorded shape of GET /filings/ (summary view), with made-up companies and ids.
 const body = readFileSync(join(__dirname, "fixtures", "filings-page.json"), "utf8");
@@ -56,7 +56,7 @@ describe("announcement kinds and selection", () => {
     expect(ANNOUNCEMENT_KINDS).toHaveLength(30);
     expect(new Set(ANNOUNCEMENT_KINDS.map((k) => k.code)).size).toBe(30);
     expect(announcementKind("DIRS", "x")).toMatchObject({ importance: "high", signals: ["director_buying_cluster"] });
-    expect(announcementKind("NEW", "Something new")).toEqual({ code: "NEW", label: "Something new", importance: "low", signals: [] });
+    expect(announcementKind("NEW", "Something new")).toEqual({ code: "NEW", category: "other", label: "Something new", importance: "low", signals: [] });
   });
 
   it("keeps only tracked companies, matched by ISIN, once each", async () => {
@@ -73,10 +73,10 @@ describe("announcement kinds and selection", () => {
 });
 
 describe("credit budget", () => {
-  it("runs hourly in ASX hours on weekdays plus a 7am catch-up", () => {
+  it("runs hourly in ASX hours on weekdays plus the 9am catch-up", () => {
     expect(syncDecision({ hour: 11, weekday: 2 }, 400)).toEqual({ run: true, maxPages: 5 });
-    expect(syncDecision({ hour: 7, weekday: 1 }, null)).toEqual({ run: true, maxPages: 5 });
-    expect(syncDecision({ hour: 9, weekday: 2 }, 400)).toMatchObject({ run: false });
+    expect(syncDecision({ hour: 9, weekday: 1 }, null)).toEqual({ run: true, maxPages: 5 });
+    expect(syncDecision({ hour: 8, weekday: 2 }, 400)).toMatchObject({ run: false });
     expect(syncDecision({ hour: 11, weekday: 6 }, 400)).toMatchObject({ run: false, reason: "Weekend: the ASX is closed." });
   });
 
@@ -90,5 +90,35 @@ describe("credit budget", () => {
     expect(sydneyClock(new Date("2026-12-18T00:30:00Z"))).toEqual({ hour: 11, weekday: 5 });
     // 2026-06-19 00:30 UTC is Friday 10:30 in Sydney (AEST, UTC+10).
     expect(sydneyClock(new Date("2026-06-19T00:30:00Z"))).toEqual({ hour: 10, weekday: 5 });
+  });
+});
+
+describe("resolveCompany and announcementEvents", () => {
+  it("links a company only when exactly one matches the ticker", async () => {
+    const one = JSON.stringify({ count: 1, results: [{ id: 1001, name: "EXAMPLE GRAPHITE LTD (MADE-UP)", isins: ["AU0000EGX001"] }] });
+    let url = "";
+    const r = await resolveCompany("k", "EGX", "AU", async (u) => {
+      url = u;
+      return new Response(one, { status: 200, headers });
+    });
+    expect(url).toBe("https://api.financialreports.eu/companies/?ticker=EGX&countries=AU&page_size=2");
+    expect(r.company).toEqual({ id: 1001, name: "EXAMPLE GRAPHITE LTD (MADE-UP)", isins: ["AU0000EGX001"] });
+    const two = JSON.stringify({ count: 2, results: [{ id: 1, name: "A", isins: [] }, { id: 2, name: "B", isins: [] }] });
+    expect((await resolveCompany("k", "EGX", "AU", respond(200, two))).company).toBeNull();
+    await expect(resolveCompany("k", "egx; drop", "AU", respond(200, one))).rejects.toMatchObject({ kind: "unsupported" });
+  });
+
+  it("turns matches into one event per announcement, dated in Sydney", async () => {
+    const { announcements } = await listFilings("k", { releasedFrom: new Date("2026-12-18T00:00:00Z") }, respond(200, body));
+    const matched = selectTracked(announcements, [
+      { securityId: "sec-a", providerCompanyId: 1001, isins: [] },
+      { securityId: "sec-b", providerCompanyId: 1002, isins: [] },
+    ]);
+    const events = announcementEvents([...matched, { ...matched[0]!, securityId: "sec-a2" }]);
+    expect(events.map((e) => [e.externalId, e.kind, e.category, e.materiality, e.occurredOn, e.url, e.securityIds])).toEqual([
+      ["90000001", "announcement", "ownership", "notable", "2026-12-18", "https://financialfilings.example.com/filings/90000001/", ["sec-a", "sec-a2"]],
+      ["90000002", "insider_trade", "ownership", "material", "2026-12-18", "https://financialfilings.example.com/filings/90000002/", ["sec-b"]],
+    ]);
+    expect(events[0]!.details).toMatchObject({ typeCode: "MRQ", exchangeHeading: "Change in substantial holding", providerCompanyId: 1001, signals: ["new_substantial_holder"] });
   });
 });
