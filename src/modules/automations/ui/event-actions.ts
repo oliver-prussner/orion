@@ -8,6 +8,7 @@ import { EventError, eventsRepository } from "@/core/db/repositories/events";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { EventFormError, parseEventForm } from "../services/event-form";
+import { parseShareForm, ShareFormError } from "../services/share-form";
 import type { FormState } from "./actions";
 
 const PATH = "/automations";
@@ -37,4 +38,31 @@ export async function deleteEventAction(form: FormData): Promise<void> {
   if (!user || !id.success) return;
   await eventsRepository(getDb(), user.id).deleteManual(id.data);
   revalidatePath(PATH);
+}
+
+/** Saves a link shared from another app as a typed-in event (PWA share target, issue #199). */
+export async function shareLinkAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const db = getDb();
+  try {
+    const share = parseShareForm(form, automationsToday());
+    const security = (await securityMasterRepository(db).findActive(share.exchange, [share.code])).get(share.code);
+    if (!security) return { status: "error", message: `Orion does not know ${share.code} on ${share.exchange} yet. Add it to a watchlist first.` };
+    await eventsRepository(db, user.id).addManual({
+      securityIds: [security.id],
+      kind: "shared_link",
+      category: "other",
+      occurredOn: share.occurredOn,
+      title: share.title,
+      materiality: share.material ? "material" : "notable",
+      sourceDescription: share.sourceDescription,
+      url: share.url,
+    });
+  } catch (error) {
+    if (error instanceof ShareFormError || error instanceof EventError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath(PATH);
+  return { status: "ok", message: "Saved. It shows under Announcements and filings, and event automations pick it up." };
 }
