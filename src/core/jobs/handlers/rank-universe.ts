@@ -1,9 +1,9 @@
-import { plainDate, type Decimal, type PlainDate } from "@/core/finance";
+import { plainDate, type PlainDate } from "@/core/finance";
 import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
-import { DISCOVERY_CANDIDATES, PRESCREEN_TEMPLATE, prescreenCompany, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
+import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
 import { prescreenSignal } from "@/core/research/signals";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { PermanentJobError, type JobHandler } from "../runner";
@@ -23,18 +23,6 @@ export function prescreenUniverse(figures: readonly UniverseFigure[], years: rea
     if (r) results.push(r);
   }
   return rankPrescreens(results);
-}
-
-const percent = (d: Decimal) => `${d.times(100).toFixed(1)}%`;
-
-function valueLines(r: PrescreenResult): string[] {
-  return PRESCREEN_TEMPLATE.pillars.flatMap((p) =>
-    p.subFactors.flatMap((f) => {
-      const v = r.values[f.key];
-      if (!v) return [];
-      return [`${f.label} ${f.key === "debt_to_equity" ? `${v.toFixed(2)}x` : percent(v)}`];
-    }),
-  );
 }
 
 /**
@@ -99,7 +87,7 @@ export function rankUniverseHandler(deps: {
             factors: p.factors,
             period: `CY${year}`,
             periodEnd: p.periodEnd,
-            valueLines: valueLines(p),
+            valueLines: prescreenValueLines(p),
             strongest: p.result.strongest,
             weakest: p.result.weakest,
           });

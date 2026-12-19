@@ -299,6 +299,23 @@ export function sharedEventsRepository(db: Database) {
       for (const r of rows) if (r.securityId) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
       return out;
     },
+
+    /**
+     * Provider announcements of the given type codes (details.typeCode) on or
+     * after `since`, one row per linked security, newest first. Used by the
+     * ASX discovery follow-up (D-048) to find companies worth a look.
+     */
+    async announcementsByType(source: string, typeCodes: readonly string[], since: PlainDate): Promise<{ securityId: string; typeCode: string; occurredOn: PlainDate }[]> {
+      if (typeCodes.length === 0) return [];
+      const typeCode = sql<string>`${events.details}->>'typeCode'`;
+      const rows = await db
+        .select({ securityId: eventLinks.securityId, typeCode, occurredOn: events.occurredOn })
+        .from(eventLinks)
+        .innerJoin(events, eq(events.id, eventLinks.eventId))
+        .where(and(eq(events.source, source), isNull(events.userId), eq(events.status, "active"), gte(events.occurredOn, since), inArray(typeCode, [...typeCodes])))
+        .orderBy(desc(events.occurredOn));
+      return rows.flatMap((r) => (r.securityId ? [{ securityId: r.securityId, typeCode: r.typeCode, occurredOn: plainDate(r.occurredOn) }] : []));
+    },
   };
 }
 

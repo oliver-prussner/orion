@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { EventError, eventsRepository, sharedEventsRepository, type ProviderEvent } from "@/core/db/repositories/events";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { plainDate } from "@/core/finance";
@@ -151,6 +152,25 @@ describe("event store", () => {
     expect(latest.get(aaa)).toEqual({ occurredOn: "2026-05-08", details: { percent: "3.5" } });
     expect(latest.get(bbb)?.details).toEqual({ percent: "7.1" });
     expect((await shared.latestBySecurity("sec-edgar", "short_position", [aaa])).size).toBe(0);
+  });
+
+  it("lists provider announcements by type code since a day, and maps company ids both ways (D-048)", async () => {
+    const ann = (id: string, day: string, typeCode: string, securityId: string): ProviderEvent => ({
+      ...filing(`ff-${id}`, day, `Made-up ${typeCode}`, securityId),
+      kind: typeCode === "DIRS" ? "insider_trade" : "announcement",
+      category: "ownership",
+      details: { typeCode },
+    });
+    const shared = sharedEventsRepository(db);
+    await shared.record("financial-filings", [ann("1", "2026-11-01", "DIRS", aaa), ann("2", "2026-12-10", "DIRS", aaa), ann("3", "2026-12-11", "MRQ", bbb), ann("4", "2026-12-12", "ER", bbb)]);
+    expect(await shared.announcementsByType("financial-filings", ["DIRS", "MRQ", "TAR"], plainDate("2026-11-15"))).toEqual([
+      { securityId: bbb, typeCode: "MRQ", occurredOn: "2026-12-11" },
+      { securityId: aaa, typeCode: "DIRS", occurredOn: "2026-12-10" },
+    ]);
+    const statements = financialStatementsRepository(db);
+    await statements.recordSymbol(aaa, "financial-filings", "9001", plainDate("2026-12-10"));
+    expect(await statements.securitiesBySymbol("financial-filings", ["9001", "9002"])).toEqual(new Map([["9001", aaa]]));
+    expect(await statements.symbolsFor("financial-filings", [aaa, bbb])).toEqual(new Map([[aaa, "9001"]]));
   });
 });
 

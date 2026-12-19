@@ -447,3 +447,40 @@ export function prescreenSignal(p: PrescreenSignalInput): Signal {
     },
   };
 }
+
+export interface AsxPrescreenSignalInput {
+  readonly total: DecimalInput;
+  readonly grade: string;
+  readonly measured: number;
+  readonly factors: number;
+  readonly period: string;
+  /** When the figures became public. */
+  readonly knownAt: PlainDate;
+  readonly valueLines: readonly string[];
+  readonly strongest: string;
+  readonly weakest: string;
+  /** Labels of the signals that led Orion to look, e.g. "Director buying". */
+  readonly ledBy: readonly string[];
+  /** Provider accuracy for the lines used, e.g. 0.823. */
+  readonly accuracy: number | null;
+}
+
+/**
+ * An ASX company flagged by free signals got Orion's discovery pre-screen on
+ * provider-standardised figures (FinancialFilings, D-048). The figures are not
+ * checked against the report, so the card says so.
+ */
+export function asxPrescreenSignal(p: AsxPrescreenSignalInput): Signal {
+  const total = toDecimal(p.total).toFixed(1);
+  const accuracy = p.accuracy === null ? "" : `, rated about ${Math.round(p.accuracy * 100)}% accurate by the provider`;
+  const what = `Discovery pre-screen ${total}/100 (confidence ${p.grade}, ${p.measured} of ${p.factors} factors measured) from ${p.period} figures standardised by FinancialFilings${accuracy}, looked at because of: ${p.ledBy.join(", ")}`;
+  return {
+    kind: "discovery_prescreen",
+    direction: "opportunity",
+    summary: `${what}. ${p.valueLines.join("; ")}. Strongest: ${p.strongest}; weakest: ${p.weakest}. Figures not checked against the annual report; no price or valuation is checked yet.`,
+    firstAvailableOn: p.knownAt,
+    card: {
+      evidence: answer(`${p.valueLines.join("; ")} (FinancialFilings standardised ${p.period} statements, computed by Orion's ratio library; not checked against the report).`, "analytical_inference"),
+    },
+  };
+}

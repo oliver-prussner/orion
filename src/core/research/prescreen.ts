@@ -78,11 +78,23 @@ export interface PrescreenResult {
  * Pre-screens one company; null when it has no latest year, too little
  * revenue, or fewer than half the factors measured (confidence D).
  */
-export function prescreenCompany(figures: UniverseCompanyFigures, asOf: PlainDate, source: string): PrescreenResult | null {
+export function prescreenCompany(
+  figures: Pick<UniverseCompanyFigures, "cik" | "periods" | "ratios">,
+  asOf: PlainDate,
+  source: string,
+  options: {
+    /** Revenue floor in the figures' currency; US$100m by default. */
+    minRevenue?: Decimal;
+    /** Evidence category: 2 for filed figures (SEC), 7 for provider-standardised ones not checked against the report. */
+    category?: number;
+    /** When the figures became known; the period end by default. */
+    knownAt?: PlainDate;
+  } = {},
+): PrescreenResult | null {
   const latest = figures.periods.at(-1);
   const revenue = latest?.lines.revenue;
-  if (!latest || !revenue || revenue.lessThan(MIN_PRESCREEN_REVENUE)) return null;
-  const evidence: InputEvidence = { asOf: latest.periodEnd, category: 2, source, period: latest.fiscalPeriod };
+  if (!latest || !revenue || revenue.lessThan(options.minRevenue ?? MIN_PRESCREEN_REVENUE)) return null;
+  const evidence: InputEvidence = { asOf: options.knownAt ?? latest.periodEnd, category: options.category ?? 2, source, period: latest.fiscalPeriod };
   const inputs: Record<string, ScoreInputs[string]> = {};
   const values: Record<string, Decimal> = {};
   for (const key of PRESCREEN_KEYS) {
@@ -99,4 +111,17 @@ export function prescreenCompany(figures: UniverseCompanyFigures, asOf: PlainDat
 /** Highest pre-screen first; ties go to the larger company, then the CIK. */
 export function rankPrescreens(results: readonly PrescreenResult[]): PrescreenResult[] {
   return [...results].sort((a, b) => b.result.total!.comparedTo(a.result.total!) || b.revenue.comparedTo(a.revenue) || a.cik.localeCompare(b.cik));
+}
+
+const percent = (d: Decimal) => `${d.times(100).toFixed(1)}%`;
+
+/** The measured values in words, in template order, e.g. "Operating margin 18.2%". */
+export function prescreenValueLines(r: Pick<PrescreenResult, "values">): string[] {
+  return PRESCREEN_TEMPLATE.pillars.flatMap((p) =>
+    p.subFactors.flatMap((f) => {
+      const v = r.values[f.key];
+      if (!v) return [];
+      return [`${f.label} ${f.key === "debt_to_equity" ? `${v.toFixed(2)}x` : percent(v)}`];
+    }),
+  );
 }

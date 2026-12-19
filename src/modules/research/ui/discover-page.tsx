@@ -355,12 +355,22 @@ function Themes({ themes }: { themes: readonly ({ id: string; name: string; desc
   );
 }
 
-/** The latest discovery run's candidates (signal "discovery_prescreen"), in rank order. */
+/** How long ASX pre-screens stay in "Found by Orion" (the ASX follow-up runs monthly, a few names at a time). */
+const ASX_FOUND_DAYS = 90;
+
+/**
+ * Discovery candidates (signal "discovery_prescreen"): the latest US run in
+ * rank order, then the ASX follow-ups of the last 90 days, newest first.
+ */
 function foundByOrion(signals: readonly IdeaSignal[]): IdeaSignal[] {
   const mine = signals.filter((s) => s.kind === "discovery_prescreen");
-  const latest = mine.reduce<string | null>((ref, s) => (ref === null || s.reference > ref ? s.reference : ref), null);
+  const us = mine.filter((s) => s.reference.startsWith("prescreen:"));
+  const latest = us.reduce<string | null>((ref, s) => (ref === null || s.reference > ref ? s.reference : ref), null);
   // The job records each run's candidates best first.
-  return mine.filter((s) => s.reference === latest).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const usLatest = us.filter((s) => s.reference === latest).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+  const since = Date.now() - ASX_FOUND_DAYS * 24 * 3600 * 1000;
+  const asx = mine.filter((s) => s.reference.startsWith("prescreen-asx:") && s.createdAt.getTime() >= since).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  return [...usLatest, ...asx];
 }
 
 function FoundByOrion({ signals, securities, stageOf }: { signals: readonly IdeaSignal[]; securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>; stageOf: ReadonlyMap<string, IdeaStage> }) {
@@ -371,7 +381,8 @@ function FoundByOrion({ signals, securities, stageOf }: { signals: readonly Idea
       </h2>
       <p className="mt-1 text-sm text-muted">
         Each month Orion pre-screens every US company that files with the SEC on two years of figures (profitability, cash generation, growth, balance sheet) and opens the best ones you do not hold, watch or already
-        have as ideas. A pre-screen is a first look, not a quality score: no price, valuation or judgement is in it. ASX companies are not pre-screened yet because there is no free source of their figures for the whole market.
+        have as ideas. A pre-screen is a first look, not a quality score: no price, valuation or judgement is in it. There is no free source of figures for the whole ASX, so on the 20th Orion pre-screens a few ASX companies
+        that recent director-dealing, substantial-holder or takeover announcements point to, on figures standardised by FinancialFilings that are not checked against the annual report.
       </p>
       {signals.length === 0 ? (
         <p className="mt-2 text-sm text-muted">Nothing found yet. The first run is on the first Saturday of the month, after the US figures are refreshed.</p>
