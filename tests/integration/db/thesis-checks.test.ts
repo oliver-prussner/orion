@@ -1,8 +1,11 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { automationRunDeps, runAutomation } from "@/core/automations";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
+import { plainDate } from "@/core/finance";
 import { thesisState } from "@/core/theses/health";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -64,5 +67,30 @@ describe("structured theses (#191)", () => {
     expect((await thesisChecksRepository(db, BOB).latest([thesis.id])).size).toBe(0);
     await thesisChecksRepository(db, ALICE).record([{ thesisId: thesis.id, indicatorKey: "p1i2", status: "pass", source: "manual" }]);
     await expect(client.query(`update thesis_checks set status = 'fail'`)).rejects.toThrow(/permanent record/);
+  });
+});
+
+describe("broken-pillar alerts (#191)", () => {
+  it("alerts once when the current thesis breaks, and again only after it recovers", async () => {
+    const other = (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "THB", name: "THESIS BREAK LTD", type: "stock", currency: "AUD" }, BOB, "test")).id;
+    const thesis = await journalRepository(db, BOB).addThesis({ securityId: other, statement: "s", wouldChangeMyMind: "w", pillars });
+    const checks = thesisChecksRepository(db, BOB);
+    const repo = automationsRepository(db, BOB);
+    const a = await repo.create({ name: "Broken theses", kind: "thesis_broken", config: {}, schedule: "daily", minMateriality: "notable" });
+    const run = (day: string) => runAutomation(automationRunDeps(db, BOB), a, { trigger: "manual", runDate: plainDate(day) });
+
+    expect(await run("2027-01-04")).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+    await checks.record([{ thesisId: thesis.id, indicatorKey: "p1i1", status: "fail", value: "0.12", period: "FY2026", source: "statements" }]);
+    expect(await run("2027-01-05")).toMatchObject({ alertsRaised: 1 });
+    const alert = (await repo.listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert).toMatchObject({ title: "THB: a thesis pillar has broken", materiality: "material", securityId: other });
+    expect(alert.reason).toBe("Margins expand: Operating margin (0.12, FY2026) failed. Kill criteria: Operating margin below 10%");
+    expect((await repo.listRuns(a.id))[0]!.summary).toBe("Checked 1 thesis, 1 broken, 1 new alert.");
+
+    expect(await run("2027-01-06")).toMatchObject({ alertsRaised: 0 });
+    await checks.record([{ thesisId: thesis.id, indicatorKey: "p1i1", status: "pass", value: "0.16", period: "FY2026", source: "statements" }]);
+    expect(await run("2027-01-07")).toMatchObject({ alertsRaised: 0 });
+    await checks.record([{ thesisId: thesis.id, indicatorKey: "p1i1", status: "fail", value: "0.09", period: "FY2027", source: "statements" }]);
+    expect(await run("2027-01-08")).toMatchObject({ alertsRaised: 1 });
   });
 });

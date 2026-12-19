@@ -1,6 +1,8 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { catalystsRepository } from "@/core/db/repositories/catalysts";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
@@ -9,6 +11,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
+import { currentThesisStates } from "@/core/theses/current";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
 
@@ -24,6 +27,7 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   const vapid = vapidConfigFromEnv();
   return {
     catalysts: catalystsRepository(db, userId),
+    theses: (ids) => currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
     automations: automationsRepository(db, userId),
     prices,

@@ -56,6 +56,9 @@ export const catalystReminderConfig = z.object({
   daysBefore: z.coerce.number({ message: "Days ahead must be a whole number" }).int("Days ahead must be a whole number").min(0, "Days ahead must be 0 to 90").max(90, "Days ahead must be 0 to 90"),
 });
 
+/** Broken-pillar alerts (#191) have no settings: a pillar breaks when one of its indicators fails. */
+export const thesisBrokenConfig = z.object({}).strict();
+
 export type CatalystReminderConfig = z.infer<typeof catalystReminderConfig>;
 
 export type PriceThresholdConfig = z.infer<typeof priceThresholdConfig>;
@@ -96,7 +99,7 @@ export function ruleFor(kind: "price_threshold" | "price_move" | "margin_of_safe
 }
 
 /** Validates a config for storage; returns the normalised object. */
-export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder", config: unknown): Record<string, unknown> {
+export function validateConfig(kind: "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken", config: unknown): Record<string, unknown> {
   switch (kind) {
     case "price_threshold":
       return parse(priceThresholdConfig, config);
@@ -108,5 +111,7 @@ export function validateConfig(kind: "price_threshold" | "price_move" | "margin_
       return parse(portfolioSummaryConfig, config);
     case "catalyst_reminder":
       return parse(catalystReminderConfig, config);
+    case "thesis_broken":
+      return parse(thesisBrokenConfig, config);
   }
 }

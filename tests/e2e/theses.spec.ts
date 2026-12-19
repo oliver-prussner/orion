@@ -54,4 +54,8 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
 
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
+
+  // The dashboard lists the broken thesis under what needs attention.
+  await page.goto("/dashboard");
+  await expect(page.getByRole("link", { name: new RegExp(`${code}: thesis pillar broken \\(Main contract renewed\\)`) })).toBeVisible();
 });

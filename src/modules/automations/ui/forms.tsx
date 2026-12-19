@@ -7,7 +7,7 @@ const INITIAL: FormState = { status: "idle", message: "" };
 const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
 
-type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder";
+type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken";
 type Target = "security" | "watchlist" | "account" | "all";
 
 export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: string; name: string }[]; accounts: { id: string; name: string }[] }) {
@@ -17,7 +17,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
   const chooseKind = (next: Kind) => {
     setKind(next);
     if (next === "portfolio_summary") setTarget("account");
-    else if (next === "catalyst_reminder") setTarget("all");
+    else if (next === "catalyst_reminder" || next === "thesis_broken") setTarget("all");
     else if (target === "account" || target === "all") setTarget("security");
   };
   const [schedule, setSchedule] = useState("weekdays");
@@ -39,6 +39,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               Daily portfolio summary
             </option>
             <option value="catalyst_reminder">Upcoming catalyst dates</option>
+            <option value="thesis_broken">A thesis pillar breaks</option>
           </select>
         </label>
       </div>
@@ -52,6 +53,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             ) : (
               <>
                 {kind === "catalyst_reminder" && <option value="all">Every event in the calendar</option>}
+                {kind === "thesis_broken" && <option value="all">Every thesis</option>}
                 <option value="security">One security</option>
                 <option value="watchlist" disabled={watchlists.length === 0}>
                   A watchlist
@@ -125,6 +127,9 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             <input name="daysBefore" required inputMode="numeric" defaultValue="7" className={`${input} w-24`} />
             <span className="text-xs text-muted">0 = on the day. Uses the catalyst calendar below.</span>
           </label>
+        )}
+        {kind === "thesis_broken" && (
+          <p className="text-sm text-muted">Alerts once when a pillar of your current thesis breaks: an indicator fails its threshold or you mark it failed.</p>
         )}
         {kind === "margin_of_safety" && (
           <label className={label}>

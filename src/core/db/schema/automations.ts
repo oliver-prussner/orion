@@ -40,7 +40,7 @@ const ownRows = (table: string, userId: unknown) => {
   ];
 };
 
-export const automationKindEnum = pgEnum("automation_kind", ["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder"]);
+export const automationKindEnum = pgEnum("automation_kind", ["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder", "thesis_broken"]);
 /** Which days a daily-cron automation runs on (Sydney dates). */
 export const automationScheduleEnum = pgEnum("automation_schedule", ["daily", "weekdays", "weekly"]);
 export const materialityEnum = pgEnum("materiality", ["info", "notable", "material"]);

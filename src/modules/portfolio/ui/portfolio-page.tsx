@@ -4,9 +4,13 @@ import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type HoldingValue, type PerformanceOutcome, type PlainDate } from "@/core/finance";
 import { accountPerformance, portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
+import { currentThesisStates } from "@/core/theses/current";
+import type { Health } from "@/core/finance";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -105,6 +109,13 @@ async function AccountSection({
   }
   const performance = state ? await accountPerformance(db, userId, account.id, today) : null;
   const values = new Map((snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]));
+  const theses = state
+    ? await currentThesisStates(
+        { journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) },
+        state.holdings.map((h) => h.securityId),
+      )
+    : new Map();
+  const health = new Map([...theses].map(([id, t]) => [id, t.state.health as Health | null]));
 
   return (
     <article aria-labelledby={`account-${account.id}`} className="flex flex-col gap-6">
@@ -119,7 +130,7 @@ async function AccountSection({
             Holdings cannot be worked out until this is fixed: {ledgerProblem}
           </p>
         )}
-        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} values={values} />}
+        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} values={values} theses={health} />}
       </div>
 
       {performance && (
@@ -172,11 +183,14 @@ function HoldingsTable({
   securities,
   currency,
   values,
+  theses,
 }: {
   state: AccountState;
   securities: Map<string, SecurityRow>;
   currency: string;
   values: Map<string, HoldingValue>;
+  /** Current thesis health per held security (#191); a missing entry means no thesis. */
+  theses: Map<string, Health | null>;
 }) {
   if (state.holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
   return (
@@ -191,7 +205,8 @@ function HoldingsTable({
           <th className="py-1 pr-3 text-right font-normal">Last price</th>
           <th className="py-1 pr-3 text-right font-normal">Value ({currency})</th>
           <th className="py-1 pr-3 text-right font-normal">Unrealised gain</th>
-          <th className="py-1 font-normal">Held since</th>
+          <th className="py-1 pr-3 font-normal">Held since</th>
+          <th className="py-1 font-normal">Thesis</th>
         </tr>
       </thead>
       <tbody>
@@ -206,13 +221,24 @@ function HoldingsTable({
               <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase, 2)}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
               <PriceCells value={values.get(h.securityId)} />
-              <td className="py-1">{h.firstAcquiredOn}</td>
+              <td className="py-1 pr-3">{h.firstAcquiredOn}</td>
+              <td className="py-1">
+                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-red-600 underline" : "underline"}>
+                  {thesisWords(theses, h.securityId)}
+                </Link>
+              </td>
             </tr>
           );
         })}
       </tbody>
     </table>
   );
+}
+
+function thesisWords(theses: Map<string, Health | null>, securityId: string): string {
+  if (!theses.has(securityId)) return "None yet";
+  const health = theses.get(securityId);
+  return health === "broken" ? "Broken" : health === "watch" ? "On watch" : health === "intact" ? "Intact" : "Written";
 }
 
 function PriceCells({ value }: { value: HoldingValue | undefined }) {

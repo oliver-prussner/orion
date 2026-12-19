@@ -123,13 +123,13 @@ describe("buildRows", () => {
       new Map([close("AAA", "2026-12-15", "1.55")]),
       new Map([["item-AAA", close("AAA", "2026-11-02", "1.10")[1]]]),
       new Map([["sec-AAA", { status: "draft", versionId: "v1" }]]),
-      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2 }]]),
+      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2, health: null }]]),
     );
     expect(row!.lastClose).toEqual({ close: "1.55", date: "2026-12-15", currency: "AUD" });
     expect(row!.sinceAdded!.fraction.times(100).toFixed(2)).toBe("40.91");
     expect(row!.vsEntry!.times(100).toFixed(2)).toBe("-22.50");
     expect(row!.research).toEqual({ status: "draft", versionId: "v1" });
-    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2 });
+    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2, health: null });
   });
 
   it("shows no change across currencies or from a zero close", () => {

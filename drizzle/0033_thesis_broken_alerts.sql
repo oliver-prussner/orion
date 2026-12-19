@@ -1,0 +1,1 @@
+ALTER TYPE "public"."automation_kind" ADD VALUE 'thesis_broken';

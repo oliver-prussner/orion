@@ -66,13 +66,13 @@ export function journalRepository(db: Database, userId: string) {
         .orderBy(desc(theses.versionNumber));
     },
 
-    /** The current thesis per security id, for holdings, watchlists and the dashboard. */
-    async currentTheses(securityIds: readonly string[]): Promise<Map<string, ThesisRow>> {
-      if (securityIds.length === 0) return new Map();
+    /** The current thesis per security id (every security when no ids are given), for holdings, watchlists and the dashboard. */
+    async currentTheses(securityIds?: readonly string[]): Promise<Map<string, ThesisRow>> {
+      if (securityIds?.length === 0) return new Map();
       const rows = await db
         .select()
         .from(theses)
-        .where(and(eq(theses.userId, userId), inArray(theses.securityId, [...securityIds])))
+        .where(and(eq(theses.userId, userId), securityIds ? inArray(theses.securityId, [...securityIds]) : undefined))
         .orderBy(desc(theses.versionNumber));
       const result = new Map<string, ThesisRow>();
       for (const row of rows) if (!result.has(row.securityId)) result.set(row.securityId, row);

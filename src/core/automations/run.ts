@@ -18,7 +18,9 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
-import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
+import type { CurrentThesis } from "@/core/theses/current";
+import { brokenSummary } from "@/core/theses/current";
+import { AutomationConfigError, catalystReminderConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
@@ -46,6 +48,8 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Current thesis and its health per security (all of the user's theses without ids). */
+  readonly theses: (securityIds?: readonly string[]) => Promise<Map<string, CurrentThesis>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -168,6 +172,11 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
+    if (automation.kind === "thesis_broken") {
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await checkTheses(deps, automation, run.id, options.runDate)) }, now());
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
     if (automation.kind === "catalyst_reminder") {
       const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
@@ -267,6 +276,45 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
   }
   const window = daysBefore === 0 ? "today" : `in the next ${plural(daysBefore, "day")}`;
   return { results, alerts, summary: `${plural(due.length, "event")} ${window}.` };
+}
+
+/**
+ * Broken-pillar alerts (issue #191): one alert when a thesis turns broken,
+ * edge-triggered per security like the price rules, so a thesis that stays
+ * broken alerts once and can alert again after it recovers.
+ */
+async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, runId: string, runDate: PlainDate) {
+  const parsed = thesisBrokenConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid thesis alert settings");
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const theses = await deps.theses(ids);
+  const labels = await deps.securityLabels([...theses.keys()]);
+  const results: Record<string, TargetResult> = {};
+  const current = new Map<string, RuleStatus>();
+  for (const [securityId, { state }] of theses) {
+    if (state.health === null) continue;
+    const broken = state.health === "broken";
+    const reason = broken ? brokenSummary(state).join(" ") : state.health === "watch" ? "Some indicators have no data or check yet." : "Every pillar holds.";
+    results[securityId] = { status: broken ? "fired" : "clear", reason, materiality: broken ? "material" : "info" };
+    current.set(securityId, broken ? "fired" : "clear");
+  }
+  const previous = previousStatuses(await deps.automations.previousFinishedRun(automation.id, runId));
+  const alerts: NewAlert[] = [];
+  for (const securityId of newlyFired(previous, current)) {
+    if (!meetsMateriality("material", automation.minMateriality)) continue;
+    const { thesis } = theses.get(securityId)!;
+    alerts.push({
+      securityId,
+      materiality: "material",
+      title: `${labels.get(securityId)?.ticker ?? "Security"}: a thesis pillar has broken`,
+      reason: results[securityId]!.reason,
+      figures: { thesisId: thesis.id, versionNumber: thesis.versionNumber },
+      evidence: [{ source: `Thesis version ${thesis.versionNumber} and its latest indicator checks` }],
+      dedupeKey: `${automation.id}:thesis:${thesis.id}:${runDate}`,
+    });
+  }
+  const brokenCount = [...current.values()].filter((s) => s === "fired").length;
+  return { results, alerts, summary: `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(alerts.length, "new alert")}.` };
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

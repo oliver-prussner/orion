@@ -54,7 +54,7 @@ export interface WatchlistReadDeps {
   /** Research status per security id (research store); absent until research is wired in. */
   researchStatus?: (securityIds: readonly string[]) => Promise<Map<string, ResearchStatus>>;
   /** Current thesis statement per security id (research journal). */
-  theses?: (securityIds: readonly string[]) => Promise<Map<string, { statement: string; versionNumber: number }>>;
+  theses?: (securityIds: readonly string[]) => Promise<Map<string, { statement: string; versionNumber: number; health?: "intact" | "watch" | "broken" | null }>>;
 }
 
 const toEntry = (input: AddItemInput): WatchlistEntry => ({
@@ -164,7 +164,8 @@ export interface WatchlistRowView {
   vsEntry: Decimal | null;
   research: ResearchStatus | null;
   /** The current thesis, versioned in the research journal; null when none is written. */
-  thesis: { statement: string; versionNumber: number } | null;
+  /** health is null when the thesis has no pillars to check (#191). */
+  thesis: { statement: string; versionNumber: number; health: "intact" | "watch" | "broken" | null } | null;
 }
 
 function change(from: StoredClose | undefined, to: StoredClose | undefined) {
@@ -177,7 +178,7 @@ export function buildRows(
   latest: Map<string, StoredClose>,
   whenAdded: Map<string, StoredClose>,
   research: Map<string, ResearchStatus> | null,
-  theses: Map<string, { statement: string; versionNumber: number }> | null = null,
+  theses: Map<string, { statement: string; versionNumber: number; health?: "intact" | "watch" | "broken" | null }> | null = null,
 ): WatchlistRowView[] {
   return items.map((v) => {
     const last = latest.get(v.security.id);
@@ -199,7 +200,7 @@ export function buildRows(
       research: research?.get(v.security.id) ?? null,
       thesis: (() => {
         const t = theses?.get(v.security.id);
-        return t ? { statement: t.statement, versionNumber: t.versionNumber } : null;
+        return t ? { statement: t.statement, versionNumber: t.versionNumber, health: t.health ?? null } : null;
       })(),
     };
   });

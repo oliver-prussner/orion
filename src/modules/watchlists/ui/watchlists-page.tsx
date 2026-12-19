@@ -3,12 +3,14 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import type { Decimal } from "@/core/finance";
+import { currentThesisStates } from "@/core/theses/current";
 import { watchlistsModule } from "../index";
 import { watchlistRows, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, deleteWatchlistAction, removeItemAction } from "./actions";
@@ -78,6 +80,8 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
   );
 }
 
+const HEALTH_WORDS = { intact: "thesis intact", watch: "thesis on watch", broken: "thesis broken" } as const;
+
 async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
   const db = getDb();
   const research = researchRepository(db, userId);
@@ -87,7 +91,10 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
       watchlists: watchlistsRepository(db, userId),
       prices: pricesRepository(db),
       researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())),
-      theses: (ids) => journal.currentTheses(ids),
+      theses: async (ids) => {
+        const states = await currentThesisStates({ journal, checks: thesisChecksRepository(db, userId) }, ids);
+        return new Map([...states].map(([id, { thesis, state }]) => [id, { statement: thesis.statement, versionNumber: thesis.versionNumber, health: state.health }]));
+      },
     },
     list.id,
   );
@@ -195,7 +202,10 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 <div className="text-xs text-muted">{researchLabel(r.research)}</div>
                 <div className="mt-1 max-w-xs text-xs">
                   {r.thesis ? (
-                    <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
+                    <>
+                      <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
+                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-red-600" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
+                    </>
                   ) : (
                     <span className="text-muted">No thesis yet</span>
                   )}
