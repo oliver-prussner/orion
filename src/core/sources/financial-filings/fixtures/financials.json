@@ -115,6 +115,81 @@
        "trust_tier_accuracy": 0.823
       }
      ]
+    },
+    {
+     "statement_type": "BS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "total_equity",
+       "name": "total_equity",
+       "value": "205000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_common_equity",
+       "name": "total_common_equity",
+       "value": "200000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_debt_bs",
+       "name": "total_debt_bs",
+       "value": "50000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_current_debt_bs",
+       "name": "total_current_debt_bs",
+       "value": "10000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_non_current_debt_bs",
+       "name": "total_non_current_debt_bs",
+       "value": "40000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_leases",
+       "name": "capital_leases",
+       "value": "7000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2025-08-28T22:29:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
     }
    ]
   },
@@ -199,6 +274,81 @@
        "code": "capital_expenditure_cf",
        "name": "capital_expenditure_cf",
        "value": "-8000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      }
+     ]
+    },
+    {
+     "statement_type": "BS",
+     "currency": {
+      "code": "AUD"
+     },
+     "is_comparative": false,
+     "line_items": [
+      {
+       "code": "total_equity",
+       "name": "total_equity",
+       "value": "185000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_common_equity",
+       "name": "total_common_equity",
+       "value": "180000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_debt_bs",
+       "name": "total_debt_bs",
+       "value": "45000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_current_debt_bs",
+       "name": "total_current_debt_bs",
+       "value": "5000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "total_non_current_debt_bs",
+       "name": "total_non_current_debt_bs",
+       "value": "45000000.00",
+       "raw_value": null,
+       "scale": null,
+       "currency": "AUD",
+       "available_at": "2024-08-27T22:00:00+00:00",
+       "trust_grade": "silver",
+       "trust_tier_accuracy": 0.823
+      },
+      {
+       "code": "capital_leases",
+       "name": "capital_leases",
+       "value": "7000000.00",
        "raw_value": null,
        "scale": null,
        "currency": "AUD",

@@ -1,0 +1,36 @@
+name: Backtest
+
+# Discovery pre-screen backtest (D-048, #203) on free SEC frames. Runs from
+# GitHub's servers when the backtest code changes on main, or by hand. The log
+# is public: it prints aggregates only, never a company.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backtest
+  cancel-in-progress: false
+
+jobs:
+  prescreen:
+    name: Pre-screen backtest
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Run backtest
+        env:
+          RUN_BACKTEST: "1"
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        run: npx vitest run scripts/backtest/prescreen.test.ts --reporter=verbose
