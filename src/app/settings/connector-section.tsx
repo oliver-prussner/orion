@@ -1,11 +1,10 @@
 import { headers } from "next/headers";
 import { Suspense } from "react";
+import { appOrigin } from "@/core/auth/origin";
 
 async function ConnectorAddress() {
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "this-site";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return <code className="break-all rounded border border-border px-2 py-1 text-sm">{`${proto}://${host}/api/mcp`}</code>;
+  const origin = appOrigin(await headers());
+  return <code className="break-all rounded border border-border px-2 py-1 text-sm">{`${origin}/api/mcp`}</code>;
 }
 
 /**

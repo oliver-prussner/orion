@@ -1,6 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
-import { isE2eAuthBypass, readAuthConfig } from "./config";
+import { isAllowedEmail, isE2eAuthBypass, readAuthConfig } from "./config";
 
 /**
  * Supabase client for Server Components, Server Actions and Route Handlers,
@@ -25,13 +25,20 @@ export async function createSupabaseServerClient() {
   });
 }
 
-/** The signed-in user's id and email from a verified token, or null. */
+/**
+ * The signed-in user's id and email from a verified token, or null. The
+ * allow-list is checked here as well as in the proxy (#244), so a route the
+ * proxy matcher misses, or a token for an email removed from the list, still
+ * gets no user.
+ */
 export async function currentUser(): Promise<{ id: string; email: string } | null> {
+  const config = readAuthConfig();
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase.auth.getClaims();
   if (error || !data?.claims) return null;
   const { sub, email } = data.claims;
   if (typeof sub !== "string" || typeof email !== "string") return null;
+  if (!isAllowedEmail(config, email)) return null;
   return { id: sub, email };
 }
 
