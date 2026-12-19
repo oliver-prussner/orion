@@ -21,6 +21,7 @@ import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ThesisStructure } from "./thesis-structure";
 import { CashFlowSection } from "./cash-flow-section";
+import { BiasSection } from "./bias-section";
 import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RetrospectiveSection } from "./retrospective-section";
@@ -232,6 +233,18 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         currency={security.currency}
         today={today}
         decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
+      />
+
+      <BiasSection
+        db={db}
+        userId={user.id}
+        securityId={securityId}
+        today={today}
+        theses={theses}
+        decisions={decisions}
+        notes={notes}
+        bearCases={bearCases}
+        researchVersions={versions}
       />
 
       <PredictionsSection db={db} userId={user.id} securityId={securityId} />
