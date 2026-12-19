@@ -337,6 +337,13 @@
       "when": 1797686819192,
       "tag": "0047_research_analyst_fields",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797688460506,
+      "tag": "0048_alert_levels",
+      "breakpoints": true
     }
   ]
 }

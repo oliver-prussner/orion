@@ -101,7 +101,7 @@ describe("broken-pillar alerts (#191)", () => {
     await checks.record([{ thesisId: thesis.id, indicatorKey: "00000000-0000-4000-8000-000000000011", status: "fail", value: "0.12", period: "FY2026", source: "statements" }]);
     expect(await run("2027-01-05")).toMatchObject({ alertsRaised: 1 });
     const alert = (await repo.listAlerts()).find((x) => x.automationId === a.id)!;
-    expect(alert).toMatchObject({ title: "THB: a thesis pillar has broken", materiality: "material", securityId: other });
+    expect(alert).toMatchObject({ title: "THB: a thesis pillar has broken", materiality: "material", securityId: other, level: "act_now" });
     expect(alert.reason).toBe("Margins expand: Operating margin (0.12, FY2026) failed. Kill criteria: Operating margin below 10%");
     expect((await repo.listRuns(a.id))[0]!.summary).toBe("Checked 1 thesis, 1 broken, 1 new alert.");
 
