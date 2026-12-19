@@ -79,3 +79,15 @@ test("the connector endpoint refuses calls without an Orion token", async ({ req
   expect(response.status()).toBe(401);
   expect(response.headers()["www-authenticate"]).toContain("/.well-known/oauth-protected-resource/api/mcp");
 });
+
+test("links into Settings land on their section", async ({ page }) => {
+  // The dashboard's data-quality and job-health items link here.
+  for (const [anchor, heading] of [
+    ["data-quality", "Data quality"],
+    ["job-health", "Scheduled jobs"],
+  ] as const) {
+    await page.goto(`/settings#${anchor}`);
+    await expect(page.locator(`#${anchor}`)).toBeAttached();
+    await expect(page.locator(`#${anchor}`)).toContainText(heading);
+  }
+});

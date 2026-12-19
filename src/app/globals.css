@@ -57,3 +57,8 @@ main table,
 main .overflow-x-auto {
   position: relative;
 }
+
+/* Code fields show capitals as you type; their "e.g. BHP" hint keeps its own case. */
+input.uppercase::placeholder {
+  text-transform: none;
+}
