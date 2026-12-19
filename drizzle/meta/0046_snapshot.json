@@ -1,5 +1,5 @@
 {
-  "id": "9371f5d7-6c73-4d4e-8d28-c46574eca2ed",
+  "id": "9e1b1b04-3b9f-4b13-8607-1b7d1955d13e",
   "prevId": "c4d016a9-86ee-4e6e-b339-5cd0d232d496",
   "version": "7",
   "dialect": "postgresql",
@@ -4761,6 +4761,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gate_override_reason": {
+          "name": "gate_override_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4894,6 +4900,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_gate_override_length": {
+          "name": "investment_decisions_gate_override_length",
+          "value": "gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000"
+        },
         "investment_decisions_changed_by_orion_length": {
           "name": "investment_decisions_changed_by_orion_length",
           "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
@@ -8284,6 +8294,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "bear_case_max_age_days": {
+          "name": "bear_case_max_age_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "averaging_down_fall_percent": {
+          "name": "averaging_down_fall_percent",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "other_rules": {
           "name": "other_rules",
           "type": "text",
@@ -8380,6 +8402,14 @@
         "investment_policy_versions_other_rules": {
           "name": "investment_policy_versions_other_rules",
           "value": "other_rules is null or char_length(other_rules) <= 4000"
+        },
+        "investment_policy_versions_bear_case_age": {
+          "name": "investment_policy_versions_bear_case_age",
+          "value": "bear_case_max_age_days is null or bear_case_max_age_days between 7 and 1095"
+        },
+        "investment_policy_versions_averaging_down": {
+          "name": "investment_policy_versions_averaging_down",
+          "value": "averaging_down_fall_percent is null or (averaging_down_fall_percent > 0 and averaging_down_fall_percent < 100)"
         },
         "investment_policy_versions_horizon": {
           "name": "investment_policy_versions_horizon",
@@ -9122,506 +9152,6 @@
         "bear_case_claim_links_argument_index": {
           "name": "bear_case_claim_links_argument_index",
           "value": "argument_index >= 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.bear_case_debate_claim_links": {
-      "name": "bear_case_debate_claim_links",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "debate_id": {
-          "name": "debate_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "claim_id": {
-          "name": "claim_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "round_index": {
-          "name": "round_index",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "side": {
-          "name": "side",
-          "type": "debate_side",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ref": {
-          "name": "ref",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "bear_case_debate_claim_links_ref_uq": {
-          "name": "bear_case_debate_claim_links_ref_uq",
-          "columns": [
-            {
-              "expression": "debate_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "ref",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "bear_case_debate_claim_links_claim_idx": {
-          "name": "bear_case_debate_claim_links_claim_idx",
-          "columns": [
-            {
-              "expression": "claim_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "bear_case_debate_claim_links_user_id_users_id_fk": {
-          "name": "bear_case_debate_claim_links_user_id_users_id_fk",
-          "tableFrom": "bear_case_debate_claim_links",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "bear_case_debate_claim_links_debate_id_bear_case_debates_id_fk": {
-          "name": "bear_case_debate_claim_links_debate_id_bear_case_debates_id_fk",
-          "tableFrom": "bear_case_debate_claim_links",
-          "tableTo": "bear_case_debates",
-          "columnsFrom": [
-            "debate_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "bear_case_debate_claim_links_claim_id_claims_id_fk": {
-          "name": "bear_case_debate_claim_links_claim_id_claims_id_fk",
-          "tableFrom": "bear_case_debate_claim_links",
-          "tableTo": "claims",
-          "columnsFrom": [
-            "claim_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "bear_case_debate_claim_links_select_own": {
-          "name": "bear_case_debate_claim_links_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debate_claim_links\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debate_claim_links_insert_own": {
-          "name": "bear_case_debate_claim_links_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"bear_case_debate_claim_links\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debate_claim_links_update_own": {
-          "name": "bear_case_debate_claim_links_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debate_claim_links\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"bear_case_debate_claim_links\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debate_claim_links_delete_own": {
-          "name": "bear_case_debate_claim_links_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debate_claim_links\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "bear_case_debate_claim_links_ref_format": {
-          "name": "bear_case_debate_claim_links_ref_format",
-          "value": "ref ~ '^C[0-9]{1,4}$'"
-        },
-        "bear_case_debate_claim_links_round_index": {
-          "name": "bear_case_debate_claim_links_round_index",
-          "value": "round_index >= 0"
-        }
-      },
-      "isRLSEnabled": true
-    },
-    "public.bear_case_debates": {
-      "name": "bear_case_debates",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "bear_case_id": {
-          "name": "bear_case_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "version_number": {
-          "name": "version_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "bear_case_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'draft'"
-        },
-        "format_version": {
-          "name": "format_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "template_version": {
-          "name": "template_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "as_of": {
-          "name": "as_of",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rounds": {
-          "name": "rounds",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "judge_summary": {
-          "name": "judge_summary",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "unanswered_count": {
-          "name": "unanswered_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "partly_answered_count": {
-          "name": "partly_answered_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "produced_by": {
-          "name": "produced_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ai_run_id": {
-          "name": "ai_run_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "file_sha256": {
-          "name": "file_sha256",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_at": {
-          "name": "published_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "bear_case_debates_number_uq": {
-          "name": "bear_case_debates_number_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "bear_case_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "version_number",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "bear_case_debates_user_file_uq": {
-          "name": "bear_case_debates_user_file_uq",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "file_sha256",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "bear_case_debates_user_security_idx": {
-          "name": "bear_case_debates_user_security_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "bear_case_debates_user_id_users_id_fk": {
-          "name": "bear_case_debates_user_id_users_id_fk",
-          "tableFrom": "bear_case_debates",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "bear_case_debates_bear_case_id_bear_cases_id_fk": {
-          "name": "bear_case_debates_bear_case_id_bear_cases_id_fk",
-          "tableFrom": "bear_case_debates",
-          "tableTo": "bear_cases",
-          "columnsFrom": [
-            "bear_case_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "bear_case_debates_security_id_securities_id_fk": {
-          "name": "bear_case_debates_security_id_securities_id_fk",
-          "tableFrom": "bear_case_debates",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "bear_case_debates_ai_run_id_ai_runs_id_fk": {
-          "name": "bear_case_debates_ai_run_id_ai_runs_id_fk",
-          "tableFrom": "bear_case_debates",
-          "tableTo": "ai_runs",
-          "columnsFrom": [
-            "ai_run_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "bear_case_debates_select_own": {
-          "name": "bear_case_debates_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debates\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debates_insert_own": {
-          "name": "bear_case_debates_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"bear_case_debates\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debates_update_own": {
-          "name": "bear_case_debates_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debates\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"bear_case_debates\".\"user_id\" = (select auth.uid())"
-        },
-        "bear_case_debates_delete_own": {
-          "name": "bear_case_debates_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"bear_case_debates\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "bear_case_debates_number_positive": {
-          "name": "bear_case_debates_number_positive",
-          "value": "version_number > 0"
-        },
-        "bear_case_debates_counts": {
-          "name": "bear_case_debates_counts",
-          "value": "unanswered_count >= 0 and partly_answered_count >= 0"
-        },
-        "bear_case_debates_published_at": {
-          "name": "bear_case_debates_published_at",
-          "value": "(status = 'published') = (published_at is not null)"
         }
       },
       "isRLSEnabled": true
@@ -12947,14 +12477,6 @@
         "moderate",
         "weak",
         "insufficient_evidence"
-      ]
-    },
-    "public.debate_side": {
-      "name": "debate_side",
-      "schema": "public",
-      "values": [
-        "bull",
-        "bear"
       ]
     },
     "public.event_category": {

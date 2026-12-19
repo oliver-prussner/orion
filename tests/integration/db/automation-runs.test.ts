@@ -206,6 +206,19 @@ describe("running automations", () => {
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
     expect(alert.reason).toContain("30.67% below your intrinsic value of AUD 17.31 (valued 2026-12-16)");
     expect(alert.figures).toMatchObject({ close: "12", valuationVersionId: version.id });
+    expect(alert.level).toBe(alert.materiality === "material" ? "act_now" : "review_today");
+  });
+
+  it("counts pushed alerts for the weekly cap and marks each one once (D-041)", async () => {
+    const r = repo();
+    const ids = (await r.listAlerts()).map((a) => a.id).slice(0, 2);
+    expect(ids.length).toBe(2);
+    expect(await r.pushedSince(new Date("2026-12-01T00:00:00Z"))).toBe(0);
+    expect(await r.markPushed(ids, new Date("2026-12-17T00:00:00Z"))).toBe(2);
+    expect(await r.markPushed(ids, new Date("2026-12-18T00:00:00Z"))).toBe(0);
+    expect(await r.pushedSince(new Date("2026-12-10T00:00:00Z"))).toBe(2);
+    expect(await r.pushedSince(new Date("2026-12-17T00:00:01Z"))).toBe(0);
+    expect(await automationsRepository(db, "00000000-0000-4000-8000-00000000000b").pushedSince(new Date("2026-12-01T00:00:00Z"))).toBe(0);
   });
 
   it("raises each bias flag once in a bias review (issue #197)", async () => {

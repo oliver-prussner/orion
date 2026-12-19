@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { appOrigin } from "@/core/auth/origin";
 import { signedInUser } from "@/core/auth/server";
 import { inboxRepository } from "@/core/db/repositories/inbox";
 import { databaseConfigured, getDb } from "@/core/db/server";
@@ -12,9 +13,7 @@ async function GmailContent() {
   if (!databaseConfigured()) return <p className="text-sm text-muted">The database is not connected in this environment.</p>;
   const user = await signedInUser();
   if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const h = await headers();
-  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "this-site";
-  const proto = h.get("x-forwarded-proto") ?? (host.startsWith("localhost") || host.startsWith("127.") ? "http" : "https");
+  const origin = appOrigin(await headers());
   const keys = await inboxRepository(getDb(), user.id).activeKeys();
   return (
     <div className="flex flex-col gap-4">
@@ -36,7 +35,7 @@ async function GmailContent() {
           ))}
         </ul>
       )}
-      <GmailKeyForm endpoint={`${proto}://${host}/api/inbox/contract-notes`} />
+      <GmailKeyForm endpoint={`${origin}/api/inbox/contract-notes`} />
     </div>
   );
 }

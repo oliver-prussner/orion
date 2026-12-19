@@ -7,7 +7,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleDebateFile } from "@/core/research/fixtures/example-debate";
 import { ResearchImportError } from "@/core/research/import";
-import { importBearCaseFile } from "@/modules/research/services/import-bear-case";
+import { importBearCaseFile } from "@/core/research/import-bear-case";
 import { importDebateFile } from "@/modules/research/services/import-debate";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
