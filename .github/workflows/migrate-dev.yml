@@ -1,34 +1,62 @@
-name: Migrate dev database
+name: Migrate database
 
-# Applies committed migrations (drizzle/) to the Supabase dev project whenever
-# main changes them. The connection string lives only in the
-# SUPABASE_DEV_DATABASE_URL repository secret (Supabase "Session pooler" URI).
+# Applies committed migrations (drizzle/) to a Supabase project. Every push to
+# main that changes them migrates the dev project. The production project is
+# migrated only by hand ("Run workflow", target "prod") after the dev run has
+# passed (D-034). Connection strings live only in the repository secrets
+# SUPABASE_DEV_DATABASE_URL and SUPABASE_PROD_DATABASE_URL (Session pooler URIs).
+#
+# Since D-034 the migrations are first rehearsed on a throwaway copy of the dev
+# database (pg_dump into the runner's own Postgres, then `npm run db:migrate`
+# there). Only if the rehearsal passes are they applied to the dev database.
+# This catches a migration that fails against real rows before it can leave
+# the live schema half-applied.
 
 on:
   push:
     branches: [main]
     paths: ["drizzle/**"]
   workflow_dispatch:
+    inputs:
+      target:
+        description: Which database to migrate
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
 
 permissions:
   contents: read
 
 concurrency:
-  group: migrate-dev
+  group: migrate-${{ inputs.target || 'dev' }}
   cancel-in-progress: false
 
+env:
+  PGCLIENT: postgresql-client-17
+  TARGET: ${{ inputs.target || 'dev' }}
+
 jobs:
-  migrate:
-    name: Apply migrations to Supabase dev
+  rehearse:
+    name: Rehearse on a copy of the ${{ inputs.target || 'dev' }} database
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      COPY_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
       - name: Check the secret is set
         env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
         run: |
           if [ -z "$DATABASE_URL" ]; then
-            echo "::error::SUPABASE_DEV_DATABASE_URL is not set. See docs/PROGRESS.md (A2) for how to add it."
+            echo "::error::The SUPABASE_${TARGET^^}_DATABASE_URL secret is not set. See docs/IMPLEMENTATION_NOTES.md (A2 database) for how to add it."
             exit 1
           fi
           # Explain common copy-paste problems without printing the secret.
@@ -45,7 +73,7 @@ jobs:
       - run: npm ci
       - name: Check the connection string parses
         env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
         run: |
           # Passwords with characters such as # & , are percent-encoded automatically (src/lib/database-url.ts).
           url=$(node scripts/db/print-database-url.ts)
@@ -53,7 +81,61 @@ jobs:
             echo "::error::The secret is not a valid postgresql:// URL even after encoding the password. Paste the Session pooler URI from Supabase again."
             exit 1
           fi
+          echo "::add-mask::$url"
+          echo "SOURCE_URL=$url" >> "$GITHUB_ENV"
+      - name: Migration numbers are unique and applied migrations unchanged
+        run: scripts/db/check-migrations.sh HEAD # numbering and journal only; the pull request check compares with main
+      - name: Install Postgres 17 client
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -yq "$PGCLIENT"
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - name: Copy the database into the runner's Postgres
+        run: |
+          cd "$RUNNER_TEMP"
+          pg_dump "$SOURCE_URL" --format=custom --schema=public --schema=drizzle --no-owner --no-privileges --file=dev.dump
+          psql "$SOURCE_URL" -v ON_ERROR_STOP=1 -c "\copy (SELECT id, email FROM auth.users ORDER BY id) TO 'auth-users.csv' WITH CSV HEADER"
+          psql "$COPY_URL" -v ON_ERROR_STOP=1 -q -f "$GITHUB_WORKSPACE/tests/integration/db/supabase-stub.sql"
+          psql "$COPY_URL" -v ON_ERROR_STOP=1 -c "\copy auth.users (id, email) FROM 'auth-users.csv' WITH CSV HEADER"
+          pg_restore --dbname="$COPY_URL" --clean --if-exists --no-owner --no-privileges --exit-on-error dev.dump
+          rm -f dev.dump auth-users.csv
+      - name: Apply the migrations to the copy
+        env:
+          DATABASE_URL: ${{ env.COPY_URL }}
+        run: |
+          before=$(psql "$COPY_URL" -At -c "select count(*) from drizzle.__drizzle_migrations")
+          total=$(node -e 'console.log(require("./drizzle/meta/_journal.json").entries.length)')
+          echo "Applied before: $before of $total committed migrations."
+          npm run db:migrate
+          after=$(psql "$COPY_URL" -At -c "select count(*) from drizzle.__drizzle_migrations")
+          {
+            echo "### Migration rehearsal"
+            echo
+            echo "Copy of the $TARGET database: $before migrations applied before, $after after ($total committed)."
+            if [ "$after" -gt "$before" ]; then
+              echo
+              echo "Applied in this rehearsal:"
+              node -e 'const j=require("./drizzle/meta/_journal.json").entries; for (const e of j.slice(Number(process.argv[1]))) console.log("- " + e.tag)' "$before"
+            else
+              echo
+              echo "Nothing new to apply."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  migrate:
+    name: Apply migrations to Supabase ${{ inputs.target || 'dev' }}
+    needs: rehearse
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
       - name: Apply migrations
         env:
-          DATABASE_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
         run: npm run db:migrate
