@@ -45,7 +45,7 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/conse
       </p>
       <ul className="list-disc pl-5 text-sm">
         <li>Read your portfolio, research, valuations, theses, decisions and watchlists.</li>
-        <li>Save research drafts for you to review. It cannot publish research, change transactions or trade.</li>
+        <li>Save research and financial-statement drafts for you to review in Orion. It cannot publish research, store figures, change transactions or trade.</li>
         {scopes.map((s) => (
           <li key={s}>{SCOPE_WORDS[s] ?? s}</li>
         ))}

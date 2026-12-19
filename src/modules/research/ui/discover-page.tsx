@@ -3,10 +3,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { ideasRepository, type IdeaStep } from "@/core/db/repositories/ideas";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { IDEA_STAGE_LABELS, IDEA_STAGES } from "@/core/research/ideas";
+import { themeMembers, type ThemeSummary } from "@/core/research/themes";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -77,7 +79,15 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   }
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [discovery, ideas] = await Promise.all([loadDiscovery(getDb(), user.id, today, criteria), ideasRepository(getDb(), user.id).pipeline()]);
+  const relationships = relationshipsRepository(getDb(), user.id);
+  const [discovery, ideas, themeRows] = await Promise.all([
+    loadDiscovery(getDb(), user.id, today, criteria),
+    ideasRepository(getDb(), user.id).pipeline(),
+    relationships.listEntities("theme"),
+  ]);
+  const themes = await Promise.all(
+    themeRows.map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })),
+  );
   const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
   const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
   const counts = new Map<CoverageTier, number>();
@@ -99,6 +109,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
       </section>
 
       <IdeaPipeline ideas={ideas} />
+      <Themes themes={themes} />
 
       <section aria-labelledby="screen">
         <h2 id="screen" className="text-lg font-semibold">
@@ -277,6 +288,51 @@ function ScreenTable({ discovery, byId, criteria }: { discovery: readonly Screen
         </table>
       </div>
       {discovery.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}.</p>}
+    </section>
+  );
+}
+
+function Themes({ themes }: { themes: readonly ({ id: string; name: string; description: string | null } & ThemeSummary)[] }) {
+  return (
+    <section aria-labelledby="themes">
+      <h2 id="themes" className="text-lg font-semibold">
+        Themes
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Trends or emerging industries and the companies exposed to them. Add a theme and its members under &ldquo;Links to other companies and themes&rdquo; on a company&apos;s research page; each link
+        should carry the source that shows the exposure.
+      </p>
+      {themes.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">No themes yet.</p>
+      ) : (
+        <ul className="mt-2 flex flex-col gap-3 text-sm">
+          {themes.map((t) => (
+            <li key={t.id}>
+              <Link href={`/research/entity/${t.id}`} className="font-medium underline">
+                {t.name}
+              </Link>{" "}
+              <span className="text-muted">
+                {t.members.length} {t.members.length === 1 ? "company" : "companies"}
+                {t.unsourced > 0 ? `, ${t.unsourced} without a source yet` : ""}
+              </span>
+              {t.description && <p className="text-muted">{t.description}</p>}
+              {t.members.length > 0 && (
+                <p>
+                  {t.members.map((m, i) => (
+                    <span key={m.securityId}>
+                      {i > 0 && ", "}
+                      <Link href={`/research/security/${m.securityId}`} className="underline">
+                        {m.label}
+                      </Link>
+                      {m.sources.length === 0 && <span className="text-muted"> (no source)</span>}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

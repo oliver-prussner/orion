@@ -2,30 +2,15 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
-import {
-  portfolioRepository,
-  type AccountRow,
-  type TransactionRow,
-} from "@/core/db/repositories/portfolio";
-import {
-  securityMasterRepository,
-  type SecurityRow,
-} from "@/core/db/repositories/securities";
+import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
+import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import {
-  dateInTimeZone,
-  LedgerError,
-  summariseFinancialYears,
-  type Decimal,
-  type HoldingValue,
-  type PerformanceOutcome,
-  type PlainDate,
-} from "@/core/finance";
-import {
-  accountPerformance,
-  portfolioSnapshot,
-  type AccountSnapshot,
-} from "@/core/portfolio";
+import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type HoldingValue, type PerformanceOutcome, type PlainDate } from "@/core/finance";
+import { accountPerformance, portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
+import { currentThesisStates } from "@/core/theses/current";
+import type { Health } from "@/core/finance";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -39,9 +24,7 @@ import { TransactionForm } from "./transaction-form";
 export function PortfolioPage() {
   return (
     <section className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">
-        {portfolioModule.label}
-      </h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{portfolioModule.label}</h1>
       <p className="mt-2 text-muted">{portfolioModule.summary}</p>
       <p className="mt-2 text-sm">
         <Link href="/portfolio/stress-test" className="underline">
@@ -59,6 +42,10 @@ export function PortfolioPage() {
         <Link href="/portfolio/fit" className="underline">
           What if I add this?
         </Link>
+        {" · "}
+        <Link href="/portfolio/opportunities" className="underline">
+          Opportunity cost
+        </Link>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
@@ -71,12 +58,7 @@ async function PortfolioContent() {
   // Per-user data: always render at request time, never at build.
   await connection();
   if (!databaseConfigured()) {
-    return (
-      <Notice>
-        The database is not connected in this environment, so there is nothing
-        to show yet.
-      </Notice>
-    );
+    return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   }
   const user = await signedInUser();
   if (!user) return <Notice>Please sign in again.</Notice>;
@@ -85,27 +67,14 @@ async function PortfolioContent() {
   const repo = portfolioRepository(db, user.id);
   const accounts = await repo.listAccounts();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const snapshot =
-    accounts.length > 0 ? await portfolioSnapshot(db, user.id, today) : null;
+  const snapshot = accounts.length > 0 ? await portfolioSnapshot(db, user.id, today) : null;
 
   return (
     <div className="mt-8 flex flex-col gap-10">
       <InboxSection db={db} userId={user.id} accounts={accounts} />
-      {accounts.length === 0 && (
-        <Notice>
-          No accounts yet. Add your CommSec account, then import its statements.
-        </Notice>
-      )}
+      {accounts.length === 0 && <Notice>No accounts yet. Add your CommSec account, then import its statements.</Notice>}
       {accounts.map((account) => (
-        <AccountSection
-          key={account.id}
-          account={account}
-          userId={user.id}
-          today={today}
-          snapshot={
-            snapshot?.accounts.find((a) => a.account.id === account.id) ?? null
-          }
-        />
+        <AccountSection key={account.id} account={account} userId={user.id} today={today} snapshot={snapshot?.accounts.find((a) => a.account.id === account.id) ?? null} />
       ))}
       <div>
         <h2 className="mb-3 text-lg font-semibold">Add an account</h2>
@@ -130,12 +99,7 @@ async function AccountSection({
   const repo = portfolioRepository(db, userId);
   const transactions = await repo.listTransactions(account.id);
   const securityIds = [
-    ...new Set(
-      [
-        ...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]),
-        account.benchmarkSecurityId,
-      ].filter((id): id is string => id !== null),
-    ),
+    ...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null)),
   ];
   const securities = await securityMasterRepository(db).findByIds(securityIds);
 
@@ -146,48 +110,33 @@ async function AccountSection({
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     const t = transactions.find((row) => row.id === error.eventId);
-    const what = t
-      ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(
-          /\s+/g,
-          " ",
-        )
-      : "a transaction";
+    const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
     ledgerProblem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
   }
-  const performance = state
-    ? await accountPerformance(db, userId, account.id, today)
-    : null;
-  const values = new Map(
-    (snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]),
-  );
+  const performance = state ? await accountPerformance(db, userId, account.id, today) : null;
+  const values = new Map((snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]));
+  const theses = state
+    ? await currentThesisStates(
+        { journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) },
+        state.holdings.map((h) => h.securityId),
+      )
+    : new Map();
+  const health = new Map([...theses].map(([id, t]) => [id, t.state.health as Health | null]));
 
   return (
-    <article
-      aria-labelledby={`account-${account.id}`}
-      className="flex flex-col gap-6"
-    >
+    <article aria-labelledby={`account-${account.id}`} className="flex flex-col gap-6">
       <h2 id={`account-${account.id}`} className="text-xl font-semibold">
-        {account.name}{" "}
-        <span className="text-sm font-normal text-muted">
-          {account.broker} · {account.baseCurrency}
-        </span>
+        {account.name} <span className="text-sm font-normal text-muted">{account.broker} · {account.baseCurrency}</span>
       </h2>
 
       <div>
         <h3 className="mb-2 font-medium">Holdings</h3>
         {ledgerProblem && (
-          <p role="alert" className="mb-2 text-sm text-red-600">
+          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
             Holdings cannot be worked out until this is fixed: {ledgerProblem}
           </p>
         )}
-        {state && (
-          <HoldingsTable
-            state={state}
-            securities={securities}
-            currency={account.baseCurrency}
-            values={values}
-          />
-        )}
+        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} values={values} theses={health} />}
       </div>
 
       {performance && (
@@ -197,22 +146,10 @@ async function AccountSection({
             outcome={performance}
             securities={securities}
             currency={account.baseCurrency}
-            benchmark={
-              account.benchmarkSecurityId
-                ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?")
-                : null
-            }
+            benchmark={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null}
           />
           <div className="mt-4">
-            <BenchmarkForm
-              accountId={account.id}
-              current={
-                account.benchmarkSecurityId
-                  ? (securities.get(account.benchmarkSecurityId)?.ticker ??
-                    null)
-                  : null
-              }
-            />
+            <BenchmarkForm accountId={account.id} current={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? null) : null} />
           </div>
         </div>
       )}
@@ -240,15 +177,8 @@ async function AccountSection({
       </div>
 
       <div>
-        <h3 className="mb-2 font-medium">
-          Transactions ({transactions.length})
-        </h3>
-        {transactions.length > 0 && (
-          <TransactionsTable
-            transactions={transactions}
-            securities={securities}
-          />
-        )}
+        <h3 className="mb-2 font-medium">Transactions ({transactions.length})</h3>
+        {transactions.length > 0 && <TransactionsTable transactions={transactions} securities={securities} />}
       </div>
     </article>
   );
@@ -259,14 +189,16 @@ function HoldingsTable({
   securities,
   currency,
   values,
+  theses,
 }: {
   state: AccountState;
   securities: Map<string, SecurityRow>;
   currency: string;
   values: Map<string, HoldingValue>;
+  /** Current thesis health per held security (#191); a missing entry means no thesis. */
+  theses: Map<string, Health | null>;
 }) {
-  if (state.holdings.length === 0)
-    return <p className="text-sm text-muted">No open holdings.</p>;
+  if (state.holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
   return (
     <table className="w-full text-left text-sm">
       <caption className="sr-only">Holdings</caption>
@@ -274,16 +206,13 @@ function HoldingsTable({
         <tr>
           <th className="py-1 pr-3 font-normal">Security</th>
           <th className="py-1 pr-3 text-right font-normal">Units</th>
-          <th className="py-1 pr-3 text-right font-normal">
-            Cost base ({currency})
-          </th>
+          <th className="py-1 pr-3 text-right font-normal">Cost base ({currency})</th>
           <th className="py-1 pr-3 text-right font-normal">Average cost</th>
           <th className="py-1 pr-3 text-right font-normal">Last price</th>
-          <th className="py-1 pr-3 text-right font-normal">
-            Value ({currency})
-          </th>
+          <th className="py-1 pr-3 text-right font-normal">Value ({currency})</th>
           <th className="py-1 pr-3 text-right font-normal">Unrealised gain</th>
-          <th className="py-1 font-normal">Held since</th>
+          <th className="py-1 pr-3 font-normal">Held since</th>
+          <th className="py-1 font-normal">Thesis</th>
         </tr>
       </thead>
       <tbody>
@@ -292,26 +221,30 @@ function HoldingsTable({
           return (
             <tr key={h.securityId}>
               <td className="py-1 pr-3">
-                <span className="font-medium">{security?.ticker ?? "?"}</span>{" "}
-                {security?.name}
+                <span className="font-medium">{security?.ticker ?? "?"}</span> {security?.name}
               </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {grouped(h.quantity, 0)}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {grouped(h.costBase, 2)}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {grouped(h.costBase.dividedBy(h.quantity), 4)}
-              </td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.quantity, 0)}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase, 2)}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
               <PriceCells value={values.get(h.securityId)} />
-              <td className="py-1">{h.firstAcquiredOn}</td>
+              <td className="py-1 pr-3">{h.firstAcquiredOn}</td>
+              <td className="py-1">
+                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-red-600 dark:text-red-400 underline" : "underline"}>
+                  {thesisWords(theses, h.securityId)}
+                </Link>
+              </td>
             </tr>
           );
         })}
       </tbody>
     </table>
   );
+}
+
+function thesisWords(theses: Map<string, Health | null>, securityId: string): string {
+  if (!theses.has(securityId)) return "None yet";
+  const health = theses.get(securityId);
+  return health === "broken" ? "Broken" : health === "watch" ? "On watch" : health === "intact" ? "Intact" : "Written";
 }
 
 function PriceCells({ value }: { value: HoldingValue | undefined }) {
@@ -332,9 +265,7 @@ function PriceCells({ value }: { value: HoldingValue | undefined }) {
         {grouped(value.price.close, 3)} {value.price.currency}
       </td>
       <td className={cell}>{grouped(value.marketValue, 2)}</td>
-      <td className={`${cell} ${gain.isNegative() ? "text-red-600" : ""}`}>
-        {grouped(gain, 2)}
-      </td>
+      <td className={`${cell} ${gain.isNegative() ? "text-red-600 dark:text-red-400" : ""}`}>{grouped(gain, 2)}</td>
     </>
   );
 }
@@ -354,17 +285,13 @@ function PerformanceSummary({
   currency: string;
   benchmark: string | null;
 }) {
-  if (outcome.status === "no_holdings")
-    return <p className="text-sm text-muted">Nothing held yet.</p>;
+  if (outcome.status === "no_holdings") return <p className="text-sm text-muted">Nothing held yet.</p>;
   if (outcome.status === "missing_prices") {
-    const codes = outcome.securityIds
-      .map((id) => securities.get(id)?.ticker ?? "?")
-      .join(", ");
+    const codes = outcome.securityIds.map((id) => securities.get(id)?.ticker ?? "?").join(", ");
     return (
       <p className="text-sm text-muted">
-        Returns need a closing price for every holding on every day. Prices are
-        missing from {outcome.firstMissingOn} for {codes}. They fill in once the
-        nightly price sync has loaded the history.
+        Returns need a closing price for every holding on every day. Prices are missing from {outcome.firstMissingOn} for {codes}. They fill in
+        once the nightly price sync has loaded the history.
       </p>
     );
   }
@@ -378,22 +305,9 @@ function PerformanceSummary({
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
     ["Time-weighted return", percent(r.timeWeighted)],
-    [
-      "Time-weighted, per year",
-      r.timeWeightedAnnualised
-        ? percent(r.timeWeightedAnnualised)
-        : (r.notes.timeWeightedAnnualised ?? "Not available"),
-    ],
-    [
-      "Money-weighted (XIRR), per year",
-      r.moneyWeighted
-        ? percent(r.moneyWeighted)
-        : (r.notes.moneyWeighted ?? "Not available"),
-    ],
-    [
-      "Volatility, per year",
-      r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available"),
-    ],
+    ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : (r.notes.timeWeightedAnnualised ?? "Not available")],
+    ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : (r.notes.moneyWeighted ?? "Not available")],
+    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available")],
     [
       "Largest fall",
       r.risk
@@ -406,26 +320,14 @@ function PerformanceSummary({
   if (benchmark) {
     const rel = r.risk?.relative;
     const missing = r.notes.relative ?? "Not available";
-    rows.push([
-      `Beta to ${benchmark}`,
-      rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing,
-    ]);
-    rows.push([
-      `Tracking error to ${benchmark}, per year`,
-      rel ? percent(rel.trackingError) : missing,
-    ]);
+    rows.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
+    rows.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
   }
   return (
     <>
       {r.excluded.length > 0 && (
-        <div
-          role="note"
-          className="mb-2 rounded border border-amber-500 p-2 text-sm"
-        >
-          <p>
-            Left out of these figures (value, flows and returns), so the rest
-            can still be measured:
-          </p>
+        <div role="note" className="mb-2 rounded border border-amber-500 p-2 text-sm">
+          <p>Left out of these figures (value, flows and returns), so the rest can still be measured:</p>
           <ul className="list-disc pl-5">
             {r.excluded.map((e) => (
               <li key={e.securityId}>
@@ -453,24 +355,16 @@ function YearTable({ state }: { state: AccountState }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
-        <caption className="sr-only">
-          Realised gains and income by financial year
-        </caption>
+        <caption className="sr-only">Realised gains and income by financial year</caption>
         <thead className="text-muted">
           <tr>
             <th className="py-1 pr-3 font-normal">Year to 30 June</th>
-            <th className="py-1 pr-3 text-right font-normal">
-              Gains held 12+ months
-            </th>
+            <th className="py-1 pr-3 text-right font-normal">Gains held 12+ months</th>
             <th className="py-1 pr-3 text-right font-normal">Other gains</th>
             <th className="py-1 pr-3 text-right font-normal">Losses</th>
-            <th className="py-1 pr-3 text-right font-normal">
-              Net capital gain
-            </th>
+            <th className="py-1 pr-3 text-right font-normal">Net capital gain</th>
             <th className="py-1 pr-3 text-right font-normal">Dividends</th>
-            <th className="py-1 pr-3 text-right font-normal">
-              Franking credits
-            </th>
+            <th className="py-1 pr-3 text-right font-normal">Franking credits</th>
             <th className="py-1 text-right font-normal">Interest</th>
           </tr>
         </thead>
@@ -483,38 +377,24 @@ function YearTable({ state }: { state: AccountState }) {
               <td className={cell}>{grouped(y.losses, 2)}</td>
               <td className={cell}>
                 {grouped(y.netCapitalGain, 2)}
-                {y.netCapitalLoss.isPositive() && (
-                  <span className="block text-xs text-muted">
-                    loss to carry forward {grouped(y.netCapitalLoss, 2)}
-                  </span>
-                )}
+                {y.netCapitalLoss.isPositive() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
               </td>
               <td className={cell}>{grouped(y.dividends, 2)}</td>
               <td className={cell}>{grouped(y.frankingCredits, 2)}</td>
-              <td className="py-1 text-right tabular-nums">
-                {grouped(y.interest, 2)}
-              </td>
+              <td className="py-1 text-right tabular-nums">{grouped(y.interest, 2)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="mt-1 text-xs text-muted">
-        Estimate for this account only. Net capital gain applies the 50%
-        discount for individuals after this year&apos;s losses; it does not know
-        about losses carried forward or your other assets. Check with your tax
-        adviser.
+        Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
+        carried forward or your other assets. Check with your tax adviser.
       </p>
     </div>
   );
 }
 
-function TransactionsTable({
-  transactions,
-  securities,
-}: {
-  transactions: TransactionRow[];
-  securities: Map<string, SecurityRow>;
-}) {
+function TransactionsTable({ transactions, securities }: { transactions: TransactionRow[]; securities: Map<string, SecurityRow> }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -538,41 +418,22 @@ function TransactionsTable({
           {transactions.map((t) => (
             <tr key={t.id}>
               <td className="py-1 pr-3 whitespace-nowrap">{t.tradeDate}</td>
-              <td className="py-1 pr-3 capitalize">
-                {t.type.replace("_", " ")}
-              </td>
+              <td className="py-1 pr-3 capitalize">{t.type.replace("_", " ")}</td>
               <td className="py-1 pr-3">
                 {t.securityId ? securities.get(t.securityId)?.ticker : ""}
-                {(t.type === "takeover" || t.type === "demerger") &&
-                t.relatedSecurityId
-                  ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}`
-                  : ""}
+                {(t.type === "takeover" || t.type === "demerger") && t.relatedSecurityId ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}` : ""}
                 {t.type === "split" ? ` ${t.splitFrom} → ${t.splitTo}` : ""}
-                {t.type === "demerger" && t.costBasePercent
-                  ? ` (${t.costBasePercent}% of cost)`
-                  : ""}
+                {t.type === "demerger" && t.costBasePercent ? ` (${t.costBasePercent}% of cost)` : ""}
               </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {t.quantity ?? ""}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {t.price ?? ""}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {t.amount ?? ""}
-              </td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.quantity ?? ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.price ?? ""}</td>
+              <td className="py-1 pr-3 text-right tabular-nums">{t.amount ?? ""}</td>
               <td className="py-1 pr-3 text-right tabular-nums">{t.fees}</td>
-              <td className="py-1 pr-3 text-muted">
-                {t.externalReference ?? ""}
-              </td>
+              <td className="py-1 pr-3 text-muted">{t.externalReference ?? ""}</td>
               <td className="py-1">
                 <form action={deleteTransactionAction}>
                   <input type="hidden" name="id" value={t.id} />
-                  <button
-                    type="submit"
-                    className="text-xs text-muted underline hover:text-red-600"
-                    aria-label={`Delete ${t.type} on ${t.tradeDate}`}
-                  >
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
                     Delete
                   </button>
                 </form>
@@ -586,11 +447,7 @@ function TransactionsTable({
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return (
-    <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">
-      {children}
-    </p>
-  );
+  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 /** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */

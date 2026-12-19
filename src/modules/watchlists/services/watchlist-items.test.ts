@@ -4,7 +4,8 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
 import { toDecimal, type CurrencyCode, type PlainDate } from "@/core/finance";
 import type { WatchlistEntry } from "../import/watchlist-entry";
-import { addToWatchlist, AddItemInput, buildRows, importEntries, previewImport, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import { addToWatchlist, AddItemInput, buildRows, importEntries, previewImport, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import type { OrionEvent } from "@/core/db/repositories/events";
 
 // Made-up codes and prices only.
 const LIST = "11111111-1111-4111-8111-111111111111";
@@ -124,10 +125,36 @@ describe("import", () => {
   });
 });
 
+const valuation = (value: string, currency = "AUD") => ({
+  securityId: "sec-AAA",
+  versionId: "val-1",
+  versionNumber: 3,
+  valuePerShare: toDecimal(value),
+  low: toDecimal("1.50"),
+  high: toDecimal("2.50"),
+  currency: currency as CurrencyCode,
+  asOf: "2026-12-01" as PlainDate,
+});
+
 describe("buildRows", () => {
+  it("shows the latest valuation and the margin of safety against the last close (hand-checked)", () => {
+    // Value 2.00, last close 1.55: (2.00 - 1.55) / 2.00 = 22.50%. Value 1.24: (1.24 - 1.55) / 1.24 = -25.00%.
+    const latest = new Map([close("AAA", "2026-12-15", "1.55")]);
+    const [row] = buildRows([view("AAA")], latest, new Map(), null, null, new Map([["sec-AAA", valuation("2.00")]]));
+    expect(row!.valuation).toMatchObject({ versionId: "val-1", versionNumber: 3 });
+    expect(row!.marginOfSafety!.times(100).toFixed(2)).toBe("22.50");
+    expect(buildRows([view("AAA")], latest, new Map(), null, null, new Map([["sec-AAA", valuation("1.24")]]))[0]!.marginOfSafety!.times(100).toFixed(2)).toBe("-25.00");
+  });
+
+  it("leaves the margin of safety empty without a price or across currencies", () => {
+    const valued = new Map([["sec-AAA", valuation("2.00")]]);
+    expect(buildRows([view("AAA")], new Map(), new Map(), null, null, valued)[0]).toMatchObject({ marginOfSafety: null, valuation: { versionNumber: 3 } });
+    expect(buildRows([view("AAA")], new Map([close("AAA", "2026-12-15", "1.55", "USD")]), new Map(), null, null, valued)[0]!.marginOfSafety).toBeNull();
+  });
+
   it("leaves prices pending when none are stored", () => {
     const [row] = buildRows([view("AAA")], new Map(), new Map(), null);
-    expect(row).toMatchObject({ ticker: "AAA", lastClose: null, sinceAdded: null, vsEntry: null, addedOn: "2026-11-02", research: null, thesis: null });
+    expect(row).toMatchObject({ ticker: "AAA", lastClose: null, sinceAdded: null, vsEntry: null, addedOn: "2026-11-02", research: null, thesis: null, valuation: null, marginOfSafety: null });
   });
 
   it("measures the move since added and against the entry price (hand-checked)", () => {
@@ -137,13 +164,13 @@ describe("buildRows", () => {
       new Map([close("AAA", "2026-12-15", "1.55")]),
       new Map([["item-AAA", close("AAA", "2026-11-02", "1.10")[1]]]),
       new Map([["sec-AAA", { status: "draft", versionId: "v1" }]]),
-      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2 }]]),
+      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2, health: null }]]),
     );
     expect(row!.lastClose).toEqual({ close: "1.55", date: "2026-12-15", currency: "AUD" });
     expect(row!.sinceAdded!.fraction.times(100).toFixed(2)).toBe("40.91");
     expect(row!.vsEntry!.times(100).toFixed(2)).toBe("-22.50");
     expect(row!.research).toEqual({ status: "draft", versionId: "v1" });
-    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2 });
+    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2, health: null });
   });
 
   it("shows no change across currencies or from a zero close", () => {
@@ -151,5 +178,47 @@ describe("buildRows", () => {
     expect(buildRows([view("AAA")], latest, new Map([["item-AAA", close("AAA", "2026-11-02", "1.10", "USD")[1]]]), null)[0]!.sinceAdded).toBeNull();
     expect(buildRows([view("AAA")], latest, new Map([["item-AAA", close("AAA", "2026-11-02", "0")[1]]]), null)[0]!.sinceAdded).toBeNull();
     expect(buildRows([view("AAA", { entryPrice: "2", priceCurrency: "USD" })], latest, new Map(), null)[0]!.vsEntry).toBeNull();
+  });
+});
+
+describe("watchlistEvents", () => {
+  const sec = (id: string, ticker: string) => ({ id, ticker, name: ticker, exchangeCode: "ASX" });
+  const event = (id: string, occurredOn: string, securities: ReturnType<typeof sec>[], manual = false): OrionEvent => ({
+    id,
+    kind: "announcement",
+    category: "other",
+    occurredOn: occurredOn as PlainDate,
+    publishedAt: null,
+    retrievedAt: new Date("2026-12-19T00:00:00Z"),
+    title: `Event ${id}`,
+    materiality: "notable",
+    status: "active",
+    source: manual ? "manual" : "sec-edgar",
+    sourceDescription: null,
+    url: null,
+    details: {},
+    manual,
+    securities,
+  });
+
+  it("keeps events about the list, newest per security, and names only listed tickers", () => {
+    const events = [
+      event("e1", "2026-12-18", [sec("a", "AAA"), sec("x", "XXX")]),
+      event("e2", "2026-12-17", [sec("a", "AAA")]),
+      event("e3", "2026-12-16", [sec("x", "XXX")]),
+      event("e4", "2026-12-15", [sec("b", "BBB")], true),
+    ];
+    const { recent, latestBySecurity } = watchlistEvents(events, ["a", "b"], (e) => (e.manual ? "You" : e.source));
+    expect(recent.map((e) => e.id)).toEqual(["e1", "e2", "e4"]);
+    expect(recent[0]!.tickers).toEqual(["AAA"]);
+    expect(latestBySecurity.get("a")!.id).toBe("e1");
+    expect(latestBySecurity.get("b")!.source).toBe("You");
+    expect(latestBySecurity.has("x")).toBe(false);
+  });
+
+  it("returns nothing for no events", () => {
+    const { recent, latestBySecurity } = watchlistEvents([], ["a"], () => "");
+    expect(recent).toEqual([]);
+    expect(latestBySecurity.size).toBe(0);
   });
 });

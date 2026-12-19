@@ -13,13 +13,19 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_valuations` | Saved DCF versions with bear, base and bull values | No |
 | `get_journal` | Theses, decisions and notes for a security | No |
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
+| `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
-| `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
+| `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
-| `save_statements` | Checks a statements file and stores the statements as company-reported figures | Statements only |
+| `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
+| `list_claims_to_check` | Claims of a research version that cite a source and have not been reviewed or checked, with their sources | No |
+| `save_claim_checks` | Saves Claude's verdict per claim (supported, contradicted, not found, with the passage read) as a draft that ollie accepts or dismisses on the version page (D-044) | Draft only |
+| `get_bear_case_instructions` | Orion's independent bear case instructions and JSON Schema for one company; best run in a new chat (#249) | No |
+| `save_bear_case` | Checks a bear case file and saves it as a draft bear case; only a published one counts for a buy decision (#249) | Draft only |
+| `run_dcf` | What-if on a saved DCF version: changed discount rate, terminal growth or exit multiple, revenue growth, EBIT margin or price, next to the saved figures; saves nothing (#249) | No |
 
-Tools never change transactions, publish research or trade. Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
+Tools never change transactions, publish research, store figures or trade: every save creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
 ## How sign-in works
 
@@ -27,7 +33,7 @@ Tools never change transactions, publish research or trade. Figures come from Or
 2. That document names Supabase Auth (`<project>.supabase.co/auth/v1`) as the authorization server. Claude identifies itself with the OAuth client ID entered when the connector was added, and sends ollie's browser to Supabase.
 3. Supabase sends the browser to Orion's consent page, `/oauth/consent?authorization_id=…`. If ollie is not signed in to Orion, the sign-in page returns there afterwards.
 4. ollie chooses Allow; Orion records it in the audit log (`connector_grants`) and Supabase returns a code to Claude, which exchanges it for an access token.
-5. Every `/api/mcp` call carries that token. Orion accepts it only if Supabase verifies it, it was issued to an OAuth client (`client_id` claim, so a browser session token is refused), the email is on `ORION_ALLOWED_EMAILS`, and the person already has an Orion user row.
+5. Every `/api/mcp` call carries that token. Orion accepts it only if Supabase verifies it, it was issued to an OAuth client (`client_id` claim, so a browser session token is refused), the email is on `ORION_ALLOWED_EMAILS`, the client is on `ORION_CONNECTOR_CLIENT_IDS` when that is set, and the person already has an Orion user row. Supabase's tokens carry identity scopes only (openid, email, profile), not permissions, so what a token can do is limited by the tools: reads and drafts.
 
 ## One-time setup
 
@@ -42,6 +48,14 @@ In the Supabase dashboard for the project Orion uses:
 Set up on orion-dev on 2026-12-19 (steps 1, 2, 3 and 5).
 
 Then in Claude: Settings > Connectors > Add custom connector, paste `<Orion address>/api/mcp`, open Advanced settings and paste the client ID from the "Claude" OAuth app (leave the secret empty), then connect, sign in and Allow. Claude Code is not covered: it uses a localhost redirect that this app does not list. Settings in Orion shows the exact address.
+
+## Weekly review session (issue #200)
+
+The weekly briefing is built from stored data at `/briefing`; `get_weekly_briefing` returns the same thing. To have Claude review it every week on ollie's subscription (no API spend, D-018), create a scheduled task in the Claude app (for example Monday 7 am Sydney) with the Orion connector switched on and this prompt:
+
+> Call get_weekly_briefing. For each broken thesis and each material event on a company with a thesis, call get_journal and get_research for that company and say in plain words whether the kill criteria are met, what evidence would settle it, and what to check next. List research reviews due. Label every statement as fact (with its source), Orion's figure, or your inference. Do not recommend trades; end with at most three questions for ollie to decide.
+
+Anything the session writes is a draft for ollie to read; it cannot change Orion's data except through `save_research_draft`.
 
 ## Not yet
 

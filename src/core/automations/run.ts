@@ -1,5 +1,6 @@
-import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
+import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
+import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -18,10 +19,14 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
+import { triageEvent } from "@/core/events/triage";
+import type { CurrentThesis } from "@/core/theses/current";
+import { brokenSummary } from "@/core/theses/current";
 import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
 import type { ConcentrationContext } from "@/core/research/bias-inputs";
-import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
+import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
+import { alertLevel } from "./levels";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -48,6 +53,12 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Events the user can see (typed entries and public sources), for event alerts. */
+  readonly events: Pick<EventsRepository, "between">;
+  /** Securities ollie holds and watches, for event triage (issue #201). */
+  readonly interest: (today: PlainDate) => Promise<{ readonly held: ReadonlySet<string>; readonly watched: ReadonlySet<string> }>;
+  /** Current thesis and its health per security (all of the user's theses without ids). */
+  readonly theses: (securityIds?: readonly string[]) => Promise<Map<string, CurrentThesis>>;
   /** Bias checks (issue #197): securities with theses or decisions, and the flags for one. */
   readonly bias: {
     readonly securities: () => Promise<string[]>;
@@ -55,6 +66,8 @@ export interface AutomationRunDeps {
     /** Values the portfolio once per run for the concentration check. */
     readonly context: (today: PlainDate) => Promise<ConcentrationContext | null>;
   };
+  /** Securities held in any of ollie's accounts on a date, for alert levels (none when absent). */
+  readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -155,6 +168,8 @@ export async function runAutomation(
     startedAt: now(),
   });
   if (!run) return { status: "skipped", reason: `Already ran on ${options.runDate}` };
+  const finishRun = async (runId: string, finish: RunFinish, at: Date) =>
+    deps.automations.finishRun(runId, finish.alerts && finish.alerts.length > 0 ? { ...finish, alerts: await withLevels(deps, automation.kind, finish.alerts, options.runDate) } : finish, at);
 
   try {
     if (automation.kind === "portfolio_summary") {
@@ -164,7 +179,7 @@ export async function runAutomation(
         outcome.alert && meetsMateriality(outcome.alert.materiality, automation.minMateriality)
           ? [{ ...outcome.alert, dedupeKey: `${automation.id}:summary:${options.runDate}` }]
           : [];
-      const finished = await deps.automations.finishRun(
+      const finished = await finishRun(
         run.id,
         {
           status: "succeeded",
@@ -178,12 +193,18 @@ export async function runAutomation(
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     if (automation.kind === "bias_review") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await reviewBiases(deps, automation, options.runDate)) }, now());
+      const finished = await finishRun(run.id, { status: "succeeded", ...(await reviewBiases(deps, automation, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
-    if (automation.kind === "catalyst_reminder") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
+    if (automation.kind === "thesis_broken") {
+      const finished = await finishRun(run.id, { status: "succeeded", ...(await checkTheses(deps, automation, run.id, options.runDate)) }, now());
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
+    if (automation.kind === "catalyst_reminder" || automation.kind === "events") {
+      const outcome = automation.kind === "catalyst_reminder" ? await remindCatalysts(deps, automation, options.runDate) : await alertEvents(deps, automation, options.runDate);
+      const finished = await finishRun(run.id, { status: "succeeded", ...outcome }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -228,7 +249,7 @@ export async function runAutomation(
     const parts = [`Checked ${plural(ids.length, "security", "securities")}`, `${counts.fired} met the rule`, `${plural(alerts.length, "new alert")}`];
     if (counts.noData > 0) parts.push(`${counts.noData} without enough data`);
     if (counts.errors > 0) parts.push(`${plural(counts.errors, "error")}`);
-    const finished = await deps.automations.finishRun(
+    const finished = await finishRun(
       run.id,
       { status: "succeeded", results, summary: `${parts.join(", ")}.`, alerts },
       now(),
@@ -237,7 +258,7 @@ export async function runAutomation(
     return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const finished = await deps.automations.finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
+    const finished = await finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
     return { status: "failed", run: finished.run, alertsRaised: 0 };
   }
 }
@@ -284,6 +305,115 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
 }
 
 /**
+ * Broken-pillar alerts (issue #191): one alert when a thesis turns broken,
+ * edge-triggered per security like the price rules, so a thesis that stays
+ * broken alerts once and can alert again after it recovers.
+ */
+async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, runId: string, runDate: PlainDate) {
+  const parsed = thesisBrokenConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid thesis alert settings");
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const theses = await deps.theses(ids);
+  const labels = await deps.securityLabels([...theses.keys()]);
+  const results: Record<string, TargetResult> = {};
+  const current = new Map<string, RuleStatus>();
+  for (const [securityId, { state }] of theses) {
+    if (state.health === null) continue;
+    const broken = state.health === "broken";
+    const reason = broken ? brokenSummary(state).join(" ") : state.health === "watch" ? "Some indicators have no data or check yet." : "Every pillar holds.";
+    results[securityId] = { status: broken ? "fired" : "clear", reason, materiality: broken ? "material" : "info" };
+    current.set(securityId, broken ? "fired" : "clear");
+  }
+  const previous = previousStatuses(await deps.automations.previousFinishedRun(automation.id, runId));
+  const alerts: NewAlert[] = [];
+  for (const securityId of newlyFired(previous, current)) {
+    if (!meetsMateriality("material", automation.minMateriality)) continue;
+    const { thesis } = theses.get(securityId)!;
+    alerts.push({
+      securityId,
+      materiality: "material",
+      title: `${labels.get(securityId)?.ticker ?? "Security"}: a thesis pillar has broken`,
+      reason: results[securityId]!.reason,
+      figures: { thesisId: thesis.id, versionNumber: thesis.versionNumber },
+      evidence: [{ source: `Thesis version ${thesis.versionNumber} and its latest indicator checks` }],
+      dedupeKey: `${automation.id}:thesis:${thesis.id}:${runDate}`,
+    });
+  }
+  const brokenCount = [...current.values()].filter((s) => s === "fired").length;
+  return { results, alerts, summary: `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(alerts.length, "new alert")}.` };
+}
+
+const EVENT_KIND_LABELS: Record<string, string> = {
+  announcement: "Announcement",
+  filing: "Filing",
+  insider_trade: "Insider trade",
+  short_position: "Short position",
+  macro_release: "Data release",
+  shared_link: "Shared link",
+};
+
+/**
+ * Event alerts (issue #199, replacing the announcements rule of draft PR 178):
+ * one alert per event that happened in the look-back window on the
+ * automation's securities (or every event the user can see). Material events
+ * alert as material, the rest as notable. The dedupe key is the event, so each
+ * alerts once whatever the window.
+ */
+async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const parsed = eventsConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid event settings");
+  const { lookbackDays, materialOnly } = parsed.data;
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const found = await deps.events.between(addDays(runDate, -lookbackDays), runDate, ids);
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  // Triage (issue #201): rate each event against what ollie holds, watches and
+  // believes (thesis pillars), and say why.
+  const linked = [...new Set(found.flatMap((e) => e.securities.map((s) => s.id)))];
+  const known = found.length > 0 ? await deps.interest(runDate) : { held: new Set<string>(), watched: new Set<string>() };
+  // Securities the automation names count as watched: ollie asked for them.
+  const interest = { held: known.held, watched: new Set([...known.watched, ...(ids ?? [])]) };
+  const theses = linked.length > 0 ? await deps.theses(linked) : new Map<string, CurrentThesis>();
+  for (const e of found) {
+    const triage = triageEvent(
+      { kind: e.kind, category: e.category, title: e.title, sourceMateriality: e.materiality },
+      e.securities.map((s) => ({
+        securityId: s.id,
+        ticker: s.ticker,
+        held: interest.held.has(s.id),
+        onWatchlist: interest.watched.has(s.id),
+        pillars: (theses.get(s.id)?.state.pillars ?? []).map(({ pillar }) => ({ title: pillar.title, killCriteria: pillar.killCriteria, indicatorLabels: pillar.indicators.map((i) => i.label) })),
+      })),
+    );
+    if (materialOnly && triage.materiality !== "material") continue;
+    const materiality = triage.materiality;
+    const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
+    const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"} on ${e.occurredOn}, rated ${materiality}. ${triage.reasons.join(" ")} Source: ${source}.`;
+    results[e.id] = { status: "fired", reason, materiality };
+    if (!meetsMateriality(materiality, automation.minMateriality)) continue;
+    const codes = e.securities.map((s) => s.ticker).join(", ") || "Market";
+    alerts.push({
+      securityId: e.securities.length === 1 ? e.securities[0]!.id : null,
+      materiality,
+      title: `${codes}: ${e.title}`.slice(0, 200),
+      reason: reason.slice(0, 2000),
+      figures: {
+        eventId: e.id,
+        occurredOn: e.occurredOn,
+        kind: e.kind,
+        category: e.category,
+        sourceMateriality: e.materiality,
+        pillars: triage.matches.map((m) => ({ securityId: m.securityId, pillar: m.pillarTitle, killCriteria: m.killCriteria, why: m.why })),
+      },
+      evidence: [{ source, url: e.url }],
+      dedupeKey: `${automation.id}:event:${e.id}`,
+    });
+  }
+  const scope = "event";
+  return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
+}
+
+/**
  * Bias review (issue #197): one alert per bias flag on the securities with
  * ollie's theses or decisions (or the chosen security or watchlist). The dedupe
  * key names the flag and its records, so each flag is raised once.
@@ -313,6 +443,23 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
     }
   }
   return { results, alerts, summary: `Checked ${plural(ids.length, "security", "securities")}, ${plural(count, "bias flag")}.` };
+}
+
+/** Sets each new alert's level (D-041) from its kind, materiality, event and whether the security is held. */
+async function withLevels(deps: AutomationRunDeps, kind: AutomationRow["kind"], alerts: readonly NewAlert[], runDate: PlainDate): Promise<NewAlert[]> {
+  let held: ReadonlySet<string> = new Set<string>();
+  try {
+    if (deps.heldSecurities) held = await deps.heldSecurities(runDate);
+  } catch (error) {
+    // Levels fall back to "not held" (never louder); the alerts themselves still count.
+    console.error("Holdings for alert levels failed", error instanceof Error ? error.message : error);
+  }
+  return alerts.map((a) => {
+    if (a.level) return a;
+    const f = a.figures as { kind?: unknown; category?: unknown };
+    const event = kind === "events" && typeof f.kind === "string" ? { kind: f.kind, category: typeof f.category === "string" ? f.category : "other" } : null;
+    return { ...a, level: alertLevel({ kind, materiality: a.materiality, held: a.securityId !== null && held.has(a.securityId), event }) };
+  });
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

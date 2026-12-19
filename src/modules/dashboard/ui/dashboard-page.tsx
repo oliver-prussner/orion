@@ -16,6 +16,11 @@ export function DashboardPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{dashboardModule.label}</h1>
       <p className="mt-2 text-muted">{dashboardModule.summary}</p>
+      <p className="mt-2 text-sm">
+        <Link className="underline" href="/briefing">
+          Weekly briefing
+        </Link>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <DashboardContent />
       </Suspense>
@@ -114,7 +119,7 @@ function Attention({ data }: { data: DashboardData }) {
         <ul className="flex flex-col gap-2 text-sm">
           {data.attention.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span aria-hidden className={item.kind === "ledger" ? "text-red-600" : "text-amber-600"}>
+              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
                 ●
               </span>
               <Link className="hover:underline" href={item.href}>

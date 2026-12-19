@@ -4,7 +4,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { bearCaseDebatesRepository } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -14,13 +16,20 @@ import { VERDICT_LABELS } from "@/core/research/bear-case-file";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
 import { BearCaseImportForm, BearCaseInstructionsForm } from "./bear-case-forms";
 import { deleteNoteAction } from "./journal-actions";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
+import { thesisState } from "@/core/theses/health";
+import { THESIS_METRICS } from "@/core/theses/structure";
+import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { ThesisStructure } from "./thesis-structure";
+import { CashFlowSection } from "./cash-flow-section";
 import { BiasSection } from "./bias-section";
 import { IdeaSection } from "./idea-section";
 import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
+import { ScoresSection } from "./scores-section";
 
 /**
  * Everything Orion holds on one security's research (issue #43): research
@@ -50,7 +59,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   if (!security) notFound();
 
   const journal = journalRepository(db, user.id);
-  const [report, theses, decisions, notes, bearCases] = await Promise.all([
+  const [report, theses, decisions, notes, bearCases, policy] = await Promise.all([
     researchRepository(db, user.id)
       .listReports()
       .then((all) => all.find((r) => r.security.id === securityId) ?? null),
@@ -58,7 +67,10 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     journal.decisions(securityId),
     journal.notes(securityId),
     bearCasesRepository(db, user.id).list(securityId),
+    investmentPolicyRepository(db, user.id).current(),
   ]);
+  const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
+  const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
   const published = versions.find((v) => v.status === "published") ?? null;
   const links = {
@@ -67,6 +79,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${published.asOf})` : null,
   };
   const current = theses[0] ?? null;
+  const checks = current ? (await thesisChecksRepository(db, user.id).latest([current.id])).get(current.id) : undefined;
+  const structure = current ? thesisState(current.pillars, checks) : null;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const versionLabel = (id: string | null) => {
     const v = versions.find((x) => x.id === id);
@@ -89,6 +103,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
+
+      <ScoresSection db={db} userId={user.id} securityId={securityId} />
 
       <section aria-labelledby="research" className="flex flex-col gap-2">
         <h2 id="research" className="text-lg font-semibold">
@@ -127,6 +143,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
               <span className="font-medium">Would change my mind: </span>
               {current.wouldChangeMyMind}
             </p>
+            {structure && <ThesisStructure thesisId={current.id} state={structure} sellConditions={current.sellConditions} />}
           </div>
         ) : (
           <p className="text-sm text-muted">No thesis yet.</p>
@@ -147,7 +164,12 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
             </ol>
           </details>
         )}
-        <ThesisForm links={links} />
+        <ThesisForm
+          links={links}
+          pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
+          metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
+          sellConditions={current?.sellConditions ?? ""}
+        />
       </section>
 
       <section aria-labelledby="bear-case" className="flex flex-col gap-3">
@@ -156,7 +178,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         </h2>
         <p className="text-sm text-muted">
           The strongest case against owning this stock, written in a separate Claude chat that has not seen your research. A buy needs a published bear case from the last{" "}
-          {DEFAULT_BEAR_CASE_MAX_AGE_DAYS} days.
+          {bearCaseMaxAge} days{policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
         </p>
         {bearCases.length > 0 && (
           <ul className="flex flex-col gap-1 text-sm">
@@ -167,6 +189,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                 </Link>{" "}
                 <span className="text-muted">
                   {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
+                  {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
                 </span>
               </li>
             ))}
@@ -175,6 +198,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <BearCaseInstructionsForm securityId={securityId} />
         <BearCaseImportForm securityId={securityId} />
       </section>
+
+      <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
 
       <section aria-labelledby="decisions" className="flex flex-col gap-3">
         <h2 id="decisions" className="text-lg font-semibold">
@@ -201,6 +226,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                   <td className="py-1 pr-3 whitespace-pre-wrap">
                     {d.reasons}
                     {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
+                    {d.gateOverrideReason && <span className="mt-1 block text-xs text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
                   </td>
                   <td className="py-1 text-muted">
                     {versionLabel(d.researchVersionId)}
