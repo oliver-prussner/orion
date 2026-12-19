@@ -63,4 +63,15 @@ test("add an account, import a contract note and a statement, see holdings", asy
   // The ABC sell (bought 2024-08-01 at 0.40, sold 2025-01-15 for 5.00 less 4.99 brokerage) is a short-term loss in FY2025.
   const years = account.getByRole("table", { name: "Realised gains and income by financial year" });
   await expect(years.getByRole("row", { name: /FY2025/ })).toBeVisible();
+
+  // Choose a benchmark for beta and tracking error; an unknown code needs its name.
+  const code = `B${String(Date.now()).slice(-5)}`;
+  await account.getByLabel("Benchmark code").fill(code);
+  await account.getByRole("button", { name: "Save benchmark" }).click();
+  await expect(account.getByText(/is not in Orion yet/)).toBeVisible();
+  // The form clears after each save, so enter the code again with the name.
+  await account.getByLabel("Benchmark code").fill(code);
+  await account.getByLabel("Benchmark name").fill("EXAMPLE 200 ETF");
+  await account.getByRole("button", { name: "Save benchmark" }).click();
+  await expect(account.getByText(/^Benchmark set to B\d{5}\./)).toBeVisible();
 });

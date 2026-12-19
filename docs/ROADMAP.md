@@ -1,6 +1,6 @@
 # Orion development roadmap
 
-Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Stage A has started.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Restaging after Stage B APPROVED by ollie on 2026-12-19 (D-032): see §2a.
 
 ## 1. Principle
 
@@ -71,6 +71,22 @@ Deliberately not in the MVP: comparisons, comparables valuation, automations bey
 - D3 Proactive intelligence: periodic portfolio reviews, recurring company research, catalyst calendar.
 - D4 Multi-user: invitations, per-user settings, business data licences, legal review of advice obligations.
 - D5 Any trade execution only with a separate decision, human approval, risk controls and audit.
+
+## 2a. Restaged plan after Stage B (approved 2026-12-19, D-032)
+
+ollie's vision message of 2026-12-19 makes opportunity discovery the most important job, which the original Stage C and D lists did not cover. Stages A and B and the original C items stay as they are (most are built; see PROGRESS). The remaining work is restaged so that better decisions come before more information, and nothing costs money until Orion has proved itself on ollie's real portfolio.
+
+**Stage B, finish (free).** B13 production deploy and backups; full CommSec history loaded; B5 sector, country and currency exposure (needs Orion's own sector field: SEC industry codes for US companies, research for ASX ones; official GICS is licensed); B11 Chat delivered as the Orion connector (D-031); ASX statements imported from annual reports through a checked statements file (no free ASX fundamentals source).
+
+**Proof period (about three months, alongside Stage C).** Every real decision goes through Orion. Proposed scorecard (ollie to adjust): every buy and sell has a recorded thesis; at least 10 companies have published research and a valuation; ollie rates at least half of the alerts worth reading; at least one decision was changed or stopped by something Orion surfaced; review time per company fell. Met scorecard = the gate for the first paid step.
+
+**Stage C, decision quality (free).** Investment policy and portfolio-fit check; structured theses with indicators and kill criteria; required probabilities, expected returns and risk tiers; reverse DCF; opportunity-cost ranking; independent bear-case pass; decision scoring (benchmark, passed ideas, calibration, bias checks); cash runway and dilution method; event pipeline v1 on free sources.
+
+**Stage D, proactive intelligence (first spending, after the gate).** Scheduled research (weekly briefing, refreshes, recurring reviews; first as scheduled Claude sessions on ollie's subscription, API when limits bite); event triage for materiality and thesis impact; ASX announcements feed (email alerts if terms allow, otherwise licensed); discovery (universe, screens, idea pipeline, themes; needs whole-ASX fundamentals, the most likely first paid item); relationship map.
+
+**Stage E, long-term platform.** Analyst consensus data; screens tested on point-in-time history; correlation and factor risk once two years of prices exist (D-029); read-only broker sync (D1); multi-user with business data licences and legal review (D4); trade execution only under D-028 (D5).
+
+Where the original items go: C1 to C5, C7 to C9 and D3's catalyst calendar are built or in progress and stay as they are. C6 announcements: manual part in Stage C (event pipeline), feed in Stage D. D2 risk: measures and stress tests built; factors in Stage E. D1, D4 and D5 move to Stage E.
 
 ## 3. Reassessment of the provisional MVP issue list
 

@@ -50,6 +50,27 @@ export function portfolioRepository(db: Database, userId: string) {
       return row ?? null;
     },
 
+    /** Sets (or clears, with null) the account's benchmark security. Audited. Returns false when the account is not the user's. */
+    async setBenchmark(accountId: string, securityId: string | null): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [current] = await tx.select().from(accounts).where(and(eq(accounts.userId, userId), eq(accounts.id, accountId))).for("update");
+        if (!current) return false;
+        if (current.benchmarkSecurityId === securityId) return true;
+        await tx.update(accounts).set({ benchmarkSecurityId: securityId }).where(and(eq(accounts.userId, userId), eq(accounts.id, accountId)));
+        await tx.insert(auditLog).values({
+          userId,
+          actor: "user",
+          action: "update",
+          entityType: "accounts",
+          entityId: accountId,
+          before: { benchmarkSecurityId: current.benchmarkSecurityId },
+          after: { benchmarkSecurityId: securityId },
+          context: "portfolio: benchmark",
+        });
+        return true;
+      });
+    },
+
     async addTransaction(input: NewTransaction, context?: string): Promise<TransactionRow> {
       return (await this.addTransactions([input], context))[0]!;
     },

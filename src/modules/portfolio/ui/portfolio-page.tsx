@@ -10,6 +10,7 @@ import { accountPerformance, portfolioSnapshot, type AccountSnapshot } from "@/c
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
+import { BenchmarkForm } from "./benchmark-form";
 import { deleteTransactionAction } from "./actions";
 import { HoldingsCheckForm } from "./holdings-check-form";
 import { ImportForm } from "./import-form";
@@ -79,7 +80,9 @@ async function AccountSection({
   const db = getDb();
   const repo = portfolioRepository(db, userId);
   const transactions = await repo.listTransactions(account.id);
-  const securityIds = [...new Set(transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]).filter((id): id is string => id !== null))];
+  const securityIds = [
+    ...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null)),
+  ];
   const securities = await securityMasterRepository(db).findByIds(securityIds);
 
   let state: AccountState | null = null;
@@ -114,7 +117,15 @@ async function AccountSection({
       {performance && (
         <div>
           <h3 className="mb-2 font-medium">Performance</h3>
-          <PerformanceSummary outcome={performance} securities={securities} currency={account.baseCurrency} />
+          <PerformanceSummary
+            outcome={performance}
+            securities={securities}
+            currency={account.baseCurrency}
+            benchmark={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null}
+          />
+          <div className="mt-4">
+            <BenchmarkForm accountId={account.id} current={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? null) : null} />
+          </div>
         </div>
       )}
 
@@ -223,7 +234,17 @@ function percent(value: Decimal): string {
   return `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
 }
 
-function PerformanceSummary({ outcome, securities, currency }: { outcome: PerformanceOutcome; securities: Map<string, SecurityRow>; currency: string }) {
+function PerformanceSummary({
+  outcome,
+  securities,
+  currency,
+  benchmark,
+}: {
+  outcome: PerformanceOutcome;
+  securities: Map<string, SecurityRow>;
+  currency: string;
+  benchmark: string | null;
+}) {
   if (outcome.status === "no_holdings") return <p className="text-sm text-muted">Nothing held yet.</p>;
   if (outcome.status === "missing_prices") {
     const codes = outcome.securityIds.map((id) => securities.get(id)?.ticker ?? "?").join(", ");
@@ -246,7 +267,22 @@ function PerformanceSummary({ outcome, securities, currency }: { outcome: Perfor
     ["Time-weighted return", percent(r.timeWeighted)],
     ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : "Under a year"],
     ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : "Not enough history"],
+    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : "Needs about a month of prices"],
+    [
+      "Largest fall",
+      r.risk
+        ? r.risk.maxDrawdown.depth.isZero()
+          ? "None"
+          : `${percent(r.risk.maxDrawdown.depth)} (${r.risk.maxDrawdown.peakDate} to ${r.risk.maxDrawdown.troughDate}, ${r.risk.maxDrawdown.recoveryDate ? `recovered ${r.risk.maxDrawdown.recoveryDate}` : "not yet recovered"})`
+        : "Needs about a month of prices",
+    ],
   ];
+  if (benchmark) {
+    const rel = r.risk?.relative;
+    const missing = "Needs about a month of benchmark prices";
+    rows.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
+    rows.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
+  }
   return (
     <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
       {rows.map(([label, value]) => (

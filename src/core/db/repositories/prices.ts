@@ -113,6 +113,8 @@ export function pricesRepository(db: Database) {
           select security_id, true as held from transactions where security_id is not null
           union all select related_security_id, true from transactions where related_security_id is not null
           union all select security_id, false from watchlist_items
+          -- Account benchmarks need daily prices like holdings (risk figures).
+          union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
         )

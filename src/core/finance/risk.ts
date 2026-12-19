@@ -1,6 +1,6 @@
-import { isBefore, type PlainDate } from "./dates";
+import { dateParts, isBefore, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
-import type { DatedReturn, Valuation } from "./returns";
+import { dailyReturns, type DatedReturn, type ExternalFlow, type Valuation } from "./returns";
 
 /**
  * Portfolio risk measures (roadmap D2, issue #113). Pure, decimal only.
@@ -111,4 +111,100 @@ export function trackingError(portfolio: readonly DatedReturn[], benchmark: read
   checkPeriods(periodsPerYear);
   const differences = aligned(portfolio, benchmark).map((x) => x.p.minus(x.b));
   return sampleVariance(differences).times(periodsPerYear).sqrt();
+}
+
+/** Trading days in a year, used to annualise daily volatility. */
+export const TRADING_DAYS_PER_YEAR = 252;
+/** Below this many daily returns (about a month) volatility says little. */
+export const MIN_RETURNS_FOR_RISK = 20;
+
+function isWeekend(date: PlainDate): boolean {
+  const { year, month, day } = dateParts(date);
+  const weekday = new Date(Date.UTC(year, month - 1, day)).getUTCDay();
+  return weekday === 0 || weekday === 6;
+}
+
+/**
+ * Drops Saturday and Sunday valuations from a calendar-day series (keeping the
+ * first and last day), so returns are per trading day. A flow on a dropped day
+ * moves to the next day kept, which is where its effect on value first shows.
+ * Public holidays stay in as zero-return days; that understates volatility a
+ * little (about 8 of 252 days a year).
+ */
+export function tradingDaySeries(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): { valuations: Valuation[]; flows: ExternalFlow[] } {
+  const kept = valuations.filter((v, i) => i === 0 || i === valuations.length - 1 || !isWeekend(v.date));
+  const moved = new Map<string, Decimal>();
+  for (const f of flows) {
+    const target = kept.find((v) => !isBefore(v.date, f.date));
+    if (!target) throw new RiskError(`Flow on ${f.date} is after the last valuation.`);
+    moved.set(target.date, (moved.get(target.date) ?? toDecimal(0)).plus(f.amount));
+  }
+  return {
+    valuations: kept,
+    flows: kept.flatMap((v) => (moved.has(v.date) ? [{ date: v.date, amount: moved.get(v.date)! }] : [])),
+  };
+}
+
+export interface RiskSummary {
+  /** Number of daily returns the figures use. */
+  readonly returns: number;
+  /** Annualised volatility of trading-day returns. */
+  readonly volatility: Decimal;
+  /** Worst fall of the time-weighted growth index, so deposits and withdrawals do not count. */
+  readonly maxDrawdown: Drawdown;
+  /** Against the account's benchmark, when one is set and has enough prices on the same days. */
+  readonly relative: RelativeRisk | null;
+}
+
+export interface RelativeRisk {
+  /** Days with both a portfolio and a benchmark return. */
+  readonly days: number;
+  readonly beta: Decimal;
+  /** Annualised tracking error. */
+  readonly trackingError: Decimal;
+}
+
+/**
+ * Volatility and maximum drawdown of a portfolio from calendar-day valuations
+ * and flows (as used for the time-weighted return). Null when there are fewer
+ * than `minReturns` trading-day returns.
+ */
+export function riskSummary(
+  valuations: readonly Valuation[],
+  flows: readonly ExternalFlow[],
+  options: { minReturns?: number; benchmarkCloses?: readonly Valuation[] } = {},
+): RiskSummary | null {
+  const minReturns = options.minReturns ?? MIN_RETURNS_FOR_RISK;
+  const series = tradingDaySeries(valuations, flows);
+  if (series.valuations.length < 2) return null;
+  const returns = dailyReturns(series.valuations, series.flows);
+  if (returns.length < Math.max(2, minReturns)) return null;
+  // The growth index starts on the valuation just before the first return.
+  const firstIndex = series.valuations.findIndex((v) => v.date === returns[0]!.date);
+  const start = series.valuations[firstIndex - 1]!.date;
+  return {
+    returns: returns.length,
+    volatility: volatility(returns, TRADING_DAYS_PER_YEAR),
+    maxDrawdown: maxDrawdown(growthIndex(start, returns)),
+    relative: options.benchmarkCloses ? relativeRisk(returns, options.benchmarkCloses, minReturns) : null,
+  };
+}
+
+/**
+ * Beta and tracking error against a benchmark's closing prices (price returns,
+ * close to close). Only days with both returns count, so a market holiday drops
+ * out. Null with fewer than `minReturns` such days or a benchmark that never moved.
+ */
+function relativeRisk(portfolio: readonly DatedReturn[], closes: readonly Valuation[], minReturns: number): RelativeRisk | null {
+  if (closes.length < 2) return null;
+  const benchmark = dailyReturns(closes, []);
+  const dates = new Set(benchmark.map((r) => r.date as string));
+  const days = portfolio.filter((r) => dates.has(r.date)).length;
+  if (days < Math.max(2, minReturns)) return null;
+  try {
+    return { days, beta: beta(portfolio, benchmark), trackingError: trackingError(portfolio, benchmark, TRADING_DAYS_PER_YEAR) };
+  } catch (error) {
+    if (error instanceof RiskError) return null;
+    throw error;
+  }
 }
