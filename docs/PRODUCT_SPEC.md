@@ -2,11 +2,23 @@
 
 Status: APPROVED by ollie on 2026-12-13 (PR 1 merged; decisions of 2026-12-10 applied). Source: ollie's "Master product vision, architecture and development directive" (2026-12-09). Supersedes the earlier tracker-style draft.
 
+Amendment APPROVED by ollie on 2026-12-19: §1 rewritten from ollie's long-term vision message of 2026-12-19; §7 delivery note (D-031); §16 to §19 added. Nothing already approved is removed.
+
 Which features ship when is in `ROADMAP.md`; how they are built is in `ARCHITECTURE.md`. This document says what Orion must do.
 
 ## 1. Vision and user
 
-Orion is an integrated investment intelligence system. It researches listed companies in depth, models their value, compares opportunities, manages and monitors a portfolio, and learns from its own past forecasts. Every output shows its evidence, its assumptions and its uncertainty.
+Orion is ollie's personal investment intelligence system: an analyst, a sceptic and a record keeper in one place, which keeps working when ollie is not looking at it. Its purpose is better long-term investment decisions, ambitious on returns and disciplined on risk. Every output shows its evidence, its assumptions and its uncertainty.
+
+Its five jobs, in order of importance to ollie:
+
+1. **Find opportunities early**: watch filings, announcements, results, news, macro and themes across a wide universe; surface what changed, why it may matter and which companies look mispriced, before they are widely recognised (§16).
+2. **Understand companies in depth**: deep enough to state the bull and bear case and what would change the view (§4).
+3. **Judge risk and reward honestly**: probability of success, upside, downside, what the price already implies, and what would invalidate the thesis; back speculative ideas when the asymmetry justifies it and say plainly when an idea is bad (§5, §17).
+4. **Manage the portfolio as a whole**: concentration, overlapping risks, portfolio fit and opportunity cost of every idea (§8, §17).
+5. **Get better over time**: keep every forecast, thesis and decision, score them against outcomes and turn lessons into better methods (§12, §18).
+
+Orion is not a screener, a statement summariser, a buy/sell signal service or an autonomous trader. A private investor's realistic edge is depth and discipline on companies few analysts cover, over a longer horizon than most traders, not speed: Orion is designed to understand earlier, not to read faster. A daily cycle is enough; real-time feeds are out of scope (§15).
 
 - **User now:** ollie, an Australian individual investor using CommSec, researching ASX and international equities. Markets: ASX and US. Reporting currency: AUD (D-012).
 - **Later:** possibly other users. The data model is user-scoped from day one. No public registration until a deliberate decision is made (see §12 on licensing and regulation).
@@ -88,6 +100,7 @@ Research workflow:
 
 ## 7. Chat
 
+- First delivery (D-031): an Orion connector (remote MCP server) that ollie's Claude subscription uses, so Claude in ollie's normal chats reads Orion's data and runs Orion's tools at no API cost. The in-app chat screen follows when API spend is approved (D-018). Everything below applies to both.
 - A dedicated chat screen, plus a "discuss" entry point from any research report, valuation, holding or comparison.
 - Uses the same research store and services as Research: if a report exists, Chat retrieves and discusses it without it being pasted in.
 - Can answer about companies, markets, the portfolio, holdings, past research, valuations, decisions, industries, concepts, risks and comparisons.
@@ -145,3 +158,31 @@ Eventually: portfolio value and performance, holding performance, allocation, se
 ## 15. Out of scope until a later decision
 
 Automatic trading; public registration; tax reporting; options, futures and crypto analytics; real-time streaming quotes; native mobile apps.
+
+## 16. Discovery and intelligence intake (added 2026-12-19)
+
+- **Coverage tiers**: every security is in the universe (cheap data only), monitored (holdings and watchlists: events and alerts) or covered (full research and valuation). Data calls and AI time are spent by tier.
+- **Event pipeline**: every incoming item (announcement, filing, result, insider trade, substantial holder notice, short position change, news article, macro release, price move, an item ollie shares from a phone) becomes one dated, sourced event linked to the companies and themes it touches, with a materiality rating. Alerts, thesis checks and research refreshes read events; a new source is a new adapter, not a new feature. Free sources first: SEC EDGAR filings and insider trades, ASIC short positions, RBA and ABS series, email alerts read from Gmail where their terms allow, a "share to Orion" capture.
+- **Discovery**: transparent screens over the universe (every criterion visible, no black-box scores), an idea pipeline (spotted, triaged, researched, decided, with the reason at each step) and themes (emerging industries or trends with their member companies and the evidence for them).
+- **Relationships**: companies linked to competitors, suppliers, customers, themes, industries and directors, each link sourced and dated, so an event at one company reaches the theses it affects.
+
+## 17. Decision quality (added 2026-12-19)
+
+- **Investment policy**: ollie's goals, horizon, maximum position size, maximum share in speculative ideas and required return, stored as versioned data. Orion checks decisions against it and says when one breaks it.
+- **Structured theses**: each thesis version has pillars; each pillar has indicators (a stored metric with a threshold, or a manual check) and kill criteria. Orion tracks each indicator's status over time and shows thesis health. Sell conditions are recorded before a buy.
+- **Risk and reward per idea**: probabilities on bear, base and bull are required before a buy decision; expected return over 1, 3 and 5 years; downside-to-upside ratio; a risk tier (quality, value, growth, speculative).
+- **Market-implied expectations**: a reverse DCF shows the growth and margins the current price requires.
+- **Independent challenge**: a separate bear-case pass, produced apart from the research that argues for the idea, is required before a buy decision is recorded.
+- **Portfolio fit and opportunity cost**: a "what if I add this" check (concentration, exposures, policy limits) and one expected-return ranking across holdings and watchlist.
+
+## 18. Learning from decisions (added 2026-12-19)
+
+- Every forward-looking statement (forecast figure, scenario probability, dated event, expected return) is stored with a resolution rule and scored when it resolves; probabilities get a calibration score (Brier score) by sector and risk tier.
+- Decisions, sales and passed ideas are tracked against a benchmark index, so missed opportunities count as well as losses.
+- Bias checks on ollie's own record: thesis rewritten after a price fall, conviction rising without new evidence, averaging down without new information, anchoring to purchase price, concentration creep.
+- Management credibility: guidance and promised milestones against what was delivered and when. Source track record: which publishers and commentators proved right.
+- Claims age: research shows how much of its evidence is older than its review window.
+
+## 19. Methods by company type (added 2026-12-19)
+
+A DCF assumes positive, forecastable cash flows. For companies without them Orion uses methods that fit: cash runway and expected dilution from quarterly cash flow reports (ASX Appendix 4C and 5B) for explorers and early-stage companies; resource-based valuation for miners; milestone-risked value for biotech. The method used is part of each valuation version.
