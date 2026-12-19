@@ -4,7 +4,7 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { bearCasesRepository, BearCasePublishError } from "@/core/db/repositories/bear-cases";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
-import { importBearCaseFile } from "@/modules/research/services/import-bear-case";
+import { importBearCaseFile } from "@/core/research/import-bear-case";
 import { ResearchImportError } from "@/core/research/import";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 

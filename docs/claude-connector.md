@@ -14,6 +14,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_journal` | Theses, decisions and notes for a security | No |
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
 | `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
+| `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
@@ -21,8 +22,11 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
 | `list_claims_to_check` | Claims of a research version that cite a source and have not been reviewed or checked, with their sources | No |
 | `save_claim_checks` | Saves Claude's verdict per claim (supported, contradicted, not found, with the passage read) as a draft that ollie accepts or dismisses on the version page (D-044) | Draft only |
+| `get_bear_case_instructions` | Orion's independent bear case instructions and JSON Schema for one company; best run in a new chat (#249) | No |
+| `save_bear_case` | Checks a bear case file and saves it as a draft bear case; only a published one counts for a buy decision (#249) | Draft only |
+| `run_dcf` | What-if on a saved DCF version: changed discount rate, terminal growth or exit multiple, revenue growth, EBIT margin or price, next to the saved figures; saves nothing (#249) | No |
 
-Tools never change transactions, publish research, store figures or trade: the two saves create drafts that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
+Tools never change transactions, publish research, store figures or trade: every save creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
 ## How sign-in works
 
@@ -45,6 +49,14 @@ In the Supabase dashboard for the project Orion uses:
 Set up on orion-dev on 2026-12-19 (steps 1, 2, 3 and 5).
 
 Then in Claude: Settings > Connectors > Add custom connector, paste `<Orion address>/api/mcp`, open Advanced settings and paste the client ID from the "Claude" OAuth app (leave the secret empty), then connect, sign in and Allow. Claude Code is not covered: it uses a localhost redirect that this app does not list. Settings in Orion shows the exact address.
+
+## Weekly review session (issue #200)
+
+The weekly briefing is built from stored data at `/briefing`; `get_weekly_briefing` returns the same thing. To have Claude review it every week on ollie's subscription (no API spend, D-018), create a scheduled task in the Claude app (for example Monday 7 am Sydney) with the Orion connector switched on and this prompt:
+
+> Call get_weekly_briefing. For each broken thesis and each material event on a company with a thesis, call get_journal and get_research for that company and say in plain words whether the kill criteria are met, what evidence would settle it, and what to check next. List research reviews due. Label every statement as fact (with its source), Orion's figure, or your inference. Do not recommend trades; end with at most three questions for ollie to decide.
+
+Anything the session writes is a draft for ollie to read; it cannot change Orion's data except through `save_research_draft`.
 
 ## Not yet
 
