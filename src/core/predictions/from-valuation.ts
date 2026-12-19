@@ -1,5 +1,6 @@
 import { addYears, plainDate, SCENARIO_NAMES, scenarioGrowthRate, toDecimal, type PlainDate, type ScenarioName } from "@/core/finance";
 import type { ValuationInputs, ValuationOutputs } from "@/core/valuation/inputs";
+import type { ExplorerInputs, ExplorerOutputs } from "@/core/valuation/explorer-inputs";
 
 /**
  * Predictions read from a valuation version (issue #196). Pure: the same
@@ -80,6 +81,22 @@ export interface VersionForPredictions {
   readonly currency: string;
   readonly inputs: Pick<ValuationInputs, "weights" | "scenarios" | "riskTier" | "unit">;
   readonly outputs: Pick<ValuationOutputs, "price" | "scenarios">;
+}
+
+/**
+ * An explorer version (issue #198) in the shape predictions read: it forecasts
+ * no yearly results, so it records price convergence and expected returns only;
+ * base and bull grow at the required return.
+ */
+export function explorerForPredictions(v: Omit<VersionForPredictions, "inputs" | "outputs"> & { inputs: Pick<ExplorerInputs, "weights" | "riskTier" | "requiredReturn">; outputs: Pick<ExplorerOutputs, "price" | "scenarios"> }): VersionForPredictions {
+  const scenario = (name: ScenarioName) => ({ valuePerShare: v.outputs.scenarios[name].valuePerShare }) as unknown as ValuationOutputs["scenarios"]["base"];
+  const inputScenario = { discountRate: v.inputs.requiredReturn } as unknown as ValuationInputs["scenarios"]["base"];
+  return {
+    ...v,
+    // Casts: only valuePerShare and discountRate are read; with no forecast years, no results-based prediction is made.
+    inputs: { weights: v.inputs.weights, riskTier: v.inputs.riskTier, unit: "1", scenarios: { bear: inputScenario, base: inputScenario, bull: inputScenario } },
+    outputs: { price: v.outputs.price, scenarios: { bear: scenario("bear"), base: scenario("base"), bull: scenario("bull") } },
+  };
 }
 
 const pct = (fraction: string) => `${toDecimal(fraction).times(100).toFixed(1)}%`;

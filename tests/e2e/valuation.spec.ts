@@ -192,3 +192,67 @@ test("value a company against its peers' multiples and save the version", async 
   await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
   await expect(page.getByRole("list", { name: "Comparables versions" })).toContainText("AUD 13.00 to 23.00, mid 18.00 (3 peers)");
 });
+
+test("value an explorer's projects with the risked NAV method (#198)", async ({ page }) => {
+  const code = `XN${String(Date.now()).slice(-4)}`;
+  await page.goto("/watchlists");
+  const listName = `Explorer E2E ${Date.now()}`;
+  await page.getByLabel("Watchlist name").fill(listName);
+  await page.getByRole("button", { name: "Create watchlist" }).click();
+  const list = page.getByRole("article", { name: listName });
+  await list.getByLabel("Code", { exact: true }).fill(code);
+  await list.getByLabel("Company name").fill("Example Explorer Ltd");
+  await list.getByRole("button", { name: "Add to watchlist" }).click();
+  await expect(list.getByText(`Added ${code}.`)).toBeVisible();
+
+  await page.goto("/valuation");
+  await page.getByLabel("Code").fill(code);
+  await page.getByRole("button", { name: "Open valuation" }).click();
+  await page.getByRole("navigation", { name: "Valuation method" }).getByRole("link", { name: /^Explorer/ }).click();
+  const form = page.getByRole("form", { name: "Explorer valuation" });
+  await expect(form).toBeVisible();
+
+  // Made-up figures, worked by hand in src/core/valuation/explorer-inputs.test.ts: base 0.40 a share.
+  const fill = async (name: string, value: string) => form.locator(`[name="${name}"]`).fill(value);
+  await fill("project.1.name", "Project A");
+  await fill("project.1.value", "100");
+  await fill("project.1.chance", "40");
+  await fill("project.2.name", "Project B");
+  await fill("project.2.value", "50");
+  await fill("project.2.chance", "20");
+  await fill("currency", "AUD");
+  await fill("cash", "10");
+  await fill("debt", "5");
+  await fill("corporateCosts", "15");
+  await fill("sharesOnIssue", "100000000");
+  await fill("fundingNeeded", "20");
+  await fill("issuePrice", "0.40");
+  await fill("requiredReturn", "15");
+  await fill("weight.bear", "25");
+  await fill("weight.base", "50");
+  await fill("weight.bull", "25");
+  await fill("price", "0.30");
+  await fill("priceDate", "2026-12-18");
+
+  // A missing balance-sheet source is refused and the typed figures stay.
+  await form.getByRole("button", { name: "Value projects and save version" }).click();
+  await expect(form.getByRole("status")).toContainText("Say where cash, debt and shares come from.");
+  await expect(form.locator('[name="project.1.value"]')).toHaveValue("100");
+  await fill("balanceSource", "Made-up quarterly report");
+  await form.getByRole("button", { name: "Value projects and save version" }).click();
+
+  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+  await expect(page.getByText("Explorer valuation: projects risked by their chance of being developed.")).toBeVisible();
+  await expect(page.getByText("AUD 0.400").first()).toBeVisible();
+  await expect(page.getByText("AUD 0.067").first()).toBeVisible();
+  await expect(page.getByText("AUD 1.07").first()).toBeVisible();
+  await expect(page.getByRole("table", { name: "Projects, value if developed and chance of development" }).getByRole("row", { name: /^Project A/ })).toContainText("40.0");
+  await expect(page.getByText(/existing holders keep 66\.7% of the company/)).toBeVisible();
+  await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("84.4%");
+  const axe = await new AxeBuilder({ page }).analyze();
+  expect(axe.violations).toEqual([]);
+
+  // The next version starts from this one on the explorer form.
+  await page.goto(`/valuation?code=${code}&exchange=ASX`);
+  await expect(page.getByRole("form", { name: "Explorer valuation" }).locator('[name="project.2.name"]')).toHaveValue("Project B");
+});

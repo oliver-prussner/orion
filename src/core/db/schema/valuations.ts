@@ -18,7 +18,7 @@ const ownRowsInsertRead = (table: string, userId: unknown) => {
   ];
 };
 
-export const valuationMethodEnum = pgEnum("valuation_method", ["dcf"]);
+export const valuationMethodEnum = pgEnum("valuation_method", ["dcf", "risked_nav"]);
 export const valuationScenarioEnum = pgEnum("valuation_scenario", ["bear", "base", "bull"]);
 
 export const valuationVersions = pgTable(

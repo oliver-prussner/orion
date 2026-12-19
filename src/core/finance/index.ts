@@ -38,3 +38,4 @@ export * from "./statement-checks";
 export * from "./short-interest";
 export * from "./cash-flow";
 export * from "./scoring/index";
+export * from "./credibility";
