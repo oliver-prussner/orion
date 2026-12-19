@@ -100,6 +100,10 @@ describe("user scope", () => {
     expect(await bob.listTransactions(account.id)).toEqual([]);
     expect(await bob.deleteTransaction(t.id)).toBe(false);
     expect(await alice.listTransactions(account.id)).toHaveLength(1);
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BYS", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    await alice.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-02", securityId: security.id, quantity: "1", price: "10", amount: "10", currency: "AUD" });
+    expect(await alice.buysOfSecurity(security.id)).toHaveLength(1);
+    expect(await bob.buysOfSecurity(security.id)).toEqual([]);
   });
 
   it("users repository functions only read and change the user's own row", async () => {
