@@ -1,0 +1,134 @@
+import { computeRatios, daysBetween, plainDate, type Decimal, type PlainDate, type RatioValue, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
+
+/**
+ * The discovery universe (issue #203, recommendations step 1). SEC's free
+ * frames API gives one XBRL figure for every US filer per period; Orion reads
+ * the concepts below for two calendar years and runs its own ratio library
+ * over them, so a screen can scan every US filer, not only the companies Orion
+ * already tracks. Pure; the sync job fetches and the repository stores.
+ *
+ * Frames align each filer to the nearest calendar period. A company whose
+ * financial year ends in June reports its year to June under one calendar
+ * year, and its balance sheet at 31 December (from a quarterly report) under
+ * the year-end instant. Balances more than BALANCE_TOLERANCE_DAYS from the end
+ * of the year they are paired with are left out, so ratios never mix a balance
+ * and a year that do not belong together.
+ */
+
+export interface UniverseConcept {
+  readonly metric: StandardLineCode;
+  /** Tried in order for each company; the first with a value wins. */
+  readonly concepts: readonly string[];
+  /** A balance at the year end (frame period CY2025Q4I) rather than a total for the year (CY2025). */
+  readonly instant: boolean;
+}
+
+export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
+  { metric: "revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"], instant: false },
+  { metric: "operating_income", concepts: ["OperatingIncomeLoss"], instant: false },
+  { metric: "net_income", concepts: ["NetIncomeLoss"], instant: false },
+  { metric: "operating_cash_flow", concepts: ["NetCashProvidedByUsedInOperatingActivities"], instant: false },
+  { metric: "capital_expenditure", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment"], instant: false },
+  { metric: "cash", concepts: ["CashAndCashEquivalentsAtCarryingValue"], instant: true },
+  { metric: "total_assets", concepts: ["Assets"], instant: true },
+  { metric: "total_liabilities", concepts: ["Liabilities"], instant: true },
+  { metric: "long_term_debt", concepts: ["LongTermDebtNoncurrent"], instant: true },
+  { metric: "shareholders_equity", concepts: ["StockholdersEquity"], instant: true },
+];
+
+export const BALANCE_TOLERANCE_DAYS = 100;
+
+/** The frame period of a concept for a calendar year: CY2025 or CY2025Q4I. */
+export function framePeriod(concept: UniverseConcept, year: number): string {
+  return concept.instant ? `CY${year}Q4I` : `CY${year}`;
+}
+
+/** Every frame the sync reads for the given years, in a stable order. */
+export function universeFrameRequests(years: readonly number[]): { concept: string; metric: StandardLineCode; period: string; year: number }[] {
+  return years.flatMap((year) => UNIVERSE_CONCEPTS.flatMap((c) => c.concepts.map((concept) => ({ concept, metric: c.metric, period: framePeriod(c, year), year }))));
+}
+
+/** The latest calendar year whose frames are reasonably complete: filers have about 90 days after a December year end. */
+export function latestCompleteYear(today: PlainDate): number {
+  const year = Number(today.slice(0, 4));
+  return today.slice(5) >= "04-15" ? year - 1 : year - 2;
+}
+
+/** A figure as stored (one company, one concept, one period). */
+export interface UniverseFigure {
+  readonly cik: string;
+  readonly metric: string;
+  readonly concept: string;
+  readonly period: string;
+  readonly periodEnd: PlainDate;
+  readonly value: Decimal;
+}
+
+export interface UniverseCompanyFigures {
+  readonly cik: string;
+  /** Two periods (prior and latest year) when available, oldest first, in US dollars. */
+  readonly periods: readonly ReportedPeriod[];
+  readonly ratios: readonly RatioValue[];
+  /** Balances left out because their date is too far from the year they pair with. */
+  readonly skippedBalances: readonly string[];
+}
+
+/**
+ * Builds a company's periods from its figures and runs the ratio library.
+ * Each year's end is its revenue (or, failing that, any yearly figure's) end.
+ */
+export function universeCompanyFigures(cik: string, figures: readonly UniverseFigure[], years: readonly number[]): UniverseCompanyFigures {
+  const periods: ReportedPeriod[] = [];
+  const skipped: string[] = [];
+  for (const year of [...years].sort((a, b) => a - b)) {
+    const lines: Partial<Record<StandardLineCode, Decimal>> = {};
+    const yearly = UNIVERSE_CONCEPTS.filter((c) => !c.instant);
+    const pick = (c: UniverseConcept) => {
+      const period = framePeriod(c, year);
+      for (const concept of c.concepts) {
+        const f = figures.find((x) => x.metric === c.metric && x.concept === concept && x.period === period);
+        if (f) return f;
+      }
+      return undefined;
+    };
+    const durations = yearly.map((c) => ({ c, f: pick(c) })).filter((x) => x.f);
+    if (durations.length === 0) continue;
+    const end = (durations.find((x) => x.c.metric === "revenue") ?? durations[0]!).f!.periodEnd;
+    for (const { c, f } of durations) lines[c.metric] = f!.value;
+    for (const c of UNIVERSE_CONCEPTS.filter((x) => x.instant)) {
+      const f = pick(c);
+      if (!f) continue;
+      if (Math.abs(daysBetween(plainDate(end), plainDate(f.periodEnd))) > BALANCE_TOLERANCE_DAYS) {
+        skipped.push(`${c.metric} at ${f.periodEnd} (year to ${end})`);
+        continue;
+      }
+      lines[c.metric] = f.value;
+    }
+    periods.push({ fiscalPeriod: `CY${year}`, periodEnd: plainDate(end), periodLength: "annual", currency: "USD", lines });
+  }
+  return { cik, periods, ratios: periods.length ? computeRatios(periods) : [], skippedBalances: skipped };
+}
+
+/** Ratios a whole-market screen can use: those the universe concepts can feed. */
+export const MARKET_SCAN_FIELDS = [
+  "revenue_growth",
+  "operating_margin",
+  "net_margin",
+  "free_cash_flow",
+  "fcf_margin",
+  "fcf_conversion",
+  "capex_to_revenue",
+  "return_on_equity",
+  "net_debt",
+  "debt_to_equity",
+] as const;
+
+/** Orion's exchange code for SEC's exchange name; null for listings Orion does not cover (OTC, CBOE...). */
+export function orionExchange(secExchange: string | null): "NASDAQ" | "NYSE" | null {
+  if (secExchange === "Nasdaq") return "NASDAQ";
+  if (secExchange === "NYSE") return "NYSE";
+  return null;
+}
+
+/** SEC ticker -> Orion ticker (BRK-B -> BRK.B), the reverse of the SEC adapter's secTicker. */
+export const orionTicker = (secTicker: string) => secTicker.toUpperCase().replace(/-/g, ".");
