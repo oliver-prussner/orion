@@ -1,7 +1,7 @@
 import type { EventCategory, EventKind, ProviderEvent, SharedEventsRepository } from "@/core/db/repositories/events";
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { addDays, dateInTimeZone, type Materiality, type PlainDate } from "@/core/finance";
-import { ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, type ProviderResult, type SecFiling } from "@/core/marketdata";
+import { ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, type Form4Summary, type InsiderRole, type ProviderResult, type SecFiling } from "@/core/marketdata";
 import type { JobHandler } from "../runner";
 import { SEC_EXCHANGES } from "./sync-statements";
 
@@ -10,6 +10,10 @@ export const SYNC_SEC_FILINGS_JOB = "sync-sec-filings";
 export const FILINGS_LOOKBACK_DAYS = 30;
 /** SEC allows 10 requests a second; a run stays far below that. */
 export const FILINGS_CALLS_PER_RUN = 40;
+/** Form 4 documents read from SEC per run (stored copies don't count). */
+export const FORM4_CALLS_PER_RUN = 40;
+/** An on-market sale this large (US dollars), not under a 10b5-1 plan, is notable. */
+export const NOTABLE_INSIDER_SALE_USD = "1000000";
 
 const EIGHT_K_ITEMS: Record<string, { category: EventCategory; materiality: Materiality; label: string }> = {
   "1.01": { category: "other", materiality: "notable", label: "material agreement" },
@@ -68,10 +72,51 @@ export function filingEvent(f: SecFiling): Pick<ProviderEvent, "kind" | "categor
   }
 }
 
-export function filingsToEvents(securityId: string, filings: readonly SecFiling[]): ProviderEvent[] {
+const ROLE_TEXT: Record<InsiderRole, string> = { director: "director", officer: "officer", ten_percent_owner: "10% holder", other: "insider" };
+/** Whole number with thousands separators, formatted from the decimal's text (no float rounding). */
+const whole = (d: { toFixed: (n: number) => string }) => d.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+
+/**
+ * The title, materiality and details of a Form 4 once its XML has been read:
+ * what the insider bought or sold on market. Purchases are notable (insiders
+ * buy for one reason); sales are notable only when large and not under a plan
+ * set up in advance; grants, exercises and tax withholding are for the record.
+ */
+export function insiderTradeEvent(f: SecFiling, s: Form4Summary): Pick<ProviderEvent, "materiality" | "title" | "details"> {
+  const who = s.officerTitle ?? (s.roles.length > 0 ? s.roles.map((r) => ROLE_TEXT[r]).join(", ") : "insider");
+  const parts: string[] = [];
+  if (s.bought.shares.gt(0)) parts.push(`bought ${whole(s.bought.shares)} shares${s.bought.value.gt(0) ? ` for about US$${whole(s.bought.value)}` : ""}`);
+  if (s.sold.shares.gt(0)) parts.push(`sold ${whole(s.sold.shares)} shares${s.sold.value.gt(0) ? ` for about US$${whole(s.sold.value)}` : ""}${s.underPlan ? " under a 10b5-1 plan" : ""}`);
+  if (parts.length === 0) parts.push("grant, option exercise or tax withholding only");
+  const materiality = s.bought.shares.gt(0) ? "notable" : s.sold.value.gte(NOTABLE_INSIDER_SALE_USD) && !s.underPlan ? "notable" : "info";
+  return {
+    materiality,
+    title: `${f.form}: ${s.owner} (${who}) ${parts.join("; ")}`,
+    details: {
+      form: f.form,
+      reportDate: f.reportDate,
+      insider: {
+        owner: s.owner,
+        roles: s.roles,
+        officerTitle: s.officerTitle,
+        currency: "USD",
+        boughtShares: s.bought.shares.toString(),
+        boughtValue: s.bought.value.toFixed(2),
+        soldShares: s.sold.shares.toString(),
+        soldValue: s.sold.value.toFixed(2),
+        otherTransactions: s.otherTransactions,
+        underPlan: s.underPlan,
+      },
+    },
+  };
+}
+
+/** `form4s` holds the Form 4s read so far, by accession number; the rest stay generic insider trade events. */
+export function filingsToEvents(securityId: string, filings: readonly SecFiling[], form4s: ReadonlyMap<string, Form4Summary> = new Map()): ProviderEvent[] {
   return filings.flatMap((f) => {
     const e = filingEvent(f);
     if (!e) return [];
+    const summary = e.kind === "insider_trade" ? form4s.get(f.accessionNumber) : undefined;
     return [
       {
         ...e,
@@ -81,12 +126,13 @@ export function filingsToEvents(securityId: string, filings: readonly SecFiling[
         url: f.url,
         details: { form: f.form, items: f.items, reportDate: f.reportDate, description: f.description },
         securityIds: [securityId],
+        ...(summary ? insiderTradeEvent(f, summary) : {}),
       },
     ];
   });
 }
 
-type Outcome = { status: "stored"; filings: number; added: number } | { status: "failed"; reason: string };
+type Outcome = { status: "stored"; filings: number; added: number; form4sWaiting?: number } | { status: "failed"; reason: string };
 
 /**
  * Daily job (issue #199): recent SEC filings of every US security in use become
@@ -96,6 +142,9 @@ type Outcome = { status: "stored"; filings: number; added: number } | { status: 
  */
 export function syncSecFilingsHandler(deps: {
   fetchFilings: (cik: string, since: PlainDate) => Promise<ProviderResult<SecFiling[]>>;
+  /** Reads one Form 4's XML; `fromCache` when the stored copy was used. */
+  fetchForm4?: (accessionNumber: string, url: string) => Promise<{ data: Form4Summary; fromCache: boolean }>;
+  form4CallsPerRun?: number;
   statements: Pick<FinancialStatementsRepository, "syncTargets">;
   events: Pick<SharedEventsRepository, "record">;
   callsPerRun?: number;
@@ -108,14 +157,46 @@ export function syncSecFilingsHandler(deps: {
     const budget = deps.callsPerRun ?? FILINGS_CALLS_PER_RUN;
     const results: Record<string, Outcome> = {};
     let limited = false;
+    let form4Calls = 0;
+    const form4Budget = deps.form4CallsPerRun ?? FORM4_CALLS_PER_RUN;
+    /**
+     * Reads the Form 4s among `filings`. A Form 4 that couldn't be read for a
+     * passing reason (budget, network, rate limit) waits for the next run so
+     * its event carries what was traded; one that isn't a readable Form 4 is
+     * recorded as a plain insider trade event.
+     */
+    const readForm4s = async (filings: readonly SecFiling[]) => {
+      const form4s = new Map<string, Form4Summary>();
+      const waiting = new Set<string>();
+      if (!deps.fetchForm4) return { form4s, waiting };
+      for (const f of filings) {
+        if (filingEvent(f)?.kind !== "insider_trade") continue;
+        if (form4Calls >= form4Budget) {
+          waiting.add(f.accessionNumber);
+          continue;
+        }
+        try {
+          const r = await deps.fetchForm4(f.accessionNumber, f.url);
+          if (!r.fromCache) form4Calls++;
+          form4s.set(f.accessionNumber, r.data);
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+          form4Calls++;
+          if (error.kind !== "invalid_response" && error.kind !== "unsupported") waiting.add(f.accessionNumber);
+        }
+      }
+      return { form4s, waiting };
+    };
     for (const t of targets.slice(0, budget)) {
       if (limited) break;
       const key = `${t.exchangeCode}:${t.ticker}`;
       results[key] = await ctx.step(t.securityId, async (): Promise<Outcome> => {
         try {
           const result = await deps.fetchFilings(t.symbol!, since);
-          const added = await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(t.securityId, result.data));
-          return { status: "stored", filings: result.data.length, added };
+          const { form4s, waiting } = await readForm4s(result.data);
+          const ready = result.data.filter((f) => !waiting.has(f.accessionNumber));
+          const added = await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(t.securityId, ready, form4s));
+          return { status: "stored", filings: result.data.length, added, ...(waiting.size > 0 ? { form4sWaiting: waiting.size } : {}) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
           return { status: "failed", reason: error.kind };

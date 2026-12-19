@@ -395,7 +395,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
     );
     if (materialOnly && triage.materiality !== "material") continue;
     const materiality = triage.materiality;
-    const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
+    const source = e.manual ? (e.details.via === "email" ? e.sourceDescription : `typed in from ${e.sourceDescription}`) : eventSourceName(e.source, e.details);
     const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"} on ${e.occurredOn}, rated ${materiality}. ${triage.reasons.join(" ")} Source: ${source}.`;
     results[e.id] = { status: "fired", reason, materiality };
     if (!meetsMateriality(materiality, automation.minMateriality)) continue;
