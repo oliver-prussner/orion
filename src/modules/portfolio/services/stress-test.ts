@@ -1,27 +1,6 @@
-import { currency, foreignMoveForBaseMove, toDecimal, type CurrencyCode, type Decimal, type Scenario, type StressHolding } from "@/core/finance";
-import type { AccountSnapshot } from "@/core/portfolio";
+import { foreignMoveForBaseMove, toDecimal, type CurrencyCode, type Decimal, type Scenario } from "@/core/finance";
 
-/** Exchange code -> ISO country, for the market moves. */
-const COUNTRY_BY_EXCHANGE: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "US" };
-export const countryOfExchange = (code: string) => COUNTRY_BY_EXCHANGE[code] ?? code;
-
-/** Priced holdings of one account as stress-test inputs; unpriced ones are returned separately. */
-export function stressHoldings(
-  account: AccountSnapshot,
-  securities: ReadonlyMap<string, { currency: string; type: string; exchangeCode: string }>,
-): { holdings: StressHolding[]; unpriced: string[] } {
-  const holdings: StressHolding[] = [];
-  const unpriced: string[] = [];
-  for (const h of account.valuation?.holdings ?? []) {
-    const s = securities.get(h.securityId);
-    if (!s || h.marketValue === null) {
-      unpriced.push(h.securityId);
-      continue;
-    }
-    holdings.push({ securityId: h.securityId, country: countryOfExchange(s.exchangeCode), currency: currency(s.currency), type: s.type, value: h.marketValue });
-  }
-  return { holdings, unpriced };
-}
+export { countryOfExchange, stressHoldings } from "@/core/portfolio";
 
 /** Moves typed as percentages, e.g. "-20" or "12.5"; blank means none. Null when invalid. */
 function percentInput(value: string | undefined): Decimal | null | undefined {

@@ -2,6 +2,7 @@ import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { checkPolicy, policyRuleLevel, type PlainDate, type PolicyLimits, type PolicyPosition, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
+import { holdingCorrelations } from "./correlations";
 import { expectedReturnsNow } from "./expected-returns";
 import { portfolioSnapshot, type AccountSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
 
@@ -13,6 +14,7 @@ import { portfolioSnapshot, type AccountSnapshot, type PortfolioDatabase, type P
 
 export const RULE_LABELS: Record<PolicyRuleResult["rule"], string> = {
   max_position: "Largest position",
+  max_moves_together: "Holdings that move together",
   max_sector: "Largest sector",
   max_speculative: "Speculative ideas combined",
 };
@@ -30,6 +32,7 @@ export function portfolioPolicyCheck(
   securities: ReadonlyMap<string, SecurityInfo>,
   sectors: ReadonlyMap<string, string>,
   speculative: ReadonlyMap<string, boolean> = new Map(),
+  movesTogether?: readonly (readonly string[])[],
 ): { results: PolicyRuleResult[]; unpriced: string[] } {
   const positions: PolicyPosition[] = [];
   const unpriced = new Set<string>();
@@ -50,7 +53,7 @@ export function portfolioPolicyCheck(
       });
     }
   }
-  return { results: checkPolicy(limits, positions), unpriced: [...unpriced].sort() };
+  return { results: checkPolicy(limits, positions, movesTogether), unpriced: [...unpriced].sort() };
 }
 
 export interface PortfolioRule {
@@ -74,7 +77,7 @@ export type PortfolioRules =
     };
 
 const ORDER: Record<PolicyRuleLevel, number> = { over: 0, unknown: 1, near: 2, within: 3 };
-const RULE_ORDER: Record<PolicyRuleResult["rule"], number> = { max_position: 0, max_sector: 1, max_speculative: 2 };
+const RULE_ORDER: Record<PolicyRuleResult["rule"], number> = { max_position: 0, max_moves_together: 1, max_sector: 2, max_speculative: 3 };
 
 /** Orders rules worst first, then in the policy's own order. */
 export function rankRules(results: readonly PolicyRuleResult[]): PortfolioRule[] {
@@ -96,15 +99,16 @@ export async function loadPortfolioRules(db: PortfolioDatabase, userId: string, 
   const currencies = [...new Set(healthy.map((a) => a.account.baseCurrency))].sort();
   if (currencies.length > 1) return { status: "mixed-currencies", currencies };
   const ids = [...new Set(healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
-  const [securities, sectors, expected] = await Promise.all([
+  const [securities, sectors, expected, together] = await Promise.all([
     securityMasterRepository(db).findByIds(ids),
     sectorsRepository(db, userId).forSecurities(ids),
     expectedReturnsNow(db, userId, ids, asOf),
+    holdingCorrelations(db, ids, asOf),
   ]);
   const speculative = new Map<string, boolean>();
   for (const [id, e] of expected) if (e.riskTier !== null) speculative.set(id, e.riskTier === "speculative");
   const policy = saved ?? SUGGESTED_POLICY;
-  const { results, unpriced } = portfolioPolicyCheck(policy, healthy, securities, sectors, speculative);
+  const { results, unpriced } = portfolioPolicyCheck(policy, healthy, securities, sectors, speculative, together.groups);
   return {
     status: "checked",
     policy,

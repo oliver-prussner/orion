@@ -138,4 +138,20 @@ describe("weeklyBriefing", () => {
     ]);
     expect(b.headlines.slice(-2)).toEqual(["Reporting next week: AAA.", "RBA cash rate decision on 2027-03-16."]);
   });
+
+  it("reports the hardest-hitting stress scenario and holdings that move together", () => {
+    const b = weeklyBriefing({
+      ...base,
+      stress: {
+        baseCurrency: "AUD" as never,
+        results: [],
+        worst: { id: "gold-fall-25", name: "Gold falls 25%", changePercent: "-12.50", change: "-1250.00", assumption: null, drivers: [{ code: "AAA", sharePercent: "100" }] },
+        movesTogether: [["AAA", "CCC"]],
+      },
+    });
+    expect(b.risk).toMatchObject({ currency: "AUD", worst: { name: "Gold falls 25%" }, movesTogether: [["AAA", "CCC"]] });
+    expect(b.headlines).toContain('Hardest stress-test hit: "Gold falls 25%" would take 12.50% off the portfolio, mostly AAA.');
+    expect(b.headlines).toContain("Holdings moving together, counted as one position against the policy limit: AAA + CCC.");
+    expect(weeklyBriefing(base).risk).toBeNull();
+  });
 });

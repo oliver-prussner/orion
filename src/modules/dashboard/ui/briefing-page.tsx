@@ -151,6 +151,31 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
       </div>
 
       <div>
+        <Heading>Portfolio risk</Heading>
+        {!b.risk ? (
+          <p className="text-sm text-muted">No priced holdings to stress test.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm" aria-label="Portfolio risk">
+            <li>
+              {b.risk.worst
+                ? `Hardest-hitting scenario: ${b.risk.worst.name}, ${b.risk.worst.changePercent}% (${b.risk.worst.change} ${b.risk.currency})${b.risk.worst.drivers.length > 0 ? `, mostly from ${b.risk.worst.drivers.map((d) => `${d.code} (${d.sharePercent}%)`).join(", ")}` : ""}.`
+                : "None of the targeted scenarios lowers the portfolio's value."}
+            </li>
+            <li>
+              {b.risk.movesTogether.length > 0
+                ? `Moving together over the last year: ${b.risk.movesTogether.map((g) => g.join(" + ")).join("; ")}.`
+                : "No pair of holdings moved closely together over the last year."}
+            </li>
+            <li>
+              <Link href="/portfolio/stress-test" className="underline">
+                Stress test
+              </Link>
+            </li>
+          </ul>
+        )}
+      </div>
+
+      <div>
         <Heading>Coming up next week</Heading>
         {b.upcoming.length === 0 ? (
           <p className="text-sm text-muted">Nothing on the calendar for the next seven days.</p>

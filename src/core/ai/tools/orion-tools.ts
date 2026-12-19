@@ -808,7 +808,7 @@ const getWeeklyBriefing = defineTool({
   name: "get_weekly_briefing",
   title: "Weekly briefing",
   description:
-    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch), and portfolio risk (the targeted stress scenario that would hurt most, the holdings driving it, and holdings whose prices move together). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {

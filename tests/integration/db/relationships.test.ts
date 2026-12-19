@@ -99,4 +99,18 @@ describe("relationships", () => {
     const audit = await client.query<{ before: { kind: string } }>("select before from audit_log where entity_type = 'relationships' and action = 'delete'");
     expect(audit.rows[0]!.before.kind).toBe("competitor_of");
   });
+
+  it("lists current commodity and macro exposures for stress scenarios, own links only", async () => {
+    const repo = relationshipsRepository(db, ALICE);
+    const gold = await repo.ensureEntity({ kind: "commodity", name: "Gold" });
+    const rates = await repo.ensureEntity({ kind: "macro_series", name: "RBA cash rate" });
+    const theme = await repo.ensureEntity({ kind: "theme", name: "Electrification" });
+    await repo.add({ kind: "exposed_to", from: { securityId: ids.RLC! }, to: { entityId: gold.id }, category: "analytical_inference" });
+    await repo.add({ kind: "exposed_to", from: { securityId: ids.RLC! }, to: { entityId: theme.id }, category: "analytical_inference" });
+    const ended = await repo.add({ kind: "exposed_to", from: { securityId: ids.RLB! }, to: { entityId: rates.id }, category: "analytical_inference" });
+    await repo.end(ended.id, "2026-06-30");
+    const found = await repo.exposuresOf([ids.RLB!, ids.RLC!]);
+    expect(found).toEqual([{ securityId: ids.RLC, kind: "commodity", name: "Gold" }]);
+    expect(await relationshipsRepository(db, BOB).exposuresOf([ids.RLC!])).toEqual([]);
+  });
 });

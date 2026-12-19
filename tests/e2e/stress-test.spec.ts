@@ -54,6 +54,13 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   const detail = page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "Each holding under Australian shares fall 25%" });
   await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("-25.00%");
   await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("1,500.00");
+  await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("Australia");
+  await expect(page.getByRole("article", { name: new RegExp(name) })).toContainText(`Most of the fall comes from ${code} (100%).`);
+  await expect(account.getByRole("table", { name: "By sector" })).toContainText("100.0%");
+  await expect(account.getByRole("table", { name: "By linked commodity or rate" })).toContainText("Not linked");
+  // Gold falls 25%: nothing is linked to gold, so nothing moves.
+  await expect(scenarios.getByRole("row", { name: /Gold falls 25%/ })).toContainText("0.00%");
+  await expect(page.getByRole("heading", { level: 2, name: "Holdings that move together" })).toBeVisible();
 
   // Your own moves: Australian shares down 10%.
   const form = page.getByRole("article", { name: new RegExp(name) }).getByRole("form", { name: "Try your own moves" });

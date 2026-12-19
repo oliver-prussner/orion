@@ -31,13 +31,13 @@ export interface PolicyPosition {
 export type PolicyRuleStatus = "holds" | "breaks" | "unknown";
 
 export interface PolicyRuleResult {
-  readonly rule: "max_position" | "max_sector" | "max_speculative";
+  readonly rule: "max_position" | "max_moves_together" | "max_sector" | "max_speculative";
   readonly status: PolicyRuleStatus;
   /** The limit, as a percentage. */
   readonly limitPercent: Decimal;
   /** The largest (or combined) share found, as a percentage; null when unknown. */
   readonly actualPercent: Decimal | null;
-  /** What breaks the rule (tickers or sectors), or what is missing for an unknown result. */
+  /** What breaks the rule (tickers, "A + B" groups or sectors), or what is missing for an unknown result. */
   readonly offenders: readonly string[];
 }
 
@@ -70,8 +70,13 @@ function sums(positions: readonly PolicyPosition[], key: (p: PolicyPosition) => 
  * Checks positions against the policy's limits. A security held in several
  * accounts counts once (values added). Returns one result per limit that is set;
  * an empty or zero-value portfolio gives no results.
+ *
+ * `movesTogether`, when given, lists groups of securities whose prices have
+ * moved closely together (see `movesTogetherGroups`). Each group is then also
+ * held to the single-company limit as if it were one position, because in a
+ * fall it behaves like one. Funds are left out of the groups.
  */
-export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosition[]): PolicyRuleResult[] {
+export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosition[], movesTogether?: readonly (readonly string[])[]): PolicyRuleResult[] {
   for (const l of [limits.maxPositionPercent, limits.maxSectorPercent, limits.maxSpeculativePercent]) {
     if (!validLimit(l)) throw new PolicyError("A limit must be above 0 and at most 100 percent.");
   }
@@ -87,6 +92,22 @@ export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosi
     const largest = bySecurity.reduce((m, x) => (x.percent.greaterThan(m) ? x.percent : m), ZERO);
     const over = bySecurity.filter((x) => x.percent.greaterThan(limit)).map((x) => x.label).sort();
     results.push({ rule: "max_position", status: over.length ? "breaks" : "holds", limitPercent: limit, actualPercent: largest, offenders: over });
+  }
+
+  if (limits.maxPositionPercent && movesTogether) {
+    const limit = limits.maxPositionPercent;
+    const bySecurity = sums(positions.filter((p) => !p.fund), (p) => p.securityId);
+    const labels = new Map(positions.map((p) => [p.securityId, p.label]));
+    const groups = movesTogether
+      .map((g) => [...new Set(g)].filter((id) => bySecurity.has(id)))
+      .filter((g) => g.length > 1)
+      .map((g) => ({
+        label: g.map((id) => labels.get(id)!).sort().join(" + "),
+        percent: percentOf(g.reduce((s, id) => s.plus(bySecurity.get(id)!), ZERO), total),
+      }));
+    const largest = groups.reduce((m, x) => (x.percent.greaterThan(m) ? x.percent : m), ZERO);
+    const over = groups.filter((x) => x.percent.greaterThan(limit)).map((x) => x.label).sort();
+    results.push({ rule: "max_moves_together", status: over.length ? "breaks" : "holds", limitPercent: limit, actualPercent: largest, offenders: over });
   }
 
   if (limits.maxSectorPercent) {

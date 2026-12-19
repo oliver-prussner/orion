@@ -4,6 +4,7 @@ import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
+import type { PortfolioStressSummary } from "@/core/portfolio/stress";
 import { brokenSummary, type CurrentThesis } from "@/core/theses/current";
 
 /**
@@ -38,6 +39,8 @@ export interface BriefingInput {
   readonly ideas: readonly IdeaStep[];
   /** Catalyst calendar for the coming week (issue #115). */
   readonly upcoming: readonly CalendarEntry[];
+  /** Portfolio stress test on today's holdings; null without priced holdings. */
+  readonly stress?: PortfolioStressSummary | null;
 }
 
 export interface BriefingMove {
@@ -61,6 +64,12 @@ export interface WeeklyBriefing {
   readonly ideas: { readonly open: Readonly<Record<string, number>>; readonly recent: readonly { readonly code: string; readonly stage: string; readonly reason: string; readonly on: PlainDate }[] };
   /** The coming week's dates: reporting dates, dividends, RBA decisions, index rebalances (issue #115). */
   readonly upcoming: readonly { readonly id: string; readonly date: PlainDate; readonly code: string; readonly title: string; readonly confirmed: boolean; readonly source: string; readonly watch: readonly string[] }[];
+  /** The targeted scenario that would hurt the portfolio most and the holdings that move together (portfolio risk, D2). */
+  readonly risk: {
+    readonly currency: string;
+    readonly worst: PortfolioStressSummary["worst"];
+    readonly movesTogether: readonly (readonly string[])[];
+  } | null;
   /** Plain sentences for the top of the page and for a scheduled session to start from. */
   readonly headlines: readonly string[];
 }
@@ -144,7 +153,15 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   if (reporting.length > 0) headlines.push(`Reporting next week: ${[...new Set(reporting.map((u) => u.code))].join(", ")}.`);
   const rba = upcoming.find((u) => u.title.startsWith("RBA"));
   if (rba) headlines.push(`RBA cash rate decision on ${rba.date}.`);
+  const stress = input.stress ?? null;
+  if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
+    headlines.push(
+      `Hardest stress-test hit: "${stress.worst.name}" would take ${toDecimal(stress.worst.changePercent).abs().toFixed(2)}% off the portfolio${stress.worst.drivers.length > 0 ? `, mostly ${stress.worst.drivers.map((d) => d.code).join(", ")}` : ""}.`,
+    );
+  }
+  if (stress && stress.movesTogether.length > 0) headlines.push(`Holdings moving together, counted as one position against the policy limit: ${stress.movesTogether.map((g) => g.join(" + ")).join("; ")}.`);
   if (headlines.length === 0) headlines.push("A quiet week: no broken theses, material events, big moves or reviews due.");
 
-  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, headlines };
+  const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
+  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, headlines };
 }

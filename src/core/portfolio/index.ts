@@ -6,3 +6,5 @@ export * from "./snapshot";
 export * from "./performance";
 export * from "./expected-returns";
 export * from "./policy-rules";
+export * from "./correlations";
+export * from "./stress";
