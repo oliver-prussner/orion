@@ -60,6 +60,10 @@ describe("pre-screen backtest", () => {
     expect(y.rest.stillReporting!.toString()).toBe("0.5");
     expect(y.rest.medianRevenueGrowth!.toString()).toBe("0");
     expect(y.rest.positiveFreeCashFlow!.toString()).toBe("0");
+    // Nobody is turning up in these figures (no 2019 revenue); all three are over US$50m.
+    expect(y.turning.companies).toBe(0);
+    expect(y.all.companies).toBe(3);
+    expect(backtestReport([y])).toHaveLength(5);
     expect(backtestReport([y])[0]).toBe("Pre-screen CY2021 (3 companies), outcomes in CY2023:");
     expect(backtestReport([y])[1]).toContain("top tenth: 1 companies; still reporting 100.0%; median revenue growth 10.0% a year");
   });

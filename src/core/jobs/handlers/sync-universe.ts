@@ -1,7 +1,7 @@
 import { dateParts, plainDate, type PlainDate } from "@/core/finance";
 import type { UniverseRepository } from "@/core/db/repositories/universe";
 import { ProviderError, type ProviderResult, type SecFrame, type SecListing } from "@/core/marketdata";
-import { latestCompleteYear, universeFrameRequests } from "@/core/research/universe";
+import { latestCompleteYear, universeSyncRequests } from "@/core/research/universe";
 import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SYNC_UNIVERSE_JOB = "sync-universe";
@@ -14,7 +14,7 @@ export function isFirstSaturday(day: PlainDate): boolean {
 
 export interface UniverseSource {
   listings(): Promise<ProviderResult<SecListing[]>>;
-  frame(concept: string, unit: "USD", period: string): Promise<ProviderResult<SecFrame>>;
+  frame(concept: string, unit: "USD" | "shares", period: string): Promise<ProviderResult<SecFrame>>;
 }
 
 /**
@@ -47,10 +47,10 @@ export function syncUniverseHandler(deps: {
     );
 
     const frames: Record<string, { rows: number; written: number } | { failed: string }> = {};
-    for (const request of universeFrameRequests(years)) {
+    for (const request of universeSyncRequests(year)) {
       const key = `${request.concept} ${request.period}`;
       try {
-        const { data } = await source.frame(request.concept, "USD", request.period);
+        const { data } = await source.frame(request.concept, request.unit, request.period);
         await deps.universe.ensureCompanies(data.rows.map((r) => ({ cik: r.cik, name: r.entityName })), now);
         const written = await deps.universe.saveFigures(
           data.rows.map((r) => ({

@@ -21,7 +21,7 @@ async function figuresFor(years: readonly number[]): Promise<UniverseFigure[]> {
       for (const concept of c.concepts) {
         const period = framePeriod(c, year);
         try {
-          const { data } = await fetchSecFrame({ store, userAgent }, concept, "USD", period);
+          const { data } = await fetchSecFrame({ store, userAgent }, concept, c.unit ?? "USD", period);
           for (const r of data.rows) out.push({ cik: r.cik, metric: c.metric, concept, period, periodEnd: plainDate(r.end), value: r.value });
         } catch (error) {
           console.log(`frame ${concept} ${period} not read: ${error instanceof Error ? error.message : String(error)}`);
@@ -34,8 +34,8 @@ async function figuresFor(years: readonly number[]): Promise<UniverseFigure[]> {
 }
 
 describe.skipIf(!process.env.RUN_BACKTEST)("discovery pre-screen backtest (SEC frames)", () => {
-  it("compares the top tenth with the rest two years later", { timeout: 1_800_000 }, async () => {
-    const years = [...new Set(BASE_YEARS.flatMap((y) => [y - 1, y, y + 2]))].sort();
+  it("compares the pre-screen and inflection screen with the rest two years later", { timeout: 1_800_000 }, async () => {
+    const years = [...new Set(BASE_YEARS.flatMap((y) => [y - 2, y - 1, y, y + 2]))].sort();
     const figures = await figuresFor(years);
     console.log(`${figures.length} figures read for CY${years[0]}-CY${years.at(-1)}`);
     const results: BacktestYear[] = BASE_YEARS.map((y) => backtestYear(figures, y, plainDate(`${y + 1}-12-31`)));

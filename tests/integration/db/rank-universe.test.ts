@@ -40,6 +40,28 @@ function figures(cik: string, scale: number, margin: string): NewUniverseFigure[
   ];
 }
 
+// Turning up but not (yet) good: growth 5% -> 25%, margin 4% -> 10%, shares down 5%; too little measured for the pre-screen.
+function turning(): NewUniverseFigure[] {
+  const f = (metric: string, concept: string, period: string, value: string): NewUniverseFigure => ({
+    cik: "15",
+    metric,
+    concept,
+    period,
+    periodEnd: `${period.slice(2, 6)}-12-31`,
+    value,
+    accession: "00000015-26-000001",
+  });
+  return [
+    f("revenue", "Revenues", "CY2023", "400000000"),
+    f("revenue", "Revenues", "CY2024", "420000000"),
+    f("revenue", "Revenues", "CY2025", "525000000"),
+    f("operating_income", "OperatingIncomeLoss", "CY2024", "16800000"),
+    f("operating_income", "OperatingIncomeLoss", "CY2025", "52500000"),
+    f("diluted_shares", "WeightedAverageNumberOfDilutedSharesOutstanding", "CY2024", "100000000"),
+    f("diluted_shares", "WeightedAverageNumberOfDilutedSharesOutstanding", "CY2025", "95000000"),
+  ];
+}
+
 beforeAll(async () => {
   ({ client, db } = await createTestDatabase());
   await createUser(client, ALICE, "alice@example.com");
@@ -52,10 +74,11 @@ beforeAll(async () => {
       { cik: "12", name: "Second Example Inc", ticker: "SECX", exchange: "NYSE" },
       { cik: "13", name: "Over The Counter Example", ticker: "OTCX", exchange: "OTC" },
       { cik: "14", name: "Tiny Example Co", ticker: "TINX", exchange: "Nasdaq" },
+      { cik: "15", name: "Turning Example Corp", ticker: "TRNX", exchange: "Nasdaq" },
     ],
     at,
   );
-  await universe.saveFigures([...figures("11", 1_000_000, "0.30"), ...figures("12", 1_000_000, "0.12"), ...figures("13", 1_000_000, "0.40"), ...figures("14", 10_000, "0.40")], at);
+  await universe.saveFigures([...figures("11", 1_000_000, "0.30"), ...figures("12", 1_000_000, "0.12"), ...figures("13", 1_000_000, "0.40"), ...figures("14", 10_000, "0.40"), ...turning()], at);
   // Alice already watches the second company.
   const second = await securityMasterRepository(db).ensure({ exchangeCode: "NYSE", ticker: "SECX", name: "Second Example Inc", type: "stock", currency: "USD" }, ALICE, "test");
   const list = await watchlistsRepository(db, ALICE).createWatchlist({ name: "Mine" });
@@ -79,15 +102,19 @@ describe("rank-universe", () => {
   it("opens the best listed companies each user does not follow as spotted ideas, once per figures year", async () => {
     const result = await handler()(ctx("2026-12-05"));
     // Three companies pass the revenue floor; the OTC one cannot be followed, so two are listed.
-    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, recorded: 3, opened: 3 });
+    // One more company is turning up (inflection screen) without passing the pre-screen.
+    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, turning: 1, recorded: 5, opened: 5 });
 
     const tickers = async (userId: string) => {
       const steps = await ideasRepository(db, userId).pipeline();
       const secs = await securityMasterRepository(db).findByIds(steps.map((s) => s.securityId));
       return steps.map((s) => secs.get(s.securityId)!.ticker).sort();
     };
-    expect(await tickers(ALICE)).toEqual(["TOPX"]);
-    expect(await tickers(BOB)).toEqual(["SECX", "TOPX"]);
+    expect(await tickers(ALICE)).toEqual(["TOPX", "TRNX"]);
+    expect(await tickers(BOB)).toEqual(["SECX", "TOPX", "TRNX"]);
+    const [turn] = (await ideasRepository(db, ALICE).signals()).filter((s) => s.kind === "discovery_inflection");
+    expect(turn).toMatchObject({ reference: "inflection:CY2025" });
+    expect(turn!.summary).toContain("3 of 3 checks measured passed: revenue growth speeding up, operating margin widening, share count falling");
     const [signal] = (await ideasRepository(db, BOB).signals()).filter((s) => s.summary.includes("Ranked 1 of 2"));
     expect(signal).toMatchObject({ kind: "discovery_prescreen", direction: "opportunity", reference: "prescreen:CY2025" });
 

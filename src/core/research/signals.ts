@@ -49,6 +49,7 @@ export const SIGNAL_KINDS = [
   "short_interest_rising",
   "price_below_bear_case",
   "discovery_prescreen",
+  "discovery_inflection",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -63,6 +64,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   short_interest_rising: "Short interest rising",
   price_below_bear_case: "Price below the bear case",
   discovery_prescreen: "Discovery pre-screen",
+  discovery_inflection: "Business turning up",
 };
 
 export interface Signal {
@@ -481,6 +483,39 @@ export function asxPrescreenSignal(p: AsxPrescreenSignalInput): Signal {
     firstAvailableOn: p.knownAt,
     card: {
       evidence: answer(`${p.valueLines.join("; ")} (FinancialFilings standardised ${p.period} statements, computed by Orion's ratio library; not checked against the report).`, "analytical_inference"),
+    },
+  };
+}
+
+export interface InflectionSignalInput {
+  readonly rank: number;
+  readonly ranked: number;
+  /** Labels of the checks passed, e.g. "Revenue growth speeding up". */
+  readonly passed: readonly string[];
+  readonly measured: number;
+  /** "Revenue growth 8.0% -> 21.0%" lines. */
+  readonly lines: readonly string[];
+  readonly period: string;
+  readonly periodEnd: PlainDate;
+}
+
+/**
+ * A US company Orion does not follow is turning up: at least two of the
+ * inflection checks passed on SEC figures (revenue growth speeding up, margin
+ * widening, free cash flow turning positive, share count falling). It finds
+ * change early; it says nothing about quality, price or value.
+ */
+export function inflectionSignal(p: InflectionSignalInput): Signal {
+  const what = `Ranked ${p.rank} of ${p.ranked} US companies turning up on Orion's inflection screen (${p.passed.length} of ${p.measured} checks measured passed: ${p.passed.join(", ").toLowerCase()}) from ${p.period} SEC figures`;
+  return {
+    kind: "discovery_inflection",
+    direction: "opportunity",
+    summary: `${what}. ${p.lines.join("; ")}. An improving business is not yet a good one; no quality score, price or valuation is checked yet.`,
+    firstAvailableOn: p.periodEnd,
+    card: {
+      what_happened: answer(`${what}.`, "analytical_inference"),
+      evidence: answer(`${p.lines.join("; ")} (SEC XBRL frames, computed by Orion).`, "company_reported"),
+      first_available: firstAvailable(p.periodEnd, `end of the ${p.period} figures; filed with the SEC within about 90 days after`, "company_reported"),
     },
   };
 }

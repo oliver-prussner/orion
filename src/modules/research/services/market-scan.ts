@@ -3,7 +3,7 @@ import { universeRepository, type UniverseCompany } from "@/core/db/repositories
 import type * as schema from "@/core/db/schema";
 import { RATIO_DEFINITIONS, type PlainDate, type RatioDefinition } from "@/core/finance";
 import { runScreen, type ScreenCriterion, type ScreenResult, type ScreenRow, type ScreenValue } from "@/core/research/discovery";
-import { framePeriod, latestCompleteYear, MARKET_SCAN_FIELDS, UNIVERSE_CONCEPTS, universeCompanyFigures, type UniverseFigure } from "@/core/research/universe";
+import { latestCompleteYear, MARKET_SCAN_FIELDS, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -48,7 +48,7 @@ export async function loadMarketScan(db: Database, today: PlainDate, criteria: r
   const repo = universeRepository(db);
   const year = latestCompleteYear(today);
   const years = [year - 1, year];
-  const periods = [...new Set(years.flatMap((y) => UNIVERSE_CONCEPTS.map((c) => framePeriod(c, y))))];
+  const periods = universeStoredPeriods(Math.max(...years));
   const [figures, companies, lastRefreshed] = await Promise.all([repo.figures(periods), repo.companies(), repo.lastRetrievedAt()]);
   const grouped = byCompany(figures);
   if (criteria.length === 0) return { year, lastRefreshed, companyCount: grouped.size, rows: [] };
