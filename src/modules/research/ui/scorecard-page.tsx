@@ -3,8 +3,9 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import type { Decimal } from "@/core/finance";
+import { dateInTimeZone, type Decimal } from "@/core/finance";
 import type { GroupScore } from "@/core/predictions";
+import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { PredictionTable } from "./predictions-section";
 
@@ -38,7 +39,10 @@ async function ScorecardContent() {
   if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
   const user = await signedInUser();
   if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
-  const { predictions, scorecard } = await loadScorecard(getDb(), user.id);
+  const [{ predictions, scorecard }, decisions] = await Promise.all([
+    loadScorecard(getDb(), user.id),
+    loadDecisionScores(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
+  ]);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -120,6 +124,8 @@ async function ScorecardContent() {
         <p className="mt-2 text-sm text-muted">Error is realised minus expected: below zero means the expected returns were too high. Dividends count only where Orion has stored them.</p>
       </section>
 
+      <DecisionsTable scores={decisions} />
+
       <section aria-labelledby="ledger">
         <h2 id="ledger" className="mb-3 text-lg font-semibold">
           All predictions
@@ -156,6 +162,83 @@ function GroupTable({ title, rows, label }: { title: string; rows: readonly Grou
             ))}
           </tbody>
         </table>
+      )}
+    </section>
+  );
+}
+
+const ACTION_LABELS: Record<string, string> = { buy: "Buy", hold: "Hold", sell: "Sell", pass: "Pass", watch: "Watch" };
+
+function DecisionsTable({ scores }: { scores: DecisionScores }) {
+  const { summary } = scores;
+  return (
+    <section aria-labelledby="decisions-vs-benchmark">
+      <h2 id="decisions-vs-benchmark" className="text-lg font-semibold">
+        Decisions against the benchmark
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Each decision&apos;s total return since the decision date (splits and stored dividends) against{" "}
+        {scores.benchmark ? <strong>{scores.benchmark}</strong> : "the account benchmark"} over the same days. A buy or hold helped when the security did better; a sell or pass
+        helped when it did worse.
+      </p>
+      {!scores.benchmark && (
+        <p className="mt-2 text-sm">
+          No benchmark yet. Set one on an account on the{" "}
+          <Link href="/portfolio" className="underline">
+            portfolio page
+          </Link>
+          .
+        </p>
+      )}
+      {scores.rows.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">No decisions recorded yet.</p>
+      ) : (
+        <>
+          <p className="mt-2 text-sm">
+            {summary.scored === 0
+              ? "No decision can be scored yet."
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}).`}
+          </p>
+          <table className="mt-3 w-full text-left text-sm">
+            <caption className="sr-only">Decisions against the benchmark</caption>
+            <thead className="text-muted">
+              <tr>
+                <th className="py-1 pr-3 font-normal">Decided</th>
+                <th className="py-1 pr-3 font-normal">Security</th>
+                <th className="py-1 pr-3 font-normal">Decision</th>
+                <th className="py-1 pr-3 text-right font-normal">Security</th>
+                <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
+                <th className="py-1 font-normal">Result</th>
+              </tr>
+            </thead>
+            <tbody>
+              {scores.rows.map((r) => (
+                <tr key={r.decision.id} className="border-t border-border">
+                  <td className="py-1 pr-3 whitespace-nowrap">{r.decision.decidedOn}</td>
+                  <td className="py-1 pr-3">
+                    <Link href={`/research/security/${r.decision.securityId}#decisions`} className="underline">
+                      {r.security}
+                    </Link>
+                  </td>
+                  <td className="py-1 pr-3">{ACTION_LABELS[r.decision.action] ?? r.decision.action}</td>
+                  {r.status === "scored" ? (
+                    <>
+                      <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
+                      <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
+                      <td className="py-1">
+                        {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
+                      </td>
+                    </>
+                  ) : (
+                    <td className="py-1 text-muted" colSpan={3}>
+                      Waiting: {r.reason}
+                    </td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
       )}
     </section>
   );

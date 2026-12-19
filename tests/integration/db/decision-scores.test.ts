@@ -1,0 +1,63 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { currency, plainDate, toDecimal } from "@/core/finance";
+import type { PriceBar } from "@/core/marketdata/types";
+import { loadDecisionScores } from "@/modules/research/services/decision-scores";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up securities and prices; real holdings never go in the repository.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+const ids: Record<string, string> = {};
+
+const bar = (date: string, close: string): PriceBar => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: null, volume: null, currency: currency("AUD") });
+const source = { provider: "fake" as const, licence: "personal" as const, retrievedAt: new Date("2026-06-01T00:00:00Z") };
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  for (const code of ["DSA", "DSB", "IDX"]) {
+    const r = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Made-up', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`, [code]);
+    ids[code] = r.rows[0]!.id;
+  }
+  const prices = pricesRepository(db);
+  await prices.upsert(ids.DSA!, [bar("2026-01-02", "10"), bar("2026-06-01", "12")], source);
+  await prices.upsert(ids.DSB!, [bar("2026-01-02", "10"), bar("2026-06-01", "9")], source);
+  await prices.upsert(ids.IDX!, [bar("2026-01-02", "100"), bar("2026-06-01", "104")], source);
+  // A 50c dividend on DSA: 12 + 0.5 from 10 = 25% total return.
+  await corporateActionsRepository(db).upsert(ids.DSA!, [{ type: "dividend", exDate: plainDate("2026-03-01"), payDate: null, amount: toDecimal("0.5"), currency: currency("AUD"), frankingPercent: null }], source);
+});
+
+describe("loadDecisionScores", () => {
+  it("waits without a benchmark", async () => {
+    await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSA!, action: "buy", decidedOn: "2026-01-02", reasons: "Made-up reason." });
+    const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
+    expect(s.benchmark).toBeNull();
+    expect(s.rows[0]).toMatchObject({ status: "waiting", reason: "No benchmark set on an account." });
+  });
+
+  it("scores buys and passes against the account benchmark", async () => {
+    const portfolio = portfolioRepository(db, ALICE);
+    const account = await portfolio.createAccount({ name: "Made-up", baseCurrency: "AUD" });
+    await portfolio.setBenchmark(account.id, ids.IDX!);
+    await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSB!, action: "pass", decidedOn: "2026-01-03", reasons: "Made-up reason." });
+    const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
+    expect(s.benchmark).toBe("ASX:IDX");
+    const byCode = Object.fromEntries(s.rows.map((r) => [r.security, r]));
+    const buy = byCode["ASX:DSA"]!;
+    const pass = byCode["ASX:DSB"]!;
+    if (buy.status !== "scored" || pass.status !== "scored") throw new Error("expected both scored");
+    // Buy: 25% against 4%. Pass: -10% against 4% (the close on 2026-01-02 is used for 2026-01-03).
+    expect(buy.score.securityReturn.toString()).toBe("0.25");
+    expect(buy.score.benchmarkReturn.toString()).toBe("0.04");
+    expect(buy.score.helped).toBe(true);
+    expect(pass.score.securityReturn.toString()).toBe("-0.1");
+    expect(pass.score.helped).toBe(true);
+    expect(s.summary).toMatchObject({ scored: 2, helped: 2 });
+  });
+});
