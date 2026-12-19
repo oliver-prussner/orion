@@ -9,7 +9,11 @@ import { plainDate } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -37,7 +41,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -58,6 +62,51 @@ describe("Orion connector tools", () => {
     expect(view.versionId).toBe(result.versionId);
     expect(view.status).toBe("draft");
     expect(view.sections[0]!.claims[0]).toMatchObject({ category: "company_reported", source: { url: "https://example.com/egx/annual-report-2026.pdf" } });
+  });
+
+  it("gives bear case instructions and saves a checked bear case as a draft", async () => {
+    const instructions = await call(ALICE, "get_bear_case_instructions", { exchange: "ASX", code: "egx", name: "Example Graphite" });
+    expect(instructions).toMatchObject({ ok: true, result: { instructions: expect.stringContaining("Make the case against owning Example Graphite (ASX: EGX). The bear case date is 2026-12-19.") } });
+
+    const refused = await call(ALICE, "save_bear_case", { file: '{"format":"nope"}' });
+    expect(refused.ok).toBe(false);
+    const elsewhere = exampleBearCaseFile();
+    elsewhere.security.code = "NOPE";
+    expect(await call(ALICE, "save_bear_case", { file: JSON.stringify(elsewhere) })).toMatchObject({ ok: false, message: expect.stringContaining("ASX:NOPE is not in Orion") });
+
+    const saved = await call(ALICE, "save_bear_case", { file: JSON.stringify(exampleBearCaseFile()) });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", versionNumber: 1, verdict: "moderate" } });
+    if (!saved.ok) return;
+    const { bearCaseId, reviewAt } = saved.result as { bearCaseId: string; reviewAt: string };
+    expect(reviewAt).toBe(`https://orion.example/research/bear-case/${bearCaseId}`);
+    expect((await bearCasesRepository(db, ALICE).get(bearCaseId))?.bearCase.status).toBe("draft");
+    expect(await bearCasesRepository(db, BOB).get(bearCaseId)).toBeNull();
+  });
+
+  it("runs a what-if on a saved valuation without saving anything", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: egx.id, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: {} });
+
+    const outcome = await call(ALICE, "run_dcf", { security: "EGX", scenario: "base", discountRate: "0.10", price: "10" });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const result = outcome.result as { valuationVersion: number; saved: { valuePerShare: Record<string, string | null> }; whatIf: { valuePerShare: Record<string, string | null>; price: { price: string } } };
+    expect(result.valuationVersion).toBe(1);
+    // Same assumptions, so the hand-worked base value (17.309091 per share) is unchanged.
+    expect(result.whatIf.valuePerShare.base).toBe("17.3091");
+    expect(result.saved.valuePerShare.base).toBe("17.3091");
+    expect(result.whatIf.price.price).toBe("10");
+
+    const higherRate = await call(ALICE, "run_dcf", { security: "EGX", scenario: "base", discountRate: "0.12" });
+    if (!higherRate.ok) throw new Error(higherRate.message);
+    const r = higherRate.result as typeof result;
+    expect(Number(r.whatIf.valuePerShare.base)).toBeLessThan(17.3091);
+    expect(r.whatIf.valuePerShare.bear).toBe(r.saved.valuePerShare.bear);
+
+    expect(await call(ALICE, "run_dcf", { security: "EGX", exitMultiple: "8" })).toMatchObject({ ok: false, message: expect.stringContaining("uses terminal growth") });
+    expect(await call(ALICE, "run_dcf", { security: "EGX" })).toMatchObject({ ok: false, message: expect.stringContaining("Change at least one assumption") });
+    expect(await call(BOB, "run_dcf", { security: "EGX", discountRate: "0.12" })).toMatchObject({ ok: false, message: "ASX:EGX has no saved valuation yet." });
+    expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(1);
   });
 
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
