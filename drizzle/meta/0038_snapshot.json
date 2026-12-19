@@ -1,5 +1,5 @@
 {
-  "id": "95fe18f6-6ee4-4e12-a882-fb8b1cd35701",
+  "id": "fcfdf308-312f-4f40-b661-7d925f9d3b7d",
   "prevId": "c82388ae-36c0-4efa-805a-79ac4cd83653",
   "version": "7",
   "dialect": "postgresql",
@@ -431,24 +431,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "known_at": {
-          "name": "known_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supersedes_id": {
-          "name": "supersedes_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "superseded_at": {
-          "name": "superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -494,22 +476,6 @@
             }
           ],
           "isUnique": true,
-          "where": "superseded_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "corporate_actions_supersedes_uq": {
-          "name": "corporate_actions_supersedes_uq",
-          "columns": [
-            {
-              "expression": "supersedes_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -528,19 +494,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "corporate_actions_supersedes_id_corporate_actions_id_fk": {
-          "name": "corporate_actions_supersedes_id_corporate_actions_id_fk",
-          "tableFrom": "corporate_actions",
-          "tableTo": "corporate_actions",
-          "columnsFrom": [
-            "supersedes_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -557,10 +510,6 @@
         }
       },
       "checkConstraints": {
-        "corporate_actions_superseded_after_known": {
-          "name": "corporate_actions_superseded_after_known",
-          "value": "superseded_at is null or superseded_at >= known_at"
-        },
         "corporate_actions_shape": {
           "name": "corporate_actions_shape",
           "value": "(type = 'dividend' and amount is not null and amount >= 0 and currency is not null and split_from is null and split_to is null\n        and (franking_percent is null or (franking_percent >= 0 and franking_percent <= 100)))\n        or (type = 'split' and split_from > 0 and split_to > 0 and amount is null and currency is null and franking_percent is null)"
@@ -1746,24 +1695,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "known_at": {
-          "name": "known_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "supersedes_id": {
-          "name": "supersedes_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "superseded_at": {
-          "name": "superseded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1815,22 +1746,6 @@
             }
           ],
           "isUnique": true,
-          "where": "superseded_at is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "financial_reports_supersedes_uq": {
-          "name": "financial_reports_supersedes_uq",
-          "columns": [
-            {
-              "expression": "supersedes_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -1870,19 +1785,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "no action"
-        },
-        "financial_reports_supersedes_id_financial_reports_id_fk": {
-          "name": "financial_reports_supersedes_id_financial_reports_id_fk",
-          "tableFrom": "financial_reports",
-          "tableTo": "financial_reports",
-          "columnsFrom": [
-            "supersedes_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -1899,10 +1801,6 @@
         }
       },
       "checkConstraints": {
-        "financial_reports_superseded_after_known": {
-          "name": "financial_reports_superseded_after_known",
-          "value": "superseded_at is null or superseded_at >= known_at"
-        },
         "financial_reports_currency_format": {
           "name": "financial_reports_currency_format",
           "value": "currency ~ '^[A-Z]{3}$'"
@@ -4857,6 +4755,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "changed_by_orion": {
+          "name": "changed_by_orion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4990,6 +4894,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_changed_by_orion_length": {
+          "name": "investment_decisions_changed_by_orion_length",
+          "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
+        },
         "investment_decisions_reasons_not_blank": {
           "name": "investment_decisions_reasons_not_blank",
           "value": "length(btrim(reasons)) > 0"
@@ -6359,6 +6267,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rating": {
+          "name": "rating",
+          "type": "alert_rating",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rated_at": {
+          "name": "rated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6514,6 +6435,10 @@
         }
       },
       "checkConstraints": {
+        "alerts_rating_dated": {
+          "name": "alerts_rating_dated",
+          "value": "(rating is null) = (rated_at is null)"
+        },
         "alerts_title_length": {
           "name": "alerts_title_length",
           "value": "char_length(title) between 1 and 200"
@@ -10718,6 +10643,14 @@
       "values": [
         "draft",
         "published"
+      ]
+    },
+    "public.alert_rating": {
+      "name": "alert_rating",
+      "schema": "public",
+      "values": [
+        "worth_reading",
+        "not_useful"
       ]
     },
     "public.automation_kind": {

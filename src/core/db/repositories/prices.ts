@@ -66,7 +66,7 @@ export function pricesRepository(db: Database) {
             retrievedAt: source.retrievedAt,
           })),
         )
-        // Corrected in place, unlike statements and corporate actions (D-038): adjusted closes move at every
+        // Corrected in place, unlike statements and corporate actions (D-039): adjusted closes move at every
         // dividend and split; earlier values stay in provider_responses.
         .onConflictDoUpdate({
           target: [pricesDaily.securityId, pricesDaily.date, pricesDaily.provider],

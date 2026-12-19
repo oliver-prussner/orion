@@ -1,6 +1,6 @@
 {
-  "id": "2d7db152-df51-4a43-b91c-1b7241f72b74",
-  "prevId": "95fe18f6-6ee4-4e12-a882-fb8b1cd35701",
+  "id": "8ed8a14e-04a9-4f11-ac77-7058f4409075",
+  "prevId": "fcfdf308-312f-4f40-b661-7d925f9d3b7d",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -4877,6 +4877,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "changed_by_orion": {
+          "name": "changed_by_orion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -5010,6 +5016,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_changed_by_orion_length": {
+          "name": "investment_decisions_changed_by_orion_length",
+          "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
+        },
         "investment_decisions_reasons_not_blank": {
           "name": "investment_decisions_reasons_not_blank",
           "value": "length(btrim(reasons)) > 0"
@@ -6379,6 +6389,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rating": {
+          "name": "rating",
+          "type": "alert_rating",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rated_at": {
+          "name": "rated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6534,6 +6557,10 @@
         }
       },
       "checkConstraints": {
+        "alerts_rating_dated": {
+          "name": "alerts_rating_dated",
+          "value": "(rating is null) = (rated_at is null)"
+        },
         "alerts_title_length": {
           "name": "alerts_title_length",
           "value": "char_length(title) between 1 and 200"
@@ -10738,6 +10765,14 @@
       "values": [
         "draft",
         "published"
+      ]
+    },
+    "public.alert_rating": {
+      "name": "alert_rating",
+      "schema": "public",
+      "values": [
+        "worth_reading",
+        "not_useful"
       ]
     },
     "public.automation_kind": {
