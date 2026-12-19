@@ -15,6 +15,8 @@
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
+ *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
+ *              observations of a few headline flows (no key), to record layouts for adapter tests
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -32,7 +34,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -231,6 +233,41 @@ async function main(): Promise<void> {
         }
       }
       if (results.length === 0) results.push(false);
+      break;
+    }
+    case "macro": {
+      const ua = { "User-Agent": "Orion provider evaluation" };
+      const csvLayout = (text: unknown) => {
+        const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
+        return { rows: lines.length, head: lines.slice(0, 12), tail: lines.slice(-3) };
+      };
+      results.push(await evaluate({ provider: "rba", table: "F1.1" }, "https://www.rba.gov.au/statistics/tables/csv/f1.1-data.csv", csvLayout, ua, (t) => t));
+      results.push(
+        await evaluate(
+          { provider: "abs", what: "dataflows" },
+          "https://data.api.abs.gov.au/rest/dataflow/ABS",
+          (text) => {
+            const ids = [...String(text).matchAll(/<structure:Dataflow[^>]*id="([^"]+)"[^>]*version="([^"]+)"[\s\S]*?<common:Name xml:lang="en">([^<]*)</g)].map((m) => `${m[1]}@${m[2]}: ${m[3]}`);
+            return { count: ids.length, headline: ids.filter((i) => /^(CPI|LF|ANA|RT|BA_|HF|WPI|MRT)/.test(i)).slice(0, 60), head: String(text).slice(0, 600) };
+          },
+          { ...ua, Accept: "application/vnd.sdmx.structure+xml" },
+          (t) => t,
+        ),
+      );
+      for (const flow of ["CPI_M", "CPI", "LF", "ANA_AGG", "WPI"]) {
+        results.push(
+          await evaluate(
+            { provider: "abs", flow },
+            `https://data.api.abs.gov.au/rest/data/ABS,${flow}/all?lastNObservations=1&dimensionAtObservation=AllDimensions`,
+            (text) => {
+              const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
+              return { rows: lines.length, head: lines.slice(0, 4) };
+            },
+            { ...ua, Accept: "application/vnd.sdmx.data+csv;labels=both" },
+            (t) => t,
+          ),
+        );
+      }
       break;
     }
   }
