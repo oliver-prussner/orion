@@ -5,10 +5,12 @@ import { requestMagicLink, type LoginState } from "./actions";
 
 const INITIAL: LoginState = { status: "idle", message: "" };
 
-export function LoginForm() {
+/** `next` was checked on the server (safeNextPath) and is checked again by the action. */
+export function LoginForm({ next }: { next: string }) {
   const [state, action, pending] = useActionState(requestMagicLink, INITIAL);
   return (
     <form action={action} className="flex max-w-sm flex-col gap-3">
+      <input type="hidden" name="next" value={next} />
       <label htmlFor="email" className="text-sm font-medium">
         Email
       </label>

@@ -62,6 +62,21 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/sw.js" ||
     // Static, holds no data; cached by the service worker for offline use (D-026).
     pathname === "/offline.html" ||
-    pathname === "/icon.svg"
+    pathname === "/icon.svg" ||
+    // The Orion connector checks its own OAuth bearer token (D-031).
+    pathname === "/api/mcp" ||
+    pathname === "/.well-known/oauth-protected-resource" ||
+    pathname.startsWith("/.well-known/oauth-protected-resource/")
   );
+}
+
+/** The one page a sign-in may return to: the connector's consent page (D-031). */
+const CONSENT_PATH = /^\/oauth\/consent\?authorization_id=[A-Za-z0-9_-]{1,200}$/;
+
+/**
+ * Where to go after signing in. Only the connector consent page is accepted, so
+ * a crafted link cannot send someone elsewhere after sign-in; anything else is "/".
+ */
+export function safeNextPath(next: string | null | undefined): string {
+  return typeof next === "string" && CONSENT_PATH.test(next) ? next : "/";
 }
