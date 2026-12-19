@@ -142,3 +142,71 @@ export async function listFilings(apiKey: string, o: ListOptions, fetchImpl: Fet
   if (!parsed.success) throw new ProviderError(P, "invalid_response", `list filings: ${parsed.error.issues[0]?.message ?? "unexpected shape"}`);
   return { announcements: parsed.data.results.map(toAnnouncement), nextCursor: cursorFrom(parsed.data.next), credits, raw };
 }
+
+const Decimalish = z.string().regex(/^-?\d+(\.\d+)?$/).max(40);
+
+const LineItem = z.object({
+  code: z.string().max(120),
+  value: Decimalish.nullable(),
+  raw_value: Decimalish.nullable().optional(),
+  scale: z.string().max(40).nullable().optional(),
+  currency: z.string().max(3).nullable().optional(),
+  available_at: z.iso.datetime({ offset: true }).nullable().optional(),
+  trust_grade: z.string().max(40).nullable().optional(),
+  trust_tier_accuracy: z.number().nullable().optional(),
+});
+
+const Statement = z.object({
+  statement_type: z.string().max(10),
+  currency: z.object({ code: z.string().max(3) }).nullable().optional(),
+  is_comparative: z.boolean().nullable().optional(),
+  line_items: z.array(LineItem).max(2000),
+});
+
+const FinancialsBody = z.object({
+  company_id: z.number().int().positive(),
+  periods: z
+    .array(
+      z.object({
+        fiscal_year: z.number().int(),
+        fiscal_period: z.string().max(10),
+        period_start_date: z.iso.date().nullable().optional(),
+        period_end_date: z.iso.date(),
+        statements: z.array(Statement).max(20),
+      }),
+    )
+    .max(100),
+});
+
+export type FinancialsResponse = z.infer<typeof FinancialsBody>;
+
+/** Builds the financials URL. Exported for tests; holds no secret. */
+export function financialsUrl(companyId: number, fiscalYearFrom: number): string {
+  const q = new URLSearchParams({ fiscal_period: "FY", fiscal_year_from: String(fiscalYearFrom) });
+  return `${FINANCIAL_FILINGS_BASE_URL}/companies/${companyId}/financials/?${q.toString()}`;
+}
+
+/**
+ * A company's standardised annual statements (40 credits a call). ASX figures
+ * are graded "silver" by the provider (about 82% accurate): treat them as
+ * provider-standardised, not checked against the report.
+ */
+export async function fetchFinancials(apiKey: string, companyId: number, fiscalYearFrom: number, fetchImpl: FetchLike = fetch): Promise<{ financials: FinancialsResponse; credits: CreditStatus; raw: string }> {
+  if (!Number.isInteger(companyId) || companyId <= 0) throw new ProviderError(P, "unsupported", "company id not in the expected form");
+  const { json, raw, credits } = await getJson(apiKey, financialsUrl(companyId, fiscalYearFrom), "company financials", fetchImpl);
+  return { financials: parseFinancials(json), credits, raw };
+}
+
+/** Validates a financials body (fresh or from the raw store); throws a ProviderError on an unexpected shape. */
+export function parseFinancials(json: unknown): FinancialsResponse {
+  const parsed = FinancialsBody.safeParse(json);
+  if (!parsed.success) throw new ProviderError(P, "invalid_response", `company financials: ${parsed.error.issues[0]?.message ?? "unexpected shape"}`);
+  return parsed.data;
+}
+
+/** Reads the credit headers with the cheapest call there is: one company record (1 credit). */
+export async function creditCheck(apiKey: string, companyId: number, fetchImpl: FetchLike = fetch): Promise<CreditStatus> {
+  if (!Number.isInteger(companyId) || companyId <= 0) throw new ProviderError(P, "unsupported", "company id not in the expected form");
+  const { credits } = await getJson(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/companies/${companyId}/`, "credit check", fetchImpl);
+  return credits;
+}

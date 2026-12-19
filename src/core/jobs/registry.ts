@@ -22,6 +22,8 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
+import { allUserIds } from "@/core/db/repositories/users";
+import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import { EODHD_PROVIDER_ID, EodhdProvider, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
@@ -31,6 +33,7 @@ import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
+import { RANK_UNIVERSE_JOB, rankUniverseHandler } from "./handlers/rank-universe";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { COMPRESS_RAW_RESPONSES_JOB, compressRawResponsesHandler } from "./handlers/compress-raw-responses";
 import { SYNC_ASX_LISTINGS_JOB, syncAsxListingsHandler } from "./handlers/sync-asx-listings";
@@ -38,7 +41,8 @@ import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
 import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
-import { listFilings, resolveCompany } from "@/core/sources/financial-filings";
+import { creditCheck, fetchFinancials, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
+import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
@@ -80,6 +84,13 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       },
       universe: universeRepository(db),
     }),
+    [RANK_UNIVERSE_JOB]: rankUniverseHandler({
+      universe: universeRepository(db),
+      users: () => allUserIds(db),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+    }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
       fetchForm4: (accession, url) => fetchForm4({ store, userAgent: secUserAgent() }, accession, url),
@@ -109,6 +120,47 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
+      // Untracked companies seen in director-dealing, substantial-holder or takeover announcements (D-048).
+      candidates: {
+        known: (companyIds) => financialStatementsRepository(db).securitiesBySymbol(FINANCIAL_FILINGS_PROVIDER_ID, companyIds),
+        add: async (code, name, companyId, today) => {
+          const [auditUser] = await allUserIds(db);
+          if (!auditUser) return null;
+          const row = await securityMasterRepository(db).ensure(
+            { exchangeCode: "ASX", ticker: code, name, type: "stock", currency: "AUD" },
+            auditUser,
+            "discovery: ASX announcement candidate",
+          );
+          await financialStatementsRepository(db).recordSymbol(row.id, FINANCIAL_FILINGS_PROVIDER_ID, String(companyId), today);
+          return row.id;
+        },
+      },
+    }),
+    [PRESCREEN_ASX_JOB]: prescreenAsxHandler({
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      signalled: (since) => sharedEventsRepository(db).announcementsByType(FINANCIAL_FILINGS_PROVIDER_ID, SIGNAL_CANDIDATE_CODES, since),
+      companyIds: (ids) => financialStatementsRepository(db).symbolsFor(FINANCIAL_FILINGS_PROVIDER_ID, ids),
+      stored: async (companyId) => {
+        const hit = await store.findLatest(FINANCIAL_FILINGS_PROVIDER_ID, `financials:${companyId}`, new Date(Date.now() - 365 * 24 * 3600 * 1000));
+        return hit ? parseFinancials(JSON.parse(hit.body)) : null;
+      },
+      fetch: async (key, companyId, fromYear) => {
+        const out = await fetchFinancials(key, companyId, fromYear);
+        await store.save({
+          provider: FINANCIAL_FILINGS_PROVIDER_ID,
+          requestKey: `financials:${companyId}`,
+          request: `GET /companies/${companyId}/financials/?fiscal_period=FY&fiscal_year_from=${fromYear}`,
+          contentType: "application/json",
+          body: out.raw,
+          licence: "personal",
+          retrievedAt: new Date(),
+        });
+        return out;
+      },
+      creditCheck: (key, companyId) => creditCheck(key, companyId),
+      users: () => allUserIds(db),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
     }),
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
@@ -184,9 +236,14 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
+  // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.
+  { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
   // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
   { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
+  // Discovery, ASX (D-048): companies seen in director, substantial-holder or takeover announcements
+  // get the pre-screen on FinancialFilings statements, on the 20th, at most two paid calls a month.
+  { type: PRESCREEN_ASX_JOB, ...MARKETS_CLOSED },
   // RBA cash rate changes and ABS headline releases (CPI, jobs, GDP, wages) as market-wide events (#199),
   // every hour from 09:00 Sydney so a release at 11:30 shows the same day; five free requests a run.
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED, hourly: true },

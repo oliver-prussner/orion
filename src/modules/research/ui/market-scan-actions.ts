@@ -9,7 +9,7 @@ import { universeRepository } from "@/core/db/repositories/universe";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { MAX_IDEA_REASON_LENGTH } from "@/core/research/ideas";
-import { orionExchange, orionTicker } from "@/core/research/universe";
+import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 
 const SpotInput = z.object({
   cik: z.string().regex(/^\d{1,10}$/),
@@ -32,14 +32,10 @@ export async function spotFromMarketScanAction(form: FormData): Promise<void> {
 
   const db = getDb();
   const company = await universeRepository(db).company(cik);
-  const exchange = orionExchange(company?.exchange ?? null);
-  if (!company?.ticker || !exchange) redirect(withMessage("error", `${company?.name ?? "That company"} is not listed on NASDAQ or NYSE, so Orion cannot follow it yet.`));
-  const ticker = orionTicker(company.ticker);
-  const security = await securityMasterRepository(db).ensure(
-    { exchangeCode: exchange, ticker, name: company.name, type: "stock", currency: "USD" },
-    user.id,
-    "US market scan: name and listing from SEC's company list",
-  );
+  const security = company ? await ensureUniverseSecurity(securityMasterRepository(db), company, user.id, "US market scan: name and listing from SEC's company list") : null;
+  if (!security) redirect(withMessage("error", `${company?.name ?? "That company"} is not listed on NASDAQ or NYSE, so Orion cannot follow it yet.`));
+  const { exchangeCode: exchange } = universeListing(company!)!;
+  const ticker = security.ticker;
   try {
     await ideasRepository(db, user.id).addStep(security.id, {
       stage: "spotted",

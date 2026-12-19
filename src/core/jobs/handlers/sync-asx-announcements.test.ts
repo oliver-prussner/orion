@@ -14,7 +14,13 @@ const ann = (id: string, companyId: number, code: string, at: string): Announcem
   documentUrl: "https://cdn.example.com/a.pdf", viewerUrl: null, realtime: true,
 });
 
-function setup(opts: { symbols: Record<string, string | null>; pages: FilingsPage[]; resolveTo?: Record<string, number | null>; latest?: Date | null }) {
+function setup(opts: {
+  symbols: Record<string, string | null>;
+  pages: FilingsPage[];
+  resolveTo?: Record<string, number | null>;
+  latest?: Date | null;
+  candidates?: { known: Record<string, string>; added: string[] };
+}) {
   const symbols = { ...opts.symbols };
   const recorded: ProviderEvent[][] = [];
   const listed: ListOptions[] = [];
@@ -44,6 +50,13 @@ function setup(opts: { symbols: Record<string, string | null>; pages: FilingsPag
         return items.length;
       },
       latestPublishedAt: async () => opts.latest ?? null,
+    },
+    candidates: opts.candidates && {
+      known: async (ids) => new Map(ids.flatMap((id) => (opts.candidates!.known[id] ? [[id, opts.candidates!.known[id]!] as const] : []))),
+      add: async (code, _name, companyId) => {
+        opts.candidates!.added.push(`${code}:${companyId}`);
+        return `new-${code}`;
+      },
     },
   });
   return { handler, symbols, recorded, listed, resolved };
@@ -96,5 +109,40 @@ describe("syncAsxAnnouncementsHandler", () => {
     });
     expect(await failing.handler(ctx)).toEqual({ status: "failed", reason: "unauthorised" });
     expect(s.recorded).toEqual([]);
+  });
+
+  it("adds untracked companies from director, substantial-holder and takeover announcements once the ticker lookup confirms them", async () => {
+    const withIsin = (a: Announcement, isins: string[]) => ({ ...a, isins });
+    const candidates = { known: { "3003": "id-KNOWN" }, added: [] as string[] };
+    const s = setup({
+      symbols: { AAA: "1001" },
+      resolveTo: { NEW: 2002, ODD: 7777 },
+      candidates,
+      pages: [
+        {
+          announcements: [
+            withIsin(ann("10", 2002, "DIRS", "2026-12-18T00:01:00Z"), ["AU000000NEW5"]),
+            withIsin(ann("11", 2002, "MRQ", "2026-12-18T00:02:00Z"), ["AU000000NEW5"]),
+            withIsin(ann("12", 3003, "TAR", "2026-12-18T00:03:00Z"), ["AU000000KNW1"]),
+            withIsin(ann("13", 4004, "DIRS", "2026-12-18T00:04:00Z"), ["AU000000ODD2"]),
+            withIsin(ann("14", 5005, "ER", "2026-12-18T00:05:00Z"), ["AU000000ERS3"]),
+            ann("15", 6006, "DIRS", "2026-12-18T00:06:00Z"),
+          ],
+          nextCursor: null,
+          credits: credits(390),
+          raw: "",
+        },
+      ],
+    });
+    const result = await s.handler(ctx);
+    // NEW is confirmed (same id) and added once; ODD resolves to another company, so nothing is created; ER is not a signal kind; no ISIN, no lookup.
+    expect(s.resolved).toEqual(["NEW", "ODD"]);
+    expect(candidates.added).toEqual(["NEW:2002"]);
+    expect(s.recorded[0]!.map((e) => [e.externalId, e.securityIds])).toEqual([
+      ["10", ["new-NEW"]],
+      ["11", ["new-NEW"]],
+      ["12", ["id-KNOWN"]],
+    ]);
+    expect(result).toMatchObject({ status: "stored", matched: 3, newCompanies: 2 });
   });
 });
