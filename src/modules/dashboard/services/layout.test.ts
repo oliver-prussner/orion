@@ -16,17 +16,17 @@ describe("readLayout", () => {
       { id: "portfolio", visible: true },
       { id: "research", visible: true },
     ];
-    expect(ids(readLayout(stored))).toEqual(["(research)", "portfolio", "watchlist-moves", "valuation-gaps"]);
+    expect(ids(readLayout(stored))).toEqual(["(research)", "portfolio", "opportunities", "watchlist-moves", "valuation-gaps"]);
   });
 });
 
 describe("changeLayout", () => {
   it("moves, hides, shows and resets", () => {
     const moved = changeLayout(DEFAULT_LAYOUT, { op: "up", id: "research" });
-    expect(ids(moved)).toEqual(["portfolio", "research", "watchlist-moves", "valuation-gaps"]);
-    expect(ids(changeLayout(moved, { op: "down", id: "portfolio" }))).toEqual(["research", "portfolio", "watchlist-moves", "valuation-gaps"]);
+    expect(ids(moved)).toEqual(["portfolio", "opportunities", "research", "watchlist-moves", "valuation-gaps"]);
+    expect(ids(changeLayout(moved, { op: "down", id: "portfolio" }))).toEqual(["opportunities", "portfolio", "research", "watchlist-moves", "valuation-gaps"]);
     const hidden = changeLayout(moved, { op: "hide", id: "valuation-gaps" });
-    expect(ids(hidden)).toEqual(["portfolio", "research", "watchlist-moves", "(valuation-gaps)"]);
+    expect(ids(hidden)).toEqual(["portfolio", "opportunities", "research", "watchlist-moves", "(valuation-gaps)"]);
     expect(changeLayout(hidden, { op: "show", id: "valuation-gaps" })).toEqual(moved);
     expect(changeLayout(hidden, { op: "reset" })).toEqual(DEFAULT_LAYOUT);
     expect(isDefaultLayout(hidden)).toBe(false);

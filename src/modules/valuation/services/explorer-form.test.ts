@@ -58,4 +58,50 @@ describe("explorer valuation form", () => {
     expect(() => formToExplorerInputs({ ...form, balanceSource: "" })).toThrow(ValuationFormError);
     expect(() => formToExplorerInputs({ ...form, cash: "ten" })).toThrow(/plain number/);
   });
+
+  // Made-up drug candidate (same figures as the milestones golden test), in millions at 10%.
+  const drug = {
+    ...form,
+    "project.1.name": "Made-up candidate",
+    "project.1.value": "",
+    "project.1.chance": "",
+    "project.1.launchValue": "500",
+    "project.1.launchYears": "5",
+    "project.1.discountRate": "10",
+    "project.1.phase.1.name": "Phase 2",
+    "project.1.phase.1.cost": "10",
+    "project.1.phase.1.years": "0",
+    "project.1.phase.1.chance": "40",
+    "project.1.phase.2.name": "Phase 3",
+    "project.1.phase.2.cost": "50",
+    "project.1.phase.2.years": "2",
+    "project.1.phase.2.chance": "60",
+    "project.1.phase.3.name": "Approval",
+    "project.1.phase.3.cost": "5",
+    "project.1.phase.3.years": "4",
+    "project.1.phase.3.chance": "90",
+  };
+
+  it("values a milestone project from its phases: base case is the rNPV, bull case every phase passing", () => {
+    const inputs = formToExplorerInputs(drug);
+    const a = inputs.assets[0]!;
+    expect(a.milestones?.phases.map((p) => [p.name, p.cost, p.yearsFromNow, p.probability])).toEqual([
+      ["Phase 2", "10", 0, "0.4"],
+      ["Phase 3", "50", 2, "0.6"],
+      ["Approval", "5", 4, "0.9"],
+    ]);
+    expect(Number(a.unriskedValue).toFixed(6)).toBe("255.723280");
+    expect(Number(a.probability).toFixed(6)).toBe("0.155289");
+    const out = runExplorerValuation(inputs);
+    // Project B adds 50 x 0.2 = 10 to the base case; the candidate adds its rNPV of 39.710961.
+    expect(Number(out.scenarios.base.riskedAssetValue).toFixed(6)).toBe("49.710961");
+    expect(Number(out.scenarios.bull.riskedAssetValue).toFixed(6)).toBe("305.723280");
+    expect(formToExplorerInputs(explorerInputsToForm(inputs))).toEqual(inputs);
+  });
+
+  it("refuses a project with both a value and milestones, and unnamed phases", () => {
+    expect(() => formToExplorerInputs({ ...drug, "project.1.value": "100", "project.1.chance": "40" })).toThrow(/either a value and chance, or milestones/);
+    expect(() => formToExplorerInputs({ ...drug, "project.1.phase.2.name": "" })).toThrow(/Name phase 2/);
+    expect(() => formToExplorerInputs({ ...drug, "project.1.launchYears": "3" })).toThrow(/before the last phase/);
+  });
 });
