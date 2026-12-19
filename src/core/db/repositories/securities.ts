@@ -85,6 +85,34 @@ export function securityMasterRepository(db: Database) {
     },
 
     /**
+     * Adds the listings of an exchange-wide list (for example ASX's listed
+     * companies) that the master does not hold yet, as active stocks. Existing
+     * listings are left as they are, names included. Reference data written by
+     * a job, so not audited per user. Returns the ids of every listing in the
+     * list, keyed by ticker.
+     */
+    async addListings(exchangeCode: string, currency: string, items: readonly { ticker: string; name: string }[]): Promise<{ added: number; ids: Map<string, string> }> {
+      const exchange = await exchangeId(exchangeCode);
+      let added = 0;
+      const ids = new Map<string, string>();
+      for (let i = 0; i < items.length; i += 500) {
+        const chunk = items.slice(i, i + 500);
+        const inserted = await db
+          .insert(securities)
+          .values(chunk.map((c) => ({ exchangeId: exchange, ticker: c.ticker, name: c.name, type: "stock" as const, currency })))
+          .onConflictDoNothing({ target: [securities.exchangeId, securities.ticker], where: sql`status = 'active'` })
+          .returning({ id: securities.id });
+        added += inserted.length;
+        const rows = await db
+          .select({ id: securities.id, ticker: securities.ticker })
+          .from(securities)
+          .where(and(eq(securities.exchangeId, exchange), eq(securities.status, "active"), inArray(securities.ticker, chunk.map((c) => c.ticker))));
+        for (const r of rows) ids.set(r.ticker, r.id);
+      }
+      return { added, ids };
+    },
+
+    /**
      * Returns the active listing, creating it when it does not exist yet. The
      * creation is audited with the user whose import caused it.
      */

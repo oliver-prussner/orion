@@ -154,6 +154,25 @@ export function sharedSectorsRepository(db: Database) {
         .returning({ id: securityClassifications.id });
       return rows.length > 0;
     },
+
+    /** Sets many shared sectors at once; returns how many were added or changed. */
+    async setMany(items: readonly { securityId: string; sector: Sector; source: string }[], asOf: string): Promise<number> {
+      for (const item of items) if (!isSector(item.sector)) throw new RangeError(`unknown sector: ${String(item.sector)}`);
+      let changed = 0;
+      for (let i = 0; i < items.length; i += 500) {
+        const rows = await db
+          .insert(securityClassifications)
+          .values(items.slice(i, i + 500).map((x) => ({ securityId: x.securityId, scheme: "gics_sector", value: x.sector, source: x.source, asOf })))
+          .onConflictDoUpdate({
+            target: [securityClassifications.securityId, securityClassifications.scheme],
+            set: { value: sql`excluded.value`, source: sql`excluded.source`, asOf: sql`excluded.as_of` },
+            setWhere: sql`${securityClassifications.value} is distinct from excluded.value or ${securityClassifications.source} is distinct from excluded.source`,
+          })
+          .returning({ id: securityClassifications.id });
+        changed += rows.length;
+      }
+      return changed;
+    },
   };
 }
 
