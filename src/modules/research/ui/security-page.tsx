@@ -16,6 +16,7 @@ import { THESIS_METRICS } from "@/core/theses/structure";
 import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ThesisStructure } from "./thesis-structure";
+import { CashFlowSection } from "./cash-flow-section";
 import { PriceSection } from "./price-section";
 import { RetrospectiveSection } from "./retrospective-section";
 
@@ -88,6 +89,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
 
+
       <section aria-labelledby="research" className="flex flex-col gap-2">
         <h2 id="research" className="text-lg font-semibold">
           Research
@@ -153,6 +155,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           sellConditions={current?.sellConditions ?? ""}
         />
       </section>
+
+      <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
 
       <section aria-labelledby="decisions" className="flex flex-col gap-3">
         <h2 id="decisions" className="text-lg font-semibold">

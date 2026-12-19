@@ -30,4 +30,5 @@ export * from "./price-history";
 export * from "./policy";
 export * from "./portfolio-fit";
 export * from "./opportunity";
+export * from "./runway";
 export * from "./thesis-health";
