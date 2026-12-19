@@ -2,7 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
-import type { GroupScore } from "@/core/predictions";
+import { CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type TrackRecordGroup } from "@/core/predictions";
+import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
@@ -44,6 +45,7 @@ async function ScorecardContent() {
     loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
     loadForecastAccuracy(db, user.id),
   ]);
+  const record = await loadTrackRecord(db, user.id);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -131,6 +133,8 @@ async function ScorecardContent() {
         </table>
         <p className="mt-2 text-sm text-muted">Error is realised minus expected: below zero means the expected returns were too high. Dividends count only where Orion has stored them.</p>
       </section>
+
+      <TrackRecordSection record={record} />
 
       <DecisionsTable scores={decisions} />
 
@@ -307,6 +311,60 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
             </tbody>
           </table>
         </>
+      )}
+    </section>
+  );
+}
+
+function groupLabel(g: TrackRecordGroup): string {
+  if (g.key === "all") return "All forecasts";
+  if (g.method && g.sector) return `${METHOD_LABELS[g.method]} · ${g.sector}`;
+  return g.method ? METHOD_LABELS[g.method] : g.sector!;
+}
+
+/** What Orion has learned from its resolved forecasts, by method and sector. */
+function TrackRecordSection({ record }: { record: readonly TrackRecordGroup[] }) {
+  return (
+    <section aria-labelledby="track-record">
+      <h2 id="track-record" className="text-lg font-semibold">
+        What Orion has learned from its forecasts
+      </h2>
+      <p className="mt-2 text-sm text-muted">
+        Resolved forecasts grouped by valuation method and sector. Bias is realised minus expected yearly return: below zero means the forecasts were too high. &ldquo;Most
+        likely came closest&rdquo; counts scenario forecasts scored on reported results where the scenario given the highest probability was the nearest. Once a group has{" "}
+        {MIN_RESOLVED_FOR_ADJUSTMENT} resolved returns, new valuations in it show their returns read through this record, weighted by how much record there is (n ÷ (n +{" "}
+        {CREDIBILITY_K})).
+      </p>
+      {record.length === 0 ? (
+        <p className="mt-2 text-sm">Nothing has resolved yet, so there is no record to learn from.</p>
+      ) : (
+        <table className="mt-3 w-full text-left text-sm">
+          <caption className="sr-only">Forecast track record by method and sector</caption>
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Group</th>
+              <th className="py-1 pr-3 text-right font-normal">Returns resolved</th>
+              <th className="py-1 pr-3 text-right font-normal">Bias</th>
+              <th className="py-1 pr-3 text-right font-normal">Average miss</th>
+              <th className="py-1 pr-3 text-right font-normal">Scenario forecasts</th>
+              <th className="py-1 text-right font-normal">Most likely came closest</th>
+            </tr>
+          </thead>
+          <tbody>
+            {record.map((g) => (
+              <tr key={g.key} className="border-t border-border">
+                <th scope="row" className="py-1 pr-3 font-normal">
+                  {groupLabel(g)}
+                </th>
+                <td className="py-1 pr-3 text-right">{g.returns.count}</td>
+                <td className="py-1 pr-3 text-right">{g.returns.bias ? percent(g.returns.bias) : "–"}</td>
+                <td className="py-1 pr-3 text-right">{g.returns.meanAbsoluteError ? percent(g.returns.meanAbsoluteError) : "–"}</td>
+                <td className="py-1 pr-3 text-right">{g.scenarios.count}</td>
+                <td className="py-1 text-right">{g.scenarios.hitRate ? `${percent(g.scenarios.hitRate)} (${g.scenarios.hits} of ${g.scenarios.count})` : "–"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       )}
     </section>
   );
