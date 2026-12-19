@@ -4,9 +4,10 @@ import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { currency, dateInTimeZone, exposures, presetScenarios, stressTest, type Decimal, type Scenario, type StressHolding } from "@/core/finance";
+import { currency, dateInTimeZone, exposures, presetScenarios, stressTest, type Decimal, type Scenario } from "@/core/finance";
 import { portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
+import { ExposureTable, grouped, marketName, Notice, typeName } from "./exposure-table";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -237,41 +238,6 @@ function PercentField({ name, label, value }: { name: string; label: string; val
       <input name={name} defaultValue={value ?? ""} inputMode="decimal" className="rounded border border-border bg-transparent px-2 py-1.5" />
     </label>
   );
-}
-
-function ExposureTable({ caption, rows }: { caption: string; rows: { key: string; value: Decimal; weight: Decimal }[] }) {
-  return (
-    <table className="w-full text-sm">
-      <caption className="mb-1 text-left text-muted">{caption}</caption>
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.key} className="border-b border-border">
-            <th scope="row" className="py-1 pr-4 text-left font-normal">
-              {r.key}
-            </th>
-            <td className="py-1 text-right tabular-nums">{grouped(r.weight.times(100), 1)}%</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-const MARKETS: Record<string, string> = { AU: "Australia", US: "United States" };
-const marketName = (country: StressHolding["country"]) => MARKETS[country] ?? country;
-const TYPES: Record<string, string> = { stock: "Shares", etf: "ETFs" };
-const typeName = (type: string) => TYPES[type] ?? type;
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-2 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
-}
-
-/** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */
-function grouped(value: Decimal, places: number): string {
-  const [whole, fraction] = value.toFixed(places).split(".");
-  const sign = whole!.startsWith("-") ? "-" : "";
-  const digits = whole!.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
 }
 
 function signedAmount(value: Decimal): string {
