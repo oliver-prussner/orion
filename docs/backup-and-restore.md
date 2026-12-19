@@ -7,8 +7,11 @@ Issue #10, ARCHITECTURE §9, D-015. Supabase's free plan has no backups, so GitH
 Workflow `.github/workflows/backup.yml` ("Database backup"), every day at 16:00 UTC (03:00 Sydney in summer):
 
 1. **Export.** `pg_dump` of the `public` schema (all Orion tables, row-level security policies, triggers) and Drizzle's `drizzle` schema (which migrations are applied), plus the ids and emails from Supabase's `auth.users` (Orion's `users` table points at them), plus a row count per table.
-2. **Encrypt.** The three files are packed and encrypted with AES-256 using the `BACKUP_PASSPHRASE` secret, and kept as a private workflow artifact for 30 days. Only people with access to the repository can download it, and it is useless without the passphrase.
-3. **Restore rehearsal.** A second job downloads the backup, decrypts it, restores it into an empty Postgres 17 and checks every table has the same number of rows as at export. A local trial on 2026-12-16 also confirmed all 20 policies, 13 triggers and row-level security on all 14 tables survive the restore. A failed rehearsal fails the run, and GitHub emails the repository owner.
+2. **Encrypt.** The three files are packed and encrypted with AES-256 using the `BACKUP_PASSPHRASE` secret, and kept as a workflow artifact: Sunday's (UTC) for 90 days, the others for 30. The repository is public since 2026-12-19, so anyone signed in to GitHub could download an artifact: the encryption is what protects it, and the logs show only how many tables were exported, never row counts or data.
+3. **Restore rehearsal.** A second job downloads the backup and runs `scripts/backup/restore.sh` on it: decrypt, restore into an empty Postgres 17, and check every table has the same number of rows as at export. Because the nightly run uses the same script as a real restore, the restore steps are tested every night. A local trial on 2026-12-16 also confirmed policies, triggers and row-level security survive the restore. A failed rehearsal fails the run, and GitHub emails the repository owner.
+4. **Record.** A last job writes a `database-backup` row (succeeded, or failed with a link to the run) into the backed-up database's `jobs` table. Orion's job health (`src/core/jobs/health.ts`) watches it like the scheduled jobs: two failed backups in a row, no successful backup for 48 hours, or none ever, shows on the dashboard's attention list, in the daily digest and in Settings > Data sources.
+
+**Scheduled runs need `main` to be the repository's default branch.** GitHub runs `schedule` triggers only from the default branch. Until 2026-12-19 the default branch was an old `claude/` branch without this workflow, so the nightly backup never ran on its own (only push self-tests and one hand run on 2026-12-16); main has been the default since 2026-12-19. The hourly "Run jobs hourly" workflow has the same need.
 
 A hand run with source "self-test" does the same with a throwaway database of made-up rows, so the pipeline can be checked without secrets.
 
@@ -31,11 +34,9 @@ To create the passphrase: GitHub → the orion repository → Settings → Secre
 
 Needs a computer with Postgres 17 tools (`psql`, `pg_restore`) and `gpg`.
 
-1. GitHub → Actions → "Database backup" → the run to restore from → Artifacts → download `orion-backup-dev-<time>` and unzip it to get the `.tar.gz.gpg` file.
-2. Decrypt and unpack: `gpg --decrypt orion-backup-dev-<time>.tar.gz.gpg | tar xzf -` (asks for the passphrase). This gives `orion.dump`, `auth-users.csv` and `row-counts.csv`.
-3. Into a new Supabase project: make sure the same email users exist in Authentication (the ids in `auth-users.csv` must match; Supabase can import users with given ids through its admin API, or recreate them and update `users.id`). Into a plain Postgres instead: first run `tests/integration/db/supabase-stub.sql`, then `\copy auth.users (id, email) FROM 'auth-users.csv' WITH CSV HEADER`.
-4. Restore: `pg_restore --dbname="<connection string>" --clean --if-exists --no-owner --no-privileges --exit-on-error orion.dump`.
-5. Check: run `scripts/backup/row-counts.sql` against the restored database and compare with `row-counts.csv`.
-6. Apply any migrations added since the backup: `npm run db:migrate` with `DATABASE_URL` set to the restored database. The backup includes Drizzle's record of applied migrations, so only newer ones run.
+1. GitHub → Actions → "Database backup" → the run to restore from → Artifacts → download `orion-backup-<source>-<time>` and unzip it to get the `.tar.gz.gpg` file.
+2. Into a new Supabase project: first make sure the same email users exist in Authentication (the ids must match the backup's `auth-users.csv`; Supabase can import users with given ids through its admin API, or recreate them and update `users.id`).
+3. Run the restore script from a checkout of the repository: `scripts/backup/restore.sh orion-backup-<source>-<time>.tar.gz.gpg "<connection string>"`. It asks for the passphrase (or reads `BACKUP_PASSPHRASE`), decrypts, restores with `pg_restore --clean --if-exists`, and checks every table's row count against the export; it fails loudly on any difference. Into a plain, empty Postgres instead, add `--plain-postgres`: the script then creates the Supabase stand-ins and loads the auth user ids and emails first.
+4. Apply any migrations added since the backup: `npm run db:migrate` with `DATABASE_URL` set to the restored database. The backup includes Drizzle's record of applied migrations, so only newer ones run.
 
 Restore rehearsals run automatically every night; a by-hand rehearsal of the steps above is due before the MVP is relied on (B13).
