@@ -9,3 +9,4 @@ export * from "./adapters/sec-edgar";
 export * from "./adapters/eodhd";
 export * from "./quality";
 export * from "./adapters/sec-filings";
+export * from "./adapters/asic-short-positions";

@@ -89,6 +89,21 @@ describe("event store", () => {
       asUser(client, ALICE, (tx) => tx.query(`insert into events (kind, occurred_on, title, source, external_id) values ('filing', '2027-02-07', 'Fake filing', 'sec-edgar', 'fake')`)),
     ).rejects.toThrow();
   });
+
+  it("finds the newest short position recorded for each security", async () => {
+    const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
+      ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),
+      kind: "short_position",
+      category: "ownership",
+      details: { percent },
+    });
+    const shared = sharedEventsRepository(db);
+    await shared.record("asic-short-selling", [short("2026-05-01", aaa, "2.0"), short("2026-05-08", aaa, "3.5"), short("2026-05-02", bbb, "7.1")]);
+    const latest = await shared.latestBySecurity("asic-short-selling", "short_position", [aaa, bbb]);
+    expect(latest.get(aaa)).toEqual({ occurredOn: "2026-05-08", details: { percent: "3.5" } });
+    expect(latest.get(bbb)?.details).toEqual({ percent: "7.1" });
+    expect((await shared.latestBySecurity("sec-edgar", "short_position", [aaa])).size).toBe(0);
+  });
 });
 
 describe("event alerts", () => {

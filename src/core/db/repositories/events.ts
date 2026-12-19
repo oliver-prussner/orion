@@ -12,6 +12,18 @@ export const EVENT_CATEGORIES = ["results", "periodic_report", "dividend", "capi
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];
 export const MANUAL_SOURCE = "manual";
 
+/** Plain names of public event sources, for alerts and screens (ASIC asks for credit when its data is shown). */
+const SOURCE_NAMES: Record<string, string> = {
+  "sec-edgar": "SEC EDGAR",
+  "asic-short-selling": "ASIC short position reports",
+};
+
+/** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
+export function eventSourceName(source: string, details: Record<string, unknown>): string {
+  const form = typeof details.form === "string" ? ` ${details.form}` : "";
+  return `${SOURCE_NAMES[source] ?? source}${form}`;
+}
+
 export interface ManualEventInput {
   readonly securityIds: readonly string[];
   readonly kind: "announcement" | "shared_link";
@@ -212,6 +224,20 @@ export function sharedEventsRepository(db: Database) {
         });
       }
       return added;
+    },
+
+    /** The newest event from `source` for each security (e.g. the last recorded short position), keyed by security id. */
+    async latestBySecurity(source: string, kind: EventKind, securityIds: readonly string[]): Promise<Map<string, { occurredOn: PlainDate; details: Record<string, unknown> }>> {
+      const out = new Map<string, { occurredOn: PlainDate; details: Record<string, unknown> }>();
+      if (securityIds.length === 0) return out;
+      const rows = await db
+        .selectDistinctOn([eventLinks.securityId], { securityId: eventLinks.securityId, occurredOn: events.occurredOn, details: events.details })
+        .from(eventLinks)
+        .innerJoin(events, eq(events.id, eventLinks.eventId))
+        .where(and(eq(events.source, source), eq(events.kind, kind), isNull(events.userId), eq(events.status, "active"), inArray(eventLinks.securityId, [...securityIds])))
+        .orderBy(eventLinks.securityId, desc(events.occurredOn), desc(events.retrievedAt));
+      for (const r of rows) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
+      return out;
     },
   };
 }

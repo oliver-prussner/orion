@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { automationsToday, describeSchedule } from "@/core/automations";
 import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
-import { eventsRepository, type OrionEvent } from "@/core/db/repositories/events";
+import { eventSourceName, eventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import { addDays, whenFrom, type PlainDate } from "@/core/finance";
 import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -148,8 +148,7 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
 function sourceLabel(e: OrionEvent): string {
   if (e.manual) return `Typed in: ${e.sourceDescription}`;
-  const form = typeof e.details.form === "string" ? ` ${e.details.form}` : "";
-  return `${e.source === "sec-edgar" ? "SEC EDGAR" : e.source}${form}`;
+  return eventSourceName(e.source, e.details);
 }
 
 /** Events of the last 30 days (issue #199): typed-in announcements and rows from free public sources. */
@@ -158,7 +157,7 @@ function RecentEvents({ items }: { items: OrionEvent[] }) {
     <div>
       <h2 className="mb-1 text-lg font-semibold">Announcements and filings</h2>
       <p className="mb-3 text-sm text-muted">
-        The last 30 days. US filings arrive from SEC EDGAR each night; ASX announcements are recorded here by hand, because there is no free ASX feed. Add a
+        The last 30 days. US filings arrive from SEC EDGAR each night, and changes in ASX short positions from ASIC&rsquo;s daily report (about three business days late, © Australian Securities &amp; Investments Commission); ASX announcements are recorded here by hand, because there is no free ASX feed. Add a
         &ldquo;New announcements and filings&rdquo; automation to be alerted.
       </p>
       {items.length === 0 ? (

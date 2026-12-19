@@ -1,6 +1,6 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
-import type { EventsRepository } from "@/core/db/repositories/events";
+import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -347,7 +347,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
   const alerts: NewAlert[] = [];
   for (const e of found) {
     const materiality = e.materiality === "material" ? "material" : "notable";
-    const source = e.manual ? `typed in from ${e.sourceDescription}` : `${e.source === "sec-edgar" ? "SEC EDGAR" : e.source}${typeof e.details.form === "string" ? ` ${e.details.form}` : ""}`;
+    const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
     const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"}${e.materiality === "material" ? " (material)" : ""} on ${e.occurredOn}. Source: ${source}.`;
     results[e.id] = { status: "fired", reason, materiality };
     if (!meetsMateriality(materiality, automation.minMateriality)) continue;
