@@ -35,7 +35,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "quarterly"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -253,6 +253,35 @@ async function main(): Promise<void> {
         }
       }
       if (results.length === 0) results.push(false);
+      break;
+    }
+    case "quarterly": {
+      // Layout of Appendix 5B / 4C PDFs as pdf.js reads them, from company websites (public documents).
+      const { extractPdfCells, groupIntoLines } = await import("../../src/core/sources/pdf-text.ts");
+      const docs = [
+        ["5B", "https://carnarvon.com.au/wp-content/uploads/2026/07/3095141.pdf"],
+        ["4C", "https://investorsmedia.mesoblast.com/static-files/ff0edb0e-99fc-4c2c-bd9b-db3bebddcb6f"],
+      ] as const;
+      for (const [form, url] of docs) {
+        try {
+          const res = await fetch(url, { headers: { "User-Agent": "Orion provider evaluation" } });
+          const bytes = new Uint8Array(await res.arrayBuffer());
+          if (!res.ok) {
+            log({ form, url, status: res.status, ok: false });
+            results.push(false);
+            continue;
+          }
+          const lines = groupIntoLines(await extractPdfCells(bytes, { maxBytes: 30 * 1024 * 1024, maxPages: 120 }));
+          const start = lines.findIndex((l) => /Appendix (4C|5B)/i.test(l.cells.map((c) => c.text).join(" ")) && /cash flow report/i.test(l.cells.map((c) => c.text).join(" ")));
+          const slice = start < 0 ? lines.slice(0, 40) : lines.slice(start, start + 260);
+          log({ form, url, status: res.status, bytes: bytes.byteLength, lines: lines.length, start, ok: true });
+          for (const l of slice) console.log(`p${l.page} y${Math.round(l.y)} :: ` + l.cells.map((c) => `[${Math.round(c.x)}]${c.text}`).join(" "));
+          results.push(true);
+        } catch (error) {
+          log({ form, url, ok: false, error: error instanceof Error ? error.message : String(error) });
+          results.push(false);
+        }
+      }
       break;
     }
     case "macro": {
