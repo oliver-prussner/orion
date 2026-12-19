@@ -51,6 +51,12 @@ describe("prescreenCompany", () => {
     expect(prescreenCompany(thin, asOf, "test")).toBeNull();
   });
 
+  it("leaves out a company whose latest year ends after the pre-screen date (no look-ahead)", () => {
+    const strong = company("4", ["1000000000", "1250000000"], "375000000", "300000000", "400000000", "50000000", ["900000000", "1100000000"], "220000000");
+    expect(prescreenCompany(strong, plainDate("2025-11-30"), "test")).toBeNull();
+    expect(prescreenCompany(strong, plainDate("2025-12-31"), "test")).not.toBeNull();
+  });
+
   it("ranks highest first, larger company on a tie", () => {
     const strong = prescreenCompany(company("1", ["1000000000", "1250000000"], "375000000", "300000000", "400000000", "50000000", ["900000000", "1100000000"], "220000000"), asOf, "test")!;
     const sameButBigger = prescreenCompany(company("4", ["2000000000", "2500000000"], "750000000", "600000000", "800000000", "100000000", ["1800000000", "2200000000"], "440000000"), asOf, "test")!;

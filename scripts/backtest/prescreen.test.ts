@@ -38,7 +38,7 @@ describe.skipIf(!process.env.RUN_BACKTEST)("discovery pre-screen backtest (SEC f
     const years = [...new Set(BASE_YEARS.flatMap((y) => [y - 1, y, y + 2]))].sort();
     const figures = await figuresFor(years);
     console.log(`${figures.length} figures read for CY${years[0]}-CY${years.at(-1)}`);
-    const results: BacktestYear[] = BASE_YEARS.map((y) => backtestYear(figures, y, plainDate(`${y + 1}-05-01`)));
+    const results: BacktestYear[] = BASE_YEARS.map((y) => backtestYear(figures, y, plainDate(`${y + 1}-12-31`)));
     for (const line of backtestReport(results)) console.log(line);
     expect(results.every((r) => r.prescreened > 0)).toBe(true);
   });

@@ -94,6 +94,8 @@ export function prescreenCompany(
   const latest = figures.periods.at(-1);
   const revenue = latest?.lines.revenue;
   if (!latest || !revenue || revenue.lessThan(options.minRevenue ?? MIN_PRESCREEN_REVENUE)) return null;
+  // Figures not yet known on the pre-screen date (a year that ends later) are left out, never scored with look-ahead.
+  if ((options.knownAt ?? latest.periodEnd) > asOf) return null;
   const evidence: InputEvidence = { asOf: options.knownAt ?? latest.periodEnd, category: options.category ?? 2, source, period: latest.fiscalPeriod };
   const inputs: Record<string, ScoreInputs[string]> = {};
   const values: Record<string, Decimal> = {};
