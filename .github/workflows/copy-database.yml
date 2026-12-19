@@ -11,6 +11,11 @@ name: Copy database dev to prod
 # or no rows in it), so it can never overwrite a production database in use.
 
 on:
+  # The push trigger only registers the workflow with GitHub (a dispatch-only
+  # workflow cannot be started); the job below exits at once on a push.
+  push:
+    branches: [main]
+    paths: [".github/workflows/copy-database.yml"]
   workflow_dispatch:
     inputs:
       confirm:
@@ -35,6 +40,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Check the confirmation and secrets
+        if: github.event_name == 'workflow_dispatch'
         env:
           CONFIRM: ${{ inputs.confirm }}
           DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
@@ -43,10 +49,13 @@ jobs:
           [ "$CONFIRM" = "COPY" ] || { echo "::error::Type COPY in the confirm box to run this."; exit 1; }
           [ -n "$DEV_URL" ] && [ -n "$PROD_URL" ] || { echo "::error::SUPABASE_DEV_DATABASE_URL and SUPABASE_PROD_DATABASE_URL must both be set."; exit 1; }
       - uses: actions/checkout@v5
+        if: github.event_name == 'workflow_dispatch'
       - uses: actions/setup-node@v5
+        if: github.event_name == 'workflow_dispatch'
         with:
           node-version-file: .nvmrc
       - name: Encode the passwords if needed
+        if: github.event_name == 'workflow_dispatch'
         env:
           DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
           PROD_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
@@ -54,19 +63,45 @@ jobs:
           dev=$(DATABASE_URL="$DEV_URL" node scripts/db/print-database-url.ts); echo "::add-mask::$dev"; echo "DEV_URL=$dev" >> "$GITHUB_ENV"
           prod=$(DATABASE_URL="$PROD_URL" node scripts/db/print-database-url.ts); echo "::add-mask::$prod"; echo "PROD_URL=$prod" >> "$GITHUB_ENV"
       - name: Install Postgres 17 client
+        if: github.event_name == 'workflow_dispatch'
         run: |
           sudo apt-get update -q && sudo apt-get install -yq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -yq "$PGCLIENT"
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
       - name: Refuse unless the target is empty
+        if: github.event_name == 'workflow_dispatch'
         run: |
           rows=$(psql "$PROD_URL" -At -c "select coalesce((select count(*) from public.users), 0)" 2>/dev/null || echo 0)
           if [ "$rows" != "0" ]; then
             echo "::error::The target database already has $rows user row(s). This workflow only fills an empty database."
             exit 1
           fi
+      - name: Clear the empty target
+        if: github.event_name == 'workflow_dispatch'
+        # The target holds no Orion users (checked above), so anything in it is an
+        # earlier attempt: auth rows from a failed run, or half-restored tables. Clear
+        # them so the copy can be run again. Grants and default privileges are set the
+        # way Supabase sets them for a new project.
+        run: |
+          psql "$PROD_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          delete from auth.identities;
+          delete from auth.mfa_factors;
+          do $$ begin if to_regclass('auth.webauthn_credentials') is not null then execute 'delete from auth.webauthn_credentials'; end if; end $$;
+          delete from auth.users;
+          drop schema if exists drizzle cascade;
+          drop schema public cascade;
+          create schema public;
+          grant usage on schema public to postgres, anon, authenticated, service_role;
+          grant all on schema public to postgres;
+          alter default privileges in schema public grant all on tables to postgres, anon, authenticated, service_role;
+          alter default privileges in schema public grant all on functions to postgres, anon, authenticated, service_role;
+          alter default privileges in schema public grant all on sequences to postgres, anon, authenticated, service_role;
+          commit;
+          SQL
       - name: Export from dev
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cd "$RUNNER_TEMP"
           pg_dump "$DEV_URL" --format=custom --schema=public --schema=drizzle --no-owner --file=orion.dump  # privileges kept: the anon/authenticated/service_role grants
@@ -79,12 +114,17 @@ jobs:
           pg_dump "$DEV_URL" --data-only --format=custom --no-owner --no-privileges $tables --file=auth.dump
           psql "$DEV_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > dev-counts.csv
       - name: Import into prod
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cd "$RUNNER_TEMP"
           pg_restore --dbname="$PROD_URL" --data-only --no-owner --no-privileges --exit-on-error auth.dump
-          pg_restore --dbname="$PROD_URL" --clean --if-exists --no-owner --exit-on-error orion.dump
+          # The target was cleared above, so nothing is dropped first (DROP ... IF EXISTS of a
+          # policy on a missing table fails). The public schema itself already exists.
+          pg_restore -l orion.dump | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ SCHEMA - public ' > orion.list
+          pg_restore --dbname="$PROD_URL" --use-list=orion.list --no-owner --exit-on-error orion.dump
           rm -f orion.dump auth.dump
       - name: Compare row counts
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cd "$RUNNER_TEMP"
           psql "$PROD_URL" -v ON_ERROR_STOP=1 -At -f "$GITHUB_WORKSPACE/scripts/backup/row-counts.sql" > prod-counts.csv

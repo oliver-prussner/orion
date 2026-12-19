@@ -98,6 +98,14 @@ describe("event store", () => {
     await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
   });
 
+  it("stores market-wide releases without a security and shows them with any security filter", async () => {
+    const shared = sharedEventsRepository(db);
+    await shared.record("rba-cash-rate", [{ ...filing("cash-rate:2026-06-03", "2026-06-03", "RBA cash rate target cut"), kind: "macro_release", securityIds: [] }]);
+    const found = await repo().between(plainDate("2026-06-01"), plainDate("2026-06-30"), [aaa]);
+    expect(found.map((e) => [e.title, e.securities.length])).toEqual([["RBA cash rate target cut", 0]]);
+    await expect(shared.record("sec-edgar", [{ ...filing("unlinked", "2026-06-03"), securityIds: [] }])).rejects.toThrow(EventError);
+  });
+
   it("finds the newest short position recorded for each security", async () => {
     const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
       ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),

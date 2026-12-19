@@ -4,7 +4,7 @@ import { outcomeText, runTool } from "./run";
 import type { ToolContext } from "./types";
 
 export const CONNECTOR_NAME = "orion";
-export const CONNECTOR_VERSION = "1.1.0";
+export const CONNECTOR_VERSION = "1.2.0";
 
 /** Sent to the AI when it connects (MCP server instructions). */
 export const CONNECTOR_INSTRUCTIONS = [

@@ -18,6 +18,9 @@ import { checkSourcesAction, decideClaimCheckAction, reviewClaimAction } from ".
 import { EvidenceLabel } from "./evidence-label";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
+import { AnalystSection } from "./analyst-section";
+import { catalystsRepository } from "@/core/db/repositories/catalysts";
+import { AnalystFieldsSchema } from "@/core/research/analyst-fields";
 import { ResearchText } from "./research-text";
 
 const Assessment = z.object({
@@ -63,6 +66,14 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
     checks.latestClaimChecks(allClaims.map((c) => c.id)),
   ]);
   const verdicts = new Map([...reviews].map(([id, r]) => [id, r.verdict] as const));
+  // Catalysts from this version already in the calendar, as "date title".
+  const analyst = AnalystFieldsSchema.safeParse(view.version.analyst);
+  const dates = analyst.success ? analyst.data.catalysts.map((c) => c.date).sort() : [];
+  const calendarTitles = new Set(
+    dates.length
+      ? (await catalystsRepository(db, user.id).between(plainDate(dates[0]!), plainDate(dates.at(-1)!), [view.security.id])).map((e) => `${e.eventDate} ${e.title}`)
+      : [],
+  );
   const evidence = evidenceStatus(
     allClaims.map((c) => ({
       id: c.id,
@@ -85,6 +96,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
       evidence={evidence}
       sourceChecks={sourceChecks}
       verdicts={verdicts}
+      calendarTitles={calendarTitles}
       claimChecks={claimChecks}
     />
   );
@@ -99,8 +111,10 @@ function VersionView({
   evidence,
   sourceChecks,
   verdicts,
+  calendarTitles,
   claimChecks,
 }: {
+  calendarTitles: ReadonlySet<string>;
   claimChecks: ReadonlyMap<string, ClaimCheckRow>;
   evidence: EvidenceStatus;
   sourceChecks: ReadonlyMap<string, SourceCheckRow>;
@@ -188,6 +202,8 @@ function VersionView({
           <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} />
         </section>
       ))}
+
+      <AnalystSection analyst={version.analyst} versionId={version.id} calendarTitles={calendarTitles} />
 
       <section aria-labelledby="sources" className="flex flex-col gap-2">
         <h2 id="sources" className="text-lg font-semibold">
