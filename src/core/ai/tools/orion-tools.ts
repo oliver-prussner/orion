@@ -3,6 +3,7 @@ import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { relationshipsRepository, RELATIONSHIP_WORDING } from "@/core/db/repositories/relationships";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
@@ -323,6 +324,39 @@ const saveStatements = defineTool({
   },
 });
 
+const getRelationships = defineTool({
+  name: "get_relationships",
+  title: "Company links",
+  description:
+    "ollie's recorded links for one company: competitors, suppliers, customers, themes, commodities or macro series it is exposed to, and directors, each with its evidence category, source and dates (ended links included), plus listed companies related directly or through a shared theme or person.",
+  input: z.object({ security: z.string().trim().min(1).max(20).describe('A code such as "WA1" (ASX) or "NASDAQ:AAPL".') }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const sec = await resolveSecurity(ctx, security);
+    const repo = relationshipsRepository(ctx.db, ctx.userId);
+    const [links, related] = await Promise.all([repo.forSecurity(sec.id), repo.relatedSecurities(sec.id)]);
+    return {
+      security: label(sec),
+      links: links.map((r) => {
+        const fromHere = r.from.id === sec.id;
+        const other = fromHere ? r.to : r.from;
+        return {
+          statement: `${label(sec)} ${fromHere ? RELATIONSHIP_WORDING[r.kind].forward : RELATIONSHIP_WORDING[r.kind].backward} ${other.label}`,
+          kind: r.kind,
+          other: { kind: other.kind, label: other.label },
+          category: r.category,
+          source: r.source,
+          validFrom: r.validFrom,
+          validTo: r.validTo,
+          recordedOn: r.recordedAt.toISOString().slice(0, 10),
+          note: r.note,
+        };
+      }),
+      related: related.map((r) => ({ security: r.label, via: r.via })),
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -330,6 +364,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getResearch,
   getValuations,
   getJournal,
+  getRelationships,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,

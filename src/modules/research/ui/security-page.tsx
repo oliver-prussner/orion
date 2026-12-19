@@ -18,6 +18,7 @@ import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { BiasSection } from "./bias-section";
 import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
+import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
 
 /**
@@ -211,6 +212,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         )}
         <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
       </section>
+
+      <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
 
       <RetrospectiveSection
         db={db}
