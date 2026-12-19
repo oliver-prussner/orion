@@ -36,6 +36,13 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByText("2 claims").first().click();
   await expect(page.getByText("2. Company-reported historical information").first()).toBeVisible();
 
+  // Evidence review (D-037): no claim checked yet; marking one updates the summary.
+  await expect(page.getByText(/0 of \d+ claims checked/)).toBeVisible();
+  const firstReview = page.getByRole("group", { name: /^Review claim / }).first();
+  await firstReview.getByRole("button", { name: "Checked" }).click();
+  await expect(page.getByText(/1 of \d+ claims checked/)).toBeVisible();
+  await expect(firstReview.getByRole("button", { name: "Checked" })).toHaveAttribute("aria-pressed", "true");
+
   // Publish: a review date is suggested (no statements stored, so six months on).
   await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
   await expect(page.getByLabel("Review again by")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
