@@ -92,6 +92,51 @@ describe("research file", () => {
     expect(errors).toContain("Source S2 is published after it was retrieved.");
   });
 
+  it("format 2: requires primary sources, excerpts, period tokens and publication dates", () => {
+    const file = exampleResearchFile();
+    file.sources.push({ ref: "S3", type: "news", title: "Graphite news", publisher: "A newspaper", url: "https://example.com/news", retrievedOn: "2026-12-15", periodCovered: "2026" });
+    file.sections.business.claims[0]!.sourceRef = "S3";
+    delete file.sections.financials.claims[0]!.excerpt;
+    file.sections.management.claims[0]!.period = "30 June 2026";
+    const errors = errorsOf(file);
+    expect(errors).toContain("Claim C1 is company_reported, so it must cite the company's own document; S3 is news.");
+    expect(errors).toContain("sections.financials.claims[0].excerpt: Claim C6 is company_reported and must quote");
+    expect(errors).toContain('Claim C5 period "30 June 2026" is not a period.');
+    expect(errors).toContain("sources[2].publishedOn: Source S3 needs its publication date");
+    expect(errors).toContain('Source S3 period "2026" is not a period.');
+  });
+
+  it("format 2: a verified fact may rest on a government publication but not a data provider", () => {
+    const file = exampleResearchFile();
+    file.sources.push({ ref: "S3", type: "government_publication", title: "Mineral resources report", publisher: "A government agency", url: "https://example.com/gov", publishedOn: "2026-06-01", retrievedOn: "2026-12-15" });
+    file.sections.industry.claims[0] = { ref: "C7", text: "Graphite is listed as a critical mineral.", category: "verified_fact", sourceRef: "S3", excerpt: "graphite", period: "CY2026" };
+    expect(parse(file).ok).toBe(true);
+    file.sources[2]!.type = "data_provider";
+    expect(errorsOf(file)).toContain("Claim C7 is verified_fact, so it must cite a primary source");
+  });
+
+  it("still imports a format 1 file, without the format 2 checks and with a warning", () => {
+    const file = { ...exampleResearchFile(), formatVersion: 1 as const };
+    delete file.sources[1]!.publishedOn;
+    delete file.sections.financials.claims[0]!.excerpt;
+    const result = parse(file);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings[0]!.message).toMatch(/^This file uses format 1, so the stricter evidence checks of format 2/);
+    expect(errorsOf({ ...file, formatVersion: 3 })).toContain("formatVersion");
+  });
+
+  it("warns when most claims are judgement rather than sourced", () => {
+    const file = exampleResearchFile();
+    for (const c of [...file.sections.competitive_advantages.claims, ...file.sections.growth_and_risks.claims]) {
+      c.category = "analytical_inference";
+      delete c.sourceRef;
+      delete c.page;
+    }
+    const result = parse(file);
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warnings.map((w) => w.message)).toContain("7 of 11 claims are assumptions, inference or speculation, and only 4 cite a source. The conclusion rests mostly on judgement: check it harder before relying on it.");
+  });
+
   it("refuses sources without a web address", () => {
     const file = exampleResearchFile();
     (file.sources[0] as { url: string }).url = "annual report page 4";

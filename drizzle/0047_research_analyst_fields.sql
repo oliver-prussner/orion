@@ -1,0 +1,1 @@
+ALTER TABLE "research_versions" ADD COLUMN "analyst" jsonb;

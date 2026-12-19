@@ -28,6 +28,8 @@ export const STATEMENTS_FILE_VERSION = 1;
 export const MAX_STATEMENTS_FILE_BYTES = 512 * 1024;
 /** The provider id statements imported from annual reports are stored under. */
 export const COMPANY_REPORT_PROVIDER = "company-report";
+/** Tools a statements file may have been copied through instead of reading the report itself. */
+export const COPIED_VIA = ["morningstar_datanalysis"] as const;
 
 export const STATEMENT_UNITS = { units: "1", thousands: "1000", millions: "1000000", billions: "1000000000" } as const;
 export type StatementUnit = keyof typeof STATEMENT_UNITS;
@@ -80,6 +82,12 @@ export const StatementsFileSchema = z.strictObject({
     publishedOn: isoDate.optional(),
     retrievedOn: isoDate,
   }),
+  /**
+   * Where the figures were read, when not straight from the report (issue #255):
+   * Morningstar DatAnalysis's as-reported statements, used through a library
+   * card. The source stays the company's report; this records the route.
+   */
+  copiedVia: z.enum(COPIED_VIA).optional(),
   accountingStandard: z.enum(STANDARDS),
   currency: z.string().regex(/^[A-Z]{3}$/, "Use a currency code like AUD."),
   unit: z.enum(Object.keys(STATEMENT_UNITS) as [StatementUnit, ...StatementUnit[]]),
@@ -172,5 +180,8 @@ export function parseStatementsFile(raw: string): StatementsFileResult {
   }
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, file, statements, warnings };
+  if (file.copiedVia === "morningstar_datanalysis") {
+    warnings.push("Figures were copied through Morningstar DatAnalysis, not read from the report itself. Check a few totals (revenue, net profit, total assets, operating cash flow) against the annual report before relying on them.");
+  }
+    return { ok: true, file, statements, warnings };
 }
