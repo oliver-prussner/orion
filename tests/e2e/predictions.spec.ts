@@ -45,6 +45,7 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   const row = page.getByRole("row").filter({ hasText: `ASX:${code}` });
   await expect(row).toContainText("Closest: base; realised 10.0% a year (close 13.31 on 2026-01-02); Brier 0.375");
   await expect(page.getByRole("table", { name: "Average Brier score by risk tier" })).toContainText("Growth");
+  await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
   const axe = await new AxeBuilder({ page }).analyze();
   expect(axe.violations).toEqual([]);
 

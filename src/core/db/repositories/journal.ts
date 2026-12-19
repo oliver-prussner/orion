@@ -135,6 +135,15 @@ export function journalRepository(db: Database, userId: string) {
         .where(and(eq(investmentDecisions.userId, userId), eq(investmentDecisions.securityId, securityId)))
         .orderBy(desc(investmentDecisions.decidedOn), desc(investmentDecisions.createdAt));
     },
+
+    /** Every decision on every security, newest first (decision scoring, #196). */
+    async allDecisions(): Promise<DecisionRow[]> {
+      return db
+        .select()
+        .from(investmentDecisions)
+        .where(eq(investmentDecisions.userId, userId))
+        .orderBy(desc(investmentDecisions.decidedOn), desc(investmentDecisions.createdAt));
+    },
   };
 }
 
