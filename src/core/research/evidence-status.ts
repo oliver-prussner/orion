@@ -69,3 +69,33 @@ export function matchExcerpts(check: SourceCheck, excerpts: readonly string[]): 
   const withText = excerpts.filter((e) => e.trim().length > 0);
   return { found: withText.filter((e) => excerptFound(check.text!, e)).length, checked: withText.length };
 }
+
+export interface ClaimCheckSummary {
+  readonly checked: number;
+  readonly supported: number;
+  readonly contradicted: number;
+  readonly notFound: number;
+  /** Checks waiting for ollie to accept or dismiss. */
+  readonly waiting: number;
+  /** Supported / checked as a whole percentage, or null when nothing was checked. */
+  readonly supportedPercent: number | null;
+  readonly summary: string | null;
+}
+
+/**
+ * The "supported share" of a version (issue #238): of the claims a checker
+ * read against their sources (latest check per claim, dismissed ones left
+ * out), how many the source supports. Counts only, rounded down.
+ */
+export function claimCheckSummary(checks: readonly { verdict: "supported" | "contradicted" | "not_found"; status: "pending" | "accepted" | "dismissed" }[]): ClaimCheckSummary {
+  const live = checks.filter((c) => c.status !== "dismissed");
+  const count = (v: string) => live.filter((c) => c.verdict === v).length;
+  const supported = count("supported");
+  const waiting = live.filter((c) => c.status === "pending").length;
+  const supportedPercent = live.length === 0 ? null : Math.floor((supported * 100) / live.length);
+  const summary =
+    live.length === 0
+      ? null
+      : `Claude checked ${live.length} claim${live.length === 1 ? "" : "s"} against their sources: ${supported} supported (${supportedPercent}%)${count("contradicted") ? `, ${count("contradicted")} contradicted` : ""}${count("not_found") ? `, ${count("not_found")} not found` : ""}${waiting ? ` · ${waiting} waiting for you` : ""}.`;
+  return { checked: live.length, supported, contradicted: count("contradicted"), notFound: count("not_found"), waiting, supportedPercent, summary };
+}
