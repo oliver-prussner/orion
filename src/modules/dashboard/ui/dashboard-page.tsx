@@ -4,7 +4,8 @@ import { Suspense, type ReactNode } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, NEAR_LIMIT_POINTS, type PolicyRuleLevel } from "@/core/finance";
+import { ruleText } from "@/core/portfolio";
 import { dashboardModule } from "../index";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
@@ -62,6 +63,7 @@ const WIDGETS: Record<WidgetId, (props: { data: DashboardData }) => ReactNode> =
   "watchlist-moves": WatchlistMoves,
   research: Research,
   "valuation-gaps": ValuationGaps,
+  "portfolio-rules": PortfolioRulesCard,
 };
 
 /** Choose, order and hide widgets (issue #105). Plain forms: no client JavaScript. */
@@ -121,7 +123,7 @@ function Attention({ data }: { data: DashboardData }) {
         <ul className="flex flex-col gap-2 text-sm">
           {data.attention.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
+              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || item.kind === "policy" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
                 ●
               </span>
               <Link className="hover:underline" href={item.href}>
@@ -569,6 +571,59 @@ function WatchlistMoves({ data }: { data: DashboardData }) {
           </Link>
         </div>
       )}
+    </Card>
+  );
+}
+
+const LEVEL_TEXT: Record<PolicyRuleLevel, string> = { over: "Over", unknown: "Unknown", near: "Close", within: "OK" };
+const LEVEL_CLASS: Record<PolicyRuleLevel, string> = {
+  over: "text-red-600 dark:text-red-400",
+  unknown: "text-muted",
+  near: "text-amber-600",
+  within: "text-green-700 dark:text-green-400",
+};
+
+/** Investment policy limits against today's holdings, worst first (issue #236). */
+function PortfolioRulesCard({ data }: { data: DashboardData }) {
+  const { rules } = data;
+  const link = (
+    <Link className="underline" href="/portfolio/policy">
+      investment policy
+    </Link>
+  );
+  if (rules.status === "no-accounts") {
+    return (
+      <Card title="Portfolio rules" headingId="portfolio-rules">
+        <Pending>No accounts with working holdings yet, so nothing to check against your {link}.</Pending>
+      </Card>
+    );
+  }
+  if (rules.status === "mixed-currencies") {
+    return (
+      <Card title="Portfolio rules" headingId="portfolio-rules">
+        <Pending>Your accounts use different base currencies ({rules.currencies.join(", ")}), which the policy check does not combine yet.</Pending>
+      </Card>
+    );
+  }
+  return (
+    <Card title="Portfolio rules" headingId="portfolio-rules">
+      {rules.rules.length === 0 ? (
+        <p className="text-sm text-muted">The {link} sets no position, sector or speculative limits, or nothing is priced yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm">
+          {rules.rules.map((r) => (
+            <li key={r.result.rule} className="flex gap-2">
+              <span className={`w-16 shrink-0 font-medium ${LEVEL_CLASS[r.level]}`}>{LEVEL_TEXT[r.level]}</span>
+              <span>{ruleText(r)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-3 text-xs text-muted">
+        Checked against {rules.suggested ? "Orion's suggested policy (not saved yet)" : `your policy, version ${rules.policy.versionNumber}`}. &quot;Close&quot; means within{" "}
+        {NEAR_LIMIT_POINTS.toString()} points of a limit. Change the limits in your {link}.
+        {rules.unpriced.length > 0 ? ` Left out for lack of a recent price: ${rules.unpriced.join(", ")}.` : ""}
+      </p>
     </Card>
   );
 }

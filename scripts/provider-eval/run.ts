@@ -17,6 +17,7 @@
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
  *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
  *              observations of a few headline flows (no key), to record layouts for adapter tests
+ *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -34,7 +35,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -208,6 +209,25 @@ async function main(): Promise<void> {
           (text) => text,
         ),
       );
+      break;
+    }
+    case "asx": {
+      const ok = await evaluate(
+        { provider: "asx", list: "listed-companies" },
+        "https://www.asx.com.au/asx/research/ASXListedCompanies.csv",
+        (text) => {
+          const lines = String(text).split(/\r?\n/);
+          const groups = new Map<string, number>();
+          for (const l of lines.slice(3)) {
+            const m = /"([^"]*)"\s*$/.exec(l);
+            if (m) groups.set(m[1]!, (groups.get(m[1]!) ?? 0) + 1);
+          }
+          return { lines: lines.length, head: lines.slice(0, 6), tail: lines.filter((l) => l.trim() !== "").slice(-2), industryGroups: Object.fromEntries([...groups].sort()) };
+        },
+        { "User-Agent": "Orion provider evaluation" },
+        (text) => text,
+      );
+      results.push(ok);
       break;
     }
     case "asic": {
