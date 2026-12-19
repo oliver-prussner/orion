@@ -5,17 +5,18 @@ import { fetchRawFirst, type RawResponseStore } from "../raw-store";
 import type { ProviderResult, RawResponse } from "../types";
 
 /**
- * The Reserve Bank of Australia's cash rate target (statistical table F1.1,
- * series FIRMMCRTD, daily, per cent a year). Free, no key; the RBA's own
+ * The Reserve Bank of Australia's cash rate target (statistical table F1,
+ * series FIRMMCRTD, daily, per cent a year; F1.1 holds only monthly averages). Free, no key; the RBA's own
  * statistics. Used by the event spine (issue #199) to record each change of the
  * cash rate as a market-wide event. The file follows the same layout as F11.1
- * (Title, Units, Series ID rows, then dd-Mon-yyyy rows); the parser fails loudly
- * if the series or layout is not as expected, so a change shows on the first run.
+ * (Title, Units, Series ID rows, then dd-Mon-yyyy rows; checked against the
+ * live file on 2026-12-19, fixture `rba-f1-excerpt.csv`); the parser fails
+ * loudly if the series or layout is not as expected.
  */
 export const RBA_CASH_RATE_PROVIDER_ID = "rba-cash-rate";
 export const RBA_CASH_RATE_SERIES = "FIRMMCRTD";
-export const RBA_F1_URL = "https://www.rba.gov.au/statistics/tables/csv/f1.1-data.csv";
-const REQUEST = "GET rba.gov.au/statistics/tables/csv/f1.1-data.csv";
+export const RBA_F1_URL = "https://www.rba.gov.au/statistics/tables/csv/f1-data.csv";
+const REQUEST = "GET rba.gov.au/statistics/tables/csv/f1-data.csv";
 
 const MONTHS: Record<string, number> = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 
@@ -72,7 +73,7 @@ export async function fetchRbaCashRate(options: RbaCashRateOptions): Promise<Pro
   return fetchRawFirst({
     provider: RBA_CASH_RATE_PROVIDER_ID,
     licence: "public",
-    requestKey: "f1.1",
+    requestKey: "f1",
     request: REQUEST,
     maxAgeMs: 6 * 60 * 60 * 1000,
     store: options.store,
