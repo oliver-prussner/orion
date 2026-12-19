@@ -20,3 +20,4 @@ export * from "./classifications";
 export * from "./bear-cases";
 export * from "./relationships";
 export * from "./predictions";
+export * from "./inbox";
