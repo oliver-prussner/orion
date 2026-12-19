@@ -9,6 +9,10 @@ name: Database backup
 # Hand runs can choose "self-test", which backs up and restores a throwaway
 # database with made-up rows, to prove the pipeline without any secrets. The
 # self-test also runs when the backup files or migrations change on main.
+#
+# The nightly run backs up the project named by the repository variable
+# BACKUP_SOURCE (dev until production exists; then prod, D-034). Hand runs can
+# pick dev, prod or self-test.
 
 on:
   push:
@@ -22,7 +26,7 @@ on:
         description: What to back up
         required: true
         type: choice
-        options: [dev, self-test]
+        options: [dev, prod, self-test]
         default: dev
 
 permissions:
@@ -33,12 +37,12 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  SOURCE: ${{ inputs.source || (github.event_name == 'push' && 'self-test') || 'dev' }}
+  SOURCE: ${{ inputs.source || (github.event_name == 'push' && 'self-test') || vars.BACKUP_SOURCE || 'dev' }}
   PGCLIENT: postgresql-client-17
 
 jobs:
   backup:
-    name: Export and encrypt (${{ inputs.source || (github.event_name == 'push' && 'self-test') || 'dev' }})
+    name: Export and encrypt (${{ inputs.source || (github.event_name == 'push' && 'self-test') || vars.BACKUP_SOURCE || 'dev' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -55,17 +59,19 @@ jobs:
       - name: Choose the database
         env:
           DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
+          PROD_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
           if [ "$SOURCE" = "self-test" ]; then
             echo "DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres" >> "$GITHUB_ENV"
             passphrase="self-test-made-up-data-only"  # Not a secret: the self-test holds no real data.
           else
-            if [ -z "$DEV_URL" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
-              echo "::error::Backups need the SUPABASE_DEV_DATABASE_URL and BACKUP_PASSPHRASE repository secrets. See docs/backup-and-restore.md."
+            if [ "$SOURCE" = "prod" ]; then url=$PROD_URL; else url=$DEV_URL; fi
+            if [ -z "$url" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+              echo "::error::Backups need the SUPABASE_${SOURCE^^}_DATABASE_URL and BACKUP_PASSPHRASE repository secrets. See docs/backup-and-restore.md."
               exit 1
             fi
-            echo "DATABASE_URL=$DEV_URL" >> "$GITHUB_ENV"
+            echo "DATABASE_URL=$url" >> "$GITHUB_ENV"
             passphrase=$BACKUP_PASSPHRASE
           fi
           [ "$SOURCE" = "self-test" ] || echo "::add-mask::$passphrase"

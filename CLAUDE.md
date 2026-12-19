@@ -14,13 +14,15 @@ Orion is an integrated investment intelligence platform: equity research, valuat
 
 | Document | Read when |
 | --- | --- |
-| `docs/PROGRESS.md` | Always, first. Current stage, what is done, what is next, known problems. |
+| `docs/PROGRESS.md` | Always, first. A short status page: current stage, what is being built, what is next, blockers, known problems. |
+| `docs/CHANGELOG.md` | To see what was built and when. Dated entries, newest first. |
+| `docs/IMPLEMENTATION_NOTES.md` | Before working in an area. How things are built, conventions and gotchas. |
 | `docs/PRODUCT_SPEC.md` | Before any feature work. What each module must do. |
 | `docs/ARCHITECTURE.md` | Before touching structure, data model, integrations, AI or security. |
 | `docs/DECISIONS.md` | Before changing a technology, pattern or rule. Never silently reverse a decision. |
 | `docs/ROADMAP.md` | Before choosing what to build next. Do not build features from a later stage early. |
 
-At the end of a substantial session, update `docs/PROGRESS.md` and any document your work made out of date. If you change a decision, add a new entry to `docs/DECISIONS.md` that supersedes the old one.
+At the end of a substantial session, add a dated line to `docs/CHANGELOG.md`, update `docs/PROGRESS.md` only where the status changed, and update any document your work made out of date. If you change a decision, add a new entry to `docs/DECISIONS.md` that supersedes the old one.
 
 ## 3. Development principles
 
@@ -39,7 +41,7 @@ At the end of a substantial session, update `docs/PROGRESS.md` and any document 
 
 - One Next.js application (modular monolith). Module code in `src/modules/<module>`; shared services in `src/core/<service>`.
 - A module may import from `src/core/*` and its own folder only. Never from another module.
-- Database access only through `src/core/db` repositories. Every user-owned table has `user_id`, and every query filters by it; Supabase row-level security enforces the same rule.
+- Database access only through `src/core/db` repositories. Every user-owned table has `user_id`, and every query filters by it. Row-level security policies exist on every user-owned table as a second line, but the app's own connection owns the tables and bypasses them, so repository filtering is the control that counts.
 - External providers are reached only through adapter interfaces in `src/core/marketdata` (and `src/core/sources` for documents). No provider SDK calls in modules.
 - All Claude API calls go through `src/core/ai` (the AI gateway), which logs every run.
 - Every AI-generated claim is stored with its evidence category and source (see PRODUCT_SPEC §3).
@@ -54,6 +56,14 @@ At the end of a substantial session, update `docs/PROGRESS.md` and any document 
 - Dates: store timestamps in UTC; store trading and reporting dates as plain dates with the exchange or company time zone recorded.
 - Names: files `kebab-case.ts`, types `PascalCase`, functions `camelCase`, database tables `snake_case` plural.
 - Small pull requests, one concern each, with a description that links the roadmap item.
+
+### Merging and migrations (D-034)
+
+- Rebase or merge `main` into the branch right before merging, and merge only when the checks on that fresh commit are green. One merge at a time: wait for the merge's own CI run on `main` (and the migration rehearsal, when migrations changed) before the next merge.
+- Never hand-edit a migration that exists on `main`, never reuse its number and never rename it. When numbers clash, delete your own migration and its snapshot, restore `drizzle/meta/_journal.json` from `main`, and regenerate with `npm run db:generate`. CI fails on a duplicate, a gap, a journal mismatch or a changed applied migration, and on a decision number used twice in `docs/DECISIONS.md` (`scripts/db/check-migrations.sh`).
+- Migrations reach the dev database only after they have been applied to a throwaway copy of it (`.github/workflows/migrate-dev.yml`). Production is migrated by hand from that workflow once the production project exists.
+- Branches named `claude/*` are not built by Vercel; only `main` deploys. Keep pushes on a pull request to a few per day (Vercel Hobby allows 100 deployments a day in total).
+- Notes about what was built go in `docs/CHANGELOG.md` (one dated line per change, newest first). Edit `docs/PROGRESS.md` only when the status itself changes.
 
 ## 6. Security requirements
 
@@ -73,9 +83,9 @@ At the end of a substantial session, update `docs/PROGRESS.md` and any document 
 
 ## 8. Instructions for future Claude sessions
 
-- Start by reading `docs/PROGRESS.md`, then the documents relevant to the task.
+- Start by reading `docs/PROGRESS.md`, then the documents relevant to the task (the latest `docs/CHANGELOG.md` entries show what changed recently).
 - Explain important decisions to ollie in plain language. ollie is not an experienced developer: give exact steps when an action needs their account access or approval.
 - Recommend one approach when there are options, and say why. Challenge ollie's assumptions when the evidence points elsewhere.
 - Never fabricate financial data, sources, estimates or guidance. If something cannot be verified, say so.
 - Ask before: adding a paid service, changing a recorded decision, deleting data, or anything that touches production.
-- End substantial sessions by updating `docs/PROGRESS.md`.
+- End substantial sessions by adding to `docs/CHANGELOG.md` and, where the status changed, `docs/PROGRESS.md`.
