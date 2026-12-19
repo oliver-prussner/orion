@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
-import { investmentPolicyRepository, type PolicyVersion } from "@/core/db/repositories/investment-policy";
+import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured, getDb } from "@/core/db/server";
@@ -53,16 +53,23 @@ async function PolicyContent() {
   if (!user) return <Notice>Please sign in again.</Notice>;
   const db = getDb();
   const repo = investmentPolicyRepository(db, user.id);
-  const [policy, history] = await Promise.all([repo.current(), repo.history()]);
+  const [saved, history] = await Promise.all([repo.current(), repo.history()]);
+  const policy = saved ?? SUGGESTED_POLICY;
 
   return (
     <div className="mt-8 flex flex-col gap-10">
       <div>
         <h2 className="mb-2 text-xl font-semibold">Check against today&apos;s holdings</h2>
-        {policy ? <PolicyCheck policy={policy} userId={user.id} /> : <Notice>No policy yet. Write one below and Orion will check your holdings against it.</Notice>}
+        <PolicyCheck policy={policy} userId={user.id} />
       </div>
       <div>
-        <h2 className="mb-2 text-xl font-semibold">{policy ? `Policy version ${policy.versionNumber}` : "Write your policy"}</h2>
+        <h2 className="mb-2 text-xl font-semibold">{saved ? `Policy version ${saved.versionNumber}` : "Orion's suggested policy"}</h2>
+        {!saved && (
+          <p className="mb-3 text-sm">
+            You asked Orion to choose, so this is a starting point for a long-term investor who will take somewhat more risk and wants to spread across more sectors. Orion already
+            checks your holdings and purchases against it. Save it as it is, or change any number first.
+          </p>
+        )}
         <PolicyForm current={formValues(policy)} />
       </div>
       {history.length > 0 && (
