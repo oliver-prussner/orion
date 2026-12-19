@@ -1,3 +1,4 @@
+import type { OrionEvent } from "@/core/db/repositories/events";
 import { z } from "zod";
 import type { PricesRepository, StoredClose } from "@/core/db/repositories/prices";
 import type { ResearchStatus } from "@/core/db/repositories/research";
@@ -259,4 +260,50 @@ export async function watchlistRows(deps: WatchlistReadDeps, watchlistId: string
   const theses = deps.theses ? await deps.theses(ids) : null;
   const valuations = deps.valuations ? await deps.valuations(ids) : null;
   return buildRows(items, latest, whenAdded, research, theses, valuations);
+}
+
+/** An announcement or filing about a company on the list, as shown on the Watchlists screen. */
+export interface WatchlistEventView {
+  id: string;
+  title: string;
+  occurredOn: string;
+  url: string | null;
+  /** Plain source name, e.g. "SEC EDGAR 8-K" or "You (manual)". */
+  source: string;
+  materiality: OrionEvent["materiality"];
+  /** Tickers on this list the event is about. */
+  tickers: string[];
+}
+
+/** How far back the Watchlists screen looks for announcements. */
+export const WATCHLIST_EVENTS_DAYS = 30;
+
+/**
+ * Splits events (newest first, as eventsRepository.between returns them) into
+ * the list's recent events and the newest event per security on the list.
+ */
+export function watchlistEvents(
+  events: readonly OrionEvent[],
+  securityIds: readonly string[],
+  sourceName: (event: OrionEvent) => string,
+): { recent: WatchlistEventView[]; latestBySecurity: Map<string, WatchlistEventView> } {
+  const onList = new Set(securityIds);
+  const recent: WatchlistEventView[] = [];
+  const latestBySecurity = new Map<string, WatchlistEventView>();
+  for (const e of events) {
+    const linked = e.securities.filter((s) => onList.has(s.id));
+    if (linked.length === 0) continue;
+    const view: WatchlistEventView = {
+      id: e.id,
+      title: e.title,
+      occurredOn: e.occurredOn,
+      url: e.url,
+      source: sourceName(e),
+      materiality: e.materiality,
+      tickers: linked.map((s) => s.ticker),
+    };
+    recent.push(view);
+    for (const s of linked) if (!latestBySecurity.has(s.id)) latestBySecurity.set(s.id, view);
+  }
+  return { recent, latestBySecurity };
 }

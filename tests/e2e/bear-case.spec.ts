@@ -53,4 +53,13 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   const refusal = page.getByText(/^Not recorded\./);
   await expect(refusal).toContainText("Value the company first");
   await expect(refusal).not.toContainText("bear case");
+  await expect(refusal).toContainText('say why in "Buy anyway"');
+
+  // An override with a reason records the buy, keeps the reason with it and shows it (issue #252).
+  await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
+  await page.getByLabel("Reasons").fill("Testing the override.");
+  await page.getByLabel(/^Buy anyway/).fill("Small top-up of an index-like holding.");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText("Decision recorded with the buy checks overridden.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Decisions, newest first" })).toContainText("Buy checks overridden: Small top-up of an index-like holding.");
 });

@@ -13,6 +13,8 @@ export interface PolicyFormValues {
   maxSectorPercent: string;
   maxSpeculativePercent: string;
   requiredReturnPercent: string;
+  bearCaseMaxAgeDays: string;
+  averagingDownFallPercent: string;
   otherRules: string;
 }
 
@@ -42,6 +44,8 @@ export function PolicyForm({ current }: { current: PolicyFormValues }) {
         <Limit label="Largest sector %" name="maxSectorPercent" value={current.maxSectorPercent} hint="Of the portfolio. Blank: no limit." />
         <Limit label="Speculative ideas %" name="maxSpeculativePercent" value={current.maxSpeculativePercent} hint="Combined share. Blank: no limit." />
         <Limit label="Required return % a year" name="requiredReturnPercent" value={current.requiredReturnPercent} hint="What a new idea must be expected to beat." />
+        <Limit label="Bear case age for a buy, days" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} hint="How fresh the bear case must be. Blank: 180 days." />
+        <Limit label="Averaging-down flag at a fall of %" name="averagingDownFallPercent" value={current.averagingDownFallPercent} hint="Buying again this far below the last buy, with nothing new, is flagged. Blank: 10%." />
       </div>
       <label className="flex flex-col gap-1 text-sm">
         Other rules, one per line

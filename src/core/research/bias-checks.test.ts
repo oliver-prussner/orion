@@ -48,8 +48,10 @@ describe("biasChecks", () => {
     ];
     const [flag] = biasChecks({ ...base, buys });
     expect(flag).toMatchObject({ kind: "averaging_down", on: "2026-03-03", records: ["b1", "b2"] });
-    expect(flag!.message).toBe("Bought again on 2026-03-03 at 8.5, 16.7% below the buy on 2026-01-02 at 10.2, with no new research, bear case, valuation or note in between.");
-    expect(biasChecks({ ...base, buys, information: [{ kind: "note", date: d("2026-02-01"), label: "n" }] })).toEqual([]);
+    expect(flag!.message).toBe("Bought again on 2026-03-03 at 8.5, 16.7% below the buy on 2026-01-02 at 10.2, with no new research, bear case or valuation in between.");
+    // A note is not new information (issue #252, same rule as the thesis check); a valuation is.
+    expect(biasChecks({ ...base, buys, information: [{ kind: "note", date: d("2026-02-01"), label: "n" }] })).toHaveLength(1);
+    expect(biasChecks({ ...base, buys, information: [{ kind: "valuation", date: d("2026-02-01"), label: "v" }] })).toEqual([]);
   });
 
   it("flags holding 20% below the first buy with no valuation since", () => {

@@ -292,6 +292,8 @@ export async function savePolicyAction(_prev: FormState, form: FormData): Promis
     maxSectorPercent: field("maxSectorPercent"),
     maxSpeculativePercent: field("maxSpeculativePercent"),
     requiredReturnPercent: field("requiredReturnPercent"),
+    bearCaseMaxAgeDays: field("bearCaseMaxAgeDays"),
+    averagingDownFallPercent: field("averagingDownFallPercent"),
     otherRules: field("otherRules"),
     changeSummary: field("changeSummary"),
   });

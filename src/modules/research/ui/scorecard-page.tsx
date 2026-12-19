@@ -197,6 +197,20 @@ function GroupTable({ title, rows, label }: { title: string; rows: readonly Grou
 
 const ACTION_LABELS: Record<string, string> = { buy: "Buy", hold: "Hold", sell: "Sell", pass: "Pass", watch: "Watch" };
 
+/** How often the buy checks were overridden and how those buys did (issue #252), so overrides stay visible rather than becoming a habit. */
+function OverrideSummary({ rows }: { rows: DecisionScores["rows"] }) {
+  const overridden = rows.filter((r) => r.decision.gateOverrideReason);
+  if (overridden.length === 0) return null;
+  const scored = overridden.filter((r) => r.status === "scored" && r.score.helped !== null);
+  const helped = scored.filter((r) => r.status === "scored" && r.score.helped).length;
+  return (
+    <p className="mt-1 text-sm">
+      {overridden.length} {overridden.length === 1 ? "buy was" : "buys were"} recorded with the buy checks overridden
+      {scored.length > 0 ? `; ${helped} of ${scored.length} with a verdict helped.` : "; none can be scored yet."}
+    </p>
+  );
+}
+
 function DecisionsTable({ scores }: { scores: DecisionScores }) {
   const { summary } = scores;
   return (
@@ -227,6 +241,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
               ? "No decision can be scored yet."
               : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}).`}
           </p>
+          <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
             <caption className="sr-only">Decisions against the benchmark</caption>
             <thead className="text-muted">
@@ -248,7 +263,14 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                       {r.security}
                     </Link>
                   </td>
-                  <td className="py-1 pr-3">{ACTION_LABELS[r.decision.action] ?? r.decision.action}</td>
+                  <td className="py-1 pr-3">
+                    {ACTION_LABELS[r.decision.action] ?? r.decision.action}
+                    {r.decision.gateOverrideReason && (
+                      <span className="block text-xs text-muted" title={r.decision.gateOverrideReason}>
+                        Buy checks overridden: {r.decision.gateOverrideReason}
+                      </span>
+                    )}
+                  </td>
                   {r.status === "scored" ? (
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
