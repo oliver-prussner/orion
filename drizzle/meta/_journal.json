@@ -414,6 +414,13 @@
       "when": 1797699143473,
       "tag": "0058_valuation_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1797701307702,
+      "tag": "0059_security_master_and_raw_dedupe",
+      "breakpoints": true
     }
   ]
 }

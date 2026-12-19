@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal as d } from "./decimal";
-import { checkPolicy, PolicyError, type PolicyPosition } from "./policy";
+import { checkPolicy, policyRuleLevel, PolicyError, type PolicyPosition, type PolicyRuleResult } from "./policy";
 
 // Hand-worked; made-up tickers.
 const pos = (label: string, value: string, sector: string | null, speculative: boolean | null = false, securityId = label): PolicyPosition => ({
@@ -65,5 +65,35 @@ describe("checkPolicy (#189)", () => {
     expect(() => checkPolicy({ ...none, maxPositionPercent: d(0) }, book)).toThrow(PolicyError);
     expect(() => checkPolicy({ ...none, maxSectorPercent: d(101) }, book)).toThrow(PolicyError);
     expect(() => checkPolicy(none, [pos("X", "-1", null)])).toThrow(PolicyError);
+  });
+});
+
+describe("policyRuleLevel (#236)", () => {
+  const rule = (status: PolicyRuleResult["status"], actual: string | null, limit = "20"): PolicyRuleResult => ({
+    rule: "max_position",
+    status,
+    limitPercent: d(limit),
+    actualPercent: actual === null ? null : d(actual),
+    offenders: [],
+  });
+
+  it("is over when the rule breaks and unknown when it cannot be told", () => {
+    expect(policyRuleLevel(rule("breaks", "25"))).toBe("over");
+    expect(policyRuleLevel(rule("unknown", null))).toBe("unknown");
+    expect(policyRuleLevel(rule("unknown", "19.5"))).toBe("unknown");
+  });
+
+  it("is near within 2 points of the limit, inclusive, and within below that", () => {
+    // Limit 20%: 18.00% is exactly 2 points under, so near; 17.99% is within.
+    expect(policyRuleLevel(rule("holds", "18"))).toBe("near");
+    expect(policyRuleLevel(rule("holds", "20"))).toBe("near");
+    expect(policyRuleLevel(rule("holds", "17.99"))).toBe("within");
+    expect(policyRuleLevel(rule("holds", "17.99"), d("0.5"))).toBe("within");
+    expect(policyRuleLevel(rule("holds", "19.6"), d("0.5"))).toBe("near");
+    expect(policyRuleLevel(rule("holds", "19"), d(0))).toBe("within");
+  });
+
+  it("refuses a negative margin", () => {
+    expect(() => policyRuleLevel(rule("holds", "10"), d(-1))).toThrow(PolicyError);
   });
 });
