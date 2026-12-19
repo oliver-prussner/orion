@@ -110,3 +110,22 @@ CREATE POLICY "events_insert_own" ON "events" AS PERMISSIVE FOR INSERT TO "authe
 CREATE POLICY "events_delete_own" ON "events" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("events"."user_id" = (select auth.uid()));--> statement-breakpoint
 -- Thesis checks are a permanent record of each evaluation (issue #191).
 CREATE TRIGGER thesis_checks_permanent BEFORE UPDATE OR DELETE ON public.thesis_checks FOR EACH ROW EXECUTE FUNCTION public.permanent_record_guard();
+--> statement-breakpoint
+-- Provider events are a permanent record (point in time, ARCHITECTURE §12.7): no
+-- updates at all, and only typed-in (owned) rows may be deleted. A correction is a new row.
+CREATE OR REPLACE FUNCTION public.events_record_guard() RETURNS trigger
+LANGUAGE plpgsql SET search_path = '' AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    RAISE EXCEPTION '% rows are a permanent record and cannot be changed', TG_TABLE_NAME;
+  END IF;
+  IF OLD.user_id IS NULL THEN
+    RAISE EXCEPTION '% rows from a public source are a permanent record and cannot be deleted', TG_TABLE_NAME;
+  END IF;
+  RETURN OLD;
+END;
+$$;
+--> statement-breakpoint
+CREATE TRIGGER events_permanent BEFORE UPDATE OR DELETE ON public.events FOR EACH ROW EXECUTE FUNCTION public.events_record_guard();
+--> statement-breakpoint
+CREATE TRIGGER event_links_permanent BEFORE UPDATE OR DELETE ON public.event_links FOR EACH ROW EXECUTE FUNCTION public.events_record_guard();

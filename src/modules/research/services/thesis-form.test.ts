@@ -9,10 +9,12 @@ describe("thesis form pillars (#191)", () => {
       form({
         p1_title: "Margins keep expanding",
         p1_kill: "Operating margin falls two years running",
+        p1i1_id: "00000000-0000-4000-8000-000000000011",
         p1i1_label: "Operating margin",
         p1i1_kind: "operating_margin",
         p1i1_cmp: "at_least",
         p1i1_threshold: "15",
+        p1i2_id: "00000000-0000-4000-8000-000000000012",
         p1i2_label: "New contracts announced",
         p1i2_kind: "manual",
         p2_title: "",
@@ -23,17 +25,18 @@ describe("thesis form pillars (#191)", () => {
         p3i1_cmp: "at_most",
         p3i1_threshold: "3",
       }),
+      () => "00000000-0000-4000-8000-000000000031",
     );
     expect("pillars" in r && r.pillars).toEqual([
       {
         title: "Margins keep expanding",
         killCriteria: "Operating margin falls two years running",
         indicators: [
-          { key: "p1i1", kind: "metric", label: "Operating margin", metric: "operating_margin", comparator: "at_least", threshold: "0.15" },
-          { key: "p1i2", kind: "manual", label: "New contracts announced" },
+          { key: "00000000-0000-4000-8000-000000000011", kind: "metric", label: "Operating margin", metric: "operating_margin", comparator: "at_least", threshold: "0.15" },
+          { key: "00000000-0000-4000-8000-000000000012", kind: "manual", label: "New contracts announced" },
         ],
       },
-      { title: "Balance sheet stays strong", killCriteria: "Net debt above 3x EBITDA", indicators: [{ key: "p3i1", kind: "metric", label: "Leverage", metric: "net_debt_to_ebitda", comparator: "at_most", threshold: "3" }] },
+      { title: "Balance sheet stays strong", killCriteria: "Net debt above 3x EBITDA", indicators: [{ key: "00000000-0000-4000-8000-000000000031", kind: "metric", label: "Leverage", metric: "net_debt_to_ebitda", comparator: "at_most", threshold: "3" }] },
     ]);
   });
 
@@ -47,10 +50,24 @@ describe("thesis form pillars (#191)", () => {
   });
 
   it("turns stored pillars back into form values", () => {
-    const r = pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_label: "Margin", p1i1_kind: "net_margin", p1i1_cmp: "at_most", p1i1_threshold: "12.5" }));
+    const r = pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_label: "Margin", p1i1_kind: "net_margin", p1i1_cmp: "at_most", p1i1_threshold: "12.5" }), () => "00000000-0000-4000-8000-0000000000aa");
     const fields = pillarsToFields("pillars" in r ? r.pillars : []);
     expect(fields).toHaveLength(3);
-    expect(fields[0]!.indicators[0]).toEqual({ label: "Margin", kind: "net_margin", comparator: "at_most", threshold: "12.5" });
+    expect(fields[0]!.indicators[0]).toEqual({ id: "00000000-0000-4000-8000-0000000000aa", label: "Margin", kind: "net_margin", comparator: "at_most", threshold: "12.5" });
     expect(fields[1]!.title).toBe("");
+  });
+
+  it("keeps an indicator's id across versions and makes a new one for anything else (D-034)", () => {
+    let n = 0;
+    const newId = () => `00000000-0000-4000-8000-00000000010${++n}`;
+    const kept = pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_id: "00000000-0000-4000-8000-000000000077", p1i1_label: "Check", p1i1_kind: "manual" }), newId);
+    expect("pillars" in kept && kept.pillars[0]!.indicators[0]!.key).toBe("00000000-0000-4000-8000-000000000077");
+    const tampered = pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_id: "p1i1", p1i1_label: "Check", p1i1_kind: "manual" }), newId);
+    expect("pillars" in tampered && tampered.pillars[0]!.indicators[0]!.key).toBe("00000000-0000-4000-8000-000000000101");
+    const dup = pillarsFromForm(
+      form({ p1_title: "A", p1_kill: "k", p1i1_id: "00000000-0000-4000-8000-000000000077", p1i1_label: "X", p1i1_kind: "manual", p1i2_id: "00000000-0000-4000-8000-000000000077", p1i2_label: "Y", p1i2_kind: "manual" }),
+      newId,
+    );
+    expect(dup).toMatchObject({ error: /same id/ });
   });
 });

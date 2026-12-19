@@ -1,5 +1,6 @@
 import { toDecimal } from "@/core/finance";
-import { PillarsSchema, thesisMetric, type ThesisPillar } from "@/core/theses/structure";
+import { randomUUID } from "node:crypto";
+import { INDICATOR_ID, PillarsSchema, thesisMetric, type ThesisPillar } from "@/core/theses/structure";
 
 /** Pillars and indicators the thesis form offers (the store allows more). */
 export const FORM_PILLARS = 3;
@@ -9,6 +10,8 @@ const PLAIN = /^-?\d+(\.\d+)?$/;
 
 /** Flat form values for one indicator; `kind` is "", "manual" or a metric code. */
 export interface IndicatorFields {
+  /** The indicator's stable id; empty for a new one (a UUID is made when saved). */
+  id: string;
   label: string;
   kind: string;
   comparator: string;
@@ -23,12 +26,14 @@ export interface PillarFields {
 const get = (form: ReadonlyMap<string, string>, name: string) => (form.get(name) ?? "").trim();
 
 /**
- * Reads the thesis form's pillar fields (p1_title, p1_kill, p1i1_label, p1i1_kind,
- * p1i1_cmp, p1i1_threshold...). A pillar with no title is skipped; an indicator
+ * Reads the thesis form's pillar fields (p1_title, p1_kill, p1i1_id, p1i1_label,
+ * p1i1_kind, p1i1_cmp, p1i1_threshold...). An indicator keeps the id it came
+ * with (hidden field), so its check history carries into the new version; a new
+ * one gets a fresh UUID (`newId`, injectable for tests). A pillar with no title is skipped; an indicator
  * with no type is skipped. Ratio thresholds are typed as percentages and stored
  * as fractions. Returns a plain message for the first problem.
  */
-export function pillarsFromForm(form: ReadonlyMap<string, string>): { pillars: ThesisPillar[] } | { error: string } {
+export function pillarsFromForm(form: ReadonlyMap<string, string>, newId: () => string = randomUUID): { pillars: ThesisPillar[] } | { error: string } {
   const pillars: ThesisPillar[] = [];
   for (let p = 1; p <= FORM_PILLARS; p++) {
     const title = get(form, `p${p}_title`);
@@ -45,8 +50,10 @@ export function pillarsFromForm(form: ReadonlyMap<string, string>): { pillars: T
       if (!kind) continue;
       const label = get(form, `${k}_label`);
       if (!label) return { error: `Pillar ${p}, indicator ${i}: give it a short name.` };
+      const given = get(form, `${k}_id`);
+      const key = INDICATOR_ID.test(given) ? given : newId();
       if (kind === "manual") {
-        indicators.push({ key: k, kind: "manual", label });
+        indicators.push({ key, kind: "manual", label });
         continue;
       }
       const metric = thesisMetric(kind);
@@ -56,12 +63,12 @@ export function pillarsFromForm(form: ReadonlyMap<string, string>): { pillars: T
       const raw = get(form, `${k}_threshold`);
       if (!PLAIN.test(raw)) return { error: `Pillar ${p}, indicator ${i}: the threshold must be a plain number${metric.measure === "ratio" ? " (a percentage)" : ""}.` };
       const threshold = metric.measure === "ratio" ? toDecimal(raw).dividedBy(100).toString() : toDecimal(raw).toString();
-      indicators.push({ key: k, kind: "metric", label, metric: metric.code, comparator, threshold });
+      indicators.push({ key, kind: "metric", label, metric: metric.code, comparator, threshold });
     }
     pillars.push({ title, killCriteria, indicators });
   }
   const checked = PillarsSchema.safeParse(pillars);
-  if (!checked.success) return { error: "Keep titles under 200 characters and kill criteria under 2,000." };
+  if (!checked.success) return { error: checked.error.issues.some((i) => i.message.includes("own id")) ? "Two indicators have the same id; reload the page and try again." : "Keep titles under 200 characters and kill criteria under 2,000." };
   return { pillars: checked.data };
 }
 
@@ -74,10 +81,10 @@ export function pillarsToFields(pillars: readonly ThesisPillar[]): PillarFields[
       killCriteria: pillar?.killCriteria ?? "",
       indicators: Array.from({ length: FORM_INDICATORS }, (_, i) => {
         const ind = pillar?.indicators[i];
-        if (!ind) return { label: "", kind: "", comparator: "at_least", threshold: "" };
-        if (ind.kind === "manual") return { label: ind.label, kind: "manual", comparator: "at_least", threshold: "" };
+        if (!ind) return { id: "", label: "", kind: "", comparator: "at_least", threshold: "" };
+        if (ind.kind === "manual") return { id: ind.key, label: ind.label, kind: "manual", comparator: "at_least", threshold: "" };
         const ratio = thesisMetric(ind.metric)?.measure === "ratio";
-        return { label: ind.label, kind: ind.metric, comparator: ind.comparator, threshold: ratio ? toDecimal(ind.threshold).times(100).toString() : ind.threshold };
+        return { id: ind.key, label: ind.label, kind: ind.metric, comparator: ind.comparator, threshold: ratio ? toDecimal(ind.threshold).times(100).toString() : ind.threshold };
       }),
     };
   });

@@ -86,6 +86,7 @@ export function ThesisForm({
               const name = `Pillar ${pi + 1} indicator ${ii + 1}`;
               return (
                 <div key={k} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name={`${k}_id`} value={ind.id} />
                   <label className="flex flex-col gap-1 text-sm">
                     {name}
                     <input name={`${k}_label`} maxLength={200} defaultValue={ind.label} className={select} />

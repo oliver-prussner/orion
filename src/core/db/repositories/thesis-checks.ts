@@ -56,23 +56,37 @@ export function thesisChecksRepository(db: Database, userId: string) {
       });
     },
 
-    /** The newest check of each indicator, per thesis id. */
+    /**
+     * The newest check of each indicator, per thesis id. Indicators keep a
+     * stable id across versions (D-034), so a check recorded against an earlier
+     * version of the same security's thesis still counts for the new version.
+     */
     async latest(thesisIds: readonly string[]): Promise<Map<string, Map<string, ThesisCheckRow>>> {
       const out = new Map<string, Map<string, ThesisCheckRow>>();
       if (thesisIds.length === 0) return out;
+      const wanted = await db
+        .select({ id: theses.id, securityId: theses.securityId })
+        .from(theses)
+        .where(and(eq(theses.userId, userId), inArray(theses.id, [...thesisIds])));
+      if (wanted.length === 0) return out;
       const rows = await db
-        .select()
+        .select({ check: thesisChecks, securityId: theses.securityId })
         .from(thesisChecks)
-        .where(and(eq(thesisChecks.userId, userId), inArray(thesisChecks.thesisId, [...thesisIds])))
+        .innerJoin(theses, eq(theses.id, thesisChecks.thesisId))
+        .where(and(eq(thesisChecks.userId, userId), inArray(theses.securityId, [...new Set(wanted.map((w) => w.securityId))])))
         .orderBy(desc(thesisChecks.checkedAt), desc(thesisChecks.id));
-      for (const row of rows) {
-        const byKey = out.get(row.thesisId) ?? new Map<string, ThesisCheckRow>();
-        if (!byKey.has(row.indicatorKey)) byKey.set(row.indicatorKey, row);
-        out.set(row.thesisId, byKey);
+      const bySecurity = new Map<string, Map<string, ThesisCheckRow>>();
+      for (const { check, securityId } of rows) {
+        const byKey = bySecurity.get(securityId) ?? new Map<string, ThesisCheckRow>();
+        if (!byKey.has(check.indicatorKey)) byKey.set(check.indicatorKey, check);
+        bySecurity.set(securityId, byKey);
+      }
+      for (const w of wanted) {
+        const byKey = bySecurity.get(w.securityId);
+        if (byKey) out.set(w.id, byKey);
       }
       return out;
     },
-
     /** Every check of one thesis, newest first. */
     async history(thesisId: string, limit = 200): Promise<ThesisCheckRow[]> {
       return db

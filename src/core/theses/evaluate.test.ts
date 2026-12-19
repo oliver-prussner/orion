@@ -25,12 +25,12 @@ const pillars: ThesisPillar[] = [
     title: "Margins expand",
     killCriteria: "Margin below 15%",
     indicators: [
-      { key: "p1i1", kind: "metric", label: "Operating margin", metric: "operating_margin", comparator: "at_least", threshold: "0.15" },
-      { key: "p1i2", kind: "metric", label: "Growth", metric: "revenue_growth", comparator: "at_least", threshold: "0.25" },
-      { key: "p1i3", kind: "manual", label: "Contracts" },
+      { key: "00000000-0000-4000-8000-000000000011", kind: "metric", label: "Operating margin", metric: "operating_margin", comparator: "at_least", threshold: "0.15" },
+      { key: "00000000-0000-4000-8000-000000000012", kind: "metric", label: "Growth", metric: "revenue_growth", comparator: "at_least", threshold: "0.25" },
+      { key: "00000000-0000-4000-8000-000000000013", kind: "manual", label: "Contracts" },
     ],
   },
-  { title: "Price", killCriteria: "k", indicators: [{ key: "p2i1", kind: "metric", label: "Below 5", metric: "price", comparator: "at_most", threshold: "5" }] },
+  { title: "Price", killCriteria: "k", indicators: [{ key: "00000000-0000-4000-8000-000000000021", kind: "metric", label: "Below 5", metric: "price", comparator: "at_most", threshold: "5" }] },
 ];
 
 describe("thesis evaluation (#191)", () => {
@@ -44,9 +44,9 @@ describe("thesis evaluation (#191)", () => {
 
   it("evaluates metric indicators only", () => {
     expect(evaluatePillars(pillars, values).map((r) => [r.indicatorKey, r.status, r.period])).toEqual([
-      ["p1i1", "pass", "FY2025"],
-      ["p1i2", "fail", "FY2025"],
-      ["p2i1", "pass", "2025-09-01"],
+      ["00000000-0000-4000-8000-000000000011", "pass", "FY2025"],
+      ["00000000-0000-4000-8000-000000000012", "fail", "FY2025"],
+      ["00000000-0000-4000-8000-000000000021", "pass", "2025-09-01"],
     ]);
     expect(evaluatePillars(pillars, new Map()).map((r) => r.status)).toEqual(["unknown", "unknown", "unknown"]);
   });
@@ -65,7 +65,7 @@ describe("thesis evaluation (#191)", () => {
     const handler = evaluateThesesHandler({
       targets: async () => [{ userId: "u", thesisId: "t", securityId: "s", pillars }],
       checksFor: () => ({
-        latest: async () => new Map([["t", new Map([["p1i1", { status: "pass", value: "0.175", period: "FY2025" }]])]]) as never,
+        latest: async () => new Map([["t", new Map([["00000000-0000-4000-8000-000000000011", { status: "pass", value: "0.175", period: "FY2025" }]])]]) as never,
         record: async (checks) => {
           recorded.push(...checks);
           return [];
@@ -76,13 +76,13 @@ describe("thesis evaluation (#191)", () => {
     });
     const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
     expect(await handler(ctx)).toEqual({ theses: 1, recorded: 2 });
-    expect(recorded.map((c) => (c as { indicatorKey: string }).indicatorKey)).toEqual(["p1i2", "p2i1"]);
+    expect(recorded.map((c) => (c as { indicatorKey: string }).indicatorKey)).toEqual(["00000000-0000-4000-8000-000000000012", "00000000-0000-4000-8000-000000000021"]);
   });
 
   it("job: a short position indicator reads the newest ASIC short position event", async () => {
     const recorded: { indicatorKey: string; status: string; value: string | null; source: string }[] = [];
     const shortPillars = [
-      { title: "No crowded short", killCriteria: "k", indicators: [{ key: "p1i1", kind: "metric" as const, label: "Short at most 10%", metric: "short_interest", comparator: "at_most" as const, threshold: "10" }] },
+      { title: "No crowded short", killCriteria: "k", indicators: [{ key: "00000000-0000-4000-8000-000000000011", kind: "metric" as const, label: "Short at most 10%", metric: "short_interest", comparator: "at_most" as const, threshold: "10" }] },
     ];
     const handler = evaluateThesesHandler({
       targets: async () => [{ userId: "u", thesisId: "t", securityId: "s", pillars: shortPillars }],
@@ -99,6 +99,6 @@ describe("thesis evaluation (#191)", () => {
     });
     const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
     await handler(ctx);
-    expect(recorded).toEqual([expect.objectContaining({ indicatorKey: "p1i1", status: "fail", value: "12.92", source: "events", period: "2027-02-03" })]);
+    expect(recorded).toEqual([expect.objectContaining({ indicatorKey: "00000000-0000-4000-8000-000000000011", status: "fail", value: "12.92", source: "events", period: "2027-02-03" })]);
   });
 });

@@ -27,9 +27,17 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 
 const label = z.string().trim().min(1).max(200);
 
+/**
+ * An indicator's stable id (review T6, D-034): a UUID created when the
+ * indicator is first added and carried into every later version of the thesis,
+ * so checks follow the indicator when pillars are edited or reordered.
+ */
+export const INDICATOR_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const indicatorKey = z.string().regex(INDICATOR_ID, "Indicator ids are UUIDs.");
+
 export const IndicatorSchema = z.discriminatedUnion("kind", [
   z.object({
-    key: z.string().regex(/^p\d+i\d+$/),
+    key: indicatorKey,
     kind: z.literal("metric"),
     label,
     metric: z.string().refine((c) => thesisMetric(c) !== undefined, "Unknown metric."),
@@ -37,7 +45,7 @@ export const IndicatorSchema = z.discriminatedUnion("kind", [
     /** In the metric's own unit (fractions for ratios). */
     threshold: z.string().regex(DECIMAL),
   }),
-  z.object({ key: z.string().regex(/^p\d+i\d+$/), kind: z.literal("manual"), label }),
+  z.object({ key: indicatorKey, kind: z.literal("manual"), label }),
 ]);
 export type ThesisIndicator = z.infer<typeof IndicatorSchema>;
 
@@ -49,7 +57,13 @@ export const PillarSchema = z.object({
 });
 export type ThesisPillar = z.infer<typeof PillarSchema>;
 
-export const PillarsSchema = z.array(PillarSchema).max(6);
+export const PillarsSchema = z
+  .array(PillarSchema)
+  .max(6)
+  .refine((pillars) => {
+    const keys = pillars.flatMap((p) => p.indicators.map((i) => i.key));
+    return new Set(keys).size === keys.length;
+  }, "Each indicator needs its own id.");
 
 /** Reads stored pillars; an old thesis without structure has none. */
 export function readPillars(value: unknown): ThesisPillar[] {

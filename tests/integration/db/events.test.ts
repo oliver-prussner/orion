@@ -90,6 +90,13 @@ describe("event store", () => {
     ).rejects.toThrow();
   });
 
+  it("keeps provider events as a permanent record: no updates, no deletes (review W9)", async () => {
+    await sharedEventsRepository(db).record("sec-edgar", [filing("0000000000-26-000777", "2026-04-01")]);
+    await expect(client.query(`update events set title = 'Changed' where external_id = '0000000000-26-000777'`)).rejects.toThrow(/permanent record/);
+    await expect(client.query(`delete from events where external_id = '0000000000-26-000777'`)).rejects.toThrow(/permanent record/);
+    await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
+  });
+
   it("finds the newest short position recorded for each security", async () => {
     const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
       ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),

@@ -24,3 +24,32 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });
+
+test("an idea moves through the pipeline with a reason at each step", async ({ page }) => {
+  const code = `IP${String(Date.now()).slice(-4)}`;
+  await page.goto(`/research/search?q=${code}`);
+  const add = page.getByRole("form", { name: "Add a listing Orion has not seen" });
+  await add.getByLabel("Company name").fill("IDEA TEST LTD");
+  await add.getByRole("button", { name: "Add and open" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("IDEA TEST LTD");
+
+  const pipeline = page.getByRole("region", { name: "Idea pipeline" });
+  await expect(pipeline).toContainText("Not in the idea pipeline");
+  const form = pipeline.getByRole("form", { name: "Record the next idea step" });
+  await form.getByLabel("Reason").fill("Made-up: new contract.");
+  await form.getByRole("button", { name: "Record step" }).click();
+  await expect(form.getByRole("status")).toContainText("Say where you spotted it.");
+  await form.getByLabel("Where you spotted it").fill("Made-up newsletter");
+  await form.getByRole("button", { name: "Record step" }).click();
+  await expect(pipeline.getByRole("listitem")).toContainText("Spotted");
+
+  await expect(form.getByLabel("Next stage")).toHaveValue("triaged");
+  await form.getByLabel("Reason").fill("Made-up: worth a look if margins hold.");
+  await form.getByRole("button", { name: "Record step" }).click();
+  await expect(pipeline.getByRole("listitem")).toHaveCount(2);
+
+  await page.goto("/research/discover");
+  const board = page.getByRole("region", { name: "Idea pipeline" });
+  await expect(board.getByRole("link", { name: `ASX:${code}` })).toBeVisible();
+  await expect(board).toContainText("Made-up: worth a look if margins hold.");
+});

@@ -69,7 +69,7 @@ export async function addThesisAction(_prev: JournalState, form: FormData): Prom
 
 const ManualCheckInput = z.object({
   thesisId: z.uuid(),
-  indicatorKey: z.string().regex(/^p\d+i\d+$/),
+  indicatorKey: z.string().uuid(),
   status: z.enum(["pass", "fail"], { message: "Choose whether it holds." }),
   note: z
     .string()
