@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
+import { PillarsSchema, type ThesisPillar } from "@/core/theses/structure";
 import { auditLog, investmentDecisions, researchNotes, theses } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -14,6 +15,9 @@ export interface NewThesis {
   statement: string;
   wouldChangeMyMind: string;
   researchVersionId?: string | null;
+  /** Pillars, indicators and kill criteria (issue #191). */
+  pillars?: ThesisPillar[];
+  sellConditions?: string | null;
 }
 
 export interface NewDecision {
@@ -25,6 +29,8 @@ export interface NewDecision {
   thesisId?: string | null;
   /** What Orion showed that changed or stopped this decision (proof gate, D-033). */
   changedByOrion?: string | null;
+  /** Why a buy was recorded although the buy checks failed (issue #252). */
+  gateOverrideReason?: string | null;
 }
 
 /** JSON-safe copy of a row for the audit log. */
@@ -48,7 +54,7 @@ export function journalRepository(db: Database, userId: string) {
           .where(and(eq(theses.userId, userId), eq(theses.securityId, input.securityId)));
         const [row] = await tx
           .insert(theses)
-          .values({ ...input, userId, versionNumber: (last?.n ?? 0) + 1 })
+          .values({ ...input, pillars: PillarsSchema.parse(input.pillars ?? []), userId, versionNumber: (last?.n ?? 0) + 1 })
           .returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "theses", entityId: row!.id, after: snapshot(row!) });
         return row!;
@@ -64,13 +70,13 @@ export function journalRepository(db: Database, userId: string) {
         .orderBy(desc(theses.versionNumber));
     },
 
-    /** The current thesis per security id, for holdings, watchlists and the dashboard. */
-    async currentTheses(securityIds: readonly string[]): Promise<Map<string, ThesisRow>> {
-      if (securityIds.length === 0) return new Map();
+    /** The current thesis per security id (every security when no ids are given), for holdings, watchlists and the dashboard. */
+    async currentTheses(securityIds?: readonly string[]): Promise<Map<string, ThesisRow>> {
+      if (securityIds?.length === 0) return new Map();
       const rows = await db
         .select()
         .from(theses)
-        .where(and(eq(theses.userId, userId), inArray(theses.securityId, [...securityIds])))
+        .where(and(eq(theses.userId, userId), securityIds ? inArray(theses.securityId, [...securityIds]) : undefined))
         .orderBy(desc(theses.versionNumber));
       const result = new Map<string, ThesisRow>();
       for (const row of rows) if (!result.has(row.securityId)) result.set(row.securityId, row);

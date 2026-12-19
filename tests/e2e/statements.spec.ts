@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up figures only.
@@ -40,4 +41,44 @@ test("make statements instructions, check a file, import it and open the company
   await page.getByRole("link", { name: "Open the company" }).click();
   await expect(page).toHaveURL(/\/research\/security\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("ZZX");
+});
+
+test("statements Claude saved through the connector wait as drafts until imported or discarded", async ({ page }) => {
+  const code = `D${String(Date.now()).slice(-5)}`;
+  const file = exampleStatementsFile();
+  file.company.code = code;
+  const other = { ...file, company: { ...file.company, code: `${code}X`.slice(0, 10) } };
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    for (const f of [file, other]) {
+      await sql`
+        insert into statement_drafts (user_id, exchange, code, company_name, periods, body, source)
+        values (${process.env.ORION_E2E_USER_ID!}, 'ASX', ${f.company.code}, 'Example Ltd', ${sql.json(["FY2026", "FY2025"])}, ${JSON.stringify(f)}, 'Orion connector')`;
+    }
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/research/statements");
+  const drafts = page.getByRole("list", { name: "Statements drafts" });
+  const draft = drafts.getByRole("listitem").filter({ hasText: `(ASX: ${code}):` });
+  await expect(draft).toContainText("From Orion connector");
+  await expect(draft.getByRole("table", { name: /Key figures/ }).getByRole("row", { name: /FY2026/ })).toContainText("41230");
+  await draft.getByRole("button", { name: `Import ${code} statements` }).click();
+  await expect(draft).toHaveCount(0);
+
+  const second = drafts.getByRole("listitem").filter({ hasText: `(ASX: ${other.company.code}):` });
+  await second.getByRole("button", { name: `Discard ${other.company.code} statements` }).click();
+  await expect(second).toHaveCount(0);
+
+  // The imported draft's company now has statements; the discarded one was never created.
+  const check = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const rows = await check<{ ticker: string; n: number }[]>`
+      select s.ticker, count(f.id)::int as n from securities s left join financial_reports f on f.security_id = s.id
+      where s.ticker in (${code}, ${other.company.code}) group by s.ticker`;
+    expect(rows).toEqual([{ ticker: code, n: 6 }]);
+  } finally {
+    await check.end();
+  }
 });

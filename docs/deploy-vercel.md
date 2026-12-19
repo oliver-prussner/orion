@@ -32,6 +32,8 @@ Do not deploy real portfolio data to production until the nightly backup points 
 | `NEXT_PUBLIC_SUPABASE_URL` | Production Supabase project: Project Settings, API, Project URL | No (public by design) |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Production Supabase project: Project Settings, API Keys, publishable key | No (public by design) |
 | `ORION_ALLOWED_EMAILS` | The email addresses allowed to sign in, comma-separated | Yes (keep private) |
+| `NEXT_PUBLIC_APP_ORIGIN` | The address of the live site, `https://orion-wmoa.vercel.app`, shown in the connector and Gmail script links (#244) | No |
+| `ORION_CONNECTOR_CLIENT_IDS` | Optional: the client ID of the "Claude" OAuth app in Supabase (Authentication, OAuth Apps), so the connector accepts no other client | No (client IDs are public) |
 | `CRON_SECRET` | 32 or more random characters, for example from a password manager | Yes |
 | `SEC_USER_AGENT` | `Orion` followed by a contact email, as SEC EDGAR asks. Needed for US statements: www.sec.gov refused a request without a contact ("Request Rate Threshold Exceeded", 403) on 2026-12-19 | Keep private |
 

@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { sourceTypeEnum } from "@/core/db/schema/evidence";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { judgementHeavyWarning, olderFormatWarning, strictEvidenceIssues } from "./evidence-rules";
+import { analystClaimRefs, AnalystFieldsSchema } from "./analyst-fields";
+import { findPlaybook, PLAYBOOK_IDS } from "./playbooks";
 
 /**
  * The Orion research file (issue #40, roadmap B7, D-018).
@@ -16,7 +19,12 @@ import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
  */
 
 export const RESEARCH_FILE_FORMAT = "orion-research";
-export const RESEARCH_FILE_VERSION = 1;
+/**
+ * Format 2 (issue #247) adds the stricter evidence rules in evidence-rules.ts.
+ * Format 1 files still import, with a warning that those checks were skipped.
+ */
+export const RESEARCH_FILE_VERSION = 2;
+export const SUPPORTED_RESEARCH_FILE_VERSIONS = [1, 2] as const;
 /** Imports above this size are refused before parsing (CLAUDE.md §6). */
 export const MAX_RESEARCH_FILE_BYTES = 1024 * 1024;
 
@@ -65,9 +73,10 @@ export const ResearchSourceSchema = z.strictObject({
   publisher: text(200),
   /** Where ollie can open it. Must be the document itself, not a search page. */
   url: z.url({ protocol: /^https?$/, message: "Give the source's web address (http or https)." }).max(2000),
+  /** Required from format 2. */
   publishedOn: isoDate.optional(),
   retrievedOn: isoDate,
-  /** The period the source covers as it states it, e.g. "FY2026" or "H1 FY2026". */
+  /** The period the source covers as a token, e.g. "FY2026" or "H1 FY2026" (a token from format 2). */
   periodCovered: text(40).optional(),
 });
 
@@ -77,10 +86,10 @@ export const ResearchClaimSchema = z.strictObject({
   category: z.enum(CATEGORY_IDS as [ResearchCategory, ...ResearchCategory[]]),
   /** Required for categories 1-5 (facts, reported figures, guidance, consensus, external opinion). */
   sourceRef: sourceRef.optional(),
-  /** Words quoted from the source that support the claim. */
+  /** Words quoted from the source that support the claim. Required for categories 1 and 2 from format 2. */
   excerpt: text(1500).optional(),
   page: z.int().positive().optional(),
-  /** Financial period the claim is about, e.g. "FY2026". */
+  /** Financial period the claim is about, e.g. "FY2026" or "Q3 FY2026" (a token from format 2). */
   period: text(40).optional(),
 });
 type ResearchCategory = (typeof EVIDENCE_CATEGORIES)[number]["id"];
@@ -118,7 +127,7 @@ const sections = {
 
 const BaseSchema = z.strictObject({
   format: z.literal(RESEARCH_FILE_FORMAT),
-  formatVersion: z.literal(RESEARCH_FILE_VERSION),
+  formatVersion: z.union(SUPPORTED_RESEARCH_FILE_VERSIONS.map((v) => z.literal(v))),
   security: z.strictObject({
     exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
     code: z
@@ -136,10 +145,14 @@ const BaseSchema = z.strictObject({
     /** e.g. "Claude Opus 5.5". */
     model: text(80),
   }),
+  /** The company-type playbook the research followed (issue #237); absent in files made before playbooks. */
+  playbook: z.strictObject({ id: z.enum(PLAYBOOK_IDS), version: z.number().int().positive() }).optional(),
   /** Two or three sentences for lists and the dashboard. */
   summary: text(1500),
   sources: z.array(ResearchSourceSchema).min(1, "List at least one source."),
   sections: z.strictObject(sections),
+  /** Structured analyst fields (issue #248): metrics to track, catalysts, ownership, incentives, variant perception, base rates, pre-mortem. */
+  analyst: AnalystFieldsSchema.optional(),
 });
 
 export type ResearchFile = z.infer<typeof BaseSchema>;
@@ -190,10 +203,12 @@ export const ResearchFileSchema = BaseSchema.superRefine((file, ctx) => {
 
   const claimRefs = new Set<string>();
   const cited = new Set<string>();
+  const located: { claim: ResearchClaim; path: (string | number)[] }[] = [];
   for (const part of researchParts(file)) {
     const path = part.key === "why_this_could_fail" ? ["sections", "growth_and_risks", "whyThisCouldFail"] : ["sections", part.key];
     part.claims.forEach((c, i) => {
       const at = [...path, "claims", i];
+      located.push({ claim: c, path: at });
       if (claimRefs.has(c.ref)) issue(`Claim ${c.ref} is used twice; each claim needs its own ref.`, [...at, "ref"]);
       claimRefs.add(c.ref);
       if (FACTUAL.has(c.category) && !c.sourceRef) issue(`Claim ${c.ref} is ${c.category} and must cite a source.`, [...at, "sourceRef"]);
@@ -204,12 +219,24 @@ export const ResearchFileSchema = BaseSchema.superRefine((file, ctx) => {
   }
   file.sections.assessment.ratings.forEach((r) => citedClaimRefs(r.reasoning).forEach((ref) => cited.add(ref)));
   citedClaimRefs(file.sections.assessment.conclusion).forEach((ref) => cited.add(ref));
+  if (file.analyst) {
+    for (const { ref, path } of analystClaimRefs(file.analyst)) {
+      if (!claimRefs.has(ref)) issue(`The analyst fields cite ${ref}, but no claim has that ref.`, ["analyst", ...path]);
+    }
+  }
+
+  if (file.formatVersion >= 2) for (const i of strictEvidenceIssues(file.sources, located)) issue(i.message, i.path);
 
   for (const ref of cited) if (!claimRefs.has(ref)) issue(`The text cites [${ref}], but no claim has that ref.`, ["sections"]);
   for (const part of researchParts(file)) {
     const inBody = new Set(citedClaimRefs(part.body));
     const uncited = part.claims.filter((c) => !inBody.has(c.ref) && !cited.has(c.ref)).map((c) => c.ref);
     if (uncited.length) issue(`${part.title}: claims ${uncited.join(", ")} are never cited in the text.`, ["sections", part.key]);
+  }
+
+  if (file.playbook) {
+    const known = findPlaybook(file.playbook.id)!;
+    if (file.playbook.version > known.version) issue(`Playbook ${file.playbook.id} has no version ${file.playbook.version} (latest is ${known.version}).`, ["playbook", "version"]);
   }
 
   const dims = new Set(file.sections.assessment.ratings.map((r) => r.dimension));
@@ -233,6 +260,9 @@ function formatPath(path: readonly PropertyKey[]): string {
 /** Things worth a reviewer's attention that do not make the file invalid. */
 export function researchFileWarnings(file: ResearchFile): ResearchFileWarning[] {
   const warnings: ResearchFileWarning[] = [];
+  const older = olderFormatWarning(file.formatVersion, RESEARCH_FILE_VERSION);
+  if (older) warnings.push({ message: older });
+  if (!file.analyst && file.formatVersion >= 2) warnings.push({ message: "No analyst fields (metrics to track, catalysts, ownership, incentives, variant perception, base rates, pre-mortem): they cannot be tracked or turned into alerts." });
   const used = new Set(researchParts(file).flatMap((p) => p.claims.map((c) => c.sourceRef)));
   const unused = file.sources.filter((s) => !used.has(s.ref)).map((s) => s.ref);
   if (unused.length) warnings.push({ message: `Sources ${unused.join(", ")} are listed but no claim cites them.` });
@@ -243,6 +273,8 @@ export function researchFileWarnings(file: ResearchFile): ResearchFileWarning[] 
   if (noExcerpt.length) warnings.push({ message: `Factual claims without a supporting excerpt: ${noExcerpt.join(", ")}. Check them against the source.` });
   const speculative = researchParts(file).flatMap((p) => p.claims).filter((c) => c.category === "speculation").length;
   if (speculative) warnings.push({ message: `${speculative} claim${speculative === 1 ? " is" : "s are"} speculation.` });
+  const judgement = judgementHeavyWarning(researchParts(file).flatMap((p) => p.claims));
+  if (judgement) warnings.push({ message: judgement });
   return warnings;
 }
 
