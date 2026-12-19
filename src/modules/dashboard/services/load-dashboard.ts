@@ -1,5 +1,8 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { healthSummary } from "@/core/jobs/health";
+import { loadJobHealth } from "@/core/jobs/health-load";
+import { DAILY_JOBS } from "@/core/jobs/registry";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -135,7 +138,11 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
       href: "/settings#data-quality",
     });
   }
-  // Alerts that ask for ollie today (D-041): one line linking to the daily digest.
+  // Scheduled jobs failing or overdue and data gone stale: one line linking to Settings > Data sources.
+  const health = await loadJobHealth(db, DAILY_JOBS);
+  const healthLine = healthSummary(health.problems);
+  if (healthLine) attention.push({ kind: "job-health", text: healthLine, href: "/settings#job-health" });
+  // Alerts that ask for ollie today (D-041): one line linking to the daily digest (job health has its own line above).
   const digest = await loadDailyDigest(db, userId);
   if (digest.actNow.length + digest.reviewToday.length > 0) {
     attention.push({ kind: "digest", text: `Daily digest: ${digest.headline}`, href: "/digest" });
