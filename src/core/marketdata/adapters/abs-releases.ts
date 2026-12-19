@@ -18,7 +18,7 @@ export interface AbsSeries {
   readonly id: string;
   readonly flow: string;
   /** SDMX key: dimension codes in the flow's order. */
-  readonly key: string;
+  readonly dimensions: string;
   /** How the figure reads in a title, e.g. "Monthly CPI". */
   readonly label: string;
   /** What the value measures, e.g. "a year". */
@@ -28,10 +28,10 @@ export interface AbsSeries {
 }
 
 export const ABS_HEADLINE_SERIES: readonly AbsSeries[] = [
-  { id: "cpi", flow: "CPI", key: "3.10001.10.50.M", label: "CPI inflation", measure: "% over the year", url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release" },
-  { id: "unemployment", flow: "LF", key: "M13.3.1599.20.AUS.M", label: "Unemployment rate", measure: "% (seasonally adjusted)", url: "https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release" },
-  { id: "gdp", flow: "ANA_AGG", key: "M2.GPM.20.AUS.Q", label: "GDP growth", measure: "% over the quarter (real, seasonally adjusted)", url: "https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release" },
-  { id: "wages", flow: "WPI", key: "3.THRPEB.7.TOT.20.AUS.Q", label: "Wage growth", measure: "% over the year (seasonally adjusted)", url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/wage-price-index-australia/latest-release" },
+  { id: "cpi", flow: "CPI", dimensions: "3.10001.10.50.M", label: "CPI inflation", measure: "% over the year", url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/consumer-price-index-australia/latest-release" },
+  { id: "unemployment", flow: "LF", dimensions: "M13.3.1599.20.AUS.M", label: "Unemployment rate", measure: "% (seasonally adjusted)", url: "https://www.abs.gov.au/statistics/labour/employment-and-unemployment/labour-force-australia/latest-release" },
+  { id: "gdp", flow: "ANA_AGG", dimensions: "M2.GPM.20.AUS.Q", label: "GDP growth", measure: "% over the quarter (real, seasonally adjusted)", url: "https://www.abs.gov.au/statistics/economy/national-accounts/australian-national-accounts-national-income-expenditure-and-product/latest-release" },
+  { id: "wages", flow: "WPI", dimensions: "3.THRPEB.7.TOT.20.AUS.Q", label: "Wage growth", measure: "% over the year (seasonally adjusted)", url: "https://www.abs.gov.au/statistics/economy/price-indexes-and-inflation/wage-price-index-australia/latest-release" },
 ];
 
 export interface AbsObservation {
@@ -91,13 +91,13 @@ export interface AbsOptions extends HttpOptions {
 
 /** The two newest observations of a series through the raw store (reused for 50 minutes, so hourly runs see a release the same day). */
 export async function fetchAbsSeries(options: AbsOptions, series: AbsSeries): Promise<ProviderResult<AbsObservation[]>> {
-  const path = `ABS,${series.flow}/${series.key}`;
+  const path = `ABS,${series.flow}/${series.dimensions}`;
   const url = `https://data.api.abs.gov.au/rest/data/${path}?lastNObservations=2&dimensionAtObservation=AllDimensions`;
   const request = `GET data.api.abs.gov.au/rest/data/${path}?lastNObservations=2`;
   return fetchRawFirst({
     provider: ABS_PROVIDER_ID,
     licence: "redistributable",
-    requestKey: `abs/${series.flow}/${series.key}`,
+    requestKey: `abs/${series.flow}/${series.dimensions}`,
     request,
     maxAgeMs: 50 * 60 * 1000,
     store: options.store,

@@ -67,7 +67,7 @@ export function absReleaseEvent(series: AbsSeries, observations: readonly AbsObs
     title: `${series.label} ${shown(latest)}${series.measure.startsWith("%") ? "" : " "}${series.measure}, ${absPeriodLabel(latest.period)}${previous ? ` (previous ${shown(previous)}${series.measure.startsWith("%") ? "%" : ""})` : ""}`,
     materiality: "notable",
     url: series.url,
-    details: { series: series.label, flow: series.flow, key: series.key, period: latest.period, value: latest.value.toString(), previousPeriod: previous?.period ?? null, previousValue: previous?.value.toString() ?? null, firstSeenOn: today },
+    details: { series: series.label, flow: series.flow, dimensions: series.dimensions, period: latest.period, value: latest.value.toString(), previousPeriod: previous?.period ?? null, previousValue: previous?.value.toString() ?? null, firstSeenOn: today },
     securityIds: [],
   };
 }
