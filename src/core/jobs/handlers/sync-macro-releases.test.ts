@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { ProviderEvent } from "@/core/db/repositories/events";
 import { plainDate, toDecimal } from "@/core/finance";
-import { ProviderError } from "@/core/marketdata";
+import { ABS_HEADLINE_SERIES, ProviderError, type AbsObservation } from "@/core/marketdata";
 import type { JobContext } from "../runner";
-import { cashRateEvents, syncMacroReleasesHandler } from "./sync-macro-releases";
+import { absPeriodLabel, absReleaseEvent, cashRateEvents, syncMacroReleasesHandler } from "./sync-macro-releases";
 
 // Made-up rates.
 const points = [
@@ -37,13 +37,57 @@ describe("cash rate events", () => {
       },
     });
     // Lookback 400 days from 2027-06-01 reaches 2026-04-27: the two 2027 changes.
-    expect(await ok(ctx)).toEqual({ status: "stored", latest: "2027-05-05", changes: 2, added: 2 });
+    expect(await ok(ctx)).toEqual({ cashRate: { status: "stored", latest: "2027-05-05", changes: 2, added: 2 }, abs: {} });
     const failing = syncMacroReleasesHandler({
       fetchCashRate: async () => {
         throw new ProviderError("rba-cash-rate", "unavailable", "down");
       },
       events: { record: async () => 0 },
     });
-    expect(await failing(ctx)).toMatchObject({ status: "failed", reason: "unavailable" });
+    expect(await failing(ctx)).toMatchObject({ cashRate: { status: "failed", reason: "unavailable" } });
+  });
+});
+
+describe("ABS release events", () => {
+  const obs = (period: string, value: string): AbsObservation => ({ period, value: toDecimal(value) });
+  const series = (id: string) => ABS_HEADLINE_SERIES.find((s) => s.id === id)!;
+
+  it("names periods the ABS way and titles the newest figure with the previous one", () => {
+    expect([absPeriodLabel("2026-10"), absPeriodLabel("2026-Q3")]).toEqual(["October 2026", "September quarter 2026"]);
+    const cpi = absReleaseEvent(series("cpi"), [obs("2026-10", "4.9"), obs("2026-09", "4.3")], plainDate("2026-11-26"))!;
+    expect(cpi).toMatchObject({ externalId: "abs:cpi:2026-10", kind: "macro_release", occurredOn: "2026-11-26", materiality: "notable", securityIds: [] });
+    expect(cpi.title).toBe("CPI inflation 4.9% over the year, October 2026 (previous 4.3%)");
+    const jobs = absReleaseEvent(series("unemployment"), [obs("2026-11", "4.83083193")], plainDate("2026-12-18"))!;
+    expect(jobs.title).toBe("Unemployment rate 4.8% (seasonally adjusted), November 2026");
+    expect(jobs.details).toMatchObject({ value: "4.83083193", previousValue: null });
+    expect(absReleaseEvent(series("gdp"), [], plainDate("2026-12-18"))).toBeNull();
+  });
+
+  it("job: records each series once per period and carries on past a failing one", async () => {
+    const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
+    const recorded: ProviderEvent[] = [];
+    const handler = syncMacroReleasesHandler({
+      now: () => new Date("2026-12-18T22:00:00Z"),
+      fetchCashRate: async () => ({ data: points, provider: "rba-cash-rate", licence: "public", retrievedAt: new Date(), raw: { request: "", contentType: "", body: "" } }),
+      fetchAbs: async (s) => {
+        if (s.id === "wages") throw new ProviderError("abs", "unavailable", "down");
+        return { data: [obs("2026-Q3", "0.3")], provider: "abs", licence: "redistributable", retrievedAt: new Date(), raw: { request: "", contentType: "", body: "" } };
+      },
+      events: {
+        record: async (_s, items) => {
+          recorded.push(...items);
+          return items.length;
+        },
+      },
+    });
+    const out = (await handler(ctx)) as { abs: Record<string, unknown> };
+    expect(out.abs).toEqual({
+      cpi: { status: "stored", period: "2026-Q3", added: 1 },
+      unemployment: { status: "stored", period: "2026-Q3", added: 1 },
+      gdp: { status: "stored", period: "2026-Q3", added: 1 },
+      wages: { status: "failed", reason: "unavailable" },
+    });
+    // 22:00 UTC on 18 Dec is 19 Dec in Sydney.
+    expect(recorded.filter((e) => e.externalId.startsWith("abs:")).map((e) => e.occurredOn)).toEqual(["2026-12-19", "2026-12-19", "2026-12-19"]);
   });
 });

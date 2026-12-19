@@ -59,5 +59,22 @@ describe("loadDecisionScores", () => {
     expect(pass.score.securityReturn.toString()).toBe("-0.1");
     expect(pass.score.helped).toBe(true);
     expect(s.summary).toMatchObject({ scored: 2, helped: 2 });
+    expect(buy.score.friction).toBeNull();
+  });
+
+  it("counts the brokerage of the trade that carried out a buy (#256)", async () => {
+    const portfolio = portfolioRepository(db, ALICE);
+    const [account] = await portfolio.listAccounts();
+    // Made-up trade five days after the decision: 20 on 1,000 = 2% brokerage; a trade after 14 days is ignored.
+    await portfolio.addTransaction({ accountId: account!.id, type: "buy", tradeDate: "2026-01-07", securityId: ids.DSA!, quantity: "100", price: "10", amount: "1000", fees: "20", currency: "AUD" });
+    await portfolio.addTransaction({ accountId: account!.id, type: "buy", tradeDate: "2026-02-01", securityId: ids.DSA!, quantity: "100", price: "10", amount: "1000", fees: "500", currency: "AUD" });
+    const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
+    const buy = s.rows.find((r) => r.security === "ASX:DSA")!;
+    if (buy.status !== "scored") throw new Error("expected scored");
+    expect(buy.score.friction!.toString()).toBe("0.02");
+    // 25% - 4% - 2% = 19 points: still helped.
+    expect(buy.score.netExcessReturn.toString()).toBe("0.19");
+    expect(buy.score.helpedNet).toBe(true);
+    expect(s.summary).toMatchObject({ helped: 2, helpedNet: 2 });
   });
 });

@@ -11,6 +11,7 @@ import {
   realisedValuePerShare,
   scoreDecision,
   summariseDecisions,
+  tradeFriction,
   type DecisionScore,
   type PlainDate,
 } from "@/core/finance";
@@ -23,7 +24,15 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  * security's total return (splits, stored dividends) from the decision date to
  * the latest close, against the account benchmark's. Worked out on each view
  * from stored prices, so nothing is stored.
+ *
+ * Net of brokerage (issue #256): a buy or sell is matched to the trades of the
+ * same kind in that security in any account within `TRADE_MATCH_DAYS` after
+ * the decision; their brokerage, as a share of their value, counts against the
+ * decision. Tax is not counted.
  */
+
+/** Days after a decision in which a trade counts as carrying it out. */
+export const TRADE_MATCH_DAYS = 14;
 
 export type DecisionScoreRow = {
   readonly decision: DecisionRow;
@@ -75,6 +84,23 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
   const closesOf = (id: string) => closes.filter((c) => c.securityId === id);
   const actionsOf = (id: string) => actions.filter((a) => a.securityId === id);
 
+  const portfolio = portfolioRepository(db, userId);
+  const trades = (await Promise.all(accounts.map((a) => portfolio.listTransactions(a.id)))).flat();
+  const frictionFor = (decision: DecisionRow) => {
+    if (decision.action !== "buy" && decision.action !== "sell") return null;
+    const from = decision.decidedOn as PlainDate;
+    const until = addDays(from, TRADE_MATCH_DAYS);
+    const matched = trades.filter(
+      (t) =>
+        t.type === decision.action &&
+        t.securityId === decision.securityId &&
+        t.amount !== null &&
+        compareDates(t.tradeDate as PlainDate, from) >= 0 &&
+        compareDates(t.tradeDate as PlainDate, until) <= 0,
+    );
+    return tradeFriction(matched.map((t) => ({ amount: t.amount!, fees: t.fees })));
+  };
+
   const rows: DecisionScoreRow[] = decisions.map((decision) => {
     const security = label(decision.securityId);
     if (!benchmarkId) return { decision, security, status: "waiting", reason: "No benchmark set on an account." };
@@ -83,8 +109,8 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
     if ("error" in s) return { decision, security, status: "waiting", reason: `${security}: ${s.error}.` };
     const b = totalReturn(closesOf(benchmarkId), actionsOf(benchmarkId), from, s.to);
     if ("error" in b) return { decision, security, status: "waiting", reason: `Benchmark ${label(benchmarkId)}: ${b.error}.` };
-    return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value) };
+    return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value, frictionFor(decision)) };
   });
-  const scored = rows.flatMap((r) => (r.status === "scored" ? [{ action: r.decision.action, helped: r.score.helped, excessReturn: r.score.excessReturn }] : []));
+  const scored = rows.flatMap((r) => (r.status === "scored" ? [{ action: r.decision.action, helped: r.score.helped, helpedNet: r.score.helpedNet, excessReturn: r.score.excessReturn }] : []));
   return { benchmark: benchmarkId ? label(benchmarkId) : null, rows, summary: summariseDecisions(scored) };
 }

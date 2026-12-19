@@ -421,6 +421,13 @@
       "when": 1797701307702,
       "tag": "0059_security_master_and_raw_dedupe",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "7",
+      "when": 1797703713644,
+      "tag": "0060_thesis_conviction",
+      "breakpoints": true
     }
   ]
 }

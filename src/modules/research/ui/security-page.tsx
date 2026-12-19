@@ -141,7 +141,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         {current ? (
           <div className="flex flex-col gap-1 rounded-lg border border-border p-4 text-sm">
             <p className="text-xs text-muted">
-              Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
+              Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)}
+              {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
             </p>
             <p className="whitespace-pre-wrap">{current.statement}</p>
             <p className="whitespace-pre-wrap">
@@ -174,6 +175,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
           metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
           sellConditions={current?.sellConditions ?? ""}
+          conviction={current?.conviction ? String(current.conviction) : ""}
         />
       </section>
 
