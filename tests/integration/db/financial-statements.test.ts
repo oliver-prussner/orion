@@ -40,13 +40,51 @@ describe("financial statements repository", () => {
     expect(income2025.lineItems.map((l) => [l.code, l.value.toString()])).toEqual(original.lineItems.map((l) => [l.code, l.value.toString()]));
   });
 
-  it("replaces a period's lines when the provider restates it", async () => {
+  it("keeps the same figures as one version, only moving retrieved_at", async () => {
+    const before = await repo.listForSecurity(securityId);
+    await repo.upsert(securityId, before, { ...source, retrievedAt: new Date("2026-12-16T12:00:00Z") });
+    const after = await repo.listForSecurity(securityId);
+    expect(after.map((s) => s.id)).toEqual(before.map((s) => s.id));
+    expect(after.every((s) => s.retrievedAt.toISOString() === "2026-12-16T12:00:00.000Z" && s.knownAt.toISOString() === "2026-12-16T00:00:00.000Z")).toBe(true);
+  });
+
+  it("stores a restatement as a new version and keeps the old one for point-in-time reads", async () => {
     const [first] = (await repo.listForSecurity(securityId)).filter((s) => s.type === "income");
     const restated = { ...first!, lineItems: [{ code: "revenue", label: "Revenue", value: toDecimal("1") }] };
     await repo.upsert(securityId, [restated], { ...source, retrievedAt: new Date("2026-12-17T00:00:00Z") });
-    const again = (await repo.listForSecurity(securityId)).find((s) => s.id === first!.id)!;
-    expect(again.lineItems.map((l) => [l.code, l.value.toString()])).toEqual([["revenue", "1"]]);
-    expect(again.retrievedAt.toISOString()).toBe("2026-12-17T00:00:00.000Z");
+
+    const current = (await repo.listForSecurity(securityId)).find((s) => s.type === "income" && s.periodEnd === first!.periodEnd)!;
+    expect(current.id).not.toBe(first!.id);
+    expect(current.lineItems.map((l) => [l.code, l.value.toString()])).toEqual([["revenue", "1"]]);
+    expect(current.knownAt.toISOString()).toBe("2026-12-17T00:00:00.000Z");
+
+    // As Orion knew it on 16 December: the original figures, from the original row.
+    const then = (await repo.listForSecurity(securityId, { asOf: new Date("2026-12-16T18:00:00Z") })).find(
+      (s) => s.type === "income" && s.periodEnd === first!.periodEnd,
+    )!;
+    expect(then.id).toBe(first!.id);
+    expect(then.lineItems).toEqual(first!.lineItems);
+    // Before anything was known: nothing.
+    expect(await repo.listForSecurity(securityId, { asOf: new Date("2026-12-15T00:00:00Z") })).toEqual([]);
+
+    const chain = await client.query<{ supersedes_id: string | null; superseded_at: Date | null }>(
+      "select supersedes_id, superseded_at from financial_reports where id in ($1, $2) order by known_at",
+      [first!.id, current.id],
+    );
+    expect(chain.rows.map((r) => [r.supersedes_id, r.superseded_at?.toISOString() ?? null])).toEqual([
+      [null, "2026-12-17T00:00:00.000Z"],
+      [first!.id, null],
+    ]);
+  });
+
+  it("allows only one current version of a period", async () => {
+    await expect(
+      client.query(
+        `insert into financial_reports (security_id, statement_type, fiscal_period, period_start, period_end, period_length, accounting_standard, currency, unit, provider, licence, retrieved_at, known_at)
+         select security_id, statement_type, fiscal_period, period_start, period_end, period_length, accounting_standard, currency, unit, provider, licence, retrieved_at, known_at
+         from financial_reports where superseded_at is null limit 1`,
+      ),
+    ).rejects.toThrow(/financial_reports_period_uq/);
   });
 
   it("is readable by signed-in users only and writable only by the server", async () => {
