@@ -4,7 +4,9 @@ Roadmap item B13 (issue #49). This guide is the checklist for the first producti
 
 Do not deploy real portfolio data to production until the nightly backup points at the production database and a restore has been rehearsed (see `docs/backup-and-restore.md`).
 
-## Current setup (2026-12-16)
+## Current setup (2026-12-19)
+
+- **Production Supabase project `orion-prod`** exists since 2026-12-19 (review T2, D-034): project ref `cyvnfpqlsdossygwtkai`, Sydney (`ap-southeast-2`), free plan. Sign-ups off, Site URL and redirect URLs set, passkeys (RP ID `orion-wmoa.vercel.app`), OAuth server on with the manual "Claude" app (client ID `2d179fd6-a49c-45ae-8e92-29836eccc97a`). The GitHub secret `SUPABASE_PROD_DATABASE_URL` holds its Session pooler URI. The live site still runs on `orion-dev` until ollie approves the switch (below).
 
 - Vercel team `wmoa` (Hobby), project `orion`, production branch `main`. Production address: **https://orion-wmoa.vercel.app** (Vercel also assigned `orion-nine-olive.vercel.app`; use `orion-wmoa` everywhere, because passkeys only work on the one address they are registered for).
 - Until the production Supabase project exists (issue #7), production uses the **orion-dev** Supabase project (Frankfurt, eu-central-1). Functions run in Vercel's Frankfurt region (`fra1` in `vercel.json`) to sit next to the database; move both to Sydney (`syd1`) with the production project.
@@ -13,6 +15,14 @@ Do not deploy real portfolio data to production until the nightly backup points 
 - orion-dev Passkeys: Relying Party ID `orion-wmoa.vercel.app`, origin `https://orion-wmoa.vercel.app`, display name `Orion`. Changing the RP ID invalidates every registered passkey, so do it only together with a domain change.
 - Vercel environment (2026-12-19): Production has `DATABASE_URL`, `EODHD_API_KEY`, `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT`; Production and Preview share the Supabase URL and key, `ORION_ALLOWED_EMAILS` and `CRON_SECRET`. Previews have no `DATABASE_URL`, so pages that read data fail there; add the dev URL for Preview only if previews need data. A new environment variable takes effect on the next deploy. Vercel asks for an emailed code before a manual Redeploy, so a merge to `main` is the easier way to pick one up.
 - GitHub's default branch is still an old `claude/...` branch (changing it is a repository setting only ollie can make). Vercel tracks `main` explicitly, so this does not affect deploys.
+
+## Moving the live site to `orion-prod` (needs ollie's go-ahead)
+
+1. Run the "Copy database dev to prod" workflow (type `COPY`). It copies every Orion table, the migration bookkeeping and the auth users, identities and passkeys from `orion-dev` into the empty `orion-prod`, and refuses if `orion-prod` already holds users. Documents in Supabase Storage are not copied.
+2. In Vercel, Production environment: set `DATABASE_URL` to the `orion-prod` Transaction pooler URI (port 6543), `NEXT_PUBLIC_SUPABASE_URL` to `https://cyvnfpqlsdossygwtkai.supabase.co` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` to its publishable key. Leave Preview on `orion-dev`.
+3. Change `regions` in `vercel.json` to `syd1` and merge, which redeploys production.
+4. Set the repository variable `BACKUP_SOURCE` to `prod` so the nightly backup follows the data; set the connector's client ID in Claude to the `orion-prod` one.
+5. From then on, after each merge that changes `drizzle/`, the dev migration runs by itself; run "Migrate database" with target `prod` by hand once it has passed.
 
 ## What production needs
 
@@ -31,13 +41,13 @@ Never set `ORION_E2E_AUTH_BYPASS` or `ORION_E2E_USER_ID` in Vercel. The bypass r
 
 These steps need ollie's own accounts. Claude can do everything after them.
 
-1. **Production Supabase project** (issue #7). At supabase.com, create a second project named `orion-prod` in the Sydney region with a strong database password. In Authentication, Sign In / Providers, turn off "Allow new users to sign up". Set the Magic Link email template as described in PROGRESS.md (A3 notes).
+1. **Production Supabase project** (issue #7). Done 2026-12-19 by Claude: `orion-prod`, Sydney, sign-ups off, URLs, passkeys and OAuth server set (see "Current setup").
 2. **Vercel account and project.** Done: on 2026-12-16 the repository was already connected to a Vercel project (Vercel builds every pull request and `main`). For reference: sign up at vercel.com with GitHub on the Hobby plan (no card), Add New, Project, pick `oliver-prussner/orion`, allow Vercel's GitHub app to see that one repository only, keep the Next.js defaults.
 3. **Check the plan.** In the Vercel team's Settings, Billing, confirm it is Hobby (free) and not a Pro trial, so nothing is charged later.
 4. **Environment variables.** Before the first deploy, add every setting in the table above for the Production environment. For Preview, use the dev Supabase project's values instead, so pull request previews never touch production data.
 5. **Deploy**, then copy the production address (for example `https://orion-xxxx.vercel.app`).
 6. **Tell Supabase the address.** In the production Supabase project, Authentication, URL Configuration: set Site URL to the production address and add `<production address>/**` to the Redirect URLs. Previews use the dev project, so their addresses go in the dev project's Redirect URLs (Vercel shows the preview address pattern on each deployment).
-7. **Database secret for migrations and backups.** In GitHub, Settings, Secrets and variables, Actions, add `SUPABASE_PROD_DATABASE_URL` with the production Session pooler URI. Claude then adds the production migration and backup jobs.
+7. **Database secret for migrations and backups.** Done 2026-12-19: `SUPABASE_PROD_DATABASE_URL` is set; "Migrate database" (target `prod`), "Database backup" (source `prod` or the `BACKUP_SOURCE` variable) and "Copy database dev to prod" use it.
 
 ## After each deploy: checks
 

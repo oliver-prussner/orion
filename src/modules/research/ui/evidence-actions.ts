@@ -12,7 +12,7 @@ import { checkSourceUrl } from "@/core/sources/check-url";
 /** At most this many sources are fetched per click, in parallel, to stay inside a request's time. */
 const MAX_SOURCES_PER_CHECK = 15;
 
-/** Fetches every cited source of a version once and records what came back (I1, D-035). */
+/** Fetches every cited source of a version once and records what came back (I1, D-038). */
 export async function checkSourcesAction(form: FormData): Promise<void> {
   const user = await signedInUser();
   const versionId = z.uuid().safeParse(form.get("versionId"));

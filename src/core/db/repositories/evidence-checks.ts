@@ -18,7 +18,7 @@ function latestBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T
 }
 
 /**
- * Source checks and claim reviews (review finding I1, D-035). Both tables are
+ * Source checks and claim reviews (review finding I1, D-038). Both tables are
  * append-only: a new check or review adds a row, and the latest row is the
  * current state. Checks are system actions; reviews are ollie's, and audited.
  */

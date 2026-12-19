@@ -5,7 +5,7 @@ import { id } from "./columns";
 import { users } from "./core";
 import { claims, sources } from "./evidence";
 
-// Source checks and claim reviews (review finding I1, D-035). Imported claims
+// Source checks and claim reviews (review finding I1, D-038). Imported claims
 // start "unverified"; these two append-only tables record what Orion found
 // when it fetched each cited source, and what ollie decided about each claim.
 // The latest row is the current state; older rows are the history.
