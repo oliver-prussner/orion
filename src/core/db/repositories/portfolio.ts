@@ -108,6 +108,15 @@ export function portfolioRepository(db: Database, userId: string) {
         .orderBy(asc(transactions.tradeDate), asc(transactions.createdAt), asc(transactions.id));
     },
 
+    /** Buy transactions of one security across the user's accounts, oldest first (bias checks, #197). */
+    async buysOfSecurity(securityId: string): Promise<TransactionRow[]> {
+      return db
+        .select()
+        .from(transactions)
+        .where(and(eq(transactions.userId, userId), eq(transactions.securityId, securityId), eq(transactions.type, "buy")))
+        .orderBy(asc(transactions.tradeDate), asc(transactions.createdAt), asc(transactions.id));
+    },
+
     /** The external references from `references` that the account already has. */
     async existingReferences(accountId: string, references: readonly string[]): Promise<Set<string>> {
       if (references.length === 0) return new Set();
