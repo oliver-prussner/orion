@@ -1,0 +1,28 @@
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { dataStatusRepository } from "@/core/db/repositories/data-status";
+import type * as schema from "@/core/db/schema";
+import { EODHD_PROVIDER_ID, RBA_PROVIDER_ID } from "@/core/marketdata";
+import { HISTORY_DAYS, jobHealth, type JobHealth, type SourceFreshness } from "./health";
+import type { DailyJob } from "./schedule";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/** The reference stores the daily jobs keep current, with the provider that fills each. */
+const WATCHED_SOURCES = [
+  { name: "Exchange rates (RBA)", store: "fx", provider: RBA_PROVIDER_ID },
+  { name: "Prices (EODHD)", store: "prices", provider: EODHD_PROVIDER_ID },
+] as const;
+
+/**
+ * Reads the system job history and the reference stores' latest dates and
+ * works out their health. Callers pass the schedule (DAILY_JOBS) so this file
+ * does not pull in every job handler. Reads only.
+ */
+export async function loadJobHealth(db: Database, schedule: readonly DailyJob[], now: Date = new Date()): Promise<JobHealth> {
+  const status = dataStatusRepository(db);
+  const since = new Date(now.getTime() - HISTORY_DAYS * 24 * 3_600_000);
+  const [runs, outcomes, fx, prices] = await Promise.all([status.systemJobRuns(since), status.systemJobOutcomes(), status.fxRates(), status.prices()]);
+  const latest = { fx: new Map(fx.map((r) => [r.provider, r.latestDate])), prices: new Map(prices.map((r) => [r.provider, r.latestDate])) };
+  const sources: SourceFreshness[] = WATCHED_SOURCES.map((s) => ({ name: s.name, latestDate: latest[s.store].get(s.provider) ?? null }));
+  return jobHealth({ scheduled: [...new Set(schedule.map((j) => j.type))], runs, outcomes, sources, now });
+}
