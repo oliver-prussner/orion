@@ -211,6 +211,13 @@
       "when": 1797641992972,
       "tag": "0029_security_sectors",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1797645618767,
+      "tag": "0030_investment_policy",
+      "breakpoints": true
     }
   ]
 }

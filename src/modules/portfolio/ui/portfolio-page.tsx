@@ -28,6 +28,10 @@ export function PortfolioPage() {
         <Link href="/portfolio/allocation" className="underline">
           Allocation and concentration
         </Link>
+        {" · "}
+        <Link href="/portfolio/policy" className="underline">
+          Investment policy
+        </Link>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
