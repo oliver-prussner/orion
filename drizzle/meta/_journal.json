@@ -225,6 +225,13 @@
       "when": 1797646219563,
       "tag": "0031_bear_cases",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797646652554,
+      "tag": "0032_predictions",
+      "breakpoints": true
     }
   ]
 }
