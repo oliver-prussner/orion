@@ -14,6 +14,13 @@ const WATCHED_SOURCES = [
 ] as const;
 
 /**
+ * Jobs that run outside Orion's scheduler but record each run in the jobs
+ * table: the nightly database backup and its restore rehearsal (GitHub
+ * Actions, .github/workflows/backup.yml).
+ */
+export const EXTERNAL_DAILY_JOBS = ["database-backup"] as const;
+
+/**
  * Reads the system job history and the reference stores' latest dates and
  * works out their health. Callers pass the schedule (DAILY_JOBS) so this file
  * does not pull in every job handler. Reads only.
@@ -24,5 +31,5 @@ export async function loadJobHealth(db: Database, schedule: readonly DailyJob[],
   const [runs, outcomes, fx, prices] = await Promise.all([status.systemJobRuns(since), status.systemJobOutcomes(), status.fxRates(), status.prices()]);
   const latest = { fx: new Map(fx.map((r) => [r.provider, r.latestDate])), prices: new Map(prices.map((r) => [r.provider, r.latestDate])) };
   const sources: SourceFreshness[] = WATCHED_SOURCES.map((s) => ({ name: s.name, latestDate: latest[s.store].get(s.provider) ?? null }));
-  return jobHealth({ scheduled: [...new Set(schedule.map((j) => j.type))], runs, outcomes, sources, now });
+  return jobHealth({ scheduled: [...new Set([...schedule.map((j) => j.type), ...EXTERNAL_DAILY_JOBS])], runs, outcomes, sources, now });
 }
