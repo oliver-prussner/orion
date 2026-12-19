@@ -30,10 +30,10 @@ describe("auth config", () => {
   });
 
   it("keeps every module page behind sign-in", () => {
-    for (const path of ["/", "/portfolio", "/research", "/settings", "/api/other", "/loginx", "/auth", "/oauth/consent", "/api/mcpx", "/api/inbox", "/api/inbox/contract-notesx"]) {
+    for (const path of ["/", "/portfolio", "/research", "/settings", "/api/other", "/loginx", "/auth", "/auth/", "/auth/other", "/auth/confirm/x", "/oauth/consent", "/api/mcpx", "/api/inbox", "/api/inbox/contract-notesx"]) {
       expect(isPublicPath(path)).toBe(false);
     }
-    for (const path of ["/login", "/auth/confirm", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js", "/offline.html", "/api/mcp", "/api/inbox/contract-notes", "/.well-known/oauth-protected-resource/api/mcp"]) {
+    for (const path of ["/login", "/auth/confirm", "/auth/sign-out", "/api/cron/run-jobs", "/manifest.webmanifest", "/sw.js", "/offline.html", "/api/mcp", "/api/inbox/contract-notes", "/.well-known/oauth-protected-resource/api/mcp"]) {
       expect(isPublicPath(path)).toBe(true);
     }
   });
