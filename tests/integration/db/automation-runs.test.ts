@@ -2,6 +2,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation, RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations";
 import { automationSchedulerRepository, automationsRepository } from "@/core/db/repositories/automations";
+import { catalystsRepository } from "@/core/db/repositories/catalysts";
+import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -235,6 +237,33 @@ describe("running automations", () => {
     expect(alert.title).toBe("BBB: Thesis rewritten after a price fall");
     expect(alert.reason).toContain("fell 25.0% (10 to 7.5)");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-04-13") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+  });
+
+  it("raises risk signals once each: results within 7 days and a rising short position (issue #251)", async () => {
+    await catalystsRepository(db, ALICE).add({ securityId: aaa, kind: "results", eventDate: plainDate("2026-05-08"), confirmed: true, title: "Half-year results", sourceDescription: "Company calendar" });
+    await sharedEventsRepository(db).record("asic-short-selling", [
+      {
+        externalId: "2026-05-01:BBB",
+        kind: "short_position",
+        category: "ownership",
+        occurredOn: plainDate("2026-05-01"),
+        publishedAt: null,
+        title: "Short position up to 6.10% of shares (from 4.90%)",
+        materiality: "material",
+        url: null,
+        details: { code: "BBB", percent: "6.10", previousPercent: "4.90", changePoints: "1.20" },
+        securityIds: [bbb],
+      },
+    ]);
+    const a = await repo().create({ name: "Risk signals", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-04") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 2 });
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
+    expect(raised.map((x) => x.title).sort()).toEqual(["AAA: results on 2026-05-08", "BBB: short position up to 6.10%"]);
+    expect(raised.find((x) => x.title.startsWith("BBB"))).toMatchObject({ materiality: "material", level: "review_today" });
+    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, results within 7 days 1, 2 new alerts.");
+    out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-05") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
   });
 });

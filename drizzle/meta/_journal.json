@@ -330,6 +330,13 @@
       "when": 1797685272074,
       "tag": "0046_alert_levels",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797686821332,
+      "tag": "0047_risk_signals",
+      "breakpoints": true
     }
   ]
 }
