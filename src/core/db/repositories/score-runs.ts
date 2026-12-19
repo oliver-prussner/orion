@@ -128,6 +128,18 @@ export function scoreRunsRepository(db: Database, userId: string) {
       return rows.map(toRun);
     },
 
+    /** Current (newest) run of each kind for every company the user has scored (connector tools, #249 follow-up). */
+    async latestAll(): Promise<Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>> {
+      const out = new Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>();
+      const rows = await db.select().from(scoreRuns).where(eq(scoreRuns.userId, userId)).orderBy(desc(scoreRuns.createdAt), desc(scoreRuns.id));
+      for (const row of rows) {
+        const entry = out.get(row.securityId) ?? {};
+        if (!entry[row.kind]) entry[row.kind] = toRun(row);
+        out.set(row.securityId, entry);
+      }
+      return out;
+    },
+
     /** Current (newest) run of each kind for each company; companies with none are absent. */
     async latestBySecurity(securityIds: readonly string[]): Promise<Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>> {
       const out = new Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>();
