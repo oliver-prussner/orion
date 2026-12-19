@@ -48,6 +48,7 @@ export const SIGNAL_KINDS = [
   "short_interest_falling",
   "short_interest_rising",
   "price_below_bear_case",
+  "discovery_prescreen",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -61,6 +62,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   short_interest_falling: "Short interest falling",
   short_interest_rising: "Short interest rising",
   price_below_bear_case: "Price below the bear case",
+  discovery_prescreen: "Discovery pre-screen",
 };
 
 export interface Signal {
@@ -402,6 +404,46 @@ export function priceBelowBearCaseSignal(p: PriceAgainstBearCase): Signal | null
       evidence: answer(`Closing price ${p.priceOn}; bear value from ${p.valuationLabel}.`, "orion_assumption"),
       first_available: firstAvailable(p.priceOn, "the close that went below the bear-case value", "verified_fact"),
       priced_in: answer(`The price is below Orion's own bear case (${p.valuationLabel}), so the market prices in worse than that scenario, or the bear case is too kind.`, "analytical_inference"),
+    },
+  };
+}
+
+// --- Discovery pre-screen ----------------------------------------------------
+
+export interface PrescreenSignalInput {
+  /** Pre-screen total out of 100 and its confidence grade. */
+  readonly total: DecimalInput;
+  readonly grade: string;
+  readonly rank: number;
+  readonly ranked: number;
+  readonly measured: number;
+  readonly factors: number;
+  /** The year the figures cover (e.g. "CY2025") and its end. */
+  readonly period: string;
+  readonly periodEnd: PlainDate;
+  /** "Operating margin 24.1%" lines, in template order. */
+  readonly valueLines: readonly string[];
+  readonly strongest: string;
+  readonly weakest: string;
+}
+
+/**
+ * A US company Orion does not follow yet came out near the top of the monthly
+ * pre-screen of every SEC filer (D-047 universe). Opens an idea so ollie can
+ * decide whether to research it; it says nothing about price or value.
+ */
+export function prescreenSignal(p: PrescreenSignalInput): Signal {
+  const total = toDecimal(p.total).toFixed(1);
+  const what = `Ranked ${p.rank} of ${p.ranked} US companies on Orion's discovery pre-screen: ${total}/100 (confidence ${p.grade}, ${p.measured} of ${p.factors} factors measured) from ${p.period} SEC figures`;
+  return {
+    kind: "discovery_prescreen",
+    direction: "opportunity",
+    summary: `${what}. ${p.valueLines.join("; ")}. Strongest: ${p.strongest}; weakest: ${p.weakest}. No price or valuation is checked yet.`,
+    firstAvailableOn: p.periodEnd,
+    card: {
+      what_happened: answer(`${what}.`, "analytical_inference"),
+      evidence: answer(`${p.valueLines.join("; ")} (SEC XBRL frames for ${p.period}, computed by Orion's ratio library).`, "company_reported"),
+      first_available: firstAvailable(p.periodEnd, `end of the ${p.period} figures; filed with the SEC within about 90 days after`, "company_reported"),
     },
   };
 }

@@ -2,12 +2,13 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
-import { ideasRepository, type IdeaStep } from "@/core/db/repositories/ideas";
+import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
-import { IDEA_STAGE_LABELS, IDEA_STAGES } from "@/core/research/ideas";
+import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 
@@ -86,11 +87,16 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const relationships = relationshipsRepository(getDb(), user.id);
-  const [discovery, ideas, themeRows] = await Promise.all([
+  const ideasRepo = ideasRepository(getDb(), user.id);
+  const [discovery, ideas, themeRows, signals] = await Promise.all([
     loadDiscovery(getDb(), user.id, today, criteria),
-    ideasRepository(getDb(), user.id).pipeline(),
+    ideasRepo.pipeline(),
     relationships.listEntities("theme"),
+    ideasRepo.signals(),
   ]);
+  const found = foundByOrion(signals);
+  const foundSecurities = await securityMasterRepository(getDb()).findByIdsWithExchange(found.map((s) => s.securityId));
+  const stageOf = new Map(ideas.map((i) => [i.securityId, i.stage]));
   const themes = await Promise.all(
     themeRows.map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })),
   );
@@ -119,6 +125,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
         )}
       </section>
 
+      <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} />
       <IdeaPipeline ideas={ideas} />
       <Themes themes={themes} />
 
@@ -343,6 +350,48 @@ function Themes({ themes }: { themes: readonly ({ id: string; name: string; desc
             </li>
           ))}
         </ul>
+      )}
+    </section>
+  );
+}
+
+/** The latest discovery run's candidates (signal "discovery_prescreen"), in rank order. */
+function foundByOrion(signals: readonly IdeaSignal[]): IdeaSignal[] {
+  const mine = signals.filter((s) => s.kind === "discovery_prescreen");
+  const latest = mine.reduce<string | null>((ref, s) => (ref === null || s.reference > ref ? s.reference : ref), null);
+  // The job records each run's candidates best first.
+  return mine.filter((s) => s.reference === latest).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+}
+
+function FoundByOrion({ signals, securities, stageOf }: { signals: readonly IdeaSignal[]; securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>; stageOf: ReadonlyMap<string, IdeaStage> }) {
+  return (
+    <section aria-labelledby="found-by-orion">
+      <h2 id="found-by-orion" className="text-lg font-semibold">
+        Found by Orion
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Each month Orion pre-screens every US company that files with the SEC on two years of figures (profitability, cash generation, growth, balance sheet) and opens the best ones you do not hold, watch or already
+        have as ideas. A pre-screen is a first look, not a quality score: no price, valuation or judgement is in it. ASX companies are not pre-screened yet because there is no free source of their figures for the whole market.
+      </p>
+      {signals.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">Nothing found yet. The first run is on the first Saturday of the month, after the US figures are refreshed.</p>
+      ) : (
+        <ol className="mt-2 flex flex-col gap-2 text-sm">
+          {signals.map((s) => {
+            const sec = securities.get(s.securityId);
+            const stage = stageOf.get(s.securityId);
+            return (
+              <li key={s.id}>
+                <Link href={`/research/security/${s.securityId}`} className="font-medium underline">
+                  {sec ? `${sec.exchangeCode}:${sec.ticker}` : "Unknown"}
+                </Link>{" "}
+                <span className="text-muted">{sec?.name}</span>
+                {stage && <span className="ml-1 text-xs text-muted">({IDEA_STAGE_LABELS[stage]})</span>}
+                <div className="text-xs text-muted">{s.summary}</div>
+              </li>
+            );
+          })}
+        </ol>
       )}
     </section>
   );

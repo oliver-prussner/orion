@@ -21,6 +21,9 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
+import { allUserIds } from "@/core/db/repositories/users";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import { EODHD_PROVIDER_ID, EodhdProvider, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
@@ -30,6 +33,7 @@ import { SCAN_SIGNALS_JOB, scanSignalsHandler } from "./handlers/scan-signals";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
+import { RANK_UNIVERSE_JOB, rankUniverseHandler } from "./handlers/rank-universe";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec-sectors";
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
@@ -76,6 +80,13 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
         return { listings: () => fetchSecListings(options), frame: (concept, unit, period) => fetchSecFrame(options, concept, unit, period) };
       },
       universe: universeRepository(db),
+    }),
+    [RANK_UNIVERSE_JOB]: rankUniverseHandler({
+      universe: universeRepository(db),
+      users: () => allUserIds(db),
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
     }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
@@ -172,6 +183,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
+  // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.
+  { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
   // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
   { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
