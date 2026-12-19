@@ -1,4 +1,5 @@
-import type { SectorFillTarget, SectorsRepository } from "@/core/db/repositories/sectors";
+import type { SectorFillTarget, SharedSectorsRepository } from "@/core/db/repositories/sectors";
+import { dateInTimeZone } from "@/core/finance";
 import { ProviderError, sectorForSic, type ProviderResult, type SecIndustry } from "@/core/marketdata";
 import type { JobHandler } from "../runner";
 
@@ -7,7 +8,7 @@ export const SYNC_SEC_SECTORS_JOB = "sync-sec-sectors";
 export const SECTORS_CALLS_PER_RUN = 40;
 
 type Outcome =
-  | { status: "set"; sic: string; sector: string; users: number }
+  | { status: "set"; sic: string; sector: string }
   | { status: "no_match"; sic: string | null }
   | { status: "failed"; reason: string };
 
@@ -17,18 +18,21 @@ export function secSectorSource(industry: SecIndustry): string {
 }
 
 /**
- * Daily job (issue #187): US securities a user follows that have no sector get
- * one from the company's SEC industry (SIC) code. A sector set by hand or by an
- * import is never replaced, and ollie can change a filled one at any time. Uses
- * the CIK the statements job stored; securities without one wait for it.
+ * Daily job (issue #187): followed US securities without a shared sector get
+ * one from the company's SEC industry (SIC) code, stored once for every user
+ * (security_classifications, issue #257). A user's own sector, set by hand or
+ * by an import, always wins over it. Uses the CIK the statements job stored;
+ * securities without one wait for it.
  */
 export function syncSecSectorsHandler(deps: {
   targets: () => Promise<SectorFillTarget[]>;
   fetchIndustry: (cik: string) => Promise<ProviderResult<SecIndustry | null>>;
-  sectorsFor: (userId: string) => Pick<SectorsRepository, "fillMissing">;
+  shared: Pick<SharedSectorsRepository, "set">;
   callsPerRun?: number;
+  now?: () => Date;
 }): JobHandler {
   return async (ctx) => {
+    const today = dateInTimeZone(deps.now?.() ?? new Date(), "UTC");
     const byCik = new Map<string, SectorFillTarget[]>();
     for (const t of await deps.targets()) byCik.set(t.symbol, [...(byCik.get(t.symbol) ?? []), t]);
     const budget = deps.callsPerRun ?? SECTORS_CALLS_PER_RUN;
@@ -44,16 +48,8 @@ export function syncSecSectorsHandler(deps: {
         }
         const sector = industry ? sectorForSic(industry.sic) : null;
         if (!industry || !sector) return { status: "no_match", sic: industry?.sic ?? null };
-        const byUser = new Map<string, string[]>();
-        for (const t of targets) byUser.set(t.userId, [...(byUser.get(t.userId) ?? []), t.securityId]);
-        for (const [userId, securityIds] of byUser) {
-          await deps.sectorsFor(userId).fillMissing(
-            securityIds.map((securityId) => ({ securityId, sector })),
-            secSectorSource(industry),
-            "system",
-          );
-        }
-        return { status: "set", sic: industry.sic, sector, users: byUser.size };
+        for (const t of targets) await deps.shared.set(t.securityId, sector, secSectorSource(industry), today);
+        return { status: "set", sic: industry.sic, sector };
       });
       const r = results[cik];
       if (r?.status === "failed" && r.reason === "rate_limited") break;

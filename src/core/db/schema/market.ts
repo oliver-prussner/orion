@@ -68,11 +68,20 @@ export const securities = pgTable(
     status: securityStatusEnum("status").notNull().default("active"),
     listedOn: date("listed_on"),
     delistedOn: date("delisted_on"),
+    /**
+     * The security this one became after a rename, ticker change, takeover or
+     * merger (issue #257). Follow the chain to the current listing.
+     */
+    successorId: uuid("successor_id").references((): AnyPgColumn => securities.id),
     ...timestamps(),
   },
   (t) => [
     // Tickers are reused after delisting, so only active listings must be unique.
     uniqueIndex("securities_active_ticker_uq").on(t.exchangeId, t.ticker).where(sql`status = 'active'`),
+    // One active listing per ISIN on an exchange (the same ISIN may trade on two exchanges).
+    uniqueIndex("securities_active_isin_uq").on(t.exchangeId, t.isin).where(sql`isin is not null and status = 'active'`),
+    index("securities_successor_idx").on(t.successorId),
+    check("securities_successor_not_self", sql`successor_id is null or successor_id <> id`),
     check("securities_currency_format", currencyCheck("currency")),
     check("securities_isin_format", sql`isin is null or isin ~ '^[A-Z]{2}[A-Z0-9]{9}[0-9]$'`),
     check("securities_delisting", sql`(status = 'delisted') = (delisted_on is not null)`),
@@ -98,6 +107,9 @@ export const securityIdentifiers = pgTable(
   (t) => [
     uniqueIndex("security_identifiers_provider_symbol_uq").on(t.provider, t.symbol, t.validFrom),
     index("security_identifiers_security_idx").on(t.securityId),
+    // The current mapping, read on every provider call (issue #257).
+    index("security_identifiers_current_idx").on(t.securityId, t.provider).where(sql`valid_to is null`),
+    index("security_identifiers_current_symbol_idx").on(t.provider, t.symbol).where(sql`valid_to is null`),
     check("security_identifiers_validity", sql`valid_to is null or valid_to >= valid_from`),
     readForSignedIn("security_identifiers_read"),
   ],
@@ -276,11 +288,20 @@ export const providerResponses = pgTable(
     /** SHA-256 of the body in hex, to spot identical responses and tampering. */
     bodySha256: text("body_sha256").notNull(),
     licence: licenceEnum("licence").notNull(),
+    /**
+     * When this exact body was last received. A repeat call that returns the
+     * same bytes as the latest stored response moves this forward instead of
+     * storing the body again (issue #257).
+     */
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** When this body was first received, once it has been received again; null means at `retrieved_at`. */
+    firstRetrievedAt: timestamp("first_retrieved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("provider_responses_lookup_idx").on(t.provider, t.requestKey, t.retrievedAt),
+    index("provider_responses_sha256_idx").on(t.bodySha256),
+    check("provider_responses_first_retrieved", sql`first_retrieved_at is null or first_retrieved_at <= retrieved_at`),
     check("provider_responses_sha256_format", sql`body_sha256 ~ '^[0-9a-f]{64}$'`),
   ],
 ).enableRLS();

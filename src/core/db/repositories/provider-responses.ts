@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { sha256Hex } from "@/lib/sha256";
 import {
@@ -18,14 +18,35 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  */
 export function providerResponsesRepository(db: Database): RawResponseStore {
   return {
+    /**
+     * Stores a response as received. When the latest stored response for the
+     * same request has exactly the same body (same SHA-256 and bytes), the body
+     * is not stored again: that row's `retrieved_at` moves forward and
+     * `first_retrieved_at` keeps when it was first seen (issue #257).
+     */
     async save(entry: NewRawResponse): Promise<StoredRawResponse> {
       const bodySha256 = await sha256Hex(entry.body);
-      const [row] = await db
-        .insert(providerResponses)
-        .values({ ...entry, bodySha256 })
-        .returning();
-      if (!row) throw new Error("provider_responses insert returned no row");
-      return toStored(row);
+      return db.transaction(async (tx) => {
+        const [latest] = await tx
+          .select({ id: providerResponses.id, bodySha256: providerResponses.bodySha256, body: providerResponses.body, contentType: providerResponses.contentType, licence: providerResponses.licence, retrievedAt: providerResponses.retrievedAt })
+          .from(providerResponses)
+          .where(and(eq(providerResponses.provider, entry.provider), eq(providerResponses.requestKey, entry.requestKey)))
+          .orderBy(desc(providerResponses.retrievedAt))
+          .limit(1)
+          .for("update");
+        const same = latest && latest.bodySha256 === bodySha256 && latest.body === entry.body && latest.contentType === entry.contentType && latest.licence === entry.licence;
+        if (same && entry.retrievedAt >= latest.retrievedAt) {
+          const [row] = await tx.update(providerResponses).set({ retrievedAt: entry.retrievedAt, request: entry.request, firstRetrievedAt: sql`coalesce(${providerResponses.firstRetrievedAt}, ${providerResponses.retrievedAt})` }).where(eq(providerResponses.id, latest.id)).returning();
+          if (!row) throw new Error("provider_responses update returned no row");
+          return toStored(row);
+        }
+        const [row] = await tx
+          .insert(providerResponses)
+          .values({ ...entry, bodySha256 })
+          .returning();
+        if (!row) throw new Error("provider_responses insert returned no row");
+        return toStored(row);
+      });
     },
 
     async findLatest(provider, requestKey, notBefore) {

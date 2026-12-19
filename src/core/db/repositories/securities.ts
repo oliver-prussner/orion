@@ -112,7 +112,58 @@ export function securityMasterRepository(db: Database) {
         return row!;
       });
     },
+
+    /**
+     * Records that a security became another after a rename, ticker change,
+     * takeover or merger (issue #257), delisting it on that date if it is still
+     * active. Audited with the user whose action caused it. Refuses a link that
+     * would make a loop.
+     */
+    async recordSuccessor(securityId: string, successorId: string, on: string, causedByUserId: string, context: string): Promise<void> {
+      if (securityId === successorId) throw new RangeError("a security cannot succeed itself");
+      await db.transaction(async (tx) => {
+        const chain = await successorChain(tx, successorId);
+        if (chain.includes(securityId)) throw new RangeError("that successor link would make a loop");
+        const [before] = await tx.select().from(securities).where(eq(securities.id, securityId)).for("update");
+        if (!before) throw new Error(`security ${securityId} not found`);
+        if (before.successorId === successorId) return;
+        const [after] = await tx
+          .update(securities)
+          .set({ successorId, ...(before.status === "active" ? { status: "delisted" as const, delistedOn: on } : {}) })
+          .where(eq(securities.id, securityId))
+          .returning();
+        await tx.insert(auditLog).values({
+          userId: causedByUserId,
+          actor: "system",
+          action: "update",
+          entityType: "securities",
+          entityId: securityId,
+          before: { successorId: before.successorId, status: before.status, delistedOn: before.delistedOn },
+          after: { successorId: after!.successorId, status: after!.status, delistedOn: after!.delistedOn },
+          context,
+        });
+      });
+    },
+
+    /** The listing a security is now, following successor links; itself when it has none. */
+    async currentListing(securityId: string): Promise<string> {
+      const chain = await successorChain(db, securityId);
+      return chain[chain.length - 1] ?? securityId;
+    },
   };
+}
+
+/** The security and every successor after it, in order (at most 50 steps). */
+async function successorChain(db: Database, securityId: string): Promise<string[]> {
+  const result = await db.execute(sql`
+    with recursive chain(id, successor_id, depth) as (
+      select id, successor_id, 0 from securities where id = ${securityId}
+      union all
+      select s.id, s.successor_id, c.depth + 1 from securities s join chain c on s.id = c.successor_id where c.depth < 50
+    )
+    select id from chain order by depth`);
+  const rows = Array.isArray(result) ? (result as { id: string }[]) : ((result as { rows: { id: string }[] }).rows ?? []);
+  return rows.map((r) => r.id);
 }
 
 export type SecurityMasterRepository = ReturnType<typeof securityMasterRepository>;

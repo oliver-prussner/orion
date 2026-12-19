@@ -10,7 +10,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { sectorFillTargets, sectorsRepository } from "@/core/db/repositories/sectors";
+import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
@@ -66,7 +66,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
       targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
       fetchIndustry: (cik) => fetchSecIndustry({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik),
-      sectorsFor: (userId) => sectorsRepository(db, userId),
+      shared: sharedSectorsRepository(db),
     }),
     [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
