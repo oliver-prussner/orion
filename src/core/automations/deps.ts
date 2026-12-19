@@ -12,6 +12,8 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
+import { holdingsFromParcels } from "@/core/finance";
+import { portfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
@@ -30,6 +32,14 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   return {
     catalysts: catalystsRepository(db, userId),
     events: eventsRepository(db, userId),
+    async interest(today) {
+      const snapshot = await portfolioSnapshot(db, userId, today);
+      const held = new Set<string>();
+      for (const a of snapshot.accounts) for (const h of holdingsFromParcels(a.ledger?.parcels ?? [])) held.add(h.securityId);
+      const watched = new Set<string>();
+      for (const list of await watchlists.listWatchlists()) for (const item of await watchlists.listItems(list.id)) watched.add(item.security.id);
+      return { held, watched };
+    },
     theses: (ids) => currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     bias: {
       securities: () => journalRepository(db, userId).securitiesWithRecords(),
