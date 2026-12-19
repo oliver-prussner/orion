@@ -2,6 +2,7 @@ import { and, asc, desc, eq, isNull, lte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import {
+  explorerForPredictions,
   predictionsFromVersion,
   type ExpectedReturnPrediction,
   type FundamentalsOutcome,
@@ -11,6 +12,7 @@ import {
   type ResolutionOutcome,
   type ScenarioPrediction,
 } from "@/core/predictions";
+import type { ExplorerInputs, ExplorerOutputs } from "@/core/valuation/explorer-inputs";
 import type { ValuationInputs, ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
 import { auditLog, exchanges, predictionResolutions, predictions, securities, valuationVersions } from "../schema";
@@ -102,6 +104,7 @@ export function predictionsRepository(db: Database, userId: string) {
           asOf: valuationVersions.asOf,
           createdAt: valuationVersions.createdAt,
           currency: valuationVersions.currency,
+          method: valuationVersions.method,
           inputs: valuationVersions.inputs,
           outputs: valuationVersions.outputs,
         })
@@ -113,12 +116,11 @@ export function predictionsRepository(db: Database, userId: string) {
           ),
         );
       const rows = versions.flatMap((v) =>
-        predictionsFromVersion({
-          ...v,
-          asOf: plainDate(v.asOf),
-          inputs: v.inputs as ValuationInputs,
-          outputs: v.outputs as ValuationOutputs,
-        }),
+        predictionsFromVersion(
+          v.method === "risked_nav"
+            ? explorerForPredictions({ ...v, asOf: plainDate(v.asOf), inputs: v.inputs as ExplorerInputs, outputs: v.outputs as ExplorerOutputs })
+            : { ...v, asOf: plainDate(v.asOf), inputs: v.inputs as ValuationInputs, outputs: v.outputs as ValuationOutputs },
+        ),
       );
       if (rows.length === 0) return 0;
       return db.transaction(async (tx) => {

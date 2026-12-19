@@ -71,6 +71,11 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
       frankingPercent: optionalDecimal("Franked %").refine((v) => v === undefined || toDecimal(v).lessThanOrEqualTo(100), "Franked % is at most 100."),
       frankingCredit: optionalDecimal("Franking credit"),
       withholdingTax: optionalDecimal("Withholding tax"),
+      exDate: optionalText(date("Ex-dividend date")),
+    })
+    .refine((d) => d.exDate === undefined || d.exDate <= d.tradeDate, {
+      message: "The ex-dividend date is on or before the payment date.",
+      path: ["exDate"],
     })
     .refine((d) => d.frankingCredit === undefined || d.frankingPercent !== undefined, {
       message: "Enter the franked % with the franking credit.",
@@ -119,6 +124,8 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
         (v) => !PLAIN_DECIMAL.test(v) || toDecimal(v).lessThanOrEqualTo(100),
         "Cost base moved % is at most 100.",
       ),
+      /** Checkbox: "on" when demerger roll-over was NOT chosen (roll-over is the usual case). */
+      noRollover: z.string().optional(),
     })
     .refine((t) => t.code !== t.relatedCode, { message: "The two securities must differ.", path: ["relatedCode"] }),
 ]);
@@ -177,6 +184,7 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         frankingPercent: input.frankingPercent,
         frankingCredit: input.frankingCredit,
         withholdingTax: input.withholdingTax,
+        exDate: input.exDate,
       };
       break;
     case "split":
@@ -190,7 +198,8 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         quantity: input.quantity,
         relatedSecurityId: await resolve(input.relatedCode, input.relatedSecurityName),
         relatedQuantity: input.relatedQuantity,
-        ...(input.cash && !toDecimal(input.cash).isZero() ? { amount: input.cash, price: input.valuePerShare } : {}),
+        ...(input.cash && !toDecimal(input.cash).isZero() ? { amount: input.cash } : {}),
+        ...(input.valuePerShare && toDecimal(input.valuePerShare).greaterThan(0) ? { price: input.valuePerShare } : {}),
       };
       break;
     case "bonus": {
@@ -233,6 +242,7 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
         relatedSecurityId: await resolve(input.relatedCode, input.relatedSecurityName),
         relatedQuantity: input.relatedQuantity,
         costBasePercent: input.costBasePercent,
+        demergerRollover: input.noRollover === "on" ? false : null,
       };
       break;
   }
