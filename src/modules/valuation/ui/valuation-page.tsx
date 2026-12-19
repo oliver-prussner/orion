@@ -7,11 +7,14 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
+import { adjustedReturn, returnAdjustment, type ReturnAdjustment } from "@/core/predictions";
+import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
@@ -234,6 +237,9 @@ async function SecurityView({
   const shown = shownVersion ?? versions[0] ?? null;
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
   const requiredReturnPercent = (await investmentPolicyRepository(db, userId).current())?.requiredReturnPercent ?? null;
+  // Orion's own forecast record for this method and sector (learning from past forecasts).
+  const [trackRecord, sectorOf] = await Promise.all([loadTrackRecord(db, userId), sectorsRepository(db, userId).forSecurities([securityId])]);
+  const adjustment = shown ? returnAdjustment(trackRecord, shown.method, sectorOf.get(securityId) ?? null) : null;
   const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
   const drafts = await valuationDraftsRepository(db, userId).pending(securityId);
   const openDraft = draftId ? drafts.find((d) => d.id === draftId) : undefined;
@@ -292,9 +298,9 @@ async function SecurityView({
 
       {shown ? (
         shown.method === "risked_nav" ? (
-          <ExplorerDetail version={shown} riskAndReward={<RiskAndReward version={shown} requiredReturnPercent={requiredReturnPercent} />} />
+          <ExplorerDetail version={shown} riskAndReward={<RiskAndReward version={shown} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} />} />
         ) : (
-          <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} />
+          <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} />
         )
       ) : (
         <p className="text-sm text-muted">Not valued yet.</p>
@@ -508,7 +514,7 @@ function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: st
   );
 }
 
-function VersionDetail({ version: v, requiredReturnPercent }: { version: DcfValuationVersion; requiredReturnPercent: Decimal | null }) {
+function VersionDetail({ version: v, requiredReturnPercent, adjustment }: { version: DcfValuationVersion; requiredReturnPercent: Decimal | null; adjustment: ReturnAdjustment | null }) {
   const o = v.outputs;
   const c = v.currency;
   const unitName = v.inputs.unit === "1000000" ? "millions" : v.inputs.unit === "1000" ? "thousands" : "units";
@@ -568,7 +574,7 @@ function VersionDetail({ version: v, requiredReturnPercent }: { version: DcfValu
               </li>
             )}
           </ul>
-          <RiskAndReward version={v} requiredReturnPercent={requiredReturnPercent} />
+          <RiskAndReward version={v} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} />
           {o.price.reverse && (
             <div className="mt-3">
               <h5 className="text-sm font-medium">What the price already assumes (reverse DCF)</h5>
@@ -693,7 +699,8 @@ function VersionDetail({ version: v, requiredReturnPercent }: { version: DcfValu
 
 const RISK_TIER_NAMES: Record<string, string> = Object.fromEntries(RISK_TIER_OPTIONS.map((o) => [o.value, o.label]));
 
-function RiskAndReward({ version: v, requiredReturnPercent }: { version: ValuationVersion; requiredReturnPercent: Decimal | null }) {
+function RiskAndReward({ version: v, requiredReturnPercent, adjustment }: { version: ValuationVersion; requiredReturnPercent: Decimal | null; adjustment: ReturnAdjustment | null }) {
+  const adjusted = adjustment?.status === "adjusted" ? adjustment : null;
   const price = v.outputs.price;
   if (!price) return null;
   const atHorizon = price.expectedReturns?.find((h) => h.years === BUY_BELOW_HORIZON_YEARS);
@@ -717,6 +724,7 @@ function RiskAndReward({ version: v, requiredReturnPercent }: { version: Valuati
               <th className="py-1 pr-4 font-normal">Price reaches value by</th>
               <th className="py-1 pr-4 font-normal">Weighted value then</th>
               <th className="py-1 pr-4 font-normal">Yearly return</th>
+              {adjusted && <th className="py-1 pr-4 font-normal">Read through Orion&apos;s record</th>}
             </tr>
           </thead>
           <tbody>
@@ -727,6 +735,7 @@ function RiskAndReward({ version: v, requiredReturnPercent }: { version: Valuati
                 </th>
                 <td className="py-1 pr-4">{perShare(h.expectedValue, v.currency)}</td>
                 <td className="py-1 pr-4">{percent(h.annualReturn)}</td>
+                {adjusted && <td className="py-1 pr-4">{percent(adjustedReturn(h.annualReturn, adjusted).toString())}</td>}
               </tr>
             ))}
           </tbody>
@@ -739,6 +748,15 @@ function RiskAndReward({ version: v, requiredReturnPercent }: { version: Valuati
         The bear value is held flat and base and bull grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
         {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
       </p>
+      {adjustment && (
+        <p className="mt-2 text-sm" role="note" aria-label="Forecast track record">
+          <span className="font-medium">Track record: </span>
+          {adjustment.note}{" "}
+          <Link href="/research/scorecard#track-record" className="underline">
+            See the record
+          </Link>
+        </p>
+      )}
       <BuyBelow expectedValue={atHorizon?.expectedValue ?? null} requiredReturnPercent={requiredReturnPercent} price={price.price} currency={v.currency} />
       <p className="mt-2 text-sm">
         Risk tier: {v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "not chosen"}

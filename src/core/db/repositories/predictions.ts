@@ -34,6 +34,8 @@ export interface StoredPrediction {
   readonly prediction: ScenarioPrediction | FundamentalsPrediction | ExpectedReturnPrediction;
   readonly resolutionRule: ResolutionRule;
   readonly riskTier: string | null;
+  /** The valuation method of the version that made the prediction. */
+  readonly valuationMethod: "dcf" | "risked_nav";
   readonly resolution: {
     readonly resolvedOn: PlainDate;
     readonly outcome: ResolutionOutcome | FundamentalsOutcome;
@@ -60,14 +62,15 @@ const snapshot = (row: object) => JSON.parse(JSON.stringify(row)) as Record<stri
 export function predictionsRepository(db: Database, userId: string) {
   const select = () =>
     db
-      .select({ p: predictions, r: predictionResolutions, ticker: securities.ticker, exchangeCode: exchanges.code })
+      .select({ p: predictions, r: predictionResolutions, ticker: securities.ticker, exchangeCode: exchanges.code, method: valuationVersions.method })
       .from(predictions)
+      .innerJoin(valuationVersions, eq(predictions.valuationVersionId, valuationVersions.id))
       .innerJoin(securities, eq(predictions.securityId, securities.id))
       .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
       .leftJoin(predictionResolutions, eq(predictionResolutions.predictionId, predictions.id));
 
   type Row = Awaited<ReturnType<ReturnType<typeof select>["execute"]>>[number];
-  const toStored = ({ p, r, ticker, exchangeCode }: Row): StoredPrediction => ({
+  const toStored = ({ p, r, ticker, exchangeCode, method }: Row): StoredPrediction => ({
     id: p.id,
     securityId: p.securityId,
     ticker,
@@ -82,6 +85,7 @@ export function predictionsRepository(db: Database, userId: string) {
     prediction: p.prediction as StoredPrediction["prediction"],
     resolutionRule: p.resolutionRule as StoredPrediction["resolutionRule"],
     riskTier: p.riskTier,
+    valuationMethod: method,
     resolution: r
       ? {
           resolvedOn: plainDate(r.resolvedOn),
