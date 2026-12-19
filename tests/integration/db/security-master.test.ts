@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sectorsRepository, sharedSectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -45,5 +46,36 @@ describe("security master successors and ISINs (#257)", () => {
     await add("AAA");
     await expect(add("BBB")).rejects.toThrow();
     await add("CCC", "delisted");
+  });
+
+  it("adds an exchange-wide list once, keeps existing names, and stores shared sectors in bulk", async () => {
+    const { client, db } = await createTestDatabase();
+    await createUser(client, USER, "alice@example.com");
+    const repo = securityMasterRepository(db);
+    const mine = await repo.ensure({ exchangeCode: "ASX", ticker: "AAA", name: "Alpha (my name)", type: "stock", currency: "AUD" }, USER, "test");
+    const list = [
+      { ticker: "AAA", name: "ALPHA LIMITED" },
+      { ticker: "BBB", name: "BETA LIMITED" },
+      { ticker: "CCC", name: "GAMMA LIMITED" },
+    ];
+    const first = await repo.addListings("ASX", "AUD", list);
+    expect(first.added).toBe(2);
+    expect(first.ids.get("AAA")).toBe(mine.id);
+    expect((await repo.addListings("ASX", "AUD", list)).added).toBe(0);
+    const names = await client.query<{ ticker: string; name: string }>(`select ticker, name from securities order by ticker`);
+    expect(names.rows.map((r) => r.name)).toEqual(["Alpha (my name)", "BETA LIMITED", "GAMMA LIMITED"]);
+
+    const shared = sharedSectorsRepository(db);
+    const items = [...first.ids].map(([ticker, securityId]) => ({ securityId, sector: ticker === "CCC" ? ("Energy" as const) : ("Materials" as const), source: "ASX GICS industry group" }));
+    expect(await shared.setMany(items, "2026-12-19")).toBe(3);
+    expect(await shared.setMany(items, "2026-12-20")).toBe(0);
+    expect(await shared.setMany([{ ...items[2]!, sector: "Utilities" }], "2026-12-21")).toBe(1);
+    expect(await sectorsRepository(db, USER).forSecurities([...first.ids.values()])).toEqual(
+      new Map([
+        [first.ids.get("AAA")!, "Materials"],
+        [first.ids.get("BBB")!, "Materials"],
+        [first.ids.get("CCC")!, "Utilities"],
+      ]),
+    );
   });
 });

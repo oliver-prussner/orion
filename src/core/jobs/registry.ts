@@ -12,6 +12,7 @@ import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
@@ -21,7 +22,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -32,6 +33,7 @@ import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-stat
 import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { COMPRESS_RAW_RESPONSES_JOB, compressRawResponsesHandler } from "./handlers/compress-raw-responses";
+import { SYNC_ASX_LISTINGS_JOB, syncAsxListingsHandler } from "./handlers/sync-asx-listings";
 import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec-sectors";
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
@@ -85,6 +87,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       events: sharedEventsRepository(db),
     }),
     [COMPRESS_RAW_RESPONSES_JOB]: compressRawResponsesHandler({ compress: (before, limit) => compressOldProviderResponses(db, before, limit) }),
+    [SYNC_ASX_LISTINGS_JOB]: syncAsxListingsHandler({
+      fetchList: () => fetchAsxListedCompanies({ store }),
+      securities: securityMasterRepository(db),
+      shared: sharedSectorsRepository(db),
+    }),
     [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
       targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
       fetchIndustry: (cik) => fetchSecIndustry({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik),
@@ -170,6 +177,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
   // Sectors for US securities that have none, from SEC industry codes (#187); reuses the filings responses.
   { type: SYNC_SEC_SECTORS_JOB, ...MARKETS_CLOSED },
+  // Every ASX-listed company in the security master with its shared sector (#203, #257), from ASX's free list.
+  { type: SYNC_ASX_LISTINGS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
