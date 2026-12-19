@@ -64,6 +64,8 @@ export const researchVersions = pgTable(
     summary: text("summary").notNull(),
     /** The overall assessment: ratings per dimension and the conclusion. */
     assessment: jsonb("assessment").notNull(),
+    /** Structured analyst fields (issue #248; AnalystFieldsSchema in core/research/analyst-fields), null for files without them. */
+    analyst: jsonb("analyst"),
     /** e.g. "claude.ai, Claude Opus 5.5". */
     producedBy: text("produced_by").notNull(),
     /** The AI run (manual import or API) that produced it. */

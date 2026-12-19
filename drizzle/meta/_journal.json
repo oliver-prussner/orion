@@ -330,6 +330,13 @@
       "when": 1797685043635,
       "tag": "0046_buy_gate_override",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797686819192,
+      "tag": "0047_research_analyst_fields",
+      "breakpoints": true
     }
   ]
 }

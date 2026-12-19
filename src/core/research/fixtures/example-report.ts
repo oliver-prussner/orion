@@ -93,5 +93,17 @@ export function exampleResearchFile(): ResearchFile {
         conclusion: "Insufficient evidence to form a view until the feasibility study is published [C11].",
       },
     },
+    analyst: {
+      metricsToTrack: [
+        { name: "Cash at bank", latest: "42.5", unit: "A$m", period: "Q1 FY2027", worryIf: "falls_below", threshold: "20", why: "Below this a raise is likely before the study.", claimRef: "C6" },
+        { name: "Shares on issue", worryIf: "rises", why: "Dilution reduces value per share." },
+      ],
+      catalysts: [{ date: "2027-03-01", certainty: "expected", description: "Made-up feasibility study release", whatToWatch: "Capital cost against the scoping study.", claimRef: "C8" }],
+      ownership: { insiderPercent: "8.5", substantialHolders: [{ holder: "Made-up Holdings", percent: "6.1", asOf: "2026-11-30" }], claimRefs: ["C5"] },
+      incentives: { summary: "Made-up: performance rights vest on the share price only, not on value per share.", claimRefs: [] },
+      variantPerception: { consensus: "Made-up: the market treats the deposit as certain.", orionView: "Made-up: the study could show higher costs.", whyDifferent: "Made-up: costs in the region have risen.", claimRefs: ["C9"] },
+      baseRates: [{ statement: "Made-up: most explorers never reach production." }],
+      preMortem: { story: "Made-up: the study came in over budget and the raise was deeply discounted.", earlyWarnings: ["Study delayed", "Cash below A$20m"] },
+    },
   };
 }
