@@ -4,6 +4,7 @@ import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/a
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";
@@ -27,10 +28,10 @@ beforeAll(async () => {
 });
 
 describe("Orion connector tools", () => {
-  it("names every tool once and marks only the draft save as a write", () => {
+  it("names every tool once and marks only the two saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -51,6 +52,20 @@ describe("Orion connector tools", () => {
     expect(view.versionId).toBe(result.versionId);
     expect(view.status).toBe("draft");
     expect(view.sections[0]!.claims[0]).toMatchObject({ category: "company_reported", source: { url: "https://example.com/egx/annual-report-2026.pdf" } });
+  });
+
+  it("gives statements instructions and saves a checked statements file", async () => {
+    const instructions = await call(ALICE, "get_statements_instructions", { exchange: "ASX", code: "zzx", name: "Example Ltd" });
+    expect(instructions).toMatchObject({ ok: true, result: { instructions: expect.stringContaining("Example Ltd (ASX:ZZX)") } });
+
+    const bad = exampleStatementsFile();
+    bad.periods[0]!.balanceSheet.find((l) => l.code === "total_assets")!.value = "1";
+    const refused = await call(ALICE, "save_statements", { file: JSON.stringify(bad) });
+    expect(refused.ok).toBe(false);
+    if (!refused.ok) expect(refused.problems).toEqual(expect.arrayContaining([expect.stringContaining("FY2026 balance sheet")]));
+
+    const saved = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
+    expect(saved).toMatchObject({ ok: true, result: { saved: 6, periods: ["FY2026", "FY2025"], warnings: [] } });
   });
 
   it("refuses a file that does not pass the research checks, saving nothing", async () => {

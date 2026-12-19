@@ -15,6 +15,8 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
+| `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
+| `save_statements` | Checks a statements file and stores the statements as company-reported figures | Statements only |
 
 Tools never change transactions, publish research or trade. Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
