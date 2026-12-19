@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { bigint, boolean, check, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { bigint, boolean, check, date, index, integer, pgEnum, pgPolicy, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { id } from "./columns";
 import { users } from "./core";
@@ -71,5 +71,48 @@ export const claimReviews = pgTable(
     index("claim_reviews_claim_idx").on(t.claimId, t.reviewedAt),
     check("claim_reviews_note_length", sql`note is null or char_length(btrim(note)) between 1 and 1000`),
     ...appendOnly("claim_reviews", t.userId),
+  ],
+).enableRLS();
+
+/**
+ * Claim checks by Claude through the connector (issue #238, D-044): a model
+ * read the cited source and says whether it supports the claim. Drafts only:
+ * each waits for ollie to accept (which records a claim review) or dismiss it.
+ */
+export const claimCheckVerdictEnum = pgEnum("claim_check_verdict", ["supported", "contradicted", "not_found"]);
+export const claimCheckStatusEnum = pgEnum("claim_check_status", ["pending", "accepted", "dismissed"]);
+
+export const claimChecks = pgTable(
+  "claim_checks",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claims.id, { onDelete: "cascade" }),
+    verdict: claimCheckVerdictEnum("verdict").notNull(),
+    /** The passage of the source the verdict rests on, quoted as read. */
+    excerpt: text("excerpt"),
+    /** The date the checker read the source. */
+    sourceReadOn: date("source_read_on").notNull(),
+    note: text("note"),
+    /** Who checked, e.g. "Claude via the Orion connector". */
+    checkedBy: text("checked_by").notNull(),
+    status: claimCheckStatusEnum("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("claim_checks_claim_idx").on(t.claimId, t.createdAt),
+    check("claim_checks_excerpt", sql`(verdict = 'not_found') or char_length(btrim(coalesce(excerpt, ''))) between 1 and 2000`),
+    check("claim_checks_excerpt_length", sql`excerpt is null or char_length(excerpt) <= 2000`),
+    check("claim_checks_note_length", sql`note is null or char_length(btrim(note)) between 1 and 1000`),
+    check("claim_checks_checked_by", sql`char_length(checked_by) between 1 and 200`),
+    check("claim_checks_decided", sql`(status = 'pending') = (decided_at is null)`),
+    pgPolicy("claim_checks_select_own", { for: "select", to: authenticatedRole, using: own(t.userId) }),
+    pgPolicy("claim_checks_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
+    pgPolicy("claim_checks_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),
   ],
 ).enableRLS();
