@@ -81,6 +81,20 @@ describe("manual entry", () => {
     expect([holding("KID").quantity.toString(), holding("KID").costBase.toFixed(2), holding("KID").firstAcquiredOn]).toEqual(["100", "900.00", "2025-01-02"]);
   });
 
+  it("records sold rights as a gain with the holding unchanged (hand-worked)", async () => {
+    const acct = (await deps().portfolio.createAccount({ name: "Rights", broker: "CommSec", baseCurrency: "AUD" })).id;
+    const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
+    await put({ type: "buy", tradeDate: "2024-01-10", code: "RTS", securityName: "RIGHTS MINING LTD", quantity: "100", price: "5", fees: "0", settlementDate: "", reference: "" });
+    // Rights sold for 42.50 after brokerage: all gain, dated from the 2024-01-10 purchase (508 days).
+    await put({ type: "rights_sale", tradeDate: "2025-06-01", code: "RTS", amount: "42.50" });
+    const state = await accountState(deps().portfolio, acct);
+    expect([state.holdings[0]!.quantity.toString(), state.holdings[0]!.costBase.toFixed(2)]).toEqual(["100", "500.00"]);
+    expect(state.realisedGains.map((g) => [g.gain.toFixed(2), g.acquiredOn, g.daysHeld])).toEqual([["42.50", "2024-01-10", 508]]);
+    await expect(
+      deps().portfolio.addTransaction({ accountId: acct, type: "rights_sale", tradeDate: "2025-01-01", securityId: state.holdings[0]!.securityId, currency: "AUD" }, "test"),
+    ).rejects.toThrow();
+  });
+
   it("refuses badly shaped corporate actions at the database", async () => {
     const repo = deps().portfolio;
     const par = (await securityMasterRepository(db).findActive("ASX", ["PAR"])).get("PAR")!.id;
