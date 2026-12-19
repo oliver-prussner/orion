@@ -14,3 +14,4 @@ export * from "./sic-sectors";
 export * from "./adapters/asic-short-positions";
 export * from "./adapters/asx-listed-companies";
 export * from "./adapters/rba-cash-rate";
+export * from "./adapters/abs-releases";
