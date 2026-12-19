@@ -22,6 +22,8 @@ import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
 import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
+import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
+import { listFilings, resolveCompany } from "@/core/sources/financial-filings";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
@@ -60,6 +62,14 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [SYNC_ASX_ANNOUNCEMENTS_JOB]: syncAsxAnnouncementsHandler({
+      // Free plan key (D-042); a missing key skips the job plainly.
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      list: (key, options) => listFilings(key, options),
+      resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
@@ -116,6 +126,9 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
+  // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
+  // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
+  { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
   // RBA cash rate changes as market-wide events (#199), one free request.
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
   // Checks on the stored prices and statements, after the syncs above.

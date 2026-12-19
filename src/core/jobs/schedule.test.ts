@@ -23,4 +23,12 @@ describe("daily job schedule", () => {
     expect(isDue(job, now)).toBe(true);
     expect(dailyJobRequest(job, now).idempotencyKey).toBe("sync-events:2026-12-20");
   });
+
+  it("keys an hourly job by its local day and hour", () => {
+    const job = { type: "sync-asx-announcements", timeZone: "Australia/Sydney", earliestHour: 9, hourly: true };
+    // 2026-12-20 00:05 UTC is 11:05 Sydney (AEDT).
+    expect(dailyJobRequest(job, new Date("2026-12-20T00:05:00Z")).idempotencyKey).toBe("sync-asx-announcements:2026-12-20T11");
+    expect(dailyJobRequest(job, new Date("2026-12-20T00:55:00Z")).idempotencyKey).toBe("sync-asx-announcements:2026-12-20T11");
+    expect(dailyJobRequest(job, new Date("2026-12-20T01:05:00Z")).idempotencyKey).toBe("sync-asx-announcements:2026-12-20T12");
+  });
 });
