@@ -3,12 +3,13 @@ import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleDebateFile } from "@/core/research/fixtures/example-debate";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("run bull, bear and judge rounds on a published bear case", async ({ page }) => {
-  const code = `D${String(Date.now()).slice(-5)}`;
+  const code = securityCode("J");
   const name = "Debate Test Ltd (made-up)";
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let securityId: string;

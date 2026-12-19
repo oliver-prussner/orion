@@ -3,12 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { bearCaseDebatesRepository } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { readPillars } from "@/core/theses/structure";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import {
   OUTCOME_LABELS,
   outcomeCounts,
@@ -18,6 +17,7 @@ import { deleteDebateDraftAction } from "./debate-actions";
 import { AdoptKillCriterionForm, PublishDebateForm } from "./debate-forms";
 import { ResearchText } from "./research-text";
 import { ClaimList } from "./version-page";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const OUTCOME_STYLE: Record<DebateOutcome, string> = {
   answered: "text-green-700",
@@ -57,9 +57,9 @@ async function DebateContent({
   const { debateId } = await params;
   if (!databaseConfigured() || !z.uuid().safeParse(debateId).success)
     notFound();
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const view = await bearCaseDebatesRepository(db, user.id).get(debateId);
   if (!view) notFound();
   const d = view.debate;

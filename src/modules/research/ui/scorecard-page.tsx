@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import type { GroupScore } from "@/core/predictions";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
 import { PredictionTable } from "./predictions-section";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
 
@@ -37,13 +36,13 @@ const score = (d: Decimal | null) => (d === null ? "–" : d.toFixed(3));
 
 async function ScorecardContent() {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const [{ predictions, scorecard }, decisions, forecasts] = await Promise.all([
-    loadScorecard(getDb(), user.id),
-    loadDecisionScores(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
-    loadForecastAccuracy(getDb(), user.id),
+    loadScorecard(db, user.id),
+    loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
+    loadForecastAccuracy(db, user.id),
   ]);
 
   return (

@@ -1,16 +1,15 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -61,9 +60,9 @@ function format(d: Decimal, field: ScreenField | undefined): string {
 
 async function DiscoverContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const params = await searchParams;
   const tier = all(params.tier)[0] as CoverageTier | undefined;
   const newSectorsOnly = all(params.newSectors)[0] === "1";
@@ -86,16 +85,16 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   }
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const relationships = relationshipsRepository(getDb(), user.id);
-  const ideasRepo = ideasRepository(getDb(), user.id);
+  const relationships = relationshipsRepository(db, user.id);
+  const ideasRepo = ideasRepository(db, user.id);
   const [discovery, ideas, themeRows, signals] = await Promise.all([
-    loadDiscovery(getDb(), user.id, today, criteria),
+    loadDiscovery(db, user.id, today, criteria),
     ideasRepo.pipeline(),
     relationships.listEntities("theme"),
     ideasRepo.signals(),
   ]);
   const found = foundByOrion(signals);
-  const foundSecurities = await securityMasterRepository(getDb()).findByIdsWithExchange(found.map((s) => s.securityId));
+  const foundSecurities = await securityMasterRepository(db).findByIdsWithExchange(found.map((s) => s.securityId));
   const stageOf = new Map(ideas.map((i) => [i.securityId, i.stage]));
   const themes = await Promise.all(
     themeRows.map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })),

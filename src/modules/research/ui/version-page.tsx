@@ -4,11 +4,10 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { evidenceChecksRepository, type ClaimCheckRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { claimCheckSummary, evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
 import { ASSESSMENT_DIMENSIONS } from "@/core/research/report-file";
@@ -22,6 +21,7 @@ import { AnalystSection } from "./analyst-section";
 import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { AnalystFieldsSchema } from "@/core/research/analyst-fields";
 import { ResearchText } from "./research-text";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const Assessment = z.object({
   ratings: z.array(z.object({ dimension: z.string(), view: z.string(), uncertainty: z.string(), reasoning: z.string() })),
@@ -42,12 +42,12 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
   await connection();
   const { versionId } = await params;
   if (!databaseConfigured() || !z.uuid().safeParse(versionId).success) notFound();
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const repo = researchRepository(getDb(), user.id);
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
+  const repo = researchRepository(db, user.id);
   const view = await repo.getVersion(versionId);
   if (!view) notFound();
-  const db = getDb();
   const versions = (await repo.listReports()).find((r) => r.report.id === view.report.id)?.versions ?? [];
   const hasPublished = versions.some((v) => v.status === "published" && v.id !== versionId);
   const refreshes = versions.find((v) => v.id === view.version.refreshesVersionId) ?? null;

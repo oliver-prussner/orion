@@ -1,11 +1,12 @@
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and promises only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("record a management promise and its outcome, and see the share kept (#254)", async ({ page }) => {
-  const code = `M${String(Date.now()).slice(-5)}`;
+  const code = securityCode("L");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let id: string;
   try {

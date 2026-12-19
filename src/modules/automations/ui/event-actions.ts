@@ -10,15 +10,16 @@ import { getDb } from "@/core/db/server";
 import { EventFormError, parseEventForm } from "../services/event-form";
 import { parseShareForm, ShareFormError } from "../services/share-form";
 import type { FormState } from "./actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const PATH = "/automations";
 const Id = z.uuid();
 
 /** Records an announcement ollie read, as a typed-in event (issue #199). */
 export async function addEventAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   try {
     const { code, priceSensitive, ...entry } = parseEventForm(form, automationsToday());
     const security = (await securityMasterRepository(db).findActive("ASX", [code])).get(code);
@@ -42,9 +43,9 @@ export async function deleteEventAction(form: FormData): Promise<void> {
 
 /** Saves a link shared from another app as a typed-in event (PWA share target, issue #199). */
 export async function shareLinkAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   try {
     const share = parseShareForm(form, automationsToday());
     const security = (await securityMasterRepository(db).findActive(share.exchange, [share.code])).get(share.code);

@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type RatioDefinition } from "@/core/finance";
 import { MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CriterionResult, type ScreenCriterion, type ScreenValue } from "@/core/research/discovery";
 import { orionExchange } from "@/core/research/universe";
 import { loadMarketScan, MARKET_SCAN_DEFINITIONS, type MarketScanRow } from "../services/market-scan";
 import { spotFromMarketScanAction } from "./market-scan-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -59,9 +58,9 @@ function spotReason(year: number, results: readonly CriterionResult[]): string {
 
 async function MarketScanContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db } = ctx;
   const params = await searchParams;
   const fields = all(params.field);
   const operators = all(params.op);
@@ -90,7 +89,7 @@ async function MarketScanContent({ searchParams }: { searchParams: SearchParams 
   }
   const back = `/research/discover/market${query.size ? `?${query}` : ""}`;
 
-  const scan = await loadMarketScan(getDb(), dateInTimeZone(new Date(), "Australia/Sydney"), criteria);
+  const scan = await loadMarketScan(db, dateInTimeZone(new Date(), "Australia/Sydney"), criteria);
   const passing = scan.rows.filter((r) => r.result.passedAll);
 
   return (

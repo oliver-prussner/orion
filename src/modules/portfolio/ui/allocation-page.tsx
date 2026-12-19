@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import {
   SECTORS,
   sectorsRepository,
   type Sector,
 } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import {
   allocationBy,
   concentration,
@@ -28,6 +27,7 @@ import {
   Notice,
   typeName,
 } from "./exposure-table";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */
 export function AllocationPage() {
@@ -60,10 +60,10 @@ async function AllocationContent() {
         to show yet.
       </Notice>
     );
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
-  const db = getDb();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const snapshot = await portfolioSnapshot(db, user.id, today);
   if (snapshot.accounts.length === 0)
