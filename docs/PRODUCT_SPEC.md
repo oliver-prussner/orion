@@ -168,7 +168,7 @@ Automatic trading; public registration; tax reporting; options, futures and cryp
 
 ## 17. Decision quality (added 2026-12-19)
 
-- **Investment policy**: ollie's goals, horizon, maximum position size, maximum share in speculative ideas and required return, stored as versioned data. Orion checks decisions against it and says when one breaks it.
+- **Investment policy**: ollie's goals, horizon, maximum position size, maximum share in speculative ideas and required return, stored as versioned data. Orion checks decisions against it and says when one breaks it. The Dashboard shows each limit as a pass/fail rule for the current portfolio (over, near or within the limit).
 - **Structured theses**: each thesis version has pillars; each pillar has indicators (a stored metric with a threshold, or a manual check) and kill criteria. Orion tracks each indicator's status over time and shows thesis health. Sell conditions are recorded before a buy.
 - **Risk and reward per idea**: probabilities on bear, base and bull are required before a buy decision; expected return over 1, 3 and 5 years; downside-to-upside ratio; a risk tier (quality, value, growth, speculative).
 - **Market-implied expectations**: a reverse DCF shows the growth and margins the current price requires.
