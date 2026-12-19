@@ -4,7 +4,9 @@
 #   2. the journal (drizzle/meta/_journal.json) lists exactly those files, in order;
 #   3. no migration that already exists on the base branch was changed, renamed or removed
 #      (an applied migration is never edited: add a new one instead);
-#   4. no new migration reuses a number that the base branch already has under another name.
+#   4. no new migration reuses a number that the base branch already has under another name;
+#   5. decision numbers in docs/DECISIONS.md (## D-NNN) are unique, contiguous, and a new one
+#      does not reuse a number the base branch already gave another decision.
 # Usage: scripts/db/check-migrations.sh [base-ref]   (default origin/main)
 set -euo pipefail
 base=${1:-origin/main}
@@ -49,5 +51,23 @@ else
   echo "Base ref $base not found; skipped the comparison with the base branch."
 fi
 
-if [ "$problems" -eq 0 ]; then echo "Migrations check passed: ${#files[@]} files, numbers contiguous, journal in step, none changed against $base."; fi
+# 5. Decision numbers.
+decisions=$(grep -oE '^## D-[0-9]{3}' docs/DECISIONS.md | sed 's/## D-//')
+dups=$(echo "$decisions" | sort | uniq -d)
+[ -z "$dups" ] || err "docs/DECISIONS.md: decision number(s) used twice: $(for d in $dups; do printf 'D-%s ' "$d"; done). Take the next free number."
+last=$(echo "$decisions" | sort -n | tail -1)
+count=$(echo "$decisions" | wc -l)
+[ "$((10#$last))" -eq "$count" ] || err "docs/DECISIONS.md: $count decisions but the last is D-$last; numbers must run D-001, D-002, ... without gaps."
+if git rev-parse --verify -q "$base" >/dev/null; then
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    num=$(echo "$line" | grep -oE 'D-[0-9]{3}')
+    here=$(grep -E "^## $num " docs/DECISIONS.md || true)
+    if [ -z "$here" ]; then err "docs/DECISIONS.md: $num exists on $base but not here. Decisions are never removed or renumbered."
+    elif [ "$here" != "$line" ]; then err "docs/DECISIONS.md: the heading of $num differs from $base (\"$line\"). Another branch took that number first: give yours the next free number."
+    fi
+  done < <(git show "$base:docs/DECISIONS.md" 2>/dev/null | grep -E '^## D-[0-9]{3} ')
+fi
+
+if [ "$problems" -eq 0 ]; then echo "Check passed: ${#files[@]} migrations, numbers contiguous, journal in step, none changed against $base; decision numbers unique."; fi
 exit $problems

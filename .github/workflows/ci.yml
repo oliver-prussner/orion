@@ -44,7 +44,7 @@ jobs:
       - run: npm run typecheck
       - name: Migrations match the schema
         run: npm run db:check
-      - name: Migration numbers are unique and applied migrations unchanged (D-034)
+      - name: Migration and decision numbers are unique, applied migrations unchanged (D-034)
         run: |
           git fetch -q origin main
           scripts/db/check-migrations.sh origin/main

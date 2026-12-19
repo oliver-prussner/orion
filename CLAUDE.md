@@ -60,7 +60,7 @@ At the end of a substantial session, add a dated line to `docs/CHANGELOG.md`, up
 ### Merging and migrations (D-034)
 
 - Rebase or merge `main` into the branch right before merging, and merge only when the checks on that fresh commit are green. One merge at a time: wait for the merge's own CI run on `main` (and the migration rehearsal, when migrations changed) before the next merge.
-- Never hand-edit a migration that exists on `main`, never reuse its number and never rename it. When numbers clash, delete your own migration and its snapshot, restore `drizzle/meta/_journal.json` from `main`, and regenerate with `npm run db:generate`. CI fails on a duplicate, a gap, a journal mismatch or a changed applied migration (`scripts/db/check-migrations.sh`).
+- Never hand-edit a migration that exists on `main`, never reuse its number and never rename it. When numbers clash, delete your own migration and its snapshot, restore `drizzle/meta/_journal.json` from `main`, and regenerate with `npm run db:generate`. CI fails on a duplicate, a gap, a journal mismatch or a changed applied migration, and on a decision number used twice in `docs/DECISIONS.md` (`scripts/db/check-migrations.sh`).
 - Migrations reach the dev database only after they have been applied to a throwaway copy of it (`.github/workflows/migrate-dev.yml`). Production is migrated by hand from that workflow once the production project exists.
 - Branches named `claude/*` are not built by Vercel; only `main` deploys. Keep pushes on a pull request to a few per day (Vercel Hobby allows 100 deployments a day in total).
 - Notes about what was built go in `docs/CHANGELOG.md` (one dated line per change, newest first). Edit `docs/PROGRESS.md` only when the status itself changes.
