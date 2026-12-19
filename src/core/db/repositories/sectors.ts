@@ -9,7 +9,7 @@ export { SECTORS };
 export type Sector = (typeof SECTORS)[number];
 export const isSector = (value: string): value is Sector => (SECTORS as readonly string[]).includes(value);
 
-/** Sector per security (issue #37), set by hand; every change audited. */
+/** Sector per security (issue #37), set by hand or filled from an import (#187); every change audited. */
 export function sectorsRepository(db: Database, userId: string) {
   return {
     /** Sector by security id, for the given securities. */
@@ -49,6 +49,36 @@ export function sectorsRepository(db: Database, userId: string) {
         }
         const [row] = await tx.insert(securitySectors).values({ userId, securityId, sector, source: "manual" }).returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "security_sectors", entityId: row!.id, after: { securityId, sector } });
+      });
+    },
+
+    /**
+     * Sets sectors from an imported file (for example a CommSec watchlist
+     * download) for securities that have none yet. A sector already set, by
+     * hand or an earlier import, is never overwritten. Returns how many were set.
+     */
+    async fillMissing(items: readonly { securityId: string; sector: Sector }[], source: string): Promise<number> {
+      const wanted = new Map<string, Sector>();
+      for (const item of items) {
+        if (!isSector(item.sector)) throw new RangeError(`unknown sector: ${String(item.sector)}`);
+        if (!wanted.has(item.securityId)) wanted.set(item.securityId, item.sector);
+      }
+      if (wanted.size === 0) return 0;
+      return db.transaction(async (tx) => {
+        const existing = await tx
+          .select({ securityId: securitySectors.securityId })
+          .from(securitySectors)
+          .where(and(eq(securitySectors.userId, userId), inArray(securitySectors.securityId, [...wanted.keys()])));
+        const taken = new Set(existing.map((r) => r.securityId));
+        const rows = [...wanted].filter(([securityId]) => !taken.has(securityId)).map(([securityId, sector]) => ({ userId, securityId, sector, source }));
+        if (rows.length === 0) return 0;
+        const inserted = await tx.insert(securitySectors).values(rows).onConflictDoNothing().returning();
+        if (inserted.length > 0) {
+          await tx.insert(auditLog).values(
+            inserted.map((r) => ({ userId, actor: "user" as const, action: "create" as const, entityType: "security_sectors", entityId: r.id, after: { securityId: r.securityId, sector: r.sector, source } })),
+          );
+        }
+        return inserted.length;
       });
     },
   };

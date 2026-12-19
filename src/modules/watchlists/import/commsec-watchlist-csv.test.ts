@@ -18,9 +18,17 @@ describe("parseCommsecWatchlistCsv", () => {
   it("reads code, name, entry and target prices and the date added; ignores CommSec's quote columns", () => {
     const entries = parseCommsecWatchlistCsv(file(row("AAA", "ALPHA EXAMPLE LTD", "35.13", "", "28/10/2026"), row("BBB", "BETA EXAMPLE PLC", "-", "2.10")));
     expect(entries).toEqual([
-      { exchange: "ASX", code: "AAA", name: "ALPHA EXAMPLE LTD", addedOn: "2026-10-28", entryPrice: "35.13", targetPrice: null },
-      { exchange: "ASX", code: "BBB", name: "BETA EXAMPLE PLC", addedOn: "2025-06-07", entryPrice: null, targetPrice: "2.10" },
+      { exchange: "ASX", code: "AAA", name: "ALPHA EXAMPLE LTD", addedOn: "2026-10-28", entryPrice: "35.13", targetPrice: null, sector: "Health Care" },
+      { exchange: "ASX", code: "BBB", name: "BETA EXAMPLE PLC", addedOn: "2025-06-07", entryPrice: null, targetPrice: "2.10", sector: "Health Care" },
     ]);
+  });
+
+  it("keeps only CommSec sectors that are one of Orion's 11 sector names", () => {
+    const other = row("CCC", "GAMMA EXAMPLE LTD").replace(",Health Care,", ",Not Applicable,");
+    const lower = row("DDD", "DELTA EXAMPLE LTD").replace(",Health Care,", ",health  care,");
+    expect(parseCommsecWatchlistCsv(file(other, lower)).map((e) => e.sector)).toEqual([null, "Health Care"]);
+    const noSector = file(row("EEE", "E")).replace(",Sector,", ",Sectr,");
+    expect(parseCommsecWatchlistCsv(noSector)[0]!.sector).toBeNull();
   });
 
   it("reads a file without a trailing newline or byte-order mark", () => {
