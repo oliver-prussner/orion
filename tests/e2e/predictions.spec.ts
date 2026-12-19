@@ -43,8 +43,9 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   await page.getByRole("link", { name: "Prediction scorecard" }).click();
   await expect(page.getByRole("heading", { name: "Prediction scorecard", level: 1 })).toBeVisible();
   const row = page.getByRole("row").filter({ hasText: `ASX:${code}` });
-  await expect(row).toContainText("Closest: base; realised 10.0% a year (close 13.31 on 2026-01-02); Brier 0.375");
-  await expect(page.getByRole("table", { name: "Average Brier score by risk tier" })).toContainText("Growth");
+  await expect(row).toContainText("Price nearest base; realised 10.0% a year (close 13.31 on 2026-01-02); Brier 0.375");
+  // A method 1 scenario row was scored on price, so it counts as price convergence, not in the tier tables.
+  await expect(page.getByText(/^Scored on where the share price went instead: 0\.375 over 1\./)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Forecast figures against reported results" })).toBeVisible();
   const axe = await new AxeBuilder({ page }).analyze();
