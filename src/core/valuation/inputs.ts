@@ -4,6 +4,7 @@ import {
   currency as toCurrency,
   impliedDiscountRate,
   isCurrencyCode,
+  reverseDcf,
   SCENARIO_NAMES,
   sensitivityTable,
   toDecimal,
@@ -12,6 +13,7 @@ import {
   wacc,
   type DcfInputs,
   type DcfResult,
+  type ReverseDcfAssumption,
   type ScenarioName,
   type ScenarioSet,
 } from "@/core/finance";
@@ -174,6 +176,24 @@ export interface PriceOutput {
   /** Margin of safety at the bear and bull values, so the spread of outcomes is visible. */
   readonly bearUpside: string;
   readonly bullUpside: string;
+  /**
+   * Reverse DCF on the base case: the single revenue growth (or EBIT margin) across
+   * the forecast years that the price needs, other inputs unchanged. Absent on
+   * versions saved before it existed; `error` when no value in the range fits.
+   */
+  readonly reverse?: { readonly revenueGrowth: ReverseOutput; readonly ebitMargin: ReverseOutput };
+}
+
+export type ReverseOutput = { readonly implied: string; readonly entered: string; readonly gap: string; readonly monotonic: boolean } | { readonly error: string };
+
+function reverseOutput(inputs: DcfInputs, price: string, assumption: ReverseDcfAssumption): ReverseOutput {
+  try {
+    const r = reverseDcf(inputs, price, assumption);
+    return { implied: s(r.implied), entered: s(r.entered), gap: s(r.gap), monotonic: r.monotonic };
+  } catch (error) {
+    if (!(error instanceof ValuationError)) throw error;
+    return { error: error.message };
+  }
 }
 
 const s = (d: { toString(): string }) => d.toString();
@@ -250,6 +270,7 @@ export function runValuation(inputs: ValuationInputs): ValuationOutputs {
       impliedReturn,
       bearUpside: s(result.results.bear.valuePerShare.dividedBy(p).minus(1)),
       bullUpside: s(result.results.bull.valuePerShare.dividedBy(p).minus(1)),
+      reverse: { revenueGrowth: reverseOutput(set.base, s(p), "revenue_growth"), ebitMargin: reverseOutput(set.base, s(p), "ebit_margin") },
     };
   }
 

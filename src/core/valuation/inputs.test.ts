@@ -24,6 +24,15 @@ describe("runValuation", () => {
     expect(Number(out.price!.impliedReturn)).toBeGreaterThan(0.1);
   });
 
+  it("adds the reverse DCF: a price below the value needs less growth and a lower margin than entered", () => {
+    const { revenueGrowth, ebitMargin } = out.price!.reverse!;
+    if ("error" in revenueGrowth || "error" in ebitMargin) throw new Error("expected solutions");
+    expect(fixed(revenueGrowth.entered)).toBe("0.100000");
+    expect(Number(revenueGrowth.gap)).toBeLessThan(0);
+    expect(fixed(ebitMargin.entered)).toBe("0.200000");
+    expect(Number(ebitMargin.gap)).toBeLessThan(0);
+  });
+
   it("builds a 5 x 5 sensitivity table centred on the base case", () => {
     expect(out.sensitivity.rows).toEqual(["0.08", "0.09", "0.1", "0.11", "0.12"]);
     expect(out.sensitivity.columns).toEqual(["0.01", "0.015", "0.02", "0.025", "0.03"]);

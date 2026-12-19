@@ -8,6 +8,8 @@ Last updated: 2026-12-16
 
 ## Completed
 
+- 2026-12-19 Vision assessment against ollie's long-term vision message: proposed amendments to PRODUCT_SPEC (§1, §16 to §19), ROADMAP (§2a), ARCHITECTURE (§12) and decisions D-031, D-032; approved by ollie the same day.
+
 - 2026-12-09 First tracker-style spec drafted, then superseded by ollie's master directive.
 - 2026-12-09 Decided: single user first, multi-user later (D-001).
 - 2026-12-09 Provider and stack research done (see ARCHITECTURE §6 and §11).
@@ -94,6 +96,7 @@ Last updated: 2026-12-16
 - 2026-12-19 B1 security search (issue #23): `/research/search` (search box on the Research page) finds any listing in the security master by ticker or name and links to its page. A listing Orion has not seen can be added with its exchange, code, company name and type (audited as typed by the user). No free provider lists ASX companies; SEC's exchange list refused a request without a contact email, so US lookup by provider waits on `SEC_USER_AGENT`.
 - 2026-12-19 Investment policy (Stage C decision quality, issue #189): `investment_policy_versions` (immutable numbered versions, audited, row-level security) holds goals, horizon, largest position %, largest sector %, speculative ideas %, required return and other rules. `/portfolio/policy` edits it and checks today's holdings across accounts (`checkPolicy` in `src/core/finance/policy.ts`, golden tests): each limit holds, breaks (naming what breaks it) or is unknown (naming securities without a sector or risk tier). Speculative share stays unknown until risk tiers (#192) exist; checks on single decisions come with the portfolio-fit check (#190).
 - 2026-12-19 Portfolio fit (issue #190): `/portfolio/fit` ("What if I add this?") takes a code, exchange and amount and shows the security's weight, its sector, market and currency share, the largest holding and effective number of holdings before and after, and each investment policy limit, highlighting any the purchase would newly break (`portfolioFit` in `src/core/finance/portfolio-fit.ts`, golden tests). The expected-return comparison with current holdings is built and switches on once expected returns are recorded (#192).
+- 2026-12-19 Reverse DCF (Stage C decision quality, issue #193): `reverseDcf` (`src/core/finance/valuation/reverse-dcf.ts`, hand-worked golden tests) solves the base-case DCF for the single revenue growth, and separately the single EBIT margin, across the forecast years that makes the value per share equal the price, other inputs unchanged; it says when no value between -50% and 100% fits and warns when the answer may not be unique. Every new valuation version with a price stores both (`outputs.price.reverse`) and the version page shows them under "What the price already assumes" beside the entered figures. Older versions are unchanged.
 
 ## Outstanding tasks
 
