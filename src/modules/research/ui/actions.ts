@@ -12,7 +12,7 @@ import { getDb } from "@/core/db/server";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchRefreshPrompt, researchSessionPrompt } from "@/core/research/template";
 import { dateInTimeZone } from "@/core/finance";
-import { checkResearchFile, importResearchFile, ResearchImportError } from "../services/import-research";
+import { checkResearchFile, importResearchFile, ResearchImportError } from "@/core/research/import";
 
 export type TemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 

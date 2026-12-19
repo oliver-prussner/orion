@@ -5,7 +5,7 @@ import type { SecurityMasterRepository } from "@/core/db/repositories/securities
 import { parseBearCaseFile, type BearCaseFile } from "@/core/research/bear-case-file";
 import { BEAR_CASE_TEMPLATE_VERSION, bearCasePrompt } from "@/core/research/bear-case-template";
 import { sha256Hex } from "@/lib/sha256";
-import { ResearchImportError } from "./import-research";
+import { ResearchImportError } from "@/core/research/import";
 
 /**
  * Bear case import (issue #195): checked against the bear case schema, recorded

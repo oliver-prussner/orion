@@ -3,6 +3,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
+import { connectorRepository } from "@/core/db/repositories/connector";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
@@ -242,5 +243,13 @@ describe("user scope", () => {
     await expect(
       bob.recordResolution(p!.id, { resolvedOn: plainDate("2030-01-01"), outcome: {} as never, brierScore: null, error: null }),
     ).rejects.toThrow();
+  });
+
+  it("connector consents are written to the consenting user's audit log only", async () => {
+    await connectorRepository(db, ALICE).recordConsent({ authorizationId: "scope_auth", approved: true, clientName: "Claude" });
+    const own = await auditLogRepository(db, ALICE).page({ entityType: "connector_grants", page: 1, pageSize: 10 });
+    const other = await auditLogRepository(db, BOB).page({ entityType: "connector_grants", page: 1, pageSize: 10 });
+    expect(own.entries.map((e) => e.entityId)).toContain("scope_auth");
+    expect(other.entries).toEqual([]);
   });
 });
