@@ -90,6 +90,7 @@ Last updated: 2026-12-16
 - 2026-12-18 D2 stress tests and exposures (issue #114, D-029): `/portfolio/stress-test` (linked from Portfolio) shows each account's exposure by market, currency and type, the value after six preset scenarios (shares fall 20% or 40%, ASX or US falls 25%, AUD up or down 15%), a per-holding breakdown of the chosen scenario, and a form for ollie's own moves. Maths in `src/core/finance/stress.ts` (golden-tested); holdings without a recent price are left out and named. Scenarios are labelled hypothetical. Factor models and VaR are deferred until enough price history and a free factor source exist.
 - 2026-12-19 B5 allocation (issue #37, first part): `/portfolio/allocation` (linked from Portfolio) shows, per account and for all accounts together when they share a base currency, each priced holding's value and share, exposure by market, currency and type, and concentration: largest holding, five largest, and the effective number of holdings (1 / Herfindahl index). Maths in `src/core/finance/allocation.ts` (golden-tested); the stress-test exposures now use it. Sector exposure: no free source gives ASX sectors, so ollie sets each company's sector (one of the 11 GICS sector names) on the same page; stored per user in `security_sectors` (migration 0029, `sectorsRepository`, audited); unset ones show as "Sector not set".
 - 2026-12-19 B1 security page (issue #24): `/research/security/<id>` now opens with key facts (exchange, type, currency, sector, ISIN, status) and the price: last close, range, 1/3/6/12-month price changes (only periods the stored history covers) and a server-rendered chart of daily closes. Maths in `src/core/finance/price-history.ts` (golden-tested). Closes are as reported, not split-adjusted; changes are price moves, not total returns.
+- 2026-12-19 B1 security search (issue #23): `/research/search` (search box on the Research page) finds any listing in the security master by ticker or name and links to its page. A listing Orion has not seen can be added with its exchange, code, company name and type (audited as typed by the user). No free provider lists ASX companies; SEC's exchange list refused a request without a contact email, so US lookup by provider waits on `SEC_USER_AGENT`.
 
 ## Outstanding tasks
 
@@ -114,7 +115,7 @@ Last updated: 2026-12-16
 
 ## Next steps
 
-Stage B: security search (#23), then the production checklist (#49).
+Stage B: the production checklist (#49). Set `SEC_USER_AGENT` in Vercel (ollie) so the US statements sync can read SEC's ticker list.
 
 ## Implementation notes
 
