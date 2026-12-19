@@ -1,0 +1,65 @@
+import { toDecimal, type Decimal } from "../decimal";
+import type { ConfidenceGrade, ScoreResult } from "./types";
+
+/** Opportunity score cap when expected return is below the required return (D-041). */
+export const BELOW_REQUIRED_CAP = 50;
+/** Starting cut-off on both scores for the four actions; tested and moved only on evidence. */
+export const SCORE_CUTOFF = 65;
+
+export interface OpportunityGates {
+  /** Probability-weighted expected return a year is below the policy's required return. */
+  readonly belowRequiredReturn: boolean;
+  /** A published bear case exists. */
+  readonly hasBearCase: boolean;
+  /** Any thesis kill criterion is currently broken. */
+  readonly killCriterionBroken: boolean;
+  /** Buying would break an investment policy limit. */
+  readonly policyBreach: boolean;
+  /** Confidence grade of the company's quality score, if it has one. */
+  readonly qualityGrade: ConfidenceGrade | null;
+}
+
+export type OpportunityAction = "buy_candidate" | "wait_for_price" | "special_situation" | "not_now" | "insufficient_evidence";
+
+export interface OpportunityVerdict {
+  /** Score after the hard rules; null when evidence is insufficient. */
+  readonly score: Decimal | null;
+  readonly capped: boolean;
+  readonly action: OpportunityAction;
+  /** Plain-language reasons for any cap or blocked label, in the order the rules ran. */
+  readonly reasons: readonly string[];
+}
+
+/**
+ * Apply the hard rules that override points (D-041) and place the company in one of
+ * the four actions using the quality score. Weighted points cannot rescue a negative
+ * expected return, and no "buy candidate" label without a bear case.
+ */
+export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResult | null, gates: OpportunityGates): OpportunityVerdict {
+  const reasons: string[] = [];
+  if (opportunity.total === null || gates.qualityGrade === "D" || quality?.total === null) {
+    reasons.push("Not enough evidence to score this opportunity.");
+    return { score: null, capped: false, action: "insufficient_evidence", reasons };
+  }
+  let score = opportunity.total;
+  let capped = false;
+  if (gates.belowRequiredReturn && score.greaterThan(BELOW_REQUIRED_CAP)) {
+    score = toDecimal(BELOW_REQUIRED_CAP);
+    capped = true;
+    reasons.push(`Expected return is below your required return, so the score is capped at ${BELOW_REQUIRED_CAP}.`);
+  }
+  const highOpp = score.greaterThanOrEqualTo(SCORE_CUTOFF);
+  const highQuality = quality?.total ? quality.total.greaterThanOrEqualTo(SCORE_CUTOFF) : false;
+  let action: OpportunityAction = highOpp ? (highQuality ? "buy_candidate" : "special_situation") : highQuality ? "wait_for_price" : "not_now";
+  if (action === "buy_candidate") {
+    const blocks: string[] = [];
+    if (!gates.hasBearCase) blocks.push("no published bear case");
+    if (gates.killCriterionBroken) blocks.push("a kill criterion is broken");
+    if (gates.policyBreach) blocks.push("buying would break a policy limit");
+    if (blocks.length > 0) {
+      action = "wait_for_price";
+      reasons.push(`Not a buy candidate yet: ${blocks.join("; ")}.`);
+    }
+  }
+  return { score, capped, action, reasons };
+}
