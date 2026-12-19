@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, customType, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { check, customType, date, index, integer, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { id, timestamps } from "./columns";
 import { users } from "./core";
@@ -77,5 +77,54 @@ export const inboxDocuments = pgTable(
     pgPolicy("inbox_documents_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
     pgPolicy("inbox_documents_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),
     pgPolicy("inbox_documents_delete_own", { for: "delete", to: authenticatedRole, using: own(t.userId) }),
+  ],
+).enableRLS();
+
+/**
+ * Alert and investor-relations emails from ollie's Gmail (issue #250), sent by
+ * the same Apps Script and key. Kept once per Gmail message with the text as
+ * received and Orion's reading of it; the events thread turns pending rows into
+ * events and marks them converted. A trigger to look further, never the record.
+ */
+export const inboxEmails = pgTable(
+  "inbox_emails",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Gmail's message id, as the script reported it. */
+    messageId: text("message_id").notNull(),
+    fromAddress: text("from_address").notNull(),
+    subject: text("subject").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+    /** The Sydney date it was sent on (events' occurred_on). */
+    sentOn: date("sent_on").notNull(),
+    /** Plain text of the email, cut to 20,000 characters. */
+    bodyText: text("body_text").notNull(),
+    links: text("links").array().notNull().default(sql`'{}'::text[]`),
+    /** Orion's reading (src/core/sources/email-alerts.ts). */
+    kind: text("kind").notNull(),
+    code: text("code"),
+    headline: text("headline").notNull(),
+    link: text("link"),
+    /** pending: not yet an event; converted: an event was made (event_id); ignored: ollie or the events thread set it aside. */
+    status: text("status").notNull().default("pending"),
+    eventId: uuid("event_id"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex("inbox_emails_user_message_uq").on(t.userId, t.messageId),
+    index("inbox_emails_user_status_idx").on(t.userId, t.status, t.sentAt),
+    check("inbox_emails_kind", sql`kind in ('announcement', 'price', 'volume', 'ex_dividend', 'ir_email', 'unknown')`),
+    check("inbox_emails_status", sql`status in ('pending', 'converted', 'ignored')`),
+    check("inbox_emails_converted_has_event", sql`(status = 'converted') = (event_id is not null)`),
+    check("inbox_emails_sizes", sql`char_length(message_id) between 1 and 200 and char_length(subject) <= 1000 and char_length(body_text) <= 20000 and char_length(headline) between 1 and 300`),
+    check("inbox_emails_code_format", sql`code is null or code ~ '^[A-Z0-9]{3,6}$'`),
+    pgPolicy("inbox_emails_select_own", { for: "select", to: authenticatedRole, using: own(t.userId) }),
+    pgPolicy("inbox_emails_insert_own", { for: "insert", to: authenticatedRole, withCheck: own(t.userId) }),
+    pgPolicy("inbox_emails_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),
+    pgPolicy("inbox_emails_delete_own", { for: "delete", to: authenticatedRole, using: own(t.userId) }),
   ],
 ).enableRLS();

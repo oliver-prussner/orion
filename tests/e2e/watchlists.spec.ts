@@ -35,6 +35,9 @@ test("create a watchlist, add securities, edit an item, remove one, delete the l
   await expect(row).toContainText("No thesis yet");
   await expect(row).toContainText("No valuation yet");
   await expect(list).toContainText("Prices show as pending");
+  await expect(list).toContainText("No announcements or filings stored for these companies");
+  await list.getByRole("button", { name: "Alert me about notable announcements" }).click();
+  await expect(page.getByRole("article", { name })).toContainText("You get an alert for new announcements on this list.");
 
   // Adding it again is refused.
   await list.getByLabel("Code", { exact: true }).fill(code.toLowerCase());

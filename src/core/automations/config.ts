@@ -59,7 +59,7 @@ export const catalystReminderConfig = z.object({
 export const eventsConfig = z.object({
   /** Look back this many days for events that happened (1 to 30). */
   lookbackDays: z.coerce.number({ message: "Days back must be a whole number" }).int("Days back must be a whole number").min(1, "Days back must be 1 to 30").max(30, "Days back must be 1 to 30"),
-  /** Only material events (price sensitive, results, takeovers). */
+  /** Only events that triage rates material (issue #201): takeovers, raisings, results, guidance, price sensitive, or touching a kill criterion. */
   materialOnly: z.preprocess((v) => v === true || v === "true" || v === "on", z.boolean()),
 });
 

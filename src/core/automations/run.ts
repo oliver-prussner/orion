@@ -19,6 +19,7 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
+import { triageEvent } from "@/core/events/triage";
 import type { CurrentThesis } from "@/core/theses/current";
 import { brokenSummary } from "@/core/theses/current";
 import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
@@ -55,6 +56,8 @@ export interface AutomationRunDeps {
   readonly catalysts: Pick<CatalystsRepository, "between">;
   /** Events the user can see (typed entries and public sources), for event alerts. */
   readonly events: Pick<EventsRepository, "between">;
+  /** Securities ollie holds and watches, for event triage (issue #201). */
+  readonly interest: (today: PlainDate) => Promise<{ readonly held: ReadonlySet<string>; readonly watched: ReadonlySet<string> }>;
   /** Current thesis and its health per security (all of the user's theses without ids). */
   readonly theses: (securityIds?: readonly string[]) => Promise<Map<string, CurrentThesis>>;
   /** Bias checks (issue #197): securities with theses or decisions, and the flags for one. */
@@ -369,13 +372,31 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
   if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid event settings");
   const { lookbackDays, materialOnly } = parsed.data;
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
-  const found = (await deps.events.between(addDays(runDate, -lookbackDays), runDate, ids)).filter((e) => !materialOnly || e.materiality === "material");
+  const found = await deps.events.between(addDays(runDate, -lookbackDays), runDate, ids);
   const results: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
+  // Triage (issue #201): rate each event against what ollie holds, watches and
+  // believes (thesis pillars), and say why.
+  const linked = [...new Set(found.flatMap((e) => e.securities.map((s) => s.id)))];
+  const known = found.length > 0 ? await deps.interest(runDate) : { held: new Set<string>(), watched: new Set<string>() };
+  // Securities the automation names count as watched: ollie asked for them.
+  const interest = { held: known.held, watched: new Set([...known.watched, ...(ids ?? [])]) };
+  const theses = linked.length > 0 ? await deps.theses(linked) : new Map<string, CurrentThesis>();
   for (const e of found) {
-    const materiality = e.materiality === "material" ? "material" : "notable";
+    const triage = triageEvent(
+      { kind: e.kind, category: e.category, title: e.title, sourceMateriality: e.materiality },
+      e.securities.map((s) => ({
+        securityId: s.id,
+        ticker: s.ticker,
+        held: interest.held.has(s.id),
+        onWatchlist: interest.watched.has(s.id),
+        pillars: (theses.get(s.id)?.state.pillars ?? []).map(({ pillar }) => ({ title: pillar.title, killCriteria: pillar.killCriteria, indicatorLabels: pillar.indicators.map((i) => i.label) })),
+      })),
+    );
+    if (materialOnly && triage.materiality !== "material") continue;
+    const materiality = triage.materiality;
     const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
-    const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"}${e.materiality === "material" ? " (material)" : ""} on ${e.occurredOn}. Source: ${source}.`;
+    const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"} on ${e.occurredOn}, rated ${materiality}. ${triage.reasons.join(" ")} Source: ${source}.`;
     results[e.id] = { status: "fired", reason, materiality };
     if (!meetsMateriality(materiality, automation.minMateriality)) continue;
     const codes = e.securities.map((s) => s.ticker).join(", ") || "Market";
@@ -383,13 +404,20 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
       securityId: e.securities.length === 1 ? e.securities[0]!.id : null,
       materiality,
       title: `${codes}: ${e.title}`.slice(0, 200),
-      reason,
-      figures: { eventId: e.id, occurredOn: e.occurredOn, kind: e.kind, category: e.category },
+      reason: reason.slice(0, 2000),
+      figures: {
+        eventId: e.id,
+        occurredOn: e.occurredOn,
+        kind: e.kind,
+        category: e.category,
+        sourceMateriality: e.materiality,
+        pillars: triage.matches.map((m) => ({ securityId: m.securityId, pillar: m.pillarTitle, killCriteria: m.killCriteria, why: m.why })),
+      },
       evidence: [{ source, url: e.url }],
       dedupeKey: `${automation.id}:event:${e.id}`,
     });
   }
-  const scope = materialOnly ? "material event" : "event";
+  const scope = "event";
   return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
 }
 

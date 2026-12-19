@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { bearCaseDebatesRepository } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -68,6 +69,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     bearCasesRepository(db, user.id).list(securityId),
     investmentPolicyRepository(db, user.id).current(),
   ]);
+  const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
   const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
   const published = versions.find((v) => v.status === "published") ?? null;
@@ -187,6 +189,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                 </Link>{" "}
                 <span className="text-muted">
                   {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
+                  {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
                 </span>
               </li>
             ))}

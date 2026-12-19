@@ -80,6 +80,7 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/api/mcp" ||
     // Contract notes from the Gmail script; checks its own inbox key (issue #30).
     pathname === "/api/inbox/contract-notes" ||
+    pathname === "/api/inbox/emails" ||
     pathname === "/.well-known/oauth-protected-resource" ||
     pathname.startsWith("/.well-known/oauth-protected-resource/")
   );
