@@ -213,3 +213,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** keep the original stage lists (no discovery, no gate); buy data now to start discovery (breaks ollie's spending rule).
 - **Trade-offs:** Discovery across the whole ASX waits for paid fundamentals, so it arrives after the proof period.
 - **Date:** 2026-12-19. **Status:** Decided (ollie, 2026-12-19). Supersedes nothing; refines the ROADMAP of 2026-12-13.
+
+## D-033 Proof-of-value scorecard thresholds
+- **Decision:** The proof period runs 2026-12-19 to 2027-03-19 with the thresholds in ROADMAP §2a: every buy and sell has a recorded thesis; at least 10 companies have published research and a valuation; at least half of rated alerts are rated worth reading (from at least 20 ratings); at least one decision was changed or stopped by something Orion surfaced; review time per company falls (ollie's judgement). Measures 1 to 4 open the gate for the first paid step (about US$100 a month, each service still approved by ollie).
+- **Why:** D-032 made spending wait for a met scorecard but left the numbers to ollie. On 2026-12-19 ollie said they did not want to set them ("I just want to advance my portfolio"), so the defaults proposed in the vision assessment were adopted as they stood.
+- **Alternatives:** wait for ollie to choose numbers (stalls the gate); a stricter bar such as 20 companies (too slow for one person in three months); a looser one with no alert or decision measures (would not show Orion changes decisions).
+- **Trade-offs:** The thresholds are judgement, not evidence; they can be changed at any time by a new decision. Measure 5 relies on ollie's own view.
+- **Date:** 2026-12-19. **Status:** Decided (Orion, on ollie's instruction to choose; editable by ollie). Refines D-032.
