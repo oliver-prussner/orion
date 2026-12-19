@@ -132,6 +132,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },
   // US filings as events (#199), after statements so new CIKs are known.
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
+  // Sectors for US securities that have none, from SEC industry codes (#187); reuses the filings responses.
+  { type: SYNC_SEC_SECTORS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
