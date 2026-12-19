@@ -1,5 +1,5 @@
 import { toDecimal, type FitPosition } from "@/core/finance";
-import type { AccountSnapshot } from "@/core/portfolio";
+import type { AccountSnapshot, ExpectedReturnNow } from "@/core/portfolio";
 import { countryOfExchange } from "./stress-test";
 
 type SecurityInfo = { ticker: string; currency: string; exchangeCode: string };
@@ -9,6 +9,7 @@ export function fitPositions(
   accounts: readonly AccountSnapshot[],
   securities: ReadonlyMap<string, SecurityInfo>,
   sectors: ReadonlyMap<string, string>,
+  expected: ReadonlyMap<string, Pick<ExpectedReturnNow, "expectedReturn" | "riskTier">> = new Map(),
 ): { positions: FitPosition[]; unpriced: string[] } {
   const positions: FitPosition[] = [];
   const unpriced = new Set<string>();
@@ -24,11 +25,11 @@ export function fitPositions(
         label: s.ticker,
         value: h.marketValue,
         sector: sectors.get(h.securityId) ?? null,
-        // Risk tiers and expected returns arrive with issue #192.
-        speculative: null,
+        // Risk tier from the latest valuation (#192); unknown without one.
+        speculative: expected.has(h.securityId) && expected.get(h.securityId)!.riskTier !== null ? expected.get(h.securityId)!.riskTier === "speculative" : null,
         country: countryOfExchange(s.exchangeCode),
         currency: s.currency,
-        expectedReturn: null,
+        expectedReturn: expected.get(h.securityId)?.expectedReturn ?? null,
       });
     }
   }

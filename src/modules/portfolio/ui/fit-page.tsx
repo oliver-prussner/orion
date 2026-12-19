@@ -7,7 +7,7 @@ import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, portfolioFit, type Exposure, type FitResult } from "@/core/finance";
-import { portfolioSnapshot } from "@/core/portfolio";
+import { expectedReturnsNow, portfolioSnapshot } from "@/core/portfolio";
 import { fitPositions, parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
 import { countryOfExchange } from "../services/stress-test";
@@ -80,18 +80,21 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   const security = (await master.findActive(exchange, [code])).get(code);
   if (!security) return <Result form={form}><Notice>{code} on {exchange} is not in Orion yet. Add it to a watchlist or enter a trade first.</Notice></Result>;
 
-  const snapshot = await portfolioSnapshot(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const snapshot = await portfolioSnapshot(db, user.id, today);
   const healthy = snapshot.accounts.filter((a) => !a.problem);
   const bases = [...new Set(healthy.map((a) => a.account.baseCurrency))];
   if (bases.length > 1) return <Result form={form}><Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice></Result>;
   const base = bases[0] ?? "AUD";
   const ids = [...new Set([...healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)), security.id])];
-  const [securities, sectors, policy] = await Promise.all([
+  const [securities, sectors, policy, expected] = await Promise.all([
     master.findByIdsWithExchange(ids),
     sectorsRepository(db, user.id).forSecurities(ids),
     investmentPolicyRepository(db, user.id).current(),
+    expectedReturnsNow(db, user.id, ids, today),
   ]);
-  const { positions, unpriced } = fitPositions(healthy, securities, sectors);
+  const { positions, unpriced } = fitPositions(healthy, securities, sectors, expected);
+  const candidateExpected = expected.get(security.id);
   const fit = portfolioFit(
     positions,
     {
@@ -99,10 +102,10 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
       label: security.ticker,
       amount: parsedAmount.amount,
       sector: sectors.get(security.id) ?? null,
-      speculative: null,
+      speculative: candidateExpected?.riskTier ? candidateExpected.riskTier === "speculative" : null,
       country: countryOfExchange(exchange),
       currency: security.currency,
-      expectedReturn: null,
+      expectedReturn: candidateExpected?.expectedReturn ?? null,
     },
     policy ?? { maxPositionPercent: null, maxSectorPercent: null, maxSpeculativePercent: null },
     policy?.requiredReturnPercent ?? null,

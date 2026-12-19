@@ -41,6 +41,10 @@ export function PortfolioPage() {
         <Link href="/portfolio/fit" className="underline">
           What if I add this?
         </Link>
+        {" · "}
+        <Link href="/portfolio/opportunities" className="underline">
+          Opportunity cost
+        </Link>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
