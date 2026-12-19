@@ -54,4 +54,21 @@ describe("sectorsRepository", () => {
     const seen = await asUser(client, BOB, (tx) => tx.query<{ sector: string }>("select sector from security_sectors"));
     expect(seen.rows).toEqual([]);
   });
+
+  it("fills sectors from an import only where none is set, auditing each one", async () => {
+    const repo = sectorsRepository(db, BOB);
+    await repo.set(aaa, "Energy");
+    expect(await repo.fillMissing([{ securityId: aaa, sector: "Materials" }, { securityId: bbb, sector: "Health Care" }], "commsec-watchlist-csv")).toBe(1);
+    expect(await repo.fillMissing([{ securityId: bbb, sector: "Materials" }], "commsec-watchlist-csv")).toBe(0);
+    expect(await repo.fillMissing([], "commsec-watchlist-csv")).toBe(0);
+    expect([...(await repo.forSecurities([aaa, bbb]))].sort()).toEqual([[aaa, "Energy"], [bbb, "Health Care"]].sort());
+    const stored = await client.query<{ source: string }>("select source from security_sectors where user_id = $1 and security_id = $2", [BOB, bbb]);
+    expect(stored.rows[0]!.source).toBe("commsec-watchlist-csv");
+    const audit = await client.query<{ after: { source: string } }>(
+      "select after from audit_log where entity_type = 'security_sectors' and user_id = $1 and after->>'source' is not null",
+      [BOB],
+    );
+    expect(audit.rows.map((r) => r.after.source)).toEqual(["commsec-watchlist-csv"]);
+    await expect(repo.fillMissing([{ securityId: aaa, sector: "Crypto" as Sector }], "x")).rejects.toThrow(RangeError);
+  });
 });

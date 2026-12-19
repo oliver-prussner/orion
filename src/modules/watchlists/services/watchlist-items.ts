@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PricesRepository, StoredClose } from "@/core/db/repositories/prices";
 import type { ResearchStatus } from "@/core/db/repositories/research";
+import type { SectorsRepository } from "@/core/db/repositories/sectors";
 import type { SecurityMasterRepository, SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView, WatchlistsRepository } from "@/core/db/repositories/watchlists";
 import { plainDate, priceChange, type Decimal } from "@/core/finance";
@@ -43,9 +44,14 @@ export const ItemFieldsInput = z.object({
 });
 export type ItemFieldsInput = z.infer<typeof ItemFieldsInput>;
 
+/** Recorded as the source of sectors filled from a watchlist file. */
+export const SECTOR_SOURCE = "commsec-watchlist-csv";
+
 export interface WatchlistDeps {
   watchlists: WatchlistsRepository;
   securities: SecurityMasterRepository;
+  /** When given, sectors in the imported file fill securities that have none (#187). */
+  sectors?: Pick<SectorsRepository, "fillMissing">;
 }
 
 export interface WatchlistReadDeps {
@@ -141,7 +147,17 @@ export async function importEntries(deps: WatchlistDeps, userId: string, watchli
     await deps.watchlists.addItem({ watchlistId, securityId: security.id, addedOn: entry.addedOn ?? undefined, ...itemPrices(entry, security) }, context);
     added++;
   }
-  return { added, skipped: entries.length - added };
+  let sectorsFilled = 0;
+  const withSector = entries.filter((e) => e.sector);
+  if (deps.sectors && withSector.length > 0) {
+    const items: { securityId: string; sector: NonNullable<WatchlistEntry["sector"]> }[] = [];
+    for (const entry of withSector) {
+      const security = await findSecurity(deps, entry);
+      if (security) items.push({ securityId: security.id, sector: entry.sector! });
+    }
+    sectorsFilled = await deps.sectors.fillMissing(items, SECTOR_SOURCE);
+  }
+  return { added, skipped: entries.length - added, sectorsFilled };
 }
 
 /** What one watchlist row shows. Prices stay as stored; changes are computed in the finance library. */
