@@ -2,10 +2,12 @@ import { z } from "zod";
 import {
   assessPrice,
   downsideToUpside,
+  EXPECTED_RETURN_METHOD_VERSION,
   expectedReturns,
   explorerScenarios,
   isCurrencyCode,
   SCENARIO_NAMES,
+  scenarioGrowthRate,
   toDecimal,
   ValuationError,
   type Decimal,
@@ -56,7 +58,7 @@ export const explorerInputsSchema = z
     fundingNeeded: decimalString.default("0"),
     /** Price per share the raise is assumed at. */
     issuePrice: decimalString.optional(),
-    /** The yearly return ollie requires; each scenario value grows at it in expected returns. */
+    /** The yearly return ollie requires; the base and bull values grow at it in expected returns, the bear value is held flat (D-036). */
     requiredReturn: decimalString,
     weights: z.object({ bear: decimalString, base: decimalString, bull: decimalString }).optional(),
     price: decimalString.optional(),
@@ -145,11 +147,11 @@ export function runExplorerValuation(inputs: ExplorerInputs): ExplorerOutputs {
     const p = toDecimal(inputs.price);
     const a = assessPrice(baseValue, p, inputs.requiredMarginOfSafety);
     const d = downsideToUpside(value("bear"), value("bull"), p);
-    let returns: Pick<PriceOutput, "expectedReturns" | "expectedReturnsError"> = {};
+    let returns: Pick<PriceOutput, "expectedReturns" | "expectedReturnsError" | "expectedReturnsMethod"> = {};
     if (inputs.weights) {
       try {
-        const outcomes = SCENARIO_NAMES.map((n) => ({ valuePerShare: value(n), discountRate: inputs.requiredReturn, probability: inputs.weights![n] }));
-        returns = { expectedReturns: expectedReturns(outcomes, p).map((h) => ({ years: h.years, expectedValue: s(h.expectedValue), annualReturn: s(h.annualReturn) })) };
+        const outcomes = SCENARIO_NAMES.map((n) => ({ valuePerShare: value(n), growthRate: scenarioGrowthRate(n, inputs.requiredReturn), probability: inputs.weights![n] }));
+        returns = { expectedReturns: expectedReturns(outcomes, p).map((h) => ({ years: h.years, expectedValue: s(h.expectedValue), annualReturn: s(h.annualReturn) })), expectedReturnsMethod: EXPECTED_RETURN_METHOD_VERSION };
       } catch (error) {
         if (!(error instanceof ValuationError)) throw error;
         returns = { expectedReturnsError: error.message };

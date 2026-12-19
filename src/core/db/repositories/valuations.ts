@@ -1,13 +1,14 @@
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
+import { parseExplorerInputs, runExplorerValuation, type ExplorerInputs, type ExplorerOutputs } from "@/core/valuation/explorer-inputs";
 import { forecastRows, parseValuationInputs, runValuation, type RiskTier, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities, valuationForecasts, valuationVersions } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-export interface ValuationVersion {
+interface VersionCommon {
   readonly id: string;
   readonly securityId: string;
   readonly ticker: string;
@@ -20,13 +21,28 @@ export interface ValuationVersion {
   readonly lowValuePerShare: Decimal;
   readonly highValuePerShare: Decimal;
   readonly weightedValuePerShare: Decimal | null;
-  readonly inputs: ValuationInputs;
-  readonly outputs: ValuationOutputs;
   readonly dataSnapshot: Record<string, unknown>;
   readonly notes: string | null;
   readonly changeSummary: string | null;
   readonly createdAt: Date;
 }
+
+/** A discounted cash flow version (issue #45). */
+export interface DcfValuationVersion extends VersionCommon {
+  readonly method: "dcf";
+  readonly inputs: ValuationInputs;
+  readonly outputs: ValuationOutputs;
+}
+
+/** An explorer version: risked net asset value of projects not yet producing (issue #198). */
+export interface ExplorerValuationVersion extends VersionCommon {
+  readonly method: "risked_nav";
+  readonly inputs: ExplorerInputs;
+  readonly outputs: ExplorerOutputs;
+}
+
+/** A saved valuation; narrow on `method` before reading method-specific inputs or outputs. */
+export type ValuationVersion = DcfValuationVersion | ExplorerValuationVersion;
 
 /** What other modules (Dashboard, Watchlists, Chat) need to compare price with value. */
 export interface LatestIntrinsicValue {
@@ -70,7 +86,8 @@ export interface LatestExpectedReturn {
 export interface NewValuationVersion {
   readonly securityId: string;
   readonly asOf: PlainDate;
-  readonly inputs: ValuationInputs;
+  /** DCF inputs, or explorer inputs (`method: "risked_nav"`). */
+  readonly inputs: ValuationInputs | ExplorerInputs;
   readonly dataSnapshot: Record<string, unknown>;
   readonly notes?: string | null;
   readonly changeSummary?: string | null;
@@ -87,7 +104,7 @@ type Row = { version: typeof valuationVersions.$inferSelect; ticker: string; nam
 
 function toVersion(r: Row): ValuationVersion {
   const v = r.version;
-  return {
+  const common = {
     id: v.id,
     securityId: v.securityId,
     ticker: r.ticker,
@@ -100,13 +117,25 @@ function toVersion(r: Row): ValuationVersion {
     lowValuePerShare: toDecimal(v.lowValuePerShare),
     highValuePerShare: toDecimal(v.highValuePerShare),
     weightedValuePerShare: v.weightedValuePerShare === null ? null : toDecimal(v.weightedValuePerShare),
-    inputs: parseValuationInputs(v.inputs),
-    outputs: v.outputs as ValuationOutputs,
     dataSnapshot: v.dataSnapshot as Record<string, unknown>,
     notes: v.notes,
     changeSummary: v.changeSummary,
     createdAt: v.createdAt,
   };
+  return v.method === "risked_nav"
+    ? { ...common, method: "risked_nav", inputs: parseExplorerInputs(v.inputs), outputs: v.outputs as ExplorerOutputs }
+    : { ...common, method: "dcf", inputs: parseValuationInputs(v.inputs), outputs: v.outputs as ValuationOutputs };
+}
+
+/** Parses and values either method's inputs; explorer inputs carry `method: "risked_nav"`. */
+function valueInputs(raw: unknown) {
+  if (typeof raw === "object" && raw !== null && (raw as { method?: unknown }).method === "risked_nav") {
+    const inputs = parseExplorerInputs(raw);
+    return { method: "risked_nav" as const, inputs, outputs: runExplorerValuation(inputs), forecasts: [] };
+  }
+  const inputs = parseValuationInputs(raw);
+  const outputs = runValuation(inputs);
+  return { method: "dcf" as const, inputs, outputs, forecasts: forecastRows(inputs, outputs) };
 }
 
 /**
@@ -125,8 +154,7 @@ export function valuationsRepository(db: Database, userId: string) {
   return {
     /** Values the inputs and stores them as the next version for the security, with forecasts and an audit entry. */
     async saveVersion(input: NewValuationVersion): Promise<ValuationVersion> {
-      const inputs = parseValuationInputs(input.inputs);
-      const outputs = runValuation(inputs);
+      const { method, inputs, outputs, forecasts } = valueInputs(input.inputs);
       const id = await db.transaction(async (tx) => {
         const [{ latest } = { latest: null }] = await tx
           .select({ latest: max(valuationVersions.versionNumber) })
@@ -141,7 +169,7 @@ export function valuationsRepository(db: Database, userId: string) {
             userId,
             securityId: input.securityId,
             versionNumber,
-            method: "dcf",
+            method,
             asOf: input.asOf,
             currency: inputs.currency,
             baseValuePerShare: outputs.scenarios.base.valuePerShare,
@@ -155,14 +183,15 @@ export function valuationsRepository(db: Database, userId: string) {
             changeSummary,
           })
           .returning();
-        await tx.insert(valuationForecasts).values(forecastRows(inputs, outputs).map((f) => ({ ...f, userId, versionId: row!.id })));
+        // Explorer versions forecast no yearly results, so they store no forecast rows.
+        if (forecasts.length > 0) await tx.insert(valuationForecasts).values(forecasts.map((f) => ({ ...f, userId, versionId: row!.id })));
         await tx.insert(auditLog).values({
           userId,
           actor: "user",
           action: "create",
           entityType: "valuation_versions",
           entityId: row!.id,
-          after: { securityId: row!.securityId, versionNumber, asOf: row!.asOf, baseValuePerShare: row!.baseValuePerShare, currency: row!.currency },
+          after: { securityId: row!.securityId, versionNumber, method, asOf: row!.asOf, baseValuePerShare: row!.baseValuePerShare, currency: row!.currency },
         });
         return row!.id;
       });
@@ -240,8 +269,9 @@ export function valuationsRepository(db: Database, userId: string) {
       const result = new Map<string, LatestExpectedReturn>();
       for (const r of rows) {
         if (result.has(r.securityId)) continue;
-        const inputs = r.inputs as Partial<ValuationInputs>;
-        const price = (r.outputs as ValuationOutputs).price;
+        // Both methods store riskTier on the inputs and the same price shape on the outputs.
+        const inputs = r.inputs as Partial<Pick<ValuationInputs, "riskTier" | "riskTierReason">>;
+        const price = (r.outputs as Pick<ValuationOutputs, "price">).price;
         const d = price?.downsideToUpside;
         result.set(r.securityId, {
           securityId: r.securityId,
