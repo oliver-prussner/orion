@@ -23,6 +23,7 @@ import { importResearchFile, ResearchImportError } from "@/core/research/import"
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
 import { runValuation, valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
@@ -817,6 +818,23 @@ const getWeeklyBriefing = defineTool({
   },
 });
 
+const listResearchToRefresh = defineTool({
+  name: "list_research_to_refresh",
+  title: "Research that needs redoing",
+  description:
+    "The \"Needs re-research\" queue: held and watched companies whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more. Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const items = await loadStaleResearch(ctx.db, ctx.userId, today(ctx));
+    return {
+      count: items.length,
+      items: items.map((i) => ({ ...i, link: `${ctx.origin}/research/security/${i.securityId}` })),
+      link: `${ctx.origin}/research#needs-re-research`,
+    };
+  },
+});
+
 /** The version a security or id names: latest published, else latest draft. */
 async function chooseVersion(ctx: ToolContext, security: string | undefined, versionId: string | undefined): Promise<string> {
   if (versionId) return versionId;
@@ -919,6 +937,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getRelationships,
   getDailyDigest,
   getWeeklyBriefing,
+  listResearchToRefresh,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,

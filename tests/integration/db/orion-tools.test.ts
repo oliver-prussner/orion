@@ -280,6 +280,33 @@ describe("Orion connector tools", () => {
     expect(again).toMatchObject({ ok: true, result: { events: [expect.objectContaining({ codes: "BRF", title: "Quarterly report", material: true, touchesThesis: false })] } });
   });
 
+  it("lists watched companies whose valuation predates new results as needing re-research", async () => {
+    expect(await call(BOB, "list_research_to_refresh")).toMatchObject({ ok: true, result: { count: 0, items: [] } });
+    // BRF (watched, from the briefing test) has a results event on 2026-12-19; a valuation from before it is out of date.
+    const brf = (await securityMasterRepository(db).findActive("ASX", ["BRF"])).get("BRF")!;
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: brf.id, asOf: plainDate("2026-12-01"), inputs: exampleValuationInputs, dataSnapshot: {} });
+    const outcome = await call(ALICE, "list_research_to_refresh");
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: {
+        count: 1,
+        items: [
+          expect.objectContaining({
+            code: "BRF",
+            watched: true,
+            stale: [{ what: "valuation", doneOn: "2026-12-01" }],
+            triggers: [expect.objectContaining({ kind: "results", text: "Quarterly report" })],
+            reason: "valuation done before new results",
+            link: `https://orion.example/research/security/${brf.id}`,
+          }),
+        ],
+        link: "https://orion.example/research#needs-re-research",
+      },
+    });
+    // The daily digest lists it too.
+    expect(await call(ALICE, "get_daily_digest")).toMatchObject({ ok: true, result: { needsReResearch: [expect.objectContaining({ code: "BRF" })] } });
+  });
+
   it("refuses a file that does not pass the research checks, saving nothing", async () => {
     const outcome = await call(ALICE, "save_research_draft", { file: '{"format":"nope"}' });
     expect(outcome.ok).toBe(false);

@@ -1,5 +1,6 @@
 import type { AlertRow } from "@/core/db/repositories/automations";
 import type { HealthProblem } from "@/core/jobs/health";
+import type { StaleItem } from "@/core/research/staleness";
 import type { AlertLevel } from "./levels";
 
 /**
@@ -33,6 +34,8 @@ export interface DailyDigest {
   forTheRecord: number;
   /** Scheduled jobs failing or overdue and data gone stale (src/core/jobs/health.ts). */
   dataHealth: HealthProblem[];
+  /** Held and watched companies whose research, valuation or scores predate results, a big announcement or a 10% move. */
+  needsReResearch: StaleItem[];
   headline: string;
 }
 
@@ -56,7 +59,7 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function dailyDigest(alerts: readonly DigestAlert[], now: Date, dataHealth: readonly HealthProblem[] = []): DailyDigest {
+export function dailyDigest(alerts: readonly DigestAlert[], now: Date, dataHealth: readonly HealthProblem[] = [], needsReResearch: readonly StaleItem[] = []): DailyDigest {
   const since = now.getTime() - DIGEST_DAYS * 24 * 60 * 60 * 1000;
   const open = alerts
     .filter((a) => a.readAt === null && a.dismissedAt === null && a.createdAt.getTime() >= since && a.createdAt.getTime() <= now.getTime())
@@ -68,6 +71,7 @@ export function dailyDigest(alerts: readonly DigestAlert[], now: Date, dataHealt
   if (actNow.length > 0) parts.push(`${count(actNow.length, "alert")} to act on now`);
   if (reviewToday.length > 0) parts.push(`${count(reviewToday.length, "alert")} to review today`);
   if (dataHealth.length > 0) parts.push(`${count(dataHealth.length, "data or job problem")} to check`);
+  if (needsReResearch.length > 0) parts.push(`${count(needsReResearch.length, "company", "companies")} to re-research`);
   const headline = parts.length === 0 ? "Nothing needs you today." : `${parts.join(", ")}.`;
-  return { builtAt: now.toISOString(), actNow, reviewToday, forTheRecord, dataHealth: [...dataHealth], headline };
+  return { builtAt: now.toISOString(), actNow, reviewToday, forTheRecord, dataHealth: [...dataHealth], needsReResearch: [...needsReResearch], headline };
 }
