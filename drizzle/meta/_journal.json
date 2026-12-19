@@ -323,6 +323,41 @@
       "when": 1797684175800,
       "tag": "0045_theses_cash_flows_events",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "7",
+      "when": 1797685043635,
+      "tag": "0046_buy_gate_override",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797686819192,
+      "tag": "0047_research_analyst_fields",
+      "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797688460506,
+      "tag": "0048_alert_levels",
+      "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "7",
+      "when": 1797690788676,
+      "tag": "0049_bear_case_debates",
+      "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797692352358,
+      "tag": "0050_point_in_time_and_transaction_dates",
+      "breakpoints": true
     }
   ]
 }

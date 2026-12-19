@@ -33,6 +33,7 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
           amount: cash(row.amount),
           frankingCredit: row.frankingCredit ? cash(row.frankingCredit) : null,
           withholdingTax: row.withholdingTax ? cash(row.withholdingTax) : null,
+          exDate: row.exDate ? plainDate(row.exDate) : null,
         };
       case "split":
         return { ...base, type: "split", securityId: security(), from: toDecimal(need(row.splitFrom, "split_from")), to: toDecimal(need(row.splitTo, "split_to")) };
@@ -45,7 +46,7 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
           newSecurityId: need(row.relatedSecurityId, "related security"),
           newQuantity: toDecimal(need(row.relatedQuantity, "related quantity")),
           cash: row.amount ? cash(row.amount) : null,
-          // `price` on a takeover is the market value of each share received (part-cash takeovers).
+          // `price` on a takeover is the market value of each share received (needed with cash; lets scrip-only parcels be tested for roll-over).
           newMarketValue: row.price ? money(toDecimal(row.price).times(need(row.relatedQuantity, "related quantity")), row.currency) : null,
         };
       case "capital_return":
@@ -60,6 +61,7 @@ export function toLedgerEvents(rows: readonly TransactionRow[]): LedgerEvent[] {
           newSecurityId: need(row.relatedSecurityId, "related security"),
           newQuantity: toDecimal(need(row.relatedQuantity, "related quantity")),
           costBaseShare: toDecimal(need(row.costBasePercent, "cost base percent")).dividedBy(100),
+          rollover: row.demergerRollover ?? true,
         };
     }
   });
