@@ -26,6 +26,7 @@ test("dashboard summarises a new holding and shows pending states where prices a
   await expect(page.getByRole("region", { name: "Needs attention" })).toContainText(/No price yet for .*DSH/);
   await expect(page.getByRole("region", { name: "Research" })).toContainText(/holdings? (has|have) no published research|No research yet/);
   await expect(page.getByRole("region", { name: "Valuation gaps" })).toContainText(/No valuations saved yet|Margin of safety/);
+  await expect(page.getByRole("region", { name: "Portfolio rules" })).toContainText(/No accounts with working holdings yet|investment policy/);
   await expect(page.getByRole("region", { name: "Watchlist moves" })).toBeVisible();
 });
 
@@ -40,10 +41,10 @@ test("arrange the dashboard: move, hide, show and reset widgets", async ({ page 
   // Start from the default layout, whatever an earlier run left.
   await openArrange();
   await page.getByRole("button", { name: "Reset to the default layout" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Watchlist moves", "Research", "Valuation gaps"]);
+  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Watchlist moves", "Research", "Valuation gaps", "Portfolio rules"]);
   await openArrange();
   await page.getByRole("button", { name: "Move Research up" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Research", "Watchlist moves", "Valuation gaps"]);
+  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Research", "Watchlist moves", "Valuation gaps", "Portfolio rules"]);
 
   await openArrange();
   await page.getByRole("button", { name: "Hide Valuation gaps" }).click();
@@ -56,8 +57,8 @@ test("arrange the dashboard: move, hide, show and reset widgets", async ({ page 
 
   // The layout is kept per user, then put back for other tests.
   await page.reload();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Research", "Watchlist moves", "Valuation gaps"]);
+  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Research", "Watchlist moves", "Valuation gaps", "Portfolio rules"]);
   await openArrange();
   await page.getByRole("button", { name: "Reset to the default layout" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Watchlist moves", "Research", "Valuation gaps"]);
+  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Watchlist moves", "Research", "Valuation gaps", "Portfolio rules"]);
 });

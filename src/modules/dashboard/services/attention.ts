@@ -1,12 +1,12 @@
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
-import type { PortfolioSnapshot } from "@/core/portfolio";
+import { ruleText, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 
 /** A close older than this many days (weekends and holidays included) is flagged as stale. */
 export const STALE_PRICE_DAYS = 5;
 
 export interface AttentionItem {
-  kind: "ledger" | "thesis-broken" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due";
+  kind: "ledger" | "thesis-broken" | "policy" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due";
   /** Plain-language description of what needs attention. */
   text: string;
   href: string;
@@ -61,6 +61,18 @@ export function brokenThesisItems(broken: readonly { securityId: string; ticker:
       kind: "thesis-broken" as const,
       text: `${b.ticker}: thesis pillar broken (${b.pillars.join("; ")}). Check the kill criteria and decide whether the thesis still holds.`,
       href: `/research/security/${b.securityId}`,
+    }));
+}
+
+/** One item per investment policy limit the portfolio is over (issue #236). */
+export function policyItems(rules: PortfolioRules): AttentionItem[] {
+  if (rules.status !== "checked") return [];
+  return rules.rules
+    .filter((r) => r.level === "over")
+    .map((r) => ({
+      kind: "policy" as const,
+      text: `${ruleText(r)}${rules.suggested ? " (Orion's suggested policy)" : ""}.`,
+      href: "/portfolio/policy",
     }));
 }
 

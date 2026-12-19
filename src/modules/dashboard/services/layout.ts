@@ -11,6 +11,7 @@ export const DASHBOARD_WIDGETS = [
   { id: "watchlist-moves", label: "Watchlist moves" },
   { id: "research", label: "Research" },
   { id: "valuation-gaps", label: "Valuation gaps" },
+  { id: "portfolio-rules", label: "Portfolio rules" },
 ] as const;
 
 export type WidgetId = (typeof DASHBOARD_WIDGETS)[number]["id"];

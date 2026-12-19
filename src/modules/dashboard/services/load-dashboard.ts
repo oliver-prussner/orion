@@ -18,9 +18,9 @@ import {
   type PlainDate,
   type ValuationSummary,
 } from "@/core/finance";
-import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "@/core/portfolio";
+import { loadPortfolioRules, portfolioSnapshot, type PortfolioDatabase, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
-import { attentionItems, brokenThesisItems, missingEntryItems, type AttentionItem } from "./attention";
+import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
@@ -44,6 +44,8 @@ export interface DashboardData {
   research: ResearchOverview;
   /** Price against each saved intrinsic value; empty when no valuation is saved. */
   gaps: ValuationGap[];
+  /** Investment policy limits against today's holdings (issue #236). */
+  rules: PortfolioRules;
 }
 
 /** Everything the dashboard shows, read-only, for one user. */
@@ -110,11 +112,13 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
       pillars: theses.get(id)!.state.pillars.filter((p) => p.health === "broken").map((p) => p.pillar.title),
     })),
   );
-  // Ledger problems first, then broken theses, then entries that look missing, then prices.
+  const rules = await loadPortfolioRules(db, userId, asOf, snapshot);
+  // Ledger problems first, then broken theses and broken policy limits, then entries that look missing, then prices.
   const portfolioItems = attentionItems(snapshot);
   const attention = [
     ...portfolioItems.filter((i) => i.kind === "ledger"),
     ...broken,
+    ...policyItems(rules),
     ...missingEntryItems(snapshot, actions),
     ...portfolioItems.filter((i) => i.kind !== "ledger"),
   ];
@@ -142,5 +146,6 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     moves: watchlistMoves(listItems, latestWatched, whenAdded),
     research,
     gaps,
+    rules,
   };
 }
