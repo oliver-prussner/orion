@@ -16,6 +16,7 @@ import { BearCaseImportForm, BearCaseInstructionsForm } from "./bear-case-forms"
 import { deleteNoteAction } from "./journal-actions";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { BiasSection } from "./bias-section";
+import { IdeaSection } from "./idea-section";
 import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
@@ -221,6 +222,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
       />
 
+      <IdeaSection db={db} userId={user.id} securityId={securityId} today={today} />
       <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
 
       <PredictionsSection db={db} userId={user.id} securityId={securityId} />
