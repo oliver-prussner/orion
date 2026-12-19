@@ -2,9 +2,11 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { ideasRepository, type IdeaStep } from "@/core/db/repositories/ideas";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
+import { IDEA_STAGE_LABELS, IDEA_STAGES } from "@/core/research/ideas";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -75,7 +77,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   }
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const discovery = await loadDiscovery(getDb(), user.id, today, criteria);
+  const [discovery, ideas] = await Promise.all([loadDiscovery(getDb(), user.id, today, criteria), ideasRepository(getDb(), user.id).pipeline()]);
   const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
   const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
   const counts = new Map<CoverageTier, number>();
@@ -95,6 +97,8 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
           ))}
         </ul>
       </section>
+
+      <IdeaPipeline ideas={ideas} />
 
       <section aria-labelledby="screen">
         <h2 id="screen" className="text-lg font-semibold">
@@ -273,6 +277,44 @@ function ScreenTable({ discovery, byId, criteria }: { discovery: readonly Screen
         </table>
       </div>
       {discovery.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}.</p>}
+    </section>
+  );
+}
+
+function IdeaPipeline({ ideas }: { ideas: readonly IdeaStep[] }) {
+  return (
+    <section aria-labelledby="ideas">
+      <h2 id="ideas" className="text-lg font-semibold">
+        Idea pipeline
+      </h2>
+      {ideas.length === 0 ? (
+        <p className="mt-2 text-sm text-muted">No ideas yet. Open a security and record where you spotted it.</p>
+      ) : (
+        <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          {IDEA_STAGES.map((stage) => {
+            const here = ideas.filter((i) => i.stage === stage);
+            return (
+              <div key={stage}>
+                <h3 className="text-sm font-semibold">
+                  {IDEA_STAGE_LABELS[stage]} ({here.length})
+                </h3>
+                <ul className="mt-1 flex flex-col gap-2 text-sm">
+                  {here.map((i) => (
+                    <li key={i.id}>
+                      <Link href={`/research/security/${i.securityId}`} className="underline">
+                        {i.exchangeCode}:{i.ticker}
+                      </Link>{" "}
+                      <span className="text-muted">
+                        {i.occurredOn}: {i.reason}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }
