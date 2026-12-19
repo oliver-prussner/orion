@@ -1,8 +1,8 @@
 import { daysBetween, type PlainDate } from "./dates";
 import { Decimal } from "./decimal";
 import { annualise, ReturnError, timeWeightedReturn, xirr, type DatedCashFlow, type ExternalFlow, type Valuation } from "./returns";
-import { riskSummary, RiskError, type RiskSummary } from "./risk";
-import type { DailyValue } from "./valuation";
+import { MIN_RETURNS_FOR_RISK, riskSummary, RiskError, type RiskSummary } from "./risk";
+import type { DailyValue, HoldingValue } from "./valuation";
 
 /**
  * Portfolio performance over a period (B4, issues #35, #36), from daily values.
@@ -10,9 +10,12 @@ import type { DailyValue } from "./valuation";
  * not part of the period. Flows follow D-023: money into the holdings is
  * positive, money out (sales, dividends) negative.
  *
- * Returns are only worked out when every day has a price for every holding.
- * A missing price is never filled with cost or zero, because that would invent
- * a gain or loss.
+ * Returns are only worked out when every day has a price for every holding
+ * that is counted. A missing price is never filled with cost or zero, because
+ * that would invent a gain or loss. A holding with no usable price on the last
+ * day (suspended, delisted, no exchange rate) is left out of the whole period,
+ * with any holding a takeover or demerger links to it, and named in `excluded`
+ * (issue #246), so one stale price does not blank every return.
  */
 
 /** Below this many days a yearly rate is meaningless (a 1% week is 68% a year). */
@@ -40,6 +43,26 @@ export interface PerformanceResult {
   readonly risk: RiskSummary | null;
   /** True when the period was shortened to start after the last day without full prices. */
   readonly shortened: boolean;
+  /** Holdings left out of every figure, with the reason. */
+  readonly excluded: readonly ExcludedHolding[];
+  /** Why each figure that is null is null. */
+  readonly notes: PerformanceNotes;
+}
+
+export interface ExcludedHolding {
+  readonly securityId: string;
+  readonly reason: "stale_price" | "no_price" | "no_fx_rate" | "linked";
+  /** Last close used for it in the period, if any. */
+  readonly lastPriceOn: PlainDate | null;
+  /** Plain-language reason, e.g. "No price since 2026-03-02". */
+  readonly detail: string;
+}
+
+export interface PerformanceNotes {
+  readonly timeWeightedAnnualised: string | null;
+  readonly moneyWeighted: string | null;
+  readonly risk: string | null;
+  readonly relative: string | null;
 }
 
 export type PerformanceOutcome =
@@ -57,6 +80,58 @@ export interface MeasureOptions {
   readonly startAfterGaps?: boolean;
   /** Closing prices of the account's benchmark, for beta and tracking error. */
   readonly benchmarkCloses?: readonly Valuation[];
+  /** Securities joined by a takeover or demerger (see `linkedSecurities`): left out together. */
+  readonly linked?: ReadonlyMap<string, ReadonlySet<string>>;
+}
+
+/** Leaves the holdings with no usable price on the last day out of every day. */
+function excludeUnpriced(period: DailyValue[], linked: ReadonlyMap<string, ReadonlySet<string>>): { period: DailyValue[]; excluded: ExcludedHolding[] } {
+  const last = period.at(-1)!;
+  const stale = new Set(last.missingPrices);
+  if (stale.size === 0 || period.some((d) => d.securityFlows === undefined)) return { period, excluded: [] };
+  const left = new Set(stale);
+  const queue = [...stale];
+  while (queue.length > 0) {
+    for (const other of linked.get(queue.pop()!) ?? []) {
+      if (left.has(other)) continue;
+      left.add(other);
+      queue.push(other);
+    }
+  }
+  const lastPriceOn = (id: string): PlainDate | null => {
+    for (let i = period.length - 1; i >= 0; i--) {
+      const h = period[i]!.holdings.find((x) => x.securityId === id);
+      if (h?.price) return h.price.date;
+    }
+    return null;
+  };
+  const excluded = [...left].sort().map((securityId): ExcludedHolding => {
+    const priceOn = lastPriceOn(securityId);
+    const now: HoldingValue | undefined = last.holdings.find((h) => h.securityId === securityId);
+    if (!stale.has(securityId)) return { securityId, reason: "linked", lastPriceOn: priceOn, detail: "Linked by a takeover or demerger to a holding left out." };
+    if (now?.price) return { securityId, reason: "no_fx_rate", lastPriceOn: priceOn, detail: `No exchange rate for ${now.price.currency} on ${last.date}.` };
+    return priceOn
+      ? { securityId, reason: "stale_price", lastPriceOn: priceOn, detail: `No price since ${priceOn}.` }
+      : { securityId, reason: "no_price", lastPriceOn: null, detail: "No price stored for the period." };
+  });
+  const ZERO = new Decimal(0);
+  return {
+    excluded,
+    period: period.map((d) => {
+      const holdings = d.holdings.filter((h) => !left.has(h.securityId));
+      const missingPrices = d.missingPrices.filter((id) => !left.has(id));
+      const removedFlow = [...left].reduce((sum, id) => sum.plus(d.securityFlows!.get(id) ?? ZERO), ZERO);
+      return {
+        ...d,
+        holdings,
+        missingPrices,
+        value: missingPrices.length > 0 ? null : holdings.reduce((sum, h) => sum.plus(h.marketValue!), ZERO),
+        costBase: holdings.reduce((sum, h) => sum.plus(h.costBase), ZERO),
+        flow: d.flow.minus(removedFlow),
+        securityFlows: new Map([...d.securityFlows!].filter(([id]) => !left.has(id))),
+      };
+    }),
+  };
 }
 
 export function measurePerformance(days: readonly DailyValue[], options: MeasureOptions = {}): PerformanceOutcome {
@@ -65,8 +140,18 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
   while (start + 1 < days.length && days[start]!.holdings.length === 0 && days[start + 1]!.holdings.length === 0 && days[start + 1]!.flow.isZero()) {
     start++;
   }
-  const period = days.slice(start);
+  let period = days.slice(start);
   if (period.length < 2 || period.every((d) => d.holdings.length === 0)) return { status: "no_holdings" };
+
+  const staleOnLastDay = period.at(-1)!.missingPrices;
+  const cleaned = excludeUnpriced(period, options.linked ?? new Map());
+  period = cleaned.period;
+  const excluded = cleaned.excluded;
+  if (excluded.length > 0 && period.every((d) => d.holdings.length === 0)) {
+    // Nothing left with a price: say which holdings lack one.
+    const firstMissing = days.slice(start).find((d) => d.missingPrices.length > 0)!;
+    return { status: "missing_prices", firstMissingOn: firstMissing.date, securityIds: [...new Set([...staleOnLastDay, ...excluded.map((e) => e.securityId)])] };
+  }
 
   let shortened = false;
   if (options.startAfterGaps) {
@@ -97,6 +182,7 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
   const timeWeighted = timeWeightedReturn(valuations, flows);
 
   let moneyWeighted: Decimal | null = null;
+  let moneyWeightedNote: string | null = days_ >= MIN_DAYS_FOR_XIRR ? null : `Needs ${MIN_DAYS_FOR_XIRR} days of history; this period has ${days_}.`;
   if (days_ >= MIN_DAYS_FOR_XIRR) {
     const cash: DatedCashFlow[] = [
       ...(startValue.isZero() ? [] : [{ date: first.date, amount: startValue.negated() }]),
@@ -107,15 +193,20 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
       moneyWeighted = xirr(cash);
     } catch (error) {
       if (!(error instanceof ReturnError)) throw error;
+      moneyWeightedNote = error.message;
     }
   }
 
   let risk: RiskSummary | null = null;
+  let riskNote: string | null = null;
   try {
     risk = riskSummary(valuations, flows, { benchmarkCloses: options.benchmarkCloses });
+    if (!risk) riskNote = `Needs ${MIN_RETURNS_FOR_RISK} trading-day returns (about a month of prices).`;
   } catch (error) {
     if (!(error instanceof RiskError || error instanceof ReturnError)) throw error;
+    riskNote = error.message;
   }
+  const relativeNote = !options.benchmarkCloses ? null : risk ? risk.relativeNote : (riskNote ?? null);
 
   return {
     status: "ok",
@@ -132,6 +223,13 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
       moneyWeighted,
       risk,
       shortened,
+      excluded,
+      notes: {
+        timeWeightedAnnualised: days_ >= MIN_DAYS_TO_ANNUALISE ? null : `A yearly rate needs ${MIN_DAYS_TO_ANNUALISE} days; this period has ${days_}.`,
+        moneyWeighted: moneyWeighted ? null : moneyWeightedNote,
+        risk: riskNote,
+        relative: relativeNote,
+      },
     },
   };
 }

@@ -7,6 +7,10 @@ describe("gmailScript", () => {
     expect(script).toContain('const ORION_URL = "https://example.test/api/inbox/contract-notes";');
     expect(script).toContain('const ORION_KEY = "orion_inbox_a\\"b";');
     expect(script).toContain("function setUp()");
+    expect(script).toContain("function sendAlertEmails()");
+    expect(script).toContain('ScriptApp.newTrigger("runOrion")');
+    // The emails endpoint sits next to the contract-notes one.
+    expect(script).toContain('ORION_URL.replace(/\/contract-notes$/, "/emails")');
     expect(script).not.toMatch(/addLabel|moveToTrash|markRead|createLabel/);
   });
 });

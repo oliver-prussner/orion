@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { addDays, plainDate, type PlainDate } from "./dates";
 import { toDecimal } from "./decimal";
+import { currency } from "./currency";
 import { measurePerformance } from "./performance";
+
+const AUD = currency("AUD");
 import type { DailyValue } from "./valuation";
 
 const held = (value: string | null, flow = "0", date = "2025-01-01"): DailyValue => ({
@@ -94,5 +97,65 @@ describe("measurePerformance", () => {
   it("says when nothing was held", () => {
     expect(measurePerformance([empty("2025-01-01"), empty("2025-01-02")])).toEqual({ status: "no_holdings" });
     expect(measurePerformance([])).toEqual({ status: "no_holdings" });
+  });
+
+  it("gives a reason for every figure it leaves empty", () => {
+    const outcome = measurePerformance([held("1000", "0", "2025-01-01"), held("1000", "-50", "2025-01-02")], { benchmarkCloses: [] });
+    expect(outcome.status === "ok" && outcome.result.notes).toEqual({
+      timeWeightedAnnualised: "A yearly rate needs 365 days; this period has 1.",
+      moneyWeighted: "Needs 90 days of history; this period has 1.",
+      risk: "Needs 20 trading-day returns (about a month of prices).",
+      relative: "Needs 20 trading-day returns (about a month of prices).",
+    });
+  });
+});
+
+describe("holdings without a price on the last day (#246)", () => {
+  // Two holdings: A priced every day; B priced on days 1-2, then no price (suspended).
+  type Spec = { a: string; b: string | null; bLastPrice?: string; flowA?: string; flowB?: string; bCurrency?: "AUD" | "USD" };
+  const day = (date: string, x: Spec): DailyValue => {
+    const a = { securityId: "A", quantity: toDecimal(1), costBase: toDecimal(0), price: { close: toDecimal(x.a), currency: AUD, date: plainDate(date) }, marketValue: toDecimal(x.a), unrealisedGain: null };
+    const bPrice = x.b !== null ? { close: toDecimal(x.b), currency: AUD, date: plainDate(date) } : x.bLastPrice ? { close: toDecimal(1), currency: x.bCurrency ?? AUD, date: plainDate(x.bLastPrice) } : null;
+    const bUsable = x.b !== null;
+    const b = { securityId: "B", quantity: toDecimal(1), costBase: toDecimal(0), price: bUsable ? bPrice : x.bCurrency ? bPrice : null, marketValue: bUsable ? toDecimal(x.b!) : null, unrealisedGain: null };
+    const flowA = toDecimal(x.flowA ?? "0");
+    const flowB = toDecimal(x.flowB ?? "0");
+    return {
+      date: plainDate(date),
+      holdings: [a, b],
+      value: bUsable ? toDecimal(x.a).plus(x.b!) : null,
+      costBase: toDecimal(0),
+      flow: flowA.plus(flowB),
+      securityFlows: new Map([["A", flowA], ["B", flowB]]),
+      missingPrices: bUsable ? [] : ["B"],
+    };
+  };
+
+  it("leaves the stale holding out of the whole period and names it (hand-worked)", () => {
+    // A: 1,000 -> 1,100 -> 1,210 (+21%). B: 500 -> 400, then no price. A 100 dividend paid by B on day 2 is left out with B.
+    const days = [day("2025-01-01", { a: "1000", b: "500" }), day("2025-01-02", { a: "1100", b: "400", flowB: "-100" }), day("2025-01-03", { a: "1210", b: null, bLastPrice: "2025-01-02" })];
+    const outcome = measurePerformance(days);
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.result.timeWeighted.toFixed(6)).toBe("0.210000");
+    expect([outcome.result.startValue.toFixed(2), outcome.result.endValue.toFixed(2), outcome.result.netFlows.toFixed(2)]).toEqual(["1000.00", "1210.00", "0.00"]);
+    expect(outcome.result.excluded).toEqual([{ securityId: "B", reason: "stale_price", lastPriceOn: "2025-01-02", detail: "No price since 2025-01-02." }]);
+  });
+
+  it("says when the missing piece is an exchange rate", () => {
+    const days = [day("2025-01-01", { a: "1000", b: "500" }), day("2025-01-02", { a: "1100", b: null, bLastPrice: "2025-01-02", bCurrency: "USD" })];
+    const outcome = measurePerformance(days);
+    expect(outcome.status === "ok" && outcome.result.excluded.map((e) => [e.reason, e.detail])).toEqual([["no_fx_rate", "No exchange rate for USD on 2025-01-02."]]);
+  });
+
+  it("also leaves out holdings linked to it by a takeover or demerger", () => {
+    const days = [day("2025-01-01", { a: "1000", b: "500" }), day("2025-01-02", { a: "1100", b: null })];
+    const outcome = measurePerformance(days, { linked: new Map([["B", new Set(["A"])], ["A", new Set(["B"])]]) });
+    expect(outcome).toEqual({ status: "missing_prices", firstMissingOn: "2025-01-02", securityIds: ["B", "A"] });
+  });
+
+  it("still refuses when a gap is earlier in the period, not on the last day", () => {
+    const days = [day("2025-01-01", { a: "1000", b: "500" }), day("2025-01-02", { a: "1100", b: null }), day("2025-01-03", { a: "1210", b: "450" })];
+    expect(measurePerformance(days)).toMatchObject({ status: "missing_prices", firstMissingOn: "2025-01-02", securityIds: ["B"] });
   });
 });

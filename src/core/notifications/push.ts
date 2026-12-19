@@ -61,8 +61,9 @@ export function webPushSender(vapid: VapidConfig): PushSender {
   };
 }
 
-export function alertMessage(alert: Pick<AlertRow, "title" | "materiality" | "id">): PushMessage {
-  const level = alert.materiality === "material" ? "Material alert" : alert.materiality === "notable" ? "Notable alert" : "Orion";
+export function alertMessage(alert: Pick<AlertRow, "title" | "materiality" | "id"> & { level?: AlertRow["level"] }): PushMessage {
+  const level =
+    alert.level === "act_now" ? "Act now" : alert.materiality === "material" ? "Material alert" : alert.materiality === "notable" ? "Notable alert" : "Orion";
   return { title: alert.title, body: `${level}. Open Orion for why it fired and the figures.`, url: "/automations", tag: `alert-${alert.id}` };
 }
 
