@@ -28,7 +28,11 @@ export function ResearchPage() {
         <Link href="/research/scorecard" className="underline">
           Prediction scorecard
         </Link>{" "}
-        <span className="text-muted">shows how your valuations&apos; probabilities and expected returns have turned out.</span>
+        <span className="text-muted">shows how your valuations&apos; probabilities and expected returns have turned out.</span>{" "}
+        <Link href="/research/proof-gate" className="underline">
+          Proof of value
+        </Link>{" "}
+        <span className="text-muted">tracks whether Orion is earning its first paid step.</span>
       </p>
       <p className="mt-1 text-sm">
         <Link href="/research/discover" className="underline">

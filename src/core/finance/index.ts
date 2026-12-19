@@ -32,3 +32,4 @@ export * from "./price-history";
 export * from "./policy";
 export * from "./portfolio-fit";
 export * from "./statement-checks";
+export * from "./cash-flow";
