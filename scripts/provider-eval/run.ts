@@ -254,14 +254,17 @@ async function main(): Promise<void> {
           (t) => t,
         ),
       );
-      for (const flow of ["CPI_M", "CPI", "LF", "ANA_AGG", "WPI"]) {
+      results.push(await evaluate({ provider: "rba", table: "F1" }, "https://www.rba.gov.au/statistics/tables/csv/f1-data.csv", csvLayout, ua, (t) => t));
+      // Headline rows only: all-groups CPI, unemployment rate, GDP growth, wage growth.
+      const headline = /All groups CPI|Unemployment rate|Gross domestic product|GDP: Chain|Total hourly rates of pay excluding bonuses/i;
+      for (const [flow, key] of [["CPI", "all"], ["LF", "all"], ["ANA_AGG", "all"], ["WPI", "all"]] as const) {
         results.push(
           await evaluate(
             { provider: "abs", flow },
-            `https://data.api.abs.gov.au/rest/data/ABS,${flow}/all?lastNObservations=1&dimensionAtObservation=AllDimensions`,
+            `https://data.api.abs.gov.au/rest/data/ABS,${flow}/${key}?lastNObservations=1&dimensionAtObservation=AllDimensions`,
             (text) => {
               const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
-              return { rows: lines.length, head: lines.slice(0, 4) };
+              return { rows: lines.length, header: lines[0], headline: lines.filter((l) => headline.test(l) && /Australia|AUS|50: |Seasonally/.test(l)).slice(0, 25) };
             },
             { ...ua, Accept: "application/vnd.sdmx.data+csv;labels=both" },
             (t) => t,
