@@ -24,6 +24,8 @@ export interface PolicyPosition {
   readonly sector: string | null;
   /** True or false once a risk tier is recorded; null when unknown. */
   readonly speculative: boolean | null;
+  /** An ETF or other fund: already spread over many companies, so the single-company limit does not apply. */
+  readonly fund?: boolean;
 }
 
 export type PolicyRuleStatus = "holds" | "breaks" | "unknown";
@@ -81,7 +83,7 @@ export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosi
   if (limits.maxPositionPercent) {
     const limit = limits.maxPositionPercent;
     const labels = new Map(positions.map((p) => [p.securityId, p.label]));
-    const bySecurity = [...sums(positions, (p) => p.securityId)].map(([id, v]) => ({ label: labels.get(id)!, percent: percentOf(v, total) }));
+    const bySecurity = [...sums(positions.filter((p) => !p.fund), (p) => p.securityId)].map(([id, v]) => ({ label: labels.get(id)!, percent: percentOf(v, total) }));
     const largest = bySecurity.reduce((m, x) => (x.percent.greaterThan(m) ? x.percent : m), ZERO);
     const over = bySecurity.filter((x) => x.percent.greaterThan(limit)).map((x) => x.label).sort();
     results.push({ rule: "max_position", status: over.length ? "breaks" : "holds", limitPercent: limit, actualPercent: largest, offenders: over });

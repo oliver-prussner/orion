@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal as d } from "@/core/finance";
+import { opportunityView, type OpportunityRow } from "./opportunities";
+
+// Made-up securities and figures.
+const row = (label: string, held: boolean, expected: OpportunityRow["expected"]): OpportunityRow => ({ securityId: label, label, name: `${label} Ltd`, held, expected, thesis: undefined });
+const valued = (er: string | null, down: string | null, reason: string | null = null) => ({
+  expectedReturn: er === null ? null : d(er),
+  downside: down === null ? null : d(down),
+  riskTier: null,
+  versionNumber: 1,
+  valuedOn: plainDate("2026-12-01"),
+  priceDate: plainDate("2026-12-01"),
+  rebased: false,
+  reason,
+});
+
+describe("opportunityView", () => {
+  it("ranks valued securities and explains the unranked ones", () => {
+    const view = opportunityView(
+      [row("AAA", true, valued("0.04", "0.3")), row("BBB", false, valued("0.15", "0.2")), row("CCC", false, null), row("DDD", true, valued(null, null, "No probabilities."))],
+      d(10),
+    );
+    expect(view.ranking.ranked.map((r) => [r.label, r.meetsRequired, r.betterAlternatives])).toEqual([
+      ["BBB", true, []],
+      ["AAA", false, ["BBB"]],
+    ]);
+    expect(view.ranking.unranked.map((u) => [u.label, u.unrankedReason])).toEqual([
+      ["DDD", "No probabilities."],
+      ["CCC", "No valuation saved yet."],
+    ]);
+    expect(view.rows.get("AAA")!.name).toBe("AAA Ltd");
+  });
+});
