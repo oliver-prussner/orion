@@ -1,11 +1,11 @@
-import { plainDate, type PlainDate } from "@/core/finance";
+import { addDays, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
 import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
 import { inflectionSignal, prescreenSignal } from "@/core/research/signals";
-import { INFLECTION_LABELS, inflectionCompany, rankInflections, type InflectionResult } from "@/core/research/inflection";
+import { INFLECTION_LABELS, INSIDER_LOOKBACK_DAYS, inflectionCompany, rankInflections, withInsiderBuying, type InflectionResult } from "@/core/research/inflection";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { isFirstSaturday } from "./sync-universe";
@@ -13,6 +13,8 @@ import { isFirstSaturday } from "./sync-universe";
 export const RANK_UNIVERSE_JOB = "rank-universe";
 /** At most this many companies turning up are opened a run, on top of the pre-screen's. */
 export const INFLECTION_CANDIDATES = 10;
+/** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
+export const INSIDER_LOOKUPS = 30;
 
 const SOURCE = "SEC XBRL frames (free), Orion ratio library";
 
@@ -53,6 +55,8 @@ export function rankUniverseHandler(deps: {
   ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal" | "pipeline">;
   followed: (userId: string) => Promise<Set<string>>;
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
+  /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
+  insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
   anyDay?: boolean;
 }): JobHandler {
   return async (ctx) => {
@@ -75,7 +79,17 @@ export function rankUniverseHandler(deps: {
       return c ? universeListing(c) !== null : false;
     };
     const listed = ranked.filter(isListed);
-    const inflections = inflectionUniverse(figures, year, day).filter((r) => isListed(r.cik));
+    let inflections = inflectionUniverse(figures, year, day).filter((r) => isListed(r.cik));
+    if (deps.insiderBuys && inflections.length > 0) {
+      const lookup = deps.insiderBuys;
+      const since = addDays(day, -INSIDER_LOOKBACK_DAYS);
+      const bought = await ctx.step("insider-buying", async () => {
+        const out: Record<string, string | null> = {};
+        for (const r of inflections.slice(0, INSIDER_LOOKUPS)) out[r.cik] = (await lookup(r.cik, since))?.toString() ?? null;
+        return out;
+      });
+      inflections = rankInflections(inflections.map((r) => (r.cik in bought ? withInsiderBuying(r, bought[r.cik] == null ? null : toDecimal(bought[r.cik]!)) : r)));
+    }
 
     let opened = 0;
     let recorded = 0;

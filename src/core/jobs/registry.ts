@@ -1,3 +1,4 @@
+import { toDecimal } from "@/core/finance";
 import { credibilityRepository } from "@/core/db/repositories/credibility";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationRunDeps } from "@/core/automations/deps";
@@ -24,7 +25,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -90,6 +91,22 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       ideasFor: (userId) => ideasRepository(db, userId),
       followed: (userId) => followedSecurityIds(db, userId),
       securities: securityMasterRepository(db),
+      // Insider buying for the best inflection candidates (D-050): on-market Form 4 purchases not under a 10b5-1 plan.
+      insiderBuys: async (cik, since) => {
+        const options = { store, userAgent: secUserAgent() };
+        try {
+          const { data } = await fetchSecFilings(options, cik, since);
+          let total = toDecimal(0);
+          for (const f of data.filter((x) => x.form === "4").slice(0, 10)) {
+            const { data: summary } = await fetchForm4(options, f.accessionNumber, f.url);
+            if (!summary.underPlan) total = total.plus(summary.bought.value);
+          }
+          return total;
+        } catch (error) {
+          if (error instanceof ProviderError) return null;
+          throw error;
+        }
+      },
     }),
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
