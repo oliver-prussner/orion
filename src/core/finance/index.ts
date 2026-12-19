@@ -27,3 +27,5 @@ export * from "./ledger-checks";
 export * from "./stress";
 export * from "./allocation";
 export * from "./price-history";
+export * from "./policy";
+export * from "./portfolio-fit";
