@@ -228,3 +228,15 @@ The architecture above scales to ollie's full vision; the limit is data licences
 7. **Point-in-time rule**: every new table records when a fact became known as well as the period it describes; restated figures are new rows, never updates.
 
 Not added: a separate vector database (pgvector in the same Postgres when document search needs it), a Python service (D-029), queues or microservices.
+
+## 13. Intelligence and scoring (approved 2026-12-19, D-041, D-042)
+
+Builds on §12; no new service.
+
+- **Intake**: `src/core/sources` FinancialFilings adapter (ASX and other exchange filings, director dealings, substantial holder notices, transcripts, standardised statements); an hourly job writes events into the spine with provider ids, a personal-use licence tag and a monthly credit budget with a hard stop. Raw payloads go to the raw store. Later adapters (AusTender, ClinicalTrials.gov, ABS, grants) follow the same shape.
+- **New tables** (point-in-time, §12.7): `developments` (a named thread of events), `event_facts` (structured facts extracted from events, with evidence category, excerpt and check status), `score_runs` (every quality and opportunity score with inputs, template, weights version, confidence, as-of date; immutable), `signal_firings` (signal, security, date, price, later outcomes).
+- **Scoring engine**: `src/core/finance/scoring`, pure functions with golden tests. Templates, weights and thresholds are versioned data, so any past score can be recomputed exactly. Inputs come only through repositories (statements, valuations, expected returns, theses, risk, policy, events).
+- **Extraction and impact**: Claude extracts facts and proposes assumption changes through the connector in scheduled sessions (drafts only, D-031) until API spend is approved; afterwards through the AI gateway. Arithmetic stays in the finance library.
+- **Signals**: definitions in code, evaluated by a job over events and stored data; firings open ideas in the idea pipeline.
+- **Alerts**: three levels on the existing alerts; a daily digest automation; the weekly briefing for the lowest level.
+- **Connector tools**: `get_scores`, `explain_score`, `list_opportunities`; `save_event_facts` (drafts) in Phase 2.
