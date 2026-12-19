@@ -1,42 +1,47 @@
 import { describe, expect, it } from "vitest";
-import { downsideToUpside, expectedReturns, ValuationError } from "./index";
+import { downsideToUpside, expectedReturns, scenarioGrowthRate, ValuationError } from "./index";
 
 const fixed = (d: { toFixed(n: number): string }) => d.toFixed(6);
 
-// Bear 6, base 15, bull 20 at 25/50/25%: weighted value today = 1.5 + 7.5 + 5 = 14.
+// Bear 6 (flat), base 15 and bull 20 growing at 10%, at 25/50/25%: weighted value today = 1.5 + 7.5 + 5 = 14.
 const outcomes = [
-  { valuePerShare: "6", discountRate: "0.10", probability: "0.25" },
-  { valuePerShare: "15", discountRate: "0.10", probability: "0.5" },
-  { valuePerShare: "20", discountRate: "0.10", probability: "0.25" },
+  { valuePerShare: "6", growthRate: "0", probability: "0.25" },
+  { valuePerShare: "15", growthRate: "0.10", probability: "0.5" },
+  { valuePerShare: "20", growthRate: "0.10", probability: "0.25" },
 ];
 
 describe("expectedReturns", () => {
-  it("earns the discount rate when the price equals the weighted value (hand-worked)", () => {
-    // 14 x 1.1^h / 14 = 1.1^h, so 10% a year at every horizon.
+  it("keeps the bear value flat and grows base and bull (hand-worked)", () => {
+    // One year: 1.5 + (7.5 + 5) x 1.1 = 15.25, from 14 = 8.9286%. Three years: 1.5 + 12.5 x 1.331 = 18.1375; (18.1375 / 14)^(1/3) - 1 = 9.0142%.
     const r = expectedReturns(outcomes, "14");
     expect(r.map((h) => h.years)).toEqual([1, 3, 5]);
-    expect(r.map((h) => fixed(h.annualReturn))).toEqual(["0.100000", "0.100000", "0.100000"]);
-    expect(fixed(r[0]!.expectedValue)).toBe("15.400000");
+    expect(fixed(r[0]!.expectedValue)).toBe("15.250000");
+    expect(r.map((h) => fixed(h.annualReturn))).toEqual(["0.089286", "0.090142", "0.090916"]);
   });
 
-  it("spreads the gap to value over the horizon (hand-worked)", () => {
-    // Price 1.75: 14 / 1.75 = 8. One year: 8 x 1.1 - 1 = 780%. Three years: 8^(1/3) x 1.1 - 1 = 2 x 1.1 - 1 = 120%.
+  it("is a return if the price reaches value, so a deep discount gives a large one-year figure (hand-worked)", () => {
+    // Price 1.75: one year 15.25 / 1.75 - 1 = 771.4%. Three years: (18.1375 / 1.75)^(1/3) - 1 = 118.0%.
     const [one, three] = expectedReturns(outcomes, "1.75", [1, 3]);
-    expect(fixed(one!.annualReturn)).toBe("7.800000");
-    expect(fixed(three!.annualReturn)).toBe("1.200000");
+    expect(fixed(one!.annualReturn)).toBe("7.714286");
+    expect(fixed(three!.annualReturn)).toBe("1.180284");
   });
 
-  it("grows each scenario at its own discount rate (hand-worked)", () => {
-    // Equal odds of 10 at 0% and 10 at 21%: after one year 0.5 x 10 + 0.5 x 12.1 = 11.05, from 10 = 10.5%.
+  it("grows each scenario at its own rate (hand-worked)", () => {
+    // Equal odds of 10 flat and 10 at 21%: after one year 0.5 x 10 + 0.5 x 12.1 = 11.05, from 10 = 10.5%.
     const [one] = expectedReturns(
       [
-        { valuePerShare: "10", discountRate: "0", probability: "0.5" },
-        { valuePerShare: "10", discountRate: "0.21", probability: "0.5" },
+        { valuePerShare: "10", growthRate: "0", probability: "0.5" },
+        { valuePerShare: "10", growthRate: "0.21", probability: "0.5" },
       ],
       "10",
       [1],
     );
     expect(fixed(one!.annualReturn)).toBe("0.105000");
+  });
+
+  it("does not grow the bear scenario (method 2)", () => {
+    expect(scenarioGrowthRate("bear", "0.1").toString()).toBe("0");
+    expect(scenarioGrowthRate("bull", "0.1").toString()).toBe("0.1");
   });
 
   it("refuses probabilities that do not add up and bad prices", () => {

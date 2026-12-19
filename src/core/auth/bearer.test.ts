@@ -40,4 +40,16 @@ describe("verifyBearerToken", () => {
   it("refuses an email that is not on the allow-list", async () => {
     expect(await verifyBearerToken("t", config, reader({ ...oauthClaims, email: "someone@example.com" }))).toBeNull();
   });
+
+  it("accepts only the listed OAuth clients when ORION_CONNECTOR_CLIENT_IDS is set", async () => {
+    const listed = readAuthConfig({
+      NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_xxxxxxxxxxxxxxxxxxxx",
+      ORION_ALLOWED_EMAILS: "owner@example.com",
+      ORION_CONNECTOR_CLIENT_IDS: " claude , other ",
+    });
+    expect(await verifyBearerToken("t", listed, reader(oauthClaims))).not.toBeNull();
+    expect(await verifyBearerToken("t", listed, reader({ ...oauthClaims, client_id: "stranger" }))).toBeNull();
+    expect(config.connectorClientIds.size).toBe(0);
+  });
 });
