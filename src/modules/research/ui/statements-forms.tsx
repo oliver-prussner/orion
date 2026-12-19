@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { statementsImportAction, statementsTemplateAction, type StatementsImportState, type StatementsTemplateState } from "./statements-actions";
+import { PreviewTable } from "./statements-preview-table";
 
 const TEMPLATE_INITIAL: StatementsTemplateState = { status: "idle", message: "" };
 const IMPORT_INITIAL: StatementsImportState = { status: "idle", message: "" };
@@ -111,37 +112,7 @@ export function StatementsImportForm() {
           ))}
         </ul>
       )}
-      {state.status === "checked" && (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <caption className="mb-1 text-left text-muted">Key figures to compare with the report ({state.unitNote})</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3 font-normal">Period</th>
-                <th className="py-1 pr-3 text-right font-normal">Revenue</th>
-                <th className="py-1 pr-3 text-right font-normal">Net income</th>
-                <th className="py-1 pr-3 text-right font-normal">Total assets</th>
-                <th className="py-1 pr-3 text-right font-normal">Shareholders&apos; equity</th>
-                <th className="py-1 text-right font-normal">Operating cash flow</th>
-              </tr>
-            </thead>
-            <tbody>
-              {state.preview.map((r) => (
-                <tr key={r.periodEnd} className="border-t border-border">
-                  <th scope="row" className="py-1 pr-3 font-normal">
-                    {r.period} <span className="text-muted">(to {r.periodEnd})</span>
-                  </th>
-                  <td className="py-1 pr-3 text-right tabular-nums">{r.revenue || "–"}</td>
-                  <td className="py-1 pr-3 text-right tabular-nums">{r.netIncome || "–"}</td>
-                  <td className="py-1 pr-3 text-right tabular-nums">{r.totalAssets || "–"}</td>
-                  <td className="py-1 pr-3 text-right tabular-nums">{r.equity || "–"}</td>
-                  <td className="py-1 text-right tabular-nums">{r.operatingCashFlow || "–"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+      {state.status === "checked" && <PreviewTable rows={state.preview} unitNote={state.unitNote} />}
       {(state.status === "checked" || state.status === "imported") && state.warnings.length > 0 && (
         <div className="text-sm">
           <p className="font-medium">Worth checking against the report:</p>
