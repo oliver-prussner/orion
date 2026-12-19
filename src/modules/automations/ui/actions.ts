@@ -84,6 +84,15 @@ export async function markAlertReadAction(form: FormData): Promise<void> {
   });
 }
 
+/** Rates an alert for the proof-of-value check (D-033): was it worth reading? */
+export async function rateAlertAction(form: FormData): Promise<void> {
+  const rating = form.get("rating");
+  if (rating !== "worth_reading" && rating !== "not_useful") return;
+  await withAutomation(form, async (userId, id) => {
+    await automationsRepository(getDb(), userId).rateAlert(id, rating);
+  });
+}
+
 export async function dismissAlertAction(form: FormData): Promise<void> {
   await withAutomation(form, async (userId, id) => {
     await automationsRepository(getDb(), userId).dismiss(id);

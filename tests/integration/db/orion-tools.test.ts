@@ -8,6 +8,7 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { plainDate } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
@@ -33,10 +34,10 @@ beforeAll(async () => {
 });
 
 describe("Orion connector tools", () => {
-  it("names every tool once and marks only the two saves as writes", () => {
+  it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -59,6 +60,32 @@ describe("Orion connector tools", () => {
     expect(view.sections[0]!.claims[0]).toMatchObject({ category: "company_reported", source: { url: "https://example.com/egx/annual-report-2026.pdf" } });
   });
 
+  it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
+    const listed = await call(ALICE, "list_claims_to_check", { security: "egx" });
+    expect(listed.ok).toBe(true);
+    if (!listed.ok) return;
+    const first = listed.result as { versionId: string; waiting: number; claims: { claimId: string; source: { url: string } }[] };
+    expect(first.waiting).toBeGreaterThan(0);
+    const target = first.claims[0]!;
+
+    const refused = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "supported", sourceReadOn: "2026-12-19" }] });
+    expect(refused).toMatchObject({ ok: false, problems: [expect.stringContaining("quote the passage")] });
+    const future = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "not_found", sourceReadOn: "2027-01-01" }] });
+    expect(future).toMatchObject({ ok: false, problems: [expect.stringContaining("after today")] });
+
+    // Bob cannot check Alice's claims: nothing is saved for him.
+    const bob = await call(BOB, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "not_found", sourceReadOn: "2026-12-19" }] });
+    expect(bob).toMatchObject({ ok: true, result: { count: 0, unknownClaims: [target.claimId] } });
+
+    const saved = await call(ALICE, "save_claim_checks", { checks: [{ claimId: target.claimId, verdict: "supported", excerpt: "Revenue $123.4m", sourceReadOn: "2026-12-19" }] });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", count: 1, verdicts: { supported: 1, contradicted: 0, not_found: 0 } } });
+    const after = await call(ALICE, "list_claims_to_check", { versionId: first.versionId });
+    expect(after).toMatchObject({ ok: true, result: { waiting: first.waiting - 1 } });
+    // A draft only: no claim review exists until ollie accepts it.
+    const reviews = await client.query("select * from claim_reviews where claim_id = $1", [target.claimId]);
+    expect(reviews.rows).toHaveLength(0);
+  });
+
   it("gives statements instructions and saves a checked statements file", async () => {
     const instructions = await call(ALICE, "get_statements_instructions", { exchange: "ASX", code: "zzx", name: "Example Ltd" });
     expect(instructions).toMatchObject({ ok: true, result: { instructions: expect.stringContaining("Example Ltd (ASX:ZZX)") } });
@@ -70,12 +97,19 @@ describe("Orion connector tools", () => {
     if (!refused.ok) expect(refused.problems).toEqual(expect.arrayContaining([expect.stringContaining("FY2026 balance sheet")]));
 
     const saved = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
-    expect(saved).toMatchObject({ ok: true, result: { saved: 6, periods: ["FY2026", "FY2025"], warnings: [] } });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", company: "ASX:ZZX", periods: ["FY2026", "FY2025"], warnings: [], reviewAt: "https://orion.example/research/statements#drafts" } });
+
+    // A draft only (T14, D-035): no figures, no new listing, until ollie imports it.
+    const stored = await client.query<{ n: number }>("select count(*)::int as n from financial_reports");
+    expect(stored.rows[0]!.n).toBe(0);
+    expect((await securityMasterRepository(db).findActive("ASX", ["ZZX"])).size).toBe(0);
+    const drafts = await statementDraftsRepository(db, ALICE).pending();
+    expect(drafts.map((d) => [d.code, d.periods, d.source])).toEqual([["ZZX", ["FY2026", "FY2025"], "Orion connector"]]);
+    expect(await statementDraftsRepository(db, BOB).pending()).toEqual([]);
   });
 
   it("reads a company's links with their sources and related companies", async () => {
-    const statements = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
-    expect(statements.ok).toBe(true);
+    await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "ZZX", name: "Example Ltd", type: "stock", currency: "AUD" }, ALICE, "test");
     const found = await securityMasterRepository(db).findActive("ASX", ["ZZX", "EGX"]);
     const id = (ticker: string) => found.get(ticker)!.id;
     const repo = relationshipsRepository(db, ALICE);

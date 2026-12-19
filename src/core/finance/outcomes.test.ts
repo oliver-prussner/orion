@@ -32,9 +32,9 @@ describe("outcomesFromStatements", () => {
     expect(out[2]).toMatchObject({ fiscalPeriod: "FY2026", periodEnd: "2026-06-30", currency: "AUD", lines: { operating_cash_flow: "18000000", capital_expenditure: "5500000" } });
   });
 
-  it("treats capex reported as a negative payment the same way", () => {
-    const [fcf] = outcomesFromStatements([statement("cash_flow", "FY2026", "2026-06-30", { operating_cash_flow: "18", capital_expenditure: "-5.5" })]);
-    expect(fcf!.value.toString()).toBe("12500000");
+  it("leaves out free cash flow when capex is negative, the same rule as the ratios (one sign convention)", () => {
+    const out = outcomesFromStatements([statement("cash_flow", "FY2026", "2026-06-30", { operating_cash_flow: "18", capital_expenditure: "-5.5" })]);
+    expect(out).toEqual([]);
   });
 
   it("leaves out a metric whose lines were not reported, and ignores half years", () => {

@@ -37,11 +37,13 @@ describe("runValuation", () => {
     // Bear 6.590909, bull 19.880519, price 12: down 5.409091 / 12 = 0.450758, up 7.880519 / 12 = 0.656710.
     expect(fixed(out.price!.downsideToUpside!.downside)).toBe("0.450758");
     expect(fixed(out.price!.downsideToUpside!.upside)).toBe("0.656710");
-    // Weighted value 15.272403, every scenario at 10%: one year 15.272403 x 1.1 / 12 - 1 = 0.399970.
+    // Method 2: bear 6.590909 stays flat, base 17.309091 and bull 19.880519 grow at 10%.
+    // One year: 0.25 x 6.590909 + (0.5 x 17.309091 + 0.25 x 19.880519) x 1.1 = 16.634870, / 12 - 1 = 0.386239.
     const [one, three, five] = out.price!.expectedReturns!;
-    expect(fixed(one!.annualReturn)).toBe("0.399970");
-    // Five years: (15.272403 / 12)^(1/5) x 1.1 - 1.
-    expect(fixed(five!.annualReturn)).toBe(((15.272403 / 12) ** (1 / 5) * 1.1 - 1).toFixed(6));
+    expect(fixed(one!.annualReturn)).toBe("0.386239");
+    // Five years: 1.647727 + 13.624675 x 1.1^5 = 23.590403; (23.590403 / 12)^(1/5) - 1 = 0.144750.
+    expect(fixed(five!.annualReturn)).toBe("0.144750");
+    expect(out.price!.expectedReturnsMethod).toBe(2);
     expect(three!.years).toBe(3);
   });
 

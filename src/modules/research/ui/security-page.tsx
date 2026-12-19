@@ -27,6 +27,7 @@ import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
+import { ScoresSection } from "./scores-section";
 
 /**
  * Everything Orion holds on one security's research (issue #43): research
@@ -98,6 +99,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
 
+      <ScoresSection db={db} userId={user.id} securityId={securityId} />
 
       <section aria-labelledby="research" className="flex flex-col gap-2">
         <h2 id="research" className="text-lg font-semibold">
@@ -215,7 +217,10 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
                 <tr key={d.id} className="border-t border-border align-top">
                   <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
                   <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
-                  <td className="py-1 pr-3 whitespace-pre-wrap">{d.reasons}</td>
+                  <td className="py-1 pr-3 whitespace-pre-wrap">
+                    {d.reasons}
+                    {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
+                  </td>
                   <td className="py-1 text-muted">
                     {versionLabel(d.researchVersionId)}
                     {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}

@@ -9,6 +9,7 @@ import { researchChecklistRepository } from "@/core/db/repositories/research-che
 import { researchRepository, ResearchPublishError } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
+import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchRefreshPrompt, researchSessionPrompt } from "@/core/research/template";
 import { dateInTimeZone } from "@/core/finance";
@@ -24,6 +25,7 @@ const TemplateInput = z.object({
     .toUpperCase()
     .regex(/^[A-Z0-9.\-]{1,10}$/, "Enter the ticker, e.g. WA1."),
   name: z.string().trim().min(1, "Enter the company name.").max(200),
+  playbook: z.enum(PLAYBOOK_IDS, "Choose a company type.").default("general"),
 });
 
 /** Builds the text to paste into a Claude session (D-018). Stores nothing. */
@@ -51,7 +53,14 @@ export async function refreshAction(_prev: TemplateState, form: FormData): Promi
   const conclusion = Conclusion.safeParse(view.version.assessment);
   const checklist = await researchChecklistRepository(getDb(), user.id).current();
   const prompt = researchRefreshPrompt(
-    { exchange: exchange.data, code: view.security.ticker, name: view.security.name, asOf: dateInTimeZone(new Date(), "Australia/Sydney") },
+    {
+      exchange: exchange.data,
+      code: view.security.ticker,
+      name: view.security.name,
+      asOf: dateInTimeZone(new Date(), "Australia/Sydney"),
+      // A refresh follows the same company type as the version it refreshes.
+      playbook: PLAYBOOK_IDS.find((id) => id === view.version.playbookId) ?? "general",
+    },
     {
       versionNumber: view.version.versionNumber,
       asOf: view.version.asOf,

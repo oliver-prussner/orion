@@ -221,10 +221,22 @@ The architecture above scales to ollie's full vision; the limit is data licences
 
 1. **Event spine**: one `events` table (kind, occurred_at, published_at, retrieved_at, source_id, materiality, status) with `event_links` to securities and entities. Every intake adapter writes here; alerts, thesis checks and research refreshes read from here. Announcements are one kind of event.
 2. **Entities and relationships**: `entities` for themes, industries, people, commodities and macro series beside securities; `relationships` (from, to, kind such as competitor_of, supplier_to, customer_of, exposed_to, director_of; source_id; valid_from, valid_to).
-3. **Structured theses**: pillars, indicators (metric definition and threshold, or manual check) and kill criteria, versioned with the thesis, and indicator status history. Built as validated JSON inside each thesis version with a stable UUID per indicator, and the append-only `thesis_checks` table for status history (D-034).
-4. **Predictions ledger**: one `predictions` table for every forward-looking statement (figure, probability, dated event, expected return) with a resolution rule, and `prediction_resolutions`. Existing forecasts and outcomes feed it.
+3. **Structured theses**: pillars, indicators (metric definition and threshold, or manual check) and kill criteria, versioned with the thesis, and indicator status history. Built as validated JSON inside each thesis version with a stable UUID per indicator, and the append-only `thesis_checks` table for status history (D-045).
+4. **Predictions ledger**: one `predictions` table for every forward-looking statement (figure, probability, dated event, expected return) with a resolution rule, and `prediction_resolutions`. Existing forecasts and outcomes feed it. Scenario probabilities are scored on reported results, price moves separately as `price_convergence` (D-036).
 5. **Agent tool layer**: one set of typed tools in `src/core/ai/tools` (read holdings, research, valuations, theses, events; run DCF and other finance functions; search sources; save drafts), exposed through the Orion MCP server now (D-031) and to API-driven runs later. Tools read the user's data and write only drafts, never transactions or published versions. Fetched content is data, never instructions.
 6. **Coverage tiers**: a per-user tier on each security (universe, monitored, covered) that jobs use to budget provider calls and AI time.
 7. **Point-in-time rule**: every new table records when a fact became known as well as the period it describes; restated figures are new rows, never updates.
 
 Not added: a separate vector database (pgvector in the same Postgres when document search needs it), a Python service (D-029), queues or microservices.
+
+## 13. Intelligence and scoring (approved 2026-12-19, D-041, D-042)
+
+Builds on §12; no new service.
+
+- **Intake**: `src/core/sources` FinancialFilings adapter (ASX and other exchange filings, director dealings, substantial holder notices, transcripts, standardised statements); an hourly job writes events into the spine with provider ids, a personal-use licence tag and a monthly credit budget with a hard stop. Raw payloads go to the raw store. Later adapters (AusTender, ClinicalTrials.gov, ABS, grants) follow the same shape.
+- **New tables** (point-in-time, §12.7): `developments` (a named thread of events), `event_facts` (structured facts extracted from events, with evidence category, excerpt and check status), `score_runs` (every quality and opportunity score with inputs, template, weights version, confidence, as-of date; immutable), `signal_firings` (signal, security, date, price, later outcomes).
+- **Scoring engine**: `src/core/finance/scoring`, pure functions with golden tests. Templates, weights and thresholds are versioned data, so any past score can be recomputed exactly. Inputs come only through repositories (statements, valuations, expected returns, theses, risk, policy, events).
+- **Extraction and impact**: Claude extracts facts and proposes assumption changes through the connector in scheduled sessions (drafts only, D-031) until API spend is approved; afterwards through the AI gateway. Arithmetic stays in the finance library.
+- **Signals**: definitions in code, evaluated by a job over events and stored data; firings open ideas in the idea pipeline.
+- **Alerts**: three levels on the existing alerts; a daily digest automation; the weekly briefing for the lowest level.
+- **Connector tools**: `get_scores`, `explain_score`, `list_opportunities`; `save_event_facts` (drafts) in Phase 2.

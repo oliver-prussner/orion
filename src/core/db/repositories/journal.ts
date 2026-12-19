@@ -27,6 +27,8 @@ export interface NewDecision {
   reasons: string;
   researchVersionId?: string | null;
   thesisId?: string | null;
+  /** What Orion showed that changed or stopped this decision (proof gate, D-033). */
+  changedByOrion?: string | null;
 }
 
 /** JSON-safe copy of a row for the audit log. */

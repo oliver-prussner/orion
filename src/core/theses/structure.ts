@@ -28,7 +28,7 @@ const DECIMAL = /^-?\d+(\.\d+)?$/;
 const label = z.string().trim().min(1).max(200);
 
 /**
- * An indicator's stable id (review T6, D-034): a UUID created when the
+ * An indicator's stable id (review T6, D-045): a UUID created when the
  * indicator is first added and carried into every later version of the thesis,
  * so checks follow the indicator when pillars are edited or reordered.
  */
