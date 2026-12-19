@@ -9,6 +9,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
+import type { ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
 import { peerLinesText } from "../services/peer-lines";
@@ -408,6 +409,16 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
             </li>
             <li>Yearly return the price implies if the base case comes true: {o.price.impliedReturn ? percent(o.price.impliedReturn) : "no rate fits"}</li>
           </ul>
+          {o.price.reverse && (
+            <div className="mt-3">
+              <h5 className="text-sm font-medium">What the price already assumes (reverse DCF)</h5>
+              <p className="text-xs text-muted">Each line changes one base-case assumption, the same in every forecast year, until the value equals the price.</p>
+              <ul className="mt-1 flex flex-col gap-1 text-sm">
+                <ReverseLine label="Revenue growth" output={o.price.reverse.revenueGrowth} />
+                <ReverseLine label="EBIT margin" output={o.price.reverse.ebitMargin} />
+              </ul>
+            </div>
+          )}
         </section>
       )}
 
@@ -517,6 +528,18 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
         </p>
       </section>
     </article>
+  );
+}
+
+function ReverseLine({ label, output }: { label: string; output: ReverseOutput }) {
+  if ("error" in output) return <li>{label}: {output.error}</li>;
+  const gap = toDecimal(output.gap);
+  return (
+    <li>
+      {label}: the price needs {percent(output.implied, 1)} a year against your {percent(output.entered, 1)} (
+      {gap.abs().lessThan("0.0005") ? "the same" : `${percent(gap.abs().toString(), 1)} ${gap.isNegative() ? "less" : "more"}`})
+      {!output.monotonic && " This answer may not be the only one, because the value does not rise steadily with this assumption."}
+    </li>
   );
 }
 

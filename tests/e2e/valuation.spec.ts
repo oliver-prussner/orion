@@ -63,6 +63,9 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByText("AUD 17.31").first()).toBeVisible();
   await expect(page.getByText("AUD 6.59").first()).toBeVisible();
   await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
+  // Reverse DCF: a price below the base value needs less growth than entered.
+  await expect(page.getByText(/^Revenue growth: the price needs .* against your 10\.0% \(.* less\)/)).toBeVisible();
+  await expect(page.getByText(/^EBIT margin: the price needs .* against your 20\.0%/)).toBeVisible();
   await expect(page.getByRole("table", { name: /Value per share by discount rate/ })).toContainText("17.31");
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
