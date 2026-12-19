@@ -7,6 +7,7 @@
  */
 export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "AT": "attribution.spec.ts",
+  "IN": "income.spec.ts",
   "B": "bear-case.spec.ts",
   "C": "automations.spec.ts",
   "D": "statements.spec.ts",
