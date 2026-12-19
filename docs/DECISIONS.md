@@ -184,3 +184,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** building order staging now behind a flag (tempting, but it creates a code path that could send money); leaving the rule only in D-003 (less specific about what a future design must contain).
 - **Trade-offs:** ollie keeps trading in CommSec by hand; Orion only records what happened.
 - **Date:** 2026-12-18. **Status:** Accepted (free and reversible only by a new decision; chosen by Claude per ollie's instruction to make free decisions without asking). Refines D-003. Issue #119.
+
+## D-030 Chat first through an Orion connector for ollie's Claude subscription
+- **Decision:** Chat v1 (B11) is delivered as a remote MCP server inside Orion that ollie adds to Claude as a custom connector. Its tools are the agent tool layer (ARCHITECTURE §12): read holdings, research, valuations, theses and events; run finance-library calculations; save drafts. Sign-in uses Supabase Auth's OAuth 2.1 server, restricted to the allow-list. Research files can be saved as drafts directly instead of copied and pasted. The in-app chat screen follows when API spend is approved.
+- **Why:** D-018 blocks in-app Chat because Orion's servers cannot call Claude without API spend. Custom connectors work on Claude Pro and Max (support.claude.com article 11175166), so ollie's subscription can use Orion's knowledge at no extra cost. Same tools, same store (D-008).
+- **Alternatives:** wait for API spend (Chat stays blocked); keep copy-paste only.
+- **Trade-offs:** Conversations live in Claude, not in Orion's `conversations` table, until the in-app screen exists; usage is limited by ollie's plan. Supabase's OAuth server must be enabled and checked.
+- **Date:** 2026-12-19. **Status:** Proposed (awaiting ollie).
+
+## D-031 Restaged roadmap around the full vision, with a proof gate before spending
+- **Decision:** After Stage B, work follows ROADMAP §2a: a proof period with a scorecard, Stage C decision quality (free), Stage D proactive intelligence (first spending, only after the scorecard is met), Stage E long-term platform. PRODUCT_SPEC §16 to §19 and ARCHITECTURE §12 describe the added capabilities and structures.
+- **Why:** ollie's vision message of 2026-12-19 puts finding opportunities first, asks for probabilities, bias challenge and portfolio fit, and sets the rule that no money is spent until Orion is proven. The original Stage C and D covered none of discovery and left "proven" undefined.
+- **Alternatives:** keep the original stage lists (no discovery, no gate); buy data now to start discovery (breaks ollie's spending rule).
+- **Trade-offs:** Discovery across the whole ASX waits for paid fundamentals, so it arrives after the proof period.
+- **Date:** 2026-12-19. **Status:** Proposed (awaiting ollie). Supersedes nothing; refines the ROADMAP of 2026-12-13.

@@ -1,6 +1,6 @@
 # Orion technical architecture
 
-Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Decisions referenced as D-xxx live in `DECISIONS.md`; decided choices as P/T numbers are listed in `ROADMAP.md` §6.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). §12 PROPOSED 2026-12-19, awaiting ollie's approval. Decisions referenced as D-xxx live in `DECISIONS.md`; decided choices as P/T numbers are listed in `ROADMAP.md` §6.
 
 ## 1. Shape of the system
 
@@ -214,3 +214,17 @@ ollie's proposal: Next.js, TypeScript, Tailwind CSS, Supabase, PostgreSQL, Claud
 Additions (each small and justified): Drizzle ORM and migrations (typed queries, migrations in git), Zod (validation), decimal.js or equivalent (exact money maths), Vitest and Playwright (tests), Recharts or similar (charts), a PWA manifest and service worker.
 
 Not added: a separate vector database, message broker, Redis, microservices, or a second language. None is needed now.
+
+## 12. Structures for the long-term platform (proposed 2026-12-19)
+
+The architecture above scales to ollie's full vision; the limit is data licences, not software. Seven structures are added now because they are cheap to add early and expensive to retrofit once data has piled up in another shape.
+
+1. **Event spine**: one `events` table (kind, occurred_at, published_at, retrieved_at, source_id, materiality, status) with `event_links` to securities and entities. Every intake adapter writes here; alerts, thesis checks and research refreshes read from here. Announcements are one kind of event.
+2. **Entities and relationships**: `entities` for themes, industries, people, commodities and macro series beside securities; `relationships` (from, to, kind such as competitor_of, supplier_to, customer_of, exposed_to, director_of; source_id; valid_from, valid_to).
+3. **Structured theses**: `thesis_pillars`, `thesis_indicators` (metric definition and threshold, or manual check), `kill_criteria`, and `indicator_status` history, all versioned with the thesis.
+4. **Predictions ledger**: one `predictions` table for every forward-looking statement (figure, probability, dated event, expected return) with a resolution rule, and `prediction_resolutions`. Existing forecasts and outcomes feed it.
+5. **Agent tool layer**: one set of typed tools in `src/core/ai/tools` (read holdings, research, valuations, theses, events; run DCF and other finance functions; search sources; save drafts), exposed through the Orion MCP server now (D-030) and to API-driven runs later. Tools read the user's data and write only drafts, never transactions or published versions. Fetched content is data, never instructions.
+6. **Coverage tiers**: a per-user tier on each security (universe, monitored, covered) that jobs use to budget provider calls and AI time.
+7. **Point-in-time rule**: every new table records when a fact became known as well as the period it describes; restated figures are new rows, never updates.
+
+Not added: a separate vector database (pgvector in the same Postgres when document search needs it), a Python service (D-029), queues or microservices.
