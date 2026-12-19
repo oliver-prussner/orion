@@ -61,6 +61,11 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
   await page.getByRole("button", { name: "Save as new thesis version" }).click();
   await expect(page.getByText(thesis)).toBeVisible();
+  // A buy needs a valuation with probabilities and a risk tier first (issue #192).
+  await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
+  await page.getByLabel("Reasons").fill("Looks cheap.");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText(/Not recorded\. Value the company first/)).toBeVisible();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("watch");
   await page.getByLabel("Reasons").fill("Wait for the study.");
   await page.getByRole("button", { name: "Record decision" }).click();
