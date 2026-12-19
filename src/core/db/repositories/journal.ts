@@ -29,6 +29,8 @@ export interface NewDecision {
   thesisId?: string | null;
   /** What Orion showed that changed or stopped this decision (proof gate, D-033). */
   changedByOrion?: string | null;
+  /** Why a buy was recorded although the buy checks failed (issue #252). */
+  gateOverrideReason?: string | null;
 }
 
 /** JSON-safe copy of a row for the audit log. */

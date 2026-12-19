@@ -29,6 +29,8 @@ export interface NewResearchVersion {
   asOf: string;
   summary: string;
   assessment: unknown;
+  /** Structured analyst fields, when the file has them. */
+  analyst?: unknown;
   producedBy: string;
   sources: readonly ResearchSource[];
   parts: readonly ResearchPart[];
@@ -133,6 +135,7 @@ export function researchRepository(db: Database, userId: string) {
             asOf: input.asOf,
             summary: input.summary,
             assessment: input.assessment,
+            analyst: input.analyst ?? null,
             producedBy: input.producedBy,
             aiRunId: input.aiRunId,
             fileSha256: input.fileSha256,
