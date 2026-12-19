@@ -2,6 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { DIGEST_DAYS, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
+import { DAILY_JOBS, loadJobHealth } from "@/core/jobs";
 import { sydneyTime } from "../services/describe";
 import { markAlertReadAction } from "./actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -36,7 +37,8 @@ async function Content() {
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
-  return <Digest d={await loadDailyDigest(db, user.id)} />;
+  const health = await loadJobHealth(db, DAILY_JOBS);
+  return <Digest d={await loadDailyDigest(db, user.id, new Date(), health.problems)} />;
 }
 
 function Digest({ d }: { d: DailyDigest }) {
@@ -45,6 +47,26 @@ function Digest({ d }: { d: DailyDigest }) {
       <p className="font-medium">{d.headline}</p>
       <Group title="Act now" items={d.actNow} empty="Nothing to act on now." />
       <Group title="Review today" items={d.reviewToday} empty="Nothing to review today." />
+      {d.dataHealth.length > 0 && (
+        <div>
+          <h2 id="data-and-jobs" className="mb-2 text-lg font-semibold">
+            Data and scheduled jobs
+          </h2>
+          <ul className="flex flex-col gap-2 text-sm" aria-labelledby="data-and-jobs">
+            {d.dataHealth.map((p) => (
+              <li key={`${p.kind}:${p.subject}`} className="rounded-lg border border-border px-4 py-3">
+                {p.text}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-muted">
+            Figures built on stale data may be out of date.{" "}
+            <Link className="underline" href="/settings#job-health">
+              Job details
+            </Link>
+          </p>
+        </div>
+      )}
       <p className="text-sm text-muted">
         {d.forTheRecord === 0 ? "No unread items for the record." : `${d.forTheRecord} unread ${d.forTheRecord === 1 ? "item" : "items"} for the record.`}{" "}
         <Link className="underline" href="/automations">

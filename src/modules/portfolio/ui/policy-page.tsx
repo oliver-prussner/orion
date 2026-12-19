@@ -2,12 +2,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
-import { sectorsRepository } from "@/core/db/repositories/sectors";
-import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
-import { dateInTimeZone, type Decimal, type PolicyRuleResult } from "@/core/finance";
-import { portfolioSnapshot } from "@/core/portfolio";
-import { portfolioPolicyCheck, RULE_LABELS } from "../services/policy";
+import { dateInTimeZone, type Decimal, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
+import { loadPortfolioRules, RULE_LABELS } from "@/core/portfolio";
 import { grouped, Notice } from "./exposure-table";
 import { PolicyForm, type PolicyFormValues } from "./policy-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -91,20 +88,14 @@ async function PolicyContent() {
 }
 
 async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: string }) {
-  const db = getDb();
-  const snapshot = await portfolioSnapshot(db, userId, dateInTimeZone(new Date(), "Australia/Sydney"));
-  const healthy = snapshot.accounts.filter((a) => !a.problem);
-  const bases = [...new Set(healthy.map((a) => a.account.baseCurrency))];
-  if (healthy.length === 0) return <Notice>No accounts with working holdings yet.</Notice>;
-  if (bases.length > 1) return <Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice>;
-  const ids = [...new Set(healthy.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
-  const [securities, sectors] = await Promise.all([securityMasterRepository(db).findByIds(ids), sectorsRepository(db, userId).forSecurities(ids)]);
-  const { results, unpriced } = portfolioPolicyCheck(policy, healthy, securities, sectors);
-  const skipped = snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name);
+  const checked = await loadPortfolioRules(getDb(), userId, dateInTimeZone(new Date(), "Australia/Sydney"));
+  if (checked.status === "no-accounts") return <Notice>No accounts with working holdings yet.</Notice>;
+  if (checked.status === "mixed-currencies") return <Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice>;
+  const { rules, unpriced, skipped } = checked;
 
   return (
     <div className="flex flex-col gap-3">
-      {results.length === 0 ? (
+      {rules.length === 0 ? (
         <p className="text-sm text-muted">The policy sets no position, sector or speculative limits, or nothing is priced yet.</p>
       ) : (
         <table className="w-full text-left text-sm">
@@ -118,12 +109,12 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
             </tr>
           </thead>
           <tbody>
-            {results.map((r) => (
+            {rules.map(({ result: r, level }) => (
               <tr key={r.rule} className="border-t border-border">
                 <td className="py-1 pr-3">{RULE_LABELS[r.rule]}</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{grouped(r.limitPercent, 1)}%</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{r.actualPercent ? `${grouped(r.actualPercent, 1)}%` : "?"}</td>
-                <td className="py-1">{resultText(r)}</td>
+                <td className="py-1">{resultText(r, level)}</td>
               </tr>
             ))}
           </tbody>
@@ -140,7 +131,8 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
   );
 }
 
-function resultText(r: PolicyRuleResult): string {
+function resultText(r: PolicyRuleResult, level: PolicyRuleLevel): string {
+  if (level === "near") return "Within the limit, but close to it";
   if (r.status === "holds") return "Within the limit";
   if (r.status === "breaks") return `Over the limit: ${r.offenders.join(", ")}`;
   if (r.rule === "max_speculative") return `Unknown: no risk tier recorded for ${r.offenders.join(", ")}`;

@@ -188,3 +188,23 @@ describe("research user scope", () => {
     expect(rows.rows).toEqual([]);
   });
 });
+
+describe("aged claims (issue #251)", () => {
+  it("counts sourced claims of the latest published version whose sources are older than the cutoff", async () => {
+    const repo = researchRepository(db, ALICE);
+    // The example file cites sources published 2026-09-30 and 2026-11-10.
+    const aged = await repo.agedClaims("2026-10-31");
+    const egx = aged.find((a) => a.oldestSourceOn === "2026-09-30");
+    expect(egx).toBeDefined();
+    expect(egx!.agedClaims).toBeGreaterThan(0);
+    expect(egx!.agedClaims).toBeLessThan(egx!.sourcedClaims);
+    const latest = (await repo.listReports()).find((r) => r.security.id === egx!.securityId)!.versions.filter((v) => v.status === "published");
+    expect(egx!.versionNumber).toBe(Math.max(...latest.map((v) => v.versionNumber)));
+    expect(await repo.agedClaims("2026-01-01")).toEqual([]);
+    expect(await repo.agedClaims("2026-10-31", [])).toEqual([]);
+    expect(await researchRepository(db, BOB).agedClaims("2027-12-31")).toEqual([]);
+    // Every sourced claim counts once the cutoff passes the newest source.
+    const all = await repo.agedClaims("2026-12-31", [egx!.securityId]);
+    expect(all).toEqual([expect.objectContaining({ agedClaims: egx!.sourcedClaims, sourcedClaims: egx!.sourcedClaims })]);
+  });
+});

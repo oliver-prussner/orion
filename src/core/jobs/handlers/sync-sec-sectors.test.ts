@@ -16,16 +16,17 @@ describe("secSectorSource", () => {
 });
 
 describe("syncSecSectorsHandler", () => {
-  it("looks each company up once and fills the sector for every user who follows it", async () => {
+  it("looks each company up once and stores its shared sector", async () => {
     const filled: unknown[] = [];
     const asked: string[] = [];
     const handler = syncSecSectorsHandler({
+      now: () => new Date("2027-02-10T00:00:00Z"),
       targets: async () => [
-        { userId: "u1", securityId: "s-a", symbol: "1" },
-        { userId: "u2", securityId: "s-a", symbol: "1" },
-        { userId: "u1", securityId: "s-b", symbol: "2" },
-        { userId: "u1", securityId: "s-c", symbol: "3" },
-        { userId: "u1", securityId: "s-d", symbol: "4" },
+        { securityId: "s-a", symbol: "1" },
+        { securityId: "s-a2", symbol: "1" },
+        { securityId: "s-b", symbol: "2" },
+        { securityId: "s-c", symbol: "3" },
+        { securityId: "s-d", symbol: "4" },
       ],
       fetchIndustry: async (cik) => {
         asked.push(cik);
@@ -34,25 +35,25 @@ describe("syncSecSectorsHandler", () => {
         if (cik === "3") return result(null);
         throw new ProviderError("sec-edgar", "rate_limited", "slow down");
       },
-      sectorsFor: (userId) => ({
-        fillMissing: async (items, source, actor) => {
-          filled.push({ userId, items, source, actor });
-          return items.length;
+      shared: {
+        set: async (securityId, sector, source, asOf) => {
+          filled.push({ securityId, sector, source, asOf });
+          return true;
         },
-      }),
+      },
     });
     const out = (await handler(ctx)) as { companies: number; checked: number; results: Record<string, unknown> };
     expect(asked).toEqual(["1", "2", "3", "4"]);
     expect(out).toMatchObject({ companies: 4, checked: 4 });
     expect(out.results).toEqual({
-      "1": { status: "set", sic: "3674", sector: "Information Technology", users: 2 },
+      "1": { status: "set", sic: "3674", sector: "Information Technology" },
       "2": { status: "no_match", sic: "9995" },
       "3": { status: "no_match", sic: null },
       "4": { status: "failed", reason: "rate_limited" },
     });
     expect(filled).toEqual([
-      { userId: "u1", items: [{ securityId: "s-a", sector: "Information Technology" }], source: "SEC SIC 3674 (Semiconductors & Related Devices)", actor: "system" },
-      { userId: "u2", items: [{ securityId: "s-a", sector: "Information Technology" }], source: "SEC SIC 3674 (Semiconductors & Related Devices)", actor: "system" },
+      { securityId: "s-a", sector: "Information Technology", source: "SEC SIC 3674 (Semiconductors & Related Devices)", asOf: "2027-02-10" },
+      { securityId: "s-a2", sector: "Information Technology", source: "SEC SIC 3674 (Semiconductors & Related Devices)", asOf: "2027-02-10" },
     ]);
   });
 
@@ -60,12 +61,12 @@ describe("syncSecSectorsHandler", () => {
     const asked: string[] = [];
     const handler = syncSecSectorsHandler({
       callsPerRun: 2,
-      targets: async () => ["1", "2", "3"].map((cik) => ({ userId: "u1", securityId: `s-${cik}`, symbol: cik })),
+      targets: async () => ["1", "2", "3"].map((cik) => ({ securityId: `s-${cik}`, symbol: cik })),
       fetchIndustry: async (cik) => {
         asked.push(cik);
         throw new ProviderError("sec-edgar", "rate_limited", "slow down");
       },
-      sectorsFor: () => ({ fillMissing: async () => 0 }),
+      shared: { set: async () => false },
     });
     await handler(ctx);
     expect(asked).toEqual(["1"]);

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
@@ -14,6 +15,7 @@ import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
 import { explorerInputsToForm } from "../services/explorer-form";
+import { explorerPrefillFromCashFlows } from "../services/explorer-prefill";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
 import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
@@ -244,12 +246,23 @@ async function SecurityView({
   const method = openDraft ? "dcf" : (chosenMethod ?? versions[0]?.method ?? "dcf");
   // A new version starts from the latest version of the same method.
   const startFrom = versions.find((v) => v.method === method);
+  // The latest quarterly cash flow report starts an explorer's balance sheet and funding (issue #198).
+  const latestReport = method === "risked_nav" ? ((await cashFlowReportsRepository(db, userId).list(securityId))[0] ?? null) : null;
+  const cashPrefill = latestReport ? explorerPrefillFromCashFlows(latestReport, close ?? null) : null;
   if (startFrom) {
     defaults = startFrom.method === "risked_nav" ? explorerInputsToForm(startFrom.inputs) : inputsToForm(startFrom.inputs);
     dataSnapshot = { startedFrom: `version ${startFrom.versionNumber}`, ...(startFrom.method === "dcf" ? (prefill?.snapshot ?? {}) : {}) };
+    // A newer quarter than the version replaces cash, shares and their source; funding stays ollie's.
+    if (startFrom.method === "risked_nav" && latestReport && cashPrefill && latestReport.quarterEnded > startFrom.asOf && defaults.unit === "1000000") {
+      const { cash, sharesOnIssue, balanceSource } = cashPrefill.values;
+      defaults = { ...defaults, cash: cash!, balanceSource: balanceSource!, ...(sharesOnIssue ? { sharesOnIssue } : {}) };
+      dataSnapshot = { ...dataSnapshot, ...cashPrefill.snapshot };
+    }
   } else if (method === "risked_nav") {
-    defaults = { currency: security.currency, unit: "1000000", requiredMarginOfSafety: "25" };
-    dataSnapshot = { note: "Explorer valuation; projects, balance sheet and chances entered by ollie." };
+    defaults = { currency: security.currency, unit: "1000000", requiredMarginOfSafety: "25", ...(cashPrefill?.values ?? {}) };
+    dataSnapshot = cashPrefill
+      ? { note: "Explorer valuation; cash, shares and funding from the latest quarterly cash flow report, projects and chances entered by ollie.", ...cashPrefill.snapshot }
+      : { note: "Explorer valuation; projects, balance sheet and chances entered by ollie." };
   } else {
     defaults = prefill?.values ?? { currency: security.currency, unit: "1000000", years: "5" };
     dataSnapshot = prefill?.snapshot ?? { note: "No stored statements; all figures entered by ollie." };

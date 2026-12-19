@@ -50,8 +50,9 @@ describe("theses", () => {
   it("versions theses per security and returns the current one", async () => {
     const repo = journalRepository(db, ALICE);
     const first = await repo.addThesis({ securityId: egx.id, statement: "Low-cost graphite.", wouldChangeMyMind: "Study shows high costs.", researchVersionId: publishedId });
-    const second = await repo.addThesis({ securityId: egx.id, statement: "Funded to production.", wouldChangeMyMind: "A deeply discounted raise." });
+    const second = await repo.addThesis({ securityId: egx.id, statement: "Funded to production.", wouldChangeMyMind: "A deeply discounted raise.", conviction: 4 });
     expect([first.versionNumber, second.versionNumber]).toEqual([1, 2]);
+    expect([first.conviction, second.conviction]).toEqual([null, 4]);
     expect((await repo.thesisHistory(egx.id)).map((t) => t.versionNumber)).toEqual([2, 1]);
     const current = await repo.currentTheses([egx.id, other.id]);
     expect(current.get(egx.id)?.id).toBe(second.id);

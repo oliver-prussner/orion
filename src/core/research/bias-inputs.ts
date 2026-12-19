@@ -75,7 +75,7 @@ export async function biasFlagsFor(
   ]);
   const researchVersions = reports.find((r) => r.security.id === securityId)?.versions ?? [];
   const input: Omit<BiasInputs, "closes"> = {
-    theses: theses.map((t) => ({ id: t.id, versionNumber: t.versionNumber, createdOn: day(t.createdAt) })),
+    theses: theses.map((t) => ({ id: t.id, versionNumber: t.versionNumber, createdOn: day(t.createdAt), conviction: t.conviction })),
     buys: [
       ...trades.map((t) => ({ id: t.id, source: "trade" as const, date: plainDate(t.tradeDate), price: t.price === null ? null : toDecimal(t.price) })),
       ...decisions.filter((d) => d.action === "buy").map((d) => ({ id: d.id, source: "decision" as const, date: plainDate(d.decidedOn), price: null })),

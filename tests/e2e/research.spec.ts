@@ -97,8 +97,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const thesis = `Funded to a feasibility study ${Date.now()}.`;
   await page.getByRole("textbox", { name: "Thesis", exact: true }).fill(thesis);
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
+  await page.getByRole("combobox", { name: "Conviction" }).selectOption("4");
   await page.getByRole("button", { name: "Save as new thesis version" }).click();
   await expect(page.getByText(thesis)).toBeVisible();
+  await expect(page.getByText(/conviction 4 of 5/)).toBeVisible();
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
   await page.getByLabel("Reasons").fill("Looks cheap.");

@@ -18,6 +18,8 @@ export interface NewThesis {
   /** Pillars, indicators and kill criteria (issue #191). */
   pillars?: ThesisPillar[];
   sellConditions?: string | null;
+  /** 1 (low) to 5 (high), when ollie gives it. */
+  conviction?: number | null;
 }
 
 export interface NewDecision {

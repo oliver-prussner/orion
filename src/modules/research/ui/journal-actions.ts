@@ -36,6 +36,11 @@ const ThesisInput = z.object({
     .max(4000, "Sell conditions are too long.")
     .optional()
     .transform((v) => (v ? v : null)),
+  conviction: z
+    .string()
+    .optional()
+    .transform((v) => (v ? Number(v) : null))
+    .pipe(z.number().int().min(1).max(5, "Conviction is from 1 to 5.").nullable()),
 });
 
 const NoteInput = z.object({ securityId: z.uuid(), body: text("The note", 4000), researchVersionId: optionalId });

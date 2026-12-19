@@ -40,4 +40,26 @@ describe("data status repository", () => {
       ["sync-fx", "succeeded"],
     ]);
   });
+
+  it("lists recent system job runs and each type's last success and failure", async () => {
+    const { client, db } = await createTestDatabase();
+    const repo = dataStatusRepository(db);
+    expect(await repo.systemJobOutcomes()).toEqual([]);
+    await createUser(client, "00000000-0000-4000-8000-00000000000a", "alice@example.com");
+    await client.query(`insert into jobs (type, status, attempts, last_error, created_at, finished_at) values
+      ('sync-fx', 'succeeded', 1, null, '2026-12-01T22:00:00Z', '2026-12-01T22:01:00Z'),
+      ('sync-fx', 'failed', 3, 'RBA said no', '2026-12-14T22:00:00Z', '2026-12-14T22:30:00Z'),
+      ('sync-fx', 'failed', 3, 'RBA said no', '2026-12-15T22:00:00Z', '2026-12-15T22:30:00Z'),
+      ('sync-prices', 'queued', 0, null, '2026-12-15T22:00:00Z', null)`);
+    await client.query(`insert into jobs (type, status, user_id, finished_at) values ('sync-fx', 'succeeded', '00000000-0000-4000-8000-00000000000a', '2026-12-16T00:00:00Z')`);
+
+    const runs = await repo.systemJobRuns(new Date("2026-12-10T00:00:00Z"));
+    // Newest first; the user's own job and the run before the window are left out.
+    expect(runs.map((r) => r.createdAt.toISOString())).toEqual(["2026-12-15T22:00:00.000Z", "2026-12-15T22:00:00.000Z", "2026-12-14T22:00:00.000Z"]);
+    expect(runs.map((r) => `${r.type}:${r.status}`).sort()).toEqual(["sync-fx:failed", "sync-fx:failed", "sync-prices:queued"]);
+    expect(await repo.systemJobOutcomes()).toEqual([
+      { type: "sync-fx", lastSuccessAt: new Date("2026-12-01T22:01:00Z"), lastFailureAt: new Date("2026-12-15T22:30:00Z") },
+      { type: "sync-prices", lastSuccessAt: null, lastFailureAt: null },
+    ]);
+  });
 });

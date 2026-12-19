@@ -239,7 +239,12 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
           <p className="mt-2 text-sm">
             {summary.scored === 0
               ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}).`}
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of brokerage, ${summary.helpedNet}${
+                  summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""
+                }.`}
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            Net of brokerage: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it. Tax is not counted.
           </p>
           <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
@@ -251,6 +256,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                 <th className="py-1 pr-3 font-normal">Decision</th>
                 <th className="py-1 pr-3 text-right font-normal">Security</th>
                 <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
+                <th className="py-1 pr-3 text-right font-normal">Brokerage</th>
                 <th className="py-1 font-normal">Result</th>
               </tr>
             </thead>
@@ -275,12 +281,16 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
                       <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
+                      <td className="py-1 pr-3 text-right">{r.score.friction ? percent(r.score.friction) : "none matched"}</td>
                       <td className="py-1">
                         {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
+                        {r.score.friction && r.score.helpedNet !== r.score.helped && (
+                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of brokerage</span>
+                        )}
                       </td>
                     </>
                   ) : (
-                    <td className="py-1 text-muted" colSpan={3}>
+                    <td className="py-1 text-muted" colSpan={4}>
                       Waiting: {r.reason}
                     </td>
                   )}
