@@ -1,0 +1,92 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { jobsRepository } from "@/core/db/repositories/jobs";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { toDecimal } from "@/core/finance";
+import { createJobRunner, isFirstSaturday, SYNC_UNIVERSE_JOB, syncUniverseHandler, type UniverseSource } from "@/core/jobs";
+import { ProviderError, type SecFrame } from "@/core/marketdata";
+import { plainDate } from "@/core/finance";
+import { universeCompanyFigures } from "@/core/research/universe";
+import { createTestDatabase } from "./test-database";
+
+// Made-up filers and figures.
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+beforeEach(async () => {
+  ({ db } = await createTestDatabase());
+});
+
+const result = <T>(data: T) => ({ data, provider: "sec-edgar", licence: "public" as const, retrievedAt: new Date("2026-12-05T00:00:00Z"), raw: { request: "", contentType: "application/json", body: "" } });
+
+function source(values: Record<string, string>, failing: string[] = []): UniverseSource {
+  return {
+    listings: async () => result([
+      { cik: "1", name: "Example Widgets Inc.", ticker: "EXW", exchange: "Nasdaq" },
+      { cik: "1", name: "Example Widgets Inc.", ticker: "EXW-B", exchange: "Nasdaq" },
+    ]),
+    frame: async (concept, _unit, period) => {
+      if (failing.includes(`${concept} ${period}`)) throw new ProviderError("sec-edgar", "unavailable", "down");
+      const value = values[`${concept} ${period}`];
+      const end = period.startsWith("CY2024") ? "2024-12-31" : "2025-12-31";
+      const rows: SecFrame["rows"] = value
+        ? [
+            { cik: "1", entityName: "Example Widgets Inc.", accession: "0000000001-26-000001", end, value: toDecimal(value) },
+            { cik: "22", entityName: "Unlisted Co", accession: "0000000022-26-000001", end, value: toDecimal("1") },
+          ]
+        : [];
+      return result({ concept, unit: "USD", period, rows });
+    },
+  };
+}
+
+const VALUES = {
+  "Revenues CY2024": "100",
+  "Revenues CY2025": "120",
+  "NetIncomeLoss CY2025": "12",
+  "StockholdersEquity CY2024Q4I": "50",
+  "StockholdersEquity CY2025Q4I": "70",
+};
+
+async function run(src: UniverseSource, day = "2026-12-05") {
+  const jobs = jobsRepository(db);
+  const handler = syncUniverseHandler({ source: () => src, universe: universeRepository(db), now: () => new Date(`${day}T00:00:00Z`) });
+  await jobs.enqueue({ type: SYNC_UNIVERSE_JOB, idempotencyKey: `u:${day}:${Math.random()}`, payload: { day } });
+  const runner = createJobRunner({ repo: jobs, handlers: { [SYNC_UNIVERSE_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) });
+  return runner.runOnce();
+}
+
+describe("sync-universe", () => {
+  it("runs on the first Saturday of the month only", () => {
+    expect(isFirstSaturday(plainDate("2026-12-05"))).toBe(true);
+    expect(isFirstSaturday(plainDate("2026-12-12"))).toBe(false);
+    expect(isFirstSaturday(plainDate("2026-12-06"))).toBe(false);
+  });
+
+  it("stores listings and the last two years' figures, and reruns add nothing", async () => {
+    const first = await run(source(VALUES));
+    expect(first).toMatchObject({ status: "succeeded" });
+    const repo = universeRepository(db);
+    expect(await repo.companies()).toEqual([
+      { cik: "1", name: "Example Widgets Inc.", ticker: "EXW", exchange: "Nasdaq" },
+      { cik: "22", name: "Unlisted Co", ticker: null, exchange: null },
+    ]);
+    const figures = await repo.figures(["CY2024", "CY2025", "CY2024Q4I", "CY2025Q4I"]);
+    const mine = universeCompanyFigures("1", figures.filter((f) => f.cik === "1"), [2024, 2025]);
+    expect(mine.ratios.find((r) => r.metric === "return_on_equity" && r.fiscalPeriod === "CY2025")?.value?.toString()).toBe("0.2");
+    expect(mine.ratios.find((r) => r.metric === "revenue_growth" && r.fiscalPeriod === "CY2025")?.value?.toString()).toBe("0.2");
+
+    await run(source(VALUES), "2027-01-02");
+    expect((await repo.figures(["CY2025"])).filter((f) => f.cik === "1")).toHaveLength(2);
+  });
+
+  it("reports a failed frame and keeps the others", async () => {
+    const outcome = await run(source(VALUES, ["Revenues CY2025"]));
+    expect(outcome).toMatchObject({ status: "succeeded" });
+    const figures = await universeRepository(db).figures(["CY2025"]);
+    expect(figures.find((f) => f.concept === "Revenues")).toBeUndefined();
+    expect(figures.find((f) => f.concept === "NetIncomeLoss" && f.cik === "1")?.value.toString()).toBe("12");
+  });
+
+  it("reads what was known at a date", async () => {
+    await run(source(VALUES));
+    expect(await universeRepository(db).figures(["CY2025"], new Date("2026-12-01T00:00:00Z"))).toEqual([]);
+  });
+});

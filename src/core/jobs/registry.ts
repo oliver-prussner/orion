@@ -10,17 +10,22 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
-import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFrame, fetchSecListings, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
+import { SYNC_UNIVERSE_JOB, syncUniverseHandler } from "./handlers/sync-universe";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/** SEC asks automated clients to identify themselves (SEC_USER_AGENT, e.g. "Orion <contact email>"). */
+const secUserAgent = () => process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)";
 
 /**
  * Every job type Orion runs, wired to the server database. Keep handler names
@@ -43,8 +48,15 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [SYNC_STATEMENTS_JOB]: syncStatementsHandler({
       // SEC asks automated clients to identify themselves (SEC_USER_AGENT, e.g. "Orion <contact email>").
-      provider: () => new SecEdgarProvider({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }),
+      provider: () => new SecEdgarProvider({ store, userAgent: secUserAgent() }),
       statements: financialStatementsRepository(db),
+    }),
+    [SYNC_UNIVERSE_JOB]: syncUniverseHandler({
+      source: () => {
+        const options = { store, userAgent: secUserAgent() };
+        return { listings: () => fetchSecListings(options), frame: (concept, unit, period) => fetchSecFrame(options, concept, unit, period) };
+      },
+      universe: universeRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
       quality: dataQualityRepository(db),
@@ -77,6 +89,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_CORPORATE_ACTIONS_JOB, timeZone: "Australia/Sydney" },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, timeZone: "Australia/Sydney" },
+  // Every US filer's key figures from SEC frames (free), first Saturday of the month.
+  { type: SYNC_UNIVERSE_JOB, timeZone: "Australia/Sydney" },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
