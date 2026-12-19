@@ -225,6 +225,13 @@
       "when": 1797645984929,
       "tag": "0031_investment_policy",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797646178182,
+      "tag": "0032_thesis_structure",
+      "breakpoints": true
     }
   ]
 }

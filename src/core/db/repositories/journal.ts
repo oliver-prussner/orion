@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
+import { PillarsSchema, type ThesisPillar } from "@/core/theses/structure";
 import { auditLog, investmentDecisions, researchNotes, theses } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -14,6 +15,9 @@ export interface NewThesis {
   statement: string;
   wouldChangeMyMind: string;
   researchVersionId?: string | null;
+  /** Pillars, indicators and kill criteria (issue #191). */
+  pillars?: ThesisPillar[];
+  sellConditions?: string | null;
 }
 
 export interface NewDecision {
@@ -46,7 +50,7 @@ export function journalRepository(db: Database, userId: string) {
           .where(and(eq(theses.userId, userId), eq(theses.securityId, input.securityId)));
         const [row] = await tx
           .insert(theses)
-          .values({ ...input, userId, versionNumber: (last?.n ?? 0) + 1 })
+          .values({ ...input, pillars: PillarsSchema.parse(input.pillars ?? []), userId, versionNumber: (last?.n ?? 0) + 1 })
           .returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "theses", entityId: row!.id, after: snapshot(row!) });
         return row!;

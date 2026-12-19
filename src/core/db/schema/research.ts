@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { aiRuns } from "./ai";
 import { id, timestamps } from "./columns";
@@ -172,9 +172,14 @@ export const theses = pgTable(
     wouldChangeMyMind: text("would_change_my_mind").notNull(),
     /** The research version the thesis rests on, if any. */
     researchVersionId: uuid("research_version_id").references(() => researchVersions.id, { onDelete: "restrict" }),
+    /** Pillars with indicators and kill criteria (issue #191); shape in src/core/theses/structure.ts. Empty for older theses. */
+    pillars: jsonb("pillars").notNull().default(sql`'[]'::jsonb`),
+    /** When ollie would sell, written before buying. */
+    sellConditions: text("sell_conditions"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("theses_pillars_array", sql`jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6`),
     uniqueIndex("theses_user_security_version_uq").on(t.userId, t.securityId, t.versionNumber),
     check("theses_version_positive", sql`version_number > 0`),
     check("theses_text_not_blank", sql`length(btrim(statement)) > 0 and length(btrim(would_change_my_mind)) > 0`),
@@ -228,5 +233,42 @@ export const investmentDecisions = pgTable(
     index("investment_decisions_user_security_idx").on(t.userId, t.securityId, t.decidedOn),
     check("investment_decisions_reasons_not_blank", sql`length(btrim(reasons)) > 0`),
     ...ownRows("investment_decisions", t.userId),
+  ],
+).enableRLS();
+
+export const thesisCheckStatusEnum = pgEnum("thesis_check_status", ["pass", "fail", "unknown"]);
+
+/**
+ * Each evaluation of a thesis indicator (issue #191), kept over time: by the
+ * daily job for metric indicators, by ollie for manual ones. Append-only.
+ */
+export const thesisChecks = pgTable(
+  "thesis_checks",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    thesisId: uuid("thesis_id")
+      .notNull()
+      .references(() => theses.id, { onDelete: "cascade" }),
+    /** The indicator's key within the thesis version, e.g. "p1i2". */
+    indicatorKey: text("indicator_key").notNull(),
+    status: thesisCheckStatusEnum("status").notNull(),
+    /** The metric value compared, in the metric's unit; null for manual checks or missing data. */
+    value: numeric("value"),
+    /** What the value describes: a fiscal period ("FY2025") or a price date. */
+    period: text("period"),
+    /** "statements", "prices" or "manual". */
+    source: text("source").notNull(),
+    note: text("note"),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("thesis_checks_thesis_key_idx").on(t.thesisId, t.indicatorKey, t.checkedAt),
+    check("thesis_checks_source", sql`source in ('statements', 'prices', 'manual')`),
+    check("thesis_checks_note_length", sql`note is null or char_length(note) <= 2000`),
+    pgPolicy("thesis_checks_select_own", { for: "select", to: authenticatedRole, using: sql`${t.userId} = ${authUid}` }),
+    pgPolicy("thesis_checks_insert_own", { for: "insert", to: authenticatedRole, withCheck: sql`${t.userId} = ${authUid}` }),
   ],
 ).enableRLS();

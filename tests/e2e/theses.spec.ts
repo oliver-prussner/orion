@@ -1,0 +1,57 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+import postgres from "postgres";
+
+// Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and thesis only.
+test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
+
+test("structured thesis: pillars, kill criteria, a manual check and thesis health", async ({ page }) => {
+  const code = `T${String(Date.now()).slice(-5)}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let securityId: string;
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Thesis Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    securityId = security!.id;
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto(`/research/security/${securityId}`);
+  const form = page.getByRole("form", { name: "New thesis version" });
+  await form.getByLabel("Thesis", { exact: true }).fill("Contract wins drive margin growth.");
+  await form.getByLabel("What would change my mind").fill("Losing the main contract.");
+  await form.getByLabel("When I would sell").fill("Sell if the main contract is lost.");
+  await form.getByText("Pillars, indicators and kill criteria").click();
+  await form.getByLabel("Pillar 1 title").fill("Main contract renewed");
+  await form.getByLabel("Pillar 1 kill criteria").fill("Contract not renewed");
+  await form.getByLabel("Pillar 1 indicator 1", { exact: true }).fill("Renewal confirmed");
+  await form.getByLabel("Pillar 1 indicator 1 watches").selectOption("manual");
+  await form.getByLabel("Pillar 2 title").fill("Margins expand");
+  await form.getByLabel("Pillar 2 kill criteria").fill("Operating margin below 15%");
+  await form.getByLabel("Pillar 2 indicator 1", { exact: true }).fill("Operating margin");
+  await form.getByLabel("Pillar 2 indicator 1 watches").selectOption("operating_margin");
+  await form.getByLabel("Pillar 2 indicator 1 threshold").fill("15");
+  await form.getByRole("button", { name: "Save as new thesis version" }).click();
+  await expect(form.getByRole("status")).toHaveText("Thesis saved.");
+
+  // No statements are stored for this company, so the margin is unknown and the thesis needs watching.
+  await expect(page.getByText("Thesis health: Watch")).toBeVisible();
+  await expect(page.getByText("Operating margin: not checked yet")).toBeVisible();
+  await expect(page.getByText("When I would sell: Sell if the main contract is lost.")).toBeVisible();
+
+  // A failed manual check breaks the pillar and the thesis.
+  const check = page.getByRole("form", { name: "Check: Renewal confirmed" });
+  await check.getByLabel("Holds?").selectOption("fail");
+  await check.getByLabel("Note").fill("Tender lost to a competitor");
+  await check.getByRole("button", { name: "Record check" }).click();
+  await expect(page.getByText("Thesis health: Broken")).toBeVisible();
+  await expect(page.getByText(/Renewal confirmed: fails/)).toBeVisible();
+
+  // The next version starts from the current pillars.
+  await expect(form.getByLabel("Pillar 2 indicator 1 threshold")).toHaveValue("15");
+
+  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(axe.violations).toEqual([]);
+});
