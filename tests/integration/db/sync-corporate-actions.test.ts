@@ -5,7 +5,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
-import { plainDate } from "@/core/finance";
+import { currency, plainDate, toDecimal } from "@/core/finance";
 import { SYNC_CORPORATE_ACTIONS_JOB, corporateActionRange, createJobRunner, isSunday, syncCorporateActionsHandler } from "@/core/jobs";
 import { EodhdProvider } from "@/core/marketdata";
 import { createTestDatabase, createUser } from "./test-database";
@@ -87,3 +87,22 @@ describe("sync-corporate-actions job", () => {
     expect(corporateActionRange(target!, plainDate("2026-12-20"))).toEqual({ from: "2026-11-12", to: "2026-12-19" });
   });
 });
+
+describe("corporate actions point-in-time (review T5)", () => {
+  it("keeps a provider's correction as a new version and the original for earlier reads", async () => {
+    const repo = corporateActionsRepository(db);
+    const securityId = ids.get("WAT")!;
+    const dividend = (amount: string) => ({ type: "dividend" as const, exDate: plainDate("2025-08-20"), payDate: plainDate("2025-09-10"), amount: toDecimal(amount), currency: currency("AUD"), frankingPercent: toDecimal(100) });
+    const at = (iso: string) => ({ provider: "eodhd", licence: "personal" as const, retrievedAt: new Date(iso) });
+
+    expect(await repo.upsert(securityId, [dividend("0.50")], at("2026-12-01T00:00:00Z"))).toBe(1);
+    expect(await repo.upsert(securityId, [dividend("0.5000")], at("2026-12-08T00:00:00Z"))).toBe(0); // same figure
+    expect(await repo.upsert(securityId, [dividend("0.55")], at("2026-12-15T00:00:00Z"))).toBe(1); // corrected
+
+    const amount = (rows: Awaited<ReturnType<typeof repo.listForSecurities>>) => rows.map((a) => (a.type === "dividend" ? a.amount.toString() : null));
+    expect(amount(await repo.listForSecurities([securityId]))).toEqual(["0.55"]);
+    expect(amount(await repo.listForSecurities([securityId], { asOf: new Date("2026-12-10T00:00:00Z") }))).toEqual(["0.5"]);
+    expect(amount(await repo.listForSecurities([securityId], { asOf: new Date("2026-11-30T00:00:00Z") }))).toEqual([]);
+  });
+});
+
