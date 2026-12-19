@@ -204,11 +204,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** D-018 blocks in-app Chat because Orion's servers cannot call Claude without API spend. Custom connectors work on Claude Pro and Max (support.claude.com article 11175166), so ollie's subscription can use Orion's knowledge at no extra cost. Same tools, same store (D-008).
 - **Alternatives:** wait for API spend (Chat stays blocked); keep copy-paste only.
 - **Trade-offs:** Conversations live in Claude, not in Orion's `conversations` table, until the in-app screen exists; usage is limited by ollie's plan. Supabase's OAuth server must be enabled and checked.
-- **Date:** 2026-12-19. **Status:** Proposed (awaiting ollie).
+- **Date:** 2026-12-19. **Status:** Decided (ollie, 2026-12-19).
 
 ## D-032 Restaged roadmap around the full vision, with a proof gate before spending
 - **Decision:** After Stage B, work follows ROADMAP §2a: a proof period with a scorecard, Stage C decision quality (free), Stage D proactive intelligence (first spending, only after the scorecard is met), Stage E long-term platform. PRODUCT_SPEC §16 to §19 and ARCHITECTURE §12 describe the added capabilities and structures.
 - **Why:** ollie's vision message of 2026-12-19 puts finding opportunities first, asks for probabilities, bias challenge and portfolio fit, and sets the rule that no money is spent until Orion is proven. The original Stage C and D covered none of discovery and left "proven" undefined.
 - **Alternatives:** keep the original stage lists (no discovery, no gate); buy data now to start discovery (breaks ollie's spending rule).
 - **Trade-offs:** Discovery across the whole ASX waits for paid fundamentals, so it arrives after the proof period.
-- **Date:** 2026-12-19. **Status:** Proposed (awaiting ollie). Supersedes nothing; refines the ROADMAP of 2026-12-13.
+- **Date:** 2026-12-19. **Status:** Decided (ollie, 2026-12-19). Supersedes nothing; refines the ROADMAP of 2026-12-13.

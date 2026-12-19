@@ -1,6 +1,6 @@
 # Orion technical architecture
 
-Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). §12 PROPOSED 2026-12-19, awaiting ollie's approval. Decisions referenced as D-xxx live in `DECISIONS.md`; decided choices as P/T numbers are listed in `ROADMAP.md` §6.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). §12 APPROVED by ollie on 2026-12-19. Decisions referenced as D-xxx live in `DECISIONS.md`; decided choices as P/T numbers are listed in `ROADMAP.md` §6.
 
 ## 1. Shape of the system
 
@@ -215,7 +215,7 @@ Additions (each small and justified): Drizzle ORM and migrations (typed queries,
 
 Not added: a separate vector database, message broker, Redis, microservices, or a second language. None is needed now.
 
-## 12. Structures for the long-term platform (proposed 2026-12-19)
+## 12. Structures for the long-term platform (approved 2026-12-19)
 
 The architecture above scales to ollie's full vision; the limit is data licences, not software. Seven structures are added now because they are cheap to add early and expensive to retrofit once data has piled up in another shape.
 

@@ -1,6 +1,6 @@
 # Orion development roadmap
 
-Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Restaging after Stage B PROPOSED 2026-12-19 (D-032, awaiting ollie's approval): see §2a.
+Status: APPROVED by ollie on 2026-12-13 (PR 1 merged). Restaging after Stage B APPROVED by ollie on 2026-12-19 (D-032): see §2a.
 
 ## 1. Principle
 
@@ -72,7 +72,7 @@ Deliberately not in the MVP: comparisons, comparables valuation, automations bey
 - D4 Multi-user: invitations, per-user settings, business data licences, legal review of advice obligations.
 - D5 Any trade execution only with a separate decision, human approval, risk controls and audit.
 
-## 2a. Restaged plan after Stage B (proposed 2026-12-19, D-032)
+## 2a. Restaged plan after Stage B (approved 2026-12-19, D-032)
 
 ollie's vision message of 2026-12-19 makes opportunity discovery the most important job, which the original Stage C and D lists did not cover. Stages A and B and the original C items stay as they are (most are built; see PROGRESS). The remaining work is restaged so that better decisions come before more information, and nothing costs money until Orion has proved itself on ollie's real portfolio.
 
