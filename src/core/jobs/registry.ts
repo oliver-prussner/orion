@@ -9,6 +9,7 @@ import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
 import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
@@ -57,6 +58,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       predictionsFor: (userId) => predictionsRepository(db, userId),
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
+      reportedFor: (userId, securityId) => outcomesRepository(db, userId).current(securityId),
     }),
     [RUN_DUE_AUTOMATIONS_JOB]: runDueAutomationsHandler({
       enabledAutomations: () => automationSchedulerRepository(db).enabledAutomations(),

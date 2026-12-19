@@ -546,14 +546,19 @@ function RiskAndReward({ version: v }: { version: ValuationVersion }) {
   if (!price) return null;
   return (
     <div className="mt-3">
-      <h5 className="text-sm font-medium">Expected return, probability-weighted</h5>
+      <h5 className="text-sm font-medium">Return if the forecast is right</h5>
+      <p className="text-sm">
+        <strong>{price.impliedReturn ? `${percent(price.impliedReturn)} a year` : "No rate fits"}</strong> at today&apos;s price if the base case comes true, whatever the share price does
+        meanwhile.
+      </p>
+      <h5 className="mt-3 text-sm font-medium">Return if the price reaches value by year N, probability-weighted</h5>
       {price.expectedReturns ? (
         <table className="mt-1 text-left text-sm">
-          <caption className="sr-only">Expected yearly return over 1, 3 and 5 years</caption>
+          <caption className="sr-only">Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5</caption>
           <thead className="text-muted">
             <tr>
-              <th className="py-1 pr-4 font-normal">Holding period</th>
-              <th className="py-1 pr-4 font-normal">Expected value then</th>
+              <th className="py-1 pr-4 font-normal">Price reaches value by</th>
+              <th className="py-1 pr-4 font-normal">Weighted value then</th>
               <th className="py-1 pr-4 font-normal">Yearly return</th>
             </tr>
           </thead>
@@ -561,7 +566,7 @@ function RiskAndReward({ version: v }: { version: ValuationVersion }) {
             {price.expectedReturns.map((h) => (
               <tr key={h.years} className="border-t border-border">
                 <th scope="row" className="py-1 pr-4 font-normal">
-                  {h.years} {h.years === 1 ? "year" : "years"}
+                  Year {h.years}
                 </th>
                 <td className="py-1 pr-4">{perShare(h.expectedValue, v.currency)}</td>
                 <td className="py-1 pr-4">{percent(h.annualReturn)}</td>
@@ -570,10 +575,12 @@ function RiskAndReward({ version: v }: { version: ValuationVersion }) {
           </tbody>
         </table>
       ) : (
-        <p className="text-sm">{price.expectedReturnsError ?? "Give bear, base and bull probabilities to see the expected return."}</p>
+        <p className="text-sm">{price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."}</p>
       )}
       <p className="mt-1 text-xs text-muted">
-        Assumes each scenario&apos;s value grows at its discount rate and the price reaches it by the end of the period. Shorter periods lean hardest on that.
+        These are not returns to expect: they assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
+        The bear value is held flat and base and bull grow at their discount rate while waiting
+        {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
       </p>
       <p className="mt-2 text-sm">
         Risk tier: {v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "not chosen"}

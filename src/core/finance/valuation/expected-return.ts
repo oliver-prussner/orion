@@ -6,19 +6,25 @@ import { ValuationError } from "./errors";
  * bear, base and bull values of a valuation version; the probabilities and the
  * risk tier are ollie's judgement, never computed here.
  *
- * Expected return over a horizon of h years assumes:
- * - each scenario's value per share grows at that scenario's discount rate (the
- *   return the DCF itself requires, dividends included), so it is V x (1 + r)^h
- *   after h years; and
+ * These are "return if the price reaches value by year N" figures, not the
+ * return to expect. Over a horizon of h years they assume:
+ * - each scenario's value per share grows at its `growthRate` while waiting:
+ *   the scenario's discount rate for base and bull (a fairly priced share earns
+ *   its required return), and zero for bear (method 2, D-034: a bear outcome is
+ *   not assumed to keep earning the required return); and
  * - the price reaches that value by the end of the horizon.
  * The expected wealth multiple is the probability-weighted value at h over
  * today's price; the annual return is its h-th root minus 1. The shorter the
  * horizon, the more the answer depends on the market closing the gap quickly,
- * which is the weakest assumption here.
+ * which is the weakest assumption here, so the headline on screen is the
+ * implied return of the base forecast instead (`impliedDiscountRate`).
  */
+export const EXPECTED_RETURN_METHOD_VERSION = 2;
+
 export interface ScenarioOutcome {
   readonly valuePerShare: DecimalInput;
-  readonly discountRate: DecimalInput;
+  /** Yearly growth of the scenario's value while waiting (see above). */
+  readonly growthRate: DecimalInput;
   readonly probability: DecimalInput;
 }
 
@@ -41,12 +47,12 @@ export function expectedReturns(outcomes: readonly ScenarioOutcome[], price: Dec
   if (!probabilities.reduce((s, q) => s.plus(q), toDecimal(0)).equals(1)) throw new ValuationError("Scenario probabilities must add up to 100%.");
   for (const o of outcomes) {
     if (toDecimal(o.valuePerShare).isNegative()) throw new ValuationError("A scenario value per share below zero cannot be held as a share price.");
-    if (!toDecimal(o.discountRate).greaterThan(-1)) throw new ValuationError("Discount rates must be above -100%.");
+    if (!toDecimal(o.growthRate).greaterThan(-1)) throw new ValuationError("Growth rates must be above -100%.");
   }
   return horizons.map((years) => {
     if (!Number.isInteger(years) || years < 1 || years > 30) throw new ValuationError("Horizons are whole years from 1 to 30.");
     const expectedValue = outcomes.reduce(
-      (sum, o, i) => sum.plus(toDecimal(o.valuePerShare).times(toDecimal(1).plus(toDecimal(o.discountRate)).pow(years)).times(probabilities[i]!)),
+      (sum, o, i) => sum.plus(toDecimal(o.valuePerShare).times(toDecimal(1).plus(toDecimal(o.growthRate)).pow(years)).times(probabilities[i]!)),
       toDecimal(0),
     );
     const multiple = expectedValue.dividedBy(p);
@@ -72,4 +78,9 @@ export function downsideToUpside(bearValue: DecimalInput, bullValue: DecimalInpu
   const downside = bear.lessThan(p) ? p.minus(bear).dividedBy(p) : toDecimal(0);
   const upside = bull.greaterThan(p) ? bull.minus(p).dividedBy(p) : toDecimal(0);
   return { downside, upside, ratio: upside.isZero() ? null : downside.dividedBy(upside) };
+}
+
+/** Growth while waiting for each scenario under method 2: bear stays flat, base and bull grow at their discount rate. */
+export function scenarioGrowthRate(scenario: "bear" | "base" | "bull", discountRate: DecimalInput): Decimal {
+  return scenario === "bear" ? toDecimal(0) : toDecimal(discountRate);
 }
