@@ -7,6 +7,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import type { Decimal } from "@/core/finance";
@@ -95,6 +96,7 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         const states = await currentThesisStates({ journal, checks: thesisChecksRepository(db, userId) }, ids);
         return new Map([...states].map(([id, { thesis, state }]) => [id, { statement: thesis.statement, versionNumber: thesis.versionNumber, health: state.health }]));
       },
+      valuations: (ids) => valuationsRepository(db, userId).latestIntrinsicValues(ids),
     },
     list.id,
   );
@@ -212,10 +214,26 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                 </div>
               </td>
               <td className="py-1.5 pr-3">
-                <Link href={`/valuation?security=${r.securityId}`} className="underline">
-                  Valuation
-                </Link>
-                <div className="text-xs text-muted">No valuation yet</div>
+{r.valuation ? (
+                  <>
+                    <Link href={`/valuation?version=${r.valuation.versionId}`} className="underline tabular-nums">
+                      {r.valuation.currency} {r.valuation.valuePerShare.toFixed(2)}
+                    </Link>
+                    <div className="text-xs text-muted tabular-nums">
+                      {r.valuation.low.toFixed(2)}–{r.valuation.high.toFixed(2)} · v{r.valuation.versionNumber} as of {r.valuation.asOf}
+                    </div>
+                    <div className="text-xs tabular-nums">
+                      {r.marginOfSafety ? `Margin of safety ${percent(r.marginOfSafety)}` : <span className="text-muted">Margin of safety pending a price</span>}
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <Link href={`/valuation?security=${r.securityId}`} className="underline">
+                      Valuation
+                    </Link>
+                    <div className="text-xs text-muted">No valuation yet</div>
+                  </>
+                )}
               </td>
               <td className="py-1.5 pr-3">
                 {r.note ?? <span className="text-muted">–</span>}

@@ -124,10 +124,36 @@ describe("import", () => {
   });
 });
 
+const valuation = (value: string, currency = "AUD") => ({
+  securityId: "sec-AAA",
+  versionId: "val-1",
+  versionNumber: 3,
+  valuePerShare: toDecimal(value),
+  low: toDecimal("1.50"),
+  high: toDecimal("2.50"),
+  currency: currency as CurrencyCode,
+  asOf: "2026-12-01" as PlainDate,
+});
+
 describe("buildRows", () => {
+  it("shows the latest valuation and the margin of safety against the last close (hand-checked)", () => {
+    // Value 2.00, last close 1.55: (2.00 - 1.55) / 2.00 = 22.50%. Value 1.24: (1.24 - 1.55) / 1.24 = -25.00%.
+    const latest = new Map([close("AAA", "2026-12-15", "1.55")]);
+    const [row] = buildRows([view("AAA")], latest, new Map(), null, null, new Map([["sec-AAA", valuation("2.00")]]));
+    expect(row!.valuation).toMatchObject({ versionId: "val-1", versionNumber: 3 });
+    expect(row!.marginOfSafety!.times(100).toFixed(2)).toBe("22.50");
+    expect(buildRows([view("AAA")], latest, new Map(), null, null, new Map([["sec-AAA", valuation("1.24")]]))[0]!.marginOfSafety!.times(100).toFixed(2)).toBe("-25.00");
+  });
+
+  it("leaves the margin of safety empty without a price or across currencies", () => {
+    const valued = new Map([["sec-AAA", valuation("2.00")]]);
+    expect(buildRows([view("AAA")], new Map(), new Map(), null, null, valued)[0]).toMatchObject({ marginOfSafety: null, valuation: { versionNumber: 3 } });
+    expect(buildRows([view("AAA")], new Map([close("AAA", "2026-12-15", "1.55", "USD")]), new Map(), null, null, valued)[0]!.marginOfSafety).toBeNull();
+  });
+
   it("leaves prices pending when none are stored", () => {
     const [row] = buildRows([view("AAA")], new Map(), new Map(), null);
-    expect(row).toMatchObject({ ticker: "AAA", lastClose: null, sinceAdded: null, vsEntry: null, addedOn: "2026-11-02", research: null, thesis: null });
+    expect(row).toMatchObject({ ticker: "AAA", lastClose: null, sinceAdded: null, vsEntry: null, addedOn: "2026-11-02", research: null, thesis: null, valuation: null, marginOfSafety: null });
   });
 
   it("measures the move since added and against the entry price (hand-checked)", () => {
