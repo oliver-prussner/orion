@@ -9,6 +9,8 @@ import { statementDraftsRepository } from "@/core/db/repositories/statement-draf
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { catalystsRepository } from "@/core/db/repositories/catalysts";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
@@ -200,6 +202,27 @@ describe("Orion connector tools", () => {
     // A draft only: no claim review exists until ollie accepts it.
     const reviews = await client.query("select * from claim_reviews where claim_id = $1", [target.claimId]);
     expect(reviews.rows).toHaveLength(0);
+  });
+
+  it("gives a briefing of price moves, catalysts and drafts for watched companies", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    const lists = watchlistsRepository(db, ALICE);
+    const list = await lists.createWatchlist({ name: "Briefing test" });
+    await lists.addItem({ watchlistId: list.id, securityId: egx.id });
+    // Made-up closes: 10.00 to 11.00 inside the 7-day window.
+    for (const [date, close] of [["2026-12-14", "10.00"], ["2026-12-18", "11.00"]]) {
+      await client.query("insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, $3, 'AUD', 'test', 'personal', now())", [egx.id, date, close]);
+    }
+    await catalystsRepository(db, ALICE).add({ securityId: egx.id, kind: "results", eventDate: plainDate("2026-12-28"), confirmed: true, title: "Half-year results (made-up)", sourceDescription: "Company calendar" });
+
+    const outcome = await call(ALICE, "get_briefing", { days: 7 });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const b = outcome.result as Record<string, unknown> & { priceMoves: { security: string; change: string; watched: boolean }[]; catalysts: { title: string }[]; waitingForOllie: { valuationDrafts: string[] } };
+    expect(b).toMatchObject({ asOf: "2026-12-19", window: { from: "2026-12-12", days: 7 }, coverage: { held: 0, watched: 1, withoutPrices: [] } });
+    expect(b.priceMoves).toEqual([expect.objectContaining({ security: "ASX:EGX", watched: true, change: "0.1", from: { date: "2026-12-14", close: "10" }, to: { date: "2026-12-18", close: "11" } })]);
+    expect(b.catalysts.map((c) => c.title)).toEqual(["Half-year results (made-up)"]);
+    expect(await call(BOB, "get_briefing")).toMatchObject({ ok: true, result: { coverage: { held: 0, watched: 0 }, priceMoves: [], catalysts: [] } });
   });
 
   it("gives statements instructions and saves a checked statements file", async () => {

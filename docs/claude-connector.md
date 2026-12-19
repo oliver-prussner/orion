@@ -27,6 +27,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |
 | `list_opportunities` | Current opportunity scores grouped by verdict (buy candidate, special situation, wait for price, not now, insufficient evidence), highest first | No |
+| `get_briefing` | One call for a periodic briefing: price moves of held and watched companies, events, unread alerts, reviews due, catalysts in the next 14 days, ideas and drafts waiting for ollie (#200) | No |
 
 Tools never change transactions, publish research, store figures or trade: every save creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
