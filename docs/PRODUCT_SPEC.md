@@ -2,7 +2,7 @@
 
 Status: APPROVED by ollie on 2026-12-13 (PR 1 merged; decisions of 2026-12-10 applied). Source: ollie's "Master product vision, architecture and development directive" (2026-12-09). Supersedes the earlier tracker-style draft.
 
-Amendment PROPOSED 2026-12-19 (awaiting ollie's approval): §1 rewritten from ollie's long-term vision message of 2026-12-19; §7 delivery note (D-030); §16 to §19 added. Nothing already approved is removed.
+Amendment PROPOSED 2026-12-19 (awaiting ollie's approval): §1 rewritten from ollie's long-term vision message of 2026-12-19; §7 delivery note (D-031); §16 to §19 added. Nothing already approved is removed.
 
 Which features ship when is in `ROADMAP.md`; how they are built is in `ARCHITECTURE.md`. This document says what Orion must do.
 
@@ -100,7 +100,7 @@ Research workflow:
 
 ## 7. Chat
 
-- First delivery (D-030, proposed): an Orion connector (remote MCP server) that ollie's Claude subscription uses, so Claude in ollie's normal chats reads Orion's data and runs Orion's tools at no API cost. The in-app chat screen follows when API spend is approved (D-018). Everything below applies to both.
+- First delivery (D-031, proposed): an Orion connector (remote MCP server) that ollie's Claude subscription uses, so Claude in ollie's normal chats reads Orion's data and runs Orion's tools at no API cost. The in-app chat screen follows when API spend is approved (D-018). Everything below applies to both.
 - A dedicated chat screen, plus a "discuss" entry point from any research report, valuation, holding or comparison.
 - Uses the same research store and services as Research: if a report exists, Chat retrieves and discusses it without it being pasted in.
 - Can answer about companies, markets, the portfolio, holdings, past research, valuations, decisions, industries, concepts, risks and comparisons.

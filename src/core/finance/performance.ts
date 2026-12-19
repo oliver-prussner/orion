@@ -35,6 +35,8 @@ export interface PerformanceResult {
   readonly timeWeightedAnnualised: Decimal | null;
   /** Money-weighted yearly return; null for short periods or when no rate exists. */
   readonly moneyWeighted: Decimal | null;
+  /** True when the period was shortened to start after the last day without full prices. */
+  readonly shortened: boolean;
 }
 
 export type PerformanceOutcome =
@@ -42,7 +44,17 @@ export type PerformanceOutcome =
   | { readonly status: "no_holdings" }
   | { readonly status: "missing_prices"; readonly firstMissingOn: PlainDate; readonly securityIds: readonly string[] };
 
-export function measurePerformance(days: readonly DailyValue[]): PerformanceOutcome {
+export interface MeasureOptions {
+  /**
+   * When some early days lack prices (for example history older than the price
+   * provider keeps), measure from the last such day instead of refusing. That day
+   * must have a value to start from, so the start is the first fully priced day
+   * after the gap. The result says it was shortened.
+   */
+  readonly startAfterGaps?: boolean;
+}
+
+export function measurePerformance(days: readonly DailyValue[], options: MeasureOptions = {}): PerformanceOutcome {
   // Skip leading days with nothing held and nothing moving (before the first purchase).
   let start = 0;
   while (start + 1 < days.length && days[start]!.holdings.length === 0 && days[start + 1]!.holdings.length === 0 && days[start + 1]!.flow.isZero()) {
@@ -51,6 +63,14 @@ export function measurePerformance(days: readonly DailyValue[]): PerformanceOutc
   const period = days.slice(start);
   if (period.length < 2 || period.every((d) => d.holdings.length === 0)) return { status: "no_holdings" };
 
+  let shortened = false;
+  if (options.startAfterGaps) {
+    const lastGap = period.findLastIndex((d) => d.value === null);
+    if (lastGap >= 0 && period.length - (lastGap + 1) >= 2) {
+      period.splice(0, lastGap + 1);
+      shortened = true;
+    }
+  }
   const missing = period.filter((d) => d.value === null);
   if (missing.length > 0) {
     return {
@@ -98,6 +118,7 @@ export function measurePerformance(days: readonly DailyValue[]): PerformanceOutc
       timeWeighted,
       timeWeightedAnnualised: days_ >= MIN_DAYS_TO_ANNUALISE ? annualise(timeWeighted, days_) : null,
       moneyWeighted,
+      shortened,
     },
   };
 }
