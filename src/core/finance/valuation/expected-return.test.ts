@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downsideToUpside, expectedReturns, scenarioGrowthRate, ValuationError } from "./index";
+import { buyBelowPrice, downsideToUpside, expectedReturns, scenarioGrowthRate, ValuationError } from "./index";
 
 const fixed = (d: { toFixed(n: number): string }) => d.toFixed(6);
 
@@ -63,5 +63,35 @@ describe("downsideToUpside", () => {
   it("has no ratio when even the bull value is below the price, and no downside when the bear is above it", () => {
     expect(downsideToUpside("6", "10", "12").ratio).toBeNull();
     expect(fixed(downsideToUpside("13", "20", "12").downside)).toBe("0.000000");
+  });
+});
+
+describe("buyBelowPrice", () => {
+  // Hand-checked: expected value at 3 years = 6 x 0.25 + 10 x 1.1^3 x 0.5 + 15 x 1.1^3 x 0.25 = 13.14625;
+  // target 10% + 3 points = 13%, 1.13^3 = 1.442897; 13.14625 / 1.442897 = 9.1110...
+  const outcomes = [
+    { valuePerShare: "6", growthRate: "0", probability: "0.25" },
+    { valuePerShare: "10", growthRate: "0.1", probability: "0.5" },
+    { valuePerShare: "15", growthRate: "0.1", probability: "0.25" },
+  ];
+
+  it("finds the price at which the expected return is the required return plus 3 points", () => {
+    const [atThree] = expectedReturns(outcomes, 1, [3]);
+    expect(atThree!.expectedValue.toString()).toBe("13.14625");
+    const buy = buyBelowPrice(atThree!.expectedValue, "0.10");
+    expect(buy.targetReturn.toString()).toBe("0.13");
+    expect(buy.years).toBe(3);
+    expect(buy.price.toFixed(4)).toBe("9.1110");
+    // At exactly that price the 3-year expected return is the target.
+    const [check] = expectedReturns(outcomes, buy.price, [3]);
+    expect(check!.annualReturn.toFixed(10)).toBe("0.1300000000");
+  });
+
+  it("takes another margin and horizon, and refuses bad inputs", () => {
+    // 11.125 / 1.1
+    expect(buyBelowPrice("11.125", "0.10", "0", 1).price.toFixed(4)).toBe("10.1136");
+    expect(() => buyBelowPrice("-1", "0.1")).toThrow(ValuationError);
+    expect(() => buyBelowPrice("1", "-1.5")).toThrow(ValuationError);
+    expect(() => buyBelowPrice("1", "0.1", "0.03", 0)).toThrow(ValuationError);
   });
 });
