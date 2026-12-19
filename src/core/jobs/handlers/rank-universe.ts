@@ -11,8 +11,13 @@ import { PermanentJobError, type JobHandler } from "../runner";
 import { isFirstSaturday } from "./sync-universe";
 
 export const RANK_UNIVERSE_JOB = "rank-universe";
-/** At most this many companies turning up are opened a run, on top of the pre-screen's. */
-export const INFLECTION_CANDIDATES = 10;
+/**
+ * At most this many companies turning up are opened a run, on top of the
+ * pre-screen's. Off (0) since the 2026-12-19 backtest (D-050): the companies the
+ * screen would flag did worse than average two years on. The checks still run
+ * and are counted (`turning`), so the rule can be revisited with evidence.
+ */
+export const INFLECTION_CANDIDATES = 0;
 /** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
 export const INSIDER_LOOKUPS = 30;
 
@@ -57,6 +62,8 @@ export function rankUniverseHandler(deps: {
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
   insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
+  /** Companies turning up opened a run; defaults to INFLECTION_CANDIDATES (off). */
+  inflectionCandidates?: number;
   anyDay?: boolean;
 }): JobHandler {
   return async (ctx) => {
@@ -80,7 +87,8 @@ export function rankUniverseHandler(deps: {
     };
     const listed = ranked.filter(isListed);
     let inflections = inflectionUniverse(figures, year, day).filter((r) => isListed(r.cik));
-    if (deps.insiderBuys && inflections.length > 0) {
+    const inflectionCandidates = deps.inflectionCandidates ?? INFLECTION_CANDIDATES;
+    if (deps.insiderBuys && inflectionCandidates > 0 && inflections.length > 0) {
       const lookup = deps.insiderBuys;
       const since = addDays(day, -INSIDER_LOOKBACK_DAYS);
       const bought = await ctx.step("insider-buying", async () => {
@@ -131,7 +139,7 @@ export function rankUniverseHandler(deps: {
         // Inflection screen: companies turning up, a separate list so change is not crowded out by quality.
         let turning = 0;
         for (const [i, r] of inflections.entries()) {
-          if (turning >= INFLECTION_CANDIDATES) break;
+          if (turning >= inflectionCandidates) break;
           const company = byCik.get(r.cik)!;
           const listing = universeListing(company)!;
           const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
