@@ -1,5 +1,6 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
+import type { EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -20,7 +21,7 @@ import {
 } from "@/core/finance";
 import type { CurrentThesis } from "@/core/theses/current";
 import { brokenSummary } from "@/core/theses/current";
-import { AutomationConfigError, catalystReminderConfig, ruleFor, thesisBrokenConfig } from "./config";
+import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
@@ -48,6 +49,8 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Events the user can see (typed entries and public sources), for event alerts. */
+  readonly events: Pick<EventsRepository, "between">;
   /** Current thesis and its health per security (all of the user's theses without ids). */
   readonly theses: (securityIds?: readonly string[]) => Promise<Map<string, CurrentThesis>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
@@ -177,8 +180,9 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
-    if (automation.kind === "catalyst_reminder") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
+    if (automation.kind === "catalyst_reminder" || automation.kind === "events") {
+      const outcome = automation.kind === "catalyst_reminder" ? await remindCatalysts(deps, automation, options.runDate) : await alertEvents(deps, automation, options.runDate);
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...outcome }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -315,6 +319,51 @@ async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, r
   }
   const brokenCount = [...current.values()].filter((s) => s === "fired").length;
   return { results, alerts, summary: `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(alerts.length, "new alert")}.` };
+}
+
+const EVENT_KIND_LABELS: Record<string, string> = {
+  announcement: "Announcement",
+  filing: "Filing",
+  insider_trade: "Insider trade",
+  short_position: "Short position",
+  macro_release: "Data release",
+  shared_link: "Shared link",
+};
+
+/**
+ * Event alerts (issue #199, replacing the announcements rule of draft PR 178):
+ * one alert per event that happened in the look-back window on the
+ * automation's securities (or every event the user can see). Material events
+ * alert as material, the rest as notable. The dedupe key is the event, so each
+ * alerts once whatever the window.
+ */
+async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const parsed = eventsConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid event settings");
+  const { lookbackDays, materialOnly } = parsed.data;
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const found = (await deps.events.between(addDays(runDate, -lookbackDays), runDate, ids)).filter((e) => !materialOnly || e.materiality === "material");
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  for (const e of found) {
+    const materiality = e.materiality === "material" ? "material" : "notable";
+    const source = e.manual ? `typed in from ${e.sourceDescription}` : `${e.source === "sec-edgar" ? "SEC EDGAR" : e.source}${typeof e.details.form === "string" ? ` ${e.details.form}` : ""}`;
+    const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"}${e.materiality === "material" ? " (material)" : ""} on ${e.occurredOn}. Source: ${source}.`;
+    results[e.id] = { status: "fired", reason, materiality };
+    if (!meetsMateriality(materiality, automation.minMateriality)) continue;
+    const codes = e.securities.map((s) => s.ticker).join(", ") || "Market";
+    alerts.push({
+      securityId: e.securities.length === 1 ? e.securities[0]!.id : null,
+      materiality,
+      title: `${codes}: ${e.title}`.slice(0, 200),
+      reason,
+      figures: { eventId: e.id, occurredOn: e.occurredOn, kind: e.kind, category: e.category },
+      evidence: [{ source, url: e.url }],
+      dedupeKey: `${automation.id}:event:${e.id}`,
+    });
+  }
+  const scope = materialOnly ? "material event" : "event";
+  return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

@@ -19,3 +19,4 @@ export * from "./catalysts";
 export * from "./classifications";
 export * from "./cash-flows";
 export * from "./bear-cases";
+export * from "./events";

@@ -40,11 +40,12 @@ describe("parseAutomationForm", () => {
 
   it("reads a catalyst reminder over the whole calendar or one security", () => {
     expect(parseAutomationForm(form({ ...base, kind: "thesis_broken", target: "all", code: "" })).input).toMatchObject({ kind: "thesis_broken", config: {} });
+    expect(parseAutomationForm(form({ ...base, kind: "events", target: "all", code: "", lookbackDays: "5", materialOnly: "on" })).input).toMatchObject({ kind: "events", config: { lookbackDays: 5, materialOnly: true } });
     const all = parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", code: "", daysBefore: "7" }));
     expect(all.code).toBeNull();
     expect(all.input).toMatchObject({ kind: "catalyst_reminder", config: { daysBefore: 7 }, watchlistId: null, accountId: null });
     expect(parseAutomationForm(form({ ...base, kind: "catalyst_reminder", daysBefore: "0" })).code).toBe("XYZ");
     expect(() => parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", daysBefore: "91" }))).toThrow(/0 to 90/);
-    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/Only catalyst reminders and thesis alerts/);
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/Only catalyst reminders, thesis and event alerts/);
   });
 });

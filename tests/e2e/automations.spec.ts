@@ -187,3 +187,48 @@ test("add a catalyst date and get a reminder for it", async ({ page }) => {
   await entry.getByRole("button", { name: `Delete ${code} Annual general meeting` }).click();
   await expect(entry).toHaveCount(0);
 });
+
+test("record an ASX announcement as an event and get an alert for it", async ({ page }) => {
+  const code = `N${String(Date.now()).slice(-5)}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Announcement Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX'`;
+  } finally {
+    await sql.end();
+  }
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney" }).format(new Date());
+
+  await page.goto("/automations");
+  const record = page.getByRole("form", { name: "Record an announcement" });
+  await record.getByLabel("ASX code").fill(code);
+  await record.getByLabel("Released").fill(today);
+  await record.locator("select[name=category]").selectOption("capital");
+  await record.getByLabel("Price sensitive").check();
+  await record.getByLabel("Headline").fill("Placement to raise funds");
+  await record.getByLabel("Where you read it").fill("ASX announcements page");
+  await record.getByRole("button", { name: "Record announcement" }).click();
+  await expect(record.getByRole("status")).toContainText("Announcement recorded");
+  const entry = page.getByRole("table", { name: "Announcements and filings" }).getByRole("row", { name: new RegExp(code) });
+  await expect(entry).toContainText("material");
+
+  const name = `${code} news`;
+  const form = page.getByRole("form", { name: "New automation" });
+  await form.getByLabel("Name").fill(name);
+  await form.locator("select[name=kind]").selectOption("events");
+  await form.locator("select[name=target]").selectOption("security");
+  await form.getByLabel("ASX code").fill(code);
+  await form.getByRole("button", { name: "Add automation" }).click();
+  await expect(form.getByRole("status")).toContainText("Automation added");
+
+  const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
+  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await expect(row).toContainText("1 event in the last 3 days, 1 new alert.");
+  const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code}: Placement to raise funds` });
+  await expect(alert).toContainText("material");
+
+  await row.getByRole("button", { name: `Delete ${name}` }).click();
+  await entry.getByRole("button", { name: `Delete ${code} Placement to raise funds` }).click();
+  await expect(entry).toHaveCount(0);
+});

@@ -8,14 +8,16 @@ import { providerResponsesRepository } from "@/core/db/repositories/provider-res
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
-import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchSecFilings, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
+import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
@@ -45,6 +47,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       // SEC asks automated clients to identify themselves (SEC_USER_AGENT, e.g. "Orion <contact email>").
       provider: () => new SecEdgarProvider({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }),
       statements: financialStatementsRepository(db),
+    }),
+    [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
+      fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik, since),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
       quality: dataQualityRepository(db),
@@ -77,6 +84,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_CORPORATE_ACTIONS_JOB, timeZone: "Australia/Sydney" },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, timeZone: "Australia/Sydney" },
+  // US filings as events (#199), after statements so new CIKs are known.
+  { type: SYNC_SEC_FILINGS_JOB, timeZone: "Australia/Sydney" },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
   // Thesis indicators (issue #191) against the statements and prices stored above.
