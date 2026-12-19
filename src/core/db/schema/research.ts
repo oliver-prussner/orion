@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { aiRuns } from "./ai";
 import { id, timestamps } from "./columns";
@@ -64,6 +64,8 @@ export const researchVersions = pgTable(
     summary: text("summary").notNull(),
     /** The overall assessment: ratings per dimension and the conclusion. */
     assessment: jsonb("assessment").notNull(),
+    /** Structured analyst fields (issue #248; AnalystFieldsSchema in core/research/analyst-fields), null for files without them. */
+    analyst: jsonb("analyst"),
     /** e.g. "claude.ai, Claude Opus 5.5". */
     producedBy: text("produced_by").notNull(),
     /** The AI run (manual import or API) that produced it. */
@@ -180,9 +182,12 @@ export const theses = pgTable(
     pillars: jsonb("pillars").notNull().default(sql`'[]'::jsonb`),
     /** When ollie would sell, written before buying. */
     sellConditions: text("sell_conditions"),
+    /** ollie's conviction from 1 (low) to 5 (high), when given (issue #197: conviction raised without new evidence). */
+    conviction: smallint("conviction"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("theses_conviction_range", sql`conviction is null or conviction between 1 and 5`),
     check("theses_pillars_array", sql`jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6`),
     uniqueIndex("theses_user_security_version_uq").on(t.userId, t.securityId, t.versionNumber),
     check("theses_version_positive", sql`version_number > 0`),
@@ -233,9 +238,12 @@ export const investmentDecisions = pgTable(
     thesisId: uuid("thesis_id").references(() => theses.id, { onDelete: "restrict" }),
     /** What Orion surfaced that changed or stopped this decision, if anything (proof-of-value scorecard, D-033). */
     changedByOrion: text("changed_by_orion"),
+    /** Why a buy was recorded although the buy checks were not met (issue #252); null when the checks passed or for other actions. */
+    gateOverrideReason: text("gate_override_reason"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("investment_decisions_gate_override_length", sql`gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000`),
     check("investment_decisions_changed_by_orion_length", sql`changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000`),
     index("investment_decisions_user_security_idx").on(t.userId, t.securityId, t.decidedOn),
     check("investment_decisions_reasons_not_blank", sql`length(btrim(reasons)) > 0`),
@@ -273,7 +281,7 @@ export const thesisChecks = pgTable(
   },
   (t) => [
     index("thesis_checks_thesis_key_idx").on(t.thesisId, t.indicatorKey, t.checkedAt),
-    check("thesis_checks_source", sql`source in ('statements', 'prices', 'events', 'manual')`),
+    check("thesis_checks_source", sql`source in ('statements', 'prices', 'events', 'ledger', 'manual')`),
     check("thesis_checks_note_length", sql`note is null or char_length(note) <= 2000`),
     pgPolicy("thesis_checks_select_own", { for: "select", to: authenticatedRole, using: sql`${t.userId} = ${authUid}` }),
     pgPolicy("thesis_checks_insert_own", { for: "insert", to: authenticatedRole, withCheck: sql`${t.userId} = ${authUid}` }),

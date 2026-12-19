@@ -77,6 +77,14 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByText(/Version \d+ · Published \d{4}-\d{2}-\d{2}/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
   await expect(page.getByText(`review by ${reviewBy}`)).toBeVisible();
+
+  // Analyst view (issue #248): metrics to track, and a catalyst copied to the calendar once.
+  const analyst = page.getByRole("region", { name: "Analyst view" });
+  await expect(analyst).toContainText("Cash at bank");
+  await expect(analyst).toContainText("worrying below 20 A$m");
+  const addCatalyst = analyst.getByRole("button", { name: "Add to catalyst calendar: Made-up feasibility study release" });
+  if (await addCatalyst.isVisible()) await addCatalyst.click();
+  await expect(analyst.getByText("In the catalyst calendar")).toBeVisible();
   const publishedUrl = page.url();
 
   // Refresh: instructions carry this version for checking.
@@ -89,8 +97,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const thesis = `Funded to a feasibility study ${Date.now()}.`;
   await page.getByRole("textbox", { name: "Thesis", exact: true }).fill(thesis);
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
+  await page.getByRole("combobox", { name: "Conviction" }).selectOption("4");
   await page.getByRole("button", { name: "Save as new thesis version" }).click();
   await expect(page.getByText(thesis)).toBeVisible();
+  await expect(page.getByText(/conviction 4 of 5/)).toBeVisible();
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
   await page.getByLabel("Reasons").fill("Looks cheap.");

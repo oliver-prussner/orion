@@ -1,0 +1,38 @@
+{
+  "count": 3,
+  "count_is_estimate": false,
+  "next": "https://api.financialreports.eu/filings/?countries=AU&cursor=cD0yMDI2LTEyLTE4&ordering=release_datetime&page_size=2",
+  "previous": null,
+  "results": [
+    {
+      "id": 90000001,
+      "title": "Change in substantial holding",
+      "release_datetime": "2026-12-18T05:25:00+00:00",
+      "document_url": "https://cdn.example.com/filings/90000001.pdf",
+      "proxy_url": "https://cdn.example.com/filings/90000001.pdf",
+      "viewer_url": "https://financialfilings.example.com/filings/90000001/",
+      "company": { "id": 1001, "name": "EXAMPLE GRAPHITE LTD (MADE-UP)", "tagline": "Made-up company for tests.", "isins": ["AU0000EGX001"], "lei": null, "sub_industry_code": "0729", "oics_code": null, "country_code": "AU", "date_public": null },
+      "filing_type": { "id": 24, "code": "MRQ", "name": "Major Shareholding Notification", "description": "Made-up.", "category": { "id": 7, "name": "Equity Information", "sort_order": 0 } },
+      "processing_status": "COMPLETED",
+      "file_extension": "PDF",
+      "file_size": 1000,
+      "ingestion_mode": "REALTIME",
+      "source_url": null,
+      "source_filing_type": "Change in substantial holding",
+      "going_concern_doubt": null,
+      "going_concern_status": null
+    },
+    {
+      "id": 90000002,
+      "title": "Change of Director's Interest Notice",
+      "release_datetime": "2026-12-18T06:01:00+00:00",
+      "document_url": null,
+      "viewer_url": "https://financialfilings.example.com/filings/90000002/",
+      "company": { "id": 1002, "name": "UNTRACKED EXAMPLE LTD (MADE-UP)", "isins": ["AU0000UNT002"], "country_code": "AU" },
+      "filing_type": { "id": 20, "code": "DIRS", "name": "Director's Dealing", "description": "Made-up.", "category": { "id": 6, "name": "Management & Remuneration", "sort_order": 0 } },
+      "processing_status": "PENDING",
+      "ingestion_mode": "REALTIME",
+      "source_filing_type": null
+    }
+  ]
+}

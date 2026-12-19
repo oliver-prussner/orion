@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { ThesisCheckError, thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
@@ -11,6 +12,9 @@ import { getDb } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { buyDecisionProblems } from "@/core/research/buy-checks";
 import { pillarsFromForm } from "../services/thesis-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
+
+const MIN_OVERRIDE_REASON = 10;
 
 export type JournalState = { status: "idle" | "ok" | "error"; message: string };
 
@@ -32,6 +36,11 @@ const ThesisInput = z.object({
     .max(4000, "Sell conditions are too long.")
     .optional()
     .transform((v) => (v ? v : null)),
+  conviction: z
+    .string()
+    .optional()
+    .transform((v) => (v ? Number(v) : null))
+    .pipe(z.number().int().min(1).max(5, "Conviction is from 1 to 5.").nullable()),
 });
 
 const NoteInput = z.object({ securityId: z.uuid(), body: text("The note", 4000), researchVersionId: optionalId });
@@ -49,11 +58,18 @@ const DecisionInput = z.object({
     .max(1000, "What Orion showed you is too long.")
     .optional()
     .transform((v) => (v ? v : null)),
+  gateOverrideReason: z
+    .string()
+    .trim()
+    .max(1000, "The reason for overriding the buy checks is too long.")
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: string, input: T) => Promise<unknown>, done: string): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   const parsed = schema.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
@@ -87,12 +103,13 @@ const ManualCheckInput = z.object({
 
 /** Records ollie's check of a manual thesis indicator (issue #191). */
 export async function recordManualCheckAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = ManualCheckInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   try {
-    await thesisChecksRepository(getDb(), user.id).record([{ ...parsed.data, source: "manual" }], "user");
+    await thesisChecksRepository(db, user.id).record([{ ...parsed.data, source: "manual" }], "user");
   } catch (error) {
     if (error instanceof ThesisCheckError) return { status: "error", message: error.message };
     throw error;
@@ -108,22 +125,37 @@ export async function addNoteAction(_prev: JournalState, form: FormData): Promis
 export async function recordDecisionAction(_prev: JournalState, form: FormData): Promise<JournalState> {
   const action = form.get("action");
   const securityId = z.uuid().safeParse(form.get("securityId"));
+  const override = String(form.get("gateOverrideReason") ?? "").trim();
+  let overridden = false;
   if (action === "buy" && securityId.success) {
-    const user = await signedInUser();
-    if (!user) return { status: "error", message: "Please sign in again." };
-    const db = getDb();
-    const [[latest], bearCase] = await Promise.all([
+    const ctx = await requireUserDb();
+    if (!ctx.ok) return { status: "error", message: ctx.message };
+    const { db, user } = ctx;
+    const [[latest], bearCase, policy] = await Promise.all([
       valuationsRepository(db, user.id).listVersions(securityId.data),
       bearCasesRepository(db, user.id).latestPublished(securityId.data),
+      investmentPolicyRepository(db, user.id).current(),
     ]);
     const problems = buyDecisionProblems({
       today: dateInTimeZone(new Date(), "Australia/Sydney"),
       latestValuation: latest ? { versionNumber: latest.versionNumber, hasProbabilities: latest.inputs.weights !== undefined, riskTier: latest.inputs.riskTier ?? null } : null,
       latestBearCase: bearCase ? { versionNumber: bearCase.versionNumber, asOf: plainDate(bearCase.asOf) } : null,
+      bearCaseMaxAgeDays: policy?.bearCaseMaxAgeDays ?? undefined,
     });
-    if (problems.length > 0) return { status: "error", message: `Not recorded. ${problems.join(" ")}` };
+    if (problems.length > 0) {
+      // An override needs a real reason (issue #252); it is stored on the decision and audited with it.
+      if (override.length < MIN_OVERRIDE_REASON) {
+        return {
+          status: "error",
+          message: `Not recorded. ${problems.join(" ")} If these checks do not fit this buy, say why in "Buy anyway" (at least ${MIN_OVERRIDE_REASON} characters).`,
+        };
+      }
+      overridden = true;
+    }
   }
-  return run(DecisionInput, form, (userId, input) => journalRepository(getDb(), userId).recordDecision(input), "Decision recorded.");
+  // A reason is kept only when it actually overrode failed checks, so the scorecard counts real overrides.
+  if (!overridden) form.set("gateOverrideReason", "");
+  return run(DecisionInput, form, (userId, input) => journalRepository(getDb(), userId).recordDecision(input), overridden ? "Decision recorded with the buy checks overridden." : "Decision recorded.");
 }
 
 export async function deleteNoteAction(form: FormData): Promise<void> {

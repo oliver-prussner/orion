@@ -12,6 +12,7 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { getDb } from "@/core/db/server";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import { AutomationFormError, parseAutomationForm } from "../services/automation-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -22,9 +23,9 @@ const PATH = "/automations";
 const Id = z.uuid();
 
 export async function createAutomationAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   try {
     const { input, code } = parseAutomationForm(form);
     let securityId: string | null = null;
@@ -54,6 +55,7 @@ async function withAutomation(form: FormData, fn: (userId: string, id: string) =
   if (!user || !id.success) return;
   await fn(user.id, id.data);
   revalidatePath(PATH);
+  revalidatePath("/digest");
 }
 
 export async function toggleAutomationAction(form: FormData): Promise<void> {
@@ -100,9 +102,10 @@ export async function dismissAlertAction(form: FormData): Promise<void> {
 }
 
 export async function markAllReadAction(): Promise<void> {
-  const user = await signedInUser();
-  if (!user) return;
-  const repo = automationsRepository(getDb(), user.id);
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const { db, user } = ctx;
+  const repo = automationsRepository(db, user.id);
   const unread = (await repo.listAlerts()).filter((a) => !a.readAt).map((a) => a.id);
   await repo.markRead(unread);
   revalidatePath(PATH);
@@ -117,12 +120,13 @@ const PushInput = z.object({
 
 /** Saves this browser's push subscription (sent by the notifications panel after the browser grants permission). */
 export async function savePushSubscriptionAction(input: unknown): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = PushInput.safeParse(input);
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "The browser sent an unexpected subscription." };
   try {
-    await pushSubscriptionsRepository(getDb(), user.id).save({ ...parsed.data.keys, endpoint: parsed.data.endpoint, label: parsed.data.label, minMateriality: parsed.data.minMateriality });
+    await pushSubscriptionsRepository(db, user.id).save({ ...parsed.data.keys, endpoint: parsed.data.endpoint, label: parsed.data.label, minMateriality: parsed.data.minMateriality });
   } catch (error) {
     if (error instanceof Error && error.message.includes("another user")) return { status: "error", message: error.message };
     throw error;

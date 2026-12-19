@@ -1,11 +1,12 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("find a security, add one Orion has not seen, then find it", async ({ page }) => {
-  const code = `Q${String(Date.now()).slice(-5)}`;
+  const code = securityCode("K");
 
   await page.goto("/research");
   await page.getByRole("search", { name: "Find a security" }).getByLabel("Find a security (ticker or name)").fill(code);

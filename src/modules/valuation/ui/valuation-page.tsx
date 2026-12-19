@@ -1,23 +1,30 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
+import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { peerSetsRepository, type PeerSetView } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
-import { databaseConfigured, getDb } from "@/core/db/server";
-import { RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
-import type { ReverseOutput } from "@/core/valuation/inputs";
+import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
+import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
+import { getDb } from "@/core/db/server";
+import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
+import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
+import { explorerInputsToForm } from "../services/explorer-form";
+import { explorerPrefillFromCashFlows } from "../services/explorer-prefill";
 import { inputsToForm, SCENARIO_LABELS, type FormValues } from "../services/form-inputs";
 import { peerLinesText } from "../services/peer-lines";
 import { prefillFromStatements } from "../services/prefill";
-import { savePeersAction } from "./actions";
+import { discardValuationDraftAction, savePeersAction } from "./actions";
 import { ComparablesSection } from "./comparables-section";
+import { ExplorerDetail } from "./explorer-detail";
+import { ExplorerForm } from "./explorer-form";
 import { ValuationForm } from "./valuation-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -46,11 +53,10 @@ const sydneyToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Australi
 
 async function ValuationContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const params = await searchParams;
-  const db = getDb();
   const repo = valuationsRepository(db, user.id);
   const securitiesRepo = securityMasterRepository(db);
 
@@ -78,12 +84,48 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
     }
     securityId = found.id;
   }
-  if (securityId && UUID.test(securityId)) return <SecurityView securityId={securityId} shownVersion={null} userId={user.id} peersError={first(params.peersError)} comparablesError={first(params.comparablesError)} />;
+  const draftId = first(params.draft);
+  if (securityId && UUID.test(securityId))
+    return (
+      <SecurityView
+        securityId={securityId}
+        shownVersion={null}
+        userId={user.id}
+        peersError={first(params.peersError)}
+        comparablesError={first(params.comparablesError)}
+        draftId={draftId && UUID.test(draftId) ? draftId : undefined}
+        method={first(params.method) === "risked_nav" ? "risked_nav" : first(params.method) === "dcf" ? "dcf" : undefined}
+      />
+    );
 
   const latest = await repo.listLatest();
   const prices = await pricesRepository(db).latestCloses(latest.map((v) => v.securityId));
+  const waiting = await valuationDraftsRepository(db, user.id).pending();
+  const waitingSecurities = await securitiesRepo.findByIdsWithExchange([...new Set(waiting.map((d) => d.securityId))]);
   return (
     <div className="mt-8 flex flex-col gap-10">
+      {waiting.length > 0 && (
+        <section aria-labelledby="waiting-heading" className="rounded-lg border border-border p-4">
+          <h2 id="waiting-heading" className="mb-2 font-medium">
+            Waiting for you: {waiting.length} proposed {waiting.length === 1 ? "valuation" : "valuations"}
+          </h2>
+          <ul className="flex flex-col gap-1 text-sm">
+            {waiting.map((d) => {
+              const sec = waitingSecurities.get(d.securityId);
+              return (
+                <li key={d.id}>
+                  <Link href={`/valuation?security=${d.securityId}&draft=${d.id}#new-heading`} className="underline">
+                    {sec ? `${sec.exchangeCode}:${sec.ticker}` : "Security"}
+                  </Link>{" "}
+                  <span className="text-muted">
+                    {d.source}, {d.createdAt.toISOString().slice(0, 10)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <section aria-labelledby="valued-heading">
         <h2 id="valued-heading" className="mb-3 text-lg font-semibold">
           Your valuations
@@ -172,12 +214,17 @@ async function SecurityView({
   userId,
   peersError,
   comparablesError,
+  draftId,
+  method: chosenMethod,
 }: {
   securityId: string;
   shownVersion: ValuationVersion | null;
   userId: string;
   peersError?: string;
   comparablesError?: string;
+  draftId?: string;
+  /** The new-version form's method; defaults to the latest version's. */
+  method?: ValuationVersion["method"];
 }) {
   const db = getDb();
   const security = (await securityMasterRepository(db).findByIdsWithExchange([securityId])).get(securityId);
@@ -185,21 +232,46 @@ async function SecurityView({
   const versions = await valuationsRepository(db, userId).listVersions(securityId);
   const shown = shownVersion ?? versions[0] ?? null;
   const close = (await pricesRepository(db).latestCloses([securityId])).get(securityId);
+  const requiredReturnPercent = (await investmentPolicyRepository(db, userId).current())?.requiredReturnPercent ?? null;
   const peerSet = await peerSetsRepository(db, userId).getForSecurity(securityId);
+  const drafts = await valuationDraftsRepository(db, userId).pending(securityId);
+  const openDraft = draftId ? drafts.find((d) => d.id === draftId) : undefined;
 
   let defaults: FormValues;
   let dataSnapshot: Record<string, unknown>;
   let history: { fiscalPeriod: string; metric: string; value: string | null }[] = [];
   const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
   const prefill = prefillFromStatements(statements);
-  if (versions[0]) {
-    defaults = inputsToForm(versions[0].inputs);
-    dataSnapshot = { startedFrom: `version ${versions[0].versionNumber}`, ...(prefill?.snapshot ?? {}) };
+  // A connector draft is always a discounted cash flow valuation.
+  const method = openDraft ? "dcf" : (chosenMethod ?? versions[0]?.method ?? "dcf");
+  // A new version starts from the latest version of the same method.
+  const startFrom = versions.find((v) => v.method === method);
+  // The latest quarterly cash flow report starts an explorer's balance sheet and funding (issue #198).
+  const latestReport = method === "risked_nav" ? ((await cashFlowReportsRepository(db, userId).list(securityId))[0] ?? null) : null;
+  const cashPrefill = latestReport ? explorerPrefillFromCashFlows(latestReport, close ?? null) : null;
+  if (startFrom) {
+    defaults = startFrom.method === "risked_nav" ? explorerInputsToForm(startFrom.inputs) : inputsToForm(startFrom.inputs);
+    dataSnapshot = { startedFrom: `version ${startFrom.versionNumber}`, ...(startFrom.method === "dcf" ? (prefill?.snapshot ?? {}) : {}) };
+    // A newer quarter than the version replaces cash, shares and their source; funding stays ollie's.
+    if (startFrom.method === "risked_nav" && latestReport && cashPrefill && latestReport.quarterEnded > startFrom.asOf && defaults.unit === "1000000") {
+      const { cash, sharesOnIssue, balanceSource } = cashPrefill.values;
+      defaults = { ...defaults, cash: cash!, balanceSource: balanceSource!, ...(sharesOnIssue ? { sharesOnIssue } : {}) };
+      dataSnapshot = { ...dataSnapshot, ...cashPrefill.snapshot };
+    }
+  } else if (method === "risked_nav") {
+    defaults = { currency: security.currency, unit: "1000000", requiredMarginOfSafety: "25", ...(cashPrefill?.values ?? {}) };
+    dataSnapshot = cashPrefill
+      ? { note: "Explorer valuation; cash, shares and funding from the latest quarterly cash flow report, projects and chances entered by ollie.", ...cashPrefill.snapshot }
+      : { note: "Explorer valuation; projects, balance sheet and chances entered by ollie." };
   } else {
     defaults = prefill?.values ?? { currency: security.currency, unit: "1000000", years: "5" };
     dataSnapshot = prefill?.snapshot ?? { note: "No stored statements; all figures entered by ollie." };
   }
   history = prefill?.history ?? [];
+  if (openDraft) {
+    defaults = { ...inputsToForm(openDraft.inputs), notes: openDraft.notes ?? "", changeSummary: `From ${openDraft.source}'s draft of ${openDraft.createdAt.toISOString().slice(0, 10)}` };
+    dataSnapshot = { startedFrom: `draft ${openDraft.id}`, proposedBy: openDraft.source, ...(prefill?.snapshot ?? {}) };
+  }
   if (close) {
     defaults = { ...defaults, price: close.close.toString(), priceDate: close.date };
     dataSnapshot = { ...dataSnapshot, price: { close: close.close.toString(), date: close.date, currency: close.currency, provider: close.provider } };
@@ -215,7 +287,17 @@ async function SecurityView({
       <h2 className="text-xl font-semibold">
         {security.ticker} <span className="font-normal text-muted">{security.name}</span>
       </h2>
-      {shown ? <VersionDetail version={shown} /> : <p className="text-sm text-muted">Not valued yet.</p>}
+      {drafts.length > 0 && <DraftsSection securityId={securityId} drafts={drafts} openDraftId={openDraft?.id} />}
+
+      {shown ? (
+        shown.method === "risked_nav" ? (
+          <ExplorerDetail version={shown} riskAndReward={<RiskAndReward version={shown} requiredReturnPercent={requiredReturnPercent} />} />
+        ) : (
+          <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} />
+        )
+      ) : (
+        <p className="text-sm text-muted">Not valued yet.</p>
+      )}
 
       {versions.length > 0 && (
         <section aria-labelledby="history-heading">
@@ -246,16 +328,85 @@ async function SecurityView({
         <h3 id="new-heading" className="mb-3 text-lg font-semibold">
           {versions.length === 0 ? "First valuation" : "New version"}
         </h3>
-        {versions.length === 0 && (
+        <nav aria-label="Valuation method" className="mb-4 flex flex-wrap gap-4 text-sm">
+          <Link href={`/valuation?security=${securityId}&method=dcf#new-heading`} aria-current={method === "dcf" ? "page" : undefined} className="underline">
+            Discounted cash flow
+          </Link>
+          <Link href={`/valuation?security=${securityId}&method=risked_nav#new-heading`} aria-current={method === "risked_nav" ? "page" : undefined} className="underline">
+            Explorer: projects not yet producing
+          </Link>
+        </nav>
+        {method === "risked_nav" && (
+          <p className="mb-4 text-sm text-muted">
+            For a company whose cash flows cannot be forecast yet. Each project is valued as if developed and weighted by the chance it is; the bear case assumes every
+            project fails and the bull case that every project is built. Cash still to raise is assumed issued at the raise price, which dilutes existing shares.
+          </p>
+        )}
+        {method === "dcf" && !startFrom && (
           <p className="mb-4 text-sm text-muted">
             {prefill
               ? `Base-year figures and last year's ratios come from the stored ${prefill.snapshot.baseYear as string} statements. Revenue growth and discount rates are yours to set.`
               : "No financial statements are stored for this security, so enter the base-year figures from its annual report."}
           </p>
         )}
-        <ValuationForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
+        {openDraft && <p className="mb-4 text-sm">Filled from the draft below. Check every assumption and its sources before you save; saving makes it your version.</p>}
+        {method === "risked_nav" ? (
+          <ExplorerForm securityId={securityId} defaults={defaults} dataSnapshot={JSON.stringify(dataSnapshot)} asOf={sydneyToday()} isFirstVersion={versions.length === 0} />
+        ) : (
+          <ValuationForm
+            key={openDraft?.id ?? "fresh"}
+            securityId={securityId}
+            defaults={defaults}
+            dataSnapshot={JSON.stringify(dataSnapshot)}
+            asOf={sydneyToday()}
+            isFirstVersion={versions.length === 0}
+            draftId={openDraft?.id}
+          />
+        )}
       </section>
     </div>
+  );
+}
+
+/** Connector drafts waiting for ollie (issue #249): open one in the form, or discard it. */
+function DraftsSection({ securityId, drafts, openDraftId }: { securityId: string; drafts: ValuationDraft[]; openDraftId?: string }) {
+  return (
+    <section aria-labelledby="drafts-heading" className="rounded-lg border border-border p-4">
+      <h3 id="drafts-heading" className="mb-1 font-medium">
+        Waiting for you: proposed valuations
+      </h3>
+      <p className="mb-3 text-sm text-muted">Proposed through the Orion connector. A draft is not a valuation until you save it as a version.</p>
+      <ul className="flex flex-col gap-3 text-sm">
+        {drafts.map((d) => {
+          const outputs = runValuation(d.inputs);
+          return (
+            <li key={d.id} className="flex flex-col gap-1">
+              <span>
+                {d.source}, {d.createdAt.toISOString().slice(0, 10)}: bear {perShare(outputs.scenarios.bear.valuePerShare, outputs.currency)}, base{" "}
+                {perShare(outputs.scenarios.base.valuePerShare, outputs.currency)}, bull {perShare(outputs.scenarios.bull.valuePerShare, outputs.currency)}
+              </span>
+              {d.notes && <span className="whitespace-pre-line text-muted">{d.notes}</span>}
+              <span className="flex flex-wrap gap-3">
+                {d.id === openDraftId ? (
+                  <span className="text-muted">Open in the form below</span>
+                ) : (
+                  <Link href={`/valuation?security=${securityId}&draft=${d.id}#new-heading`} className="underline">
+                    Open in the form
+                  </Link>
+                )}
+                <form action={discardValuationDraftAction}>
+                  <input type="hidden" name="draftId" value={d.id} />
+                  <input type="hidden" name="securityId" value={securityId} />
+                  <button type="submit" className="underline">
+                    Discard
+                  </button>
+                </form>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
@@ -356,7 +507,7 @@ function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: st
   );
 }
 
-function VersionDetail({ version: v }: { version: ValuationVersion }) {
+function VersionDetail({ version: v, requiredReturnPercent }: { version: DcfValuationVersion; requiredReturnPercent: Decimal | null }) {
   const o = v.outputs;
   const c = v.currency;
   const unitName = v.inputs.unit === "1000000" ? "millions" : v.inputs.unit === "1000" ? "thousands" : "units";
@@ -416,7 +567,7 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
               </li>
             )}
           </ul>
-          <RiskAndReward version={v} />
+          <RiskAndReward version={v} requiredReturnPercent={requiredReturnPercent} />
           {o.price.reverse && (
             <div className="mt-3">
               <h5 className="text-sm font-medium">What the price already assumes (reverse DCF)</h5>
@@ -541,17 +692,22 @@ function VersionDetail({ version: v }: { version: ValuationVersion }) {
 
 const RISK_TIER_NAMES: Record<string, string> = Object.fromEntries(RISK_TIER_OPTIONS.map((o) => [o.value, o.label]));
 
-function RiskAndReward({ version: v }: { version: ValuationVersion }) {
+function RiskAndReward({ version: v, requiredReturnPercent }: { version: ValuationVersion; requiredReturnPercent: Decimal | null }) {
   const price = v.outputs.price;
   if (!price) return null;
+  const atHorizon = price.expectedReturns?.find((h) => h.years === BUY_BELOW_HORIZON_YEARS);
   return (
     <div className="mt-3">
-      <h5 className="text-sm font-medium">Return if the forecast is right</h5>
-      <p className="text-sm">
-        <strong>{price.impliedReturn ? `${percent(price.impliedReturn)} a year` : "No rate fits"}</strong> at today&apos;s price if the base case comes true, whatever the share price does
-        meanwhile.
-      </p>
-      <h5 className="mt-3 text-sm font-medium">Return if the price reaches value by year N, probability-weighted</h5>
+      {v.method === "dcf" && (
+        <>
+          <h5 className="text-sm font-medium">Return if the forecast is right</h5>
+          <p className="text-sm">
+            <strong>{price.impliedReturn ? `${percent(price.impliedReturn)} a year` : "No rate fits"}</strong> at today&apos;s price if the base case comes true, whatever the share
+            price does meanwhile.
+          </p>
+        </>
+      )}
+      <h5 className={v.method === "dcf" ? "mt-3 text-sm font-medium" : "text-sm font-medium"}>Return if the price reaches value by year N, probability-weighted</h5>
       {price.expectedReturns ? (
         <table className="mt-1 text-left text-sm">
           <caption className="sr-only">Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5</caption>
@@ -579,13 +735,39 @@ function RiskAndReward({ version: v }: { version: ValuationVersion }) {
       )}
       <p className="mt-1 text-xs text-muted">
         These are not returns to expect: they assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
-        The bear value is held flat and base and bull grow at their discount rate while waiting
+        The bear value is held flat and base and bull grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
         {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
       </p>
+      <BuyBelow expectedValue={atHorizon?.expectedValue ?? null} requiredReturnPercent={requiredReturnPercent} price={price.price} currency={v.currency} />
       <p className="mt-2 text-sm">
         Risk tier: {v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "not chosen"}
       </p>
     </div>
+  );
+}
+
+/** The buy-below price (intelligence design, Phase 1): expected 3-year return = required return + 3 points. */
+function BuyBelow({ expectedValue, requiredReturnPercent, price, currency }: { expectedValue: string | null; requiredReturnPercent: Decimal | null; price: string; currency: string }) {
+  if (!expectedValue) return null;
+  if (!requiredReturnPercent) {
+    return (
+      <p className="mt-2 text-sm">
+        Buy-below price: set a required return in your{" "}
+        <Link href="/portfolio/policy" className="underline">
+          investment policy
+        </Link>{" "}
+        to see it.
+      </p>
+    );
+  }
+  const buy = buyBelowPrice(expectedValue, requiredReturnPercent.dividedBy(100));
+  const below = toDecimal(price).lessThanOrEqualTo(buy.price);
+  return (
+    <p className="mt-2 text-sm">
+      <strong>Buy-below price: {perShare(buy.price.toString(), currency)}</strong>. At or below it the probability-weighted {buy.years}-year expected return is at least{" "}
+      {percent(buy.targetReturn.toString(), 1)} a year: your required return of {requiredReturnPercent.toString()}% plus {BUY_BELOW_MARGIN.times(100).toString()} points. The price
+      of {perShare(price, currency)} is {below ? "at or below it." : "above it, so waiting for a lower price meets the bar."}
+    </p>
   );
 }
 

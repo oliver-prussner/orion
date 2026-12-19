@@ -1,0 +1,194 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense, type ReactNode } from "react";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
+import type { WeeklyBriefing } from "@/core/briefing/weekly";
+import { dateInTimeZone } from "@/core/finance";
+import { requireUserDb } from "@/core/auth/require-user-db";
+
+/** Weekly briefing (issue #200, free part): the last seven days for what ollie holds and watches, from stored data. */
+export function BriefingPage() {
+  return (
+    <section className="mx-auto max-w-5xl px-6 py-10">
+      <p className="text-sm">
+        <Link href="/" className="underline">
+          Dashboard
+        </Link>
+      </p>
+      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Weekly briefing</h1>
+      <p className="mt-2 text-muted">
+        The last seven days for the companies you hold or watch: price moves, announcements and filings, theses that need attention, research reviews due and
+        your idea pipeline. Built from Orion&rsquo;s stored data only. A weekly Claude session can read the same briefing through the Orion connector and draft
+        commentary on it.
+      </p>
+      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+        <Content />
+      </Suspense>
+    </section>
+  );
+}
+
+function Notice({ children }: { children: ReactNode }) {
+  return <p className="mt-8 rounded border border-border p-4 text-sm">{children}</p>;
+}
+
+async function Content() {
+  await connection();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
+  const briefing = await loadWeeklyBriefing(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney"));
+  return <Briefing b={briefing} />;
+}
+
+function Heading({ children }: { children: ReactNode }) {
+  return <h2 className="mb-2 text-lg font-semibold">{children}</h2>;
+}
+
+function Briefing({ b }: { b: WeeklyBriefing }) {
+  const cell = "py-1 pr-3";
+  return (
+    <div className="mt-8 flex flex-col gap-8">
+      <div>
+        <p className="text-sm text-muted">
+          {b.from} to {b.to}
+        </p>
+        <ul className="mt-2 list-disc pl-5" aria-label="Headlines">
+          {b.headlines.map((h) => (
+            <li key={h}>{h}</li>
+          ))}
+        </ul>
+      </div>
+
+      <div>
+        <Heading>Theses that need attention</Heading>
+        {b.theses.length === 0 ? (
+          <p className="text-sm text-muted">None: every thesis with pillars is intact.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {b.theses.map((t) => (
+              <li key={t.securityId}>
+                <Link href={`/research/security/${t.securityId}`} className="font-medium underline">
+                  {t.code}
+                </Link>{" "}
+                <span className={t.health === "broken" ? "text-red-600 dark:text-red-400" : undefined}>{t.health === "broken" ? "Broken" : "On watch"}</span>: {t.detail}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <Heading>Announcements and filings</Heading>
+        {b.events.length === 0 ? (
+          <p className="text-sm text-muted">Nothing recorded this week for your companies.</p>
+        ) : (
+          <table className="w-full text-left text-sm" aria-label="Events this week">
+            <thead className="text-muted">
+              <tr>
+                <th className={`${cell} font-medium`}>Date</th>
+                <th className={`${cell} font-medium`}>Security</th>
+                <th className={`${cell} font-medium`}>Headline</th>
+              </tr>
+            </thead>
+            <tbody>
+              {b.events.map((e) => (
+                <tr key={e.id} className="border-t border-border">
+                  <td className={cell}>{e.occurredOn}</td>
+                  <td className={cell}>{e.codes}</td>
+                  <td className={cell}>
+                    {e.url ? (
+                      <a href={e.url} className="underline" rel="noreferrer" target="_blank">
+                        {e.title}
+                      </a>
+                    ) : (
+                      e.title
+                    )}
+                    {e.material && <span className="ml-2 font-medium">(material)</span>}
+                    {e.touchesThesis && <span className="ml-2 text-muted">(has a thesis)</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div>
+        <Heading>Price moves</Heading>
+        <p className="mb-2 text-sm text-muted">Every holding, and watched companies that moved 5% or more. Price only, no dividends.</p>
+        {b.moves.length === 0 ? (
+          <p className="text-sm text-muted">No stored prices for the week.</p>
+        ) : (
+          <table className="w-full text-left text-sm" aria-label="Price moves">
+            <thead className="text-muted">
+              <tr>
+                <th className={`${cell} font-medium`}>Security</th>
+                <th className={`${cell} font-medium`}>From</th>
+                <th className={`${cell} font-medium`}>To</th>
+                <th className={`${cell} font-medium`}>Change</th>
+              </tr>
+            </thead>
+            <tbody>
+              {b.moves.map((m) => (
+                <tr key={m.securityId} className="border-t border-border">
+                  <td className={cell}>
+                    {m.code}
+                    {m.held ? " (held)" : ""}
+                  </td>
+                  <td className={cell}>
+                    {m.currency} {m.from.close} on {m.from.date}
+                  </td>
+                  <td className={cell}>
+                    {m.currency} {m.to.close} on {m.to.date}
+                  </td>
+                  <td className={cell}>{m.changePercent}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      <div>
+        <Heading>Research reviews due</Heading>
+        {b.reviewsDue.length === 0 ? (
+          <p className="text-sm text-muted">None due.</p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {b.reviewsDue.map((r) => (
+              <li key={r.securityId}>
+                <Link href={`/research/security/${r.securityId}`} className="underline">
+                  {r.code}
+                </Link>{" "}
+                due {r.dueOn}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
+        <Heading>Idea pipeline</Heading>
+        <p className="text-sm">
+          Open:{" "}
+          {Object.keys(b.ideas.open).length === 0
+            ? "none"
+            : Object.entries(b.ideas.open)
+                .map(([stage, n]) => `${n} ${stage.toLowerCase()}`)
+                .join(", ")}
+          .
+        </p>
+        {b.ideas.recent.length > 0 && (
+          <ul className="mt-2 flex flex-col gap-1 text-sm" aria-label="Idea steps this week">
+            {b.ideas.recent.map((i) => (
+              <li key={`${i.code}-${i.on}-${i.stage}`}>
+                {i.code}: {i.stage} on {i.on}. {i.reason}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}

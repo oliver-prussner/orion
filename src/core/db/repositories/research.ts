@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ResearchClaim, ResearchPart, ResearchSource } from "@/core/research/report-file";
 import * as schema from "../schema";
@@ -29,6 +29,8 @@ export interface NewResearchVersion {
   asOf: string;
   summary: string;
   assessment: unknown;
+  /** Structured analyst fields, when the file has them. */
+  analyst?: unknown;
   producedBy: string;
   sources: readonly ResearchSource[];
   parts: readonly ResearchPart[];
@@ -76,6 +78,17 @@ const startOfDayUtc = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`);
  * `userId` (CLAUDE.md §4); every change writes an audit entry in the same
  * database transaction. Published versions are immutable (database triggers).
  */
+/** Sourced claims in a security's latest published research whose sources are older than a cutoff. */
+export interface AgedClaims {
+  securityId: string;
+  versionId: string;
+  versionNumber: number;
+  sourcedClaims: number;
+  agedClaims: number;
+  /** Date of the oldest aged source (published, else retrieved). */
+  oldestSourceOn: string;
+}
+
 export function researchRepository(db: Database, userId: string) {
   const securityColumns = { id: securities.id, ticker: securities.ticker, name: securities.name, exchange: exchanges.code };
 
@@ -133,6 +146,7 @@ export function researchRepository(db: Database, userId: string) {
             asOf: input.asOf,
             summary: input.summary,
             assessment: input.assessment,
+            analyst: input.analyst ?? null,
             producedBy: input.producedBy,
             aiRunId: input.aiRunId,
             fileSha256: input.fileSha256,
@@ -202,6 +216,40 @@ export function researchRepository(db: Database, userId: string) {
     },
 
     /** Reports with their security and every version, newest version first. */
+    /**
+     * Aged evidence in the latest published research of each security (issue
+     * #251): sourced claims whose source was published (or, without a date,
+     * retrieved) before `cutoff`. Judgement categories have no source to age.
+     */
+    async agedClaims(cutoff: string, securityIds?: readonly string[]): Promise<AgedClaims[]> {
+      if (securityIds && securityIds.length === 0) return [];
+      const result = await db.execute(sql`
+        with latest as (
+          select distinct on (rr.id) rr.security_id, rv.id as version_id, rv.version_number
+          from ${researchReports} rr join ${researchVersions} rv on rv.report_id = rr.id
+          where rr.user_id = ${userId} and rv.status = 'published'
+            ${securityIds ? sql`and rr.security_id in (${sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `)})` : sql``}
+          order by rr.id, rv.version_number desc
+        ), sourced as (
+          select distinct l.security_id, l.version_id, l.version_number, c.id as claim_id,
+                 coalesce(s.published_on, (s.retrieved_at at time zone 'UTC')::date) as dated
+          from latest l
+          join ${researchSections} rs on rs.version_id = l.version_id and rs.user_id = ${userId}
+          join ${claimLinks} cl on cl.research_section_id = rs.id and cl.user_id = ${userId}
+          join ${claims} c on c.id = cl.claim_id and c.user_id = ${userId}
+          join ${sources} s on s.id = c.source_id
+          where c.category not in ('orion_assumption', 'analytical_inference', 'speculation')
+        )
+        select security_id, version_id, version_number,
+               count(*)::int as sourced, count(*) filter (where dated < ${cutoff}::date)::int as aged,
+               (min(dated) filter (where dated < ${cutoff}::date))::text as oldest
+        from sourced group by security_id, version_id, version_number
+        having count(*) filter (where dated < ${cutoff}::date) > 0
+        order by security_id`);
+      const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as { security_id: string; version_id: string; version_number: number; sourced: number; aged: number; oldest: string }[];
+      return rows.map((r) => ({ securityId: r.security_id, versionId: r.version_id, versionNumber: r.version_number, sourcedClaims: r.sourced, agedClaims: r.aged, oldestSourceOn: r.oldest }));
+    },
+
     async listReports(): Promise<ReportListItem[]> {
       const rows = await db
         .select({ report: researchReports, security: securityColumns })

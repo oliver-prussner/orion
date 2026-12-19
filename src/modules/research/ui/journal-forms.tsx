@@ -39,12 +39,15 @@ export function ThesisForm({
   pillars,
   metrics,
   sellConditions,
+  conviction = "",
 }: {
   links: Links;
   /** The current thesis's pillars as form values, so a new version starts from them. */
   pillars: readonly PillarFields[];
   metrics: readonly { code: string; label: string; measure: string }[];
   sellConditions: string;
+  /** The current thesis's conviction ("" when not given), so a new version starts from it. */
+  conviction?: string;
 }) {
   const [state, action, pending] = useActionState(addThesisAction, INITIAL);
   const select = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
@@ -63,6 +66,18 @@ export function ThesisForm({
         When I would sell
         <textarea name="sellConditions" rows={2} maxLength={4000} defaultValue={sellConditions} className={field} />
         <span className="text-xs text-muted">Write these before buying, while you can still judge them calmly.</span>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Conviction
+        <select name="conviction" defaultValue={conviction} className={`${select} w-fit`}>
+          <option value="">Not given</option>
+          <option value="1">1, low</option>
+          <option value="2">2</option>
+          <option value="3">3, medium</option>
+          <option value="4">4</option>
+          <option value="5">5, high</option>
+        </select>
+        <span className="text-xs text-muted">Raising it without new research, a bear case or a valuation is flagged as a possible bias.</span>
       </label>
       <details className="text-sm" open={pillars.some((p) => p.title)}>
         <summary className="cursor-pointer">Pillars, indicators and kill criteria</summary>
@@ -188,6 +203,14 @@ export function DecisionForm({ links, thesisId, today }: { links: Links; thesisI
         What did Orion show you that changed or stopped this decision? (optional)
         <textarea name="changedByOrion" rows={2} maxLength={1000} className={field} />
         <span className="text-xs text-muted">Leave empty if Orion did not change your mind. This counts towards the proof-of-value check.</span>
+      </label>
+      <label className="flex flex-col gap-1 text-sm">
+        Buy anyway: why the buy checks do not fit here (optional)
+        <textarea name="gateOverrideReason" rows={2} maxLength={1000} className={field} />
+        <span className="text-xs text-muted">
+          Only for a buy that fails the checks, e.g. an ETF, a small top-up, or a company a DCF cannot value. At least 10 characters; it is kept with the decision and shown on
+          the scorecard.
+        </span>
       </label>
       <ResearchLink links={links} />
       <div>

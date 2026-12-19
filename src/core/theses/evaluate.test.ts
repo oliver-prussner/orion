@@ -101,4 +101,28 @@ describe("thesis evaluation (#191)", () => {
     await handler(ctx);
     expect(recorded).toEqual([expect.objectContaining({ indicatorKey: "00000000-0000-4000-8000-000000000011", status: "fail", value: "12.92", source: "events", period: "2027-02-03" })]);
   });
+
+  it("job: a promises-kept indicator reads the management credibility ledger (#254)", async () => {
+    const recorded: { indicatorKey: string; status: string; value: string | null; source: string }[] = [];
+    const pillars = [
+      { title: "Management delivers", killCriteria: "k", indicators: [{ key: "00000000-0000-4000-8000-000000000031", kind: "metric" as const, label: "Promises kept at least 60%", metric: "management_hit_rate", comparator: "at_least" as const, threshold: "60" }] },
+    ];
+    const handler = evaluateThesesHandler({
+      targets: async () => [{ userId: "u", thesisId: "t", securityId: "s", pillars }],
+      checksFor: () => ({
+        latest: async () => new Map() as never,
+        record: async (checks) => {
+          recorded.push(...(checks as never[]));
+          return [];
+        },
+      }),
+      statements: { listForSecurity: async () => [] as never },
+      prices: { latestCloses: async () => new Map() as never },
+      credibilityFor: () => ({ scores: async () => new Map([["s", { hitRatePercent: d("50") } as never]]) }),
+      today: () => plainDate("2027-02-10"),
+    });
+    const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
+    await handler(ctx);
+    expect(recorded).toEqual([expect.objectContaining({ indicatorKey: "00000000-0000-4000-8000-000000000031", status: "fail", value: "50", source: "ledger", period: "2027-02-10" })]);
+  });
 });

@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -44,7 +45,7 @@ test("make statements instructions, check a file, import it and open the company
 });
 
 test("statements Claude saved through the connector wait as drafts until imported or discarded", async ({ page }) => {
-  const code = `D${String(Date.now()).slice(-5)}`;
+  const code = securityCode("D");
   const file = exampleStatementsFile();
   file.company.code = code;
   const other = { ...file, company: { ...file.company, code: `${code}X`.slice(0, 10) } };

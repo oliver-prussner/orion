@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type PeriodLength, type PlainDate } from "@/core/finance";
 import type { FinancialStatement, Licence, ProviderId, StatementType } from "@/core/marketdata/types";
 import * as schema from "../schema";
-import { financialLineItems, financialReports } from "../schema";
+import { financialLineItems, financialReports, securityIdentifiers } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -40,11 +40,16 @@ export interface StoredFinancialStatement extends FinancialStatement {
   readonly provider: ProviderId;
   readonly licence: Licence;
   readonly retrievedAt: Date;
+  /** When Orion first held these figures. */
+  readonly knownAt: Date;
 }
 
 /**
  * Writes statements inside a caller's transaction (the repository's upsert, or
- * an import that also audits). A period's lines are replaced.
+ * an import that also audits). Point-in-time (ARCHITECTURE §12.7): a period
+ * that is new gets a report row; the same figures again only move
+ * `retrieved_at`; different figures (a restatement) become a new row that
+ * supersedes the current one, which keeps its lines and gets `superseded_at`.
  */
 export async function writeStatements(
   tx: Database,
@@ -64,15 +69,35 @@ export async function writeStatements(
       licence: source.licence,
       retrievedAt: source.retrievedAt,
     };
+    const [current] = await tx
+      .select()
+      .from(financialReports)
+      .where(
+        and(
+          eq(financialReports.securityId, securityId),
+          eq(financialReports.statementType, s.type),
+          eq(financialReports.periodLength, s.periodLength),
+          eq(financialReports.periodEnd, s.periodEnd),
+          eq(financialReports.provider, source.provider),
+          isNull(financialReports.supersededAt),
+        ),
+      )
+      .for("update");
+
+    if (current) {
+      const lines = await tx.select().from(financialLineItems).where(eq(financialLineItems.reportId, current.id)).orderBy(asc(financialLineItems.position));
+      if (sameFigures(current, lines, s)) {
+        await tx.update(financialReports).set({ retrievedAt: source.retrievedAt, licence: source.licence, updatedAt: new Date() }).where(eq(financialReports.id, current.id));
+        continue;
+      }
+    }
+
+    const knownAt = current && source.retrievedAt < current.knownAt ? current.knownAt : source.retrievedAt;
+    if (current) await tx.update(financialReports).set({ supersededAt: knownAt, updatedAt: new Date() }).where(eq(financialReports.id, current.id));
     const [report] = await tx
       .insert(financialReports)
-      .values({ securityId, statementType: s.type, provider: source.provider, ...values })
-      .onConflictDoUpdate({
-        target: [financialReports.securityId, financialReports.statementType, financialReports.periodLength, financialReports.periodEnd, financialReports.provider],
-        set: values,
-      })
+      .values({ securityId, statementType: s.type, provider: source.provider, ...values, knownAt, supersedesId: current?.id ?? null })
       .returning({ id: financialReports.id });
-    await tx.delete(financialLineItems).where(eq(financialLineItems.reportId, report!.id));
     if (s.lineItems.length > 0) {
       await tx.insert(financialLineItems).values(
         s.lineItems.map((li, position) => ({ reportId: report!.id, code: li.code, label: li.label, value: li.value.toString(), position })),
@@ -82,11 +107,33 @@ export async function writeStatements(
   return statements.length;
 }
 
+/** True when a stored report and its lines say exactly what `s` says. */
+function sameFigures(
+  report: typeof financialReports.$inferSelect,
+  lines: readonly (typeof financialLineItems.$inferSelect)[],
+  s: FinancialStatement,
+): boolean {
+  if (
+    report.fiscalPeriod !== s.fiscalPeriod ||
+    report.periodStart !== s.periodStart ||
+    report.accountingStandard !== s.accountingStandard ||
+    report.currency !== s.currency ||
+    !toDecimal(report.unit).equals(s.unit) ||
+    lines.length !== s.lineItems.length
+  ) {
+    return false;
+  }
+  return s.lineItems.every((li, i) => {
+    const stored = lines[i]!;
+    return stored.code === li.code && stored.label === li.label && toDecimal(stored.value).equals(li.value);
+  });
+}
+
 /**
  * Financial statements as reported (roadmap B6, issue #38). Reference data
- * shared by all users, written only by server jobs. A re-fetch replaces a
- * period's lines with the provider's latest figures (restatements win); the
- * earlier response stays in provider_responses.
+ * shared by all users, written only by server jobs. A restatement is a new
+ * version of the period; readers get the current figures, or with `asOf` the
+ * figures Orion held at that moment (point-in-time, review T5).
  */
 export function financialStatementsRepository(db: Database) {
   return {
@@ -102,13 +149,25 @@ export function financialStatementsRepository(db: Database) {
 
     /** Securities with at least one stored annual statement. */
     async securitiesWithAnnualStatements(): Promise<string[]> {
-      const rows = await db.selectDistinct({ securityId: financialReports.securityId }).from(financialReports).where(eq(financialReports.periodLength, "annual"));
+      const rows = await db
+        .selectDistinct({ securityId: financialReports.securityId })
+        .from(financialReports)
+        .where(and(eq(financialReports.periodLength, "annual"), isNull(financialReports.supersededAt)));
       return rows.map((r) => r.securityId);
     },
 
-    /** Every stored statement for a security, oldest period first. */
-    async listForSecurity(securityId: string, options: { periodLength?: PeriodLength; provider?: ProviderId } = {}): Promise<StoredFinancialStatement[]> {
+    /** The current version of every stored statement for a security (or the version held at `asOf`), oldest period first. */
+    async listForSecurity(
+      securityId: string,
+      options: { periodLength?: PeriodLength; provider?: ProviderId; asOf?: Date } = {},
+    ): Promise<StoredFinancialStatement[]> {
       const conditions = [eq(financialReports.securityId, securityId)];
+      if (options.asOf) {
+        conditions.push(lte(financialReports.knownAt, options.asOf));
+        conditions.push(or(isNull(financialReports.supersededAt), gt(financialReports.supersededAt, options.asOf))!);
+      } else {
+        conditions.push(isNull(financialReports.supersededAt));
+      }
       if (options.periodLength) conditions.push(eq(financialReports.periodLength, options.periodLength));
       if (options.provider) conditions.push(eq(financialReports.provider, options.provider));
       const reports = await db
@@ -138,6 +197,7 @@ export function financialStatementsRepository(db: Database) {
         provider: r.provider,
         licence: r.licence,
         retrievedAt: r.retrievedAt,
+        knownAt: r.knownAt,
         lineItems: (byReport.get(r.id) ?? []).map((l) => ({ code: l.code, label: l.label, value: toDecimal(l.value) })),
       }));
     },
@@ -207,6 +267,26 @@ export function financialStatementsRepository(db: Database) {
           select 1 from security_identifiers where security_id = ${securityId}::uuid and provider = ${provider} and valid_to is null
         )
         on conflict do nothing`);
+    },
+
+    /** Current security for each provider symbol (e.g. a FinancialFilings company id); symbols with none are absent. */
+    async securitiesBySymbol(provider: ProviderId, symbols: readonly string[]): Promise<Map<string, string>> {
+      if (symbols.length === 0) return new Map();
+      const rows = await db
+        .select({ symbol: securityIdentifiers.symbol, securityId: securityIdentifiers.securityId })
+        .from(securityIdentifiers)
+        .where(and(eq(securityIdentifiers.provider, provider), inArray(securityIdentifiers.symbol, [...symbols]), isNull(securityIdentifiers.validTo)));
+      return new Map(rows.map((r) => [r.symbol, r.securityId]));
+    },
+
+    /** Current provider symbol for each security; securities with none are absent. */
+    async symbolsFor(provider: ProviderId, securityIds: readonly string[]): Promise<Map<string, string>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await db
+        .select({ symbol: securityIdentifiers.symbol, securityId: securityIdentifiers.securityId })
+        .from(securityIdentifiers)
+        .where(and(eq(securityIdentifiers.provider, provider), inArray(securityIdentifiers.securityId, [...securityIds]), isNull(securityIdentifiers.validTo)));
+      return new Map(rows.map((r) => [r.securityId, r.symbol]));
     },
   };
 }

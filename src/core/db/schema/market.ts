@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   check,
   date,
   index,
@@ -14,7 +15,7 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import { authenticatedRole } from "drizzle-orm/supabase";
-import { currencyCheck, currencyCode, id, timestamps } from "./columns";
+import { bytea, currencyCheck, currencyCode, id, timestamps } from "./columns";
 
 // Reference and market data (ARCHITECTURE §4, §6). Shared by all users: signed-in
 // users may read it; only server jobs (which bypass row-level security) write it.
@@ -67,11 +68,20 @@ export const securities = pgTable(
     status: securityStatusEnum("status").notNull().default("active"),
     listedOn: date("listed_on"),
     delistedOn: date("delisted_on"),
+    /**
+     * The security this one became after a rename, ticker change, takeover or
+     * merger (issue #257). Follow the chain to the current listing.
+     */
+    successorId: uuid("successor_id").references((): AnyPgColumn => securities.id),
     ...timestamps(),
   },
   (t) => [
     // Tickers are reused after delisting, so only active listings must be unique.
     uniqueIndex("securities_active_ticker_uq").on(t.exchangeId, t.ticker).where(sql`status = 'active'`),
+    // One active listing per ISIN on an exchange (the same ISIN may trade on two exchanges).
+    uniqueIndex("securities_active_isin_uq").on(t.exchangeId, t.isin).where(sql`isin is not null and status = 'active'`),
+    index("securities_successor_idx").on(t.successorId),
+    check("securities_successor_not_self", sql`successor_id is null or successor_id <> id`),
     check("securities_currency_format", currencyCheck("currency")),
     check("securities_isin_format", sql`isin is null or isin ~ '^[A-Z]{2}[A-Z0-9]{9}[0-9]$'`),
     check("securities_delisting", sql`(status = 'delisted') = (delisted_on is not null)`),
@@ -97,6 +107,9 @@ export const securityIdentifiers = pgTable(
   (t) => [
     uniqueIndex("security_identifiers_provider_symbol_uq").on(t.provider, t.symbol, t.validFrom),
     index("security_identifiers_security_idx").on(t.securityId),
+    // The current mapping, read on every provider call (issue #257).
+    index("security_identifiers_current_idx").on(t.securityId, t.provider).where(sql`valid_to is null`),
+    index("security_identifiers_current_symbol_idx").on(t.provider, t.symbol).where(sql`valid_to is null`),
     check("security_identifiers_validity", sql`valid_to is null or valid_to >= valid_from`),
     readForSignedIn("security_identifiers_read"),
   ],
@@ -162,6 +175,7 @@ export const corporateActionTypeEnum = pgEnum("corporate_action_type", ["dividen
  * Dividends and splits as each provider reported them (issue #170). Reference
  * data shared by all users, written only by server jobs; the ledger stays the
  * source of truth for ollie's holdings, and these are only used to check it.
+ * A provider's correction is a new row that supersedes the old one (review T5).
  */
 export const corporateActions = pgTable(
   "corporate_actions",
@@ -185,10 +199,20 @@ export const corporateActions = pgTable(
     provider: text("provider").notNull(),
     licence: licenceEnum("licence").notNull(),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** When Orion first held this version of the action. Never changes. */
+    knownAt: timestamp("known_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The earlier version this correction replaces (point-in-time, ARCHITECTURE §12.7). */
+    supersedesId: uuid("supersedes_id").references((): AnyPgColumn => corporateActions.id),
+    /** When a correction replaced this version; null while current. */
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
-    uniqueIndex("corporate_actions_security_type_date_provider_uq").on(t.securityId, t.type, t.exDate, t.provider),
+    uniqueIndex("corporate_actions_security_type_date_provider_uq")
+      .on(t.securityId, t.type, t.exDate, t.provider)
+      .where(sql`superseded_at is null`),
+    uniqueIndex("corporate_actions_supersedes_uq").on(t.supersedesId),
+    check("corporate_actions_superseded_after_known", sql`superseded_at is null or superseded_at >= known_at`),
     check(
       "corporate_actions_shape",
       sql`(type = 'dividend' and amount is not null and amount >= 0 and currency is not null and split_from is null and split_to is null
@@ -260,15 +284,28 @@ export const providerResponses = pgTable(
     /** Human-readable description of the request, never containing an API key. */
     request: text("request").notNull(),
     contentType: text("content_type").notNull(),
-    body: text("body").notNull(),
+    /** The body as received; null once compressed into body_gzip (bodies older than a year, issue #257). */
+    body: text("body"),
+    /** The same bytes gzip-compressed; set only when body is null. */
+    bodyGzip: bytea("body_gzip"),
     /** SHA-256 of the body in hex, to spot identical responses and tampering. */
     bodySha256: text("body_sha256").notNull(),
     licence: licenceEnum("licence").notNull(),
+    /**
+     * When this exact body was last received. A repeat call that returns the
+     * same bytes as the latest stored response moves this forward instead of
+     * storing the body again (issue #257).
+     */
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /** When this body was first received, once it has been received again; null means at `retrieved_at`. */
+    firstRetrievedAt: timestamp("first_retrieved_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     index("provider_responses_lookup_idx").on(t.provider, t.requestKey, t.retrievedAt),
+    index("provider_responses_sha256_idx").on(t.bodySha256),
+    check("provider_responses_one_body", sql`(body is null) <> (body_gzip is null)`),
+    check("provider_responses_first_retrieved", sql`first_retrieved_at is null or first_retrieved_at <= retrieved_at`),
     check("provider_responses_sha256_format", sql`body_sha256 ~ '^[0-9a-f]{64}$'`),
   ],
 ).enableRLS();

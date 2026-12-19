@@ -18,6 +18,8 @@ export interface NewThesis {
   /** Pillars, indicators and kill criteria (issue #191). */
   pillars?: ThesisPillar[];
   sellConditions?: string | null;
+  /** 1 (low) to 5 (high), when ollie gives it. */
+  conviction?: number | null;
 }
 
 export interface NewDecision {
@@ -29,6 +31,8 @@ export interface NewDecision {
   thesisId?: string | null;
   /** What Orion showed that changed or stopped this decision (proof gate, D-033). */
   changedByOrion?: string | null;
+  /** Why a buy was recorded although the buy checks failed (issue #252). */
+  gateOverrideReason?: string | null;
 }
 
 /** JSON-safe copy of a row for the audit log. */

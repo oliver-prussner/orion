@@ -58,7 +58,9 @@ describe("fetchRawFirst", () => {
     expect((await call(HOUR)).fromCache).toBe(false);
     expect((await call(0)).fromCache).toBe(false);
     expect(fetchRaw).toHaveBeenCalledTimes(3);
-    expect(store.entries).toHaveLength(3);
+    // The same body each time is kept once, marked as last received on the latest call.
+    expect(store.entries).toHaveLength(1);
+    expect(store.entries[0]!.retrievedAt.toISOString()).toBe("2026-12-16T08:00:00.001Z");
   });
 
   it("keeps a response that fails to parse and reports it as invalid", async () => {

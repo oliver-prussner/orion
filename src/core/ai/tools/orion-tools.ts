@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { loadDailyDigest } from "@/core/automations/digest-load";
+import { loadJobHealth } from "@/core/jobs/health-load";
+import { DAILY_JOBS } from "@/core/jobs/registry";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -8,14 +12,20 @@ import { researchChecklistRepository } from "@/core/db/repositories/research-che
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
+import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
+import { runValuation, valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
@@ -331,6 +341,436 @@ const saveStatements = defineTool({
   },
 });
 
+const getDailyDigest = defineTool({
+  name: "get_daily_digest",
+  title: "Daily digest",
+  description:
+    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired, plus dataHealth: scheduled jobs failing or overdue and market data gone stale (figures built on stale data need care). Use it to open a daily check-in; suggest what to review, never a trade.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const health = await loadJobHealth(ctx.db, DAILY_JOBS, ctx.now);
+    const d = await loadDailyDigest(ctx.db, ctx.userId, ctx.now, health.problems);
+    return { ...d, link: `${ctx.origin}/digest` };
+  },
+});
+
+const getBearCaseInstructions = defineTool({
+  name: "get_bear_case_instructions",
+  title: "Bear case instructions",
+  description:
+    "Orion's instructions for an independent bear case on one company: the strongest honest case against owning it, with sourced claims, and the JSON Schema of the bear case file. Best written in a new chat that has not seen the research or ollie's reasons, so it stays independent. Then pass the JSON to save_bear_case.",
+  input: z.object({
+    exchange: z.enum(EXCHANGES),
+    code: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
+    name: z.string().trim().min(1).max(200),
+  }),
+  readOnly: true,
+  async run(ctx, input) {
+    return {
+      instructions: bearCaseSessionPrompt({ ...input, asOf: today(ctx) }),
+    };
+  },
+});
+
+const saveBearCase = defineTool({
+  name: "save_bear_case",
+  title: "Save a bear case as a draft",
+  description:
+    "Saves a bear case file (the JSON described by get_bear_case_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews the draft in Orion, and only a published bear case counts for a buy decision.",
+  input: z.object({
+    file: z.string().min(2).describe("The bear case file as JSON text."),
+  }),
+  readOnly: false,
+  async run(ctx, { file }) {
+    if (new TextEncoder().encode(file).length > MAX_RESEARCH_FILE_BYTES)
+      throw new ToolInputError("The bear case file is larger than 1 MB.");
+    try {
+      const { file: checked } = checkBearCaseFile(file);
+      const security = await resolveSecurity(
+        ctx,
+        `${checked.security.exchange}:${checked.security.code}`,
+      );
+      const { bearCase, warnings } = await importBearCaseFile(
+        {
+          bearCases: bearCasesRepository(ctx.db, ctx.userId),
+          securities: securityMasterRepository(ctx.db),
+          aiRuns: aiRunsRepository(ctx.db, ctx.userId),
+        },
+        ctx.userId,
+        file,
+        {
+          id: security.id,
+          ticker: security.ticker,
+          exchangeCode: security.exchangeCode,
+        },
+      );
+      return {
+        saved: "draft",
+        bearCaseId: bearCase.id,
+        security: label(security),
+        versionNumber: bearCase.versionNumber,
+        verdict: bearCase.verdict,
+        warnings,
+        reviewAt: `${ctx.origin}/research/bear-case/${bearCase.id}`,
+      };
+    } catch (error) {
+      if (error instanceof ResearchImportError)
+        throw new ToolInputError(error.message, error.problems);
+      throw error;
+    }
+  },
+});
+
+const DecimalText = z
+  .string()
+  .trim()
+  .regex(/^[+-]?(\d+(\.\d*)?|\.\d+)$/, "Use a plain number, e.g. 0.09.");
+
+/** Rounds a stored decimal string for reading; the maths itself stays exact. */
+const r4 = (value: string | null | undefined) =>
+  value === null || value === undefined
+    ? null
+    : toDecimal(value).toDecimalPlaces(4).toString();
+
+const runDcf = defineTool({
+  name: "run_dcf",
+  title: "What-if on a valuation",
+  description:
+    "Re-runs a saved DCF valuation with changed assumptions and returns the figures next to the saved ones. Rates are fractions (0.09 = 9%). Changes apply to every scenario unless one scenario is named; revenueGrowth and ebitMargin replace every forecast year. Saves nothing: to keep new assumptions, use save_valuation_draft.",
+  input: z.object({
+    security: SecurityRef.optional(),
+    versionId: z
+      .uuid()
+      .optional()
+      .describe(
+        "A valuation version from get_valuations; default is the security's latest.",
+      ),
+    scenario: z
+      .enum(["bear", "base", "bull"])
+      .optional()
+      .describe("Change only this scenario."),
+    discountRate: DecimalText.optional(),
+    terminalGrowth: DecimalText.optional().describe(
+      "For scenarios valued with perpetuity growth.",
+    ),
+    exitMultiple: DecimalText.optional().describe(
+      "EV/EBITDA, for scenarios valued with an exit multiple.",
+    ),
+    revenueGrowth: DecimalText.optional(),
+    ebitMargin: DecimalText.optional(),
+    price: DecimalText.optional().describe(
+      "Compare with this share price instead of the saved one.",
+    ),
+  }),
+  readOnly: true,
+  async run(ctx, input) {
+    if (!input.security && !input.versionId)
+      throw new ToolInputError("Give a security or a versionId.");
+    if (
+      [
+        input.discountRate,
+        input.terminalGrowth,
+        input.exitMultiple,
+        input.revenueGrowth,
+        input.ebitMargin,
+        input.price,
+      ].every((x) => x === undefined)
+    ) {
+      throw new ToolInputError(
+        "Change at least one assumption, e.g. discountRate.",
+      );
+    }
+    const repo = valuationsRepository(ctx.db, ctx.userId);
+    let version;
+    if (input.versionId) {
+      version = await repo.getVersion(input.versionId);
+      if (!version)
+        throw new ToolInputError("That valuation version was not found.");
+    } else {
+      const sec = await resolveSecurity(ctx, input.security!);
+      version = (await repo.listVersions(sec.id))[0];
+      if (!version)
+        throw new ToolInputError(`${label(sec)} has no saved valuation yet.`);
+    }
+    if (version.method !== "dcf")
+      throw new ToolInputError(
+        "What-ifs work on discounted cash flow valuations only; this one is an explorer valuation (risked net asset value).",
+      );
+    const dcf = version;
+    const inputs: ValuationInputs = structuredClone(dcf.inputs);
+    const names: readonly ScenarioName[] = input.scenario
+      ? [input.scenario]
+      : SCENARIO_NAMES;
+    for (const name of names) {
+      const s = inputs.scenarios[name];
+      if (input.discountRate !== undefined) s.discountRate = input.discountRate;
+      if (input.terminalGrowth !== undefined) {
+        if (s.terminal.method !== "perpetuity_growth")
+          throw new ToolInputError(
+            `The ${name} case uses an exit multiple, not terminal growth. Change exitMultiple instead.`,
+          );
+        s.terminal = {
+          method: "perpetuity_growth",
+          growthRate: input.terminalGrowth,
+        };
+      }
+      if (input.exitMultiple !== undefined) {
+        if (s.terminal.method !== "exit_multiple")
+          throw new ToolInputError(
+            `The ${name} case uses terminal growth, not an exit multiple. Change terminalGrowth instead.`,
+          );
+        s.terminal = {
+          method: "exit_multiple",
+          evToEbitda: input.exitMultiple,
+        };
+      }
+      if (input.revenueGrowth !== undefined)
+        s.years = s.years.map((y) => ({
+          ...y,
+          revenueGrowth: input.revenueGrowth!,
+        }));
+      if (input.ebitMargin !== undefined)
+        s.years = s.years.map((y) => ({ ...y, ebitMargin: input.ebitMargin! }));
+    }
+    if (input.price !== undefined) {
+      inputs.price = input.price;
+      inputs.priceDate = undefined;
+    }
+    let outputs;
+    try {
+      outputs = runValuation(inputs);
+    } catch (error) {
+      if (error instanceof ValuationError)
+        throw new ToolInputError(
+          `These assumptions cannot be valued: ${error.message}`,
+        );
+      throw error;
+    }
+    const summary = (o: typeof outputs) => ({
+      valuePerShare: {
+        bear: r4(o.scenarios.bear.valuePerShare),
+        base: r4(o.scenarios.base.valuePerShare),
+        bull: r4(o.scenarios.bull.valuePerShare),
+        probabilityWeighted: r4(o.weightedValuePerShare),
+      },
+      terminalShareOfBaseValue: r4(
+        o.scenarios.base.terminalShareOfEnterpriseValue,
+      ),
+      price: o.price
+        ? {
+            price: o.price.price,
+            marginOfSafety: r4(o.price.marginOfSafety),
+            upside: r4(o.price.upside),
+            impliedYearlyReturn: r4(o.price.impliedReturn),
+          }
+        : null,
+    });
+    return {
+      security: label(version),
+      valuationVersion: version.versionNumber,
+      asOf: version.asOf,
+      currency: version.currency,
+      changed: {
+        scenarios: names,
+        ...Object.fromEntries(
+          Object.entries(input).filter(
+            ([k, v]) =>
+              v !== undefined &&
+              !["security", "versionId", "scenario"].includes(k),
+          ),
+        ),
+      },
+      saved: summary(dcf.outputs),
+      whatIf: summary(outputs),
+      note: "A what-if only: nothing was saved. Figures from Orion's tested finance library, rounded to 4 decimal places.",
+    };
+  },
+});
+
+const saveValuationDraft = defineTool({
+  name: "save_valuation_draft",
+  title: "Save DCF inputs as a draft",
+  description:
+    "Saves proposed DCF inputs (bear, base and bull scenarios: discount rate, terminal method, yearly revenue growth, EBIT margin, tax, depreciation, capex and working capital ratios, plus the balance sheet base) as a draft for one security. Orion values them with its tested finance library and returns the values per share, or the problem to fix. Nothing becomes a valuation version: ollie opens the draft in the valuation form, changes what they want and saves it as their own, or discards it. Use get_valuations to start from the saved inputs.",
+  input: z.object({
+    security: SecurityRef,
+    inputs: valuationInputsSchema.describe("The full DCF input snapshot, in the same shape get_valuations returns as inputs. Rates are fractions (0.09 = 9%)."),
+    notes: z.string().trim().max(5000).optional().describe("Why these assumptions, with the sources they rest on."),
+  }),
+  readOnly: false,
+  async run(ctx, { security, inputs, notes }) {
+    const sec = await resolveSecurity(ctx, security);
+    let saved;
+    try {
+      saved = await valuationDraftsRepository(ctx.db, ctx.userId).create({ securityId: sec.id, inputs, notes: notes || null, source: "Claude via the Orion connector" });
+    } catch (error) {
+      if (error instanceof ValuationError) throw new ToolInputError(`These inputs cannot be valued: ${error.message}`);
+      throw error;
+    }
+    const { draft, outputs } = saved;
+    return {
+      saved: "draft",
+      draftId: draft.id,
+      security: label(sec),
+      currency: outputs.currency,
+      valuePerShare: {
+        bear: r4(outputs.scenarios.bear.valuePerShare),
+        base: r4(outputs.scenarios.base.valuePerShare),
+        bull: r4(outputs.scenarios.bull.valuePerShare),
+        probabilityWeighted: r4(outputs.weightedValuePerShare),
+      },
+      terminalShareOfBaseValue: r4(outputs.scenarios.base.terminalShareOfEnterpriseValue),
+      nextStep: "ollie opens the draft in the valuation form, checks and changes the assumptions, and saves it as a version, or discards it. Until then no valuation changes.",
+      reviewAt: `${ctx.origin}/valuation?security=${sec.id}&draft=${draft.id}`,
+    };
+  },
+});
+
+/** A score run as the connector shows it (D-041): the number always comes with its range, grade and coverage. */
+const scoreSummary = (run: ScoreRun) => ({
+  runId: run.id,
+  kind: run.kind,
+  asOf: run.asOf,
+  template: `${run.templateId} v${run.templateVersion}`,
+  total: run.total === null ? null : run.total.toString(),
+  range: { low: run.low.toString(), high: run.high.toString() },
+  grade: run.grade,
+  evidenceCoverage: run.coverage.toString(),
+  strongest: run.strongest,
+  weakest: run.weakest,
+  ...(run.verdict ? { verdict: { action: run.verdict.action, capped: run.verdict.capped, reasons: run.verdict.reasons } } : {}),
+});
+
+const SCORE_NOTE =
+  "Scores are out of 100 with a range and a confidence grade (A best, D = not enough evidence, so no total). evidenceCoverage is the share of points backed by current evidence. A score is a screening aid, never a reason to buy on its own.";
+
+async function scoredLabels(ctx: ToolContext, ids: readonly string[]) {
+  const found = await securityMasterRepository(ctx.db).findByIdsWithExchange(ids);
+  return (id: string) => {
+    const s = found.get(id);
+    return s ? { security: label(s), name: s.name } : { security: "unknown", name: "" };
+  };
+}
+
+const getScores = defineTool({
+  name: "get_scores",
+  title: "Quality and opportunity scores",
+  description:
+    "ollie's stored quality and opportunity scores (D-041). With a security: the current scores plus recent history of each. Without: the current scores of every scored company. Use explain_score for the pillars, inputs and evidence behind one score.",
+  input: z.object({ security: SecurityRef.optional() }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const repo = scoreRunsRepository(ctx.db, ctx.userId);
+    if (security) {
+      const sec = await resolveSecurity(ctx, security);
+      const [quality, opportunity] = await Promise.all([repo.history(sec.id, "quality", 10), repo.history(sec.id, "opportunity", 10)]);
+      return {
+        security: label(sec),
+        name: sec.name,
+        quality: quality[0] ? scoreSummary(quality[0]) : null,
+        opportunity: opportunity[0] ? scoreSummary(opportunity[0]) : null,
+        history: {
+          quality: quality.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade })),
+          opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
+        },
+        note: SCORE_NOTE,
+        link: `${ctx.origin}/research/security/${sec.id}#scores`,
+      };
+    }
+    const latest = await repo.latestAll();
+    const name = await scoredLabels(ctx, [...latest.keys()]);
+    return {
+      companies: [...latest.entries()].map(([id, runs]) => ({
+        ...name(id),
+        quality: runs.quality ? scoreSummary(runs.quality) : null,
+        opportunity: runs.opportunity ? scoreSummary(runs.opportunity) : null,
+        link: `${ctx.origin}/research/security/${id}#scores`,
+      })),
+      note: SCORE_NOTE,
+    };
+  },
+});
+
+const explainScore = defineTool({
+  name: "explain_score",
+  title: "Why a score is what it is",
+  description:
+    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, and the sub-factors that would move the total most. Give a security (and kind) for the current score, or a runId from get_scores.",
+  input: z.object({
+    security: SecurityRef.optional(),
+    kind: z.enum(["quality", "opportunity"]).default("quality"),
+    runId: z.uuid().optional(),
+  }),
+  readOnly: true,
+  async run(ctx, { security, kind, runId }) {
+    const repo = scoreRunsRepository(ctx.db, ctx.userId);
+    let run: ScoreRun | null | undefined;
+    if (runId) {
+      run = await repo.get(runId);
+      if (!run) throw new ToolInputError("That score run was not found.");
+    } else {
+      if (!security) throw new ToolInputError("Give a security or a runId.");
+      const sec = await resolveSecurity(ctx, security);
+      run = (await repo.history(sec.id, kind, 1))[0];
+      if (!run) throw new ToolInputError(`${label(sec)} has no ${kind} score yet.`);
+    }
+    const name = await scoredLabels(ctx, [run.securityId]);
+    // scoreMovers reads only each sub-factor's points and maximum, so the stored pillars are enough.
+    const movers = scoreMovers({ pillars: run.pillars.map((p) => ({ ...p, subFactors: p.subFactors.map((f) => ({ ...f, points: toDecimal(f.points), maxPoints: toDecimal(f.maxPoints) })) })) } as unknown as ScoreResult, 3);
+    return {
+      ...name(run.securityId),
+      ...scoreSummary(run),
+      pillars: run.pillars.map((p) => ({
+        label: p.label,
+        weight: p.weight,
+        score: p.score,
+        points: p.points,
+        subFactors: p.subFactors.map((f) => ({ key: f.key, label: f.label, status: f.status, score: f.score, range: { low: f.low, high: f.high }, points: f.points, maxPoints: f.maxPoints, input: run.inputs[f.key] ?? null })),
+      })),
+      missing: run.missing,
+      whatWouldMoveIt: movers.map((m) => ({ subFactor: m.label, ifItWentTo10: `+${m.up.toString()} points`, ifItWentTo0: `${m.down.toString()} points` })),
+      trigger: run.trigger,
+      note: `${SCORE_NOTE} Evidence categories (PRODUCT_SPEC §3): 1 verified fact, 2 company-reported history, 3 company guidance, 4 analyst consensus, 5 external research or opinion, 6 Orion assumption, 7 analytical inference, 8 speculation.`,
+      link: `${ctx.origin}/research/security/${run.securityId}#scores`,
+    };
+  },
+});
+
+const ACTION_ORDER = ["buy_candidate", "special_situation", "wait_for_price", "not_now", "insufficient_evidence"] as const;
+
+const listOpportunities = defineTool({
+  name: "list_opportunities",
+  title: "Opportunities ranked",
+  description:
+    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it. Optionally only one verdict.",
+  input: z.object({ action: z.enum(ACTION_ORDER).optional() }),
+  readOnly: true,
+  async run(ctx, { action }) {
+    const latest = await scoreRunsRepository(ctx.db, ctx.userId).latestAll();
+    const rows = [...latest.entries()].filter(([, r]) => r.opportunity && (!action || r.opportunity.verdict?.action === action));
+    const name = await scoredLabels(ctx, rows.map(([id]) => id));
+    const rank = (r: ScoreRun) => ACTION_ORDER.indexOf((r.verdict?.action ?? "insufficient_evidence") as (typeof ACTION_ORDER)[number]);
+    rows.sort(([, a], [, b]) => rank(a.opportunity!) - rank(b.opportunity!) || (b.opportunity!.total ?? toDecimal(-1)).comparedTo(a.opportunity!.total ?? toDecimal(-1)));
+    return {
+      opportunities: rows.map(([id, r]) => ({
+        ...name(id),
+        verdict: r.opportunity!.verdict?.action ?? "insufficient_evidence",
+        reasons: r.opportunity!.verdict?.reasons ?? [],
+        opportunity: scoreSummary(r.opportunity!),
+        quality: r.quality ? { total: r.quality.total?.toString() ?? null, grade: r.quality.grade, asOf: r.quality.asOf } : null,
+        link: `${ctx.origin}/research/security/${id}#scores`,
+      })),
+      unscored: "Companies without an opportunity score are not listed; score them in Orion first.",
+      note: SCORE_NOTE,
+    };
+  },
+});
+
 const getRelationships = defineTool({
   name: "get_relationships",
   title: "Company links",
@@ -361,6 +801,19 @@ const getRelationships = defineTool({
       }),
       related: related.map((r) => ({ security: r.label, via: r.via })),
     };
+  },
+});
+
+const getWeeklyBriefing = defineTool({
+  name: "get_weekly_briefing",
+  title: "Weekly briefing",
+  description:
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due and the idea pipeline. Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
+    return { ...b, link: `${ctx.origin}/briefing` };
   },
 });
 
@@ -464,6 +917,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getValuations,
   getJournal,
   getRelationships,
+  getDailyDigest,
+  getWeeklyBriefing,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
@@ -471,5 +926,12 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveStatements,
   listClaimsToCheck,
   saveClaimChecks,
+  getBearCaseInstructions,
+  saveBearCase,
+  runDcf,
+  saveValuationDraft,
+  getScores,
+  explainScore,
+  listOpportunities,
 ] as unknown as readonly OrionTool[];
 

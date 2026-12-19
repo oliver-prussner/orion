@@ -3,17 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { ComparablesVersionError, comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
 import { PeerSetInputError, peerSetsRepository } from "@/core/db/repositories/peer-sets";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
-import { getDb } from "@/core/db/server";
 import { plainDate, ValuationError } from "@/core/finance";
+import { formToExplorerInputs } from "../services/explorer-form";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
 import { parsePeerLines, PeerLinesError } from "../services/peer-lines";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface ValuationFormState {
   status: "idle" | "error";
@@ -23,10 +24,11 @@ export interface ValuationFormState {
 
 const MAX_SNAPSHOT_CHARS = 20_000;
 
-/** Values the form's inputs and saves them as a new immutable version. */
+/** Values the form's inputs (DCF, or the explorer form when `method` is "risked_nav") and saves them as a new immutable version. */
 export async function saveValuationAction(_prev: ValuationFormState, form: FormData): Promise<ValuationFormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const values: FormValues = {};
   for (const [key, value] of form.entries()) if (typeof value === "string") values[key] = value;
 
@@ -52,19 +54,23 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
 
   let id: string;
   try {
-    const inputs = formToInputs(values);
-    const version = await valuationsRepository(getDb(), user.id).saveVersion({
+    const explorer = values.method === "risked_nav";
+    const inputs = explorer ? formToExplorerInputs(values) : formToInputs(values);
+    const version = await valuationsRepository(db, user.id).saveVersion({
       securityId: meta.data.securityId,
       asOf: plainDate(meta.data.asOf),
       inputs,
-      dataSnapshot: { ...dataSnapshot, enteredBy: "ollie", method: "dcf" },
+      dataSnapshot: { ...dataSnapshot, enteredBy: "ollie", method: explorer ? "risked_nav" : "dcf" },
       notes: meta.data.notes,
       changeSummary: meta.data.changeSummary,
     });
     id = version.id;
+    // Filled from a connector draft (issue #249): link the draft to the version ollie saved.
+    const draftId = z.uuid().safeParse(values.draftId);
+    if (draftId.success) await valuationDraftsRepository(db, user.id).markUsed(draftId.data, id);
     // Record the version's forward-looking statements in the predictions ledger now (#196);
     // the daily resolve-predictions job also catches any this misses.
-    await predictionsRepository(getDb(), user.id).syncFromValuations();
+    await predictionsRepository(db, user.id).syncFromValuations();
   } catch (error) {
     if (error instanceof ValuationFormError || error instanceof ValuationError || error instanceof ValuationVersionError) {
       return { status: "error", message: error.message, values };
@@ -83,9 +89,9 @@ export async function savePeersAction(form: FormData): Promise<void> {
   const securityId = String(form.get("securityId") ?? "");
   if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
   const back = (error?: string) => `/valuation?security=${securityId}${error ? `&peersError=${encodeURIComponent(error)}` : ""}#peers`;
-  const user = await signedInUser();
-  if (!user) redirect(back("Please sign in again."));
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) redirect(back(ctx.message));
+  const { db, user } = ctx;
   const securitiesRepo = securityMasterRepository(db);
   const subject = (await securitiesRepo.findByIdsWithExchange([securityId])).get(securityId);
   if (!subject) redirect("/valuation");
@@ -117,11 +123,11 @@ export async function saveComparablesAction(form: FormData): Promise<void> {
   const securityId = String(form.get("securityId") ?? "");
   if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
   const back = (error?: string) => `/valuation?security=${securityId}${error ? `&comparablesError=${encodeURIComponent(error)}` : ""}#comparables`;
-  const user = await signedInUser();
-  if (!user) redirect(back("Please sign in again."));
+  const ctx = await requireUserDb();
+  if (!ctx.ok) redirect(back(ctx.message));
+  const { db, user } = ctx;
   const asOf = z.iso.date().safeParse(form.get("asOf"));
   if (!asOf.success) redirect(back("Choose the date the valuation reflects."));
-  const db = getDb();
   let error: string | undefined;
   try {
     const loaded = await loadComparablesInputs(db, user.id, securityId);
@@ -140,4 +146,16 @@ export async function saveComparablesAction(form: FormData): Promise<void> {
   }
   revalidatePath("/valuation");
   redirect(back(error));
+}
+
+/** Discards a connector valuation draft (issue #249); nothing else changes. */
+export async function discardValuationDraftAction(form: FormData): Promise<void> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const { db, user } = ctx;
+  const parsed = z.object({ draftId: z.uuid(), securityId: z.uuid() }).safeParse({ draftId: form.get("draftId"), securityId: form.get("securityId") });
+  if (!parsed.success) return;
+  await valuationDraftsRepository(db, user.id).discard(parsed.data.draftId);
+  revalidatePath("/valuation");
+  redirect(`/valuation?security=${parsed.data.securityId}`);
 }

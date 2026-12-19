@@ -2,12 +2,13 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("make bear case instructions, import, publish, and see it count for a buy", async ({ page }) => {
-  const code = `B${String(Date.now()).slice(-5)}`;
+  const code = securityCode("B");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let securityId: string;
   try {
@@ -52,4 +53,13 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   const refusal = page.getByText(/^Not recorded\./);
   await expect(refusal).toContainText("Value the company first");
   await expect(refusal).not.toContainText("bear case");
+  await expect(refusal).toContainText('say why in "Buy anyway"');
+
+  // An override with a reason records the buy, keeps the reason with it and shows it (issue #252).
+  await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
+  await page.getByLabel("Reasons").fill("Testing the override.");
+  await page.getByLabel(/^Buy anyway/).fill("Small top-up of an index-like holding.");
+  await page.getByRole("button", { name: "Record decision" }).click();
+  await expect(page.getByText("Decision recorded with the buy checks overridden.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Decisions, newest first" })).toContainText("Buy checks overridden: Small top-up of an index-like holding.");
 });

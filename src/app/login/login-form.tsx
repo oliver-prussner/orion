@@ -1,15 +1,32 @@
 "use client";
 
-import { useActionState } from "react";
-import { requestMagicLink, type LoginState } from "./actions";
+import { useState, type FormEvent } from "react";
+import type { LoginState } from "@/core/auth/magic-link-messages";
 
 const INITIAL: LoginState = { status: "idle", message: "" };
+const UNREADABLE: LoginState = { status: "error", message: "Could not send the link. Reload the page and try again." };
 
-/** `next` was checked on the server (safeNextPath) and is checked again by the action. */
+/** Posts to /auth/email-link. `next` was checked on the server (safeNextPath) and is checked again there. */
 export function LoginForm({ next }: { next: string }) {
-  const [state, action, pending] = useActionState(requestMagicLink, INITIAL);
+  const [state, setState] = useState<LoginState>(INITIAL);
+  const [pending, setPending] = useState(false);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setPending(true);
+    try {
+      const response = await fetch("/auth/email-link", { method: "POST", body: new FormData(event.currentTarget) });
+      const body = (await response.json().catch(() => null)) as LoginState | null;
+      setState(body && typeof body.message === "string" ? body : UNREADABLE);
+    } catch {
+      setState(UNREADABLE);
+    } finally {
+      setPending(false);
+    }
+  }
+
   return (
-    <form action={action} className="flex max-w-sm flex-col gap-3">
+    <form onSubmit={submit} className="flex max-w-sm flex-col gap-3">
       <input type="hidden" name="next" value={next} />
       <label htmlFor="email" className="text-sm font-medium">
         Email

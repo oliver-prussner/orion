@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
-import { automationsToday, describeSchedule } from "@/core/automations";
+import { ALERT_LEVEL_LABELS, WEEKLY_PUSH_CAP, automationsToday, describeSchedule } from "@/core/automations";
 import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
 import { eventSourceName, eventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import { addDays, whenFrom, type PlainDate } from "@/core/finance";
@@ -11,7 +10,6 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository, type PushSubscriptionRow } from "@/core/db/repositories/push-subscriptions";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
 import { automationsModule } from "../index";
 import { describeRule, sydneyTime } from "../services/describe";
@@ -34,6 +32,7 @@ import { NewCatalystForm } from "./catalyst-form";
 import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 import { NewAutomationForm } from "./forms";
 import { EnableNotifications } from "./notifications";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -58,11 +57,10 @@ const button = "rounded border border-border px-2 py-1 text-xs";
 
 async function AutomationsContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
-  const db = getDb();
   const repo = automationsRepository(db, user.id);
   const params = await searchParams;
   const selectedId = typeof params.automation === "string" ? params.automation : null;
@@ -405,7 +403,18 @@ const BADGE: Record<AlertRow["materiality"], string> = {
   info: "border-border text-muted",
 };
 
-function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<string, string> }) {
+const LEVEL_BADGE: Record<AlertRow["level"], string> = {
+  act_now: "border-red-600 bg-red-50 text-red-700 dark:border-red-400 dark:bg-transparent dark:text-red-300",
+  review_today: "border-border text-foreground",
+  for_record: "border-border text-muted",
+};
+
+const LEVEL_ORDER: Record<AlertRow["level"], number> = { act_now: 0, review_today: 1, for_record: 2 };
+
+function AlertsInbox({ alerts: all, tickers }: { alerts: AlertRow[]; tickers: Map<string, string> }) {
+  // Unread act-now alerts first (D-041), otherwise newest first as listed.
+  const rank = (a: AlertRow) => (a.readAt ? 3 : LEVEL_ORDER[a.level]);
+  const alerts = [...all].sort((a, b) => rank(a) - rank(b));
   const unread = alerts.filter((a) => !a.readAt).length;
   return (
     <div>
@@ -425,11 +434,15 @@ function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<str
       ) : (
         <ul className="flex flex-col gap-3" aria-label="Alerts">
           {alerts.map((a) => (
-            <li key={a.id} className={`rounded-lg border border-border px-4 py-3 ${a.readAt ? "opacity-70" : ""}`}>
+            <li key={a.id} className={`rounded-lg border px-4 py-3 ${a.readAt ? "border-dashed border-border" : "border-border"}`}>
               <div className="flex flex-wrap items-center gap-2">
+                <span className={`rounded border px-1.5 text-xs ${LEVEL_BADGE[a.level]}`}>{ALERT_LEVEL_LABELS[a.level]}</span>
                 <span className={`rounded border px-1.5 text-xs uppercase ${BADGE[a.materiality]}`}>{a.materiality}</span>
                 <span className="font-medium">{a.title}</span>
-                <span className="text-xs text-muted">{sydneyTime(a.createdAt)}</span>
+                <span className="text-xs text-muted">
+                  {sydneyTime(a.createdAt)}
+                  {a.readAt ? " · read" : ""}
+                </span>
               </div>
               <p className="mt-1 text-sm">{a.reason}</p>
               <Evidence evidence={a.evidence} ticker={a.securityId ? tickers.get(a.securityId) : undefined} />
@@ -522,6 +535,9 @@ function Notifications({ devices, publicKey }: { devices: PushSubscriptionRow[];
   return (
     <div>
       <h2 className="mb-3 text-lg font-semibold">Notifications</h2>
+      <p className="mb-2 text-sm text-muted">
+        Only &ldquo;Act now&rdquo; alerts are pushed (a broken kill criterion, a raise, takeover or guidance change at a holding, a price reaching its margin of safety), at most {WEEKLY_PUSH_CAP} in any seven days. &ldquo;Review today&rdquo; alerts wait here and in the daily digest; &ldquo;For the record&rdquo; ones go to the weekly briefing.
+      </p>
       {publicKey === null ? (
         <p className="text-sm text-muted">Push notifications are not set up on the server yet (the VAPID keys are missing), so alerts only appear here.</p>
       ) : (

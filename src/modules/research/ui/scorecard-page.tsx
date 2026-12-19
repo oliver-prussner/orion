@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import type { GroupScore } from "@/core/predictions";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
 import { PredictionTable } from "./predictions-section";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
 
@@ -37,13 +36,13 @@ const score = (d: Decimal | null) => (d === null ? "–" : d.toFixed(3));
 
 async function ScorecardContent() {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const [{ predictions, scorecard }, decisions, forecasts] = await Promise.all([
-    loadScorecard(getDb(), user.id),
-    loadDecisionScores(getDb(), user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
-    loadForecastAccuracy(getDb(), user.id),
+    loadScorecard(db, user.id),
+    loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
+    loadForecastAccuracy(db, user.id),
   ]);
 
   return (
@@ -198,6 +197,20 @@ function GroupTable({ title, rows, label }: { title: string; rows: readonly Grou
 
 const ACTION_LABELS: Record<string, string> = { buy: "Buy", hold: "Hold", sell: "Sell", pass: "Pass", watch: "Watch" };
 
+/** How often the buy checks were overridden and how those buys did (issue #252), so overrides stay visible rather than becoming a habit. */
+function OverrideSummary({ rows }: { rows: DecisionScores["rows"] }) {
+  const overridden = rows.filter((r) => r.decision.gateOverrideReason);
+  if (overridden.length === 0) return null;
+  const scored = overridden.filter((r) => r.status === "scored" && r.score.helped !== null);
+  const helped = scored.filter((r) => r.status === "scored" && r.score.helped).length;
+  return (
+    <p className="mt-1 text-sm">
+      {overridden.length} {overridden.length === 1 ? "buy was" : "buys were"} recorded with the buy checks overridden
+      {scored.length > 0 ? `; ${helped} of ${scored.length} with a verdict helped.` : "; none can be scored yet."}
+    </p>
+  );
+}
+
 function DecisionsTable({ scores }: { scores: DecisionScores }) {
   const { summary } = scores;
   return (
@@ -226,8 +239,14 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
           <p className="mt-2 text-sm">
             {summary.scored === 0
               ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}).`}
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of brokerage, ${summary.helpedNet}${
+                  summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""
+                }.`}
           </p>
+          <p className="mt-1 text-xs text-muted">
+            Net of brokerage: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it. Tax is not counted.
+          </p>
+          <OverrideSummary rows={scores.rows} />
           <table className="mt-3 w-full text-left text-sm">
             <caption className="sr-only">Decisions against the benchmark</caption>
             <thead className="text-muted">
@@ -237,6 +256,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                 <th className="py-1 pr-3 font-normal">Decision</th>
                 <th className="py-1 pr-3 text-right font-normal">Security</th>
                 <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
+                <th className="py-1 pr-3 text-right font-normal">Brokerage</th>
                 <th className="py-1 font-normal">Result</th>
               </tr>
             </thead>
@@ -249,17 +269,28 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                       {r.security}
                     </Link>
                   </td>
-                  <td className="py-1 pr-3">{ACTION_LABELS[r.decision.action] ?? r.decision.action}</td>
+                  <td className="py-1 pr-3">
+                    {ACTION_LABELS[r.decision.action] ?? r.decision.action}
+                    {r.decision.gateOverrideReason && (
+                      <span className="block text-xs text-muted" title={r.decision.gateOverrideReason}>
+                        Buy checks overridden: {r.decision.gateOverrideReason}
+                      </span>
+                    )}
+                  </td>
                   {r.status === "scored" ? (
                     <>
                       <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
                       <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
+                      <td className="py-1 pr-3 text-right">{r.score.friction ? percent(r.score.friction) : "none matched"}</td>
                       <td className="py-1">
                         {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
+                        {r.score.friction && r.score.helpedNet !== r.score.helped && (
+                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of brokerage</span>
+                        )}
                       </td>
                     </>
                   ) : (
-                    <td className="py-1 text-muted" colSpan={3}>
+                    <td className="py-1 text-muted" colSpan={4}>
                       Waiting: {r.reason}
                     </td>
                   )}

@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Reads whatever made-up securities other specs created.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -10,6 +11,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await page.getByRole("link", { name: "Discover" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
+  await expect(page.getByRole("region", { name: "Found by Orion" })).toContainText("not a quality score");
 
   await page.getByLabel("Field 1").selectOption({ label: "Gross margin (latest year)" });
   await page.getByLabel("Threshold 1").fill("0.5");
@@ -27,7 +29,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
 });
 
 test("an idea moves through the pipeline with a reason at each step", async ({ page }) => {
-  const code = `IP${String(Date.now()).slice(-4)}`;
+  const code = securityCode("IP");
   await page.goto(`/research/search?q=${code}`);
   const add = page.getByRole("form", { name: "Add a listing Orion has not seen" });
   await add.getByLabel("Company name").fill("IDEA TEST LTD");
@@ -48,6 +50,19 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await form.getByLabel("Reason").fill("Made-up: worth a look if margins hold.");
   await form.getByRole("button", { name: "Record step" }).click();
   await expect(pipeline.getByRole("listitem")).toHaveCount(2);
+
+  // The opportunity card: an answer needs its evidence category; blanks stay unknown.
+  const card = page.getByRole("region", { name: "Opportunity card" });
+  await card.getByText("Write the card").click();
+  const cardForm = card.getByRole("form", { name: "Write the opportunity card" });
+  await cardForm.getByRole("textbox", { name: "What has happened or is developing" }).fill("Made-up: a new contract worth a fifth of revenue.");
+  await cardForm.getByRole("button", { name: "Save card" }).click();
+  await expect(cardForm.getByRole("status")).toContainText("What has happened or is developing: choose the evidence category");
+  await cardForm.getByRole("combobox", { name: "Evidence category: What has happened or is developing" }).selectOption({ label: "2. Company-reported historical information" });
+  await cardForm.getByRole("button", { name: "Save card" }).click();
+  await expect(cardForm.getByRole("status")).toContainText("Saved card version 1.");
+  await expect(card).toContainText("1 of 10 questions answered");
+  await expect(card).toContainText("Made-up: a new contract worth a fifth of revenue.");
 
   await page.goto("/research/discover");
   const board = page.getByRole("region", { name: "Idea pipeline" });

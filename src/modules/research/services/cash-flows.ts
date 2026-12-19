@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { CashFlowReport, CashFlowReportInput } from "@/core/db/repositories/cash-flows";
-import { averageBurn, cashRunway, currency, dilutionEstimate, plainDate, raiseNeeded, toDecimal, type Decimal, type Dilution, type Runway } from "@/core/finance";
+import { averageBurn, cashRunway, currency, dilutionEstimate, plainDate, raiseNeeded, STANDARD_RAISE, toDecimal, type Decimal, type Dilution, type Runway } from "@/core/finance";
 
 /**
  * Cash runway and dilution on the security research page (issue #198): the
@@ -8,7 +8,8 @@ import { averageBurn, cashRunway, currency, dilutionEstimate, plainDate, raiseNe
  */
 
 /** Assumptions behind the dilution estimate, stated beside it. */
-export const RAISE_ASSUMPTIONS = { targetQuarters: 4, discount: toDecimal("0.15") } as const;
+/** The raise assumption, shared with the explorer valuation form. */
+export const RAISE_ASSUMPTIONS = STANDARD_RAISE;
 
 const amount = (label: string, signed: boolean) =>
   z

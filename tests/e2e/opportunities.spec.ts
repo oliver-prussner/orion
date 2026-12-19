@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("opportunity cost lists a watched security without a valuation as not ranked", async ({ page }) => {
-  const code = `O${String(Date.now()).slice(-5)}`;
+  const code = securityCode("O");
   const user = process.env.ORION_E2E_USER_ID ?? "00000000-0000-4000-8000-0000000000e2";
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {

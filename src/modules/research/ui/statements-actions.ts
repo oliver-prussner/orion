@@ -11,6 +11,7 @@ import { statementDraftsRepository } from "@/core/db/repositories/statement-draf
 import { checkStatementsFile, importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 
 import { preview, type PreviewRow } from "../services/statements-preview";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type StatementsTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
@@ -26,8 +27,8 @@ const TemplateInput = z.object({
 
 /** Builds the instructions for copying a company's statements in a Claude chat. Stores nothing. */
 export async function statementsTemplateAction(_prev: StatementsTemplateState, form: FormData): Promise<StatementsTemplateState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
   const parsed = TemplateInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   return { status: "idle", message: "", prompt: statementsSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }) };
@@ -53,8 +54,9 @@ async function readFileText(form: FormData): Promise<{ text: string; name: strin
 
 /** Checks a statements file (with a preview) and, on "import", stores the statements. */
 export async function statementsImportAction(_prev: StatementsImportState, form: FormData): Promise<StatementsImportState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again.", problems: [] };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message, problems: [] };
+  const { db, user } = ctx;
   const input = await readFileText(form);
   if ("error" in input) return { status: "error", message: input.error, problems: [] };
 
@@ -69,7 +71,6 @@ export async function statementsImportAction(_prev: StatementsImportState, form:
         unitNote: `${file.currency}, in ${file.unit}`,
       };
     }
-    const db = getDb();
     const result = await importStatementsFile(
       { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, user.id) },
       user.id,

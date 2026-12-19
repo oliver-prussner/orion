@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -12,6 +13,7 @@ import { MAX_WATCHLIST_CSV_BYTES, parseCommsecWatchlistCsv, WatchlistCsvError } 
 import { parsePastedList, PastedListError } from "../import/pasted-list";
 import { WATCHLIST_EXCHANGES, type WatchlistEntry } from "../import/watchlist-entry";
 import { addToWatchlist, AddItemInput, importEntries, ItemFieldsInput, previewImport, WatchlistInputError, type ImportPreviewRow } from "../services/watchlist-items";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -32,14 +34,15 @@ function isUniqueViolation(error: unknown, constraint: string): boolean {
 }
 
 export async function createWatchlistAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = WatchlistInput.safeParse({ name: form.get("name"), description: optionalText(form.get("description")) });
   const values = { name: String(form.get("name") ?? ""), description: String(form.get("description") ?? "") };
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form.", values };
   let id: string;
   try {
-    id = (await watchlistsRepository(getDb(), user.id).createWatchlist(parsed.data)).id;
+    id = (await watchlistsRepository(db, user.id).createWatchlist(parsed.data)).id;
   } catch (error) {
     if (isUniqueViolation(error, "watchlists_user_name_uq")) return { status: "error", message: "You already have a watchlist with that name.", values };
     throw error;
@@ -49,8 +52,9 @@ export async function createWatchlistAction(_prev: FormState, form: FormData): P
 }
 
 export async function addItemAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = AddItemInput.safeParse({
     watchlistId: form.get("watchlistId"),
     exchange: optionalText(form.get("exchange")),
@@ -62,7 +66,6 @@ export async function addItemAction(_prev: FormState, form: FormData): Promise<F
   });
   const values = Object.fromEntries(["exchange", "code", "securityName", "note", "entryPrice", "targetPrice"].map((k) => [k, String(form.get(k) ?? "")]));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form.", values };
-  const db = getDb();
   try {
     const { security } = await addToWatchlist({ watchlists: watchlistsRepository(db, user.id), securities: securityMasterRepository(db) }, user.id, parsed.data);
     revalidatePath("/watchlists");
@@ -89,9 +92,39 @@ export async function addSearchResultAction(form: FormData): Promise<void> {
   redirect(`/watchlists?list=${parsed.data.watchlistId}`);
 }
 
-export async function updateItemAction(_prev: FormState, form: FormData): Promise<FormState> {
+/**
+ * Turns on a daily "events" automation for one watchlist (#101): an alert for
+ * each notable or material announcement or filing about its companies.
+ */
+export async function announcementAlertAction(form: FormData): Promise<void> {
   const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = z.object({ watchlistId: z.uuid() }).safeParse({ watchlistId: form.get("watchlistId") });
+  if (!user || !parsed.success) return;
+  const db = getDb();
+  const list = await watchlistsRepository(db, user.id).getWatchlist(parsed.data.watchlistId);
+  if (!list) return;
+  const automations = automationsRepository(db, user.id);
+  const existing = (await automations.list()).find((a) => a.kind === "events" && a.watchlistId === list.id);
+  if (existing) {
+    if (!existing.enabled) await automations.setEnabled(existing.id, true);
+  } else {
+    await automations.create({
+      name: `Announcements: ${list.name}`.slice(0, 80),
+      kind: "events",
+      watchlistId: list.id,
+      config: { lookbackDays: 1, materialOnly: false },
+      schedule: "daily",
+      minMateriality: "notable",
+    });
+  }
+  revalidatePath("/watchlists");
+  redirect(`/watchlists?list=${list.id}`);
+}
+
+export async function updateItemAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = ItemFieldsInput.safeParse({
     id: form.get("id"),
     note: optionalText(form.get("note")),
@@ -101,7 +134,7 @@ export async function updateItemAction(_prev: FormState, form: FormData): Promis
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const { id, note, entryPrice, targetPrice } = parsed.data;
   const hasPrice = Boolean(entryPrice || targetPrice);
-  const row = await watchlistsRepository(getDb(), user.id).updateItem(id, {
+  const row = await watchlistsRepository(db, user.id).updateItem(id, {
     note: note ?? null,
     entryPrice: entryPrice ?? null,
     targetPrice: targetPrice ?? null,
@@ -156,8 +189,9 @@ const ImportInput = z.discriminatedUnion("source", [
  * first (writes nothing), then commit. The file or text is read again on commit.
  */
 export async function importAction(_prev: ImportState, form: FormData): Promise<ImportState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = ImportInput.safeParse({
     watchlistId: form.get("watchlistId"),
     source: form.get("source"),
@@ -183,7 +217,6 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
     throw error;
   }
 
-  const db = getDb();
   const deps = { watchlists: watchlistsRepository(db, user.id), securities: securityMasterRepository(db) };
   try {
     if (form.get("step") === "commit") {

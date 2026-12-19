@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and prices only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -8,7 +9,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 test("security page shows key facts, price changes and a chart", async ({ page }) => {
-  const code = `P${String(Date.now()).slice(-5)}`;
+  const code = securityCode("G");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let id: string;
   try {
@@ -32,6 +33,12 @@ test("security page shows key facts, price changes and a chart", async ({ page }
   }
 
   await page.goto(`/research/security/${id}`);
+  // Coverage tier (issue #253): not held, watched or researched, so universe until pinned.
+  const coverage = page.getByRole("form", { name: "Coverage tier" });
+  await expect(coverage).toContainText("Universe (prices only)");
+  await coverage.getByLabel("Coverage tier").selectOption("covered");
+  await coverage.getByRole("button", { name: "Set" }).click();
+  await expect(coverage).toContainText("Covered (full research and valuation) (set by hand)");
   const section = page.getByRole("region", { name: "Key facts and price" });
   await expect(section).toContainText("ASX");
   await expect(section).toContainText("11.00 AUD");

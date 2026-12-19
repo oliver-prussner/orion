@@ -227,3 +227,13 @@ export async function trackedSecurities(db: Database): Promise<TrackedSecurity[]
     .orderBy(asc(exchanges.code), asc(securities.ticker));
   return rows;
 }
+
+/** Securities one user holds, has traded or watches: ones discovery should not suggest as new (issue #203). */
+export async function followedSecurityIds(db: Database, userId: string): Promise<Set<string>> {
+  const [traded, related, watched] = await Promise.all([
+    db.selectDistinct({ id: transactions.securityId }).from(transactions).where(and(eq(transactions.userId, userId), isNotNull(transactions.securityId))),
+    db.selectDistinct({ id: transactions.relatedSecurityId }).from(transactions).where(and(eq(transactions.userId, userId), isNotNull(transactions.relatedSecurityId))),
+    db.selectDistinct({ id: watchlistItems.securityId }).from(watchlistItems).where(eq(watchlistItems.userId, userId)),
+  ]);
+  return new Set([...traded, ...related, ...watched].flatMap((r) => (r.id ? [r.id] : [])));
+}

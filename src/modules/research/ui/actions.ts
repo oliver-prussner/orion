@@ -14,6 +14,7 @@ import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { researchRefreshPrompt, researchSessionPrompt } from "@/core/research/template";
 import { dateInTimeZone } from "@/core/finance";
 import { checkResearchFile, importResearchFile, ResearchImportError } from "@/core/research/import";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type TemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
@@ -30,11 +31,12 @@ const TemplateInput = z.object({
 
 /** Builds the text to paste into a Claude session (D-018). Stores nothing. */
 export async function templateAction(_prev: TemplateState, form: FormData): Promise<TemplateState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = TemplateInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
-  const checklist = await researchChecklistRepository(getDb(), user.id).current();
+  const checklist = await researchChecklistRepository(db, user.id).current();
   return { status: "idle", message: "", prompt: researchSessionPrompt({ ...parsed.data, asOf: dateInTimeZone(new Date(), "Australia/Sydney") }, checklist) };
 }
 
@@ -42,16 +44,17 @@ const Conclusion = z.object({ conclusion: z.string() });
 
 /** Builds the instructions to refresh a published version (issue #106). Stores nothing. */
 export async function refreshAction(_prev: TemplateState, form: FormData): Promise<TemplateState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("versionId"));
   if (!id.success) return { status: "error", message: "That research version was not found." };
-  const view = await researchRepository(getDb(), user.id).getVersion(id.data);
+  const view = await researchRepository(db, user.id).getVersion(id.data);
   if (!view || view.version.status !== "published") return { status: "error", message: "Only published research can be refreshed." };
   const exchange = z.enum(["ASX", "NASDAQ", "NYSE"]).safeParse(view.security.exchange);
   if (!exchange.success) return { status: "error", message: `Research on ${view.security.exchange} companies cannot be refreshed yet.` };
   const conclusion = Conclusion.safeParse(view.version.assessment);
-  const checklist = await researchChecklistRepository(getDb(), user.id).current();
+  const checklist = await researchChecklistRepository(db, user.id).current();
   const prompt = researchRefreshPrompt(
     {
       exchange: exchange.data,
@@ -92,8 +95,9 @@ async function readFileText(form: FormData): Promise<{ text: string; name: strin
 
 /** Checks a research file and, on "import", stores it as a draft and opens it. */
 export async function importAction(_prev: ImportState, form: FormData): Promise<ImportState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again.", problems: [] };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message, problems: [] };
+  const { db, user } = ctx;
   const input = await readFileText(form);
   if ("error" in input) return { status: "error", message: input.error, problems: [] };
 
@@ -107,7 +111,6 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
         warnings: warnings.map((w) => w.message),
       };
     }
-    const db = getDb();
     const result = await importResearchFile(
       { research: researchRepository(db, user.id), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, user.id) },
       user.id,
@@ -138,13 +141,14 @@ const PublishInput = z.object({
 
 /** Publishes a draft (D-016). After this the version cannot change. */
 export async function publishAction(_prev: PublishState, form: FormData): Promise<PublishState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = PublishInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const { versionId, changeSummary, reviewDueOn } = parsed.data;
   try {
-    await researchRepository(getDb(), user.id).publish(versionId, { changeSummary, reviewDueOn: reviewDueOn || null });
+    await researchRepository(db, user.id).publish(versionId, { changeSummary, reviewDueOn: reviewDueOn || null });
   } catch (error) {
     if (error instanceof ResearchPublishError) return { status: "error", message: error.message };
     throw error;

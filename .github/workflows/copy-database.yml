@@ -77,6 +77,29 @@ jobs:
             echo "::error::The target database already has $rows user row(s). This workflow only fills an empty database."
             exit 1
           fi
+      - name: Clear the empty target
+        if: github.event_name == 'workflow_dispatch'
+        # The target holds no Orion users (checked above), so anything in it is an
+        # earlier attempt: auth rows from a failed run, or half-restored tables. Clear
+        # them so the copy can be run again. Grants and default privileges are set the
+        # way Supabase sets them for a new project.
+        run: |
+          psql "$PROD_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          begin;
+          delete from auth.identities;
+          delete from auth.mfa_factors;
+          do $$ begin if to_regclass('auth.webauthn_credentials') is not null then execute 'delete from auth.webauthn_credentials'; end if; end $$;
+          delete from auth.users;
+          drop schema if exists drizzle cascade;
+          drop schema public cascade;
+          create schema public;
+          grant usage on schema public to postgres, anon, authenticated, service_role;
+          grant all on schema public to postgres;
+          alter default privileges in schema public grant all on tables to postgres, anon, authenticated, service_role;
+          alter default privileges in schema public grant all on functions to postgres, anon, authenticated, service_role;
+          alter default privileges in schema public grant all on sequences to postgres, anon, authenticated, service_role;
+          commit;
+          SQL
       - name: Export from dev
         if: github.event_name == 'workflow_dispatch'
         run: |
@@ -95,7 +118,12 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           pg_restore --dbname="$PROD_URL" --data-only --no-owner --no-privileges --exit-on-error auth.dump
-          pg_restore --dbname="$PROD_URL" --clean --if-exists --no-owner --exit-on-error orion.dump
+          # The target was cleared above, so nothing is dropped first (DROP ... IF EXISTS of a
+          # policy on a missing table fails). The public schema itself already exists, and the
+          # default privileges (owned by supabase_admin, which the pooler user may not alter)
+          # were set in the clearing step, so both are left out of the restore list.
+          pg_restore -l orion.dump | grep -Ev '^[0-9]+; [0-9]+ [0-9]+ (SCHEMA - public |DEFAULT ACL )' > orion.list
+          pg_restore --dbname="$PROD_URL" --use-list=orion.list --no-owner --exit-on-error orion.dump
           rm -f orion.dump auth.dump
       - name: Compare row counts
         if: github.event_name == 'workflow_dispatch'

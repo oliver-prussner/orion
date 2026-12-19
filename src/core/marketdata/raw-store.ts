@@ -18,6 +18,7 @@ export type NewRawResponse = Omit<StoredRawResponse, "bodySha256">;
  * src/core/db; an in-memory one below serves tests.
  */
 export interface RawResponseStore {
+  /** Keeps the response; a body identical to the latest one for the same request is not stored twice. */
   save(entry: NewRawResponse): Promise<StoredRawResponse>;
   /** Most recent response for the request retrieved at or after `notBefore`, if any. */
   findLatest(provider: ProviderId, requestKey: string, notBefore: Date): Promise<StoredRawResponse | null>;
@@ -26,8 +27,16 @@ export interface RawResponseStore {
 export class InMemoryRawResponseStore implements RawResponseStore {
   readonly entries: StoredRawResponse[] = [];
 
+  /** Like the database store: an identical body to the latest for the request is not kept twice. */
   async save(entry: NewRawResponse): Promise<StoredRawResponse> {
     const stored = { ...entry, bodySha256: await sha256Hex(entry.body) };
+    const latest = this.entries
+      .filter((e) => e.provider === entry.provider && e.requestKey === entry.requestKey)
+      .reduce<StoredRawResponse | undefined>((a, e) => (!a || e.retrievedAt > a.retrievedAt ? e : a), undefined);
+    if (latest && latest.body === entry.body && latest.contentType === entry.contentType && latest.licence === entry.licence && entry.retrievedAt >= latest.retrievedAt) {
+      this.entries[this.entries.indexOf(latest)] = stored;
+      return stored;
+    }
     this.entries.push(stored);
     return stored;
   }

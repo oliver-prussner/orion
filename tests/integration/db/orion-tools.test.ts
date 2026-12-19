@@ -3,10 +3,19 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -34,7 +43,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -55,6 +64,118 @@ describe("Orion connector tools", () => {
     expect(view.versionId).toBe(result.versionId);
     expect(view.status).toBe("draft");
     expect(view.sections[0]!.claims[0]).toMatchObject({ category: "company_reported", source: { url: "https://example.com/egx/annual-report-2026.pdf" } });
+  });
+
+  it("gives bear case instructions and saves a checked bear case as a draft", async () => {
+    const instructions = await call(ALICE, "get_bear_case_instructions", { exchange: "ASX", code: "egx", name: "Example Graphite" });
+    expect(instructions).toMatchObject({ ok: true, result: { instructions: expect.stringContaining("Make the case against owning Example Graphite (ASX: EGX). The bear case date is 2026-12-19.") } });
+
+    const refused = await call(ALICE, "save_bear_case", { file: '{"format":"nope"}' });
+    expect(refused.ok).toBe(false);
+    const elsewhere = exampleBearCaseFile();
+    elsewhere.security.code = "NOPE";
+    expect(await call(ALICE, "save_bear_case", { file: JSON.stringify(elsewhere) })).toMatchObject({ ok: false, message: expect.stringContaining("ASX:NOPE is not in Orion") });
+
+    const saved = await call(ALICE, "save_bear_case", { file: JSON.stringify(exampleBearCaseFile()) });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", versionNumber: 1, verdict: "moderate" } });
+    if (!saved.ok) return;
+    const { bearCaseId, reviewAt } = saved.result as { bearCaseId: string; reviewAt: string };
+    expect(reviewAt).toBe(`https://orion.example/research/bear-case/${bearCaseId}`);
+    expect((await bearCasesRepository(db, ALICE).get(bearCaseId))?.bearCase.status).toBe("draft");
+    expect(await bearCasesRepository(db, BOB).get(bearCaseId)).toBeNull();
+  });
+
+  it("runs a what-if on a saved valuation without saving anything", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: egx.id, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: {} });
+
+    const outcome = await call(ALICE, "run_dcf", { security: "EGX", scenario: "base", discountRate: "0.10", price: "10" });
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    const result = outcome.result as { valuationVersion: number; saved: { valuePerShare: Record<string, string | null> }; whatIf: { valuePerShare: Record<string, string | null>; price: { price: string } } };
+    expect(result.valuationVersion).toBe(1);
+    // Same assumptions, so the hand-worked base value (17.309091 per share) is unchanged.
+    expect(result.whatIf.valuePerShare.base).toBe("17.3091");
+    expect(result.saved.valuePerShare.base).toBe("17.3091");
+    expect(result.whatIf.price.price).toBe("10");
+
+    const higherRate = await call(ALICE, "run_dcf", { security: "EGX", scenario: "base", discountRate: "0.12" });
+    if (!higherRate.ok) throw new Error(higherRate.message);
+    const r = higherRate.result as typeof result;
+    expect(Number(r.whatIf.valuePerShare.base)).toBeLessThan(17.3091);
+    expect(r.whatIf.valuePerShare.bear).toBe(r.saved.valuePerShare.bear);
+
+    expect(await call(ALICE, "run_dcf", { security: "EGX", exitMultiple: "8" })).toMatchObject({ ok: false, message: expect.stringContaining("uses terminal growth") });
+    expect(await call(ALICE, "run_dcf", { security: "EGX" })).toMatchObject({ ok: false, message: expect.stringContaining("Change at least one assumption") });
+    expect(await call(BOB, "run_dcf", { security: "EGX", discountRate: "0.12" })).toMatchObject({ ok: false, message: "ASX:EGX has no saved valuation yet." });
+    expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(1);
+  });
+
+  it("saves proposed DCF inputs as a draft that only ollie turns into a version", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    const versionsBefore = (await valuationsRepository(db, ALICE).listVersions(egx.id)).length;
+
+    const bad = structuredClone(exampleValuationInputs);
+    bad.scenarios.base.discountRate = "0.01";
+    expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: bad })).toMatchObject({ ok: false, message: expect.stringContaining("cannot be valued") });
+    expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { format: 1 } })).toMatchObject({ ok: false, message: "The input is not valid." });
+
+    const saved = await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: exampleValuationInputs, notes: "Same as the hand-worked example." });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", currency: "AUD", valuePerShare: { base: "17.3091" } } });
+    if (!saved.ok) return;
+    const { draftId, reviewAt } = saved.result as { draftId: string; reviewAt: string };
+    expect(reviewAt).toBe(`https://orion.example/valuation?security=${egx.id}&draft=${draftId}`);
+
+    // A draft only (D-035): no new valuation version until ollie saves one.
+    expect((await valuationsRepository(db, ALICE).listVersions(egx.id)).length).toBe(versionsBefore);
+    const drafts = valuationDraftsRepository(db, ALICE);
+    expect((await drafts.pending(egx.id)).map((d) => [d.id, d.notes, d.source])).toEqual([[draftId, "Same as the hand-worked example.", "Claude via the Orion connector"]]);
+    expect(await valuationDraftsRepository(db, BOB).pending()).toEqual([]);
+    expect(await valuationDraftsRepository(db, BOB).discard(draftId)).toBe(false);
+
+    const version = await valuationsRepository(db, ALICE).saveVersion({ securityId: egx.id, asOf: plainDate("2026-12-19"), inputs: exampleValuationInputs, dataSnapshot: {}, changeSummary: "From the draft" });
+    expect(await valuationDraftsRepository(db, BOB).markUsed(draftId, version.id)).toBe(false);
+    expect(await drafts.markUsed(draftId, version.id)).toBe(true);
+    expect(await drafts.discard(draftId)).toBe(false);
+    expect(await drafts.get(draftId)).toMatchObject({ status: "used", usedVersionId: version.id });
+    expect(await drafts.pending()).toEqual([]);
+  });
+
+  it("reads scores, explains one with its evidence and ranks opportunities", async () => {
+    const egx = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    const ev: InputEvidence = { asOf: plainDate("2026-08-28"), category: 2, source: "Annual report FY2026 (made-up)", period: "FY2026" };
+    const metric = (value: string) => ({ kind: "metric" as const, value: toDecimal(value), evidence: ev });
+    const qualityInputs: ScoreInputs = { roic_5y: metric("0.15"), roic_stability: metric("0.03"), net_debt_to_ebitda: metric("1"), interest_cover: metric("8"), current_ratio: metric("1.6"), cash_conversion: metric("0.95"), share_growth_3y: metric("0.01"), revenue_cagr_5y: metric("0.12"), eps_cagr_5y: metric("0.1"), fcf_ps_cagr_5y: metric("0.1") };
+    const asOf = plainDate("2026-12-19");
+    const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
+    const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), price_to_bear: metric("1.2"), growth_gap: metric("0"), claims_checked: metric("0.5") };
+    const opp = computeScore(OPPORTUNITY_V1, oppInputs, asOf);
+    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade });
+    const repo = scoreRunsRepository(db, ALICE);
+    const qRun = await repo.record({ securityId: egx.id, result: quality, inputs: qualityInputs, trigger: "user" });
+    await repo.record({ securityId: egx.id, result: opp, inputs: oppInputs, verdict, trigger: "user" });
+
+    const one = await call(ALICE, "get_scores", { security: "EGX" });
+    expect(one).toMatchObject({ ok: true, result: { security: "ASX:EGX", quality: { runId: qRun.id, grade: quality.grade, range: { low: quality.low.toString() } }, opportunity: { verdict: { action: verdict.action } } } });
+    const all = await call(ALICE, "get_scores");
+    expect(all).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGX", link: `https://orion.example/research/security/${egx.id}#scores` }] } });
+    expect(await call(BOB, "get_scores")).toMatchObject({ ok: true, result: { companies: [] } });
+
+    const explained = await call(ALICE, "explain_score", { security: "EGX" });
+    expect(explained.ok).toBe(true);
+    if (!explained.ok) return;
+    const e = explained.result as { pillars: { subFactors: { key: string; input: { source: string; category: number } | null }[] }[]; whatWouldMoveIt: { subFactor: string; ifItWentTo10: string }[] };
+    const roic = e.pillars.flatMap((p) => p.subFactors).find((f) => f.key === "roic_5y")!;
+    expect(roic.input).toMatchObject({ source: "Annual report FY2026 (made-up)", category: 2 });
+    // Same movers as the finance library computes on the original result.
+    const expected = scoreMovers(quality, 3);
+    expect(e.whatWouldMoveIt.map((m) => [m.subFactor, m.ifItWentTo10])).toEqual(expected.map((m) => [m.label, `+${m.up.toString()} points`]));
+    expect(await call(BOB, "explain_score", { runId: qRun.id })).toMatchObject({ ok: false, message: "That score run was not found." });
+
+    const ranked = await call(ALICE, "list_opportunities");
+    expect(ranked).toMatchObject({ ok: true, result: { opportunities: [{ security: "ASX:EGX", verdict: verdict.action, reasons: [...verdict.reasons] }] } });
+    const other = verdict.action === "buy_candidate" ? "not_now" : "buy_candidate";
+    expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
   });
 
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
@@ -126,6 +247,37 @@ describe("Orion connector tools", () => {
         related: [{ security: "ASX:ZZX", via: "has as a customer" }],
       },
     });
+  });
+
+  it("reads the daily digest: unread act-now and review-today alerts only (D-041)", async () => {
+    await client.query(
+      `insert into alerts (user_id, materiality, level, title, reason, dedupe_key, created_at) values
+        ($1, 'material', 'act_now', 'EGX: a thesis pillar has broken', 'Margins expand failed.', 'digest-1', '2026-12-18T12:00:00Z'),
+        ($1, 'info', 'for_record', 'Portfolio summary', 'Unchanged.', 'digest-2', '2026-12-18T12:00:00Z'),
+        ($2, 'material', 'act_now', 'Not Alice', 'Other user.', 'digest-3', '2026-12-18T12:00:00Z')`,
+      [ALICE, BOB],
+    );
+    const outcome = await call(ALICE, "get_daily_digest");
+    expect(outcome).toMatchObject({
+      ok: true,
+      result: { actNow: [expect.objectContaining({ title: "EGX: a thesis pillar has broken" })], reviewToday: [], forTheRecord: 1, headline: "1 alert to act on now." },
+    });
+  });
+
+  it("gives the weekly briefing: events on watched companies, and a quiet week for someone with nothing", async () => {
+    const quiet = await call(BOB, "get_weekly_briefing");
+    expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no broken theses, material events, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
+
+    const sec = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BRF", name: "BRIEFING EXAMPLE LTD", type: "stock", currency: "AUD" }, ALICE, "test");
+    const lists = watchlistsRepository(db, ALICE);
+    const list = await lists.createWatchlist({ name: "Briefing" });
+    await lists.addItem({ watchlistId: list.id, securityId: sec.id });
+    const result = await call(ALICE, "get_weekly_briefing");
+    if (!result.ok) throw new Error("briefing failed");
+    const day = (result.result as { to: string }).to;
+    await eventsRepository(db, ALICE).addManual({ securityIds: [sec.id], kind: "announcement", category: "results", occurredOn: plainDate(day), title: "Quarterly report", materiality: "material", sourceDescription: "Exchange announcements page" });
+    const again = await call(ALICE, "get_weekly_briefing");
+    expect(again).toMatchObject({ ok: true, result: { events: [expect.objectContaining({ codes: "BRF", title: "Quarterly report", material: true, touchesThesis: false })] } });
   });
 
   it("refuses a file that does not pass the research checks, saving nothing", async () => {
