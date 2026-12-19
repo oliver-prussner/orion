@@ -78,17 +78,17 @@ ollie's vision message of 2026-12-19 makes opportunity discovery the most import
 
 **Stage B, finish (free).** B13 production deploy and backups; full CommSec history loaded; B5 sector, country and currency exposure (needs Orion's own sector field: SEC industry codes for US companies, research for ASX ones; official GICS is licensed); B11 Chat delivered as the Orion connector (D-031); ASX statements imported from annual reports through a checked statements file (no free ASX fundamentals source).
 
-**Proof period (about three months, alongside Stage C).** Every real decision goes through Orion. The scorecard below was set on 2026-12-19 from the proposed defaults (D-033), because ollie asked Orion to choose; ollie can change any number at any time, recorded as a new decision.
+**Proof period (about three months, alongside Stage C).** Every real decision goes through Orion. The scorecard below was set on 2026-12-19 from the proposed defaults (D-033) and revised the same day after the independent review (D-037), so every measure is one Orion can actually produce; ollie can change any number at any time, recorded as a new decision.
 
 | # | Measure | Threshold | How it is measured |
 | --- | --- | --- | --- |
 | 1 | Buy and sell decisions with a recorded thesis | Every one (100%) | Decisions in the journal with a linked thesis |
-| 2 | Companies with published research and a valuation | At least 10 | Published research version and at least one valuation version per company |
-| 3 | Alerts worth reading | At least half of rated alerts, from at least 20 ratings | ollie's rating on each alert |
+| 2 | Companies with published research, a valuation and a bear case | At least 5 | Published research version, at least one valuation version and a published bear case per company |
+| 3 | Event alerts worth reading | At least half of rated event alerts, from at least 10 ratings | ollie's rating on alerts from news, announcements and broken theses; not measured (and not holding the gate) until Orion raises one |
 | 4 | Decisions changed or stopped by something Orion surfaced | At least 1 | Marked by ollie on the decision |
 | 5 | Review time per company | Shorter than before Orion | ollie's own judgement at the end of the period |
 
-The period runs from 2026-12-19 to 2027-03-19. The gate opens when measures 1 to 4 are met (measure 5 informs the decision but cannot be counted automatically). Met gate = the first paid step is allowed, capped at about US$100 a month as proposed in the vision assessment, and still needs ollie's approval of the specific service.
+The period runs from 2026-12-19 to 2027-03-19. The gate opens when measures 1, 2 and 4 are met and measure 3 is met or not yet measurable (measure 5 informs the decision but cannot be counted automatically). Met gate = the first paid step is allowed, capped at about US$100 a month as proposed in the vision assessment, and still needs ollie's approval of the specific service.
 
 **Stage C, decision quality (free).** Investment policy and portfolio-fit check; structured theses with indicators and kill criteria; required probabilities, expected returns and risk tiers; reverse DCF; opportunity-cost ranking; independent bear-case pass; decision scoring (benchmark, passed ideas, calibration, bias checks); cash runway and dilution method; event pipeline v1 on free sources.
 
