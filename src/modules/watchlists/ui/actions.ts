@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -87,6 +88,35 @@ export async function addSearchResultAction(form: FormData): Promise<void> {
   }
   revalidatePath("/watchlists");
   redirect(`/watchlists?list=${parsed.data.watchlistId}`);
+}
+
+/**
+ * Turns on a daily "events" automation for one watchlist (#101): an alert for
+ * each notable or material announcement or filing about its companies.
+ */
+export async function announcementAlertAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const parsed = z.object({ watchlistId: z.uuid() }).safeParse({ watchlistId: form.get("watchlistId") });
+  if (!user || !parsed.success) return;
+  const db = getDb();
+  const list = await watchlistsRepository(db, user.id).getWatchlist(parsed.data.watchlistId);
+  if (!list) return;
+  const automations = automationsRepository(db, user.id);
+  const existing = (await automations.list()).find((a) => a.kind === "events" && a.watchlistId === list.id);
+  if (existing) {
+    if (!existing.enabled) await automations.setEnabled(existing.id, true);
+  } else {
+    await automations.create({
+      name: `Announcements: ${list.name}`.slice(0, 80),
+      kind: "events",
+      watchlistId: list.id,
+      config: { lookbackDays: 1, materialOnly: false },
+      schedule: "daily",
+      minMateriality: "notable",
+    });
+  }
+  revalidatePath("/watchlists");
+  redirect(`/watchlists?list=${list.id}`);
 }
 
 export async function updateItemAction(_prev: FormState, form: FormData): Promise<FormState> {

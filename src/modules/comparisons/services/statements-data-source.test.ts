@@ -19,6 +19,7 @@ function income(end: string, revenue: string, cost: string, opts: { provider?: s
     provider: (opts.provider ?? "sec_edgar") as StoredFinancialStatement["provider"],
     licence: "public" as StoredFinancialStatement["licence"],
     retrievedAt: new Date(opts.retrieved ?? "2026-12-16T00:00:00Z"),
+    knownAt: new Date(opts.retrieved ?? "2026-12-16T00:00:00Z"),
     lineItems: [
       { label: "Revenues", code: "revenue", value: toDecimal(revenue) },
       { label: "Cost of revenue", code: "cost_of_revenue", value: toDecimal(cost) },

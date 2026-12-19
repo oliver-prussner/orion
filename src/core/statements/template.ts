@@ -24,6 +24,7 @@ export const STATEMENTS_INSTRUCTIONS = `You are copying a listed company's finan
 ## Rules
 
 - Copy figures only from the company's own annual report (or the audited financial statements lodged with the exchange or regulator). Never estimate, adjust, annualise or fill a gap from another source. If a figure is not in the report, leave the line out.
+- Exception for ASX companies: if ollie gives you Morningstar DatAnalysis's as-reported statements (from a State Library Victoria membership), you may copy from those instead of reading the whole report. Use DatAnalysis's as-reported (not standardised) figures, keep the \`source\` as the company's annual report the figures come from, with its own URL and publication date, and add \`"copiedVia": "morningstar_datanalysis"\`. Never mix figures from DatAnalysis and the report in one period without saying so.
 - Use the consolidated statements, not the parent entity's.
 - Copy each line's label exactly as printed and keep the report's sign: costs printed in brackets are negative numbers, except the lines below that Orion stores as positive amounts.
 - Use one unit for the whole file (the report's own, usually thousands or millions) and plain numbers: no commas, brackets, currency signs or units in the values.

@@ -40,7 +40,7 @@ const ownRows = (table: string, userId: unknown) => {
   ];
 };
 
-export const automationKindEnum = pgEnum("automation_kind", ["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder", "bias_review"]);
+export const automationKindEnum = pgEnum("automation_kind", ["price_threshold", "price_move", "margin_of_safety", "portfolio_summary", "catalyst_reminder", "thesis_broken", "events", "bias_review"]);
 /** Which days a daily-cron automation runs on (Sydney dates). */
 export const automationScheduleEnum = pgEnum("automation_schedule", ["daily", "weekdays", "weekly"]);
 export const materialityEnum = pgEnum("materiality", ["info", "notable", "material"]);
@@ -118,6 +118,12 @@ export const automationRuns = pgTable(
 ).enableRLS();
 
 /** ollie's verdict on an alert, which the proof-of-value scorecard counts (D-033). */
+/**
+ * How urgently an alert asks for ollie (D-041): act now (pushed, at most a few a
+ * week), review today (daily digest), for the record (weekly briefing).
+ */
+export const alertLevelEnum = pgEnum("alert_level", ["act_now", "review_today", "for_record"]);
+
 export const alertRatingEnum = pgEnum("alert_rating", ["worth_reading", "not_useful"]);
 
 export const alerts = pgTable(
@@ -131,6 +137,10 @@ export const alerts = pgTable(
     runId: uuid("run_id").references(() => automationRuns.id, { onDelete: "set null" }),
     securityId: uuid("security_id").references(() => securities.id),
     materiality: materialityEnum("materiality").notNull(),
+    /** Alert level (D-041), set by `alertLevel` in core/automations when raised. */
+    level: alertLevelEnum("level").notNull().default("review_today"),
+    /** When it was pushed to ollie's devices; counts towards the weekly push cap. */
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
     title: text("title").notNull(),
     /** Why it fired, in plain language with the figures. */
     reason: text("reason").notNull(),
@@ -151,6 +161,7 @@ export const alerts = pgTable(
     check("alerts_rating_dated", sql`(rating is null) = (rated_at is null)`),
     uniqueIndex("alerts_user_dedupe_uq").on(t.userId, t.dedupeKey),
     index("alerts_user_created_idx").on(t.userId, t.createdAt),
+    index("alerts_user_pushed_idx").on(t.userId, t.pushedAt),
     check("alerts_title_length", sql`char_length(title) between 1 and 200`),
     ...ownRows("alerts", t.userId),
   ],

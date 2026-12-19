@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { safeNextPath } from "@/core/auth/config";
+import { LINK_FAILED_MESSAGE } from "@/core/auth/magic-link-messages";
 import { LoginForm } from "./login-form";
 import { PasskeySignIn } from "./passkey-sign-in";
 
@@ -11,7 +12,7 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/login">["
   if (!error) return null;
   return (
     <p role="alert" className="mb-4 text-sm text-red-600">
-      That sign-in link did not work. It may have expired; request a new one.
+      {LINK_FAILED_MESSAGE}
     </p>
   );
 }

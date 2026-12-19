@@ -8,16 +8,24 @@ import { providerResponsesRepository } from "@/core/db/repositories/provider-res
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
+import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repositories/thesis-checks";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
-import { EODHD_PROVIDER_ID, EodhdProvider, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, fetchRbaCashRate, fetchSecFilings, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
 import { RESOLVE_PREDICTIONS_JOB, resolvePredictionsHandler } from "./handlers/resolve-predictions";
 import { SYNC_PRICES_JOB, syncPricesHandler } from "./handlers/sync-prices";
 import { SYNC_STATEMENTS_JOB, syncStatementsHandler } from "./handlers/sync-statements";
+import { SYNC_SEC_FILINGS_JOB, syncSecFilingsHandler } from "./handlers/sync-sec-filings";
+import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
+import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
+import { listFilings, resolveCompany } from "@/core/sources/financial-filings";
+import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
+import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -47,11 +55,40 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       provider: () => new SecEdgarProvider({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }),
       statements: financialStatementsRepository(db),
     }),
+    [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
+      fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: process.env.SEC_USER_AGENT || "Orion (private, non-commercial research tool)" }, cik, since),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [SYNC_SHORT_POSITIONS_JOB]: syncShortPositionsHandler({
+      fetchLatest: (today) => latestAsicShortPositions({ store }, today),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [SYNC_ASX_ANNOUNCEMENTS_JOB]: syncAsxAnnouncementsHandler({
+      // Free plan key (D-042); a missing key skips the job plainly.
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      list: (key, options) => listFilings(key, options),
+      resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
+      fetchCashRate: () => fetchRbaCashRate({ store }),
+      events: sharedEventsRepository(db),
+    }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({
       quality: dataQualityRepository(db),
       prices: pricesRepository(db),
       actions: corporateActionsRepository(db),
       statements: financialStatementsRepository(db),
+    }),
+    [EVALUATE_THESES_JOB]: evaluateThesesHandler({
+      targets: () => thesisEvaluationTargets(db),
+      checksFor: (userId) => thesisChecksRepository(db, userId),
+      statements: financialStatementsRepository(db),
+      prices: pricesRepository(db),
+      events: sharedEventsRepository(db),
     }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),
@@ -68,21 +105,38 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
 }
 
 /**
- * Jobs queued once a day by the cron call at 22:00 UTC (09:00 Sydney). The RBA
- * publishes at about 4 pm Sydney, so each run stores the previous days' rates.
+ * Jobs queued once a day. The scheduler is called every hour (GitHub Actions,
+ * #243) and once a day by Vercel at 22:00 UTC (09:00 Sydney); the market data
+ * jobs wait for 09:00 Sydney, when the RBA has published (about 4 pm the day
+ * before) and both the ASX and the US have closed, so each run stores the
+ * previous days' rates and closes. Hourly calls in between only work through
+ * retries and any job queued by other means.
  */
+const MARKETS_CLOSED = { timeZone: "Australia/Sydney", earliestHour: 9 } as const;
+
 export const DAILY_JOBS: readonly DailyJob[] = [
-  { type: SYNC_FX_JOB, timeZone: "Australia/Sydney" },
+  { type: SYNC_FX_JOB, ...MARKETS_CLOSED },
   // Closes up to the previous trading day (ASX and US have both closed by 09:00 Sydney).
-  { type: SYNC_PRICES_JOB, timeZone: "Australia/Sydney" },
+  { type: SYNC_PRICES_JOB, ...MARKETS_CLOSED },
   // Dividends and splits of traded securities, Sundays only (EODHD free calls left over from prices).
-  { type: SYNC_CORPORATE_ACTIONS_JOB, timeZone: "Australia/Sydney" },
+  { type: SYNC_CORPORATE_ACTIONS_JOB, ...MARKETS_CLOSED },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
-  { type: SYNC_STATEMENTS_JOB, timeZone: "Australia/Sydney" },
+  { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },
+  // US filings as events (#199), after statements so new CIKs are known.
+  { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
+  // ASX short positions from ASIC's free daily report (#199), about three business days late.
+  { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
+  // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
+  // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
+  { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },
+  // RBA cash rate changes as market-wide events (#199), one free request.
+  { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED },
   // Checks on the stored prices and statements, after the syncs above.
-  { type: CHECK_DATA_QUALITY_JOB, timeZone: "Australia/Sydney" },
+  { type: CHECK_DATA_QUALITY_JOB, ...MARKETS_CLOSED },
+  // Thesis indicators (issue #191) against the statements and prices stored above.
+  { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
-  { type: RESOLVE_PREDICTIONS_JOB, timeZone: "Australia/Sydney" },
+  { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
   // ollie's automations (C3), after the market data jobs queued above.
-  { type: RUN_DUE_AUTOMATIONS_JOB, timeZone: "Australia/Sydney" },
+  { type: RUN_DUE_AUTOMATIONS_JOB, ...MARKETS_CLOSED },
 ];

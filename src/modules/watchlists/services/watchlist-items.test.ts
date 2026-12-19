@@ -4,7 +4,8 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
 import { toDecimal, type CurrencyCode, type PlainDate } from "@/core/finance";
 import type { WatchlistEntry } from "../import/watchlist-entry";
-import { addToWatchlist, AddItemInput, buildRows, importEntries, previewImport, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import { addToWatchlist, AddItemInput, buildRows, importEntries, previewImport, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import type { OrionEvent } from "@/core/db/repositories/events";
 
 // Made-up codes and prices only.
 const LIST = "11111111-1111-4111-8111-111111111111";
@@ -163,13 +164,13 @@ describe("buildRows", () => {
       new Map([close("AAA", "2026-12-15", "1.55")]),
       new Map([["item-AAA", close("AAA", "2026-11-02", "1.10")[1]]]),
       new Map([["sec-AAA", { status: "draft", versionId: "v1" }]]),
-      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2 }]]),
+      new Map([["sec-AAA", { statement: "Margins recover as volumes return.", versionNumber: 2, health: null }]]),
     );
     expect(row!.lastClose).toEqual({ close: "1.55", date: "2026-12-15", currency: "AUD" });
     expect(row!.sinceAdded!.fraction.times(100).toFixed(2)).toBe("40.91");
     expect(row!.vsEntry!.times(100).toFixed(2)).toBe("-22.50");
     expect(row!.research).toEqual({ status: "draft", versionId: "v1" });
-    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2 });
+    expect(row!.thesis).toEqual({ statement: "Margins recover as volumes return.", versionNumber: 2, health: null });
   });
 
   it("shows no change across currencies or from a zero close", () => {
@@ -177,5 +178,47 @@ describe("buildRows", () => {
     expect(buildRows([view("AAA")], latest, new Map([["item-AAA", close("AAA", "2026-11-02", "1.10", "USD")[1]]]), null)[0]!.sinceAdded).toBeNull();
     expect(buildRows([view("AAA")], latest, new Map([["item-AAA", close("AAA", "2026-11-02", "0")[1]]]), null)[0]!.sinceAdded).toBeNull();
     expect(buildRows([view("AAA", { entryPrice: "2", priceCurrency: "USD" })], latest, new Map(), null)[0]!.vsEntry).toBeNull();
+  });
+});
+
+describe("watchlistEvents", () => {
+  const sec = (id: string, ticker: string) => ({ id, ticker, name: ticker, exchangeCode: "ASX" });
+  const event = (id: string, occurredOn: string, securities: ReturnType<typeof sec>[], manual = false): OrionEvent => ({
+    id,
+    kind: "announcement",
+    category: "other",
+    occurredOn: occurredOn as PlainDate,
+    publishedAt: null,
+    retrievedAt: new Date("2026-12-19T00:00:00Z"),
+    title: `Event ${id}`,
+    materiality: "notable",
+    status: "active",
+    source: manual ? "manual" : "sec-edgar",
+    sourceDescription: null,
+    url: null,
+    details: {},
+    manual,
+    securities,
+  });
+
+  it("keeps events about the list, newest per security, and names only listed tickers", () => {
+    const events = [
+      event("e1", "2026-12-18", [sec("a", "AAA"), sec("x", "XXX")]),
+      event("e2", "2026-12-17", [sec("a", "AAA")]),
+      event("e3", "2026-12-16", [sec("x", "XXX")]),
+      event("e4", "2026-12-15", [sec("b", "BBB")], true),
+    ];
+    const { recent, latestBySecurity } = watchlistEvents(events, ["a", "b"], (e) => (e.manual ? "You" : e.source));
+    expect(recent.map((e) => e.id)).toEqual(["e1", "e2", "e4"]);
+    expect(recent[0]!.tickers).toEqual(["AAA"]);
+    expect(latestBySecurity.get("a")!.id).toBe("e1");
+    expect(latestBySecurity.get("b")!.source).toBe("You");
+    expect(latestBySecurity.has("x")).toBe(false);
+  });
+
+  it("returns nothing for no events", () => {
+    const { recent, latestBySecurity } = watchlistEvents([], ["a"], () => "");
+    expect(recent).toEqual([]);
+    expect(latestBySecurity.size).toBe(0);
   });
 });

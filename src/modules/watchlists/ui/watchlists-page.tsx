@@ -2,7 +2,10 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
+import { automationsRepository } from "@/core/db/repositories/automations";
+import { eventSourceName, eventsRepository } from "@/core/db/repositories/events";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -10,10 +13,11 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
-import type { Decimal } from "@/core/finance";
+import { addDays, plainDate, type Decimal } from "@/core/finance";
+import { currentThesisStates } from "@/core/theses/current";
 import { watchlistsModule } from "../index";
-import { watchlistRows, type WatchlistRowView } from "../services/watchlist-items";
-import { addSearchResultAction, deleteWatchlistAction, removeItemAction } from "./actions";
+import { WATCHLIST_EVENTS_DAYS, watchlistEvents, watchlistRows, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
+import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -80,6 +84,8 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
   );
 }
 
+const HEALTH_WORDS = { intact: "thesis intact", watch: "thesis on watch", broken: "thesis broken" } as const;
+
 async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
   const db = getDb();
   const research = researchRepository(db, userId);
@@ -89,7 +95,10 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
       watchlists: watchlistsRepository(db, userId),
       prices: pricesRepository(db),
       researchStatus: (ids) => research.statusBySecurity(ids, sydneyDate(new Date())),
-      theses: (ids) => journal.currentTheses(ids),
+      theses: async (ids) => {
+        const states = await currentThesisStates({ journal, checks: thesisChecksRepository(db, userId) }, ids);
+        return new Map([...states].map(([id, { thesis, state }]) => [id, { statement: thesis.statement, versionNumber: thesis.versionNumber, health: state.health }]));
+      },
       valuations: (ids) => valuationsRepository(db, userId).latestIntrinsicValues(ids),
     },
     list.id,
@@ -97,6 +106,10 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
   const onList = new Set(rows.map((r) => r.securityId));
   const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
   const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
+  const today = plainDate(sydneyDate(new Date()));
+  const found = onList.size > 0 ? await eventsRepository(db, userId).between(addDays(today, -WATCHLIST_EVENTS_DAYS), today, [...onList]) : [];
+  const news = watchlistEvents(found, [...onList], (e) => (e.manual ? "Entered by you" : eventSourceName(e.source, e.details)));
+  const alerting = (await automationsRepository(db, userId).list()).some((a) => a.kind === "events" && a.watchlistId === list.id && a.enabled);
 
   return (
     <article aria-labelledby={`watchlist-${list.id}`} className="flex flex-col gap-6">
@@ -107,10 +120,12 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         {list.description && <p className="text-sm text-muted">{list.description}</p>}
       </div>
 
-      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} />}
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} news={news.latestBySecurity} />}
       {rows.some((r) => r.lastClose === null) && (
         <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
       )}
+
+      {rows.length > 0 && <Announcements listId={list.id} events={news.recent} alerting={alerting} />}
 
       <div>
         <h3 className="mb-2 font-medium">Find a security</h3>
@@ -151,7 +166,49 @@ function scoreLabel(s: { quality?: ScoreRun; opportunity?: ScoreRun } | undefine
   return `${one("Quality", s.quality)} · ${one("Opportunity", s.opportunity)}`;
 }
 
-function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: LatestScores }) {
+function Announcements({ listId, events, alerting }: { listId: string; events: WatchlistEventView[]; alerting: boolean }) {
+  return (
+    <section aria-labelledby={`announcements-${listId}`}>
+      <h3 id={`announcements-${listId}`} className="mb-2 font-medium">
+        Announcements in the last {WATCHLIST_EVENTS_DAYS} days
+      </h3>
+      {events.length === 0 ? (
+        <p className="text-sm text-muted">No announcements or filings stored for these companies in that time.</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5 text-sm">
+          {events.map((e) => (
+            <li key={e.id}>
+              <span className="tabular-nums text-muted">{e.occurredOn}</span> <span className="font-medium">{e.tickers.join(", ")}</span>{" "}
+              {e.url ? (
+                <a href={e.url} className="underline" rel="noreferrer" target="_blank">
+                  {e.title}
+                </a>
+              ) : (
+                e.title
+              )}
+              {e.materiality === "material" && <span className="ml-1 font-semibold">(material)</span>}
+              <span className="ml-1 text-xs text-muted">{e.source}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {alerting ? (
+        <p className="mt-2 text-sm text-muted">
+          You get an alert for new announcements on this list. Change it in <Link href="/automations" className="underline">Automations</Link>.
+        </p>
+      ) : (
+        <form action={announcementAlertAction} className="mt-2">
+          <input type="hidden" name="watchlistId" value={listId} />
+          <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+            Alert me about notable announcements
+          </button>
+        </form>
+      )}
+    </section>
+  );
+}
+
+function ItemsTable({ rows, scores, news }: { rows: WatchlistRowView[]; scores: LatestScores; news: Map<string, WatchlistEventView> }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -177,6 +234,11 @@ function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: Latest
                 <span className="font-medium">{r.ticker}</span> <span className="text-muted">{r.exchangeCode}</span>
                 <div className="text-xs text-muted">{r.name}</div>
                 <div className="text-xs text-muted">Added {r.addedOn}</div>
+                {news.get(r.securityId) && (
+                  <div className="max-w-xs text-xs" title={news.get(r.securityId)!.source}>
+                    Latest: {news.get(r.securityId)!.occurredOn} {news.get(r.securityId)!.title}
+                  </div>
+                )}
               </td>
               <td className="py-1.5 pr-3 text-right tabular-nums">
                 {r.lastClose ? (
@@ -209,7 +271,10 @@ function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: Latest
                 <div className="text-xs text-muted tabular-nums">{scoreLabel(scores.get(r.securityId)) ?? "Not scored yet"}</div>
                 <div className="mt-1 max-w-xs text-xs">
                   {r.thesis ? (
-                    <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
+                    <>
+                      <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
+                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-red-600 dark:text-red-400" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
+                    </>
                   ) : (
                     <span className="text-muted">No thesis yet</span>
                   )}
@@ -249,7 +314,7 @@ function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: Latest
               <td className="py-1.5">
                 <form action={removeItemAction}>
                   <input type="hidden" name="id" value={r.itemId} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-red-600" aria-label={`Remove ${r.ticker}`}>
+                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Remove ${r.ticker}`}>
                     Remove
                   </button>
                 </form>
@@ -312,7 +377,7 @@ function DeleteWatchlist({ list }: { list: WatchlistRow }) {
         <label className="flex items-center gap-2">
           <input type="checkbox" name="confirm" value="yes" required /> Yes, delete {list.name} and its securities (your holdings are not affected)
         </label>
-        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600">
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600 dark:text-red-400">
           Delete watchlist
         </button>
       </form>
