@@ -47,7 +47,7 @@ describe("buildQualityScore", () => {
   });
 
   it("describes templates for the form, marking statement metrics only on the standard template", () => {
-    expect(describeTemplate(QUALITY_STANDARD_V1).fields.find((f) => f.key === "roic_5y")?.fromStatements).toBe(true);
-    expect(describeTemplate(QUALITY_EXPLORER_V1).fields.every((f) => !f.fromStatements)).toBe(true);
+    expect(describeTemplate(QUALITY_STANDARD_V1).fields.find((f) => f.key === "roic_5y")?.automatic).toBe("from stored statements");
+    expect(describeTemplate(QUALITY_EXPLORER_V1).fields.every((f) => f.automatic === null)).toBe(true);
   });
 });

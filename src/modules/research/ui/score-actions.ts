@@ -4,8 +4,10 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, OPPORTUNITY_V1, type ScoreTemplate } from "@/core/finance";
+import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
+
 import type { JournalState } from "./journal-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -25,6 +27,25 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
   const template = QUALITY_TEMPLATES.find((t) => t.id === parsed.data.templateId);
   if (!template) return { status: "error", message: "Choose a score template." };
 
+  const { judgements, metrics } = formEntries(form, template);
+
+  try {
+    const today = dateInTimeZone(new Date(), "Australia/Sydney");
+    const statements = await financialStatementsRepository(db).listForSecurity(parsed.data.securityId, { periodLength: "annual" });
+    const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
+    await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
+    revalidatePath("/research", "layout");
+    revalidatePath("/watchlists", "layout");
+    return { status: "ok", message: result.total === null ? "Saved. Not enough evidence for a total yet (grade D)." : `Saved: ${result.total.toFixed(1)} out of 100, grade ${result.grade}.` };
+  } catch (error) {
+    if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return { status: "error", message: error.message };
+    console.error(error);
+    return { status: "error", message: "That could not be saved." };
+  }
+}
+
+/** Judgements and hand-entered figures from a score form; blank ones count as missing. */
+function formEntries(form: FormData, template: ScoreTemplate): { judgements: Record<string, Judgement>; metrics: Record<string, ManualMetric> } {
   const text = (name: string) => {
     const v = form.get(name);
     return typeof v === "string" ? v.slice(0, MAX_FIELD) : "";
@@ -42,15 +63,41 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
       }
     }
   }
+  return { judgements, metrics };
+}
 
+const VERDICT_WORDS = {
+  buy_candidate: "buy candidate",
+  wait_for_price: "good company, wait for a better price",
+  special_situation: "special situation",
+  not_now: "not now",
+  insufficient_evidence: "not enough evidence",
+} as const;
+
+/**
+ * Scores whether buying now is likely to reward the risk (D-041): Orion works out
+ * the measured factors from the valuation, prices and its forecast track record;
+ * the form gives the judgements. The hard rules run and the verdict is stored.
+ */
+export async function scoreOpportunityAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
+  const securityId = z.uuid().safeParse(form.get("securityId"));
+  if (!securityId.success) return { status: "error", message: "Check the form." };
+  const { judgements, metrics } = formEntries(form, OPPORTUNITY_V1);
   try {
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
-    const statements = await financialStatementsRepository(db).listForSecurity(parsed.data.securityId, { periodLength: "annual" });
-    const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
-    await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
+    const { facts, gates } = await loadOpportunityFacts(db, user.id, securityId.data, today);
+    const { result, inputs, verdict } = buildOpportunityScore({ facts, judgements, metrics, gates, today });
+    await scoreRunsRepository(db, user.id).record({ securityId: securityId.data, result, inputs, verdict, trigger: "user" });
     revalidatePath("/research", "layout");
     revalidatePath("/watchlists", "layout");
-    return { status: "ok", message: result.total === null ? "Saved. Not enough evidence for a total yet (grade D)." : `Saved: ${result.total.toFixed(1)} out of 100, grade ${result.grade}.` };
+    revalidatePath("/");
+    return {
+      status: "ok",
+      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${VERDICT_WORDS[verdict.action]}.`,
+    };
   } catch (error) {
     if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return { status: "error", message: error.message };
     console.error(error);
