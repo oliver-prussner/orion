@@ -227,3 +227,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** keep D-033 (likely unmet for reasons unrelated to Orion's value); count price alerts too (measures alert noise, not insight); keep measure 3 blocking until event alerts exist (the gate could stay shut only because a free event source never arrived).
 - **Trade-offs:** A lower bar is easier to meet by luck; measure 4 (a decision actually changed) remains the real test. If no event alerts are built in the period, alert quality goes untested before the first spend.
 - **Date:** 2026-12-19. **Status:** Decided (ollie adopted the review's essential fixes, 2026-12-19; editable by ollie). Supersedes D-033.
+
+## D-039 Learning from open-source projects
+- **Decision:** Orion may adopt ideas, designs and methods from any open-source project, with a link to the source in `docs/PRIOR_ART.md`. Code may be copied only from projects under MIT, BSD or Apache-2.0, keeping their copyright notice in `THIRD_PARTY_NOTICES.md`. Code under GPL, AGPL, LGPL (except as an unmodified separate library), EPL, Commons Clause, other custom licences, or no licence is never copied. A library's licence does not cover the data it reads: every new data source is checked against its owner's terms (D-009, D-015).
+- **Why:** ollie asked on 2026-12-19 whether Orion can learn from other people's repositories. A survey of about 45 projects found ten free ideas worth adopting; ollie approved the first five the same day (issues #235 to #238 and the ASIC part of #199). Copyleft code would force Orion's code under the same licence.
+- **Alternatives:** no outside code or ideas (slower, repeats known mistakes); copy freely (licence breach, AGPL would apply to the web app).
+- **Trade-offs:** Most surveyed projects are Python, so ideas are re-implemented in TypeScript rather than copied; that costs time but keeps Orion's tests and conventions.
+- **Date:** 2026-12-19. **Status:** Decided (ollie's question and approval of the first five ideas, 2026-12-19).

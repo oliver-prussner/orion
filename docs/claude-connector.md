@@ -14,7 +14,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_journal` | Theses, decisions and notes for a security | No |
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
-| `get_research_instructions` | Orion's research template, checklist and JSON Schema | No |
+| `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
 | `save_statements` | Checks a statements file and stores the statements as company-reported figures | Statements only |

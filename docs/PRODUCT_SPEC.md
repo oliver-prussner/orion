@@ -186,3 +186,5 @@ Automatic trading; public registration; tax reporting; options, futures and cryp
 ## 19. Methods by company type (added 2026-12-19)
 
 A DCF assumes positive, forecastable cash flows. For companies without them Orion uses methods that fit: cash runway and expected dilution from quarterly cash flow reports (ASX Appendix 4C and 5B) for explorers and early-stage companies; resource-based valuation for miners; milestone-risked value for biotech. The method used is part of each valuation version.
+
+Research follows a playbook for the company's type (explorer or developer, producing miner, biotech, bank, property trust, software, or general): what the report must cover and which valuation method fits. Playbooks are versioned, and each research version records the playbook and version it followed (issue #237).

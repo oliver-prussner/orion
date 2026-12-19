@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { findPlaybook } from "@/core/research/playbooks";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -90,6 +91,7 @@ function VersionView({
         <p className="text-sm text-muted">
           Version {version.versionNumber} · {isDraft ? "Draft, not yet reviewed" : `Published ${version.publishedAt!.toISOString().slice(0, 10)}`} · research as of {version.asOf} · written in{" "}
           {version.producedBy} · {claimCount} claims, {sources.size} sources
+          {version.playbookId ? ` · ${findPlaybook(version.playbookId)?.title ?? version.playbookId} playbook, version ${version.playbookVersion}` : ""}
           {version.reviewDueOn ? ` · review by ${version.reviewDueOn}` : ""}
         </p>
         {refreshes && (

@@ -10,8 +10,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   // Step 1: the instructions to paste into a Claude chat.
   await page.getByLabel("Code").fill("egx");
   await page.getByLabel("Company name").fill("Example Graphite Ltd");
+  await page.getByLabel("Company type").selectOption({ label: "Mineral explorer or developer" });
   await page.getByRole("button", { name: "Make instructions" }).click();
   await expect(page.getByLabel("Research instructions")).toHaveValue(/Research Example Graphite Ltd \(ASX: EGX\)/);
+  await expect(page.getByLabel("Research instructions")).toHaveValue(/Company type playbook \(explorer, version 1\)/);
 
   // Step 2: an invalid file is refused with its problems listed.
   const file = exampleResearchFile();
