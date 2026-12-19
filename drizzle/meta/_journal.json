@@ -281,6 +281,13 @@
       "when": 1797664015709,
       "tag": "0039_source_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797667455211,
+      "tag": "0040_point_in_time_and_transaction_dates",
+      "breakpoints": true
     }
   ]
 }
