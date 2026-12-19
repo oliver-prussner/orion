@@ -3,11 +3,11 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { ENTITY_KIND_LABELS } from "./relationship-choices";
 import { describeLink, LinkDetails, LinkEndLink } from "./relationships-section";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
  * One theme, industry, commodity, macro series, person or unlisted company
@@ -27,9 +27,10 @@ async function EntityContent({ params }: { params: Promise<{ entityId: string }>
   await connection();
   const { entityId } = await params;
   if (!databaseConfigured() || !z.uuid().safeParse(entityId).success) notFound();
-  const user = await signedInUser();
-  if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
-  const repo = relationshipsRepository(getDb(), user.id);
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
+  const repo = relationshipsRepository(db, user.id);
   const entity = await repo.getEntity(entityId);
   if (!entity) notFound();
   const links = await repo.forEntity(entityId);

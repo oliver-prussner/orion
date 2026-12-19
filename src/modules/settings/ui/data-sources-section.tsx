@@ -4,9 +4,18 @@ import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { dataStatusRepository, type StoreStatus } from "@/core/db/repositories/data-status";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type PlainDate } from "@/core/finance";
+import { DAILY_JOBS, loadJobHealth, type JobState } from "@/core/jobs";
 import { configurationStatus, freshness, KNOWN_PROVIDERS, monthStart, providerName, type Freshness } from "../services/data-sources";
 
 const FRESHNESS_TEXT: Record<Freshness, string> = { current: "Up to date", behind: "Behind", empty: "No data yet" };
+const JOB_STATE_TEXT: Record<JobState, string> = {
+  ok: "Working",
+  failing: "Failing",
+  overdue: "Overdue",
+  "never-succeeded": "Never succeeded",
+  "never-run": "Never run",
+  waiting: "Not run yet",
+};
 
 function formatTime(value: Date | null, timeZone: string): string {
   return value ? new Intl.DateTimeFormat("en-AU", { timeZone, dateStyle: "medium", timeStyle: "short" }).format(value) : "Never";
@@ -19,11 +28,11 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
   const db = getDb();
   const status = dataStatusRepository(db);
   const today = dateInTimeZone(new Date(), timeZone);
-  const [fx, prices, raw, jobs, spend, issues] = await Promise.all([
+  const [fx, prices, raw, health, spend, issues] = await Promise.all([
     status.fxRates(),
     status.prices(),
     status.rawResponses(),
-    status.latestSystemJobs(),
+    loadJobHealth(db, DAILY_JOBS),
     aiRunsRepository(db, userId).spendSince(new Date(`${monthStart(today)}T00:00:00Z`)),
     dataQualityRepository(db).openIssues(),
   ]);
@@ -103,29 +112,44 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         )}
       </div>
 
-      <div>
+      <div id="job-health">
         <h3 className="mb-2 font-medium">Scheduled jobs</h3>
-        {jobs.length === 0 ? (
+        <p className="mb-2 text-sm text-muted">
+          Each job runs every morning from 9 am Sydney time. A job is flagged on the dashboard and in the daily digest when it fails twice in a row or has not
+          succeeded for two days, and so is stored data more than five days old.
+        </p>
+        {health.problems.length > 0 && (
+          <ul className="mb-3 flex flex-col gap-1 text-sm text-red-600 dark:text-red-400" aria-label="Job and data problems">
+            {health.problems.map((p) => (
+              <li key={`${p.kind}:${p.subject}`}>{p.text}</li>
+            ))}
+          </ul>
+        )}
+        {health.jobs.every((j) => j.state === "waiting") ? (
           <p className="text-sm text-muted">No scheduled job has run in this environment yet. The scheduler starts them each morning at 9 am Sydney time.</p>
         ) : (
           <table className="w-full text-left text-sm" aria-label="Scheduled jobs">
             <thead className="text-muted">
               <tr>
                 <th scope="col" className={th}>Job</th>
-                <th scope="col" className={th}>Last result</th>
-                <th scope="col" className={th}>Finished</th>
+                <th scope="col" className={th}>State</th>
+                <th scope="col" className={th}>Last success</th>
+                <th scope="col" className={th}>Last failure</th>
               </tr>
             </thead>
             <tbody>
-              {jobs.map((j) => (
+              {health.jobs.map((j) => (
                 <tr key={j.type} className="border-t border-border align-top">
                   <th scope="row" className={`${td} font-normal`}>{j.type}</th>
-                  <td className={td}>
-                    {j.status}
-                    {j.attempts > 1 && ` after ${j.attempts} attempts`}
-                    {j.lastError && <div className="text-xs text-red-600 dark:text-red-400">{j.lastError.slice(0, 200)}</div>}
+                  <td className={`${td} ${j.state === "ok" || j.state === "waiting" ? "" : "text-red-600 dark:text-red-400"}`}>
+                    {JOB_STATE_TEXT[j.state]}
+                    {j.failuresInARow > 0 && <div className="text-xs">Failed {j.failuresInARow} in a row</div>}
                   </td>
-                  <td className={td}>{formatTime(j.finishedAt, timeZone)}</td>
+                  <td className={td}>{formatTime(j.lastSuccessAt, timeZone)}</td>
+                  <td className={td}>
+                    {formatTime(j.lastFailureAt, timeZone)}
+                    {j.lastError && <div className="text-xs text-red-600 dark:text-red-400">{j.lastError}</div>}
+                  </td>
                 </tr>
               ))}
             </tbody>

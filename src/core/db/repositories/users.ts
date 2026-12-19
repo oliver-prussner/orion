@@ -106,3 +106,9 @@ export function usersRepository(db: Database, userId: string) {
 }
 
 export type UsersRepository = ReturnType<typeof usersRepository>;
+
+/** Every user's id, for jobs that work for each user (discovery, issue #203). */
+export async function allUserIds(db: Database): Promise<string[]> {
+  const rows = await db.select({ id: users.id }).from(users);
+  return rows.map((r) => r.id);
+}

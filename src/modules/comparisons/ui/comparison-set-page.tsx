@@ -1,15 +1,14 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
 import { statementsDataSource } from "../services/statements-data-source";
 import { deleteComparisonAction } from "./actions";
 import { Notice } from "./notice";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const DIMENSION_LABELS: Record<Dimension, string> = {
   profitability: "Profitability",
@@ -39,15 +38,15 @@ export function ComparisonSetPage({ params }: { params: Promise<{ id: string }> 
 async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const view = /^[0-9a-f-]{36}$/i.test(id) ? await comparisonsRepository(getDb(), user.id).getSet(id) : null;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
+  const view = /^[0-9a-f-]{36}$/i.test(id) ? await comparisonsRepository(db, user.id).getSet(id) : null;
   if (!view) return <Notice>That comparison does not exist.</Notice>;
 
   const companies = view.members.map((m) => ({ securityId: m.security.id, label: `${m.exchangeCode}:${m.security.ticker}` }));
   // Figures: annual statements as reported (B6) and the finance library's ratios.
-  const result = await buildComparison(companies, statementsDataSource(financialStatementsRepository(getDb())));
+  const result = await buildComparison(companies, statementsDataSource(financialStatementsRepository(db)));
   const label = new Map(companies.map((c) => [c.securityId, c.label]));
 
   return (

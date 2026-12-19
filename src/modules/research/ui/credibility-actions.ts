@@ -6,6 +6,7 @@ import { signedInUser } from "@/core/auth/server";
 import { credibilityRepository, PromiseError } from "@/core/db/repositories/credibility";
 import { getDb } from "@/core/db/server";
 import { plainDate } from "@/core/finance";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type PromiseState = { status: "idle" | "ok" | "error"; message: string };
 
@@ -44,13 +45,14 @@ const field = (form: FormData, key: string) => {
 
 /** Records a promise management made (issue #254). */
 export async function addPromiseAction(_prev: PromiseState, form: FormData): Promise<PromiseState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = AddForm.safeParse(Object.fromEntries(["securityId", "kind", "statement", "madeOn", "dueBy", "sourceDescription", "sourceUrl"].map((k) => [k, field(form, k)])));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const d = parsed.data;
   try {
-    await credibilityRepository(getDb(), user.id).add({ ...d, madeOn: plainDate(d.madeOn), dueBy: plainDate(d.dueBy) });
+    await credibilityRepository(db, user.id).add({ ...d, madeOn: plainDate(d.madeOn), dueBy: plainDate(d.dueBy) });
   } catch (error) {
     if (error instanceof PromiseError) return { status: "error", message: error.message };
     console.error(error);
@@ -62,13 +64,14 @@ export async function addPromiseAction(_prev: PromiseState, form: FormData): Pro
 
 /** Records what happened to a promise; it cannot be changed afterwards. */
 export async function resolvePromiseAction(_prev: PromiseState, form: FormData): Promise<PromiseState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = ResolveForm.safeParse(Object.fromEntries(["id", "outcome", "resolvedOn", "resolutionSource", "resolutionNote"].map((k) => [k, field(form, k)])));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const d = parsed.data;
   try {
-    const done = await credibilityRepository(getDb(), user.id).resolve(d.id, { ...d, resolvedOn: plainDate(d.resolvedOn) });
+    const done = await credibilityRepository(db, user.id).resolve(d.id, { ...d, resolvedOn: plainDate(d.resolvedOn) });
     if (!done) return { status: "error", message: "That promise is already resolved." };
   } catch (error) {
     if (error instanceof PromiseError) return { status: "error", message: error.message };

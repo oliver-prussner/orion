@@ -43,4 +43,11 @@ describe("dailyDigest", () => {
     const d = dailyDigest([alert("d", "for_record", "2027-01-09T05:00:00Z")], NOW);
     expect(d).toMatchObject({ actNow: [], reviewToday: [], forTheRecord: 1, headline: "Nothing needs you today." });
   });
+
+  it("adds scheduled job and stale data problems to the headline", () => {
+    const problem = { kind: "job-failing" as const, subject: "sync-fx", text: "Scheduled job sync-fx has failed 2 runs in a row." };
+    const d = dailyDigest([], NOW, [problem]);
+    expect(d.dataHealth).toEqual([problem]);
+    expect(d.headline).toBe("1 data or job problem to check.");
+  });
 });

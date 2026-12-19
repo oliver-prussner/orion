@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { auditLogRepository, type AuditEntryRow } from "@/core/db/repositories/audit-log";
 import { usersRepository } from "@/core/db/repositories/users";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { actionLabel, actorLabel, entityLabel, fieldChanges, parsePage } from "../services/audit-entries";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const PAGE_SIZE = 50;
@@ -34,12 +33,11 @@ export function AuditLogPage({ searchParams }: { searchParams: SearchParams }) {
 async function AuditLogContent({ searchParams }: { searchParams: SearchParams }) {
   // Per-user data: always render at request time, never at build.
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
   const params = await searchParams;
-  const db = getDb();
   const repo = auditLogRepository(db, user.id);
   const types = await repo.entityTypes();
   const requested = first(params.type);

@@ -1,14 +1,13 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { researchModule } from "../index";
 import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function ResearchPage() {
   return (
@@ -49,10 +48,10 @@ export function ResearchPage() {
 
 async function ResearchContent() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const reports = await researchRepository(getDb(), user.id).listReports();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
+  const reports = await researchRepository(db, user.id).listReports();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
 
   return (
@@ -80,7 +79,7 @@ async function ResearchContent() {
         </Link>
         .
       </p>
-      <ChecklistSection db={getDb()} userId={user.id} />
+      <ChecklistSection db={db} userId={user.id} />
     </div>
   );
 }
