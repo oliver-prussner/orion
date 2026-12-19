@@ -2,7 +2,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
 import { plainDate } from "@/core/finance";
-import { accountPerformance } from "@/core/portfolio";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
+import { accountPerformance, accountPerformanceReport } from "@/core/portfolio";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up account, security, prices and rates only.
@@ -107,5 +108,41 @@ describe("accountPerformance", () => {
 
   it("never reads another user's account", async () => {
     await expect(accountPerformance(db, BOB, accountId, plainDate("2026-07-06"))).rejects.toThrow(/not found/);
+  });
+});
+
+describe("accountPerformanceReport", () => {
+  it("splits the gain by holding and compares it with the benchmark (hand-worked)", async () => {
+    const repo = portfolioRepository(db, ALICE);
+    const bmk = (
+      await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'PB9', 'Test fund', 'etf', 'AUD' from exchanges where code = 'TST' returning id`)
+    ).rows[0]!.id;
+    await close(bmk, "2026-06-30", "100");
+    await close(bmk, "2026-07-06", "105");
+    const id = (await repo.createAccount({ name: "Attributed", broker: "CommSec", baseCurrency: "AUD" })).id;
+    await repo.addTransaction({ accountId: id, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "10", securityId: aud, quantity: "100", price: "10", amount: "1000" });
+    await repo.setBenchmark(id, bmk);
+    await sectorsRepository(db, ALICE).set(aud, "Materials");
+
+    const report = await accountPerformanceReport(db, ALICE, id, plainDate("2026-07-06"), { benchmarkLabel: "fund" });
+    expect(report.performance.status).toBe("ok");
+    const a = report.attribution!;
+    // 1,010 in on 1 July, worth 1,100 on 6 July: gain 90 = price 100 - brokerage 10.
+    expect([a.gain, a.price, a.currency, a.dividends, a.fees].map((x) => x.toFixed(2))).toEqual(["90.00", "100.00", "0.00", "0.00", "10.00"]);
+    // Average money in: 1,010 x 5 of 6 days = 841.67; 90 / 841.67 = 10.69%. The fund rose 5%.
+    expect(a.return!.toFixed(6)).toBe("0.106931");
+    expect(a.sectors.map((s) => s.sector)).toEqual(["Materials"]);
+    const fund = a.benchmarks[0]!;
+    expect([fund.label, fund.benchmarkReturn!.toFixed(4), fund.excess!.toFixed(6)]).toEqual(["fund", "0.0500", "0.056931"]);
+    expect(fund.selectionByHolding.get(aud)!.toFixed(6)).toBe("0.056931");
+  });
+
+  it("shows what exchange-rate moves did to a foreign holding (hand-worked)", async () => {
+    const report = await accountPerformanceReport(db, ALICE, usdAccountId, plainDate("2026-07-06"));
+    const a = report.attribution!;
+    // US$50 -> US$55 on 10 units at A$2 a dollar is +A$100; the dollar then fell to A$1.818, -A$100. No gain.
+    expect([a.gain, a.price, a.currency].map((x) => x.abs().toFixed(2))).toEqual(["0.00", "100.00", "100.00"]);
+    expect(a.currency.isNegative()).toBe(true);
+    expect(a.benchmarks).toEqual([]);
   });
 });
