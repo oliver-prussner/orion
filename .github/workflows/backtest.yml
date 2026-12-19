@@ -61,5 +61,5 @@ jobs:
           TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
         run: |
-          if [ -z "$TIINGO_API_KEY" ]; then echo "::error::TIINGO_API_KEY secret is not set"; exit 1; fi
+          if [ -z "$TIINGO_API_KEY" ]; then echo "::warning::TIINGO_API_KEY secret is not set, so the share-return backtest is skipped"; exit 0; fi
           npx vitest run scripts/backtest/returns.test.ts --reporter=verbose
