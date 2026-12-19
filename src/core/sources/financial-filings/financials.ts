@@ -3,8 +3,8 @@ import type { FinancialsResponse } from "./client";
 
 /**
  * Provider line codes Orion is sure of, mapped to its standard lines. Anything
- * else is left out rather than guessed (equity and debt codes are not mapped
- * yet, so ratios that need them stay missing).
+ * else is left out rather than guessed (codes checked with the provider's line
+ * definitions on 2026-12-19).
  */
 export const FINANCIAL_FILINGS_LINE_CODES: Readonly<Record<string, StandardLineCode>> = {
   revenue: "revenue",
@@ -18,6 +18,15 @@ export const FINANCIAL_FILINGS_LINE_CODES: Readonly<Record<string, StandardLineC
   depreciation_amortization_total_cf: "depreciation_amortization",
   cash_and_equivalents: "cash",
   weighted_avg_diluted_shares_outstanding: "diluted_shares",
+  // Balance sheet. Equity excludes non-controlling interests (total_common_equity, like SEC's StockholdersEquity);
+  // borrowings are the provider's split of total_debt_bs, which leaves out lease liabilities like Orion's SEC lines.
+  total_common_equity: "shareholders_equity",
+  total_current_debt_bs: "current_debt",
+  total_non_current_debt_bs: "long_term_debt",
+  total_current_assets: "current_assets",
+  total_current_liabilities: "current_liabilities",
+  total_assets: "total_assets",
+  total_liabilities: "total_liabilities",
 };
 
 export interface ProviderPeriods {

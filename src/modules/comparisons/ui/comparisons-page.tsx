@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { comparisonsModule } from "../index";
 import { CreateComparisonForm } from "./create-comparison-form";
 import { Notice } from "./notice";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function ComparisonsPage() {
   return (
@@ -22,10 +21,10 @@ export function ComparisonsPage() {
 
 async function ComparisonsContent() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const sets = await comparisonsRepository(getDb(), user.id).listSets();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
+  const sets = await comparisonsRepository(db, user.id).listSets();
 
   return (
     <div className="mt-8 flex flex-col gap-10">

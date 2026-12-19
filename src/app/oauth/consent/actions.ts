@@ -2,9 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { createSupabaseServerClient, signedInUser } from "@/core/auth/server";
+import { createSupabaseServerClient } from "@/core/auth/server";
 import { connectorRepository } from "@/core/db/repositories/connector";
-import { getDb } from "@/core/db/server";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const Decision = z.object({
   authorizationId: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/),
@@ -17,8 +17,9 @@ const Decision = z.object({
  * and returns the client's redirect address, carrying a code or an error.
  */
 export async function consentAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  if (!user) redirect("/login");
+  const ctx = await requireUserDb();
+  if (!ctx.ok) redirect("/login");
+  const { db, user } = ctx;
   const parsed = Decision.safeParse({ authorizationId: form.get("authorizationId"), decision: form.get("decision"), clientName: form.get("clientName") });
   if (!parsed.success) redirect("/oauth/consent?error=invalid");
   const supabase = await createSupabaseServerClient();
@@ -31,6 +32,6 @@ export async function consentAction(form: FormData): Promise<void> {
     console.error("Connector consent failed:", result.error?.message);
     redirect("/oauth/consent?error=failed");
   }
-  await connectorRepository(getDb(), user.id).recordConsent({ authorizationId, approved: decision === "approve", clientName: parsed.data.clientName });
+  await connectorRepository(db, user.id).recordConsent({ authorizationId, approved: decision === "approve", clientName: parsed.data.clientName });
   redirect(result.data.redirect_url);
 }

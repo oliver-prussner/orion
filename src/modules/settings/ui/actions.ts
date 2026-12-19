@@ -1,10 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { signedInUser } from "@/core/auth/server";
 import { usersRepository } from "@/core/db/repositories/users";
-import { getDb } from "@/core/db/server";
 import { PreferencesInput, savedMessage } from "../services/preferences";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -14,12 +13,13 @@ export interface FormState {
 }
 
 export async function savePreferencesAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const values = Object.fromEntries(["displayName", "reportingCurrency", "timeZone"].map((k) => [k, String(form.get(k) ?? "")]));
   const parsed = PreferencesInput.safeParse(values);
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form.", values };
-  const { changed } = await usersRepository(getDb(), user.id).updatePreferences(parsed.data);
+  const { changed } = await usersRepository(db, user.id).updatePreferences(parsed.data);
   revalidatePath("/settings");
   return { status: "ok", message: savedMessage(changed), values };
 }

@@ -1,11 +1,10 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { proofGateRepository } from "@/core/db/repositories/proof-gate";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { evaluateProofGate, PROOF_GATE, type ProofMeasure } from "@/core/research/proof-gate";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
  * Progress towards the proof-of-value gate (D-032, thresholds D-037). Orion
@@ -35,11 +34,11 @@ export function ProofGatePage() {
 
 async function ProofGateContent() {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment, so there is nothing to show yet.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const counts = await proofGateRepository(getDb(), user.id).counts({ start: PROOF_GATE.start, end: PROOF_GATE.end });
+  const counts = await proofGateRepository(db, user.id).counts({ start: PROOF_GATE.start, end: PROOF_GATE.end });
   const gate = evaluateProofGate(counts, today);
 
   return (

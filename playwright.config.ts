@@ -7,7 +7,8 @@ const isCI = !!process.env.CI;
 export default defineConfig({
   testDir: "tests/e2e",
   forbidOnly: isCI,
-  retries: isCI ? 1 : 0,
+  // No retries anywhere (#245): a flaky test must be seen and fixed, not hidden by a second run.
+  retries: 0,
   reporter: isCI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: `http://localhost:${PORT}`,

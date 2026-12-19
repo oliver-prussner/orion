@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { DIGEST_DAYS, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { DAILY_JOBS, loadJobHealth } from "@/core/jobs";
 import { sydneyTime } from "../services/describe";
 import { markAlertReadAction } from "./actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** Daily digest (D-041): the alerts that ask for ollie today, act-now first. */
 export function DigestPage() {
@@ -35,10 +34,9 @@ function Notice({ children }: { children: ReactNode }) {
 
 async function Content() {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const health = await loadJobHealth(db, DAILY_JOBS);
   return <Digest d={await loadDailyDigest(db, user.id, new Date(), health.problems)} />;
 }

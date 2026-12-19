@@ -1,10 +1,9 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { addSecurityAction } from "./search-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -29,13 +28,13 @@ export function SecuritySearchPage({ searchParams }: { searchParams: SearchParam
 
 async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <p className="mt-8 text-sm text-muted">The database is not connected in this environment.</p>;
-  const user = await signedInUser();
-  if (!user) return <p className="mt-8 text-sm text-muted">Please sign in again.</p>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  const { db } = ctx;
   const params = await searchParams;
   const query = (first(params.q) ?? "").trim().slice(0, 60);
   const error = first(params.error);
-  const results = query ? await securityMasterRepository(getDb()).search(query, 20) : [];
+  const results = query ? await securityMasterRepository(db).search(query, 20) : [];
   const exact = results.some((r) => r.ticker.toUpperCase() === query.toUpperCase());
   const looksLikeCode = /^[A-Za-z0-9][A-Za-z0-9.\-]{0,9}$/.test(query);
 

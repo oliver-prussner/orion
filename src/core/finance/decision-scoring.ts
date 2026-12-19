@@ -1,4 +1,6 @@
+import type { PlainDate } from "./dates";
 import { toDecimal, type Decimal, type DecimalInput } from "./decimal";
+import { heldLongEnoughForCgtDiscount } from "./tax-year";
 
 /**
  * Decision scoring (PRODUCT_SPEC §17, issue #196): how a decision has turned
@@ -80,4 +82,35 @@ export function summariseDecisions(records: readonly DecisionRecord[]): { scored
     helpedNet,
     hitRateNet: scoredNet.length === 0 ? null : toDecimal(helpedNet).dividedBy(scoredNet.length),
   };
+}
+
+export interface SaleGain {
+  readonly gain: DecimalInput;
+  /** Sale proceeds after brokerage for this parcel. */
+  readonly proceeds: DecimalInput;
+  readonly acquiredOn: PlainDate;
+  readonly disposedOn: PlainDate;
+}
+
+/**
+ * Capital gains tax a sale crystallised, as a share of its proceeds, at ollie's
+ * own marginal rate (issue #256). A calculation, not tax advice: gains on
+ * parcels held over 12 months are halved (the individual CGT discount); losses
+ * count as nothing, because whether they offset other gains depends on the rest
+ * of ollie's tax year; Medicare levy, carried-forward losses and other assets
+ * are left out. Null when the sale had no proceeds.
+ */
+export function crystallisedTaxShare(gains: readonly SaleGain[], marginalRatePercent: DecimalInput): { tax: Decimal; share: Decimal | null } {
+  const rate = toDecimal(marginalRatePercent).dividedBy(100);
+  if (rate.isNegative() || rate.greaterThan(1)) throw new RangeError("The marginal tax rate must be from 0% to 100%.");
+  const half = toDecimal("0.5");
+  let taxable = toDecimal(0);
+  let proceeds = toDecimal(0);
+  for (const g of gains) {
+    proceeds = proceeds.plus(toDecimal(g.proceeds));
+    const gain = toDecimal(g.gain);
+    if (gain.greaterThan(0)) taxable = taxable.plus(heldLongEnoughForCgtDiscount(g.acquiredOn, g.disposedOn) ? gain.times(half) : gain);
+  }
+  const tax = taxable.times(rate);
+  return { tax, share: proceeds.greaterThan(0) ? tax.dividedBy(proceeds) : null };
 }

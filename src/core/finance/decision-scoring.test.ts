@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal } from "./decimal";
-import { scoreDecision, summariseDecisions, tradeFriction } from "./decision-scoring";
+import { plainDate } from "./dates";
+import { crystallisedTaxShare, scoreDecision, summariseDecisions, tradeFriction } from "./decision-scoring";
 
 describe("scoreDecision", () => {
   it("says a buy helped when the security beat the benchmark", () => {
@@ -68,5 +69,32 @@ describe("summariseDecisions", () => {
     expect(r.helpedNet).toBe(2);
     expect(summariseDecisions([]).hitRate).toBeNull();
     expect(summariseDecisions([{ action: "buy", helped: true, helpedNet: false, excessReturn: toDecimal("0.005") }])).toMatchObject({ helped: 1, helpedNet: 0 });
+  });
+});
+
+describe("capital gains tax a sale crystallised (#256)", () => {
+  it("halves gains held over 12 months, counts losses as nothing, and gives tax as a share of proceeds", () => {
+    // Made-up parcels sold on 2026-06-01: 1,000 gain held two years (500 taxable), 200 gain held
+    // three months (200 taxable), 300 loss (0). 700 x 37% = 259 on 5,000 proceeds = 5.18%.
+    const sold = plainDate("2026-06-01");
+    const r = crystallisedTaxShare(
+      [
+        { gain: "1000", proceeds: "3000", acquiredOn: plainDate("2024-05-01"), disposedOn: sold },
+        { gain: "200", proceeds: "1200", acquiredOn: plainDate("2026-03-01"), disposedOn: sold },
+        { gain: "-300", proceeds: "800", acquiredOn: plainDate("2025-01-01"), disposedOn: sold },
+      ],
+      "37",
+    );
+    expect(r.tax.toString()).toBe("259");
+    expect(r.share!.toString()).toBe("0.0518");
+  });
+
+  it("uses the ATO day count for the discount and refuses impossible rates", () => {
+    // Bought 2025-01-01: sold 2026-01-01 gets no discount, 2026-01-02 does.
+    const g = (disposed: string) => crystallisedTaxShare([{ gain: "100", proceeds: "1000", acquiredOn: plainDate("2025-01-01"), disposedOn: plainDate(disposed) }], "30").tax.toString();
+    expect(g("2026-01-01")).toBe("30");
+    expect(g("2026-01-02")).toBe("15");
+    expect(crystallisedTaxShare([], "30").share).toBeNull();
+    expect(() => crystallisedTaxShare([], "120")).toThrow(/tax rate/);
   });
 });

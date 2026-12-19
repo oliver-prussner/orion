@@ -1,8 +1,9 @@
 import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
+import { eventsRepository } from "@/core/db/repositories/events";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import type { getDb } from "@/core/db/server";
-import type { Decimal, PlainDate } from "@/core/finance";
-import { RAISE_ASSUMPTIONS, runwayView } from "../services/cash-flows";
+import { addDays, type Decimal, type PlainDate } from "@/core/finance";
+import { RAISE_ASSUMPTIONS, runwayView, waitingQuarterlyReport } from "../services/cash-flows";
 import { deleteCashFlowReportAction } from "./cash-flow-actions";
 import { CashFlowForm } from "./cash-flow-form";
 
@@ -14,9 +15,14 @@ const quarters = (v: Decimal | null) => (v === null ? "no limit (no cash burnt)"
 
 /** Cash runway and dilution from quarterly cash flow reports (Stage C, issue #198; PRODUCT_SPEC §19). */
 export async function CashFlowSection({ db, userId, securityId, currency, today }: { db: Db; userId: string; securityId: string; currency: string; today: PlainDate }) {
-  const [reports, closes] = await Promise.all([cashFlowReportsRepository(db, userId).list(securityId), pricesRepository(db).latestCloses([securityId], today)]);
+  const [reports, closes, events] = await Promise.all([
+    cashFlowReportsRepository(db, userId).list(securityId),
+    pricesRepository(db).latestCloses([securityId], today),
+    eventsRepository(db, userId).between(addDays(today, -400), today, [securityId]),
+  ]);
   const close = closes.get(securityId) ?? null;
   const view = runwayView(reports, close);
+  const waiting = waitingQuarterlyReport(events, reports, today);
 
   return (
     <section aria-labelledby="runway" className="flex flex-col gap-3">
@@ -24,6 +30,19 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
         Cash runway and dilution
       </h2>
       <p className="text-sm text-muted">For explorers and early-stage companies: enter each quarter&apos;s Appendix 4C or 5B to see how long the cash lasts and what the next raise could cost holders.</p>
+      {waiting && (
+        <p role="note" className="rounded border border-border px-3 py-2 text-sm">
+          A newer quarterly report arrived on {waiting.occurredOn}:{" "}
+          {waiting.url ? (
+            <a href={waiting.url} className="underline" rel="noreferrer" target="_blank">
+              {waiting.title}
+            </a>
+          ) : (
+            <span>{waiting.title}</span>
+          )}
+          . Read its PDF under &quot;Add a quarter&quot; to update the runway.
+        </p>
+      )}
       {view && (
         <div className="flex flex-col gap-1 text-sm">
           <p>
