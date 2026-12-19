@@ -1,10 +1,7 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { journalRepository } from "@/core/db/repositories/journal";
-import {
-  pricesRepository,
-  type StoredClose,
-} from "@/core/db/repositories/prices";
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
@@ -21,22 +18,10 @@ import {
   type PlainDate,
   type ValuationSummary,
 } from "@/core/finance";
-import {
-  loadPortfolioRules,
-  portfolioSnapshot,
-  type PortfolioDatabase,
-  type PortfolioRules,
-  type PortfolioSnapshot,
-} from "@/core/portfolio";
+import { loadPortfolioRules, portfolioSnapshot, type PortfolioDatabase, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { loadDailyDigest } from "@/core/automations";
-import {
-  attentionItems,
-  brokenThesisItems,
-  missingEntryItems,
-  policyItems,
-  type AttentionItem,
-} from "./attention";
+import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
 import { loadOpportunityCards, type OpportunityCards } from "./opportunities";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
@@ -68,11 +53,7 @@ export interface DashboardData {
 }
 
 /** Everything the dashboard shows, read-only, for one user. */
-export async function loadDashboard(
-  db: PortfolioDatabase,
-  userId: string,
-  asOf: PlainDate,
-): Promise<DashboardData> {
+export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<DashboardData> {
   const watchlists = watchlistsRepository(db, userId);
   const [snapshot, lists, reports, values] = await Promise.all([
     portfolioSnapshot(db, userId, asOf),
@@ -80,27 +61,15 @@ export async function loadDashboard(
     researchRepository(db, userId).listReports(),
     valuationsRepository(db, userId).latestIntrinsicValues(),
   ]);
-  const listItems = await Promise.all(
-    lists.map(async (l) => ({
-      id: l.id,
-      name: l.name,
-      items: await watchlists.listItems(l.id),
-    })),
-  );
+  const listItems = await Promise.all(lists.map(async (l) => ({ id: l.id, name: l.name, items: await watchlists.listItems(l.id) })));
   const items = listItems.flatMap((l) => l.items);
   const prices = pricesRepository(db);
-  const latestWatched = await prices.latestCloses(
-    [...new Set(items.map((v) => v.security.id))],
-    asOf,
-  );
+  const latestWatched = await prices.latestCloses([...new Set(items.map((v) => v.security.id))], asOf);
   // One price lookup per distinct "added on" date, not per item.
   const whenAdded = new Map<string, StoredClose>();
   for (const date of new Set(items.map((v) => v.item.addedOn))) {
     const group = items.filter((v) => v.item.addedOn === date);
-    const closes = await prices.latestCloses(
-      [...new Set(group.map((v) => v.security.id))],
-      plainDate(date),
-    );
+    const closes = await prices.latestCloses([...new Set(group.map((v) => v.security.id))], plainDate(date));
     for (const v of group) {
       const c = closes.get(v.security.id);
       if (c) whenAdded.set(v.item.id, c);
@@ -129,51 +98,22 @@ export async function loadDashboard(
     };
   });
 
-  const held = snapshot.accounts.flatMap((a) =>
-    (a.valuation?.holdings ?? []).map((h) => h.securityId),
-  );
+  const held = snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId));
   const research = researchOverview(reports, asOf, held);
   const valuedIds = [...values.keys()];
-  const [valuedCloses, valuedSecurities] = await Promise.all([
-    prices.latestCloses(valuedIds, asOf),
-    securityMasterRepository(db).findByIds(valuedIds),
-  ]);
-  const gaps = valuationGaps(
-    values,
-    valuedCloses,
-    valuedSecurities,
-    new Set(held),
-    new Set(items.map((v) => v.security.id)),
-  );
+  const [valuedCloses, valuedSecurities] = await Promise.all([prices.latestCloses(valuedIds, asOf), securityMasterRepository(db).findByIds(valuedIds)]);
+  const gaps = valuationGaps(values, valuedCloses, valuedSecurities, new Set(held), new Set(items.map((v) => v.security.id)));
 
-  const traded = [
-    ...new Set(
-      snapshot.accounts.flatMap((a) =>
-        a.events.flatMap((e) =>
-          "securityId" in e && e.securityId ? [e.securityId] : [],
-        ),
-      ),
-    ),
-  ];
-  const actions =
-    await corporateActionsRepository(db).listForSecurities(traded);
-  const theses = await currentThesisStates({
-    journal: journalRepository(db, userId),
-    checks: thesisChecksRepository(db, userId),
-  });
-  const brokenIds = [...theses]
-    .filter(([, t]) => t.state.health === "broken")
-    .map(([id]) => id);
-  const brokenSecurities =
-    await securityMasterRepository(db).findByIds(brokenIds);
+  const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
+  const actions = await corporateActionsRepository(db).listForSecurities(traded);
+  const theses = await currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) });
+  const brokenIds = [...theses].filter(([, t]) => t.state.health === "broken").map(([id]) => id);
+  const brokenSecurities = await securityMasterRepository(db).findByIds(brokenIds);
   const broken = brokenThesisItems(
     brokenIds.map((id) => ({
       securityId: id,
       ticker: brokenSecurities.get(id)?.ticker ?? "Unknown",
-      pillars: theses
-        .get(id)!
-        .state.pillars.filter((p) => p.health === "broken")
-        .map((p) => p.pillar.title),
+      pillars: theses.get(id)!.state.pillars.filter((p) => p.health === "broken").map((p) => p.pillar.title),
     })),
   );
   const rules = await loadPortfolioRules(db, userId, asOf, snapshot);
@@ -186,9 +126,7 @@ export async function loadDashboard(
     ...missingEntryItems(snapshot, actions),
     ...portfolioItems.filter((i) => i.kind !== "ledger"),
   ];
-  const dataProblems = await dataQualityRepository(db).openIssues([
-    ...new Set(held),
-  ]);
+  const dataProblems = await dataQualityRepository(db).openIssues([...new Set(held)]);
   if (dataProblems.length > 0) {
     const tickers = [...new Set(dataProblems.map((p) => p.ticker))].join(", ");
     attention.push({
@@ -200,33 +138,15 @@ export async function loadDashboard(
   // Alerts that ask for ollie today (D-041): one line linking to the daily digest.
   const digest = await loadDailyDigest(db, userId);
   if (digest.actNow.length + digest.reviewToday.length > 0) {
-    attention.push({
-      kind: "digest",
-      text: `Daily digest: ${digest.headline}`,
-      href: "/digest",
-    });
+    attention.push({ kind: "digest", text: `Daily digest: ${digest.headline}`, href: "/digest" });
   }
   if (research.dueForReview.length > 0) {
     const tickers = research.dueForReview.map((e) => e.ticker).join(", ");
-    attention.push({
-      kind: "review-due",
-      text: `Research due for review: ${tickers}.`,
-      href: "/research",
-    });
+    attention.push({ kind: "review-due", text: `Research due for review: ${tickers}.`, href: "/research" });
   }
 
-  const killCriteria = new Map(
-    [...theses].map(([id, t]) => [
-      id,
-      t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`),
-    ]),
-  );
-  const opportunities = await loadOpportunityCards(
-    db,
-    userId,
-    asOf,
-    killCriteria,
-  );
+  const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
+  const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
 
   return {
     asOf,
