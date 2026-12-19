@@ -361,7 +361,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
   const alerts: NewAlert[] = [];
   for (const e of found) {
     const materiality = e.materiality === "material" ? "material" : "notable";
-    const source = e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details);
+    const source = e.manual ? (e.details.via === "email" ? e.sourceDescription : `typed in from ${e.sourceDescription}`) : eventSourceName(e.source, e.details);
     const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"}${e.materiality === "material" ? " (material)" : ""} on ${e.occurredOn}. Source: ${source}.`;
     results[e.id] = { status: "fired", reason, materiality };
     if (!meetsMateriality(materiality, automation.minMateriality)) continue;

@@ -133,6 +133,15 @@ export function eventsRepository(db: Database, userId: string) {
   const visible = or(isNull(events.userId), eq(events.userId, userId));
   return {
     async addManual(input: ManualEventInput): Promise<OrionEvent> {
+      return this.addOwned(input, { actor: "user", publishedAt: null });
+    },
+
+    /**
+     * Stores one of the user's own events. `actor` "system" is for events Orion
+     * makes from the user's private inputs (alert emails, issue #250); they are
+     * owned and audited like typed entries.
+     */
+    async addOwned(input: ManualEventInput, options: { actor: "user" | "system"; publishedAt: Date | null; details?: Record<string, unknown> }): Promise<OrionEvent> {
       const title = input.title.trim();
       const sourceDescription = input.sourceDescription.trim();
       const url = input.url?.trim() || null;
@@ -145,10 +154,10 @@ export function eventsRepository(db: Database, userId: string) {
       const id = await db.transaction(async (tx) => {
         const [row] = await tx
           .insert(events)
-          .values({ userId, kind: input.kind, category: input.category, occurredOn: input.occurredOn, title, materiality: input.materiality, source: MANUAL_SOURCE, sourceDescription, url })
+          .values({ userId, kind: input.kind, category: input.category, occurredOn: input.occurredOn, publishedAt: options.publishedAt, details: options.details ?? {}, title, materiality: input.materiality, source: MANUAL_SOURCE, sourceDescription, url })
           .returning();
         await tx.insert(eventLinks).values(securityIds.map((securityId) => ({ eventId: row!.id, userId, securityId })));
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "events", entityId: row!.id, after: snapshot(row!, securityIds) });
+        await tx.insert(auditLog).values({ userId, actor: options.actor, action: "create", entityType: "events", entityId: row!.id, after: snapshot(row!, securityIds) });
         return row!.id;
       });
       return (await this.get(id))!;

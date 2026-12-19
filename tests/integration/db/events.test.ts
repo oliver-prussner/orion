@@ -97,6 +97,18 @@ describe("event store", () => {
     await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
   });
 
+  it("stores events Orion makes from ollie's alert emails as owned, audited as the system (issue #250)", async () => {
+    const e = await repo().addOwned(
+      { securityIds: [aaa], kind: "announcement", category: "results", occurredOn: plainDate("2026-11-03"), title: "AAA: results", materiality: "material", sourceDescription: "CommSec alert email, 2026-11-03.", url: null },
+      { actor: "system", publishedAt: new Date("2026-11-02T22:00:00Z"), details: { via: "email" } },
+    );
+    expect(e).toMatchObject({ manual: true, details: { via: "email" } });
+    expect(e.publishedAt?.toISOString()).toBe("2026-11-02T22:00:00.000Z");
+    expect(await repo(BOB).get(e.id)).toBeNull();
+    const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'events' and entity_id = $1", [e.id]);
+    expect(audit.rows).toEqual([{ actor: "system" }]);
+  });
+
   it("finds the newest short position recorded for each security", async () => {
     const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
       ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),
