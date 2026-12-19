@@ -1,4 +1,5 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
+import type { AnnouncementsRepository } from "@/core/db/repositories/announcements";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
@@ -18,7 +19,7 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
-import { AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
+import { announcementsConfig, AutomationConfigError, catalystReminderConfig, ruleFor } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 
 /**
@@ -46,6 +47,8 @@ export interface AutomationRunDeps {
   readonly portfolio: PortfolioSummaryDeps;
   /** The catalyst calendar, for reminders. */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** Announcements the user can see (typed entries and free filings), for announcement alerts. */
+  readonly announcements: Pick<AnnouncementsRepository, "between">;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -168,8 +171,9 @@ export async function runAutomation(
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
-    if (automation.kind === "catalyst_reminder") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await remindCatalysts(deps, automation, options.runDate)) }, now());
+    if (automation.kind === "catalyst_reminder" || automation.kind === "announcements") {
+      const outcome = automation.kind === "catalyst_reminder" ? await remindCatalysts(deps, automation, options.runDate) : await alertAnnouncements(deps, automation, options.runDate);
+      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...outcome }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -267,6 +271,51 @@ async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRo
   }
   const window = daysBefore === 0 ? "today" : `in the next ${plural(daysBefore, "day")}`;
   return { results, alerts, summary: `${plural(due.length, "event")} ${window}.` };
+}
+
+const ANNOUNCEMENT_LABELS: Record<string, string> = {
+  results: "Results",
+  periodic_report: "Periodic report",
+  dividend: "Dividend",
+  capital: "Capital raising or buy-back",
+  takeover: "Takeover or scheme",
+  guidance: "Guidance",
+  governance: "Governance",
+  other: "Announcement",
+};
+
+/**
+ * Announcement alerts (C6, issue #101): one alert per announcement
+ * released in the look-back window on the automation's securities (or every
+ * announcement the user can see). Price-sensitive ones are material, the rest
+ * notable. The dedupe key is the announcement, so each alerts once.
+ */
+async function alertAnnouncements(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const parsed = announcementsConfig.safeParse(automation.config);
+  if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid announcement settings");
+  const { lookbackDays, priceSensitiveOnly } = parsed.data;
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const found = (await deps.announcements.between(addDays(runDate, -lookbackDays), runDate, ids)).filter((a) => !priceSensitiveOnly || a.priceSensitive);
+  const results: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  for (const a of found) {
+    const materiality = a.priceSensitive ? "material" : "notable";
+    const source = a.manual ? `typed in from ${a.sourceDescription}` : `${a.source}${a.formType ? ` ${a.formType}` : ""}`;
+    const reason = `${ANNOUNCEMENT_LABELS[a.category] ?? "Announcement"}${a.priceSensitive ? " (price sensitive)" : ""} released ${a.publishedDate}. Source: ${source}.`;
+    results[a.id] = { status: "fired", reason, materiality };
+    if (!meetsMateriality(materiality, automation.minMateriality)) continue;
+    alerts.push({
+      securityId: a.securityId,
+      materiality,
+      title: `${a.ticker}: ${a.headline}`.slice(0, 200),
+      reason,
+      figures: { announcementId: a.id, publishedDate: a.publishedDate, category: a.category, priceSensitive: a.priceSensitive },
+      evidence: [{ source: a.manual ? (a.sourceDescription ?? "Typed in") : `${a.source}${a.formType ? ` ${a.formType}` : ""}`, url: a.url }],
+      dedupeKey: `${automation.id}:announcement:${a.id}`,
+    });
+  }
+  const scope = priceSensitiveOnly ? "price-sensitive announcement" : "announcement";
+  return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {

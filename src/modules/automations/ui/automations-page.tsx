@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
 import { automationsToday, describeSchedule } from "@/core/automations";
+import { announcementsRepository, type Announcement } from "@/core/db/repositories/announcements";
 import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
 import { addDays, whenFrom, type PlainDate } from "@/core/finance";
 import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
@@ -24,6 +25,9 @@ import {
   sendTestPushAction,
   toggleAutomationAction,
 } from "./actions";
+import { deleteAnnouncementAction } from "./announcement-actions";
+import { NewAnnouncementForm } from "./announcement-form";
+import { ANNOUNCEMENT_CATEGORY_LABELS } from "./announcement-labels";
 import { deleteCatalystAction } from "./catalyst-actions";
 import { NewCatalystForm } from "./catalyst-form";
 import { CATALYST_KIND_LABELS } from "./catalyst-labels";
@@ -69,7 +73,11 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
     portfolioRepository(db, user.id).listAccounts(),
   ]);
   const today = automationsToday();
-  const [devices, catalysts] = await Promise.all([pushSubscriptionsRepository(db, user.id).list(), catalystsRepository(db, user.id).between(today, addDays(today, 365))]);
+  const [devices, catalysts, recent] = await Promise.all([
+    pushSubscriptionsRepository(db, user.id).list(),
+    catalystsRepository(db, user.id).between(today, addDays(today, 365)),
+    announcementsRepository(db, user.id).between(addDays(today, -30), today),
+  ]);
   const vapid = vapidConfigFromEnv();
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
   const securityIds = [...new Set([...list.map((a) => a.securityId), ...alerts.map((a) => a.securityId)].filter((x): x is string => x !== null))];
@@ -120,6 +128,8 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
       {selected && <RunHistory automation={selected} runs={runs} />}
 
+      <Announcements items={recent} />
+
       <CatalystCalendar events={catalysts} today={today} />
 
       <Notifications devices={devices} publicKey={vapid?.publicKey ?? null} />
@@ -131,6 +141,74 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
           Automations run once a day after the 9 am Sydney data update, on stored end-of-day prices. An alert is raised when a rule first becomes true; it is not repeated while
           the rule stays true.
         </p>
+      </div>
+    </div>
+  );
+}
+
+function Announcements({ items }: { items: Announcement[] }) {
+  return (
+    <div>
+      <h2 className="mb-1 text-lg font-semibold">Announcements</h2>
+      <p className="mb-3 text-sm text-muted">
+        The last 30 days. Announcements are recorded here by hand for now, because there is no free ASX feed. Add a &ldquo;New announcements&rdquo; automation to be
+        alerted.
+      </p>
+      {items.length === 0 ? (
+        <p className="text-sm text-muted">No announcements in the last 30 days.</p>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm" aria-label="Announcements">
+            <thead className="text-muted">
+              <tr>
+                <th className="py-2 pr-4 font-medium">Released</th>
+                <th className="py-2 pr-4 font-medium">Security</th>
+                <th className="py-2 pr-4 font-medium">Headline</th>
+                <th className="py-2 pr-4 font-medium">Source</th>
+                <th className="py-2 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((a) => (
+                <tr key={a.id} className="border-t border-border align-top">
+                  <td className="py-2 pr-4">{a.publishedDate}</td>
+                  <td className="py-2 pr-4">
+                    <Link href={`/research/security/${a.securityId}`} className="font-medium underline">
+                      {a.ticker}
+                    </Link>
+                  </td>
+                  <td className="py-2 pr-4">
+                    {a.url ? (
+                      <a href={a.url} target="_blank" rel="noreferrer" className="underline">
+                        {a.headline}
+                      </a>
+                    ) : (
+                      a.headline
+                    )}
+                    <div className="text-xs text-muted">
+                      {ANNOUNCEMENT_CATEGORY_LABELS[a.category]}
+                      {a.priceSensitive ? " · price sensitive" : ""}
+                    </div>
+                  </td>
+                  <td className="py-2 pr-4">{a.manual ? `Typed in: ${a.sourceDescription}` : `${a.source === "sec-edgar" ? "SEC EDGAR" : a.source}${a.formType ? ` ${a.formType}` : ""}`}</td>
+                  <td className="py-2">
+                    {a.manual && (
+                      <form action={deleteAnnouncementAction}>
+                        <input type="hidden" name="id" value={a.id} />
+                        <button type="submit" className={`${button} text-red-600`} aria-label={`Delete ${a.ticker} ${a.headline}`}>
+                          Delete
+                        </button>
+                      </form>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className="mt-4">
+        <NewAnnouncementForm />
       </div>
     </div>
   );

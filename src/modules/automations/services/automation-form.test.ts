@@ -44,6 +44,12 @@ describe("parseAutomationForm", () => {
     expect(all.input).toMatchObject({ kind: "catalyst_reminder", config: { daysBefore: 7 }, watchlistId: null, accountId: null });
     expect(parseAutomationForm(form({ ...base, kind: "catalyst_reminder", daysBefore: "0" })).code).toBe("XYZ");
     expect(() => parseAutomationForm(form({ ...base, kind: "catalyst_reminder", target: "all", daysBefore: "91" }))).toThrow(/0 to 90/);
-    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/whole calendar/);
+    expect(() => parseAutomationForm(form({ ...base, kind: "price_move", target: "all", thresholdPercent: "5", lookbackDays: "1" }))).toThrow(/cover everything/);
+  });
+
+  it("reads an announcements alert", () => {
+    const parsed = parseAutomationForm(form({ ...base, kind: "announcements", target: "all", code: "", lookbackDays: "3", priceSensitiveOnly: "on" }));
+    expect(parsed.input).toMatchObject({ kind: "announcements", config: { lookbackDays: 3, priceSensitiveOnly: true } });
+    expect(parseAutomationForm(form({ ...base, kind: "announcements", lookbackDays: "7" })).input.config).toEqual({ lookbackDays: 7, priceSensitiveOnly: false });
   });
 });

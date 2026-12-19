@@ -1,4 +1,5 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { announcementsRepository } from "@/core/db/repositories/announcements";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
@@ -24,6 +25,7 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   const vapid = vapidConfigFromEnv();
   return {
     catalysts: catalystsRepository(db, userId),
+    announcements: announcementsRepository(db, userId),
     notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
     automations: automationsRepository(db, userId),
     prices,
