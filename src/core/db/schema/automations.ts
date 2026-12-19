@@ -117,6 +117,9 @@ export const automationRuns = pgTable(
   ],
 ).enableRLS();
 
+/** ollie's verdict on an alert, which the proof-of-value scorecard counts (D-033). */
+export const alertRatingEnum = pgEnum("alert_rating", ["worth_reading", "not_useful"]);
+
 export const alerts = pgTable(
   "alerts",
   {
@@ -139,9 +142,13 @@ export const alerts = pgTable(
     dedupeKey: text("dedupe_key").notNull(),
     readAt: timestamp("read_at", { withTimezone: true }),
     dismissedAt: timestamp("dismissed_at", { withTimezone: true }),
+    /** Whether the alert was worth reading (D-033); null until rated. */
+    rating: alertRatingEnum("rating"),
+    ratedAt: timestamp("rated_at", { withTimezone: true }),
     ...timestamps(),
   },
   (t) => [
+    check("alerts_rating_dated", sql`(rating is null) = (rated_at is null)`),
     uniqueIndex("alerts_user_dedupe_uq").on(t.userId, t.dedupeKey),
     index("alerts_user_created_idx").on(t.userId, t.createdAt),
     check("alerts_title_length", sql`char_length(title) between 1 and 200`),

@@ -13,7 +13,7 @@ import type { Money } from "./money";
  * account (CommSec settles from a separate bank account). So each day's
  * external flow is money that went into or came out of the holdings:
  * - buy: + (amount + brokerage);  sell: - (amount - brokerage);
- * - dividend: - (cash after withholding): paid out, so it counts as return;
+ * - dividend: - (cash after withholding) on the ex-date (pay date if unknown): paid out, so it counts as return;
  * - fee linked to a security: + amount (paid in for nothing, so it lowers the return);
  * - deposit, withdrawal, interest and account fees: none (they belong to the cash, not the holdings);
  * - split and takeover: none.
@@ -116,7 +116,8 @@ export function flowsByDate(baseCurrency: CurrencyCode, events: readonly LedgerE
         add(e.date, toBase(e, e.amount).minus(toBase(e, e.fees)).negated());
         break;
       case "dividend":
-        add(e.date, toBase(e, e.amount).minus(e.withholdingTax ? toBase(e, e.withholdingTax) : ZERO).negated());
+        // Dated on the ex-date when known: that is when the price drops, so returns, volatility and drawdowns don't show a false move.
+        add(e.exDate ?? e.date, toBase(e, e.amount).minus(e.withholdingTax ? toBase(e, e.withholdingTax) : ZERO).negated());
         break;
       case "fee":
         if (e.securityId) add(e.date, toBase(e, e.amount));
