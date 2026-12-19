@@ -58,8 +58,8 @@ describe("valuations repository", () => {
     });
     const r = (await valuationsRepository(db, ALICE).latestExpectedReturns([securityId])).get(securityId)!;
     expect(r).toMatchObject({ versionId: v3.id, versionNumber: 3, riskTier: "growth", currency: "AUD" });
-    // Weighted value 15.272403 at 10%, price 12 (see src/core/valuation/inputs.test.ts).
-    expect(r.expectedYearlyReturn![1]!.toFixed(6)).toBe("0.399970");
+    // Price 12; values from src/core/valuation/inputs.test.ts.
+    expect(r.expectedYearlyReturn![1]!.toFixed(6)).toBe("0.386239"); // method 2: bear held flat (D-036)
     expect(r.expectedYearlyReturn![3]).toBeDefined();
     expect(r.downside!.toFixed(6)).toBe("0.450758");
     expect(r.price!.toFixed(2)).toBe("12.00");
