@@ -27,6 +27,7 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
+import { RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -66,6 +67,8 @@ export interface AutomationRunDeps {
     /** Values the portfolio once per run for the concentration check. */
     readonly context: (today: PlainDate) => Promise<ConcentrationContext | null>;
   };
+  /** Published research versions with a review date, for risk signals (#251). */
+  readonly reviews: (securityIds?: readonly string[]) => Promise<RiskSignalInputs["reviews"]>;
   /** Securities held in any of ollie's accounts on a date, for alert levels (none when absent). */
   readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
@@ -189,6 +192,11 @@ export async function runAutomation(
         },
         now(),
       );
+      await notifySafely(deps, finished.alerts);
+      return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
+    }
+    if (automation.kind === "risk_signals") {
+      const finished = await finishRun(run.id, { status: "succeeded", ...(await checkRiskSignals(deps, automation, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -445,6 +453,68 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
   return { results, alerts, summary: `Checked ${plural(ids.length, "security", "securities")}, ${plural(count, "bias flag")}.` };
 }
 
+/**
+ * Risk signals (issue #251): research review due, over the policy limit,
+ * short position rising, insider selling, results within seven days. Each signal raises one
+ * alert (its dedupe key names the version, policy version, event or date).
+ */
+async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
+  const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
+  const scoped = (id: string) => ids === undefined || ids.includes(id);
+  const [reviews, context, events, catalysts] = await Promise.all([
+    deps.reviews(ids),
+    deps.bias.context(runDate),
+    deps.events.between(addDays(runDate, -SHORTS_LOOKBACK_DAYS), runDate, ids),
+    deps.catalysts.between(runDate, addDays(runDate, RESULTS_SOON_DAYS), ids),
+  ]);
+  const shorts = events
+    .filter((e) => e.kind === "short_position")
+    .flatMap((e) =>
+      e.securities.filter((s) => scoped(s.id)).map((s) => ({
+        eventId: e.id,
+        securityId: s.id,
+        occurredOn: e.occurredOn,
+        percent: typeof e.details.percent === "string" ? e.details.percent : "?",
+        changePoints: typeof e.details.changePoints === "string" ? e.details.changePoints : null,
+        material: e.materiality === "material",
+        source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details),
+        url: e.url,
+      })),
+    );
+  const insiderSales = events
+    .filter((e) => e.kind === "insider_trade" && typeof e.details.insider === "object" && e.details.insider !== null)
+    .flatMap((e) => {
+      const i = e.details.insider as Record<string, unknown>;
+      if (typeof i.soldValue !== "string" || !/^\d+(\.\d+)?$/.test(i.soldValue) || /^0+(\.0+)?$/.test(i.soldValue)) return [];
+      return e.securities.filter((s) => scoped(s.id)).map((s) => ({
+        eventId: e.id,
+        securityId: s.id,
+        occurredOn: e.occurredOn,
+        owner: typeof i.owner === "string" ? i.owner : "An insider",
+        soldValue: i.soldValue as string,
+        underPlan: i.underPlan === true,
+        url: e.url,
+      }));
+    });
+  const results = catalysts
+    .filter((c) => c.kind === "results")
+    .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
+  const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
+  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const labels = await deps.securityLabels(allIds);
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, concentration, shorts, insiderSales, results });
+  const resultsBySignal: Record<string, TargetResult> = {};
+  const alerts: NewAlert[] = [];
+  for (const f of fired) {
+    resultsBySignal[f.key] = { status: "fired", reason: f.reason, materiality: f.materiality };
+    if (!meetsMateriality(f.materiality, automation.minMateriality)) continue;
+    alerts.push({ securityId: f.securityId, materiality: f.materiality, title: f.title, reason: f.reason, figures: f.figures, evidence: f.evidence, dedupeKey: `${automation.id}:risk:${f.key}` });
+  }
+  const counts = (Object.keys(RISK_SIGNAL_LABELS) as RiskSignal[]).map((s) => [s, fired.filter((f) => f.signal === s).length] as const).filter(([, n]) => n > 0);
+  const found = counts.length === 0 ? "no risk signals" : counts.map(([s, n]) => `${RISK_SIGNAL_LABELS[s].toLowerCase()} ${n}`).join(", ");
+  return { results: resultsBySignal, alerts, summary: `Checked ${found}, ${plural(alerts.length, "new alert")}.` };
+}
+
 /** Sets each new alert's level (D-041) from its kind, materiality, event and whether the security is held. */
 async function withLevels(deps: AutomationRunDeps, kind: AutomationRow["kind"], alerts: readonly NewAlert[], runDate: PlainDate): Promise<NewAlert[]> {
   let held: ReadonlySet<string> = new Set<string>();
@@ -456,9 +526,9 @@ async function withLevels(deps: AutomationRunDeps, kind: AutomationRow["kind"], 
   }
   return alerts.map((a) => {
     if (a.level) return a;
-    const f = a.figures as { kind?: unknown; category?: unknown };
+    const f = a.figures as { kind?: unknown; category?: unknown; signal?: unknown };
     const event = kind === "events" && typeof f.kind === "string" ? { kind: f.kind, category: typeof f.category === "string" ? f.category : "other" } : null;
-    return { ...a, level: alertLevel({ kind, materiality: a.materiality, held: a.securityId !== null && held.has(a.securityId), event }) };
+    return { ...a, level: alertLevel({ kind, materiality: a.materiality, held: a.securityId !== null && held.has(a.securityId), event, signal: typeof f.signal === "string" ? f.signal : null }) };
   });
 }
 

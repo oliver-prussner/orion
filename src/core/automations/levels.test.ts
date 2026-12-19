@@ -34,6 +34,13 @@ describe("alertLevel", () => {
     expect(alertLevel({ kind: "bias_review", materiality: "notable", held: false })).toBe("review_today");
     expect(alertLevel({ kind: "portfolio_summary", materiality: "notable", held: true })).toBe("for_record");
   });
+
+  it("puts risk signals in the digest, small rises in shorts for the record (#251)", () => {
+    expect(alertLevel({ kind: "risk_signals", materiality: "notable", held: true, signal: "policy_breach" })).toBe("review_today");
+    expect(alertLevel({ kind: "risk_signals", materiality: "notable", held: false, signal: "results_soon" })).toBe("review_today");
+    expect(alertLevel({ kind: "risk_signals", materiality: "notable", held: true, signal: "shorts_rising" })).toBe("for_record");
+    expect(alertLevel({ kind: "risk_signals", materiality: "material", held: true, signal: "shorts_rising" })).toBe("review_today");
+  });
 });
 
 describe("alertsToPush", () => {
