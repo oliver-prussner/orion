@@ -5,6 +5,7 @@ import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
@@ -67,12 +68,19 @@ describe("Orion connector tools", () => {
     if (!refused.ok) expect(refused.problems).toEqual(expect.arrayContaining([expect.stringContaining("FY2026 balance sheet")]));
 
     const saved = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
-    expect(saved).toMatchObject({ ok: true, result: { saved: 6, periods: ["FY2026", "FY2025"], warnings: [] } });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", company: "ASX:ZZX", periods: ["FY2026", "FY2025"], warnings: [], reviewAt: "https://orion.example/research/statements#drafts" } });
+
+    // A draft only (T14, D-035): no figures, no new listing, until ollie imports it.
+    const stored = await client.query<{ n: number }>("select count(*)::int as n from financial_reports");
+    expect(stored.rows[0]!.n).toBe(0);
+    expect((await securityMasterRepository(db).findActive("ASX", ["ZZX"])).size).toBe(0);
+    const drafts = await statementDraftsRepository(db, ALICE).pending();
+    expect(drafts.map((d) => [d.code, d.periods, d.source])).toEqual([["ZZX", ["FY2026", "FY2025"], "Orion connector"]]);
+    expect(await statementDraftsRepository(db, BOB).pending()).toEqual([]);
   });
 
   it("reads a company's links with their sources and related companies", async () => {
-    const statements = await call(ALICE, "save_statements", { file: JSON.stringify(exampleStatementsFile()) });
-    expect(statements.ok).toBe(true);
+    await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "ZZX", name: "Example Ltd", type: "stock", currency: "AUD" }, ALICE, "test");
     const found = await securityMasterRepository(db).findActive("ASX", ["ZZX", "EGX"]);
     const id = (ticker: string) => found.get(ticker)!.id;
     const repo = relationshipsRepository(db, ALICE);

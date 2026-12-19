@@ -57,7 +57,7 @@ describe("thesis form pillars (#191)", () => {
     expect(fields[1]!.title).toBe("");
   });
 
-  it("keeps an indicator's id across versions and makes a new one for anything else (D-035)", () => {
+  it("keeps an indicator's id across versions and makes a new one for anything else (D-044)", () => {
     let n = 0;
     const newId = () => `00000000-0000-4000-8000-00000000010${++n}`;
     const kept = pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_id: "00000000-0000-4000-8000-000000000077", p1i1_label: "Check", p1i1_kind: "manual" }), newId);

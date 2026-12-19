@@ -255,7 +255,7 @@ export const thesisChecks = pgTable(
     thesisId: uuid("thesis_id")
       .notNull()
       .references(() => theses.id, { onDelete: "cascade" }),
-    /** The indicator's stable id (a UUID inside theses.pillars, kept across versions; D-035). */
+    /** The indicator's stable id (a UUID inside theses.pillars, kept across versions; D-044). */
     indicatorKey: text("indicator_key").notNull(),
     status: thesisCheckStatusEnum("status").notNull(),
     /** The metric value compared, in the metric's unit; null for manual checks or missing data. */
