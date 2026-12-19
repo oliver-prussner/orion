@@ -1,4 +1,4 @@
-import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert } from "@/core/db/repositories/automations";
+import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
@@ -25,6 +25,7 @@ import { BIAS_LABELS, type BiasFlag } from "@/core/research/bias-checks";
 import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
+import { alertLevel } from "./levels";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -62,6 +63,8 @@ export interface AutomationRunDeps {
     /** Values the portfolio once per run for the concentration check. */
     readonly context: (today: PlainDate) => Promise<ConcentrationContext | null>;
   };
+  /** Securities held in any of ollie's accounts on a date, for alert levels (none when absent). */
+  readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -162,6 +165,8 @@ export async function runAutomation(
     startedAt: now(),
   });
   if (!run) return { status: "skipped", reason: `Already ran on ${options.runDate}` };
+  const finishRun = async (runId: string, finish: RunFinish, at: Date) =>
+    deps.automations.finishRun(runId, finish.alerts && finish.alerts.length > 0 ? { ...finish, alerts: await withLevels(deps, automation.kind, finish.alerts, options.runDate) } : finish, at);
 
   try {
     if (automation.kind === "portfolio_summary") {
@@ -171,7 +176,7 @@ export async function runAutomation(
         outcome.alert && meetsMateriality(outcome.alert.materiality, automation.minMateriality)
           ? [{ ...outcome.alert, dedupeKey: `${automation.id}:summary:${options.runDate}` }]
           : [];
-      const finished = await deps.automations.finishRun(
+      const finished = await finishRun(
         run.id,
         {
           status: "succeeded",
@@ -185,18 +190,18 @@ export async function runAutomation(
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     if (automation.kind === "bias_review") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await reviewBiases(deps, automation, options.runDate)) }, now());
+      const finished = await finishRun(run.id, { status: "succeeded", ...(await reviewBiases(deps, automation, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     if (automation.kind === "thesis_broken") {
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...(await checkTheses(deps, automation, run.id, options.runDate)) }, now());
+      const finished = await finishRun(run.id, { status: "succeeded", ...(await checkTheses(deps, automation, run.id, options.runDate)) }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
     if (automation.kind === "catalyst_reminder" || automation.kind === "events") {
       const outcome = automation.kind === "catalyst_reminder" ? await remindCatalysts(deps, automation, options.runDate) : await alertEvents(deps, automation, options.runDate);
-      const finished = await deps.automations.finishRun(run.id, { status: "succeeded", ...outcome }, now());
+      const finished = await finishRun(run.id, { status: "succeeded", ...outcome }, now());
       await notifySafely(deps, finished.alerts);
       return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
     }
@@ -241,7 +246,7 @@ export async function runAutomation(
     const parts = [`Checked ${plural(ids.length, "security", "securities")}`, `${counts.fired} met the rule`, `${plural(alerts.length, "new alert")}`];
     if (counts.noData > 0) parts.push(`${counts.noData} without enough data`);
     if (counts.errors > 0) parts.push(`${plural(counts.errors, "error")}`);
-    const finished = await deps.automations.finishRun(
+    const finished = await finishRun(
       run.id,
       { status: "succeeded", results, summary: `${parts.join(", ")}.`, alerts },
       now(),
@@ -250,7 +255,7 @@ export async function runAutomation(
     return { status: "succeeded", run: finished.run, alertsRaised: finished.alerts.length };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const finished = await deps.automations.finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
+    const finished = await finishRun(run.id, { status: "failed", error: message, summary: "Run failed." }, now());
     return { status: "failed", run: finished.run, alertsRaised: 0 };
   }
 }
@@ -410,6 +415,23 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
     }
   }
   return { results, alerts, summary: `Checked ${plural(ids.length, "security", "securities")}, ${plural(count, "bias flag")}.` };
+}
+
+/** Sets each new alert's level (D-041) from its kind, materiality, event and whether the security is held. */
+async function withLevels(deps: AutomationRunDeps, kind: AutomationRow["kind"], alerts: readonly NewAlert[], runDate: PlainDate): Promise<NewAlert[]> {
+  let held: ReadonlySet<string> = new Set<string>();
+  try {
+    if (deps.heldSecurities) held = await deps.heldSecurities(runDate);
+  } catch (error) {
+    // Levels fall back to "not held" (never louder); the alerts themselves still count.
+    console.error("Holdings for alert levels failed", error instanceof Error ? error.message : error);
+  }
+  return alerts.map((a) => {
+    if (a.level) return a;
+    const f = a.figures as { kind?: unknown; category?: unknown };
+    const event = kind === "events" && typeof f.kind === "string" ? { kind: f.kind, category: typeof f.category === "string" ? f.category : "other" } : null;
+    return { ...a, level: alertLevel({ kind, materiality: a.materiality, held: a.securityId !== null && held.has(a.securityId), event }) };
+  });
 }
 
 async function notifySafely(deps: AutomationRunDeps, alerts: readonly AlertRow[]): Promise<void> {
