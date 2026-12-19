@@ -1,3 +1,5 @@
+import { coverageRepository } from "@/core/db/repositories/coverage";
+import { CoverageLine } from "./coverage-line";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -69,6 +71,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
     bearCasesRepository(db, user.id).list(securityId),
     investmentPolicyRepository(db, user.id).current(),
   ]);
+  const coverage = await coverageRepository(db, user.id).forSecurity(securityId);
   const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
   const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
@@ -100,6 +103,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <h1 className="text-2xl font-semibold tracking-tight">
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
+        <CoverageLine securityId={securityId} coverage={coverage} />
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />

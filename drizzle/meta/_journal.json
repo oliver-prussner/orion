@@ -393,6 +393,13 @@
       "when": 1797696719218,
       "tag": "0055_risk_signals",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797697662109,
+      "tag": "0056_event_entity_links_coverage",
+      "breakpoints": true
     }
   ]
 }
