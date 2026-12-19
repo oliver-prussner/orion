@@ -3,6 +3,7 @@ import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { BEAR_CASE_FILE_FORMAT, BEAR_CASE_FILE_VERSION, BearCaseFileSchema, type BearCaseFile } from "./bear-case-file";
+import { EVIDENCE_RULES_INSTRUCTIONS } from "./evidence-rules";
 import type { ResearchRequest } from "./template";
 
 /**
@@ -10,7 +11,8 @@ import type { ResearchRequest } from "./template";
  * ollie's research, thesis or valuation: the point is an independent challenge,
  * so it must be run in a new Claude chat that has not seen the bull case.
  */
-export const BEAR_CASE_TEMPLATE_VERSION = 1;
+/** 2: format 2 evidence rules (issue #247). */
+export const BEAR_CASE_TEMPLATE_VERSION = 2;
 
 const categoryLines = EVIDENCE_CATEGORIES.map(
   (c) => `${c.number}. \`${c.id}\`: ${c.label}.${c.needsSource ? " Must cite a source." : " No source needed; say what it rests on."}`,
@@ -25,6 +27,7 @@ export const BEAR_CASE_INSTRUCTIONS = `You are the independent sceptic for Orion
 - Every statement that matters is a claim with exactly one evidence category:
 ${categoryLines}
 - Report figures exactly as published, with currency, units and period. Do not calculate ratios or valuations yourself.
+${EVIDENCE_RULES_INSTRUCTIONS}
 - Look in particular for: how investors could lose money permanently; balance sheet, funding and dilution risks; customer, product or regulatory concentration; competitors and substitutes; management incentives, related-party dealings and past broken promises; accounting choices that flatter results; what the market price already assumes; and why the market might already be right.
 - For each argument, say what evidence would prove it wrong. Rate its severity: \`thesis_breaking\` (if true, owning the stock is a mistake), \`major\` or \`minor\`.
 - Do not use information dated after the bear case date.
