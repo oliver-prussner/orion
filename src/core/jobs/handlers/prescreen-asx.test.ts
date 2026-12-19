@@ -85,7 +85,7 @@ describe("prescreenAsxHandler", () => {
     const first = s.signals[0]!.signal;
     expect(first.kind).toBe("discovery_prescreen");
     expect(first.firstAvailableOn).toBe("2025-08-28");
-    expect(first.summary).toContain("4 of 6 factors measured");
+    expect(first.summary).toContain("6 of 6 factors measured");
     expect(first.summary).toContain("director's dealing (2 announcements in 35 days)");
     expect(first.summary).toContain("Operating margin 20.0%");
     expect(first.summary).toContain("rated about 82% accurate");

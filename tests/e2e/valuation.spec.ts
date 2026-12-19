@@ -303,6 +303,7 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
   await expect(page.getByText("Explorer valuation: projects risked by their chance of being developed.")).toBeVisible();
   await expect(page.getByText("AUD 0.400").first()).toBeVisible();
+  await expect(page.getByRole("note", { name: "Forecast track record" })).toBeVisible();
   await expect(page.getByText("AUD 0.067").first()).toBeVisible();
   await expect(page.getByText("AUD 1.07").first()).toBeVisible();
   await expect(page.getByRole("table", { name: "Projects, value if developed and chance of development" }).getByRole("row", { name: /^Project A/ })).toContainText("40.0");

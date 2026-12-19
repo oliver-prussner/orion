@@ -33,8 +33,8 @@ export interface TemplateField {
   readonly kind: "metric" | "rubric";
   readonly unit?: string;
   readonly levels?: readonly string[];
-  /** Filled from stored statements, so the form does not ask for it. */
-  readonly fromStatements: boolean;
+  /** Where Orion fills it from (shown instead of an input), or null when the form asks for it. */
+  readonly automatic: string | null;
 }
 
 export interface TemplateDescription {
@@ -47,7 +47,7 @@ export interface TemplateDescription {
 /** Keys qualityMetricInputs can fill (standard template only). */
 export const STATEMENT_METRICS = new Set(["roic_5y", "roic_stability", "net_debt_to_ebitda", "interest_cover", "current_ratio", "cash_conversion", "share_growth_3y", "revenue_cagr_5y", "eps_cagr_5y", "fcf_ps_cagr_5y"]);
 
-export function describeTemplate(t: ScoreTemplate): TemplateDescription {
+export function describeTemplate(t: ScoreTemplate, automatic: (key: string) => string | null = (key) => (t.id === QUALITY_STANDARD_V1.id && STATEMENT_METRICS.has(key) ? "from stored statements" : null)): TemplateDescription {
   return {
     id: t.id,
     version: t.version,
@@ -60,7 +60,7 @@ export function describeTemplate(t: ScoreTemplate): TemplateDescription {
         kind: f.kind,
         unit: f.kind === "metric" ? f.unit : undefined,
         levels: f.kind === "rubric" ? [...f.levels] : undefined,
-        fromStatements: t.id === QUALITY_STANDARD_V1.id && STATEMENT_METRICS.has(f.key),
+        automatic: automatic(f.key),
       })),
     ),
   };
@@ -102,7 +102,6 @@ export class QualityScoreError extends Error {
 const isRubricScore = (n: number): n is RubricScore => (RUBRIC_SCORES as readonly number[]).includes(n);
 
 export function buildQualityScore({ template, statements, judgements, metrics, today }: QualityScoreInput): QualityScore {
-  const fields = new Map(template.pillars.flatMap((p) => p.subFactors.map((f) => [f.key, f] as const)));
   const inputs: Record<string, SubFactorInput> = {};
   let gaps: Record<string, string> = {};
 
@@ -119,7 +118,24 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
     Object.assign(inputs, computed.inputs);
     gaps = { ...computed.gaps };
   }
+  addFormInputs(template, inputs, judgements, metrics, today, "comes from the stored statements");
+  return { result: computeScore(template, inputs, today), inputs, gaps };
+}
 
+/**
+ * Adds ollie's judgements and hand-entered figures to inputs Orion measured,
+ * checking each against the template. `measuredWhy` finishes the sentence
+ * refusing a figure for a factor Orion already measured.
+ */
+export function addFormInputs(
+  template: ScoreTemplate,
+  inputs: Record<string, SubFactorInput>,
+  judgements: Readonly<Record<string, Judgement>>,
+  metrics: Readonly<Record<string, ManualMetric>>,
+  today: PlainDate,
+  measuredWhy: string,
+): void {
+  const fields = new Map(template.pillars.flatMap((p) => p.subFactors.map((f) => [f.key, f] as const)));
   for (const [key, j] of Object.entries(judgements)) {
     const f = fields.get(key);
     if (!f || f.kind !== "rubric") throw new QualityScoreError(`${key} is not a judgement in ${template.label}.`);
@@ -130,11 +146,10 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
   for (const [key, m] of Object.entries(metrics)) {
     const f = fields.get(key);
     if (!f || f.kind !== "metric") throw new QualityScoreError(`${key} is not a measured factor in ${template.label}.`);
-    if (key in inputs) throw new QualityScoreError(`${f.label} comes from the stored statements.`);
+    if (key in inputs) throw new QualityScoreError(`${f.label} ${measuredWhy}.`);
     if (!/^-?\d+(\.\d+)?$/.test(m.value.trim())) throw new QualityScoreError(`${f.label}: enter a number (${f.unit}).`);
     if (!m.source.trim()) throw new QualityScoreError(`${f.label}: say where the figure comes from.`);
     if (!Number.isInteger(m.category) || m.category < 1 || m.category > 8) throw new QualityScoreError(`${f.label}: choose an evidence category.`);
     inputs[key] = { kind: "metric", value: toDecimal(m.value.trim()), evidence: { asOf: today, category: m.category, source: m.source.trim() } };
   }
-  return { result: computeScore(template, inputs, today), inputs, gaps };
 }

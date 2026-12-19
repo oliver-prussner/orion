@@ -41,6 +41,7 @@ function formValues(p: PolicyVersion | null): PolicyFormValues {
     requiredReturnPercent: text(p?.requiredReturnPercent ?? null),
     bearCaseMaxAgeDays: p?.bearCaseMaxAgeDays?.toString() ?? "",
     averagingDownFallPercent: text(p?.averagingDownFallPercent ?? null),
+    marginalTaxRatePercent: text(p?.marginalTaxRatePercent ?? null),
     otherRules: p?.otherRules ?? "",
   };
 }
