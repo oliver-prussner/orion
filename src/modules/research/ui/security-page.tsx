@@ -39,6 +39,27 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  * versions, the current thesis and its history, the decisions log and notes.
  * Holdings and watchlist items link here by security id.
  */
+
+/** Jump links to the page's sections (each section's heading id). */
+const ON_THIS_PAGE: readonly (readonly [string, string])[] = [
+  ["price", "Price"],
+  ["scores", "Scores"],
+  ["research", "Research"],
+  ["thesis", "Thesis"],
+  ["bear-case", "Bear case"],
+  ["runway", "Cash runway"],
+  ["credibility", "Credibility"],
+  ["decisions", "Decisions"],
+  ["relationships", "Links"],
+  ["forecasts-vs-results", "Forecasts"],
+  ["reported-results", "Results"],
+  ["lessons", "Lessons"],
+  ["idea-pipeline", "Idea"],
+  ["bias-checks", "Bias checks"],
+  ["predictions", "Predictions"],
+  ["notes", "Notes"],
+];
+
 export function ResearchSecurityPage({ params }: { params: Promise<{ securityId: string }> }) {
   return (
     <section className="mx-auto max-w-4xl px-6 py-10">
@@ -105,6 +126,16 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
         <CoverageLine securityId={securityId} coverage={coverage} />
+        <nav aria-label="On this page" className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
+          {ON_THIS_PAGE.map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="text-muted underline hover:text-foreground">
+              {label}
+            </a>
+          ))}
+          <Link href={`/valuation?security=${securityId}`} className="text-muted underline hover:text-foreground">
+            Valuation
+          </Link>
+        </nav>
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
@@ -116,7 +147,13 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           Research
         </h2>
         {versions.length === 0 ? (
-          <p className="text-sm text-muted">No research yet. Make instructions and import a file on the Research page.</p>
+          <p className="text-sm text-muted">
+            No research yet. Make instructions and import a file on the{" "}
+            <Link href="/research" className="underline">
+              Research page
+            </Link>
+            .
+          </p>
         ) : (
           <ul className="flex flex-col gap-1 text-sm">
             {versions.map((v) => (

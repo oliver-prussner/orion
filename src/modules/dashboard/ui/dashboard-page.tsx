@@ -43,7 +43,7 @@ async function DashboardContent() {
   const [data, row] = await Promise.all([loadDashboard(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")), findUser(db, user.id)]);
   const layout = readLayout(row?.dashboardLayout ?? null);
   return (
-    <div className="mt-8 grid gap-6 md:grid-cols-2">
+    <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
       <p className="text-sm text-muted md:col-span-2">Values use the latest stored closing prices on or before {data.asOf} (Sydney date).</p>
       <Attention data={data} />
       {layout
