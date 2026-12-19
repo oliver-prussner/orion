@@ -268,6 +268,21 @@ export function automationsRepository(db: Database, userId: string) {
       });
     },
 
+    /** Records whether an alert was worth reading (D-033); rating again replaces the verdict. */
+    async rateAlert(id: string, rating: "worth_reading" | "not_useful", at: Date = new Date()): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [before] = await tx.select({ rating: alerts.rating }).from(alerts).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
+        if (!before) return false;
+        if (before.rating === rating) return true;
+        await tx
+          .update(alerts)
+          .set({ rating, ratedAt: at, readAt: sql`coalesce(${alerts.readAt}, ${at.toISOString()}::timestamptz)` })
+          .where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "alerts", entityId: id, before: { rating: before.rating }, after: { rating } });
+        return true;
+      });
+    },
+
     async dismiss(id: string, at: Date = new Date()): Promise<boolean> {
       return db.transaction(async (tx) => {
         const rows = await tx

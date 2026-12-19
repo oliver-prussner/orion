@@ -1,5 +1,5 @@
 {
-  "id": "61f4bb66-c06b-43bf-aba2-5ecc3903f87b",
+  "id": "fcfdf308-312f-4f40-b661-7d925f9d3b7d",
   "prevId": "c82388ae-36c0-4efa-805a-79ac4cd83653",
   "version": "7",
   "dialect": "postgresql",
@@ -4755,6 +4755,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "changed_by_orion": {
+          "name": "changed_by_orion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4888,6 +4894,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_changed_by_orion_length": {
+          "name": "investment_decisions_changed_by_orion_length",
+          "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
+        },
         "investment_decisions_reasons_not_blank": {
           "name": "investment_decisions_reasons_not_blank",
           "value": "length(btrim(reasons)) > 0"
@@ -6257,6 +6267,19 @@
           "primaryKey": false,
           "notNull": false
         },
+        "rating": {
+          "name": "rating",
+          "type": "alert_rating",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "rated_at": {
+          "name": "rated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6412,6 +6435,10 @@
         }
       },
       "checkConstraints": {
+        "alerts_rating_dated": {
+          "name": "alerts_rating_dated",
+          "value": "(rating is null) = (rated_at is null)"
+        },
         "alerts_title_length": {
           "name": "alerts_title_length",
           "value": "char_length(title) between 1 and 200"
@@ -10356,174 +10383,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.statement_drafts": {
-      "name": "statement_drafts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "exchange": {
-          "name": "exchange",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "code": {
-          "name": "code",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "company_name": {
-          "name": "company_name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "periods": {
-          "name": "periods",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "body": {
-          "name": "body",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "statement_draft_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "statement_drafts_user_status_idx": {
-          "name": "statement_drafts_user_status_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "statement_drafts_user_id_users_id_fk": {
-          "name": "statement_drafts_user_id_users_id_fk",
-          "tableFrom": "statement_drafts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "statement_drafts_select_own": {
-          "name": "statement_drafts_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "statement_drafts_insert_own": {
-          "name": "statement_drafts_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "statement_drafts_update_own": {
-          "name": "statement_drafts_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"statement_drafts\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"statement_drafts\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "statement_drafts_body_size": {
-          "name": "statement_drafts_body_size",
-          "value": "octet_length(body) between 2 and 524288"
-        },
-        "statement_drafts_text_lengths": {
-          "name": "statement_drafts_text_lengths",
-          "value": "char_length(code) between 1 and 10 and char_length(company_name) between 1 and 200 and char_length(source) between 1 and 200"
-        },
-        "statement_drafts_decided": {
-          "name": "statement_drafts_decided",
-          "value": "(status = 'pending') = (decided_at is null)"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -10786,6 +10645,14 @@
         "published"
       ]
     },
+    "public.alert_rating": {
+      "name": "alert_rating",
+      "schema": "public",
+      "values": [
+        "worth_reading",
+        "not_useful"
+      ]
+    },
     "public.automation_kind": {
       "name": "automation_kind",
       "schema": "public",
@@ -10911,15 +10778,6 @@
         "researched",
         "decided",
         "dropped"
-      ]
-    },
-    "public.statement_draft_status": {
-      "name": "statement_draft_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "imported",
-        "discarded"
       ]
     }
   },
