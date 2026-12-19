@@ -22,6 +22,7 @@ import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ThesisStructure } from "./thesis-structure";
 import { CashFlowSection } from "./cash-flow-section";
+import { CredibilitySection } from "./credibility-section";
 import { BiasSection } from "./bias-section";
 import { IdeaSection } from "./idea-section";
 import { PredictionsSection } from "./predictions-section";
@@ -197,6 +198,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
       </section>
 
       <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
+
+      <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
 
       <section aria-labelledby="decisions" className="flex flex-col gap-3">
         <h2 id="decisions" className="text-lg font-semibold">
