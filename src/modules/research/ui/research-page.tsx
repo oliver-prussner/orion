@@ -15,6 +15,15 @@ export function ResearchPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{researchModule.label}</h1>
       <p className="mt-2 text-muted">{researchModule.summary}</p>
+      <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex flex-wrap items-end gap-3">
+        <label className="flex flex-col gap-1 text-sm">
+          Find a security (ticker or name)
+          <input name="q" type="search" maxLength={60} className="rounded border border-border bg-transparent px-2 py-1.5" />
+        </label>
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+          Search
+        </button>
+      </form>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ResearchContent />
       </Suspense>

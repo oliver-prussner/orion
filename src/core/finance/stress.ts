@@ -1,3 +1,4 @@
+import { allocationBy, type AllocationRow } from "./allocation";
 import type { CurrencyCode } from "./currency";
 import { toDecimal, type Decimal } from "./decimal";
 
@@ -83,13 +84,8 @@ export function foreignMoveForBaseMove(baseMove: Decimal): Decimal {
 }
 
 /** Share of the total value per key (country, currency or type), largest first. */
-export function exposures(holdings: readonly StressHolding[], key: (h: StressHolding) => string): { key: string; value: Decimal; weight: Decimal }[] {
-  const total = holdings.reduce((s, h) => s.plus(h.value), ZERO);
-  const sums = new Map<string, Decimal>();
-  for (const h of holdings) sums.set(key(h), (sums.get(key(h)) ?? ZERO).plus(h.value));
-  return [...sums]
-    .map(([k, value]) => ({ key: k, value, weight: total.isZero() ? ZERO : value.div(total) }))
-    .sort((a, b) => b.value.comparedTo(a.value) || a.key.localeCompare(b.key));
+export function exposures(holdings: readonly StressHolding[], key: (h: StressHolding) => string): AllocationRow[] {
+  return allocationBy(holdings, key);
 }
 
 /** Preset scenarios: round, hypothetical moves for comparing holdings, not forecasts. */

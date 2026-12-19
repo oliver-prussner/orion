@@ -11,6 +11,7 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone } from "@/core/finance";
 import { deleteNoteAction } from "./journal-actions";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { PriceSection } from "./price-section";
 import { RetrospectiveSection } from "./retrospective-section";
 
 /**
@@ -37,7 +38,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   const user = await signedInUser();
   if (!user) return <p className="text-sm text-muted">Please sign in again.</p>;
   const db = getDb();
-  const security = (await securityMasterRepository(db).findByIds([securityId])).get(securityId);
+  const security = (await securityMasterRepository(db).findByIdsWithExchange([securityId])).get(securityId);
   if (!security) notFound();
 
   const journal = journalRepository(db, user.id);
@@ -77,6 +78,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
       </header>
+
+      <PriceSection db={db} userId={user.id} security={security} today={today} />
 
       <section aria-labelledby="research" className="flex flex-col gap-2">
         <h2 id="research" className="text-lg font-semibold">

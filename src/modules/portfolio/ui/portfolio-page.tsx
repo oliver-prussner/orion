@@ -24,6 +24,10 @@ export function PortfolioPage() {
         <Link href="/portfolio/stress-test" className="underline">
           Stress test your holdings
         </Link>
+        {" · "}
+        <Link href="/portfolio/allocation" className="underline">
+          Allocation and concentration
+        </Link>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
