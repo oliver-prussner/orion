@@ -64,6 +64,12 @@ describe("announcement kinds and selection", () => {
     const picked = selectTracked([...announcements, announcements[0]!], [{ securityId: "sec-egx", isins: ["au0000egx001"] }]);
     expect(picked.map((p) => [p.securityId, p.announcement.providerId, p.kind.label])).toEqual([["sec-egx", "90000001", "Substantial holder change"]]);
   });
+
+  it("matches by the provider's company id when the security has no ISIN", async () => {
+    const { announcements } = await listFilings("k", { releasedFrom: new Date("2026-12-18T00:00:00Z") }, respond(200, body));
+    const picked = selectTracked(announcements, [{ securityId: "sec-unt", providerCompanyId: 1002, isins: [] }]);
+    expect(picked.map((p) => [p.securityId, p.kind.code])).toEqual([["sec-unt", "DIRS"]]);
+  });
 });
 
 describe("credit budget", () => {
