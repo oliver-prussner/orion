@@ -1,6 +1,7 @@
 import type { Db } from "@/core/db/client";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { outcomesRepository, type Outcome } from "@/core/db/repositories/outcomes";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { retrospectivesRepository, type Retrospective } from "@/core/db/repositories/retrospectives";
 import {
   compareForecasts,
@@ -67,4 +68,28 @@ export function describeAccuracy(s: ForecastAccuracySummary): string | null {
   if (s.meanAbsolutePercentError) parts.push(`base case missed by ${s.meanAbsolutePercentError.times(100).toFixed(1)}% on average`);
   if (s.bias && !s.bias.isZero()) parts.push(`forecasts were ${s.bias.abs().times(100).toFixed(1)}% too ${s.bias.gt(0) ? "low" : "high"} on average`);
   return `${parts.join(", ")}.`;
+}
+
+export interface ForecastAccuracyRow {
+  readonly securityId: string;
+  readonly security: string;
+  readonly summary: ForecastAccuracySummary;
+}
+
+/**
+ * Forecast figures of every valuation version against reported results, for
+ * the scorecard (issue #196): one summary per security and one over all.
+ * Reads the existing forecasts and outcomes stores; nothing is copied.
+ */
+export async function loadForecastAccuracy(db: Db, userId: string): Promise<{ rows: ForecastAccuracyRow[]; overall: ForecastAccuracySummary }> {
+  const latest = await valuationsRepository(db, userId).listLatest();
+  const all: ForecastComparison[] = [];
+  const rows: ForecastAccuracyRow[] = [];
+  for (const v of latest) {
+    const view = await loadRetrospective(db, userId, v.securityId);
+    const comparisons = view.versions.flatMap((x) => x.comparisons);
+    all.push(...comparisons);
+    rows.push({ securityId: v.securityId, security: `${v.exchangeCode}:${v.ticker}`, summary: summariseAccuracy(comparisons) });
+  }
+  return { rows: rows.filter((r) => r.summary.compared > 0), overall: summariseAccuracy(all) };
 }

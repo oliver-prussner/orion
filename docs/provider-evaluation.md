@@ -96,4 +96,4 @@ Fundamentals probe (expected to be refused on the free plan). Dividend amounts c
 ## Decision
 
 - FX: Reserve Bank of Australia, with ECB (Frankfurter) as fallback. US statements: SEC EDGAR. Recorded as D-021 (proposed); adapters built.
-- ASX and US prices, dividends and splits: EODHD free plan (D-030, proposed). ASX statements: no free source; entered by hand from annual reports until a paid source is approved.
+- ASX and US prices, dividends and splits: EODHD free plan (D-030, accepted). ASX statements: no free source; entered by hand from annual reports until a paid source is approved.
