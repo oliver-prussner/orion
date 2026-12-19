@@ -1,4 +1,5 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
+import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
@@ -52,8 +53,10 @@ export interface AutomationRunDeps {
   readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
-  /** The catalyst calendar, for reminders. */
+  /** Dates ollie typed in, for the risk signal "results within 7 days". */
   readonly catalysts: Pick<CatalystsRepository, "between">;
+  /** The catalyst calendar (typed-in, expected and market dates, issue #115), for reminders. Without ids: everything ollie follows plus market dates. */
+  readonly calendar: (today: PlainDate, to: PlainDate, securityIds?: readonly string[]) => Promise<CalendarEntry[]>;
   /** Events the user can see (typed entries and public sources), for event alerts. */
   readonly events: Pick<EventsRepository, "between">;
   /** Securities ollie holds and watches, for event triage (issue #201). */
@@ -273,39 +276,36 @@ export async function runAutomation(
   }
 }
 
-const CATALYST_LABELS: Record<string, string> = {
-  results: "Results",
-  agm: "AGM",
-  ex_dividend: "Ex-dividend date",
-  dividend_payment: "Dividend payment",
-  investor_day: "Investor day",
-  other: "Event",
-};
-
 /**
- * Catalyst reminders (D3, issue #115): one alert per calendar event once it
- * falls within the window. The dedupe key holds the event's date, so moving an
- * event re-arms its reminder; a repeat run raises nothing new.
+ * Catalyst reminders (D3, issue #115): one alert per calendar date once it
+ * falls within the window: dates ollie typed in, expected reporting dates,
+ * declared dividends and (for an automation on everything) RBA decisions and
+ * index rebalances. Each says where the date comes from and which thesis
+ * pillars to watch. The dedupe key holds the date, so a moved date re-arms its
+ * reminder; a repeat run raises nothing new.
  */
 async function remindCatalysts(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
   const parsed = catalystReminderConfig.safeParse(automation.config);
   if (!parsed.success) throw new AutomationConfigError(parsed.error.issues[0]?.message ?? "Invalid reminder settings");
   const { daysBefore } = parsed.data;
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
-  const due = eventsDue(await deps.catalysts.between(runDate, addDays(runDate, daysBefore), ids), runDate, daysBefore);
+  const due = eventsDue(await deps.calendar(runDate, addDays(runDate, daysBefore), ids), runDate, daysBefore);
   const results: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const e of due) {
     const when = whenFrom(runDate, e.eventDate);
-    const reason = `${CATALYST_LABELS[e.kind] ?? "Event"} on ${e.eventDate} (${e.confirmed ? "confirmed" : "expected date"}). Source: ${e.sourceDescription}.`;
-    results[e.id] = { status: "fired", reason, materiality: "notable" };
-    if (!meetsMateriality("notable", automation.minMateriality)) continue;
+    const watch = e.watch.length > 0 ? ` Watch: ${e.watch.join("; ")}.` : "";
+    const reason = `${e.title} on ${e.eventDate} (${e.confirmed ? "confirmed" : "expected date"}). Source: ${e.sourceDescription}${/[.!?]$/.test(e.sourceDescription) ? "" : "."}${watch}`;
+    // Typed-in, confirmed and thesis-linked dates ask for a look; the rest are for the record.
+    const materiality = e.manual || e.confirmed || e.watch.length > 0 ? (e.kind === "index_rebalance" ? "info" : "notable") : "info";
+    results[e.id] = { status: "fired", reason, materiality };
+    if (!meetsMateriality(materiality, automation.minMateriality)) continue;
     alerts.push({
       securityId: e.securityId,
-      materiality: "notable",
-      title: `${e.ticker}: ${e.title} ${when}`,
+      materiality,
+      title: `${e.ticker ?? "Market"}: ${e.title} ${when}`,
       reason,
-      figures: { eventId: e.id, eventDate: e.eventDate, kind: e.kind, confirmed: e.confirmed },
+      figures: { eventId: e.id, eventDate: e.eventDate, kind: e.kind, confirmed: e.confirmed, watch: e.watch },
       evidence: [{ source: e.sourceDescription, url: e.sourceUrl }],
       dedupeKey: `${automation.id}:catalyst:${e.id}:${e.eventDate}`,
     });

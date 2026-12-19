@@ -13,6 +13,7 @@ export const DASHBOARD_WIDGETS = [
   { id: "research", label: "Research" },
   { id: "valuation-gaps", label: "Valuation gaps" },
   { id: "portfolio-rules", label: "Portfolio rules" },
+  { id: "coming-up", label: "Coming up" },
 ] as const;
 
 export type WidgetId = (typeof DASHBOARD_WIDGETS)[number]["id"];

@@ -151,6 +151,22 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
       </div>
 
       <div>
+        <Heading>Coming up next week</Heading>
+        {b.upcoming.length === 0 ? (
+          <p className="text-sm text-muted">Nothing on the calendar for the next seven days.</p>
+        ) : (
+          <ul className="flex flex-col gap-2 text-sm" aria-label="Dates in the next seven days">
+            {b.upcoming.map((u) => (
+              <li key={u.id}>
+                <span className="tabular-nums">{u.date}</span> <span className="font-medium">{u.code}</span>: {u.title}. <span className="text-muted">{u.source}</span>
+                {u.watch.length > 0 && <span className="block">Watch: {u.watch.join("; ")}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      <div>
         <Heading>Research reviews due</Heading>
         {b.reviewsDue.length === 0 ? (
           <p className="text-sm text-muted">None due.</p>

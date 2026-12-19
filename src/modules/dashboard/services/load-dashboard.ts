@@ -11,6 +11,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import {
+  addDays,
   australianFinancialYear,
   combineValuationSummaries,
   currency,
@@ -26,6 +27,8 @@ import { currentThesisStates } from "@/core/theses/current";
 import { loadDailyDigest } from "@/core/automations";
 import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
 import { loadOpportunityCards, type OpportunityCards } from "./opportunities";
+import { loadCalendar } from "@/core/catalysts/load";
+import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { researchOverview, type ResearchOverview } from "./research-overview";
 import { valuationGaps, type ValuationGap } from "./valuation-gaps";
 import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
@@ -53,7 +56,12 @@ export interface DashboardData {
   rules: PortfolioRules;
   /** Top companies by opportunity score (D-041). */
   opportunities: OpportunityCards;
+  /** The next 30 days of the catalyst calendar for holdings and watchlists, plus market dates (issue #115). */
+  upcoming: CalendarEntry[];
 }
+
+/** How far ahead the dashboard's "Coming up" looks. */
+export const COMING_UP_DAYS = 30;
 
 /** Everything the dashboard shows, read-only, for one user. */
 export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<DashboardData> {
@@ -154,6 +162,8 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
 
   const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
   const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
+  const followed = [...new Set([...held, ...items.map((v) => v.security.id)])];
+  const upcoming = await loadCalendar(db, userId, asOf, asOf, addDays(asOf, COMING_UP_DAYS), { securityIds: followed, market: true });
 
   return {
     asOf,
@@ -167,5 +177,6 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     gaps,
     rules,
     opportunities,
+    upcoming,
   };
 }

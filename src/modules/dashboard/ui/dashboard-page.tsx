@@ -7,7 +7,7 @@ import { dateInTimeZone, NEAR_LIMIT_POINTS, type PolicyRuleLevel } from "@/core/
 import { ruleText } from "@/core/portfolio";
 import { dashboardModule } from "../index";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
-import { loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
+import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
 import { riskWords } from "../services/opportunities";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
@@ -64,7 +64,47 @@ const WIDGETS: Record<WidgetId, (props: { data: DashboardData }) => ReactNode> =
   research: Research,
   "valuation-gaps": ValuationGaps,
   "portfolio-rules": PortfolioRulesCard,
+  "coming-up": ComingUp,
 };
+
+/** The catalyst calendar's next 30 days (issue #115): reporting dates, dividends, RBA decisions, index rebalances, typed-in dates. */
+function ComingUp({ data }: { data: DashboardData }) {
+  return (
+    <Card title="Coming up" headingId="coming-up" wide>
+      {data.upcoming.length === 0 ? (
+        <p className="text-sm text-muted">Nothing in the next {COMING_UP_DAYS} days.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm" aria-label={`Dates in the next ${COMING_UP_DAYS} days`}>
+          {data.upcoming.map((e) => (
+            <li key={e.id} className="flex flex-col">
+              <span>
+                <span className="tabular-nums">{e.eventDate}</span>{" "}
+                {e.securityId ? (
+                  <Link className="font-medium hover:underline" href={`/research/security/${e.securityId}`}>
+                    {e.ticker}
+                  </Link>
+                ) : (
+                  <span className="font-medium">Market</span>
+                )}
+                : {e.title}
+              </span>
+              <span className="text-muted">
+                {e.sourceUrl ? (
+                  <a className="underline" href={e.sourceUrl} rel="noreferrer" target="_blank">
+                    {e.sourceDescription}
+                  </a>
+                ) : (
+                  e.sourceDescription
+                )}
+              </span>
+              {e.watch.length > 0 && <span>Watch: {e.watch.join("; ")}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  );
+}
 
 /** Choose, order and hide widgets (issue #105). Plain forms: no client JavaScript. */
 function ArrangeDashboard({ layout }: { layout: WidgetSetting[] }) {

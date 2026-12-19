@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationsRepository } from "@/core/db/repositories/automations";
+import { loadCalendar } from "@/core/catalysts/load";
 import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -34,6 +35,7 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   const vapid = vapidConfigFromEnv();
   return {
     catalysts: catalystsRepository(db, userId),
+    calendar: (today, to, ids) => loadCalendar(db, userId, today, today, to, { securityIds: ids }),
     events: eventsRepository(db, userId),
     async interest(today) {
       const snapshot = await portfolioSnapshot(db, userId, today);
