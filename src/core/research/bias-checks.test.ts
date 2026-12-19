@@ -33,6 +33,29 @@ describe("biasChecks", () => {
     expect(biasChecks({ ...base, theses, information: [{ kind: "note", date: d("2026-03-15"), label: "n" }] })).toHaveLength(1);
   });
 
+  it("flags conviction raised without new research, bear case or valuation, and clears it when there was some", () => {
+    // Prices flat: only the conviction check can fire.
+    const flat = [{ date: d("2026-01-02"), close: toDecimal("10") }];
+    const theses = [
+      { id: "t1", versionNumber: 1, createdOn: d("2026-01-02"), conviction: 3 },
+      { id: "t2", versionNumber: 2, createdOn: d("2026-02-01"), conviction: 4 },
+      { id: "t3", versionNumber: 3, createdOn: d("2026-03-01"), conviction: 2 },
+      { id: "t4", versionNumber: 4, createdOn: d("2026-04-01"), conviction: null },
+    ];
+    expect(biasChecks({ ...base, closes: flat, theses })).toEqual([
+      {
+        kind: "conviction_without_evidence",
+        on: "2026-02-01",
+        message: "Conviction went from 3 to 4 of 5 in thesis v2, with no new research, bear case or valuation since v1 (2026-01-02).",
+        records: ["t1", "t2"],
+      },
+    ]);
+    const withValuation = { ...base, closes: flat, theses, information: [{ kind: "valuation" as const, date: d("2026-01-20"), label: "Valuation v2" }] };
+    expect(biasChecks(withValuation)).toEqual([]);
+    // A note is not new evidence.
+    expect(biasChecks({ ...base, closes: flat, theses, information: [{ kind: "note" as const, date: d("2026-01-20"), label: "Note" }] })).toHaveLength(1);
+  });
+
   it("does not flag a fall under the threshold", () => {
     const theses = [
       { id: "t1", versionNumber: 1, createdOn: d("2026-01-02") },
