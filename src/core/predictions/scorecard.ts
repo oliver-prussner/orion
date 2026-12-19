@@ -1,0 +1,61 @@
+import { calibrationBuckets, meanScore, summariseErrors, type CalibrationBucket, type Decimal, type ErrorSummary, type ProbabilityEvent } from "@/core/finance";
+import type { PredictionKind } from "./from-valuation";
+
+/** One ledger row, as the scorecard needs it. */
+export interface ScorecardRow {
+  readonly kind: PredictionKind;
+  readonly horizonYears: number;
+  readonly riskTier: string | null;
+  readonly sector: string | null;
+  readonly brierScore: Decimal | null;
+  readonly error: Decimal | null;
+  readonly resolved: boolean;
+  /** Scenario predictions once resolved: each scenario's probability and whether it was the closest. */
+  readonly events: readonly ProbabilityEvent[];
+}
+
+export interface GroupScore {
+  readonly group: string;
+  readonly count: number;
+  readonly meanBrier: Decimal | null;
+}
+
+export interface Scorecard {
+  readonly total: number;
+  readonly resolved: number;
+  readonly pending: number;
+  readonly probabilities: { readonly count: number; readonly meanBrier: Decimal | null };
+  readonly byRiskTier: readonly GroupScore[];
+  readonly bySector: readonly GroupScore[];
+  readonly calibration: readonly CalibrationBucket[];
+  readonly returnsByHorizon: readonly (ErrorSummary & { readonly horizonYears: number })[];
+}
+
+function groupScores(rows: readonly ScorecardRow[], key: (r: ScorecardRow) => string): GroupScore[] {
+  const groups = new Map<string, Decimal[]>();
+  for (const r of rows) {
+    if (!r.brierScore) continue;
+    const k = key(r);
+    groups.set(k, [...(groups.get(k) ?? []), r.brierScore]);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([group, scores]) => ({ group, count: scores.length, meanBrier: meanScore(scores) }));
+}
+
+/** Sums up the ledger: Brier scores overall, by risk tier and sector, calibration, and expected-return errors (issue #196). */
+export function buildScorecard(rows: readonly ScorecardRow[]): Scorecard {
+  const scored = rows.filter((r) => r.resolved && r.kind === "scenario_probabilities" && r.brierScore);
+  const horizons = [...new Set(rows.filter((r) => r.kind === "expected_return").map((r) => r.horizonYears))].sort((a, b) => a - b);
+  return {
+    total: rows.length,
+    resolved: rows.filter((r) => r.resolved).length,
+    pending: rows.filter((r) => !r.resolved).length,
+    probabilities: { count: scored.length, meanBrier: meanScore(scored.map((r) => r.brierScore!)) },
+    byRiskTier: groupScores(scored, (r) => r.riskTier ?? "none"),
+    bySector: groupScores(scored, (r) => r.sector ?? "none"),
+    calibration: calibrationBuckets(scored.flatMap((r) => r.events)),
+    returnsByHorizon: horizons.map((h) => ({
+      horizonYears: h,
+      ...summariseErrors(rows.filter((r) => r.kind === "expected_return" && r.horizonYears === h && r.resolved && r.error).map((r) => r.error!)),
+    })),
+  };
+}

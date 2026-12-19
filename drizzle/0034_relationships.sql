@@ -57,7 +57,8 @@ CREATE POLICY "entities_delete_own" ON "entities" AS PERMISSIVE FOR DELETE TO "a
 CREATE POLICY "relationships_select_own" ON "relationships" AS PERMISSIVE FOR SELECT TO "authenticated" USING ("relationships"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "relationships_insert_own" ON "relationships" AS PERMISSIVE FOR INSERT TO "authenticated" WITH CHECK ("relationships"."user_id" = (select auth.uid()));--> statement-breakpoint
 CREATE POLICY "relationships_update_own" ON "relationships" AS PERMISSIVE FOR UPDATE TO "authenticated" USING ("relationships"."user_id" = (select auth.uid())) WITH CHECK ("relationships"."user_id" = (select auth.uid()));--> statement-breakpoint
-CREATE POLICY "relationships_delete_own" ON "relationships" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("relationships"."user_id" = (select auth.uid()));--> statement-breakpoint
+CREATE POLICY "relationships_delete_own" ON "relationships" AS PERMISSIVE FOR DELETE TO "authenticated" USING ("relationships"."user_id" = (select auth.uid()));
+--> statement-breakpoint
 CREATE TRIGGER entities_set_updated_at BEFORE UPDATE ON public.entities FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();
 --> statement-breakpoint
 CREATE TRIGGER relationships_set_updated_at BEFORE UPDATE ON public.relationships FOR EACH ROW EXECUTE FUNCTION public.set_updated_at();

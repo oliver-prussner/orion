@@ -15,6 +15,7 @@ import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
 import { BearCaseImportForm, BearCaseInstructionsForm } from "./bear-case-forms";
 import { deleteNoteAction } from "./journal-actions";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { PredictionsSection } from "./predictions-section";
 import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
@@ -218,6 +219,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         today={today}
         decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
       />
+
+      <PredictionsSection db={db} userId={user.id} securityId={securityId} />
 
       <section aria-labelledby="notes" className="flex flex-col gap-3">
         <h2 id="notes" className="text-lg font-semibold">

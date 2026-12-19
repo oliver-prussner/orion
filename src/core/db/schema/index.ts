@@ -19,3 +19,4 @@ export * from "./catalysts";
 export * from "./classifications";
 export * from "./bear-cases";
 export * from "./relationships";
+export * from "./predictions";

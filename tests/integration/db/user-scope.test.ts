@@ -9,6 +9,10 @@ import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { predictionsRepository } from "@/core/db/repositories/predictions";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { plainDate } from "@/core/finance";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { usersRepository } from "@/core/db/repositories/users";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -224,6 +228,21 @@ describe("user scope", () => {
     expect(await bob.unreadAlertCount()).toBe(0);
     expect(await bob.setEnabled(a.id, false)).toBeNull();
     expect(await alice.unreadAlertCount()).toBe(1);
+  });
+
+  it("predictions repository functions never return or resolve another user's predictions", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "PRS", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: security.id, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: {} });
+    const alice = predictionsRepository(db, ALICE);
+    const bob = predictionsRepository(db, BOB);
+    expect(await bob.syncFromValuations()).toBe(0);
+    expect(await alice.syncFromValuations()).toBe(4);
+    expect(await bob.list()).toEqual([]);
+    expect(await bob.due(plainDate("2040-01-01"))).toEqual([]);
+    const [p] = await alice.list(security.id);
+    await expect(
+      bob.recordResolution(p!.id, { resolvedOn: plainDate("2030-01-01"), outcome: {} as never, brierScore: null, error: null }),
+    ).rejects.toThrow();
   });
 
   it("connector consents are written to the consenting user's audit log only", async () => {

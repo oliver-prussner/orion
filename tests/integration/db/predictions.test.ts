@@ -1,0 +1,92 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { currency, plainDate, toDecimal } from "@/core/finance";
+import type { JobContext } from "@/core/jobs/runner";
+import { resolvePredictionsHandler } from "@/core/jobs/handlers/resolve-predictions";
+import type { PriceBar } from "@/core/marketdata/types";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up security and prices; real holdings never go in the repository.
+const ALICE = "00000000-0000-4000-8000-00000000000a";
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let securityId: string;
+
+const bar = (date: string, close: string): PriceBar => ({
+  date: plainDate(date),
+  open: null,
+  high: null,
+  low: null,
+  close: toDecimal(close),
+  adjustedClose: null,
+  volume: null,
+  currency: currency("AUD"),
+});
+
+const ctx = (day: string) => ({ job: { payload: { day } }, step: <T>(_key: string, fn: () => Promise<T>) => fn() }) as unknown as JobContext;
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice@example.com");
+  const sec = await client.query<{ id: string }>(
+    `insert into securities (exchange_id, ticker, name, type, currency) select id, 'PRD', 'Prediction Test Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+  );
+  securityId = sec.rows[0]!.id;
+  // Example inputs: price 12 on 2026-12-15, probabilities 25/50/25.
+  await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+});
+
+describe("predictions ledger", () => {
+  it("reads predictions from valuation versions once", async () => {
+    const ledger = predictionsRepository(db, ALICE);
+    expect(await ledger.syncFromValuations()).toBe(4);
+    expect(await ledger.syncFromValuations()).toBe(0);
+    const rows = await ledger.list(securityId);
+    // Enum order: scenario probabilities first.
+    expect(rows.map((r) => [r.kind, r.horizonYears, r.resolvesOn])).toEqual([
+      ["scenario_probabilities", 3, "2029-12-15"],
+      ["expected_return", 1, "2027-12-15"],
+      ["expected_return", 3, "2029-12-15"],
+      ["expected_return", 5, "2031-12-15"],
+    ]);
+    expect(rows.every((r) => r.madeOn === "2026-12-15" && r.resolution === null && r.ticker === "PRD")).toBe(true);
+    expect(await usersWithValuations(db)).toEqual([ALICE]);
+    const audit = await client.query("select 1 from audit_log where entity_type = 'predictions'");
+    expect(audit.rows).toHaveLength(1);
+  });
+
+  it("refuses to change a prediction", async () => {
+    await expect(client.query("update predictions set statement = 'better' where user_id = $1", [ALICE])).rejects.toThrow(/immutable/);
+    await expect(client.query("delete from predictions where user_id = $1", [ALICE])).rejects.toThrow(/immutable/);
+  });
+
+  it("resolves the due ones from stored prices and dividends in the daily job", async () => {
+    await pricesRepository(db).upsert(securityId, [bar("2027-12-14", "13")], { provider: "fake", licence: "personal", retrievedAt: new Date("2027-12-15T00:00:00Z") });
+    await corporateActionsRepository(db).upsert(
+      securityId,
+      [{ type: "dividend", exDate: plainDate("2027-06-01"), payDate: null, amount: toDecimal("0.2"), currency: currency("AUD"), frankingPercent: null }],
+      { provider: "fake", licence: "personal", retrievedAt: new Date("2027-06-02T00:00:00Z") },
+    );
+    const handler = resolvePredictionsHandler({
+      users: () => usersWithValuations(db),
+      predictionsFor: (userId) => predictionsRepository(db, userId),
+      prices: pricesRepository(db),
+      actions: corporateActionsRepository(db),
+    });
+    expect(await handler(ctx("2027-12-16"))).toEqual({ day: "2027-12-16", added: 0, resolved: 1, waiting: 0 });
+    const oneYear = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.horizonYears === 1)!;
+    // 13 + 0.2 dividend from 12: 10% realised
+    expect(oneYear.resolution).toMatchObject({ resolvedOn: "2027-12-14" });
+    expect(oneYear.resolution!.outcome.realisedValue).toBe("13.2");
+    expect(toDecimal(oneYear.resolution!.outcome.realisedYearlyReturn).toFixed(6)).toBe("0.100000");
+    expect(oneYear.resolution!.error).not.toBeNull();
+    // Resolved once only.
+    expect(await handler(ctx("2027-12-17"))).toEqual({ day: "2027-12-17", added: 0, resolved: 0, waiting: 0 });
+    await expect(client.query("update prediction_resolutions set error = 0")).rejects.toThrow(/immutable/);
+  });
+});
