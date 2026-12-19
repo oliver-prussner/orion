@@ -1,4 +1,5 @@
 import { toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { inflectionCompany, MIN_INFLECTION_REVENUE } from "./inflection";
 import { prescreenCompany, rankPrescreens, type PrescreenResult } from "./prescreen";
 import { universeCompanyFigures, type UniverseFigure } from "./universe";
 
@@ -6,7 +7,8 @@ import { universeCompanyFigures, type UniverseFigure } from "./universe";
  * Does the discovery pre-screen (D-048) pick businesses that stay good? A
  * fundamentals-only backtest on free SEC frames: companies are pre-screened on
  * years Y-1 and Y as the monthly job would have, then their figures two years
- * later (Y+2) are compared between the top tenth and the rest. Prices are not
+ * later (Y+2) are compared between the top tenth and the rest, and with the
+ * inflection screen's companies (turning up on Y-2 to Y) and all companies. Prices are not
  * used: there is no free multi-year price history for the whole US market, so
  * this checks business quality persisting, not share-price returns.
  */
@@ -28,6 +30,10 @@ export interface BacktestYear {
   readonly prescreened: number;
   readonly top: CohortOutcome;
   readonly rest: CohortOutcome;
+  /** Inflection screen (two or more checks passed), compared in the same years. */
+  readonly turning: CohortOutcome;
+  /** Every company over the inflection screen's revenue floor in the base year: the baseline. */
+  readonly all: CohortOutcome;
 }
 
 /** Top tenth of the ranked pre-screen (at least one company). */
@@ -86,11 +92,23 @@ export function backtestYear(figures: readonly UniverseFigure[], baseYear: numbe
   }
   const ranked = rankPrescreens(results).map((r) => r.cik);
   const topCount = Math.max(1, Math.ceil(ranked.length * TOP_SHARE.toNumber()));
+  const turning: string[] = [];
+  const all: string[] = [];
+  for (const [cik, list] of byCik) {
+    const periods = universeCompanyFigures(cik, list, [baseYear - 2, baseYear - 1, baseYear]).periods;
+    const revenue = periods.find((p) => p.fiscalPeriod === `CY${baseYear}`)?.lines.revenue;
+    if (!revenue || revenue.lessThan(MIN_INFLECTION_REVENUE)) continue;
+    all.push(cik);
+    if (inflectionCompany(cik, periods, asOf)) turning.push(cik);
+  }
+  const later = baseYear + 2;
   return {
     baseYear,
     prescreened: ranked.length,
-    top: cohortOutcome(ranked.slice(0, topCount), byCik, baseYear, baseYear + 2),
-    rest: cohortOutcome(ranked.slice(topCount), byCik, baseYear, baseYear + 2),
+    top: cohortOutcome(ranked.slice(0, topCount), byCik, baseYear, later),
+    rest: cohortOutcome(ranked.slice(topCount), byCik, baseYear, later),
+    turning: cohortOutcome(turning, byCik, baseYear, later),
+    all: cohortOutcome(all, byCik, baseYear, later),
   };
 }
 
@@ -99,5 +117,11 @@ export function backtestReport(years: readonly BacktestYear[]): string[] {
   const pct = (d: Decimal | null) => (d === null ? "n/a" : `${d.times(100).toFixed(1)}%`);
   const row = (label: string, c: CohortOutcome) =>
     `  ${label}: ${c.companies} companies; still reporting ${pct(c.stillReporting)}; median revenue growth ${pct(c.medianRevenueGrowth)} a year; median operating margin ${pct(c.medianOperatingMargin)}; positive free cash flow ${pct(c.positiveFreeCashFlow)}`;
-  return years.flatMap((y) => [`Pre-screen CY${y.baseYear} (${y.prescreened} companies), outcomes in CY${y.baseYear + 2}:`, row("top tenth", y.top), row("rest", y.rest)]);
+  return years.flatMap((y) => [
+    `Pre-screen CY${y.baseYear} (${y.prescreened} companies), outcomes in CY${y.baseYear + 2}:`,
+    row("top tenth", y.top),
+    row("rest", y.rest),
+    row("turning up (inflection)", y.turning),
+    row("all over US$50m", y.all),
+  ]);
 }

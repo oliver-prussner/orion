@@ -1,15 +1,20 @@
-import { plainDate, type PlainDate } from "@/core/finance";
-import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, type UniverseFigure } from "@/core/research/universe";
+import { addDays, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
 import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
-import { prescreenSignal } from "@/core/research/signals";
+import { inflectionSignal, prescreenSignal } from "@/core/research/signals";
+import { INFLECTION_LABELS, INSIDER_LOOKBACK_DAYS, inflectionCompany, rankInflections, withInsiderBuying, type InflectionResult } from "@/core/research/inflection";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { isFirstSaturday } from "./sync-universe";
 
 export const RANK_UNIVERSE_JOB = "rank-universe";
+/** At most this many companies turning up are opened a run, on top of the pre-screen's. */
+export const INFLECTION_CANDIDATES = 10;
+/** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
+export const INSIDER_LOOKUPS = 30;
 
 const SOURCE = "SEC XBRL frames (free), Orion ratio library";
 
@@ -25,6 +30,18 @@ export function prescreenUniverse(figures: readonly UniverseFigure[], years: rea
   return rankPrescreens(results);
 }
 
+/** Every company's inflection checks on three years of stored universe figures, most checks passed first (flagged ones only). */
+export function inflectionUniverse(figures: readonly UniverseFigure[], latestYear: number, asOf: PlainDate): InflectionResult[] {
+  const byCik = new Map<string, UniverseFigure[]>();
+  for (const f of figures) byCik.set(f.cik, [...(byCik.get(f.cik) ?? []), f]);
+  const results: InflectionResult[] = [];
+  for (const [cik, list] of byCik) {
+    const r = inflectionCompany(cik, universeCompanyFigures(cik, list, [latestYear - 2, latestYear - 1, latestYear]).periods, asOf);
+    if (r) results.push(r);
+  }
+  return rankInflections(results);
+}
+
 /**
  * Monthly discovery (issue #203, intelligence design Phase 1): after the
  * universe sync on the first Saturday of the month, pre-screens every US filer
@@ -38,6 +55,8 @@ export function rankUniverseHandler(deps: {
   ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal" | "pipeline">;
   followed: (userId: string) => Promise<Set<string>>;
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
+  /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
+  insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
   anyDay?: boolean;
 }): JobHandler {
   return async (ctx) => {
@@ -48,17 +67,29 @@ export function rankUniverseHandler(deps: {
 
     const year = latestCompleteYear(day);
     const years = [year - 1, year];
-    const periods = [...new Set(years.flatMap((y) => UNIVERSE_CONCEPTS.map((c) => framePeriod(c, y))))];
+    const periods = universeStoredPeriods(Math.max(...years));
     const [figures, companies] = await Promise.all([deps.universe.figures(periods), deps.universe.companies()]);
     const prescreens = prescreenUniverse(figures, years, day);
     const ranked = prescreens.map((r) => r.cik);
     const results = new Map(prescreens.map((r) => [r.cik, r]));
     const byCik = new Map<string, UniverseCompany>(companies.map((c) => [c.cik, c]));
     // Only listed companies Orion can follow count towards the rank shown.
-    const listed = ranked.filter((cik) => {
+    const isListed = (cik: string) => {
       const c = byCik.get(cik);
       return c ? universeListing(c) !== null : false;
-    });
+    };
+    const listed = ranked.filter(isListed);
+    let inflections = inflectionUniverse(figures, year, day).filter((r) => isListed(r.cik));
+    if (deps.insiderBuys && inflections.length > 0) {
+      const lookup = deps.insiderBuys;
+      const since = addDays(day, -INSIDER_LOOKBACK_DAYS);
+      const bought = await ctx.step("insider-buying", async () => {
+        const out: Record<string, string | null> = {};
+        for (const r of inflections.slice(0, INSIDER_LOOKUPS)) out[r.cik] = (await lookup(r.cik, since))?.toString() ?? null;
+        return out;
+      });
+      inflections = rankInflections(inflections.map((r) => (r.cik in bought ? withInsiderBuying(r, bought[r.cik] == null ? null : toDecimal(bought[r.cik]!)) : r)));
+    }
 
     let opened = 0;
     let recorded = 0;
@@ -95,12 +126,37 @@ export function rankUniverseHandler(deps: {
           taken += 1;
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
+          skip.add(security.id);
+        }
+        // Inflection screen: companies turning up, a separate list so change is not crowded out by quality.
+        let turning = 0;
+        for (const [i, r] of inflections.entries()) {
+          if (turning >= INFLECTION_CANDIDATES) break;
+          const company = byCik.get(r.cik)!;
+          const listing = universeListing(company)!;
+          const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
+          if (existing && skip.has(existing.id)) continue;
+          const security = existing ?? (await ensureUniverseSecurity(deps.securities, company, userId, "Inflection screen: name and listing from SEC's company list"));
+          if (!security) continue;
+          const signal = inflectionSignal({
+            rank: i + 1,
+            ranked: inflections.length,
+            passed: r.passed.map((c) => INFLECTION_LABELS[c]),
+            measured: r.measured.length,
+            lines: r.lines,
+            period: r.period,
+            periodEnd: r.periodEnd,
+          });
+          const out = await ideas.recordSignal(security.id, signal, `inflection:CY${year}`, day);
+          turning += 1;
+          if (out.recorded) rec += 1;
+          if (out.openedIdea) open += 1;
         }
         return { rec, open };
       });
       recorded += r.rec;
       opened += r.open;
     }
-    return { day, year, prescreened: ranked.length, listed: listed.length, recorded, opened };
+    return { day, year, prescreened: ranked.length, listed: listed.length, turning: inflections.length, recorded, opened };
   };
 }

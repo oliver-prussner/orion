@@ -21,6 +21,8 @@ export interface UniverseConcept {
   readonly concepts: readonly string[];
   /** A balance at the year end (frame period CY2025Q4I) rather than a total for the year (CY2025). */
   readonly instant: boolean;
+  /** Frame unit; US dollars unless said. */
+  readonly unit?: "USD" | "shares";
 }
 
 export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
@@ -34,7 +36,12 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
   { metric: "total_liabilities", concepts: ["Liabilities"], instant: true },
   { metric: "long_term_debt", concepts: ["LongTermDebtNoncurrent"], instant: true },
   { metric: "shareholders_equity", concepts: ["StockholdersEquity"], instant: true },
+  // Inflection screen: falling share count (buybacks).
+  { metric: "diluted_shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], instant: false, unit: "shares" },
 ];
+
+/** Revenue is also read for the year before the two universe years, so the inflection screen can see growth speeding up. */
+const REVENUE_HISTORY = UNIVERSE_CONCEPTS.filter((c) => c.metric === "revenue");
 
 export const BALANCE_TOLERANCE_DAYS = 100;
 
@@ -43,9 +50,30 @@ export function framePeriod(concept: UniverseConcept, year: number): string {
   return concept.instant ? `CY${year}Q4I` : `CY${year}`;
 }
 
-/** Every frame the sync reads for the given years, in a stable order. */
-export function universeFrameRequests(years: readonly number[]): { concept: string; metric: StandardLineCode; period: string; year: number }[] {
-  return years.flatMap((year) => UNIVERSE_CONCEPTS.flatMap((c) => c.concepts.map((concept) => ({ concept, metric: c.metric, period: framePeriod(c, year), year }))));
+export interface UniverseFrameRequest {
+  readonly concept: string;
+  readonly metric: StandardLineCode;
+  readonly unit: "USD" | "shares";
+  readonly period: string;
+  readonly year: number;
+}
+
+const requestsFor = (concepts: readonly UniverseConcept[], year: number): UniverseFrameRequest[] =>
+  concepts.flatMap((c) => c.concepts.map((concept) => ({ concept, metric: c.metric, unit: c.unit ?? "USD", period: framePeriod(c, year), year })));
+
+/** Every frame read for the given years, in a stable order. */
+export function universeFrameRequests(years: readonly number[]): UniverseFrameRequest[] {
+  return years.flatMap((year) => requestsFor(UNIVERSE_CONCEPTS, year));
+}
+
+/** What the monthly sync reads for the latest complete year: every concept for it and the year before, plus revenue a year earlier. */
+export function universeSyncRequests(latestYear: number): UniverseFrameRequest[] {
+  return [...requestsFor(REVENUE_HISTORY, latestYear - 2), ...universeFrameRequests([latestYear - 1, latestYear])];
+}
+
+/** Frame periods stored by the sync for the latest complete year (for reading them back). */
+export function universeStoredPeriods(latestYear: number): string[] {
+  return [...new Set(universeSyncRequests(latestYear).map((r) => r.period))];
 }
 
 /** The latest calendar year whose frames are reasonably complete: filers have about 90 days after a December year end. */

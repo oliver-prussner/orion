@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
-import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, type UniverseFigure } from "./universe";
+import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "./universe";
 
 // Made-up companies; figures hand-checked below.
 const fig = (metric: string, concept: string, period: string, periodEnd: string, value: string): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd: plainDate(periodEnd), value: toDecimal(value) });
@@ -27,9 +27,17 @@ describe("universe figures", () => {
   it("lists every frame for the years, yearly totals as CY and balances as year-end instants", () => {
     const requests = universeFrameRequests([2025]);
     expect(requests).toHaveLength(UNIVERSE_CONCEPTS.reduce((n, c) => n + c.concepts.length, 0));
-    expect(requests).toContainEqual({ concept: "Revenues", metric: "revenue", period: "CY2025", year: 2025 });
-    expect(requests).toContainEqual({ concept: "StockholdersEquity", metric: "shareholders_equity", period: "CY2025Q4I", year: 2025 });
+    expect(requests).toContainEqual({ concept: "Revenues", metric: "revenue", unit: "USD", period: "CY2025", year: 2025 });
+    expect(requests).toContainEqual({ concept: "StockholdersEquity", metric: "shareholders_equity", unit: "USD", period: "CY2025Q4I", year: 2025 });
+    expect(requests).toContainEqual({ concept: "WeightedAverageNumberOfDilutedSharesOutstanding", metric: "diluted_shares", unit: "shares", period: "CY2025", year: 2025 });
     expect(framePeriod(UNIVERSE_CONCEPTS[0]!, 2024)).toBe("CY2024");
+  });
+
+  it("syncs two years of every concept plus revenue a year earlier, for the inflection screen", () => {
+    const sync = universeSyncRequests(2025);
+    expect(sync.filter((r) => r.year === 2023).map((r) => r.concept)).toEqual(["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"]);
+    expect(sync.filter((r) => r.year === 2024)).toHaveLength(universeFrameRequests([2024]).length);
+    expect(universeStoredPeriods(2025)).toContain("CY2023");
   });
 
   it("takes the last calendar year once filers have had time to report", () => {
