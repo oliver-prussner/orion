@@ -1,5 +1,5 @@
 {
-  "id": "7f6cca19-4ac0-4185-8bc1-42708d13fde7",
+  "id": "e5af0ea8-26fa-41ff-adb8-e38a899c6bd7",
   "prevId": "7b05354c-adb6-4558-b047-f5431bd15ccf",
   "version": "7",
   "dialect": "postgresql",
@@ -10631,6 +10631,189 @@
       },
       "isRLSEnabled": true
     },
+    "public.claim_checks": {
+      "name": "claim_checks",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "claim_id": {
+          "name": "claim_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "verdict": {
+          "name": "verdict",
+          "type": "claim_check_verdict",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "excerpt": {
+          "name": "excerpt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source_read_on": {
+          "name": "source_read_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "checked_by": {
+          "name": "checked_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "claim_check_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "claim_checks_claim_idx": {
+          "name": "claim_checks_claim_idx",
+          "columns": [
+            {
+              "expression": "claim_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "claim_checks_user_id_users_id_fk": {
+          "name": "claim_checks_user_id_users_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "claim_checks_claim_id_claims_id_fk": {
+          "name": "claim_checks_claim_id_claims_id_fk",
+          "tableFrom": "claim_checks",
+          "tableTo": "claims",
+          "columnsFrom": [
+            "claim_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "claim_checks_select_own": {
+          "name": "claim_checks_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_insert_own": {
+          "name": "claim_checks_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        },
+        "claim_checks_update_own": {
+          "name": "claim_checks_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"claim_checks\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"claim_checks\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "claim_checks_excerpt": {
+          "name": "claim_checks_excerpt",
+          "value": "(verdict = 'not_found') or char_length(btrim(coalesce(excerpt, ''))) between 1 and 2000"
+        },
+        "claim_checks_excerpt_length": {
+          "name": "claim_checks_excerpt_length",
+          "value": "excerpt is null or char_length(excerpt) <= 2000"
+        },
+        "claim_checks_note_length": {
+          "name": "claim_checks_note_length",
+          "value": "note is null or char_length(btrim(note)) between 1 and 1000"
+        },
+        "claim_checks_checked_by": {
+          "name": "claim_checks_checked_by",
+          "value": "char_length(checked_by) between 1 and 200"
+        },
+        "claim_checks_decided": {
+          "name": "claim_checks_decided",
+          "value": "(status = 'pending') = (decided_at is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.claim_reviews": {
       "name": "claim_reviews",
       "schema": "",
@@ -11108,197 +11291,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.valuation_drafts": {
-      "name": "valuation_drafts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "inputs": {
-          "name": "inputs",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "valuation_draft_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'pending'"
-        },
-        "used_version_id": {
-          "name": "used_version_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "decided_at": {
-          "name": "decided_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "valuation_drafts_user_security_status_idx": {
-          "name": "valuation_drafts_user_security_status_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "valuation_drafts_user_id_users_id_fk": {
-          "name": "valuation_drafts_user_id_users_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "valuation_drafts_security_id_securities_id_fk": {
-          "name": "valuation_drafts_security_id_securities_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "valuation_drafts_used_version_id_valuation_versions_id_fk": {
-          "name": "valuation_drafts_used_version_id_valuation_versions_id_fk",
-          "tableFrom": "valuation_drafts",
-          "tableTo": "valuation_versions",
-          "columnsFrom": [
-            "used_version_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "valuation_drafts_select_own": {
-          "name": "valuation_drafts_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "valuation_drafts_insert_own": {
-          "name": "valuation_drafts_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "valuation_drafts_update_own": {
-          "name": "valuation_drafts_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"valuation_drafts\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"valuation_drafts\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "valuation_drafts_notes_length": {
-          "name": "valuation_drafts_notes_length",
-          "value": "notes is null or char_length(notes) <= 5000"
-        },
-        "valuation_drafts_source_length": {
-          "name": "valuation_drafts_source_length",
-          "value": "char_length(source) between 1 and 200"
-        },
-        "valuation_drafts_decided": {
-          "name": "valuation_drafts_decided",
-          "value": "(status = 'pending') = (decided_at is null)"
-        },
-        "valuation_drafts_used_version": {
-          "name": "valuation_drafts_used_version",
-          "value": "(status = 'used') = (used_version_id is not null)"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -11705,6 +11697,24 @@
         "opportunity"
       ]
     },
+    "public.claim_check_status": {
+      "name": "claim_check_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "accepted",
+        "dismissed"
+      ]
+    },
+    "public.claim_check_verdict": {
+      "name": "claim_check_verdict",
+      "schema": "public",
+      "values": [
+        "supported",
+        "contradicted",
+        "not_found"
+      ]
+    },
     "public.claim_verdict": {
       "name": "claim_verdict",
       "schema": "public",
@@ -11731,15 +11741,6 @@
       "values": [
         "pending",
         "imported",
-        "discarded"
-      ]
-    },
-    "public.valuation_draft_status": {
-      "name": "valuation_draft_status",
-      "schema": "public",
-      "values": [
-        "pending",
-        "used",
         "discarded"
       ]
     }

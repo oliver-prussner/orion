@@ -2,7 +2,8 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { sydneyDate, WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { sydneyDate, trackedSecurities, WatchlistNotFoundError, watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { watchlistRows } from "@/modules/watchlists/services/watchlist-items";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -158,5 +159,36 @@ describe("security search", () => {
     expect((await repo.search("100%")).map((s) => s.ticker)).toEqual(["WLB"]);
     expect(await repo.search("_")).toEqual([]);
     expect(await repo.search("  ")).toEqual([]);
+  });
+});
+
+describe("trackedSecurities", () => {
+  it("lists every active security held, taken over into or watched, once each", async () => {
+    const { client: c, db: fresh } = await createTestDatabase();
+    await createUser(c, ALICE, "alice@example.com");
+    await createUser(c, BOB, "bob@example.com");
+    await c.query(`insert into exchanges (code, mic, name, country, currency, time_zone) values ('TST', 'XTST', 'Test', 'AU', 'AUD', 'Australia/Sydney')`);
+    const secs = await c.query<{ id: string; ticker: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency, isin)
+       select id, t, t, 'stock', 'AUD', i from exchanges, (values ('HLD', 'AU000000HLD1'), ('NEW', null), ('WCH', null), ('OLD', null), ('NONE', null)) v(t, i)
+       where code = 'TST' returning id, ticker`,
+    );
+    const id = Object.fromEntries(secs.rows.map((r) => [r.ticker, r.id])) as Record<string, string>;
+    const account = await portfolioRepository(fresh, ALICE).createAccount({ name: "T", baseCurrency: "AUD" });
+    const alice = portfolioRepository(fresh, ALICE);
+    await alice.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-01-02", securityId: id.HLD!, quantity: "10", price: "1", amount: "10", currency: "AUD" });
+    await alice.addTransaction({ accountId: account.id, type: "takeover", tradeDate: "2026-02-02", securityId: id.HLD!, relatedSecurityId: id.NEW!, quantity: "1", relatedQuantity: "1", currency: "AUD" });
+    await alice.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-01-02", securityId: id.OLD!, quantity: "1", price: "1", amount: "1", currency: "AUD" });
+    const bob = watchlistsRepository(fresh, BOB);
+    const list = await bob.createWatchlist({ name: "B" });
+    await bob.addItem({ watchlistId: list.id, securityId: id.WCH! });
+    await bob.addItem({ watchlistId: list.id, securityId: id.HLD! });
+    await c.query(`update securities set status = 'delisted', delisted_on = '2026-03-01' where ticker = 'OLD'`);
+
+    expect(await trackedSecurities(fresh)).toEqual([
+      { securityId: id.HLD, exchange: "TST", ticker: "HLD", isin: "AU000000HLD1" },
+      { securityId: id.NEW, exchange: "TST", ticker: "NEW", isin: null },
+      { securityId: id.WCH, exchange: "TST", ticker: "WCH", isin: null },
+    ]);
   });
 });
