@@ -1,7 +1,10 @@
 /**
- * The proof-of-value gate (D-032, thresholds D-033, ROADMAP §2a): whether
- * Orion has earned its first paid step. Measures 1 to 4 are counted from
- * Orion's data; measure 5 (review time) is ollie's judgement at the end.
+ * The proof-of-value gate (D-032, thresholds D-037 superseding D-033, ROADMAP
+ * §2a): whether Orion has earned its first paid step. Measures 1 to 4 are
+ * counted from Orion's data; measure 5 (review time) is ollie's judgement at
+ * the end. Measure 3 (alerts) is measured only once Orion has raised an
+ * event-driven alert; until then it is shown as not measured and does not
+ * hold the gate shut, because price alerts do not show what Orion adds.
  */
 
 export const PROOF_GATE = {
@@ -9,25 +12,33 @@ export const PROOF_GATE = {
   end: "2027-03-19",
   /** Share of buy and sell decisions that must have a thesis. */
   thesisShare: 1,
-  companiesWithResearchAndValuation: 10,
-  /** Share of rated alerts that must be rated worth reading... */
+  /** Companies with published research, a valuation and a published bear case. */
+  companiesWithResearchAndValuation: 5,
+  /** Share of rated event-driven alerts that must be rated worth reading... */
   worthReadingShare: 0.5,
-  /** ...counted only once this many alerts are rated. */
-  minimumRatings: 20,
+  /** ...counted only once this many are rated. */
+  minimumRatings: 10,
   decisionsChangedByOrion: 1,
 } as const;
+
+/** Automation kinds that react to news or events rather than to prices; only their alerts count for measure 3. */
+export const EVENT_ALERT_KINDS = ["events", "announcements", "thesis_broken"] as const;
 
 export interface ProofGateInputs {
   /** Buy and sell decisions made in the period. */
   readonly tradeDecisions: number;
   readonly tradeDecisionsWithThesis: number;
+  /** Companies with published research, at least one valuation version and a published bear case. */
   readonly companiesWithResearchAndValuation: number;
+  /** Event-driven alerts raised in the period (any rating or none). */
+  readonly eventAlerts: number;
+  /** Ratings below count event-driven alerts only. */
   readonly alertsRatedWorthReading: number;
   readonly alertsRatedNotUseful: number;
   readonly decisionsChangedByOrion: number;
 }
 
-export type MeasureStatus = "met" | "not_yet";
+export type MeasureStatus = "met" | "not_yet" | "not_measured";
 
 export interface ProofMeasure {
   readonly number: 1 | 2 | 3 | 4;
@@ -42,7 +53,7 @@ export interface ProofGate {
   readonly end: string;
   readonly daysLeft: number;
   readonly measures: readonly ProofMeasure[];
-  /** True when measures 1 to 4 are all met. */
+  /** True when measures 1, 2 and 4 are met, and measure 3 is met or not yet measured. */
   readonly open: boolean;
 }
 
@@ -65,20 +76,22 @@ export function evaluateProofGate(inputs: ProofGateInputs, today: string): Proof
     },
     {
       number: 2,
-      title: "Companies with published research and a valuation",
+      title: "Companies with published research, a valuation and a bear case",
       target: `At least ${g.companiesWithResearchAndValuation}`,
       progress: `${inputs.companiesWithResearchAndValuation} of ${g.companiesWithResearchAndValuation}`,
       status: inputs.companiesWithResearchAndValuation >= g.companiesWithResearchAndValuation ? "met" : "not_yet",
     },
     {
       number: 3,
-      title: "Alerts worth reading",
-      target: `At least half of rated alerts, from at least ${g.minimumRatings} ratings`,
+      title: "Event alerts worth reading",
+      target: `At least half of rated event alerts (news, announcements, broken theses), from at least ${g.minimumRatings} ratings`,
       progress:
-        ratings === 0
-          ? "No alerts rated yet"
+        inputs.eventAlerts === 0
+          ? "Not measured yet: Orion has raised no event alerts, so price alerts are not counted"
+          : ratings === 0
+          ? "No event alerts rated yet"
           : `${inputs.alertsRatedWorthReading} of ${ratings} rated worth reading (${percent(inputs.alertsRatedWorthReading, ratings)})${ratings < g.minimumRatings ? `; ${g.minimumRatings - ratings} more needed before this counts` : ""}`,
-      status: ratings >= g.minimumRatings && inputs.alertsRatedWorthReading >= ratings * g.worthReadingShare ? "met" : "not_yet",
+      status: inputs.eventAlerts === 0 ? "not_measured" : ratings >= g.minimumRatings && inputs.alertsRatedWorthReading >= ratings * g.worthReadingShare ? "met" : "not_yet",
     },
     {
       number: 4,
@@ -93,6 +106,6 @@ export function evaluateProofGate(inputs: ProofGateInputs, today: string): Proof
     end: g.end,
     daysLeft: Math.max(0, daysBetween(today, g.end)),
     measures,
-    open: measures.every((m) => m.status === "met"),
+    open: measures.every((m) => m.status !== "not_yet"),
   };
 }

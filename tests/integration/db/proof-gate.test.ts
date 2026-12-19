@@ -39,6 +39,14 @@ async function publishResearch(userId: string, securityId: string, hashChar: str
   return v.id;
 }
 
+async function bearCase(userId: string, securityId: string, status: "draft" | "published", hashChar: string) {
+  await client.query(
+    `insert into bear_cases (user_id, security_id, version_number, status, format_version, template_version, as_of, summary, arguments, why_the_market_might_be_right, verdict, produced_by, file_sha256, published_at)
+     values ($1, $2, 1, $3::bear_case_status, 1, 1, '2026-12-19', 'Made-up bear case.', '[]', 'Made-up.', 'moderate', 'test', $4, case when $3::text = 'published' then now() end)`,
+    [userId, securityId, status, hashChar.repeat(64)],
+  );
+}
+
 const alert = (securityId: string, key: string): NewAlert => ({
   securityId,
   materiality: "notable",
@@ -68,6 +76,7 @@ describe("proof gate counts", () => {
       tradeDecisions: 0,
       tradeDecisionsWithThesis: 0,
       companiesWithResearchAndValuation: 0,
+      eventAlerts: 0,
       alertsRatedWorthReading: 0,
       alertsRatedNotUseful: 0,
       decisionsChangedByOrion: 0,
@@ -82,11 +91,15 @@ describe("proof gate counts", () => {
     await journal.recordDecision({ securityId: secs[1]!, action: "hold", decidedOn: "2027-01-06", reasons: "r", changedByOrion: "Bear case." });
     await journal.recordDecision({ securityId: secs[0]!, action: "buy", decidedOn: "2026-12-01", reasons: "before the period", thesisId: thesis.id });
 
-    // Covered: research published and a valuation. Only research, or only valuation, does not count.
+    // Covered: research published, a valuation and a published bear case. Any one missing does not count.
     await publishResearch(ALICE, secs[0]!, "1");
     await valuationsRepository(db, ALICE).saveVersion({ securityId: secs[0]!, asOf: plainDate("2026-12-19"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+    await bearCase(ALICE, secs[0]!, "published", "a");
     await publishResearch(ALICE, secs[1]!, "2");
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: secs[1]!, asOf: plainDate("2026-12-19"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+    await bearCase(ALICE, secs[1]!, "draft", "b");
     await valuationsRepository(db, ALICE).saveVersion({ securityId: secs[2]!, asOf: plainDate("2026-12-19"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+    await bearCase(ALICE, secs[2]!, "published", "c");
 
     const repo = automationsRepository(db, ALICE);
     const a = await repo.create({ name: "proof", kind: "price_threshold", securityId: secs[0]!, config: { direction: "above", level: "10" }, schedule: "daily", minMateriality: "notable" });
@@ -97,12 +110,15 @@ describe("proof gate counts", () => {
     expect(await repo.rateAlert(alerts[1]!.id, "not_useful")).toBe(true);
 
     const counts = await proofGateRepository(db, ALICE).counts(PERIOD);
+    // Price alerts do not count (D-037): only alerts from event-driven automations do.
+    // No event-driven automation kind exists on this schema yet, so the alert counts stay at zero.
     expect(counts).toEqual({
       tradeDecisions: 2,
       tradeDecisionsWithThesis: 1,
       companiesWithResearchAndValuation: 1,
-      alertsRatedWorthReading: 1,
-      alertsRatedNotUseful: 1,
+      eventAlerts: 0,
+      alertsRatedWorthReading: 0,
+      alertsRatedNotUseful: 0,
       decisionsChangedByOrion: 2,
     });
     expect((await proofGateRepository(db, BOB).counts(PERIOD)).tradeDecisions).toBe(0);
