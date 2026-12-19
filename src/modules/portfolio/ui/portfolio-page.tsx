@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { signedInUser } from "@/core/auth/server";
@@ -19,6 +20,11 @@ export function PortfolioPage() {
     <section className="mx-auto max-w-5xl px-6 py-10">
       <h1 className="text-2xl font-semibold tracking-tight">{portfolioModule.label}</h1>
       <p className="mt-2 text-muted">{portfolioModule.summary}</p>
+      <p className="mt-2 text-sm">
+        <Link href="/portfolio/stress-test" className="underline">
+          Stress test your holdings
+        </Link>
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <PortfolioContent />
       </Suspense>
