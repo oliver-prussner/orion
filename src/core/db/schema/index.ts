@@ -17,6 +17,8 @@ export * from "./research-checklist";
 export * from "./policy";
 export * from "./catalysts";
 export * from "./classifications";
+export * from "./credibility";
+export * from "./coverage";
 export * from "./cash-flows";
 export * from "./bear-cases";
 export * from "./events";
