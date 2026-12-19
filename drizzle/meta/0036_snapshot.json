@@ -1,5 +1,5 @@
 {
-  "id": "e8792307-3523-42b7-853a-94ebeb2ed331",
+  "id": "52c28040-8e36-44c5-9aca-2cdc769ff7fe",
   "prevId": "876eab1b-992f-4994-9a3d-2e8df0d19084",
   "version": "7",
   "dialect": "postgresql",
@@ -4755,12 +4755,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "changed_by_orion": {
-          "name": "changed_by_orion",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4894,10 +4888,6 @@
         }
       },
       "checkConstraints": {
-        "investment_decisions_changed_by_orion_length": {
-          "name": "investment_decisions_changed_by_orion_length",
-          "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
-        },
         "investment_decisions_reasons_not_blank": {
           "name": "investment_decisions_reasons_not_blank",
           "value": "length(btrim(reasons)) > 0"
@@ -6267,19 +6257,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "rating": {
-          "name": "rating",
-          "type": "alert_rating",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "rated_at": {
-          "name": "rated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6435,10 +6412,6 @@
         }
       },
       "checkConstraints": {
-        "alerts_rating_dated": {
-          "name": "alerts_rating_dated",
-          "value": "(rating is null) = (rated_at is null)"
-        },
         "alerts_title_length": {
           "name": "alerts_title_length",
           "value": "char_length(title) between 1 and 200"
@@ -10498,14 +10471,6 @@
         "published"
       ]
     },
-    "public.alert_rating": {
-      "name": "alert_rating",
-      "schema": "public",
-      "values": [
-        "worth_reading",
-        "not_useful"
-      ]
-    },
     "public.automation_kind": {
       "name": "automation_kind",
       "schema": "public",
@@ -10514,7 +10479,8 @@
         "price_move",
         "margin_of_safety",
         "portfolio_summary",
-        "catalyst_reminder"
+        "catalyst_reminder",
+        "bias_review"
       ]
     },
     "public.automation_run_status": {
