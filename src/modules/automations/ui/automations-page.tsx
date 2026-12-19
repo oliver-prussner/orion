@@ -23,6 +23,7 @@ import {
   runNowAction,
   sendTestPushAction,
   toggleAutomationAction,
+  rateAlertAction,
 } from "./actions";
 import { deleteCatalystAction } from "./catalyst-actions";
 import { NewCatalystForm } from "./catalyst-form";
@@ -352,6 +353,7 @@ function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<str
                     </button>
                   </form>
                 )}
+                <RateAlert id={a.id} rating={a.rating} />
                 <form action={dismissAlertAction}>
                   <input type="hidden" name="id" value={a.id} />
                   <button type="submit" className={button}>
@@ -363,6 +365,27 @@ function AlertsInbox({ alerts, tickers }: { alerts: AlertRow[]; tickers: Map<str
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+const RATINGS = [
+  { value: "worth_reading", label: "Worth reading" },
+  { value: "not_useful", label: "Not useful" },
+] as const;
+
+function RateAlert({ id, rating }: { id: string; rating: AlertRow["rating"] }) {
+  return (
+    <div className="flex items-center gap-2" role="group" aria-label="Rate this alert">
+      {RATINGS.map((r) => (
+        <form key={r.value} action={rateAlertAction}>
+          <input type="hidden" name="id" value={id} />
+          <input type="hidden" name="rating" value={r.value} />
+          <button type="submit" aria-pressed={rating === r.value} className={`${button} ${rating === r.value ? "border-foreground font-medium" : ""}`}>
+            {r.label}
+          </button>
+        </form>
+      ))}
     </div>
   );
 }

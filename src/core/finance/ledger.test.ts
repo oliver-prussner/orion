@@ -206,6 +206,20 @@ describe("demergers (C7, #103)", () => {
     expect(r.realisedGains).toEqual([]);
   });
 
+  it("dates the new parcels from the demerger when roll-over is not chosen (hand-worked)", () => {
+    // Same split as above, but without roll-over the 25 and 75 child shares count as acquired on 2025-02-01.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-05-01", 100, "1000"),
+      buy("b2", "2024-05-01", 300, "6000"),
+      { id: "m1", type: "demerger", date: day("2025-02-01"), securityId: "P", newSecurityId: "C", newQuantity: d(100), costBaseShare: d("0.2"), rollover: false },
+    ]);
+    expect(r.parcels.filter((p) => p.securityId === "C").map((p) => [p.sourceEventId, p.acquiredOn, p.quantity.toFixed(), p.costBase.toFixed(2)])).toEqual([
+      ["m1", "2025-02-01", "25", "200.00"],
+      ["m1", "2025-02-01", "75", "1200.00"],
+    ]);
+    expect(r.parcels.filter((p) => p.securityId === "P").map((p) => p.acquiredOn)).toEqual(["2023-05-01", "2024-05-01"]);
+  });
+
   it("refuses a share outside 0 to 1, the same security, or a security not held", () => {
     const base = [buy("b1", "2023-05-01", 10, "10")];
     const m = (over: Partial<{ costBaseShare: string; newSecurityId: string; securityId: string }>): LedgerEvent => ({
@@ -258,5 +272,42 @@ describe("partial and part-cash takeovers (C7, #104)", () => {
     ]);
     expect(r.parcels.map((p) => [p.sourceEventId, p.costBase.toFixed(2), p.acquiredOn])).toEqual([["k", "500.00", "2025-02-01"]]);
     expect(r.realisedGains.map((g) => g.gain.toFixed(2))).toEqual(["-300.00"]);
+  });
+
+  it("tests roll-over per parcel: the gain parcel rolls over, the loss parcel is disposed of (hand-worked)", () => {
+    // Parcel 1: 50 units cost 200. Parcel 2: 50 units cost 1,000. Whole takeover: 100 cash plus 50 N worth 900 = 1,000,
+    // less than the total cost of 1,200, but the ATO tests each parcel. Each parcel gets half: 50 cash + 450 shares = 500.
+    // Cash fraction 100 / 1,000 = 10%.
+    // Parcel 1 (500 >= 200): roll-over. Cash part cost 20, proceeds 50, gain 30, 5 units. N parcel: 25 units, cost 180, 2023 date.
+    // Parcel 2 (500 < 1,000): full disposal, proceeds 500, loss 500. N parcel: 25 units at market value 450, takeover date.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-03-01", 50, "200"),
+      buy("b2", "2024-03-01", 50, "1000"),
+      { id: "k", type: "takeover", date: day("2025-02-01"), securityId: "T", quantity: d(100), newSecurityId: "N", newQuantity: d(50), cash: aud("100"), newMarketValue: aud("900") },
+    ]);
+    expect(r.parcels.map((p) => [p.sourceEventId, p.quantity.toFixed(), p.costBase.toFixed(2), p.acquiredOn])).toEqual([
+      ["b1", "25", "180.00", "2023-03-01"],
+      ["k", "25", "450.00", "2025-02-01"],
+    ]);
+    expect(r.realisedGains.map((g) => [g.sourceEventId, g.quantity.toFixed(), g.costBase.toFixed(2), g.proceeds.toFixed(2), g.gain.toFixed(2)])).toEqual([
+      ["b1", "5", "20.00", "50.00", "30.00"],
+      ["b2", "50", "1000.00", "500.00", "-500.00"],
+    ]);
+  });
+
+  it("tests scrip-only roll-over per parcel when the market value is given (hand-worked)", () => {
+    // Parcel 1: 10 units cost 100; parcel 2: 10 units cost 500. 20 T for 10 N worth 600: each parcel gets 300.
+    // Parcel 1 rolls over (300 >= 100). Parcel 2 is disposed of at a loss of 200; its 5 N start at 300.
+    const r = replayLedger("AUD", [
+      buy("b1", "2023-03-01", 10, "100"),
+      buy("b2", "2024-03-01", 10, "500"),
+      { id: "k", type: "takeover", date: day("2025-02-01"), securityId: "T", quantity: d(20), newSecurityId: "N", newQuantity: d(10), newMarketValue: aud("600") },
+    ]);
+    expect(r.parcels.map((p) => [p.sourceEventId, p.quantity.toFixed(), p.costBase.toFixed(2), p.acquiredOn])).toEqual([
+      ["b1", "5", "100.00", "2023-03-01"],
+      ["k", "5", "300.00", "2025-02-01"],
+    ]);
+    expect(r.realisedGains.map((g) => [g.sourceEventId, g.gain.toFixed(2)])).toEqual([["b2", "-200.00"]]);
+    expect(r.cash.get("AUD")!.toFixed(2)).toBe("-600.00");
   });
 });
