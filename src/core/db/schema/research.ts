@@ -278,7 +278,7 @@ export const thesisChecks = pgTable(
   },
   (t) => [
     index("thesis_checks_thesis_key_idx").on(t.thesisId, t.indicatorKey, t.checkedAt),
-    check("thesis_checks_source", sql`source in ('statements', 'prices', 'events', 'manual')`),
+    check("thesis_checks_source", sql`source in ('statements', 'prices', 'events', 'ledger', 'manual')`),
     check("thesis_checks_note_length", sql`note is null or char_length(note) <= 2000`),
     pgPolicy("thesis_checks_select_own", { for: "select", to: authenticatedRole, using: sql`${t.userId} = ${authUid}` }),
     pgPolicy("thesis_checks_insert_own", { for: "insert", to: authenticatedRole, withCheck: sql`${t.userId} = ${authUid}` }),

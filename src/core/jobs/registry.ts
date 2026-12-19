@@ -1,3 +1,4 @@
+import { credibilityRepository } from "@/core/db/repositories/credibility";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { automationRunDeps } from "@/core/automations/deps";
 import { RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations/handler";
@@ -124,6 +125,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       statements: financialStatementsRepository(db),
       prices: pricesRepository(db),
       events: sharedEventsRepository(db),
+      credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),

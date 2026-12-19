@@ -50,6 +50,8 @@ const EXPECTED_TRIGGERS = [
   "investment_decisions.investment_decisions_same_user",
   "investment_policy_versions.investment_policy_versions_permanent",
   "jobs.jobs_set_updated_at",
+  "management_promises.management_promises_guard",
+  "management_promises.management_promises_set_updated_at",
   "outcomes.outcomes_immutable",
   "outcomes.outcomes_supersedes_same",
   "peer_set_members.peer_set_members_check",
