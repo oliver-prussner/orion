@@ -33,7 +33,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(`${code} above 10`) });
   await expect(row).toContainText("Close at or above AUD 10");
   await expect(row).toContainText("Not run yet");
-  await row.getByRole("button", { name: `Run ${code} above 10 now` }).click();
+  await row.getByRole("button", { name: `Run now: ${code} above 10` }).click();
   await expect(row).toContainText("Checked 1 security, 1 met the rule, 1 new alert.");
 
   const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above AUD 10` });
@@ -47,7 +47,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await expect(alert.getByRole("button", { name: "Not useful" })).toHaveAttribute("aria-pressed", "false");
 
   // Running again while the rule stays true raises nothing new.
-  await row.getByRole("button", { name: `Run ${code} above 10 now` }).click();
+  await row.getByRole("button", { name: `Run now: ${code} above 10` }).click();
   await expect(row).toContainText("1 met the rule, 0 new alerts.");
 
   await alert.getByRole("button", { name: "Dismiss" }).click();
@@ -81,7 +81,7 @@ test("set up a daily portfolio summary for an account", async ({ page }) => {
 
   const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText(`Account: ${name}`);
-  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await row.getByRole("button", { name: `Run now: ${name}` }).click();
   await expect(row).toContainText(`${name}: no holdings on`);
   await row.getByRole("button", { name: `Delete ${name}` }).click();
   await expect(row).toHaveCount(0);
@@ -114,7 +114,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
 
   // Before any valuation the rule has nothing to compare with.
   let row = await addRule(`${code} margin`);
-  await row.getByRole("button", { name: `Run ${code} margin now` }).click();
+  await row.getByRole("button", { name: `Run now: ${code} margin` }).click();
   await expect(row).toContainText("0 new alerts, 1 without enough data.");
 
   // Publish the hand-worked example valuation (base case AUD 17.31 per share).
@@ -136,7 +136,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
   // Close 12 against 17.31 is a 30.67% margin, above the default 25%.
   await page.goto("/automations");
   row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(`${code} margin`) });
-  await row.getByRole("button", { name: `Run ${code} margin now` }).click();
+  await row.getByRole("button", { name: `Run now: ${code} margin` }).click();
   await expect(row).toContainText("1 met the rule, 1 new alert.");
   await expect(page.getByRole("list", { name: "Alerts" })).toContainText(
     "Closed at AUD 12 on 2026-01-06, 30.67% below your intrinsic value of AUD 17.31",
@@ -184,7 +184,7 @@ test("add a catalyst date and get a reminder for it", async ({ page }) => {
 
   const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
   await expect(row).toContainText("7 days");
-  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await row.getByRole("button", { name: `Run now: ${name}` }).click();
   await expect(row).toContainText("1 event in the next 7 days.");
   const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code}: Annual general meeting in 3 days` });
   await expect(alert).toContainText("Source: Notice of meeting");
@@ -229,7 +229,7 @@ test("record an ASX announcement as an event and get an alert for it", async ({ 
   await expect(form.getByRole("status")).toContainText("Automation added");
 
   const row = page.getByRole("table", { name: "Automations" }).getByRole("row", { name: new RegExp(name) });
-  await row.getByRole("button", { name: `Run ${name} now` }).click();
+  await row.getByRole("button", { name: `Run now: ${name}` }).click();
   await expect(row).toContainText("1 event in the last 3 days, 1 new alert.");
   const alert = page.getByRole("list", { name: "Alerts" }).getByRole("listitem").filter({ hasText: `${code}: Placement to raise funds` });
   await expect(alert).toContainText("material");

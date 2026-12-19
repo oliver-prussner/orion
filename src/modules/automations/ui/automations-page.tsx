@@ -320,7 +320,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
         <div className="flex flex-wrap gap-2">
           <form action={runNowAction}>
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" className={button} aria-label={`Run ${a.name} now`}>
+            <button type="submit" className={button} aria-label={`Run now: ${a.name}`}>
               Run now
             </button>
           </form>
