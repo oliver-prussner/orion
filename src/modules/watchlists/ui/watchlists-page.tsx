@@ -6,6 +6,7 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
@@ -101,6 +102,7 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
     list.id,
   );
   const onList = new Set(rows.map((r) => r.securityId));
+  const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
   const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
 
   return (
@@ -112,7 +114,7 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         {list.description && <p className="text-sm text-muted">{list.description}</p>}
       </div>
 
-      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} />}
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} />}
       {rows.some((r) => r.lastClose === null) && (
         <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
       )}
@@ -147,7 +149,16 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
   );
 }
 
-function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
+type LatestScores = Map<string, { quality?: ScoreRun; opportunity?: ScoreRun }>;
+
+/** "Quality 72.0 (B) · Opportunity –" for a watchlist row (D-041). */
+function scoreLabel(s: { quality?: ScoreRun; opportunity?: ScoreRun } | undefined): string | null {
+  if (!s) return null;
+  const one = (name: string, r: ScoreRun | undefined) => (r ? `${name} ${r.total ? r.total.toFixed(1) : "no total"} (${r.grade})` : `${name} –`);
+  return `${one("Quality", s.quality)} · ${one("Opportunity", s.opportunity)}`;
+}
+
+function ItemsTable({ rows, scores }: { rows: WatchlistRowView[]; scores: LatestScores }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -202,6 +213,7 @@ function ItemsTable({ rows }: { rows: WatchlistRowView[] }) {
                   Research
                 </Link>
                 <div className="text-xs text-muted">{researchLabel(r.research)}</div>
+                <div className="text-xs text-muted tabular-nums">{scoreLabel(scores.get(r.securityId)) ?? "Not scored yet"}</div>
                 <div className="mt-1 max-w-xs text-xs">
                   {r.thesis ? (
                     <>

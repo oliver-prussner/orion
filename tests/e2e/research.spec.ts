@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up research only.
@@ -42,6 +43,26 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await firstReview.getByRole("button", { name: "Checked" }).click();
   await expect(page.getByText(/1 of \d+ claims checked/)).toBeVisible();
   await expect(firstReview.getByRole("button", { name: "Checked" })).toHaveAttribute("aria-pressed", "true");
+
+  // A check Claude saved through the connector (issue #238) waits as a draft; accepting it records a review.
+  const versionId = page.url().split("/").pop()!;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await sql`
+      insert into claim_checks (user_id, claim_id, verdict, excerpt, source_read_on, checked_by)
+      select l.user_id, l.claim_id, 'supported', 'Made-up passage', '2026-12-19', 'Claude via the Orion connector'
+      from claim_links l join research_sections s on s.id = l.research_section_id
+      where s.version_id = ${versionId} and l.ref = 'C2' limit 1`;
+  } finally {
+    await sql.end();
+  }
+  await page.reload();
+  await expect(page.getByText(/Claude checked 1 claim against their sources: 1 supported \(100%\) · 1 waiting for you\./)).toBeVisible();
+  const draftCheck = page.getByRole("group", { name: "Claude's check of claim C2", includeHidden: true });
+  await page.locator("details", { has: draftCheck }).locator("summary").click();
+  await draftCheck.getByRole("button", { name: "Accept" }).click();
+  await expect(page.getByText(/2 of \d+ claims checked/)).toBeVisible();
+  await expect(page.getByText(/Claude checked 1 claim against their sources: 1 supported \(100%\)\./)).toBeVisible();
 
   // Publish: a review date is suggested (no statements stored, so six months on).
   await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
