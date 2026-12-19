@@ -73,5 +73,11 @@ fi
 if [ "${DRY_RUN:-}" = "1" ]; then echo "Dry run: the branch already contains main; nothing merged."; exit 0; fi
 # Main may have moved while the gate ran; then start again.
 [ "$(git -C "$root" ls-remote origin refs/heads/main | cut -f1)" = "$main_sha" ] || { echo "main moved during the check; run the script again." >&2; exit 1; }
+# After a push GitHub needs a few seconds to see the new head and recompute mergeability.
+for _ in $(seq 1 30); do
+  read -r seen mergeable < <(gh api "repos/$repo/pulls/$pr" --jq '"\(.head.sha) \(.mergeable)"')
+  [ "$seen" = "$merge_sha" ] && [ "$mergeable" = "true" ] && break
+  sleep 3
+done
 gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=merge -f sha="$merge_sha" --jq '"merged: \(.merged) \(.sha)"'
 echo "Wait for main's CI on the merge before the next merge (the script refuses until it finishes)."
