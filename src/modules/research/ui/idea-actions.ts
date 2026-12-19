@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { ideasRepository } from "@/core/db/repositories/ideas";
-import { getDb } from "@/core/db/server";
 import { plainDate } from "@/core/finance";
 import { IDEA_CARD_FIELDS, IdeaCardAnswersSchema, type IdeaCardAnswers } from "@/core/research/idea-card";
 import { IDEA_STAGES } from "@/core/research/ideas";
 import type { JournalState } from "./journal-actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const IdeaStepInput = z.object({
   securityId: z.uuid(),
@@ -20,13 +19,14 @@ const IdeaStepInput = z.object({
 
 /** Records the next step of an idea (issue #203). */
 export async function addIdeaStepAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const parsed = IdeaStepInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
   const { securityId, occurredOn, ...step } = parsed.data;
   try {
-    const saved = await ideasRepository(getDb(), user.id).addStep(securityId, { ...step, occurredOn: plainDate(occurredOn) });
+    const saved = await ideasRepository(db, user.id).addStep(securityId, { ...step, occurredOn: plainDate(occurredOn) });
     revalidatePath("/research", "layout");
     return { status: "ok", message: `Recorded: ${saved.stage}.` };
   } catch (error) {
@@ -42,8 +42,9 @@ export async function addIdeaStepAction(_prev: JournalState, form: FormData): Pr
  * nothing for unknown. An answer without a category is refused.
  */
 export async function saveIdeaCardAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const securityId = z.uuid().safeParse(form.get("securityId"));
   if (!securityId.success) return { status: "error", message: "That security was not found." };
   const answers: Record<string, unknown> = {};
@@ -67,7 +68,7 @@ export async function saveIdeaCardAction(_prev: JournalState, form: FormData): P
   const firstOn = first ? z.iso.date().safeParse(first) : null;
   if (firstOn && !firstOn.success) return { status: "error", message: "Choose a valid date for when it first became available." };
   try {
-    const card = await ideasRepository(getDb(), user.id).saveCard(securityId.data, {
+    const card = await ideasRepository(db, user.id).saveCard(securityId.data, {
       answers: parsed.data as IdeaCardAnswers,
       source: "ollie",
       firstAvailableOn: firstOn?.success ? plainDate(firstOn.data) : null,

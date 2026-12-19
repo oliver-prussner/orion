@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and figures only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("check a valuation's forecasts against a reported result and write a retrospective", async ({ page }) => {
-  const code = `R${String(Date.now()).slice(-5)}`;
+  const code = securityCode("E");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let securityId: string;
   try {

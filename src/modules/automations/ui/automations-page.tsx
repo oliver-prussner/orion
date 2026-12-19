@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { ALERT_LEVEL_LABELS, WEEKLY_PUSH_CAP, automationsToday, describeSchedule } from "@/core/automations";
 import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
 import { eventSourceName, eventsRepository, type OrionEvent } from "@/core/db/repositories/events";
@@ -11,7 +10,6 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository, type PushSubscriptionRow } from "@/core/db/repositories/push-subscriptions";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
 import { automationsModule } from "../index";
 import { describeRule, sydneyTime } from "../services/describe";
@@ -34,6 +32,7 @@ import { NewCatalystForm } from "./catalyst-form";
 import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 import { NewAutomationForm } from "./forms";
 import { EnableNotifications } from "./notifications";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -58,11 +57,10 @@ const button = "rounded border border-border px-2 py-1 text-xs";
 
 async function AutomationsContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
-  const db = getDb();
   const repo = automationsRepository(db, user.id);
   const params = await searchParams;
   const selectedId = typeof params.automation === "string" ? params.automation : null;
@@ -322,7 +320,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
         <div className="flex flex-wrap gap-2">
           <form action={runNowAction}>
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" className={button} aria-label={`Run ${a.name} now`}>
+            <button type="submit" className={button} aria-label={`Run now: ${a.name}`}>
               Run now
             </button>
           </form>

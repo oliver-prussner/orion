@@ -1,9 +1,8 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { findUser } from "@/core/db/repositories/users";
-import { databaseConfigured, getDb } from "@/core/db/server";
+import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, NEAR_LIMIT_POINTS, type PolicyRuleLevel } from "@/core/finance";
 import { ruleText } from "@/core/portfolio";
 import { dashboardModule } from "../index";
@@ -12,6 +11,7 @@ import { loadDashboard, type CurrencyTotals, type DashboardData } from "../servi
 import { riskWords } from "../services/opportunities";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function DashboardPage() {
   return (
@@ -36,10 +36,10 @@ async function DashboardContent() {
   if (!databaseConfigured()) {
     return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   }
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
 
-  const db = getDb();
   const [data, row] = await Promise.all([loadDashboard(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")), findUser(db, user.id)]);
   const layout = readLayout(row?.dashboardLayout ?? null);
   return (

@@ -3,11 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { signedInUser } from "@/core/auth/server";
 import { ComparisonSetInputError, comparisonsRepository, MAX_COMPARISON_MEMBERS } from "@/core/db/repositories/comparisons";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { getDb } from "@/core/db/server";
 import { parseCompanyCodes } from "../services/company-codes";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -25,15 +24,15 @@ const SetInput = z.object({
 export async function createComparisonAction(_prev: FormState, form: FormData): Promise<FormState> {
   const values = { name: String(form.get("name") ?? ""), companies: String(form.get("companies") ?? ""), purpose: String(form.get("purpose") ?? "") };
   const fail = (message: string): FormState => ({ status: "error", message, values });
-  const user = await signedInUser();
-  if (!user) return fail("Please sign in again.");
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return fail(ctx.message);
+  const { db, user } = ctx;
   const parsed = SetInput.safeParse({ name: form.get("name"), purpose: form.get("purpose") || undefined, companies: form.get("companies") ?? "" });
   if (!parsed.success) return fail(parsed.error.issues[0]?.message ?? "Check the form.");
 
   const codes = parseCompanyCodes(parsed.data.companies, MAX_COMPARISON_MEMBERS);
   if (!codes.ok) return fail(codes.message);
 
-  const db = getDb();
   const master = securityMasterRepository(db);
   const securityIds: string[] = [];
   const unknown: string[] = [];
@@ -61,11 +60,12 @@ export async function createComparisonAction(_prev: FormState, form: FormData): 
 }
 
 export async function deleteComparisonAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  if (!user) return;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("id"));
   if (!id.success) return;
-  await comparisonsRepository(getDb(), user.id).deleteSet(id.data);
+  await comparisonsRepository(db, user.id).deleteSet(id.data);
   revalidatePath("/comparisons");
   redirect("/comparisons");
 }

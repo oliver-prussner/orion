@@ -1,13 +1,12 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { currency, dateInTimeZone, exposures, presetScenarios, stressTest, type Decimal, type Scenario } from "@/core/finance";
 import { portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
 import { ExposureTable, grouped, marketName, Notice, typeName } from "./exposure-table";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -35,12 +34,11 @@ export function StressTestPage({ searchParams }: { searchParams: SearchParams })
 
 async function StressTestContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const params = await searchParams;
 
-  const db = getDb();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const snapshot = await portfolioSnapshot(db, user.id, today);
   if (snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;

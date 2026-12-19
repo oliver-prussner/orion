@@ -8,14 +8,15 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
 import { CatalystFormError, parseCatalystForm } from "../services/catalyst-form";
 import type { FormState } from "./actions";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 const PATH = "/automations";
 const Id = z.uuid();
 
 export async function addCatalystAction(_prev: FormState, form: FormData): Promise<FormState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
-  const db = getDb();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   try {
     const { code, ...event } = parseCatalystForm(form);
     const security = (await securityMasterRepository(db).findActive("ASX", [code])).get(code);
