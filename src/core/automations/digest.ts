@@ -1,4 +1,5 @@
 import type { AlertRow } from "@/core/db/repositories/automations";
+import type { HealthProblem } from "@/core/jobs/health";
 import type { AlertLevel } from "./levels";
 
 /**
@@ -30,6 +31,8 @@ export interface DailyDigest {
   reviewToday: DigestItem[];
   /** Unread for-the-record alerts in the same window (shown in the weekly briefing). */
   forTheRecord: number;
+  /** Scheduled jobs failing or overdue and data gone stale (src/core/jobs/health.ts). */
+  dataHealth: HealthProblem[];
   headline: string;
 }
 
@@ -53,7 +56,7 @@ function count(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-export function dailyDigest(alerts: readonly DigestAlert[], now: Date): DailyDigest {
+export function dailyDigest(alerts: readonly DigestAlert[], now: Date, dataHealth: readonly HealthProblem[] = []): DailyDigest {
   const since = now.getTime() - DIGEST_DAYS * 24 * 60 * 60 * 1000;
   const open = alerts
     .filter((a) => a.readAt === null && a.dismissedAt === null && a.createdAt.getTime() >= since && a.createdAt.getTime() <= now.getTime())
@@ -64,6 +67,7 @@ export function dailyDigest(alerts: readonly DigestAlert[], now: Date): DailyDig
   const parts: string[] = [];
   if (actNow.length > 0) parts.push(`${count(actNow.length, "alert")} to act on now`);
   if (reviewToday.length > 0) parts.push(`${count(reviewToday.length, "alert")} to review today`);
+  if (dataHealth.length > 0) parts.push(`${count(dataHealth.length, "data or job problem")} to check`);
   const headline = parts.length === 0 ? "Nothing needs you today." : `${parts.join(", ")}.`;
-  return { builtAt: now.toISOString(), actNow, reviewToday, forTheRecord, headline };
+  return { builtAt: now.toISOString(), actNow, reviewToday, forTheRecord, dataHealth: [...dataHealth], headline };
 }
