@@ -33,6 +33,8 @@ export const accounts = pgTable(
     baseCurrency: currencyCode("base_currency").notNull(),
     openedOn: date("opened_on"),
     closedOn: date("closed_on"),
+    /** Security whose closing prices the account's risk is compared with (beta, tracking error), e.g. an ASX 200 ETF. */
+    benchmarkSecurityId: uuid("benchmark_security_id").references(() => securities.id),
     ...timestamps(),
   },
   (t) => [

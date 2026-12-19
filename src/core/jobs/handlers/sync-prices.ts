@@ -40,7 +40,7 @@ type Outcome =
 
 /**
  * Daily job (#18): stores end-of-day prices for every security in a portfolio
- * or on a watchlist, within the provider's daily call limit. Held securities and
+ * or on a watchlist, and every account benchmark, within the provider's daily call limit. Held securities and
  * those longest without a price go first; the rest wait for the next run.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.

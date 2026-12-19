@@ -239,7 +239,7 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
   return deps.portfolio.addTransaction(row, "manual entry");
 }
 
-async function resolveSecurity(deps: ManualEntryDeps, userId: string, ticker: string, name: string | undefined): Promise<string> {
+export async function resolveSecurity(deps: ManualEntryDeps, userId: string, ticker: string, name: string | undefined): Promise<string> {
   const found = (await deps.securities.findActive("ASX", [ticker])).get(ticker);
   if (found) return found.id;
   if (!name) throw new ManualEntryError(`${ticker} is not in Orion yet. Add its company name so it can be created.`);

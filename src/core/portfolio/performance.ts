@@ -59,7 +59,10 @@ export async function accountPerformance(
     priceLookupFromSeries(closes, PRICE_LOOKBACK_DAYS),
     fxLookupFromSeries(base, rates, PRICE_LOOKBACK_DAYS),
   );
+  const benchmarkCloses = account.benchmarkSecurityId
+    ? (await pricesRepository(db).closesBetween([account.benchmarkSecurityId], start, to)).map((c) => ({ date: c.date, value: c.close }))
+    : undefined;
   // With no start date asked for, measure over the longest stretch that has prices
   // (the free price plan keeps about a year of history).
-  return measurePerformance(days, { startAfterGaps: from === undefined });
+  return measurePerformance(days, { startAfterGaps: from === undefined, benchmarkCloses });
 }

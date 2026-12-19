@@ -1,6 +1,7 @@
 import { daysBetween, type PlainDate } from "./dates";
 import { Decimal } from "./decimal";
 import { annualise, ReturnError, timeWeightedReturn, xirr, type DatedCashFlow, type ExternalFlow, type Valuation } from "./returns";
+import { riskSummary, RiskError, type RiskSummary } from "./risk";
 import type { DailyValue } from "./valuation";
 
 /**
@@ -35,6 +36,8 @@ export interface PerformanceResult {
   readonly timeWeightedAnnualised: Decimal | null;
   /** Money-weighted yearly return; null for short periods or when no rate exists. */
   readonly moneyWeighted: Decimal | null;
+  /** Volatility and maximum drawdown (D2); null with under about a month of trading days. */
+  readonly risk: RiskSummary | null;
   /** True when the period was shortened to start after the last day without full prices. */
   readonly shortened: boolean;
 }
@@ -52,6 +55,8 @@ export interface MeasureOptions {
    * after the gap. The result says it was shortened.
    */
   readonly startAfterGaps?: boolean;
+  /** Closing prices of the account's benchmark, for beta and tracking error. */
+  readonly benchmarkCloses?: readonly Valuation[];
 }
 
 export function measurePerformance(days: readonly DailyValue[], options: MeasureOptions = {}): PerformanceOutcome {
@@ -105,6 +110,13 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
     }
   }
 
+  let risk: RiskSummary | null = null;
+  try {
+    risk = riskSummary(valuations, flows, { benchmarkCloses: options.benchmarkCloses });
+  } catch (error) {
+    if (!(error instanceof RiskError || error instanceof ReturnError)) throw error;
+  }
+
   return {
     status: "ok",
     result: {
@@ -118,6 +130,7 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
       timeWeighted,
       timeWeightedAnnualised: days_ >= MIN_DAYS_TO_ANNUALISE ? annualise(timeWeighted, days_) : null,
       moneyWeighted,
+      risk,
       shortened,
     },
   };
