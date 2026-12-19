@@ -60,4 +60,19 @@ describe("biasChecks", () => {
     expect(flags[0]!.message).toContain("25.0% below the first buy (10 to 7.5)");
     expect(biasChecks({ ...base, buys, holds, information: [{ kind: "valuation", date: d("2026-05-01"), label: "v3" }] })).toEqual([]);
   });
+
+  it("flags a position above the policy limit with no sell decision since the last buy", () => {
+    const buys = [{ id: "b1", source: "trade" as const, date: d("2026-01-02"), price: toDecimal("10") }];
+    const concentration = { weightPercent: toDecimal("23.456"), limitPercent: toDecimal("20"), policyVersion: 2, asOf: d("2026-06-02") };
+    const [flag] = biasChecks({ ...base, buys, concentration });
+    expect(flag).toEqual({
+      kind: "concentration_creep",
+      on: "2026-06-02",
+      message: "This position is 23.5% of the portfolio, above the 20.0% limit in investment policy v2, with no sell decision since the last buy on 2026-01-02.",
+      records: ["b1"],
+    });
+    // A sell decision after the last buy, or a weight within the limit, clears it.
+    expect(biasChecks({ ...base, buys, concentration, sells: [{ id: "s1", decidedOn: d("2026-05-01") }] })).toEqual([]);
+    expect(biasChecks({ ...base, buys, concentration: { ...concentration, weightPercent: toDecimal("20") } })).toEqual([]);
+  });
 });
