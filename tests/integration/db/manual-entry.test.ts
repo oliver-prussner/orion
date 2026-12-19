@@ -81,6 +81,24 @@ describe("manual entry", () => {
     expect([holding("KID").quantity.toString(), holding("KID").costBase.toFixed(2), holding("KID").firstAcquiredOn]).toEqual(["100", "900.00", "2025-01-02"]);
   });
 
+  it("stores a dividend's ex-date and a demerger without roll-over, and the ledger uses them (hand-worked)", async () => {
+    const acct = (await deps().portfolio.createAccount({ name: "Ex-date and no roll-over", broker: "CommSec", baseCurrency: "AUD" })).id;
+    const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
+    expect(ManualTransactionInput.safeParse({ accountId: acct, type: "dividend", tradeDate: "2025-03-01", code: "PAR", amount: "10", exDate: "2025-03-05" }).error?.issues[0]?.message).toMatch(/on or before the payment date/);
+
+    await put({ type: "buy", tradeDate: "2025-01-02", code: "PAR", quantity: "100", price: "10", fees: "0", settlementDate: "", reference: "" });
+    const dividend = await put({ type: "dividend", tradeDate: "2025-03-20", exDate: "2025-02-27", code: "PAR", amount: "25" });
+    expect(dividend.exDate).toBe("2025-02-27");
+    // Without roll-over the 50 KID2 count as bought on the implementation date; 10% of 1,000 = 100 moves across.
+    const demerger = await put({ type: "demerger", tradeDate: "2025-06-01", code: "PAR", relatedCode: "KID2", relatedSecurityName: "KID TWO LTD", relatedQuantity: "50", costBasePercent: "10", noRollover: "on" });
+    expect(demerger.demergerRollover).toBe(false);
+
+    const state = await accountState(deps().portfolio, acct);
+    const kid = (await securityMasterRepository(db).findActive("ASX", ["KID2"])).get("KID2")!.id;
+    const holding = state.holdings.find((h) => h.securityId === kid)!;
+    expect([holding.quantity.toString(), holding.costBase.toFixed(2), holding.firstAcquiredOn]).toEqual(["50", "100.00", "2025-06-01"]);
+  });
+
   it("records sold rights as a gain with the holding unchanged (hand-worked)", async () => {
     const acct = (await deps().portfolio.createAccount({ name: "Rights", broker: "CommSec", baseCurrency: "AUD" })).id;
     const put = (fields: Record<string, string>) => addManualTransaction(deps(), USER, ManualTransactionInput.parse({ accountId: acct, notes: "", ...fields }));
@@ -103,6 +121,9 @@ describe("manual entry", () => {
       repo.addTransaction({ accountId, type: "demerger", tradeDate: "2025-01-01", securityId: par, relatedSecurityId: par, relatedQuantity: "1", costBasePercent: "10", currency: "AUD" }, "test"),
     ).rejects.toThrow();
     await expect(repo.addTransaction({ accountId, type: "deposit", tradeDate: "2025-01-01", amount: "1", costBasePercent: "10", currency: "AUD" }, "test")).rejects.toThrow();
+    await expect(repo.addTransaction({ accountId, type: "deposit", tradeDate: "2025-01-01", amount: "1", exDate: "2024-12-30", currency: "AUD" }, "test")).rejects.toThrow();
+    await expect(repo.addTransaction({ accountId, type: "dividend", tradeDate: "2025-01-01", securityId: par, amount: "1", exDate: "2025-01-05", currency: "AUD" }, "test")).rejects.toThrow();
+    await expect(repo.addTransaction({ accountId, type: "deposit", tradeDate: "2025-01-01", amount: "1", demergerRollover: false, currency: "AUD" }, "test")).rejects.toThrow();
   });
 
   it("records a DRP as dividend plus allotment, and a bonus issue as a split (hand-worked)", async () => {
