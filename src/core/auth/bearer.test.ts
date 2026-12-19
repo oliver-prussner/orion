@@ -4,7 +4,7 @@ import { readAuthConfig } from "./config";
 
 const config = readAuthConfig({
   NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
-  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_0123456789abcdef",
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_xxxxxxxxxxxxxxxxxxxx",
   ORION_ALLOWED_EMAILS: "owner@example.com",
 });
 
