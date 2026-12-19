@@ -16,6 +16,7 @@ export const MANUAL_SOURCE = "manual";
 const SOURCE_NAMES: Record<string, string> = {
   "sec-edgar": "SEC EDGAR",
   "asic-short-selling": "ASIC short position reports",
+  "rba-cash-rate": "Reserve Bank of Australia",
 };
 
 /** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
@@ -178,7 +179,10 @@ export function eventsRepository(db: Database, userId: string) {
       if (securityIds && securityIds.length === 0) return [];
       const conditions = [visible, eq(events.status, "active"), gte(events.occurredOn, from), lte(events.occurredOn, to)];
       if (securityIds) {
-        conditions.push(inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(inArray(eventLinks.securityId, [...securityIds]))));
+        // Market-wide releases (e.g. an RBA cash rate change) concern every security, so they come with any filter.
+        conditions.push(
+          or(eq(events.kind, "macro_release"), inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(inArray(eventLinks.securityId, [...securityIds])))),
+        );
       }
       const rows = await db
         .select()
@@ -199,7 +203,7 @@ export function sharedEventsRepository(db: Database) {
       if (source === MANUAL_SOURCE) throw new EventError("Provider events need a provider source.");
       let added = 0;
       for (const item of items) {
-        if (item.securityIds.length === 0) throw new EventError(`Event ${item.externalId} is not linked to a security.`);
+        if (item.securityIds.length === 0 && item.kind !== "macro_release") throw new EventError(`Event ${item.externalId} is not linked to a security.`);
         await db.transaction(async (tx) => {
           const [row] = await tx
             .insert(events)
@@ -220,7 +224,7 @@ export function sharedEventsRepository(db: Database) {
             .returning({ id: events.id });
           if (!row) return;
           added++;
-          await tx.insert(eventLinks).values([...new Set(item.securityIds)].map((securityId) => ({ eventId: row.id, userId: null, securityId })));
+          if (item.securityIds.length > 0) await tx.insert(eventLinks).values([...new Set(item.securityIds)].map((securityId) => ({ eventId: row.id, userId: null, securityId })));
         });
       }
       return added;

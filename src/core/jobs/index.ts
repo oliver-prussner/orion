@@ -10,3 +10,4 @@ export * from "./handlers/check-data-quality";
 export * from "./handlers/evaluate-theses";
 export * from "./handlers/sync-sec-filings";
 export * from "./handlers/sync-short-positions";
+export * from "./handlers/sync-macro-releases";
