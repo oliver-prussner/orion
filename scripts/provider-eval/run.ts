@@ -302,8 +302,8 @@ async function main(): Promise<void> {
           const start = lines.findIndex((l) => /Appendix (4C|5B)/i.test(l.cells.map((c) => c.text).join(" ")) && /cash flow report/i.test(l.cells.map((c) => c.text).join(" ")));
           const slice = start < 0 ? lines.slice(0, 40) : lines.slice(start, start + 260);
           log({ form, url, status: res.status, bytes: size, lines: lines.length, start, ok: true });
-          for (const l of slice) console.log(`p${l.page} y${Math.round(l.y)} :: ` + l.cells.map((c) => `[${Math.round(c.x)}]${c.text}`).join(" "));
-          console.log("FLAT " + form + " :: " + flat.filter((f) => f.page >= (slice[0]?.page ?? 1)).map((f) => f.text).join(" ").slice(0, 12000));
+          if (start >= 0) for (const l of slice) console.log(`p${l.page} y${Math.round(l.y)} :: ` + l.cells.map((c) => `[${Math.round(c.x)}]${c.text}`).join(" "));
+          console.log("FLAT " + form + " :: " + flat.filter((f) => f.page >= (flat.find((x) => /statement of cash flows/i.test(x.text))?.page ?? 1)).map((f) => f.text).join(" ").slice(0, 16000));
           results.push(true);
         } catch (error) {
           log({ form, url, ok: false, error: error instanceof Error ? error.message : String(error) });
