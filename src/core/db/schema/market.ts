@@ -188,7 +188,7 @@ export const corporateActions = pgTable(
     licence: licenceEnum("licence").notNull(),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
     /** When Orion first held this version of the action. Never changes. */
-    knownAt: timestamp("known_at", { withTimezone: true }).notNull(),
+    knownAt: timestamp("known_at", { withTimezone: true }).notNull().defaultNow(),
     /** The earlier version this correction replaces (point-in-time, ARCHITECTURE §12.7). */
     supersedesId: uuid("supersedes_id").references((): AnyPgColumn => corporateActions.id),
     /** When a correction replaced this version; null while current. */

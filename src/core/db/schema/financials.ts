@@ -43,7 +43,7 @@ export const financialReports = pgTable(
     /** When the figures were last confirmed by the provider (a re-fetch with the same figures moves only this). */
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
     /** When Orion first held these figures. Never changes. */
-    knownAt: timestamp("known_at", { withTimezone: true }).notNull(),
+    knownAt: timestamp("known_at", { withTimezone: true }).notNull().defaultNow(),
     /** The earlier version of the same period that this restatement replaces. */
     supersedesId: uuid("supersedes_id").references((): AnyPgColumn => financialReports.id),
     /** When a restatement replaced these figures; null while current. */
