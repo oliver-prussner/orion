@@ -29,6 +29,10 @@ export function supabaseClaimsReader(config: AuthConfig): ClaimsReader {
  * Accepts only access tokens that Supabase's OAuth server issued to a client
  * (they carry `client_id`), for an allow-listed email. A browser session token
  * is refused, so a stolen cookie cannot be replayed against the connector.
+ * When ORION_CONNECTOR_CLIENT_IDS is set, only those OAuth clients are
+ * accepted (D-034). Supabase issues identity scopes only (openid, email,
+ * profile), not permissions, so what a token can do is limited by the tools
+ * themselves: they read, and write drafts that ollie confirms in Orion.
  * Returns null for anything else; the caller answers 401.
  */
 export async function verifyBearerToken(token: string | undefined, config: AuthConfig, readClaims: ClaimsReader): Promise<BearerIdentity | null> {
@@ -38,6 +42,7 @@ export async function verifyBearerToken(token: string | undefined, config: AuthC
   const { sub, email, client_id: clientId, scope, exp } = claims;
   if (typeof sub !== "string" || typeof email !== "string" || typeof clientId !== "string" || clientId.length === 0) return null;
   if (!isAllowedEmail(config, email)) return null;
+  if (config.connectorClientIds.size > 0 && !config.connectorClientIds.has(clientId)) return null;
   return {
     userId: sub,
     email,

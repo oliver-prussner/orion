@@ -1,5 +1,14 @@
 import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { signedInUser } from "@/core/auth/server";
+import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
+import { databaseConfigured, getDb } from "@/core/db/server";
+import { checkStatementsFile, StatementsImportError } from "@/core/statements";
+import { preview } from "../services/statements-preview";
+import { discardStatementsDraftAction, importStatementsDraftAction } from "./statements-actions";
 import { StatementsImportForm, StatementsTemplateForm } from "./statements-forms";
+import { PreviewTable } from "./statements-preview-table";
 
 /**
  * Importing a company's financial statements from its annual report (issue
@@ -21,6 +30,9 @@ export function StatementsPage() {
         automatically.
       </p>
       <div className="mt-8 flex flex-col gap-10">
+        <Suspense fallback={null}>
+          <Drafts />
+        </Suspense>
         <div>
           <h2 className="text-lg font-semibold">1. Make the instructions</h2>
           <p className="mb-3 mt-1 text-sm text-muted">One file per annual report: the year it covers and the comparative year printed beside it.</p>
@@ -36,5 +48,92 @@ export function StatementsPage() {
         </div>
       </div>
     </section>
+  );
+}
+
+/** Statements saved through the Orion connector, waiting for ollie (T14, D-034). Hidden when there are none. */
+async function Drafts() {
+  await connection();
+  if (!databaseConfigured()) return null;
+  const user = await signedInUser();
+  if (!user) return null;
+  const drafts = await statementDraftsRepository(getDb(), user.id).pending();
+  if (drafts.length === 0) return null;
+  return (
+    <div id="drafts">
+      <h2 className="text-lg font-semibold">Waiting for you</h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        Statements Claude saved through the Orion connector. Nothing is stored as figures until you compare the key figures with the annual report and import them.
+      </p>
+      <ul className="flex flex-col gap-4" aria-label="Statements drafts">
+        {drafts.map((d) => (
+          <Draft key={d.id} draft={d} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const sydney = (at: Date) => at.toLocaleString("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" });
+
+function Draft({ draft }: { draft: StatementDraftRow }) {
+  let checked: ReturnType<typeof checkStatementsFile> | null = null;
+  let problems: readonly string[] = [];
+  try {
+    checked = checkStatementsFile(draft.body);
+  } catch (error) {
+    if (!(error instanceof StatementsImportError)) throw error;
+    problems = error.problems.length ? error.problems : [error.message];
+  }
+  const button = "rounded border border-border px-3 py-1.5 text-sm";
+  return (
+    <li className="rounded-lg border border-border px-4 py-3">
+      <p className="font-medium">
+        {draft.companyName} ({draft.exchange}: {draft.code}): {draft.periods.join(", ")}
+      </p>
+      <p className="text-xs text-muted">
+        From {draft.source}, {sydney(draft.createdAt)}
+        {checked ? `. Source: ${checked.file.source.title}` : ""}
+        {checked?.file.source.url && (
+          <>
+            {" "}
+            <a href={checked.file.source.url} className="underline" target="_blank" rel="noreferrer">
+              open the report
+            </a>
+          </>
+        )}
+      </p>
+      {checked && <PreviewTable rows={preview(checked.statements)} unitNote={`${checked.file.currency}, in ${checked.file.unit}`} />}
+      {checked && checked.warnings.length > 0 && (
+        <ul className="mt-2 list-disc pl-5 text-sm text-amber-700 dark:text-amber-300">
+          {checked.warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      )}
+      {problems.length > 0 && (
+        <ul className="mt-2 list-disc pl-5 text-sm text-red-600">
+          {problems.map((p) => (
+            <li key={p}>{p}</li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-3 flex gap-2">
+        {checked && (
+          <form action={importStatementsDraftAction}>
+            <input type="hidden" name="id" value={draft.id} />
+            <button type="submit" className={button} aria-label={`Import ${draft.code} statements`}>
+              Import
+            </button>
+          </form>
+        )}
+        <form action={discardStatementsDraftAction}>
+          <input type="hidden" name="id" value={draft.id} />
+          <button type="submit" className={button} aria-label={`Discard ${draft.code} statements`}>
+            Discard
+          </button>
+        </form>
+      </div>
+    </li>
   );
 }
