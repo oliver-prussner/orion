@@ -330,13 +330,6 @@
       "when": 1797685043635,
       "tag": "0046_buy_gate_override",
       "breakpoints": true
-    },
-    {
-      "idx": 47,
-      "version": "7",
-      "when": 1797687237054,
-      "tag": "0047_credibility_ledger",
-      "breakpoints": true
     }
   ]
 }
