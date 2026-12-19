@@ -209,6 +209,7 @@ describe("user scope", () => {
     expect((await bob.currentTheses([security.id])).size).toBe(0);
     expect(await bob.notes(security.id)).toEqual([]);
     expect(await bob.decisions(security.id)).toEqual([]);
+    expect(await bob.allDecisions()).toEqual([]);
     expect(await bob.deleteNote(note.id)).toBe(false);
   });
 
