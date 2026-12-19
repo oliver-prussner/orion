@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { annualisedReturn, brierScore, calibrationBuckets, meanScore, nearestOutcome, PredictionScoringError, realisedValuePerShare, summariseErrors } from "./calibration";
+import { annualisedReturn, brierScore, calibrationBuckets, meanScore, nearestOnFundamentals, nearestOutcome, PredictionScoringError, realisedValuePerShare, summariseErrors } from "./calibration";
 import { plainDate } from "./dates";
 
 // Expected values worked by hand.
@@ -108,5 +108,26 @@ describe("summariseErrors", () => {
     expect(s.meanError!.toString()).toBe("-0.1");
     expect(s.meanAbsoluteError!.toString()).toBe("0.2");
     expect(summariseErrors([])).toEqual({ count: 0, meanError: null, meanAbsoluteError: null });
+  });
+});
+
+describe("nearestOnFundamentals", () => {
+  // Reported revenue 100, EBIT 20. Bear: (20/100 + 10/20) / 2 = 0.35; base: (5/100 + 2/20) / 2 = 0.075; bull: (30/100 + 10/20) / 2 = 0.4.
+  it("picks the scenario with the smallest mean relative gap", () => {
+    const r = nearestOnFundamentals([["80", "10"], ["105", "22"], ["130", "30"]], ["100", "20"]);
+    expect(r.index).toBe(1);
+    expect(r.distances.map((d) => d.toFixed(3))).toEqual(["0.350", "0.075", "0.400"]);
+  });
+
+  it("skips a reported figure of zero and keeps the first scenario on a tie", () => {
+    const r = nearestOnFundamentals([["5", "18"], ["-5", "22"]], ["0", "20"]);
+    expect(r.distances.map((d) => d.toFixed(2))).toEqual(["0.10", "0.10"]);
+    expect(r.index).toBe(0);
+  });
+
+  it("refuses missing figures or all-zero results", () => {
+    expect(() => nearestOnFundamentals([], ["1"])).toThrow(PredictionScoringError);
+    expect(() => nearestOnFundamentals([["1"]], ["1", "2"])).toThrow(PredictionScoringError);
+    expect(() => nearestOnFundamentals([["1"]], ["0"])).toThrow(PredictionScoringError);
   });
 });
