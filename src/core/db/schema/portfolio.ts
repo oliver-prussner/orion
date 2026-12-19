@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, date, index, integer, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { currencyCheck, currencyCode, id, timestamps } from "./columns";
 import { users } from "./core";
@@ -112,7 +112,9 @@ export const transactionTypeEnum = pgEnum("transaction_type", [
  *   that were sold (or paid out when not taken up); the rights cost nothing.
  * - demerger: holders of `security_id` receive `related_quantity` of
  *   `related_security_id` in total; `cost_base_percent` of the original cost
- *   base moves to the new shares (as published by the company or the ATO).
+ *   base moves to the new shares (as published by the company or the ATO);
+ *   `demerger_rollover` false when roll-over was not chosen.
+ * - dividend: `trade_date` is the pay date; `ex_date` the ex-dividend date, when known.
  */
 export const transactions = pgTable(
   "transactions",
@@ -144,6 +146,10 @@ export const transactions = pgTable(
     relatedQuantity: numeric("related_quantity"),
     /** Demergers: percentage (0-100) of the original cost base moved to the demerged company. */
     costBasePercent: numeric("cost_base_percent"),
+    /** Demergers: whether demerger roll-over was chosen (null means yes, the usual case). */
+    demergerRollover: boolean("demerger_rollover"),
+    /** Dividends: ex-dividend date, when known; returns date the payout here (trade_date is the pay date). */
+    exDate: date("ex_date"),
     importBatchId: uuid("import_batch_id").references(() => importBatches.id, { onDelete: "set null" }),
     /** Broker reference (CommSec contract note or reference number) for duplicate detection. */
     externalReference: text("external_reference"),
@@ -183,6 +189,8 @@ export const transactions = pgTable(
       end`,
     ),
     check("transactions_cost_base_percent_only_demergers", sql`type::text = 'demerger' or cost_base_percent is null`),
+    check("transactions_demerger_rollover_only_demergers", sql`type::text = 'demerger' or demerger_rollover is null`),
+    check("transactions_ex_date_only_dividends", sql`ex_date is null or (type::text = 'dividend' and ex_date <= trade_date)`),
     check("transactions_franking_only_dividends", sql`type = 'dividend' or (franking_percent is null and franking_credit is null)`),
     ...ownRows("transactions", t.userId),
   ],

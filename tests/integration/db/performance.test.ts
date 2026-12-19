@@ -83,6 +83,28 @@ describe("accountPerformance", () => {
     expect(outcome.status).toBe("missing_prices");
   });
 
+  it("leaves a holding with a stale price out and measures the rest (#246, hand-worked)", async () => {
+    // A third security, priced only on 1 July, bought into a new account beside PA1. By 20 July (beyond the
+    // 14-day look-back) it has no usable price; PA1 is last priced 11 on 6 July, also stale by then.
+    const repo = portfolioRepository(db, ALICE);
+    const stale = (
+      await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'PS3', 'Test PS3', 'stock', 'AUD' from exchanges where code = 'TST' returning id`)
+    ).rows[0]!.id;
+    await close(stale, "2026-07-01", "2");
+    const mixed = (await repo.createAccount({ name: "Mixed", broker: "CommSec", baseCurrency: "AUD" })).id;
+    await repo.addTransaction({ accountId: mixed, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "10", securityId: aud, quantity: "100", price: "10", amount: "1000" });
+    await repo.addTransaction({ accountId: mixed, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "0", securityId: stale, quantity: "50", price: "2", amount: "100" });
+    await close(aud, "2026-07-14", "12");
+
+    // On 15 July PS3's 1 July close is 14 days old (still used); on 16 July it is not.
+    const outcome = await accountPerformance(db, ALICE, mixed, plainDate("2026-07-16"));
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    expect(outcome.result.excluded).toEqual([{ securityId: stale, reason: "stale_price", lastPriceOn: "2026-07-01", detail: "No price since 2026-07-01." }]);
+    // PA1 only: 1,010 in, worth 100 x 12 = 1,200.
+    expect([outcome.result.netFlows.toFixed(2), outcome.result.endValue.toFixed(2), outcome.result.gain.toFixed(2)]).toEqual(["1010.00", "1200.00", "190.00"]);
+  });
+
   it("never reads another user's account", async () => {
     await expect(accountPerformance(db, BOB, accountId, plainDate("2026-07-06"))).rejects.toThrow(/not found/);
   });
