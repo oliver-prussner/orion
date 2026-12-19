@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { currency } from "./currency";
 import { toDecimal as d } from "./decimal";
-import { exposures, foreignMoveForBaseMove, presetScenarios, stressTest, type StressHolding } from "./stress";
+import { exposures, foreignMoveForBaseMove, presetScenarios, stressDrivers, stressTest, worstScenario, type StressHolding } from "./stress";
 
 // Hand-worked golden values. Made-up holdings, values in AUD.
 const holdings: StressHolding[] = [
@@ -49,5 +49,37 @@ describe("exposures", () => {
       ["AU", "7000", "0.7"],
       ["US", "3000", "0.3"],
     ]);
+  });
+});
+
+describe("sector and factor moves, drivers", () => {
+  const linked: StressHolding[] = [
+    { securityId: "miner", country: "AU", currency: currency("AUD"), type: "stock", value: d("4000"), sector: "Materials", factors: ["commodity:gold"] },
+    { securityId: "reit", country: "AU", currency: currency("AUD"), type: "stock", value: d("3000"), sector: "Real Estate" },
+    { securityId: "bank", country: "AU", currency: currency("AUD"), type: "stock", value: d("3000"), sector: "Financials", factors: ["interest_rates"] },
+  ];
+
+  it("applies factor before sector before market", () => {
+    // Gold -25%: miner 4000 -> 3000; others unchanged. Total 10000 -> 9000.
+    const gold = stressTest("AUD", linked, presetScenarios([]).find((s) => s.id === "gold-fall-25")!);
+    expect(gold.change.toString()).toBe("-1000");
+    expect(gold.holdings.map((h) => h.moveSource)).toEqual(["factor", "none", "none"]);
+    // Rates +1: reit by sector -10% (300), bank by its rates link -10% (300). Total -600.
+    const rates = stressTest("AUD", linked, presetScenarios([]).find((s) => s.id === "rates-up-1")!);
+    expect(rates.holdings.map((h) => `${h.moveSource}:${h.change.toString()}`)).toEqual(["none:0", "sector:-300", "factor:-300"]);
+    // A market move is replaced by the sector move: AU -20% but Real Estate -5%.
+    const mixed = stressTest("AUD", linked, { id: "m", name: "m", description: "", markets: { AU: d("-0.2") }, sectors: { "Real Estate": d("-0.05") } });
+    expect(mixed.holdings.map((h) => h.change.toString())).toEqual(["-800", "-150", "-600"]);
+  });
+
+  it("names the holdings that drive the result with their share", () => {
+    const r = stressTest("AUD", linked, { id: "m", name: "m", description: "", markets: { AU: d("-0.2") }, sectors: { "Real Estate": d("0.1") } });
+    // miner -800, bank -600, reit +300; total -1100.
+    const drivers = stressDrivers(r, 2);
+    expect(drivers.map((x) => `${x.securityId}:${x.change.toString()}:${x.shareOfChange.toFixed(4)}`)).toEqual(["miner:-800:0.7273", "bank:-600:0.5455"]);
+    const flat = stressTest("AUD", linked, { id: "f", name: "f", description: "", markets: {} });
+    expect(stressDrivers(flat)).toEqual([]);
+    expect(worstScenario([flat, r])!.scenario.id).toBe("m");
+    expect(worstScenario([flat])).toBeNull();
   });
 });

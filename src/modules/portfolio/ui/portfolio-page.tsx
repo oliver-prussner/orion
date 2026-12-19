@@ -18,6 +18,7 @@ import { deleteTransactionAction } from "./actions";
 import { HoldingsCheckForm } from "./holdings-check-form";
 import { ImportForm } from "./import-form";
 import { InboxSection } from "./inbox-section";
+import { RiskSummary } from "./risk-summary";
 import { TransactionForm } from "./transaction-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -72,6 +73,11 @@ async function PortfolioContent() {
   return (
     <div className="mt-8 flex flex-col gap-10">
       <InboxSection db={db} userId={user.id} accounts={accounts} />
+      {snapshot && (
+        <Suspense fallback={<p className="text-sm text-muted">Loading risk…</p>}>
+          <RiskSummary db={db} userId={user.id} today={today} snapshot={snapshot} />
+        </Suspense>
+      )}
       {accounts.length === 0 && <Notice>No accounts yet. Add your CommSec account, then import its statements.</Notice>}
       {accounts.map((account) => (
         <AccountSection key={account.id} account={account} userId={user.id} today={today} snapshot={snapshot?.accounts.find((a) => a.account.id === account.id) ?? null} />

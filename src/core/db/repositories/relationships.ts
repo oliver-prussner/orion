@@ -280,6 +280,28 @@ export function relationshipsRepository(db: Database, userId: string) {
       return views(rows);
     },
 
+    /**
+     * Current "is exposed to" links from the given securities to commodities and
+     * macro series (e.g. gold, interest rates), for scenario shocks.
+     */
+    async exposuresOf(securityIds: readonly string[]): Promise<{ securityId: string; kind: EntityKind; name: string }[]> {
+      if (securityIds.length === 0) return [];
+      const rows = await db
+        .select({ securityId: relationships.fromSecurityId, kind: entities.kind, name: entities.name })
+        .from(relationships)
+        .innerJoin(entities, and(eq(entities.id, relationships.toEntityId), eq(entities.userId, userId)))
+        .where(
+          and(
+            eq(relationships.userId, userId),
+            eq(relationships.kind, "exposed_to"),
+            isNull(relationships.validTo),
+            inArray(relationships.fromSecurityId, [...securityIds]),
+            inArray(entities.kind, ["commodity", "macro_series"]),
+          ),
+        );
+      return rows.filter((r): r is { securityId: string; kind: EntityKind; name: string } => r.securityId !== null);
+    },
+
     /** Every link touching an entity. */
     async forEntity(entityId: string): Promise<RelationshipView[]> {
       const rows = await db

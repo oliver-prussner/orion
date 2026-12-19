@@ -97,3 +97,23 @@ describe("policyRuleLevel (#236)", () => {
     expect(() => policyRuleLevel(rule("holds", "10"), d(-1))).toThrow(PolicyError);
   });
 });
+
+describe("holdings that move together (portfolio risk)", () => {
+  // Total 10,000: AAA 1,500, BBB 1,000, CCC 2,500, FFF (fund) 5,000. Limit 20%.
+  const book: PolicyPosition[] = [pos("AAA", "1500", null), pos("BBB", "1000", null), pos("CCC", "2500", null), { ...pos("FFF", "5000", null), fund: true }];
+  const limits = { ...none, maxPositionPercent: d(20) };
+
+  it("holds a group to the single-company limit as one position, leaving funds out", () => {
+    // AAA + BBB = 25% > 20%: breaks. CCC + FFF: FFF is a fund, so CCC stands alone and is not a group.
+    const r = checkPolicy(limits, book, [["AAA", "BBB"], ["CCC", "FFF"]]).find((x) => x.rule === "max_moves_together")!;
+    expect(r.status).toBe("breaks");
+    expect(r.actualPercent!.toString()).toBe("25");
+    expect(r.offenders).toEqual(["AAA + BBB"]);
+  });
+
+  it("is checked only when groups are given", () => {
+    expect(checkPolicy(limits, book).map((x) => x.rule)).toEqual(["max_position"]);
+    const r = checkPolicy(limits, book, []).find((x) => x.rule === "max_moves_together")!;
+    expect([r.status, r.actualPercent!.toString()]).toEqual(["holds", "0"]);
+  });
+});

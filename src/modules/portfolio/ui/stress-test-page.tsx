@@ -1,9 +1,22 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { currency, dateInTimeZone, exposures, presetScenarios, stressTest, type Decimal, type Scenario } from "@/core/finance";
-import { portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
+import {
+  currency,
+  dateInTimeZone,
+  exposures,
+  GOLD_FACTOR,
+  MOVES_TOGETHER,
+  presetScenarios,
+  stressDrivers,
+  stressTest,
+  toDecimal,
+  type AllocationRow,
+  type Decimal,
+  type Scenario,
+  type StressHolding,
+} from "@/core/finance";
+import { holdingCorrelations, loadStressContext, type AccountSnapshot, type HoldingCorrelations, type StressContext } from "@/core/portfolio";
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
 import { ExposureTable, grouped, marketName, Notice, typeName } from "./exposure-table";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -22,8 +35,8 @@ export function StressTestPage({ searchParams }: { searchParams: SearchParams })
       </p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Stress test</h1>
       <p className="mt-2 text-muted">
-        What your holdings would be worth if markets or the Australian dollar moved sharply. These are hypothetical &ldquo;what if&rdquo; moves applied to today&rsquo;s values, not
-        forecasts.
+        What your holdings would be worth if markets, the Australian dollar, gold or interest rates moved sharply, which holdings would cause most of the fall, and which
+        holdings tend to rise and fall together. These are hypothetical &ldquo;what if&rdquo; moves applied to today&rsquo;s values, not forecasts.
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <StressTestContent searchParams={searchParams} />
@@ -40,31 +53,33 @@ async function StressTestContent({ searchParams }: { searchParams: SearchParams 
   const params = await searchParams;
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const snapshot = await portfolioSnapshot(db, user.id, today);
+  const context = await loadStressContext(db, user.id, today);
+  const snapshot = context.snapshot;
   if (snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;
 
-  const ids = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
-  const securities = await securityMasterRepository(db).findByIdsWithExchange(ids);
+  const ids = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).filter((h) => h.marketValue !== null).map((h) => h.securityId)))];
+  const correlations = await holdingCorrelations(db, ids, today);
   const custom: CustomScenarioInput = { au: first(params.au), us: first(params.us), other: first(params.other), base: first(params.base) };
   const selected = first(params.scenario);
 
   return (
     <div className="mt-8 flex flex-col gap-12">
       {snapshot.accounts.map((account) => (
-        <AccountStress key={account.account.id} account={account} securities={securities} selected={selected} custom={custom} />
+        <AccountStress key={account.account.id} account={account} context={context} selected={selected} custom={custom} />
       ))}
+      <MovesTogether correlations={correlations} tickerOf={(id) => context.securities.get(id)?.ticker ?? "Unknown"} />
     </div>
   );
 }
 
 function AccountStress({
   account,
-  securities,
+  context,
   selected,
   custom,
 }: {
   account: AccountSnapshot;
-  securities: Map<string, { ticker: string; name: string; currency: string; type: string; exchangeCode: string }>;
+  context: StressContext;
   selected: string | undefined;
   custom: CustomScenarioInput;
 }) {
@@ -80,7 +95,8 @@ function AccountStress({
       </article>
     );
   }
-  const { holdings, unpriced } = stressHoldings(account, securities);
+  const securities = context.securities;
+  const { holdings, unpriced } = stressHoldings(account, securities, context.sectors, context.factors);
   const foreign = [...new Set(holdings.map((h) => h.currency).filter((c) => c !== base))].sort();
   const presets = presetScenarios(foreign);
   const hasCustom = Object.values(custom).some((v) => v !== undefined && v.trim() !== "");
@@ -111,7 +127,15 @@ function AccountStress({
               <ExposureTable caption="By market" rows={exposures(holdings, (h) => marketName(h.country))} />
               <ExposureTable caption="By currency" rows={exposures(holdings, (h) => h.currency)} />
               <ExposureTable caption="By type" rows={exposures(holdings, (h) => typeName(h.type))} />
+              <ExposureTable caption="By sector" rows={exposures(holdings, (h) => h.sector ?? "No sector recorded")} />
+              <ExposureTable caption="By linked commodity or rate" rows={factorExposure(holdings, context.factorNames)} />
             </div>
+            {!holdings.some((h) => h.factors?.includes(GOLD_FACTOR)) && (
+              <p className="mt-2 text-sm text-muted">
+                No holding is linked to gold, so &ldquo;Gold falls 25%&rdquo; moves nothing. Link a company to the commodity &ldquo;Gold&rdquo; (&ldquo;is exposed to&rdquo;) under
+                Relationships on its research page.
+              </p>
+            )}
           </div>
 
           <div>
@@ -163,6 +187,16 @@ function AccountStress({
             <div>
               <h3 className="mb-1 font-medium">{detail.scenario.name}: by holding</h3>
               <p className="mb-2 text-sm text-muted">{detail.scenario.description}</p>
+              {detail.scenario.assumption && <p className="mb-2 text-sm text-muted">Assumption: {detail.scenario.assumption}</p>}
+              {stressDrivers(detail).length > 0 && (
+                <p className="mb-2 text-sm">
+                  Most of the {detail.change.isNegative() ? "fall" : "rise"} comes from{" "}
+                  {stressDrivers(detail)
+                    .map((d) => `${tickerOf(d.securityId)} (${d.shareOfChange.times(100).toFixed(0)}%)`)
+                    .join(", ")}
+                  .
+                </p>
+              )}
               <table className="w-full text-sm">
                 <caption className="sr-only">Each holding under {detail.scenario.name}</caption>
                 <thead>
@@ -172,6 +206,9 @@ function AccountStress({
                     </th>
                     <th scope="col" className="py-2 pr-4 text-right font-medium">
                       Price move
+                    </th>
+                    <th scope="col" className="py-2 pr-4 font-medium">
+                      Set by
                     </th>
                     <th scope="col" className="py-2 pr-4 text-right font-medium">
                       Currency move
@@ -191,6 +228,7 @@ function AccountStress({
                         {tickerOf(h.securityId)}
                       </th>
                       <td className="py-2 pr-4 text-right tabular-nums">{signedPercent(h.priceMove)}</td>
+                      <td className="py-2 pr-4">{moveSourceText(h.moveSource, h.moveKey, context.factorNames)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{signedPercent(h.currencyMove)}</td>
                       <td className="py-2 pr-4 text-right tabular-nums">{grouped(h.before, 2)}</td>
                       <td className="py-2 text-right tabular-nums">{grouped(h.after, 2)}</td>
@@ -226,6 +264,94 @@ function AccountStress({
         </>
       )}
     </article>
+  );
+}
+
+/** Share of the value linked to each commodity or rate; a holding linked to two counts under both. */
+function factorExposure(holdings: readonly StressHolding[], names: ReadonlyMap<string, string>): AllocationRow[] {
+  const total = holdings.reduce((s, h) => s.plus(h.value), toDecimal(0));
+  if (total.isZero()) return [];
+  const sums = new Map<string, Decimal>();
+  for (const h of holdings) {
+    const keys = h.factors && h.factors.length > 0 ? h.factors.map((f) => names.get(f) ?? f) : ["Not linked"];
+    for (const k of new Set(keys)) sums.set(k, (sums.get(k) ?? toDecimal(0)).plus(h.value));
+  }
+  return [...sums]
+    .map(([key, value]) => ({ key, value, weight: value.div(total) }))
+    .sort((a, b) => (a.key === "Not linked" ? 1 : b.key === "Not linked" ? -1 : b.value.comparedTo(a.value) || a.key.localeCompare(b.key)));
+}
+
+function moveSourceText(source: string, key: string | null, names: ReadonlyMap<string, string>): string {
+  switch (source) {
+    case "security":
+      return "This holding";
+    case "factor":
+      return `Linked to ${key ? (names.get(key) ?? key) : "a factor"}`;
+    case "sector":
+      return key ?? "Sector";
+    case "market":
+      return key ? marketName(key) : "Market";
+    case "other":
+      return "Other markets";
+    default:
+      return "No move";
+  }
+}
+
+/** Pairs of holdings whose daily prices rose and fell together over the last year. */
+function MovesTogether({ correlations, tickerOf }: { correlations: HoldingCorrelations; tickerOf: (id: string) => string }) {
+  const shown = correlations.pairs.slice(0, 10);
+  return (
+    <section aria-labelledby="moves-together">
+      <h2 id="moves-together" className="text-xl font-semibold">
+        Holdings that move together
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Correlation of daily price changes from stored closes between {correlations.from} and {correlations.to}: 1 means always up and down together, 0 means unrelated,
+        -1 means opposite. Holdings at {MOVES_TOGETHER.toString()} or above count as one position against the policy&rsquo;s single-company limit, because in a fall they
+        behave like one.
+      </p>
+      {shown.length === 0 ? (
+        <Notice>Not enough stored prices yet: each pair needs about three months of shared trading days.</Notice>
+      ) : (
+        <>
+          {correlations.average && (
+            <p className="mt-2 text-sm">
+              Average correlation across {correlations.pairs.length} {correlations.pairs.length === 1 ? "pair" : "pairs"}: {correlations.average.toFixed(2)}.
+            </p>
+          )}
+          <table className="mt-2 w-full text-sm">
+            <caption className="sr-only">Correlation between pairs of holdings</caption>
+            <thead>
+              <tr className="border-b border-border text-left text-muted">
+                <th scope="col" className="py-2 pr-4 font-medium">
+                  Pair
+                </th>
+                <th scope="col" className="py-2 pr-4 text-right font-medium">
+                  Correlation
+                </th>
+                <th scope="col" className="py-2 text-right font-medium">
+                  Shared days
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((p) => (
+                <tr key={`${p.a}-${p.b}`} className="border-b border-border">
+                  <th scope="row" className="py-2 pr-4 text-left font-normal">
+                    {tickerOf(p.a)} and {tickerOf(p.b)}
+                    {p.value.greaterThanOrEqualTo(MOVES_TOGETHER) ? " (move together)" : ""}
+                  </th>
+                  <td className="py-2 pr-4 text-right tabular-nums">{p.value.toFixed(2)}</td>
+                  <td className="py-2 text-right tabular-nums">{p.shared}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {correlations.tooShort.length > 0 && <p className="mt-2 text-sm text-muted">Too few stored prices to compare: {correlations.tooShort.map(tickerOf).join(", ")}.</p>}
+    </section>
   );
 }
 

@@ -9,7 +9,7 @@ import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
-import { portfolioSnapshot } from "@/core/portfolio";
+import { loadPortfolioStress, portfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { BRIEFING_DAYS, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
 
@@ -45,15 +45,16 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     researchRepository(db, userId).statusBySecurity(ids, today),
     ideasRepository(db, userId).pipeline(),
     loadCalendar(db, userId, today, addDays(today, 1), addDays(today, BRIEFING_DAYS)),
+    loadPortfolioStress(db, userId, today),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
-  return weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming });
+  return weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress });
 }
