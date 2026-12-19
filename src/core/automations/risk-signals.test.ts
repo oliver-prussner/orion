@@ -11,6 +11,7 @@ const base: RiskSignalInputs = {
   reviews: [],
   concentration: null,
   shorts: [],
+  insiderSales: [],
   results: [],
 };
 
@@ -49,5 +50,23 @@ describe("riskSignals", () => {
     const r = (catalystId: string, eventDate: string) => ({ catalystId, securityId: "s1", eventDate: plainDate(eventDate), confirmed: true, source: "Company calendar" });
     const out = riskSignals({ ...base, results: [r("c0", "2027-02-09"), r("c1", "2027-02-10"), r("c2", "2027-02-17"), r("c3", "2027-02-18")] });
     expect(out.map((a) => a.key)).toEqual(["results:c1:2027-02-10", "results:c2:2027-02-17"]);
+  });
+
+  it("flags on-market insider selling of US$1m or more, leaving out planned sales", () => {
+    const sale = (eventId: string, securityId: string, owner: string, soldValue: string, underPlan = false) => ({ eventId, securityId, occurredOn: plainDate("2027-02-08"), owner, soldValue, underPlan, url: null });
+    const out = riskSignals({
+      ...base,
+      insiderSales: [
+        // AAA: two sellers, 600,000 + 400,000 = 1,000,000 -> material; the planned 5m sale doesn't count.
+        sale("e1", "s1", "Doe Jane", "600000.00"),
+        sale("e2", "s1", "Roe Rick", "400000.00"),
+        sale("e3", "s1", "Big Holder", "5000000.00", true),
+        // BBB: one seller under the threshold.
+        sale("e4", "s2", "Doe Jane", "999999.99"),
+      ],
+    });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "insider_selling", securityId: "s1", materiality: "material", key: "insider:s1:e1,e2", title: "AAA: insiders sold about US$1,000,000 on market" });
+    expect(out[0]!.figures).toMatchObject({ soldValueUsd: "1000000.00", sellers: 2 });
   });
 });

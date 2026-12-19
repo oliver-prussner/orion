@@ -427,7 +427,7 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
 
 /**
  * Risk signals (issue #251): research review due, over the policy limit,
- * short position rising, results within seven days. Each signal raises one
+ * short position rising, insider selling, results within seven days. Each signal raises one
  * alert (its dedupe key names the version, policy version, event or date).
  */
 async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
@@ -453,13 +453,28 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
         url: e.url,
       })),
     );
+  const insiderSales = events
+    .filter((e) => e.kind === "insider_trade" && typeof e.details.insider === "object" && e.details.insider !== null)
+    .flatMap((e) => {
+      const i = e.details.insider as Record<string, unknown>;
+      if (typeof i.soldValue !== "string" || !/^\d+(\.\d+)?$/.test(i.soldValue) || /^0+(\.0+)?$/.test(i.soldValue)) return [];
+      return e.securities.filter((s) => scoped(s.id)).map((s) => ({
+        eventId: e.id,
+        securityId: s.id,
+        occurredOn: e.occurredOn,
+        owner: typeof i.owner === "string" ? i.owner : "An insider",
+        soldValue: i.soldValue as string,
+        underPlan: i.underPlan === true,
+        url: e.url,
+      }));
+    });
   const results = catalysts
     .filter((c) => c.kind === "results")
     .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
-  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, concentration, shorts, results });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, concentration, shorts, insiderSales, results });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {

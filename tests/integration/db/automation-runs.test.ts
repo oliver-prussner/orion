@@ -240,7 +240,7 @@ describe("running automations", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
   });
 
-  it("raises risk signals once each: results within 7 days and a rising short position (issue #251)", async () => {
+  it("raises risk signals once each: results within 7 days, a rising short position and insider selling (issue #251)", async () => {
     await catalystsRepository(db, ALICE).add({ securityId: aaa, kind: "results", eventDate: plainDate("2026-05-08"), confirmed: true, title: "Half-year results", sourceDescription: "Company calendar" });
     await sharedEventsRepository(db).record("asic-short-selling", [
       {
@@ -256,13 +256,28 @@ describe("running automations", () => {
         securityIds: [bbb],
       },
     ]);
+    // Made-up Form 4 totals: one insider sold US$1.5m on market.
+    await sharedEventsRepository(db).record("sec-edgar", [
+      {
+        externalId: "0000000001-26-000001",
+        kind: "insider_trade",
+        category: "ownership",
+        occurredOn: plainDate("2026-05-02"),
+        publishedAt: null,
+        title: "4: Doe Jane (director) sold 100,000 shares for about US$1,500,000",
+        materiality: "notable",
+        url: null,
+        details: { form: "4", insider: { owner: "Doe Jane", soldValue: "1500000.00", underPlan: false, currency: "USD" } },
+        securityIds: [aaa],
+      },
+    ]);
     const a = await repo().create({ name: "Risk signals", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
     let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-04") });
-    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 2 });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 3 });
     const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
-    expect(raised.map((x) => x.title).sort()).toEqual(["AAA: results on 2026-05-08", "BBB: short position up to 6.10%"]);
+    expect(raised.map((x) => x.title).sort()).toEqual(["AAA: insiders sold about US$1,500,000 on market", "AAA: results on 2026-05-08", "BBB: short position up to 6.10%"]);
     expect(raised.find((x) => x.title.startsWith("BBB"))).toMatchObject({ materiality: "material", level: "review_today" });
-    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, results within 7 days 1, 2 new alerts.");
+    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 3 new alerts.");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-05") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
   });

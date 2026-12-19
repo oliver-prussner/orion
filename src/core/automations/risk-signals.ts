@@ -5,21 +5,23 @@ import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "
  * Risk signals before the price moves (issue #251, review I7): research due
  * for review, a position over the policy's single-company limit after a price
  * move, a short position rising, and results within seven days. Pure: the run
- * loads the inputs. A broken thesis indicator is the `thesis_broken` kind;
- * insider selling waits for Form 4 transaction details (only filing headers
- * are stored today).
+ * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
+ * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "policy_breach" | "shorts_rising" | "results_soon";
+export type RiskSignal = "review_due" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
   policy_breach: "Over the policy limit",
   shorts_rising: "Short position rising",
+  insider_selling: "Insider selling",
   results_soon: "Results within 7 days",
 };
 
 export const RESULTS_SOON_DAYS = 7;
 export const SHORTS_LOOKBACK_DAYS = 7;
+/** On-market insider sales (not under a 10b5-1 plan) in the lookback that together reach this many US dollars raise a signal. */
+export const INSIDER_SELLING_USD = "1000000";
 
 export interface RiskSignalInputs {
   today: PlainDate;
@@ -30,6 +32,8 @@ export interface RiskSignalInputs {
   concentration: { limitPercent: Decimal; policyVersion: number; weights: ReadonlyMap<string, Decimal> } | null;
   /** Short position events of the last SHORTS_LOOKBACK_DAYS. */
   shorts: readonly { eventId: string; securityId: string; occurredOn: PlainDate; percent: string; changePoints: string | null; material: boolean; source: string; url: string | null }[];
+  /** Insider trade events of the last SHORTS_LOOKBACK_DAYS that sold shares (US dollars). */
+  insiderSales: readonly { eventId: string; securityId: string; occurredOn: PlainDate; owner: string; soldValue: string; underPlan: boolean; url: string | null }[];
   /** Results dates in the calendar from today. */
   results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
 }
@@ -84,6 +88,28 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       reason: `Reported short positions rose ${s.changePoints} points to ${s.percent}% of shares on ${s.occurredOn}. Source: ${s.source}.`,
       figures: { signal: "shorts_rising", eventId: s.eventId, percent: s.percent, changePoints: s.changePoints },
       evidence: [{ source: s.source, url: s.url }],
+    });
+  }
+
+  const sellingBySecurity = new Map<string, RiskSignalInputs["insiderSales"][number][]>();
+  for (const sale of input.insiderSales) {
+    if (sale.underPlan) continue;
+    sellingBySecurity.set(sale.securityId, [...(sellingBySecurity.get(sale.securityId) ?? []), sale]);
+  }
+  for (const [securityId, sales] of sellingBySecurity) {
+    const total = sales.reduce((sum, x) => sum.plus(toDecimal(x.soldValue)), toDecimal(0));
+    if (total.lessThan(INSIDER_SELLING_USD)) continue;
+    const sellers = [...new Set(sales.map((x) => x.owner))];
+    const latest = sales.reduce((a, b) => (compareDates(b.occurredOn, a.occurredOn) > 0 ? b : a));
+    out.push({
+      signal: "insider_selling",
+      key: `insider:${securityId}:${[...sales.map((x) => x.eventId)].sort().join(",")}`,
+      securityId,
+      materiality: sellers.length > 1 ? "material" : "notable",
+      title: `${t(securityId)}: insiders sold about US$${total.toFixed(0).replace(/\B(?=(\d{3})+(?!\d))/g, ",")} on market`,
+      reason: `${sellers.join(", ")} sold shares on market in the ${SHORTS_LOOKBACK_DAYS} days to ${input.today}, not under a 10b5-1 plan set up in advance. Insiders sell for many reasons; check whether it fits a known need (tax, diversification) before reading it as a view on the price. Source: SEC Form 4.`,
+      figures: { signal: "insider_selling", soldValueUsd: total.toFixed(2), sellers: sellers.length, eventIds: sales.map((x) => x.eventId) },
+      evidence: [{ source: "SEC EDGAR Form 4", url: latest.url }],
     });
   }
 
