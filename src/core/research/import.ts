@@ -75,6 +75,7 @@ export async function importResearchFile(deps: ResearchImportDeps, userId: strin
     asOf: file.asOf,
     summary: file.summary,
     assessment: { ratings: file.sections.assessment.ratings, conclusion: file.sections.assessment.conclusion },
+    analyst: file.analyst ?? null,
     producedBy: `${file.producedBy.tool}, ${file.producedBy.model}`,
     sources: file.sources,
     parts: researchParts(file),

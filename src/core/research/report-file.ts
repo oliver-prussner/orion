@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sourceTypeEnum } from "@/core/db/schema/evidence";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { judgementHeavyWarning, olderFormatWarning, strictEvidenceIssues } from "./evidence-rules";
+import { analystClaimRefs, AnalystFieldsSchema } from "./analyst-fields";
 
 /**
  * The Orion research file (issue #40, roadmap B7, D-018).
@@ -147,6 +148,8 @@ const BaseSchema = z.strictObject({
   summary: text(1500),
   sources: z.array(ResearchSourceSchema).min(1, "List at least one source."),
   sections: z.strictObject(sections),
+  /** Structured analyst fields (issue #248): metrics to track, catalysts, ownership, incentives, variant perception, base rates, pre-mortem. */
+  analyst: AnalystFieldsSchema.optional(),
 });
 
 export type ResearchFile = z.infer<typeof BaseSchema>;
@@ -213,6 +216,11 @@ export const ResearchFileSchema = BaseSchema.superRefine((file, ctx) => {
   }
   file.sections.assessment.ratings.forEach((r) => citedClaimRefs(r.reasoning).forEach((ref) => cited.add(ref)));
   citedClaimRefs(file.sections.assessment.conclusion).forEach((ref) => cited.add(ref));
+  if (file.analyst) {
+    for (const { ref, path } of analystClaimRefs(file.analyst)) {
+      if (!claimRefs.has(ref)) issue(`The analyst fields cite ${ref}, but no claim has that ref.`, ["analyst", ...path]);
+    }
+  }
 
   if (file.formatVersion >= 2) for (const i of strictEvidenceIssues(file.sources, located)) issue(i.message, i.path);
 
@@ -246,6 +254,7 @@ export function researchFileWarnings(file: ResearchFile): ResearchFileWarning[] 
   const warnings: ResearchFileWarning[] = [];
   const older = olderFormatWarning(file.formatVersion, RESEARCH_FILE_VERSION);
   if (older) warnings.push({ message: older });
+  if (!file.analyst && file.formatVersion >= 2) warnings.push({ message: "No analyst fields (metrics to track, catalysts, ownership, incentives, variant perception, base rates, pre-mortem): they cannot be tracked or turned into alerts." });
   const used = new Set(researchParts(file).flatMap((p) => p.claims.map((c) => c.sourceRef)));
   const unused = file.sources.filter((s) => !used.has(s.ref)).map((s) => s.ref);
   if (unused.length) warnings.push({ message: `Sources ${unused.join(", ")} are listed but no claim cites them.` });

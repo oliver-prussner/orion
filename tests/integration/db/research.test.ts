@@ -40,6 +40,8 @@ describe("research import", () => {
 
     const view = await researchRepository(db, ALICE).getVersion(version.id);
     expect(view!.security).toMatchObject({ ticker: "EGX", exchange: "ASX" });
+    // Structured analyst fields (issue #248) are kept with the version.
+    expect(view!.version.analyst).toMatchObject({ catalysts: [{ date: "2027-03-01", certainty: "expected" }] });
     expect(view!.sections.map((s) => s.key)).toEqual([
       "business",
       "competitive_advantages",
