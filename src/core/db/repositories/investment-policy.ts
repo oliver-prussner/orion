@@ -60,6 +60,28 @@ const toVersion = (r: typeof investmentPolicyVersions.$inferSelect): PolicyVersi
   createdAt: r.createdAt,
 });
 
+/**
+ * Orion's suggested policy, in force until ollie saves their own (2026-12-19:
+ * ollie asked Orion to choose: long-term, willing to be somewhat more
+ * aggressive, wants to spread across more sectors). Version 0 means "not saved".
+ */
+export const SUGGESTED_POLICY: PolicyVersion = {
+  id: "suggested",
+  versionNumber: 0,
+  goals:
+    "Grow wealth over the long term. Accept somewhat more risk than a broad index fund for a higher expected return. Spread the portfolio across more sectors and markets: a new idea that adds a sector not yet owned is preferred to adding to a sector already held.",
+  horizonYears: 10,
+  maxPositionPercent: toDecimal(20),
+  maxSectorPercent: toDecimal(35),
+  maxSpeculativePercent: toDecimal(25),
+  requiredReturnPercent: toDecimal(10),
+  bearCaseMaxAgeDays: null,
+  averagingDownFallPercent: null,
+  otherRules: "Index ETFs do not count towards the single-company limit. Review any holding whose thesis breaks before adding to it.",
+  changeSummary: "Suggested by Orion from your answers on 19 December 2026. Not saved yet: save it as it is or change any number.",
+  createdAt: new Date("2026-12-19T00:00:00Z"),
+};
+
 const NUMERIC_KEYS = new Set<string>(["maxPositionPercent", "maxSectorPercent", "maxSpeculativePercent", "requiredReturnPercent", "averagingDownFallPercent"]);
 const CONTENT_KEYS = [
   "goals",
@@ -82,6 +104,11 @@ export function investmentPolicyRepository(db: Database, userId: string) {
     async current(): Promise<PolicyVersion | null> {
       const [row] = await db.select().from(investmentPolicyVersions).where(eq(investmentPolicyVersions.userId, userId)).orderBy(desc(investmentPolicyVersions.versionNumber)).limit(1);
       return row ? toVersion(row) : null;
+    },
+
+    /** The saved policy in force, or Orion's suggested policy (version 0) until one is saved. */
+    async effective(): Promise<PolicyVersion> {
+      return (await this.current()) ?? SUGGESTED_POLICY;
     },
 
     /** Every version, newest first. */

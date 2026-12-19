@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sourceTypeEnum } from "@/core/db/schema/evidence";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
+import { findPlaybook, PLAYBOOK_IDS } from "./playbooks";
 
 /**
  * The Orion research file (issue #40, roadmap B7, D-018).
@@ -136,6 +137,8 @@ const BaseSchema = z.strictObject({
     /** e.g. "Claude Opus 5.5". */
     model: text(80),
   }),
+  /** The company-type playbook the research followed (issue #237); absent in files made before playbooks. */
+  playbook: z.strictObject({ id: z.enum(PLAYBOOK_IDS), version: z.number().int().positive() }).optional(),
   /** Two or three sentences for lists and the dashboard. */
   summary: text(1500),
   sources: z.array(ResearchSourceSchema).min(1, "List at least one source."),
@@ -210,6 +213,11 @@ export const ResearchFileSchema = BaseSchema.superRefine((file, ctx) => {
     const inBody = new Set(citedClaimRefs(part.body));
     const uncited = part.claims.filter((c) => !inBody.has(c.ref) && !cited.has(c.ref)).map((c) => c.ref);
     if (uncited.length) issue(`${part.title}: claims ${uncited.join(", ")} are never cited in the text.`, ["sections", part.key]);
+  }
+
+  if (file.playbook) {
+    const known = findPlaybook(file.playbook.id)!;
+    if (file.playbook.version > known.version) issue(`Playbook ${file.playbook.id} has no version ${file.playbook.version} (latest is ${known.version}).`, ["playbook", "version"]);
   }
 
   const dims = new Set(file.sections.assessment.ratings.map((r) => r.dimension));

@@ -2,7 +2,7 @@ import type { AutomationRow } from "@/core/db/repositories/automations";
 
 /** One-line description of an automation's rule, in plain words. */
 export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string {
-  const c = a.config as Record<string, string | number | undefined>;
+  const c = a.config as Record<string, string | number | boolean | undefined>;
   switch (a.kind) {
     case "price_threshold":
       return `Close ${c.direction === "below" ? "at or below" : "at or above"} ${c.currency ?? "AUD"} ${c.level}`;
@@ -12,6 +12,10 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
       return `Price ${c.minMarginPercent}% or more below intrinsic value`;
     case "portfolio_summary":
       return "Portfolio value, change since the previous close and biggest movers";
+    case "events":
+      return `${c.materialOnly === true || c.materialOnly === "true" ? "Material events" : "Events"} (announcements, filings) in the last ${c.lookbackDays} day${Number(c.lookbackDays) === 1 ? "" : "s"}`;
+    case "thesis_broken":
+      return "A thesis pillar breaks (an indicator fails)";
     case "catalyst_reminder":
       return Number(c.daysBefore) === 0 ? "Calendar events on the day" : `Calendar events up to ${c.daysBefore} day${Number(c.daysBefore) === 1 ? "" : "s"} ahead`;
     case "bias_review":

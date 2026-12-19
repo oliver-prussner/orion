@@ -6,10 +6,12 @@ import { signedInUser } from "@/core/auth/server";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { ThesisCheckError, thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { buyDecisionProblems } from "@/core/research/buy-checks";
+import { pillarsFromForm } from "../services/thesis-form";
 
 const MIN_OVERRIDE_REASON = 10;
 
@@ -27,6 +29,12 @@ const ThesisInput = z.object({
   statement: text("The thesis", 4000),
   wouldChangeMyMind: text("What would change your mind", 4000),
   researchVersionId: optionalId,
+  sellConditions: z
+    .string()
+    .trim()
+    .max(4000, "Sell conditions are too long.")
+    .optional()
+    .transform((v) => (v ? v : null)),
 });
 
 const NoteInput = z.object({ securityId: z.uuid(), body: text("The note", 4000), researchVersionId: optionalId });
@@ -68,7 +76,38 @@ async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: strin
 }
 
 export async function addThesisAction(_prev: JournalState, form: FormData): Promise<JournalState> {
-  return run(ThesisInput, form, (userId, input) => journalRepository(getDb(), userId).addThesis(input), "Thesis saved.");
+  const fields = new Map([...form.entries()].map(([k, v]) => [k, String(v)]));
+  const structure = pillarsFromForm(fields);
+  if ("error" in structure) return { status: "error", message: structure.error };
+  return run(ThesisInput, form, (userId, input) => journalRepository(getDb(), userId).addThesis({ ...input, pillars: structure.pillars }), "Thesis saved.");
+}
+
+const ManualCheckInput = z.object({
+  thesisId: z.uuid(),
+  indicatorKey: z.string().uuid(),
+  status: z.enum(["pass", "fail"], { message: "Choose whether it holds." }),
+  note: z
+    .string()
+    .trim()
+    .max(2000, "The note is too long.")
+    .optional()
+    .transform((v) => (v ? v : null)),
+});
+
+/** Records ollie's check of a manual thesis indicator (issue #191). */
+export async function recordManualCheckAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  const user = await signedInUser();
+  if (!user) return { status: "error", message: "Please sign in again." };
+  const parsed = ManualCheckInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  try {
+    await thesisChecksRepository(getDb(), user.id).record([{ ...parsed.data, source: "manual" }], "user");
+  } catch (error) {
+    if (error instanceof ThesisCheckError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath("/research", "layout");
+  return { status: "ok", message: "Check recorded." };
 }
 
 export async function addNoteAction(_prev: JournalState, form: FormData): Promise<JournalState> {
