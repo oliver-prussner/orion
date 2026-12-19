@@ -28,6 +28,9 @@ export interface CohortOutcome {
 export interface BacktestYear {
   readonly baseYear: number;
   readonly prescreened: number;
+  /** Pre-screened companies (CIKs), best first; the first `topCount` are the top tenth. */
+  readonly ranked: readonly string[];
+  readonly topCount: number;
   readonly top: CohortOutcome;
   readonly rest: CohortOutcome;
   /** Inflection screen (two or more checks passed), compared in the same years. */
@@ -116,6 +119,8 @@ export function backtestYear(figures: readonly UniverseFigure[], baseYear: numbe
   return {
     baseYear,
     prescreened: ranked.length,
+    ranked,
+    topCount,
     top: cohortOutcome(ranked.slice(0, topCount), byCik, baseYear, later),
     rest: cohortOutcome(ranked.slice(topCount), byCik, baseYear, later),
     turning: cohortOutcome(ciks(turning), byCik, baseYear, later),
