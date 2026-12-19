@@ -117,3 +117,22 @@ export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosi
   }
   return results;
 }
+
+/** How a rule stands, for display (issue #236): over, close to the limit, within it, or unknown. */
+export type PolicyRuleLevel = "over" | "near" | "within" | "unknown";
+
+/** A rule counts as close to its limit within this many percentage points of it. */
+export const NEAR_LIMIT_POINTS = toDecimal(2);
+
+/**
+ * The display level of a checked rule. A rule that holds but whose largest share
+ * is within `nearPoints` percentage points of the limit is "near", so a breach
+ * is seen coming. The idea of named portfolio rules with a pass or fail state
+ * comes from Ghostfolio's X-ray (AGPL-3.0; idea only, see docs/PRIOR_ART.md).
+ */
+export function policyRuleLevel(result: PolicyRuleResult, nearPoints: Decimal = NEAR_LIMIT_POINTS): PolicyRuleLevel {
+  if (nearPoints.isNegative()) throw new PolicyError("The margin for 'close to the limit' cannot be negative.");
+  if (result.status === "breaks") return "over";
+  if (result.status === "unknown") return "unknown";
+  return result.actualPercent !== null && result.actualPercent.greaterThanOrEqualTo(result.limitPercent.minus(nearPoints)) ? "near" : "within";
+}

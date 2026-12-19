@@ -1,7 +1,5 @@
 import { z } from "zod";
-import { checkPolicy, type PolicyLimits, type PolicyPosition, type PolicyRuleResult } from "@/core/finance";
 import type { NewPolicyVersion } from "@/core/db/repositories/investment-policy";
-import type { AccountSnapshot } from "@/core/portfolio";
 
 const PLAIN = /^\d+(\.\d+)?$/;
 
@@ -48,44 +46,5 @@ export const PolicyInput = z.object({
   changeSummary: z.string().trim().min(1, "Say what changed and why.").max(2000),
 }) satisfies z.ZodType<NewPolicyVersion, unknown>;
 
-export const RULE_LABELS: Record<PolicyRuleResult["rule"], string> = {
-  max_position: "Largest position",
-  max_sector: "Largest sector",
-  max_speculative: "Speculative ideas combined",
-};
-
-type SecurityInfo = { ticker: string; type?: string };
-
-/**
- * The policy check for the whole portfolio: every healthy account with the given
- * base currency, a security held in several accounts counted once. Unpriced
- * holdings are left out and named.
- */
-export function portfolioPolicyCheck(
-  limits: PolicyLimits,
-  accounts: readonly AccountSnapshot[],
-  securities: ReadonlyMap<string, SecurityInfo>,
-  sectors: ReadonlyMap<string, string>,
-  speculative: ReadonlyMap<string, boolean> = new Map(),
-): { results: PolicyRuleResult[]; unpriced: string[] } {
-  const positions: PolicyPosition[] = [];
-  const unpriced = new Set<string>();
-  for (const account of accounts) {
-    for (const h of account.valuation?.holdings ?? []) {
-      const label = securities.get(h.securityId)?.ticker ?? "Unknown";
-      if (h.marketValue === null) {
-        unpriced.add(label);
-        continue;
-      }
-      positions.push({
-        securityId: h.securityId,
-        label,
-        value: h.marketValue,
-        sector: sectors.get(h.securityId) ?? null,
-        speculative: speculative.get(h.securityId) ?? null,
-        fund: securities.get(h.securityId)?.type === "etf",
-      });
-    }
-  }
-  return { results: checkPolicy(limits, positions), unpriced: [...unpriced].sort() };
-}
+// The portfolio-wide check and rule labels moved to the shared portfolio service (issue #236).
+export { portfolioPolicyCheck, RULE_LABELS } from "@/core/portfolio";
