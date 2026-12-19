@@ -173,6 +173,7 @@ Automatic trading; public registration; tax reporting; options, futures and cryp
 - **Risk and reward per idea**: probabilities on bear, base and bull are required before a buy decision; expected return over 1, 3 and 5 years; downside-to-upside ratio; a risk tier (quality, value, growth, speculative).
 - **Market-implied expectations**: a reverse DCF shows the growth and margins the current price requires.
 - **Independent challenge**: a separate bear-case pass, produced apart from the research that argues for the idea, is required before a buy decision is recorded.
+- **Bull, bear and judge rounds** (issue #235, learned from TradingAgents and FinRobot): on a published bear case, a new Claude chat writes a bull rebuttal and one bear reply per argument, then a judge marks each point answered, partly answered or unanswered and suggests a kill criterion for open points. Imported as a draft file (`orion-debate`), same evidence rules, immutable once published. The company page shows the latest debate's open points next to the bear case, and each open point can be added to the current thesis as a kill criterion in one click (a new thesis version).
 - **Portfolio fit and opportunity cost**: a "what if I add this" check (concentration, exposures, policy limits) and one expected-return ranking across holdings and watchlist.
 
 ## 18. Learning from decisions (added 2026-12-19)

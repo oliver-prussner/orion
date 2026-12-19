@@ -45,9 +45,20 @@ checks_ok() {
   echo "checks on ${sha:0:7}: ${summary:-none}"
   [ -n "$summary" ] && ! grep -qvE '^(success|skipped|neutral)=' <<<"$(tr ' ' '\n' <<<"$summary")"
 }
-checks_ok "$head_sha" || { echo "Not every check on the PR's head passed." >&2; exit 1; }
-
 git -C "$root" fetch -q origin main "$head_ref"
+# A head that only merged main in (for example after an earlier run of this script
+# stopped) has no checks of its own: GitHub runs none while the PR conflicts. Then the
+# last commit with checks along its first parents counts; the fast gate below covers
+# the combination with main.
+checked_sha="$head_sha"
+for _ in 1 2 3 4 5; do
+  has="$(gh api "repos/$repo/commits/$checked_sha/check-runs" --jq '.total_count')"
+  [ "$has" != "0" ] && break
+  [ "$(git -C "$root" rev-list --parents -n 1 "$checked_sha" 2>/dev/null | wc -w)" -gt 2 ] || break
+  checked_sha="$(git -C "$root" rev-parse "$checked_sha^1")"
+done
+checks_ok "$checked_sha" || { echo "Not every check on the PR's head passed." >&2; exit 1; }
+
 main_sha="$(git -C "$root" rev-parse origin/main)"
 merge_sha="$head_sha"
 
@@ -65,6 +76,7 @@ if ! git -C "$root" merge-base --is-ancestor "$main_sha" "$head_sha"; then
   npm run --silent typecheck
   npm test --silent
   if [ "${DRY_RUN:-}" = "1" ]; then echo "Dry run: the merged tree passed the fast gate; nothing pushed or merged."; exit 0; fi
+  [ "$(git -C "$root" ls-remote origin refs/heads/main | cut -f1)" = "$main_sha" ] || { echo "main moved during the check; run the script again." >&2; exit 1; }
   git push -q origin "HEAD:$head_ref"
   merge_sha="$(git rev-parse HEAD)"
   cd "$root"

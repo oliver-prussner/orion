@@ -30,6 +30,12 @@ export function DiscoverPage({ searchParams }: { searchParams: SearchParams }) {
         Every security Orion knows, by how closely you follow it, and screens where every criterion and every value is shown. There is no hidden score: a company passes when it meets every
         criterion you set. Ratios come from stored annual statements, so companies without them show why.
       </p>
+      <p className="mt-2 text-sm">
+        <Link href="/research/discover/market" className="underline">
+          US market scan
+        </Link>
+        : the same kind of screen over every company that files with the SEC.
+      </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <DiscoverContent searchParams={searchParams} />
       </Suspense>

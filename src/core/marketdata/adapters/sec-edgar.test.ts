@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
 import { InMemoryRawResponseStore } from "../raw-store";
-import { parseSecCompanyFacts, parseSecCompanyTickers, SecEdgarProvider, secTicker } from "./sec-edgar";
+import { fetchSecFrame, parseSecCompanyFacts, parseSecCompanyTickers, parseSecFrame, parseSecTickersExchange, SecEdgarProvider, secFrameKey, secTicker } from "./sec-edgar";
 
 // Recorded from SEC EDGAR on 2026-12-16 (GitHub Actions run of the provider
 // evaluation): Coca-Cola's company facts, cut to the concepts Orion reads and to
@@ -130,5 +130,56 @@ describe("SEC company tickers", () => {
     expect((await sec.getCikByTicker()).data.get("MSFT")).toBe("789019");
     await sec.getCikByTicker();
     expect(calls).toBe(1);
+  });
+});
+
+// A frames response in the shape SEC documents
+// (https://www.sec.gov/edgar/sec-api-documentation), with made-up filers: this
+// environment cannot reach data.sec.gov to record one.
+const frameBody = `{"taxonomy":"us-gaap","tag":"Revenues","ccp":"CY2025","uom":"USD","label":"Revenues","description":"Amount of revenue.","pts":2,"data":[
+{"accn":"0000000001-26-000001","cik":1,"entityName":"Example Widgets Inc. ","loc":"US-DE","end":"2025-12-31","val":123456789012345678},
+{"accn":"0000000002-26-000002","cik":22,"entityName":"Made Up Corp","loc":"US-NY","end":"2025-06-30","val":-5.25}]}`;
+
+describe("SEC frames", () => {
+  it("parses every filer's figure with its exact digits", () => {
+    const frame = parseSecFrame({ body: frameBody });
+    expect(frame).toMatchObject({ concept: "Revenues", unit: "USD", period: "CY2025" });
+    expect(frame.rows.map((r) => [r.cik, r.entityName, r.accession, r.end, r.value.toString()])).toEqual([
+      ["1", "Example Widgets Inc.", "0000000001-26-000001", "2025-12-31", "123456789012345678"],
+      ["22", "Made Up Corp", "0000000002-26-000002", "2025-06-30", "-5.25"],
+    ]);
+  });
+
+  it("rejects an unexpected shape", () => {
+    expect(() => parseSecFrame({ body: '{"tag":"Revenues"}' })).toThrow(ProviderError);
+    expect(() => parseSecFrame({ body: "not json" })).toThrow(ProviderError);
+  });
+
+  it("fetches once a week through the raw store with SEC's User-Agent", async () => {
+    const store = new InMemoryRawResponseStore();
+    const seen: string[] = [];
+    const fetchImpl = (async (url: string | URL | Request) => {
+      seen.push(String(url));
+      return new Response(frameBody, { status: 200, headers: { "content-type": "application/json" } });
+    }) as typeof fetch;
+    const options = { store, userAgent: "Orion test", fetchImpl, now: () => new Date("2026-12-19T00:00:00Z") };
+    const first = await fetchSecFrame(options, "Revenues", "USD", "CY2025");
+    const second = await fetchSecFrame(options, "Revenues", "USD", "CY2025");
+    expect(first.data.rows).toHaveLength(2);
+    expect(second.retrievedAt).toEqual(first.retrievedAt);
+    expect(seen).toEqual(["https://data.sec.gov/api/xbrl/frames/us-gaap/Revenues/USD/CY2025.json"]);
+    expect(store.entries[0]?.requestKey).toBe(secFrameKey("Revenues", "USD", "CY2025"));
+    await expect(fetchSecFrame(options, "Revenues", "USD", "2025")).rejects.toThrow(ProviderError);
+  });
+});
+
+describe("SEC listings", () => {
+  it("reads ticker and exchange for each filer, in SEC's documented shape (made-up filers)", () => {
+    const body = '{"fields":["cik","name","ticker","exchange"],"data":[[1,"Example Widgets Inc.","exw","Nasdaq"],[22,"Made Up Corp","MUC",null]]}';
+    expect(parseSecTickersExchange({ body })).toEqual([
+      { cik: "1", name: "Example Widgets Inc.", ticker: "EXW", exchange: "Nasdaq" },
+      { cik: "22", name: "Made Up Corp", ticker: "MUC", exchange: null },
+    ]);
+    expect(() => parseSecTickersExchange({ body: '{"fields":["cik"],"data":[]}' })).toThrow(ProviderError);
   });
 });

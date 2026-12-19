@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
@@ -337,6 +338,19 @@ const saveStatements = defineTool({
   },
 });
 
+const getDailyDigest = defineTool({
+  name: "get_daily_digest",
+  title: "Daily digest",
+  description:
+    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired. Use it to open a daily check-in; suggest what to review, never a trade.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const d = await loadDailyDigest(ctx.db, ctx.userId, ctx.now);
+    return { ...d, link: `${ctx.origin}/digest` };
+  },
+});
+
 const getBearCaseInstructions = defineTool({
   name: "get_bear_case_instructions",
   title: "Bear case instructions",
@@ -479,7 +493,12 @@ const runDcf = defineTool({
       if (!version)
         throw new ToolInputError(`${label(sec)} has no saved valuation yet.`);
     }
-    const inputs: ValuationInputs = structuredClone(version.inputs);
+    if (version.method !== "dcf")
+      throw new ToolInputError(
+        "What-ifs work on discounted cash flow valuations only; this one is an explorer valuation (risked net asset value).",
+      );
+    const dcf = version;
+    const inputs: ValuationInputs = structuredClone(dcf.inputs);
     const names: readonly ScenarioName[] = input.scenario
       ? [input.scenario]
       : SCENARIO_NAMES;
@@ -562,7 +581,7 @@ const runDcf = defineTool({
           ),
         ),
       },
-      saved: summary(version.outputs),
+      saved: summary(dcf.outputs),
       whatIf: summary(outputs),
       note: "A what-if only: nothing was saved. Figures from Orion's tested finance library, rounded to 4 decimal places.",
     };
@@ -754,6 +773,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getValuations,
   getJournal,
   getRelationships,
+  getDailyDigest,
   getWeeklyBriefing,
   listWatchlists,
   getResearchInstructions,
