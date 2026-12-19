@@ -15,6 +15,7 @@ import { dateInTimeZone, SCENARIO_NAMES, toDecimal, ValuationError, type Scenari
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
+import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
@@ -240,11 +241,15 @@ const getResearchInstructions = defineTool({
   name: "get_research_instructions",
   title: "Research instructions",
   description:
-    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist and the JSON Schema of the research file. Follow it, search the web for primary sources, then pass the finished JSON to save_research_draft.",
+    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Follow it, search the web for primary sources, then pass the finished JSON to save_research_draft.",
   input: z.object({
     exchange: z.enum(EXCHANGES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
     name: z.string().trim().min(1).max(200),
+    playbook: z
+      .enum(PLAYBOOK_IDS)
+      .default("general")
+      .describe("Company type: explorer (no production yet), producing_miner, biotech, bank, reit, software, or general for anything else."),
   }),
   readOnly: true,
   async run(ctx, input) {

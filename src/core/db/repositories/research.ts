@@ -24,6 +24,8 @@ export interface NewResearchVersion {
   aiRunId: string | null;
   formatVersion: number;
   templateVersion: number;
+  /** Company-type playbook the research followed (issue #237), when the file names one. */
+  playbook?: { id: string; version: number } | null;
   asOf: string;
   summary: string;
   assessment: unknown;
@@ -126,6 +128,8 @@ export function researchRepository(db: Database, userId: string) {
             refreshesVersionId: latestPublished?.id ?? null,
             formatVersion: input.formatVersion,
             templateVersion: input.templateVersion,
+            playbookId: input.playbook?.id ?? null,
+            playbookVersion: input.playbook?.version ?? null,
             asOf: input.asOf,
             summary: input.summary,
             assessment: input.assessment,

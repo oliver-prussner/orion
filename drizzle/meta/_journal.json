@@ -309,6 +309,20 @@
       "when": 1797682440402,
       "tag": "0043_claim_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1797683680284,
+      "tag": "0044_research_playbook",
+      "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1797684175800,
+      "tag": "0045_theses_cash_flows_events",
+      "breakpoints": true
     }
   ]
 }
