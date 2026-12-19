@@ -7,6 +7,7 @@ import { signedInUser } from "@/core/auth/server";
 import { ComparablesVersionError, comparablesVersionsRepository } from "@/core/db/repositories/comparables-versions";
 import { PeerSetInputError, peerSetsRepository } from "@/core/db/repositories/peer-sets";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
 import { plainDate, ValuationError } from "@/core/finance";
@@ -61,6 +62,9 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
       changeSummary: meta.data.changeSummary,
     });
     id = version.id;
+    // Record the version's forward-looking statements in the predictions ledger now (#196);
+    // the daily resolve-predictions job also catches any this misses.
+    await predictionsRepository(getDb(), user.id).syncFromValuations();
   } catch (error) {
     if (error instanceof ValuationFormError || error instanceof ValuationError || error instanceof ValuationVersionError) {
       return { status: "error", message: error.message, values };
