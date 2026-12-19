@@ -259,15 +259,18 @@ async function main(): Promise<void> {
       // Layout of Appendix 5B / 4C PDFs as pdf.js reads them, from company websites (public documents).
       const { getDocumentProxy } = await import("unpdf");
       type Cell = { text: string; x: number; y: number; page: number };
+      const flat: { text: string; page: number }[] = [];
       const readLines = async (bytes: Uint8Array) => {
         const pdf = await getDocumentProxy(bytes);
         const out: { page: number; y: number; cells: Cell[] }[] = [];
+        flat.length = 0;
         for (let p = 1; p <= Math.min(pdf.numPages, 120); p += 1) {
           const content = await (await pdf.getPage(p)).getTextContent();
           const cells: Cell[] = [];
           for (const item of content.items as { str?: string; transform?: number[] }[]) {
             if (!item.str || !item.str.trim() || !item.transform) continue;
             cells.push({ text: item.str, x: item.transform[4]!, y: item.transform[5]!, page: p });
+            flat.push({ text: item.str, page: p });
           }
           cells.sort((a, b) => b.y - a.y || a.x - b.x);
           for (const c of cells) {
@@ -280,13 +283,16 @@ async function main(): Promise<void> {
         return out;
       };
       const docs = [
-        ["5B", "https://carnarvon.com.au/wp-content/uploads/2026/07/3095141.pdf"],
+        ["5B", "https://bulletin.webull.com/qbd/announcement/20260130/499500218/6f67436040d3cb39957df2e3abc291e0.pdf"],
+        ["5B", "https://bulletin.webull.com/qbd/announcement/20251030/499502591/02a39d131a0019072157ad64f80c45c2.pdf"],
+        ["4C", "https://bulletin.webull.com/qbd/announcement/20260723/499500698/6668569719f951a7c59259f32c25c48c.pdf"],
         ["4C", "https://investorsmedia.mesoblast.com/static-files/ff0edb0e-99fc-4c2c-bd9b-db3bebddcb6f"],
       ] as const;
       for (const [form, url] of docs) {
         try {
           const res = await fetch(url, { headers: { "User-Agent": "Orion provider evaluation" } });
           const bytes = new Uint8Array(await res.arrayBuffer());
+          const size = bytes.byteLength;
           if (!res.ok) {
             log({ form, url, status: res.status, ok: false });
             results.push(false);
@@ -295,8 +301,9 @@ async function main(): Promise<void> {
           const lines = await readLines(bytes);
           const start = lines.findIndex((l) => /Appendix (4C|5B)/i.test(l.cells.map((c) => c.text).join(" ")) && /cash flow report/i.test(l.cells.map((c) => c.text).join(" ")));
           const slice = start < 0 ? lines.slice(0, 40) : lines.slice(start, start + 260);
-          log({ form, url, status: res.status, bytes: bytes.byteLength, lines: lines.length, start, ok: true });
+          log({ form, url, status: res.status, bytes: size, lines: lines.length, start, ok: true });
           for (const l of slice) console.log(`p${l.page} y${Math.round(l.y)} :: ` + l.cells.map((c) => `[${Math.round(c.x)}]${c.text}`).join(" "));
+          console.log("FLAT " + form + " :: " + flat.filter((f) => f.page >= (slice[0]?.page ?? 1)).map((f) => f.text).join(" ").slice(0, 12000));
           results.push(true);
         } catch (error) {
           log({ form, url, ok: false, error: error instanceof Error ? error.message : String(error) });
