@@ -6,11 +6,14 @@ import {
   expectedReturns,
   explorerScenarios,
   isCurrencyCode,
+  milestoneAsExplorerAsset,
+  milestoneRiskedValue,
   SCENARIO_NAMES,
   scenarioGrowthRate,
   toDecimal,
   ValuationError,
   type Decimal,
+  type MilestoneValue,
   type RiskedNav,
   type ScenarioName,
 } from "@/core/finance";
@@ -30,15 +33,64 @@ const decimalString = z
   .trim()
   .regex(/^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?$/, "Use a plain number, e.g. 0.08 or 1250.5.");
 
+const yearsNumber = z.number().min(0, "Years cannot be negative.").max(50, "At most 50 years.");
+
+/** A gate the project must pass (a trial phase, an approval), in `unit`s. */
+const phaseSchema = z.object({
+  name: z.string().trim().min(1, "Name every phase.").max(100),
+  cost: decimalString,
+  yearsFromNow: yearsNumber,
+  /** Chance the phase passes, from 0 to 1. */
+  probability: decimalString,
+});
+
+/**
+ * Milestones for a drug developer or any project that must pass gates
+ * (issue #198, review I6). When present they are the source of the project's
+ * value and chance: value = milestone-risked value (rNPV) ÷ chance of launch,
+ * chance = chance of passing every phase (`milestoneAsExplorerAsset`).
+ */
+const milestonesSchema = z.object({
+  phases: z.array(phaseSchema).min(1, "Add at least one phase.").max(6),
+  /** Value at launch of the commercial cash flows (their NPV at launch), company's share, in `unit`s. */
+  valueAtLaunch: decimalString,
+  yearsToLaunch: yearsNumber,
+  /** Discount rate a year, as a fraction. */
+  discountRate: decimalString,
+});
+
 const assetSchema = z.object({
   name: z.string().trim().min(1, "Name every project.").max(100),
-  /** Value if developed, for the company's share, after its own build cost, in `unit`s. */
+  /** Value if developed, for the company's share, after its own build cost, in `unit`s. Derived from `milestones` when given. */
   unriskedValue: decimalString,
-  /** ollie's chance it is developed, from 0 to 1. */
+  /** ollie's chance it is developed, from 0 to 1. Derived from `milestones` when given. */
   probability: decimalString,
   /** Where the value comes from (a study, a peer, ollie's estimate) and why this chance. */
   rationale: z.string().trim().max(1000).default(""),
+  milestones: milestonesSchema.optional(),
 });
+export type ExplorerMilestones = z.infer<typeof milestonesSchema>;
+
+/** The milestone-risked value of a project's milestones, with amounts scaled from `unit`s to currency units. */
+export function milestoneValue(name: string, m: ExplorerMilestones, unit: Decimal): MilestoneValue {
+  return milestoneRiskedValue({
+    name,
+    phases: m.phases.map((p) => ({ name: p.name, cost: toDecimal(p.cost).times(unit), yearsFromNow: p.yearsFromNow, probabilityOfSuccess: p.probability })),
+    valueAtLaunch: toDecimal(m.valueAtLaunch).times(unit),
+    yearsToLaunch: m.yearsToLaunch,
+    discountRate: m.discountRate,
+  });
+}
+
+/** A project's value if developed (in `unit`s) and chance, from its milestones when it has them. */
+export function explorerAssetTerms(
+  asset: { name: string; unriskedValue: string; probability: string; milestones?: ExplorerMilestones },
+  unit: Decimal,
+): { unriskedValue: Decimal; probability: Decimal } {
+  if (!asset.milestones) return { unriskedValue: toDecimal(asset.unriskedValue), probability: toDecimal(asset.probability) };
+  const a = milestoneAsExplorerAsset(asset.name, milestoneValue(asset.name, asset.milestones, unit));
+  return { unriskedValue: toDecimal(a.unriskedValue).dividedBy(unit), probability: toDecimal(a.probability) };
+}
 
 export const explorerInputsSchema = z
   .object({
@@ -121,7 +173,10 @@ export function runExplorerValuation(inputs: ExplorerInputs): ExplorerOutputs {
   if (!unit.greaterThan(0)) throw new ValuationError("The unit must be above zero.");
   const scaled = (v: string) => toDecimal(v).times(unit);
   const result = explorerScenarios({
-    assets: inputs.assets.map((a) => ({ name: a.name, unriskedValue: scaled(a.unriskedValue), probability: a.probability })),
+    assets: inputs.assets.map((a) => {
+      const t = explorerAssetTerms(a, unit);
+      return { name: a.name, unriskedValue: t.unriskedValue.times(unit), probability: t.probability };
+    }),
     cash: scaled(inputs.cash),
     debt: scaled(inputs.debt),
     corporateCosts: scaled(inputs.corporateCosts),

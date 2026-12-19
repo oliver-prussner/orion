@@ -25,6 +25,8 @@ export function ValuationForm(props: {
   dataSnapshot: string;
   asOf: string;
   isFirstVersion: boolean;
+  /** A connector draft (issue #249) the form was filled from; marked used when the version is saved. */
+  draftId?: string;
 }) {
   const initial: ValuationFormState = { status: "idle", message: "" };
   const [state, action, pending] = useActionState(saveValuationAction, initial);
@@ -34,6 +36,7 @@ export function ValuationForm(props: {
     <form key={JSON.stringify(state)} action={action} className="flex flex-col gap-6">
       <input type="hidden" name="securityId" value={props.securityId} />
       <input type="hidden" name="dataSnapshot" value={props.dataSnapshot} />
+      {props.draftId && <input type="hidden" name="draftId" value={props.draftId} />}
 
       <fieldset className="flex flex-wrap gap-4">
         <legend className="mb-2 font-medium">Base year and balance sheet</legend>
