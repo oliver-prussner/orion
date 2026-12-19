@@ -154,6 +154,8 @@ export interface RiskSummary {
   readonly maxDrawdown: Drawdown;
   /** Against the account's benchmark, when one is set and has enough prices on the same days. */
   readonly relative: RelativeRisk | null;
+  /** Why `relative` is null when a benchmark was given. */
+  readonly relativeNote: string | null;
 }
 
 export interface RelativeRisk {
@@ -186,7 +188,7 @@ export function riskSummary(
     returns: returns.length,
     volatility: volatility(returns, TRADING_DAYS_PER_YEAR),
     maxDrawdown: maxDrawdown(growthIndex(start, returns)),
-    relative: options.benchmarkCloses ? relativeRisk(returns, options.benchmarkCloses, minReturns) : null,
+    ...(options.benchmarkCloses ? relativeRisk(returns, options.benchmarkCloses, minReturns) : { relative: null, relativeNote: null }),
   };
 }
 
@@ -195,16 +197,21 @@ export function riskSummary(
  * close to close). Only days with both returns count, so a market holiday drops
  * out. Null with fewer than `minReturns` such days or a benchmark that never moved.
  */
-function relativeRisk(portfolio: readonly DatedReturn[], closes: readonly Valuation[], minReturns: number): RelativeRisk | null {
-  if (closes.length < 2) return null;
+function relativeRisk(
+  portfolio: readonly DatedReturn[],
+  closes: readonly Valuation[],
+  minReturns: number,
+): { relative: RelativeRisk | null; relativeNote: string | null } {
+  if (closes.length < 2) return { relative: null, relativeNote: "No benchmark prices stored for the period." };
   const benchmark = dailyReturns(closes, []);
   const dates = new Set(benchmark.map((r) => r.date as string));
   const days = portfolio.filter((r) => dates.has(r.date)).length;
-  if (days < Math.max(2, minReturns)) return null;
+  const needed = Math.max(2, minReturns);
+  if (days < needed) return { relative: null, relativeNote: `Needs ${needed} days with both a portfolio and a benchmark return; there are ${days}.` };
   try {
-    return { days, beta: beta(portfolio, benchmark), trackingError: trackingError(portfolio, benchmark, TRADING_DAYS_PER_YEAR) };
+    return { relative: { days, beta: beta(portfolio, benchmark), trackingError: trackingError(portfolio, benchmark, TRADING_DAYS_PER_YEAR) }, relativeNote: null };
   } catch (error) {
-    if (error instanceof RiskError) return null;
+    if (error instanceof RiskError) return { relative: null, relativeNote: error.message };
     throw error;
   }
 }
