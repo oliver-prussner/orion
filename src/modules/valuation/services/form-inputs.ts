@@ -23,7 +23,7 @@ export { SCENARIO_LABELS, YEARLY_FIELDS } from "./form-fields";
 
 const NUMBER = /^[+-]?(\d+(\.\d*)?|\.\d+)$/;
 
-function cleanNumber(raw: string | undefined, name: string, { optional = false } = {}): string | undefined {
+export function cleanNumber(raw: string | undefined, name: string, { optional = false } = {}): string | undefined {
   const value = (raw ?? "").replace(/[\s,_]/g, "").replace(/%$/, "");
   if (value === "") {
     if (optional) return undefined;
@@ -34,7 +34,7 @@ function cleanNumber(raw: string | undefined, name: string, { optional = false }
 }
 
 /** "8" (per cent) → "0.08". */
-function percent(raw: string | undefined, name: string): string {
+export function percent(raw: string | undefined, name: string): string {
   return toDecimal(cleanNumber(raw, name)!).dividedBy(100).toString();
 }
 
@@ -116,7 +116,7 @@ export function formToInputs(values: FormValues): ValuationInputs {
   return parsed.data;
 }
 
-const pct = (fraction: string) => toDecimal(fraction).times(100).toDecimalPlaces(6).toString();
+export const pct = (fraction: string) => toDecimal(fraction).times(100).toDecimalPlaces(6).toString();
 
 /** The form values that reproduce `inputs` (used to start a new version from the latest one). */
 export function inputsToForm(inputs: ValuationInputs): FormValues {

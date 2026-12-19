@@ -492,7 +492,12 @@ const runDcf = defineTool({
       if (!version)
         throw new ToolInputError(`${label(sec)} has no saved valuation yet.`);
     }
-    const inputs: ValuationInputs = structuredClone(version.inputs);
+    if (version.method !== "dcf")
+      throw new ToolInputError(
+        "What-ifs work on discounted cash flow valuations only; this one is an explorer valuation (risked net asset value).",
+      );
+    const dcf = version;
+    const inputs: ValuationInputs = structuredClone(dcf.inputs);
     const names: readonly ScenarioName[] = input.scenario
       ? [input.scenario]
       : SCENARIO_NAMES;
@@ -575,7 +580,7 @@ const runDcf = defineTool({
           ),
         ),
       },
-      saved: summary(version.outputs),
+      saved: summary(dcf.outputs),
       whatIf: summary(outputs),
       note: "A what-if only: nothing was saved. Figures from Orion's tested finance library, rounded to 4 decimal places.",
     };
