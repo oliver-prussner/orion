@@ -24,6 +24,8 @@ test("a link shared from another app is saved as an event for a company", async 
   await form.getByLabel("Code").fill(code);
   await form.getByRole("button", { name: "Save link" }).click();
   await expect(form.getByRole("status")).toContainText("Saved.");
+  // The Server Action re-renders the page and Next.js streams the <title> back in; check once it is there.
+  await expect(page).toHaveTitle(/Save a shared link/);
 
   const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
