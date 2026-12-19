@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
+import { check, date, index, integer, jsonb, numeric, pgEnum, pgPolicy, pgTable, smallint, text, timestamp, uniqueIndex, uuid, type AnyPgColumn } from "drizzle-orm/pg-core";
 import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { aiRuns } from "./ai";
 import { id, timestamps } from "./columns";
@@ -182,9 +182,12 @@ export const theses = pgTable(
     pillars: jsonb("pillars").notNull().default(sql`'[]'::jsonb`),
     /** When ollie would sell, written before buying. */
     sellConditions: text("sell_conditions"),
+    /** ollie's conviction from 1 (low) to 5 (high), when given (issue #197: conviction raised without new evidence). */
+    conviction: smallint("conviction"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("theses_conviction_range", sql`conviction is null or conviction between 1 and 5`),
     check("theses_pillars_array", sql`jsonb_typeof(pillars) = 'array' and jsonb_array_length(pillars) <= 6`),
     uniqueIndex("theses_user_security_version_uq").on(t.userId, t.securityId, t.versionNumber),
     check("theses_version_positive", sql`version_number > 0`),
