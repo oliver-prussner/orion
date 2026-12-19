@@ -152,3 +152,9 @@ export function inboxEmailsRepository(db: Database, userId: string) {
 }
 
 export type InboxEmailsRepository = ReturnType<typeof inboxEmailsRepository>;
+
+/** Users with alert emails still waiting to become events (the conversion job's work list). */
+export async function usersWithPendingEmails(db: Database): Promise<string[]> {
+  const rows = await db.selectDistinct({ userId: inboxEmails.userId }).from(inboxEmails).where(eq(inboxEmails.status, "pending"));
+  return rows.map((r) => r.userId);
+}

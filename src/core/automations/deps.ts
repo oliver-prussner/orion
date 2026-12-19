@@ -19,6 +19,8 @@ import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs"
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
 import { alertsToPush } from "./levels";
+import { researchRepository } from "@/core/db/repositories/research";
+import type { PlainDate } from "@/core/finance";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -61,6 +63,14 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
           await pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, chosen);
         }
       : undefined,
+    async reviews(securityIds) {
+      const reports = await researchRepository(db, userId).listReports();
+      return reports.flatMap((r) => {
+        if (securityIds && !securityIds.includes(r.security.id)) return [];
+        const published = r.versions.find((v) => v.status === "published");
+        return published?.reviewDueOn ? [{ securityId: r.security.id, versionId: published.id, versionNumber: published.versionNumber, reviewDueOn: published.reviewDueOn as PlainDate }] : [];
+      });
+    },
     async heldSecurities(today) {
       const snapshot = await portfolioSnapshot(db, userId, today);
       return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));

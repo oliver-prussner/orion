@@ -118,6 +118,18 @@ describe("event store", () => {
     expect((await repo().get(shared.id))!.securities.map((s) => s.id)).toEqual([bbb]);
   });
 
+  it("stores events Orion makes from ollie's alert emails as owned, audited as the system (issue #250)", async () => {
+    const e = await repo().addOwned(
+      { securityIds: [aaa], kind: "announcement", category: "results", occurredOn: plainDate("2026-11-03"), title: "AAA: results", materiality: "material", sourceDescription: "CommSec alert email, 2026-11-03.", url: null },
+      { actor: "system", publishedAt: new Date("2026-11-02T22:00:00Z"), details: { via: "email" } },
+    );
+    expect(e).toMatchObject({ manual: true, details: { via: "email" } });
+    expect(e.publishedAt?.toISOString()).toBe("2026-11-02T22:00:00.000Z");
+    expect(await repo(BOB).get(e.id)).toBeNull();
+    const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'events' and entity_id = $1", [e.id]);
+    expect(audit.rows).toEqual([{ actor: "system" }]);
+  });
+
   it("stores market-wide releases without a security and shows them with any security filter", async () => {
     const shared = sharedEventsRepository(db);
     await shared.record("rba-cash-rate", [{ ...filing("cash-rate:2026-06-03", "2026-06-03", "RBA cash rate target cut"), kind: "macro_release", securityIds: [] }]);
