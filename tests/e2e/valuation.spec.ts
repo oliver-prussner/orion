@@ -312,5 +312,33 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
 
   // The next version starts from this one on the explorer form.
   await page.goto(`/valuation?code=${code}&exchange=ASX`);
-  await expect(page.getByRole("form", { name: "Explorer valuation" }).locator('[name="project.2.name"]')).toHaveValue("Project B");
+  const next = page.getByRole("form", { name: "Explorer valuation" });
+  await expect(next.locator('[name="project.2.name"]')).toHaveValue("Project B");
+
+  // Version 2: Project B becomes a drug-style milestone project (figures from the milestones golden test).
+  const set = async (name: string, value: string) => next.locator(`[name="${name}"]`).fill(value);
+  await set("project.2.value", "");
+  await set("project.2.chance", "");
+  await next.locator("details").nth(1).locator("summary").click();
+  await set("project.2.launchValue", "500");
+  await set("project.2.launchYears", "5");
+  await set("project.2.discountRate", "10");
+  const phases = [
+    ["Phase 2", "10", "0", "40"],
+    ["Phase 3", "50", "2", "60"],
+    ["Approval", "5", "4", "90"],
+  ];
+  for (const [k, [name, cost, years, chance]] of phases.entries()) {
+    await set(`project.2.phase.${k + 1}.name`, name!);
+    await set(`project.2.phase.${k + 1}.cost`, cost!);
+    await set(`project.2.phase.${k + 1}.years`, years!);
+    await set(`project.2.phase.${k + 1}.chance`, chance!);
+  }
+  await set("changeSummary", "Project B valued by its milestones");
+  await next.getByRole("button", { name: "Value projects and save version" }).click();
+  await expect(page.getByRole("heading", { name: /Version 2, as of/ })).toBeVisible();
+  const milestones = page.getByRole("table", { name: /Project B: milestones at 10\.0% a year/ });
+  await expect(milestones.getByRole("row", { name: /^Phase 3/ })).toContainText("40.0%");
+  await expect(page.getByText(/risk-adjusted value \(rNPV\) 39\.7/)).toBeVisible();
+  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
