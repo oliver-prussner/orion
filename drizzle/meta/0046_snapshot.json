@@ -1,5 +1,5 @@
 {
-  "id": "1f1b5572-3c55-45d9-be74-22e58fd633a8",
+  "id": "9e1b1b04-3b9f-4b13-8607-1b7d1955d13e",
   "prevId": "c4d016a9-86ee-4e6e-b339-5cd0d232d496",
   "version": "7",
   "dialect": "postgresql",
@@ -4761,6 +4761,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "gate_override_reason": {
+          "name": "gate_override_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4894,6 +4900,10 @@
         }
       },
       "checkConstraints": {
+        "investment_decisions_gate_override_length": {
+          "name": "investment_decisions_gate_override_length",
+          "value": "gate_override_reason is null or char_length(btrim(gate_override_reason)) between 10 and 1000"
+        },
         "investment_decisions_changed_by_orion_length": {
           "name": "investment_decisions_changed_by_orion_length",
           "value": "changed_by_orion is null or char_length(btrim(changed_by_orion)) between 1 and 1000"
@@ -6415,20 +6425,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "level": {
-          "name": "level",
-          "type": "alert_level",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'review_today'"
-        },
-        "pushed_at": {
-          "name": "pushed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
         "title": {
           "name": "title",
           "type": "text",
@@ -6534,27 +6530,6 @@
             },
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "alerts_user_pushed_idx": {
-          "name": "alerts_user_pushed_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "pushed_at",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8319,6 +8294,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "bear_case_max_age_days": {
+          "name": "bear_case_max_age_days",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "averaging_down_fall_percent": {
+          "name": "averaging_down_fall_percent",
+          "type": "numeric",
+          "primaryKey": false,
+          "notNull": false
+        },
         "other_rules": {
           "name": "other_rules",
           "type": "text",
@@ -8415,6 +8402,14 @@
         "investment_policy_versions_other_rules": {
           "name": "investment_policy_versions_other_rules",
           "value": "other_rules is null or char_length(other_rules) <= 4000"
+        },
+        "investment_policy_versions_bear_case_age": {
+          "name": "investment_policy_versions_bear_case_age",
+          "value": "bear_case_max_age_days is null or bear_case_max_age_days between 7 and 1095"
+        },
+        "investment_policy_versions_averaging_down": {
+          "name": "investment_policy_versions_averaging_down",
+          "value": "averaging_down_fall_percent is null or (averaging_down_fall_percent > 0 and averaging_down_fall_percent < 100)"
         },
         "investment_policy_versions_horizon": {
           "name": "investment_policy_versions_horizon",
@@ -12379,15 +12374,6 @@
         "pass",
         "fail",
         "unknown"
-      ]
-    },
-    "public.alert_level": {
-      "name": "alert_level",
-      "schema": "public",
-      "values": [
-        "act_now",
-        "review_today",
-        "for_record"
       ]
     },
     "public.alert_rating": {

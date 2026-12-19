@@ -19,6 +19,13 @@ export const BIAS_LABELS: Record<BiasKind, string> = {
 /** Default thresholds, as fractions of the earlier price. */
 export const BIAS_THRESHOLDS = { thesisFall: "0.2", averagingDownFall: "0.1", holdFall: "0.2" } as const;
 
+/**
+ * What counts as new information for the thesis and averaging-down checks
+ * (issue #252): research, a bear case or a valuation. A note is ollie's own
+ * words, not new evidence, so it never clears a flag.
+ */
+export const NEW_INFORMATION_KINDS = ["research", "bear_case", "valuation"] as const;
+
 export interface BiasInputs {
   readonly theses: readonly { readonly id: string; readonly versionNumber: number; readonly createdOn: PlainDate }[];
   /** Buy decisions and buy trades; `price` is the trade price per unit, or null to use the close that day. */
@@ -72,7 +79,7 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     if (!p0 || !p1 || !p0.greaterThan(0)) continue;
     const f = fall(p0, p1);
     if (f.lessThan(toDecimal(t.thesisFall))) continue;
-    if (informationBetween(input.information, prev.createdOn, next.createdOn, ["research", "bear_case", "valuation"]).length > 0) continue;
+    if (informationBetween(input.information, prev.createdOn, next.createdOn, NEW_INFORMATION_KINDS).length > 0) continue;
     flags.push({
       kind: "thesis_after_fall",
       on: next.createdOn,
@@ -91,11 +98,11 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     if (compareDates(prev.date, next.date) === 0) continue;
     const f = fall(prev.at, next.at);
     if (f.lessThan(toDecimal(t.averagingDownFall))) continue;
-    if (informationBetween(input.information, prev.date, next.date).length > 0) continue;
+    if (informationBetween(input.information, prev.date, next.date, NEW_INFORMATION_KINDS).length > 0) continue;
     flags.push({
       kind: "averaging_down",
       on: next.date,
-      message: `Bought again on ${next.date} at ${next.at.toString()}, ${pct(f)} below the buy on ${prev.date} at ${prev.at.toString()}, with no new research, bear case, valuation or note in between.`,
+      message: `Bought again on ${next.date} at ${next.at.toString()}, ${pct(f)} below the buy on ${prev.date} at ${prev.at.toString()}, with no new research, bear case or valuation in between.`,
       records: [prev.id, next.id],
     });
   }

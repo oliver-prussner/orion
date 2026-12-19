@@ -7,7 +7,7 @@ import type { BearCaseFile } from "../bear-case-file";
 export function exampleBearCaseFile(): BearCaseFile {
   return {
     format: "orion-bear-case",
-    formatVersion: 1,
+    formatVersion: 2,
     security: { exchange: "ASX", code: "EGX", name: "Example Graphite Ltd (made-up)" },
     asOf: "2026-12-17",
     producedBy: { tool: "claude.ai", model: "Claude Opus 5.5" },

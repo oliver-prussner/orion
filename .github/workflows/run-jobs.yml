@@ -1,0 +1,42 @@
+name: Run jobs hourly
+
+# Calls Orion's job runner every hour (review T17, issue #243). Vercel Hobby
+# allows one cron run a day, so the daily queueing at 09:00 Sydney stays on
+# Vercel and this schedule works through retries and hourly jobs in between.
+# The address and the bearer secret come from the repository settings:
+# variable ORION_APP_URL (defaults to the production address) and secret
+# CRON_SECRET (the same value as in Vercel). A missing secret skips the call.
+
+on:
+  schedule:
+    - cron: "7 * * * *" # 7 minutes past every hour (avoid the top-of-hour rush on GitHub)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: run-jobs
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Call /api/cron/run-jobs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      APP_URL: ${{ vars.ORION_APP_URL || 'https://orion-wmoa.vercel.app' }}
+      CRON_SECRET: ${{ secrets.CRON_SECRET }}
+    steps:
+      - name: Call the job runner
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::CRON_SECRET is not set in the repository secrets; nothing called."
+            exit 0
+          fi
+          code=$(curl -sS -o "$RUNNER_TEMP/out.json" -w '%{http_code}' --max-time 300 \
+            -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/run-jobs")
+          echo "HTTP $code"
+          # The response lists queued jobs and outcomes (job ids and types, no portfolio data).
+          head -c 2000 "$RUNNER_TEMP/out.json"; echo
+          [ "$code" = "200" ] || { echo "::error::Job runner returned HTTP $code"; exit 1; }
