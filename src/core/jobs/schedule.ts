@@ -14,6 +14,8 @@ export interface DailyJob {
   readonly timeZone: string;
   /** Local hour (0 to 23) before which the day's job is not queued. Default 0. */
   readonly earliestHour?: number;
+  /** Queue once an hour instead of once a day (the key includes the local hour). */
+  readonly hourly?: boolean;
   readonly payload?: (day: string) => unknown;
 }
 
@@ -29,7 +31,8 @@ export function isDue(job: DailyJob, now: Date): boolean {
 
 export function dailyJobRequest(job: DailyJob, now: Date): EnqueueJob {
   const day = dateInTimeZone(now, job.timeZone);
-  return { type: job.type, idempotencyKey: `${job.type}:${day}`, payload: job.payload?.(day) ?? { day } };
+  const key = job.hourly ? `${job.type}:${day}T${String(hourInTimeZone(now, job.timeZone)).padStart(2, "0")}` : `${job.type}:${day}`;
+  return { type: job.type, idempotencyKey: key, payload: job.payload?.(day) ?? { day } };
 }
 
 export async function enqueueDailyJobs(repo: JobsRepository, schedule: readonly DailyJob[], now: Date) {

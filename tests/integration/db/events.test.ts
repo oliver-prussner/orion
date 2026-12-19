@@ -3,6 +3,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { EventError, eventsRepository, sharedEventsRepository, type ProviderEvent } from "@/core/db/repositories/events";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -28,12 +30,12 @@ beforeAll(async () => {
 });
 
 const repo = (user = ALICE) => eventsRepository(db, user);
-const typed = (securityId: string, occurredOn: string, title: string, material = false) => ({
+const typed = (securityId: string, occurredOn: string, title: string, material = false, category: "guidance" | "governance" = "guidance") => ({
   securityIds: [securityId],
   kind: "announcement" as const,
   occurredOn: plainDate(occurredOn),
   title,
-  category: "guidance" as const,
+  category,
   materiality: material ? ("material" as const) : ("notable" as const),
   sourceDescription: "Exchange announcements page",
 });
@@ -97,6 +99,45 @@ describe("event store", () => {
     await expect(client.query(`delete from event_links where event_id = (select id from events where external_id = '0000000000-26-000777')`)).rejects.toThrow(/permanent record/);
   });
 
+  it("links events to the user's own entities, and reads events by entity (issue #253)", async () => {
+    const theme = await relationshipsRepository(db, ALICE).ensureEntity({ kind: "theme", name: "Lithium supply" });
+    const bobs = await relationshipsRepository(db, BOB).ensureEntity({ kind: "theme", name: "Bob's theme" });
+    await sharedEventsRepository(db).record("sec-edgar", [filing("entity-1", "2026-12-02")]);
+    const shared = (await repo().between(plainDate("2026-12-02"), plainDate("2026-12-02"))).find((e) => e.title === "8-K: current report")!;
+    expect(await repo().linkEntity(shared.id, theme.id)).toBe(true);
+    expect(await repo().linkEntity(shared.id, theme.id)).toBe(true); // repeat: no second row
+    expect(await repo().linkEntity(shared.id, bobs.id)).toBe(false); // not Alice's entity
+    expect((await repo().forEntity(theme.id, plainDate("2026-12-01"), plainDate("2026-12-31"))).map((e) => e.id)).toEqual([shared.id]);
+    expect(await repo(BOB).forEntity(theme.id, plainDate("2026-12-01"), plainDate("2026-12-31"))).toEqual([]);
+    const links = await client.query<{ n: number }>("select count(*)::int as n from event_links where entity_id = $1", [theme.id]);
+    expect(links.rows[0]!.n).toBe(1);
+    // An entity link names one target and is always owned; another user's entity is refused by the database too.
+    await expect(client.query("insert into event_links (event_id, user_id, entity_id) values ($1, $2, $3)", [shared.id, ALICE, bobs.id])).rejects.toThrow(/same user/);
+    await expect(client.query("insert into event_links (event_id, user_id) values ($1, $2)", [shared.id, ALICE])).rejects.toThrow(/event_links_one_target/);
+    // The entity link does not change the event's securities.
+    expect((await repo().get(shared.id))!.securities.map((s) => s.id)).toEqual([bbb]);
+  });
+
+  it("stores events Orion makes from ollie's alert emails as owned, audited as the system (issue #250)", async () => {
+    const e = await repo().addOwned(
+      { securityIds: [aaa], kind: "announcement", category: "results", occurredOn: plainDate("2026-11-03"), title: "AAA: results", materiality: "material", sourceDescription: "CommSec alert email, 2026-11-03.", url: null },
+      { actor: "system", publishedAt: new Date("2026-11-02T22:00:00Z"), details: { via: "email" } },
+    );
+    expect(e).toMatchObject({ manual: true, details: { via: "email" } });
+    expect(e.publishedAt?.toISOString()).toBe("2026-11-02T22:00:00.000Z");
+    expect(await repo(BOB).get(e.id)).toBeNull();
+    const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'events' and entity_id = $1", [e.id]);
+    expect(audit.rows).toEqual([{ actor: "system" }]);
+  });
+
+  it("stores market-wide releases without a security and shows them with any security filter", async () => {
+    const shared = sharedEventsRepository(db);
+    await shared.record("rba-cash-rate", [{ ...filing("cash-rate:2026-06-03", "2026-06-03", "RBA cash rate target cut"), kind: "macro_release", securityIds: [] }]);
+    const found = await repo().between(plainDate("2026-06-01"), plainDate("2026-06-30"), [aaa]);
+    expect(found.map((e) => [e.title, e.securities.length])).toEqual([["RBA cash rate target cut", 0]]);
+    await expect(shared.record("sec-edgar", [{ ...filing("unlinked", "2026-06-03"), securityIds: [] }])).rejects.toThrow(EventError);
+  });
+
   it("finds the newest short position recorded for each security", async () => {
     const short = (day: string, securityId: string, percent: string): ProviderEvent => ({
       ...filing(`${day}:${securityId}`, day, `Short position ${percent}%`, securityId),
@@ -114,30 +155,40 @@ describe("event store", () => {
 });
 
 describe("event alerts", () => {
-  it("alerts once per event in the window, material ones as material", async () => {
+  it("alerts once per event in the window, rated by triage", async () => {
     await repo().addManual(typed(aaa, "2027-03-09", "Capital raising", true));
     await repo().addManual(typed(aaa, "2027-03-01", "Too old"));
     await sharedEventsRepository(db).record("sec-edgar", [filing("0000000000-27-000010", "2027-03-10", "10-K: annual report")]);
+    // A thesis pillar on AAA whose kill criteria the raising touches (issue #201).
+    await journalRepository(db, ALICE).addThesis({
+      securityId: aaa,
+      statement: "Made-up thesis",
+      wouldChangeMyMind: "A dilutive raise",
+      pillars: [{ title: "Funded to first production", killCriteria: "A deeply discounted capital raising", indicators: [] }],
+    });
     const automations = automationsRepository(db, ALICE);
     const a = await automations.create({ name: "News", kind: "events", config: { lookbackDays: 3, materialOnly: false }, schedule: "daily", minMateriality: "notable" });
 
     let out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-03-10") });
-    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 2 });
+    // The 10-K is on a company ollie neither holds nor watches: rated info, below the automation's minimum.
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alerts = (await automations.listAlerts()).filter((x) => x.automationId === a.id);
-    expect(alerts.map((x) => [x.title, x.materiality]).sort()).toEqual([
-      ["AAA: Capital raising", "material"],
-      ["BBB: 10-K: annual report", "notable"],
+    expect(alerts.map((x) => [x.title, x.materiality])).toEqual([["AAA: Capital raising", "material"]]);
+    const raising = alerts[0]!;
+    expect(raising.reason).toContain("Announcement on 2027-03-09, rated material.");
+    expect(raising.reason).toContain("It may touch a kill criterion: Funded to first production.");
+    expect(raising.reason).toContain("Source: typed in from Exchange announcements page.");
+    expect((raising.figures as { pillars: unknown[] }).pillars).toEqual([
+      { securityId: aaa, pillar: "Funded to first production", killCriteria: true, why: 'Mentions "capital", "raising", from this pillar\'s kill criteria.' },
     ]);
-    expect(alerts.find((x) => x.title === "AAA: Capital raising")!.reason).toBe("Announcement (material) on 2027-03-09. Source: typed in from Exchange announcements page.");
-    expect(alerts.find((x) => x.title.startsWith("BBB"))!.reason).toBe("Filing on 2027-03-10. Source: SEC EDGAR 8-K.");
-    expect((await automations.listRuns(a.id))[0]!.summary).toBe("2 events in the last 3 days, 2 new alerts.");
+    expect((await automations.listRuns(a.id))[0]!.summary).toBe("2 events in the last 3 days, 1 new alert.");
 
     out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-03-11") });
     expect(out).toMatchObject({ alertsRaised: 0 });
   });
 
   it("can be limited to material events on one security", async () => {
-    await repo().addManual(typed(bbb, "2027-04-01", "Board change"));
+    await repo().addManual(typed(bbb, "2027-04-01", "Board change", false, "governance"));
     await repo().addManual(typed(bbb, "2027-04-01", "Earnings upgrade", true));
     const a = await automationsRepository(db, ALICE).create({
       name: "BBB material",
@@ -149,6 +200,6 @@ describe("event alerts", () => {
     });
     const out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-04-01") });
     expect(out).toMatchObject({ alertsRaised: 1 });
-    expect((await automationsRepository(db, ALICE).listRuns(a.id))[0]!.summary).toBe("1 material event in the last 1 day, 1 new alert.");
+    expect((await automationsRepository(db, ALICE).listRuns(a.id))[0]!.summary).toBe("2 events in the last 1 day, 1 new alert.");
   });
 });

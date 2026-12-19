@@ -12,10 +12,15 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
+import { holdingsFromParcels } from "@/core/finance";
+import { portfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
+import { alertsToPush } from "./levels";
+import { researchRepository } from "@/core/db/repositories/research";
+import type { PlainDate } from "@/core/finance";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -30,13 +35,46 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   return {
     catalysts: catalystsRepository(db, userId),
     events: eventsRepository(db, userId),
+    async interest(today) {
+      const snapshot = await portfolioSnapshot(db, userId, today);
+      const held = new Set<string>();
+      for (const a of snapshot.accounts) for (const h of holdingsFromParcels(a.ledger?.parcels ?? [])) held.add(h.securityId);
+      const watched = new Set<string>();
+      for (const list of await watchlists.listWatchlists()) for (const item of await watchlists.listItems(list.id)) watched.add(item.security.id);
+      return { held, watched };
+    },
     theses: (ids) => currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     bias: {
       securities: () => journalRepository(db, userId).securitiesWithRecords(),
       flags: (securityId, today, context) => biasFlagsFor(db, userId, securityId, today, context),
       context: (today) => concentrationContext(db, userId, today),
     },
-    notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
+    // Only act-now alerts are pushed, at most WEEKLY_PUSH_CAP in seven days (D-041); the rest wait in the digest.
+    notify: vapid
+      ? async (alerts) => {
+          const repo = automationsRepository(db, userId);
+          const now = new Date();
+          const chosen = alertsToPush(alerts, await repo.pushedSince(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)));
+          if (chosen.length === 0) return;
+          await repo.markPushed(
+            chosen.map((a) => a.id),
+            now,
+          );
+          await pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, chosen);
+        }
+      : undefined,
+    async reviews(securityIds) {
+      const reports = await researchRepository(db, userId).listReports();
+      return reports.flatMap((r) => {
+        if (securityIds && !securityIds.includes(r.security.id)) return [];
+        const published = r.versions.find((v) => v.status === "published");
+        return published?.reviewDueOn ? [{ securityId: r.security.id, versionId: published.id, versionNumber: published.versionNumber, reviewDueOn: published.reviewDueOn as PlainDate }] : [];
+      });
+    },
+    async heldSecurities(today) {
+      const snapshot = await portfolioSnapshot(db, userId, today);
+      return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
+    },
     automations: automationsRepository(db, userId),
     prices,
     async watchlistSecurities(watchlistId) {

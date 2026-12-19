@@ -2,7 +2,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type Materiality, type PlainDate } from "@/core/finance";
 import type * as schema from "../schema";
-import { auditLog, eventLinks, events, exchanges, securities } from "../schema";
+import { auditLog, entities, eventLinks, events, exchanges, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -16,6 +16,8 @@ export const MANUAL_SOURCE = "manual";
 const SOURCE_NAMES: Record<string, string> = {
   "sec-edgar": "SEC EDGAR",
   "asic-short-selling": "ASIC short position reports",
+  "financial-filings": "ASX announcement (via FinancialFilings)",
+  "rba-cash-rate": "Reserve Bank of Australia",
 };
 
 /** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
@@ -133,6 +135,15 @@ export function eventsRepository(db: Database, userId: string) {
   const visible = or(isNull(events.userId), eq(events.userId, userId));
   return {
     async addManual(input: ManualEventInput): Promise<OrionEvent> {
+      return this.addOwned(input, { actor: "user", publishedAt: null });
+    },
+
+    /**
+     * Stores one of the user's own events. `actor` "system" is for events Orion
+     * makes from the user's private inputs (alert emails, issue #250); they are
+     * owned and audited like typed entries.
+     */
+    async addOwned(input: ManualEventInput, options: { actor: "user" | "system"; publishedAt: Date | null; details?: Record<string, unknown> }): Promise<OrionEvent> {
       const title = input.title.trim();
       const sourceDescription = input.sourceDescription.trim();
       const url = input.url?.trim() || null;
@@ -145,10 +156,10 @@ export function eventsRepository(db: Database, userId: string) {
       const id = await db.transaction(async (tx) => {
         const [row] = await tx
           .insert(events)
-          .values({ userId, kind: input.kind, category: input.category, occurredOn: input.occurredOn, title, materiality: input.materiality, source: MANUAL_SOURCE, sourceDescription, url })
+          .values({ userId, kind: input.kind, category: input.category, occurredOn: input.occurredOn, publishedAt: options.publishedAt, details: options.details ?? {}, title, materiality: input.materiality, source: MANUAL_SOURCE, sourceDescription, url })
           .returning();
         await tx.insert(eventLinks).values(securityIds.map((securityId) => ({ eventId: row!.id, userId, securityId })));
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "events", entityId: row!.id, after: snapshot(row!, securityIds) });
+        await tx.insert(auditLog).values({ userId, actor: options.actor, action: "create", entityType: "events", entityId: row!.id, after: snapshot(row!, securityIds) });
         return row!.id;
       });
       return (await this.get(id))!;
@@ -163,9 +174,46 @@ export function eventsRepository(db: Database, userId: string) {
           .where(and(eq(events.userId, userId), eq(events.id, id)))
           .returning();
         if (!row) return false;
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "delete", entityType: "events", entityId: id, before: snapshot(row, links.map((l) => l.securityId)) });
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "delete", entityType: "events", entityId: id, before: snapshot(row, links.flatMap((l) => (l.securityId ? [l.securityId] : []))) });
         return true;
       });
+    },
+
+    /**
+     * Links an event the user can see (theirs or a public one) to one of their
+     * entities: a theme, commodity, person or unlisted company (issue #253).
+     * Returns false when the event or entity is not theirs to link; a repeat
+     * link is a no-op.
+     */
+    async linkEntity(eventId: string, entityId: string): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [event] = await tx.select({ id: events.id }).from(events).where(and(visible, eq(events.id, eventId)));
+        const [entity] = await tx.select({ id: entities.id }).from(entities).where(and(eq(entities.userId, userId), eq(entities.id, entityId)));
+        if (!event || !entity) return false;
+        const [link] = await tx.insert(eventLinks).values({ eventId, entityId, userId }).onConflictDoNothing().returning();
+        if (link) {
+          await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "event_links", entityId: link.id, after: { eventId, entityId } });
+        }
+        return true;
+      });
+    },
+
+    /** Active events linked to one of the user's entities, newest first. */
+    async forEntity(entityId: string, from: PlainDate, to: PlainDate): Promise<OrionEvent[]> {
+      const rows = await db
+        .select()
+        .from(events)
+        .where(
+          and(
+            visible,
+            eq(events.status, "active"),
+            gte(events.occurredOn, from),
+            lte(events.occurredOn, to),
+            inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(and(eq(eventLinks.entityId, entityId), eq(eventLinks.userId, userId)))),
+          ),
+        )
+        .orderBy(desc(events.occurredOn), desc(events.retrievedAt));
+      return withSecurities(db, rows);
     },
 
     async get(id: string): Promise<OrionEvent | null> {
@@ -178,7 +226,10 @@ export function eventsRepository(db: Database, userId: string) {
       if (securityIds && securityIds.length === 0) return [];
       const conditions = [visible, eq(events.status, "active"), gte(events.occurredOn, from), lte(events.occurredOn, to)];
       if (securityIds) {
-        conditions.push(inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(inArray(eventLinks.securityId, [...securityIds]))));
+        // Market-wide releases (e.g. an RBA cash rate change) concern every security, so they come with any filter.
+        conditions.push(
+          or(eq(events.kind, "macro_release"), inArray(events.id, db.select({ id: eventLinks.eventId }).from(eventLinks).where(inArray(eventLinks.securityId, [...securityIds])))),
+        );
       }
       const rows = await db
         .select()
@@ -199,7 +250,7 @@ export function sharedEventsRepository(db: Database) {
       if (source === MANUAL_SOURCE) throw new EventError("Provider events need a provider source.");
       let added = 0;
       for (const item of items) {
-        if (item.securityIds.length === 0) throw new EventError(`Event ${item.externalId} is not linked to a security.`);
+        if (item.securityIds.length === 0 && item.kind !== "macro_release") throw new EventError(`Event ${item.externalId} is not linked to a security.`);
         await db.transaction(async (tx) => {
           const [row] = await tx
             .insert(events)
@@ -220,10 +271,19 @@ export function sharedEventsRepository(db: Database) {
             .returning({ id: events.id });
           if (!row) return;
           added++;
-          await tx.insert(eventLinks).values([...new Set(item.securityIds)].map((securityId) => ({ eventId: row.id, userId: null, securityId })));
+          if (item.securityIds.length > 0) await tx.insert(eventLinks).values([...new Set(item.securityIds)].map((securityId) => ({ eventId: row.id, userId: null, securityId })));
         });
       }
       return added;
+    },
+
+    /** Release time of the newest event stored from `source`, or null when none (where an incremental sync resumes). */
+    async latestPublishedAt(source: string): Promise<Date | null> {
+      const [row] = await db
+        .select({ at: sql<Date | string | null>`max(${events.publishedAt})` })
+        .from(events)
+        .where(and(eq(events.source, source), isNull(events.userId)));
+      return row?.at ? new Date(row.at) : null;
     },
 
     /** The newest event from `source` for each security (e.g. the last recorded short position), keyed by security id. */
@@ -236,7 +296,7 @@ export function sharedEventsRepository(db: Database) {
         .innerJoin(events, eq(events.id, eventLinks.eventId))
         .where(and(eq(events.source, source), eq(events.kind, kind), isNull(events.userId), eq(events.status, "active"), inArray(eventLinks.securityId, [...securityIds])))
         .orderBy(eventLinks.securityId, desc(events.occurredOn), desc(events.retrievedAt));
-      for (const r of rows) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
+      for (const r of rows) if (r.securityId) out.set(r.securityId, { occurredOn: plainDate(r.occurredOn), details: (r.details ?? {}) as Record<string, unknown> });
       return out;
     },
   };

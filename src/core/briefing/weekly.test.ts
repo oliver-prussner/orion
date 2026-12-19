@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { OrionEvent } from "@/core/db/repositories/events";
+import type { IdeaStep } from "@/core/db/repositories/ideas";
+import { plainDate, toDecimal, type CurrencyCode } from "@/core/finance";
+import type { CurrentThesis } from "@/core/theses/current";
+import { weeklyBriefing, type BriefingSecurity } from "./weekly";
+
+// Made-up securities, prices and events; hand-checked expectations.
+const today = plainDate("2027-03-12"); // Friday; window is 2027-03-05 to 2027-03-12.
+const sec = (id: string, held: boolean, watched = !held): BriefingSecurity => ({ id, code: id.toUpperCase(), name: `${id} Ltd`, held, watched });
+const close = (securityId: string, date: string, value: string, currency: CurrencyCode = "AUD") => ({ securityId, date: plainDate(date), close: toDecimal(value), currency, provider: "test" });
+const event = (id: string, securityId: string, on: string, material: boolean): OrionEvent =>
+  ({
+    id,
+    kind: "announcement",
+    category: "other",
+    occurredOn: plainDate(on),
+    publishedAt: null,
+    retrievedAt: new Date(),
+    title: `Event ${id}`,
+    materiality: material ? "material" : "notable",
+    status: "active",
+    source: "manual",
+    sourceDescription: "Typed",
+    url: null,
+    details: {},
+    manual: true,
+    securities: [{ id: securityId, ticker: securityId.toUpperCase(), name: "", exchangeCode: "ASX" }],
+  }) as unknown as OrionEvent;
+const thesis = (health: "broken" | "watch" | "intact"): CurrentThesis =>
+  ({
+    thesis: { id: "t", versionNumber: 1 },
+    state: {
+      health,
+      pillars: [
+        {
+          pillar: { title: "Margins", killCriteria: "Below 10%", indicators: [] },
+          health,
+          indicators: [{ indicator: { key: "k", kind: "manual", label: "Contract" }, status: health === "broken" ? "fail" : "pass", check: null }],
+        },
+      ],
+    },
+  }) as unknown as CurrentThesis;
+
+describe("weeklyBriefing", () => {
+  const base = {
+    today,
+    securities: [sec("aaa", true), sec("bbb", false), sec("ccc", false), sec("ddd", true)],
+    closes: [
+      // AAA held: 2.00 on Fri 5 Mar -> 1.70 on Thu 11 Mar = -15.00%.
+      close("aaa", "2027-03-04", "2.10"),
+      close("aaa", "2027-03-05", "2.00"),
+      close("aaa", "2027-03-11", "1.70"),
+      // BBB watched: 10.00 (Wed 3 Mar, last before window start) -> 10.20 = +2.00%: under 5%, left out.
+      close("bbb", "2027-03-03", "10.00"),
+      close("bbb", "2027-03-12", "10.20"),
+      // CCC watched: 4.00 -> 4.40 = +10.00%.
+      close("ccc", "2027-03-05", "4.00"),
+      close("ccc", "2027-03-12", "4.40"),
+      // DDD held: 1.00 -> 1.01 = +1.00%, kept because held.
+      close("ddd", "2027-03-05", "1.00"),
+      close("ddd", "2027-03-12", "1.01"),
+    ],
+    events: [event("e1", "bbb", "2027-03-08", false), event("e2", "aaa", "2027-03-10", true), event("old", "aaa", "2027-03-05", true)],
+    theses: new Map([
+      ["aaa", thesis("broken")],
+      ["ccc", thesis("intact")],
+    ]),
+    reviewsDue: new Map([["ddd", plainDate("2027-03-01")]]),
+    ideas: [
+      { id: "i1", securityId: "x", stage: "triaged", reason: "Cheap on EV/resource", source: null, occurredOn: plainDate("2027-03-09"), createdAt: new Date(), ticker: "XXX", securityName: "", exchangeCode: "ASX" },
+      { id: "i2", securityId: "y", stage: "spotted", reason: "Old idea", source: null, occurredOn: plainDate("2027-01-01"), createdAt: new Date(), ticker: "YYY", securityName: "", exchangeCode: "ASX" },
+      { id: "i3", securityId: "z", stage: "dropped", reason: "Too dear", source: null, occurredOn: plainDate("2027-03-10"), createdAt: new Date(), ticker: "ZZZ", securityName: "", exchangeCode: "ASX" },
+    ] satisfies IdeaStep[],
+  };
+
+  it("lists moves biggest first, keeping held ones and watched ones of 5% or more", () => {
+    const b = weeklyBriefing(base);
+    expect(b.from).toBe("2027-03-05");
+    expect(b.moves.map((m) => [m.code, m.changePercent])).toEqual([
+      ["AAA", "-15.00"],
+      ["CCC", "10.00"],
+      ["DDD", "1.00"],
+    ]);
+    expect(b.moves[0]).toMatchObject({ from: { date: "2027-03-05", close: "2" }, to: { date: "2027-03-11", close: "1.7" } });
+  });
+
+  it("puts material events and ones on a thesis first, and leaves out events before the window", () => {
+    const b = weeklyBriefing(base);
+    expect(b.events.map((e) => [e.id, e.material, e.touchesThesis])).toEqual([
+      ["e2", true, true],
+      ["e1", false, false],
+    ]);
+  });
+
+  it("reports broken theses, reviews due, open ideas and plain headlines", () => {
+    const b = weeklyBriefing(base);
+    expect(b.theses).toEqual([{ securityId: "aaa", code: "AAA", health: "broken", detail: "Margins: Contract failed. Kill criteria: Below 10%" }]);
+    expect(b.reviewsDue).toEqual([{ securityId: "ddd", code: "DDD", dueOn: "2027-03-01" }]);
+    expect(b.ideas.open).toEqual({ Triaged: 1, Spotted: 1 });
+    expect(b.ideas.recent.map((i) => i.code)).toEqual(["ASX:XXX", "ASX:ZZZ"]);
+    expect(b.headlines).toEqual([
+      "A thesis has a broken pillar: AAA.",
+      "1 material event this week, 1 on a company with a thesis.",
+      "Moved 10% or more: AAA -15.00%, CCC +10.00%.",
+      "1 research review is due.",
+    ]);
+  });
+
+  it("says when the week was quiet, and skips prices in another currency", () => {
+    const b = weeklyBriefing({ ...base, closes: [close("aaa", "2027-03-05", "2", "AUD"), close("aaa", "2027-03-12", "2", "USD")], events: [], theses: new Map(), reviewsDue: new Map() });
+    expect(b.moves).toEqual([]);
+    expect(b.headlines).toEqual(["A quiet week: no broken theses, material events, big moves or reviews due."]);
+  });
+});

@@ -84,3 +84,37 @@ export function downsideToUpside(bearValue: DecimalInput, bullValue: DecimalInpu
 export function scenarioGrowthRate(scenario: "bear" | "base" | "bull", discountRate: DecimalInput): Decimal {
   return scenario === "bear" ? toDecimal(0) : toDecimal(discountRate);
 }
+
+/** Margin above the required return that a buy-below price must offer (intelligence design, Phase 1). */
+export const BUY_BELOW_MARGIN = toDecimal("0.03");
+export const BUY_BELOW_HORIZON_YEARS = 3;
+
+export interface BuyBelowPrice {
+  /** Expected yearly return the price delivers: required return + margin. */
+  readonly targetReturn: Decimal;
+  readonly years: number;
+  /** Highest price at which the probability-weighted expected return still meets the target. */
+  readonly price: Decimal;
+}
+
+/**
+ * The buy-below price: the highest price at which the probability-weighted
+ * expected yearly return over `years` equals the required return plus a
+ * margin. With expectedReturns' method, (expected value at h / price) =
+ * (1 + target)^h, so price = expected value at h / (1 + target)^h. At or below
+ * it the idea meets the bar; above it, waiting is better. Takes the
+ * probability-weighted value at the horizon, as expectedReturns gives it.
+ */
+export function buyBelowPrice(
+  expectedValueAtHorizon: DecimalInput,
+  requiredReturn: DecimalInput,
+  margin: DecimalInput = BUY_BELOW_MARGIN,
+  years: number = BUY_BELOW_HORIZON_YEARS,
+): BuyBelowPrice {
+  const value = toDecimal(expectedValueAtHorizon);
+  if (value.isNegative()) throw new ValuationError("The expected value cannot be below zero.");
+  if (!Number.isInteger(years) || years < 1 || years > 30) throw new ValuationError("Horizons are whole years from 1 to 30.");
+  const target = toDecimal(requiredReturn).plus(toDecimal(margin));
+  if (!target.greaterThan(-1)) throw new ValuationError("The target return must be above -100%.");
+  return { targetReturn: target, years, price: value.dividedBy(toDecimal(1).plus(target).pow(years)) };
+}
