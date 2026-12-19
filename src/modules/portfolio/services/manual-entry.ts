@@ -106,6 +106,7 @@ export const ManualTransactionInput = z.discriminatedUnion("type", [
     price: positive("DRP price"),
   }),
   z.object({ ...base, type: z.literal("capital_return"), code, amount: positive("Amount returned") }),
+  z.object({ ...base, type: z.literal("rights_sale"), code, amount: positive("Amount received") }),
   z
     .object({
       ...base,
@@ -220,6 +221,9 @@ export async function addManualTransaction(deps: ManualEntryDeps, userId: string
     }
     case "capital_return":
       row = { ...common, type: "capital_return", securityId: await resolve(input.code, undefined), amount: input.amount };
+      break;
+    case "rights_sale":
+      row = { ...common, type: "rights_sale", securityId: await resolve(input.code, undefined), amount: input.amount };
       break;
     case "demerger":
       row = {

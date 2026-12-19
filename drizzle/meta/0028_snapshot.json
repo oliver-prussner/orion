@@ -1,5 +1,5 @@
 {
-  "id": "f5407a28-5719-4d6d-80de-6541cec0c704",
+  "id": "e43f7e1e-904d-4e05-a0f2-1900941d42b0",
   "prevId": "3f50e380-038a-4ae5-b06d-f9ace63c289d",
   "version": "7",
   "dialect": "postgresql",
@@ -4146,7 +4146,7 @@
         },
         "transactions_shape": {
           "name": "transactions_shape",
-          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
+          "value": "case type::text\n        when 'buy' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'sell' then security_id is not null and quantity > 0 and price is not null and amount is not null\n        when 'deposit' then security_id is null and amount > 0\n        when 'withdrawal' then security_id is null and amount > 0\n        when 'interest' then security_id is null and amount > 0\n        when 'fee' then amount > 0\n        when 'dividend' then security_id is not null and amount > 0\n        when 'split' then security_id is not null and split_from > 0 and split_to > 0 and amount is null\n        when 'takeover' then security_id is not null and related_security_id is not null and related_security_id <> security_id\n          and quantity > 0 and related_quantity > 0\n        when 'capital_return' then security_id is not null and coalesce(amount > 0, false)\n        when 'rights_sale' then security_id is not null and coalesce(amount > 0, false)\n        when 'demerger' then security_id is not null and coalesce(related_security_id <> security_id, false)\n          and coalesce(related_quantity > 0, false) and coalesce(cost_base_percent between 0 and 100, false) and amount is null\n      end"
         },
         "transactions_cost_base_percent_only_demergers": {
           "name": "transactions_cost_base_percent_only_demergers",
@@ -8170,244 +8170,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.announcements": {
-      "name": "announcements",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "published_date": {
-          "name": "published_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "headline": {
-          "name": "headline",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "announcement_category",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "price_sensitive": {
-          "name": "price_sensitive",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "source": {
-          "name": "source",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "source_description": {
-          "name": "source_description",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "external_id": {
-          "name": "external_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "form_type": {
-          "name": "form_type",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "accepted_at": {
-          "name": "accepted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "announcements_security_date_idx": {
-          "name": "announcements_security_date_idx",
-          "columns": [
-            {
-              "expression": "security_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "published_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "announcements_source_external_id": {
-          "name": "announcements_source_external_id",
-          "columns": [
-            {
-              "expression": "source",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "external_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "where": "external_id is not null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "announcements_user_id_users_id_fk": {
-          "name": "announcements_user_id_users_id_fk",
-          "tableFrom": "announcements",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "announcements_security_id_securities_id_fk": {
-          "name": "announcements_security_id_securities_id_fk",
-          "tableFrom": "announcements",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "announcements_select_readable": {
-          "name": "announcements_select_readable",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"announcements\".\"user_id\" is null or \"announcements\".\"user_id\" = (select auth.uid())"
-        },
-        "announcements_insert_own": {
-          "name": "announcements_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"announcements\".\"user_id\" = (select auth.uid())"
-        },
-        "announcements_update_own": {
-          "name": "announcements_update_own",
-          "as": "PERMISSIVE",
-          "for": "UPDATE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"announcements\".\"user_id\" = (select auth.uid())",
-          "withCheck": "\"announcements\".\"user_id\" = (select auth.uid())"
-        },
-        "announcements_delete_own": {
-          "name": "announcements_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"announcements\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "announcements_headline_length": {
-          "name": "announcements_headline_length",
-          "value": "char_length(btrim(headline)) between 1 and 300"
-        },
-        "announcements_url_https": {
-          "name": "announcements_url_https",
-          "value": "url is null or url ~ '^https://'"
-        },
-        "announcements_manual_owned": {
-          "name": "announcements_manual_owned",
-          "value": "(source = 'manual') = (user_id is not null)"
-        },
-        "announcements_manual_source": {
-          "name": "announcements_manual_source",
-          "value": "source <> 'manual' or char_length(btrim(coalesce(source_description, ''))) between 1 and 500"
-        },
-        "announcements_provider_id": {
-          "name": "announcements_provider_id",
-          "value": "source = 'manual' or external_id is not null"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -8633,7 +8395,8 @@
         "split",
         "takeover",
         "capital_return",
-        "demerger"
+        "demerger",
+        "rights_sale"
       ]
     },
     "public.decision_action": {
@@ -8677,8 +8440,7 @@
         "price_move",
         "margin_of_safety",
         "portfolio_summary",
-        "catalyst_reminder",
-        "announcements"
+        "catalyst_reminder"
       ]
     },
     "public.automation_run_status": {
@@ -8733,20 +8495,6 @@
         "ex_dividend",
         "dividend_payment",
         "investor_day",
-        "other"
-      ]
-    },
-    "public.announcement_category": {
-      "name": "announcement_category",
-      "schema": "public",
-      "values": [
-        "results",
-        "periodic_report",
-        "dividend",
-        "capital",
-        "takeover",
-        "guidance",
-        "governance",
         "other"
       ]
     }

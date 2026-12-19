@@ -19,6 +19,7 @@ const TYPES = [
   ["takeover", "Takeover paid in shares"],
   ["capital_return", "Capital return"],
   ["demerger", "Demerger"],
+  ["rights_sale", "Rights sold or lapsed for cash"],
 ] as const;
 type Kind = (typeof TYPES)[number][0];
 
@@ -54,7 +55,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             ))}
           </select>
         </label>
-        <Field label={kind === "split" ? "Effective date" : kind === "takeover" || kind === "demerger" ? "Implementation date" : kind === "capital_return" ? "Payment date" : "Date"} name="tradeDate" type="date" required />
+        <Field label={kind === "split" ? "Effective date" : kind === "takeover" || kind === "demerger" ? "Implementation date" : kind === "capital_return" ? "Payment date" : kind === "rights_sale" ? "Sale or payment date" : "Date"} name="tradeDate" type="date" required />
 
         {(kind === "buy" || kind === "sell") && (
           <>
@@ -119,6 +120,12 @@ export function TransactionForm({ accountId }: { accountId: string }) {
             <Field label="Amount returned" name="amount" required {...number} hint="Total for the whole holding" />
           </>
         )}
+        {kind === "rights_sale" && (
+          <>
+            <Field label="ASX code" name="code" required maxLength={6} hint="The shares the rights were issued on" />
+            <Field label="Amount received" name="amount" required {...number} hint="After brokerage" />
+          </>
+        )}
         {kind === "demerger" && (
           <>
             <Field label="Code held" name="code" required maxLength={6} />
@@ -142,6 +149,9 @@ export function TransactionForm({ accountId }: { accountId: string }) {
       {kind === "bonus" && <p className="text-xs text-muted">Bonus shares cost nothing: your cost base is spread over more shares, and they keep the original purchase dates.</p>}
       {kind === "capital_return" && (
         <p className="text-xs text-muted">The return lowers the cost base of each parcel by its share. Any amount above a parcel&apos;s cost base counts as a capital gain on the payment date.</p>
+      )}
+      {kind === "rights_sale" && (
+        <p className="text-xs text-muted">Rights cost nothing, so the whole amount is a capital gain, shared over your parcels and dated from when you bought them. Rights you took up are entered as a buy at the offer price.</p>
       )}
       {kind === "demerger" && (
         <p className="text-xs text-muted">You keep the shares you hold. The new shares take the stated % of their cost base and keep the original purchase dates (demerger roll-over).</p>

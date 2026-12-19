@@ -201,8 +201,15 @@
     {
       "idx": 28,
       "version": "7",
-      "when": 1797638036603,
-      "tag": "0028_announcements",
+      "when": 1797638044025,
+      "tag": "0028_rights_sales",
+      "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1797638680002,
+      "tag": "0029_announcements",
       "breakpoints": true
     }
   ]
