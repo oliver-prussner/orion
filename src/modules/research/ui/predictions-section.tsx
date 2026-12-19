@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
-import { predictionResult } from "../services/predictions";
+import { predictionMeasure, predictionResult } from "../services/predictions";
 
 /** The predictions ledger for one security (issue #196). */
 export async function PredictionsSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
@@ -36,6 +36,7 @@ export function PredictionTable({ predictions, showSecurity = false }: { predict
           <tr>
             {showSecurity && <th className="py-1 pr-3 font-normal">Security</th>}
             <th className="py-1 pr-3 font-normal">Made</th>
+            <th className="py-1 pr-3 font-normal">Measured on</th>
             <th className="py-1 pr-3 font-normal">Prediction</th>
             <th className="py-1 font-normal">Result</th>
           </tr>
@@ -51,6 +52,7 @@ export function PredictionTable({ predictions, showSecurity = false }: { predict
                 </td>
               )}
               <td className="py-1 pr-3 whitespace-nowrap">{p.madeOn}</td>
+              <td className="py-1 pr-3">{predictionMeasure(p)}</td>
               <td className="py-1 pr-3">{p.statement}</td>
               <td className="py-1">{predictionResult(p)}</td>
             </tr>

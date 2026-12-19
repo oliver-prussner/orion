@@ -3,11 +3,13 @@ import {
   assessPrice,
   currency as toCurrency,
   downsideToUpside,
+  EXPECTED_RETURN_METHOD_VERSION,
   expectedReturns,
   impliedDiscountRate,
   isCurrencyCode,
   reverseDcf,
   SCENARIO_NAMES,
+  scenarioGrowthRate,
   sensitivityTable,
   toDecimal,
   valueScenarios,
@@ -197,17 +199,22 @@ export interface PriceOutput {
   readonly expectedReturns?: { readonly years: number; readonly expectedValue: string; readonly annualReturn: string }[];
   /** Why expected returns could not be worked out, e.g. a scenario value below zero. */
   readonly expectedReturnsError?: string;
+  /** Method of the expected returns (D-034); absent on versions saved with method 1, which grew the bear value too. */
+  readonly expectedReturnsMethod?: number;
 }
 
 function expectedReturnsOutput(
   inputs: ValuationInputs,
   results: Record<ScenarioName, DcfResult>,
   price: ReturnType<typeof toDecimal>,
-): Pick<PriceOutput, "expectedReturns" | "expectedReturnsError"> {
+): Pick<PriceOutput, "expectedReturns" | "expectedReturnsError" | "expectedReturnsMethod"> {
   if (!inputs.weights) return {};
   try {
-    const outcomes = SCENARIO_NAMES.map((n) => ({ valuePerShare: results[n].valuePerShare, discountRate: inputs.scenarios[n].discountRate, probability: inputs.weights![n] }));
-    return { expectedReturns: expectedReturns(outcomes, price).map((h) => ({ years: h.years, expectedValue: s(h.expectedValue), annualReturn: s(h.annualReturn) })) };
+    const outcomes = SCENARIO_NAMES.map((n) => ({ valuePerShare: results[n].valuePerShare, growthRate: scenarioGrowthRate(n, inputs.scenarios[n].discountRate), probability: inputs.weights![n] }));
+    return {
+      expectedReturns: expectedReturns(outcomes, price).map((h) => ({ years: h.years, expectedValue: s(h.expectedValue), annualReturn: s(h.annualReturn) })),
+      expectedReturnsMethod: EXPECTED_RETURN_METHOD_VERSION,
+    };
   } catch (error) {
     if (!(error instanceof ValuationError)) throw error;
     return { expectedReturnsError: error.message };
