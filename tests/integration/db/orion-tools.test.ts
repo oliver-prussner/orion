@@ -11,7 +11,6 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { plainDate } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
