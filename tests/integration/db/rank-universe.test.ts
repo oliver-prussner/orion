@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { toDecimal } from "@/core/finance";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository, type NewUniverseFigure } from "@/core/db/repositories/universe";
@@ -92,6 +93,8 @@ const handler = () =>
     ideasFor: (userId) => ideasRepository(db, userId),
     followed: (userId) => followedSecurityIds(db, userId),
     securities: securityMasterRepository(db),
+    // Made-up Form 4 totals: insiders bought US$250k of the company turning up.
+    insiderBuys: async (cik) => (cik === "15" ? toDecimal("250000") : toDecimal("0")),
   });
 
 describe("rank-universe", () => {
@@ -114,7 +117,8 @@ describe("rank-universe", () => {
     expect(await tickers(BOB)).toEqual(["SECX", "TOPX", "TRNX"]);
     const [turn] = (await ideasRepository(db, ALICE).signals()).filter((s) => s.kind === "discovery_inflection");
     expect(turn).toMatchObject({ reference: "inflection:CY2025" });
-    expect(turn!.summary).toContain("3 of 3 checks measured passed: revenue growth speeding up, operating margin widening, share count falling");
+    expect(turn!.summary).toContain("4 of 4 checks measured passed: revenue growth speeding up, operating margin widening, share count falling, insiders buying");
+    expect(turn!.summary).toContain("Insiders bought about US$250k on market in the last 90 days");
     const [signal] = (await ideasRepository(db, BOB).signals()).filter((s) => s.summary.includes("Ranked 1 of 2"));
     expect(signal).toMatchObject({ kind: "discovery_prescreen", direction: "opportunity", reference: "prescreen:CY2025" });
 

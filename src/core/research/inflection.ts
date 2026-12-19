@@ -5,12 +5,13 @@ import { toDecimal, type Decimal, type PlainDate, type ReportedPeriod } from "@/
  * opposed to the pre-screen (D-048), which finds businesses that are already
  * good. Four free checks from three years of SEC figures (D-047 universe):
  * revenue growth speeding up, operating margin widening, free cash flow turning
- * positive and the diluted share count falling. Insider buying is not in it:
- * SEC Form 4 is read only for companies Orion follows, not the whole market.
+ * positive and the diluted share count falling. Insider buying is a fifth
+ * check, looked up from SEC Form 4 only for the best-ranked flagged companies
+ * (reading every filer's Form 4s would be too many requests).
  * Thresholds are stated judgement, checked by the backtest, not fitted.
  */
 
-export const INFLECTION_CHECKS = ["revenue_acceleration", "margin_expansion", "fcf_turned_positive", "share_count_falling"] as const;
+export const INFLECTION_CHECKS = ["revenue_acceleration", "margin_expansion", "fcf_turned_positive", "share_count_falling", "insider_buying"] as const;
 export type InflectionCheck = (typeof INFLECTION_CHECKS)[number];
 
 export const INFLECTION_LABELS: Record<InflectionCheck, string> = {
@@ -18,7 +19,12 @@ export const INFLECTION_LABELS: Record<InflectionCheck, string> = {
   margin_expansion: "Operating margin widening",
   fcf_turned_positive: "Free cash flow turned positive",
   share_count_falling: "Share count falling",
+  insider_buying: "Insiders buying",
 };
+
+/** On-market insider purchases (SEC Form 4 code P, not under a 10b5-1 plan) worth at least this in the lookback count as insiders buying. */
+export const INSIDER_BUY_MIN_USD = toDecimal("100000");
+export const INSIDER_LOOKBACK_DAYS = 90;
 
 /** Growth this year at least this many points above last year's, and at least MIN_GROWTH. */
 export const ACCELERATION_POINTS = toDecimal("0.05");
@@ -116,4 +122,20 @@ export function inflectionCompany(cik: string, periods: readonly ReportedPeriod[
 export function rankInflections(results: readonly InflectionResult[]): InflectionResult[] {
   const g = (r: InflectionResult) => r.revenueGrowth ?? toDecimal(-1);
   return [...results].sort((a, b) => b.passed.length - a.passed.length || g(b).comparedTo(g(a)) || b.revenue.comparedTo(a.revenue) || a.cik.localeCompare(b.cik));
+}
+
+/**
+ * Adds the insider-buying check from a Form 4 lookup: `boughtUsd` is the value
+ * of on-market purchases not under a plan in the lookback, or null when it
+ * could not be read (then the check is not measured).
+ */
+export function withInsiderBuying(r: InflectionResult, boughtUsd: Decimal | null): InflectionResult {
+  if (boughtUsd === null) return r;
+  const passed = boughtUsd.greaterThanOrEqualTo(INSIDER_BUY_MIN_USD);
+  return {
+    ...r,
+    measured: [...r.measured, "insider_buying"],
+    passed: passed ? [...r.passed, "insider_buying"] : r.passed,
+    lines: passed ? [...r.lines, `Insiders bought about US$${boughtUsd.dividedBy(1000).toFixed(0)}k on market in the last ${INSIDER_LOOKBACK_DAYS} days`] : r.lines,
+  };
 }

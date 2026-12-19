@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
-import { inflectionCompany, rankInflections } from "./inflection";
+import { inflectionCompany, rankInflections, withInsiderBuying } from "./inflection";
 
 // Made-up company figures in US$ millions (scaled to dollars).
 const year = (y: number, lines: Partial<Record<StandardLineCode, number>>): ReportedPeriod => ({
@@ -51,5 +51,18 @@ describe("inflectionCompany", () => {
     const b = { cik: "b", passed: ["margin_expansion", "fcf_turned_positive", "share_count_falling"], revenueGrowth: toDecimal("0.1"), revenue: toDecimal(1) };
     const c = { cik: "c", passed: ["margin_expansion", "fcf_turned_positive"], revenueGrowth: toDecimal("0.9"), revenue: toDecimal(1) };
     expect(rankInflections([a, b, c] as never).map((r) => r.cik)).toEqual(["b", "c", "a"]);
+  });
+});
+
+describe("withInsiderBuying", () => {
+  const base = { cik: "9", passed: ["margin_expansion", "fcf_turned_positive"], measured: ["margin_expansion", "fcf_turned_positive"], revenue: toDecimal(1), revenueGrowth: null, period: "CY2025", periodEnd: plainDate("2025-12-31"), lines: [] } as never;
+
+  it("adds the check at US$100k of on-market buys, measures it below that, and skips it when unreadable", () => {
+    expect(withInsiderBuying(base, toDecimal("250000"))).toMatchObject({
+      passed: ["margin_expansion", "fcf_turned_positive", "insider_buying"],
+      lines: ["Insiders bought about US$250k on market in the last 90 days"],
+    });
+    expect(withInsiderBuying(base, toDecimal("99999"))).toMatchObject({ passed: ["margin_expansion", "fcf_turned_positive"], measured: ["margin_expansion", "fcf_turned_positive", "insider_buying"] });
+    expect(withInsiderBuying(base, null)).toBe(base);
   });
 });
