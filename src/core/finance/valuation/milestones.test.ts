@@ -35,11 +35,13 @@ describe("milestoneRiskedValue", () => {
     expect(f(v.unriskedValue)).toBe("255.723280");
   });
 
-  it("feeds a risked net asset value with the same rNPV and the chance of launch", () => {
+  it("feeds a risked net asset value: unrisked value if developed, rNPV as the base case", () => {
     const v = milestoneRiskedValue(candidate);
     const asset = milestoneAsExplorerAsset("Made-up candidate", v);
-    expect(f(asset.probability as never)).toBe("0.216000");
-    // 183.847042 x 0.216 = 39.710961; plus cash 20, 100 shares -> 0.597110 a share.
+    // 39.710961 / 255.723280 = 0.155289: above the 21.6% chance of launch, since a failure stops spending.
+    expect(f(asset.unriskedValue as never)).toBe("255.723280");
+    expect(f(asset.probability as never)).toBe("0.155289");
+    // 255.723280 x 0.155289 = 39.710961; plus cash 20, 100 shares -> 0.597110 a share.
     const nav = riskedNav({ assets: [asset], cash: "20", debt: "0", corporateCosts: "0", sharesOnIssue: "100", fundingNeeded: "0" });
     expect(f(nav.riskedAssetValue)).toBe("39.710961");
     expect(f(nav.valuePerShare)).toBe("0.597110");

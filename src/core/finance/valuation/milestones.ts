@@ -104,11 +104,20 @@ export function milestoneRiskedValue(asset: MilestoneAsset): MilestoneValue {
 
 /**
  * The asset as a project in a risked net asset value, so a drug developer is
- * valued with the same sum as an explorer: value × chance gives the rNPV, and
- * the chance shown is the chance of launch. With no chance of launch, only the
- * risked costs remain and they count in full.
+ * valued with the same sum as an explorer. The value if developed is the
+ * unrisked value (every phase passes and every cost is spent), so the bull
+ * case is exact, and the chance is the rNPV as a share of it, so the base case
+ * (value × chance) is exactly the rNPV. That chance is above the chance of
+ * launch, because a failed project stops spending; show both. The bear case
+ * (every project fails) counts the project at nothing and leaves out costs
+ * already sunk before a failure. When the rNPV is negative or above the
+ * unrisked value (costs too large for the launch value), the project counts at
+ * its rNPV with certainty.
  */
 export function milestoneAsExplorerAsset(name: string, value: MilestoneValue): ExplorerAsset {
-  if (value.probabilityOfLaunch.isZero()) return { name, unriskedValue: value.riskedValue, probability: ONE };
-  return { name, unriskedValue: value.riskedValue.dividedBy(value.probabilityOfLaunch), probability: value.probabilityOfLaunch };
+  const { riskedValue: risked, unriskedValue: unrisked } = value;
+  if (unrisked.greaterThan(0) && !risked.isNegative() && risked.lessThanOrEqualTo(unrisked)) {
+    return { name, unriskedValue: unrisked, probability: risked.dividedBy(unrisked) };
+  }
+  return { name, unriskedValue: risked, probability: ONE };
 }
