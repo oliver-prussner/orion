@@ -1,4 +1,5 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { loadCalendar } from "@/core/catalysts/load";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -14,12 +15,8 @@ import { BRIEFING_DAYS, weeklyBriefing, type BriefingSecurity, type WeeklyBriefi
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
-/**
- * Gathers the weekly briefing's inputs for one user from stored data (holdings,
- * watchlists, closes, events, theses, research review dates, ideas). Read only.
- * Shared by the briefing page and the Orion connector tool.
- */
-export async function loadWeeklyBriefing(db: Database, userId: string, today: PlainDate): Promise<WeeklyBriefing> {
+/** The securities ollie holds or watches today, each flagged. Shared by the briefing and the catalyst calendar. */
+export async function followedSecurities(db: Database, userId: string, today: PlainDate): Promise<BriefingSecurity[]> {
   const snapshot = await portfolioSnapshot(db, userId, today);
   const securities = new Map<string, BriefingSecurity>();
   const add = (id: string, code: string, name: string, flag: "held" | "watched") => {
@@ -36,16 +33,27 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   for (const list of await lists.listWatchlists()) {
     for (const item of await lists.listItems(list.id)) add(item.security.id, item.security.ticker, item.security.name, "watched");
   }
+  return [...securities.values()];
+}
+
+/**
+ * Gathers the weekly briefing's inputs for one user from stored data (holdings,
+ * watchlists, closes, events, theses, research review dates, ideas). Read only.
+ * Shared by the briefing page and the Orion connector tool.
+ */
+export async function loadWeeklyBriefing(db: Database, userId: string, today: PlainDate): Promise<WeeklyBriefing> {
+  const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
     researchRepository(db, userId).statusBySecurity(ids, today),
     ideasRepository(db, userId).pipeline(),
+    loadCalendar(db, userId, today, addDays(today, 1), addDays(today, BRIEFING_DAYS)),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
-  return weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas });
+  return weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming });
 }

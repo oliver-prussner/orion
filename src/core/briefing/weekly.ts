@@ -1,3 +1,4 @@
+import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
@@ -35,6 +36,8 @@ export interface BriefingInput {
   /** Securities whose published research is due for review, with the due date. */
   readonly reviewsDue: ReadonlyMap<string, PlainDate>;
   readonly ideas: readonly IdeaStep[];
+  /** Catalyst calendar for the coming week (issue #115). */
+  readonly upcoming: readonly CalendarEntry[];
 }
 
 export interface BriefingMove {
@@ -56,6 +59,8 @@ export interface WeeklyBriefing {
   readonly theses: readonly { readonly securityId: string; readonly code: string; readonly health: "broken" | "watch"; readonly detail: string }[];
   readonly reviewsDue: readonly { readonly securityId: string; readonly code: string; readonly dueOn: PlainDate }[];
   readonly ideas: { readonly open: Readonly<Record<string, number>>; readonly recent: readonly { readonly code: string; readonly stage: string; readonly reason: string; readonly on: PlainDate }[] };
+  /** The coming week's dates: reporting dates, dividends, RBA decisions, index rebalances (issue #115). */
+  readonly upcoming: readonly { readonly id: string; readonly date: PlainDate; readonly code: string; readonly title: string; readonly confirmed: boolean; readonly source: string; readonly watch: readonly string[] }[];
   /** Plain sentences for the top of the page and for a scheduled session to start from. */
   readonly headlines: readonly string[];
 }
@@ -122,6 +127,11 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
     .filter((i) => i.occurredOn > from && i.occurredOn <= input.today)
     .map((i) => ({ code: `${i.exchangeCode}:${i.ticker}`, stage: IDEA_STAGE_LABELS[i.stage], reason: i.reason, on: i.occurredOn }));
 
+  const next = addDays(input.today, BRIEFING_DAYS);
+  const upcoming = input.upcoming
+    .filter((e) => e.eventDate > input.today && e.eventDate <= next)
+    .map((e) => ({ id: e.id, date: e.eventDate, code: e.ticker ?? "Market", title: e.title, confirmed: e.confirmed, source: e.sourceDescription, watch: e.watch }));
+
   const headlines: string[] = [];
   const broken = theses.filter((t) => t.health === "broken");
   if (broken.length > 0) headlines.push(`${broken.length === 1 ? "A thesis has" : `${broken.length} theses have`} a broken pillar: ${broken.map((t) => t.code).join(", ")}.`);
@@ -130,7 +140,11 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const big = moves.filter((m) => toDecimal(m.changePercent).abs().gte(10));
   if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${toDecimal(m.changePercent).isPositive() && !toDecimal(m.changePercent).isZero() ? "+" : ""}${m.changePercent}%`).join(", ")}.`);
   if (reviewsDue.length > 0) headlines.push(`${reviewsDue.length} research ${reviewsDue.length === 1 ? "review is" : "reviews are"} due.`);
+  const reporting = upcoming.filter((u) => u.code !== "Market" && /results|report|10-K|10-Q|Appendix/i.test(u.title));
+  if (reporting.length > 0) headlines.push(`Reporting next week: ${[...new Set(reporting.map((u) => u.code))].join(", ")}.`);
+  const rba = upcoming.find((u) => u.title.startsWith("RBA"));
+  if (rba) headlines.push(`RBA cash rate decision on ${rba.date}.`);
   if (headlines.length === 0) headlines.push("A quiet week: no broken theses, material events, big moves or reviews due.");
 
-  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, headlines };
+  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, headlines };
 }

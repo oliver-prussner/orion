@@ -156,6 +156,17 @@ export function financialStatementsRepository(db: Database) {
       return rows.map((r) => r.securityId);
     },
 
+    /** The latest annual period end stored for each security (its financial year end), for the catalyst calendar. */
+    async latestAnnualPeriodEnds(securityIds: readonly string[]): Promise<Map<string, PlainDate>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await db
+        .select({ securityId: financialReports.securityId, periodEnd: sql<string>`max(${financialReports.periodEnd})` })
+        .from(financialReports)
+        .where(and(inArray(financialReports.securityId, [...securityIds]), eq(financialReports.periodLength, "annual"), isNull(financialReports.supersededAt)))
+        .groupBy(financialReports.securityId);
+      return new Map(rows.map((r) => [r.securityId, plainDate(String(r.periodEnd).slice(0, 10))]));
+    },
+
     /** The current version of every stored statement for a security (or the version held at `asOf`), oldest period first. */
     async listForSecurity(
       securityId: string,

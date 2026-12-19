@@ -3,6 +3,9 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation } from "@/core/automations";
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { CatalystError, catalystsRepository } from "@/core/db/repositories/catalysts";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { journalRepository } from "@/core/db/repositories/journal";
+import { loadCalendar } from "@/core/catalysts/load";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
@@ -82,7 +85,7 @@ describe("catalyst reminders", () => {
       title: "AAA: Full-year results in 5 days",
       materiality: "notable",
       securityId: aaa,
-      reason: "Results on 2027-06-10 (confirmed). Source: Company announcement.",
+      reason: "Full-year results on 2027-06-10 (confirmed). Source: Company announcement.",
     });
     expect((await repo.listRuns(a.id))[0]!.summary).toBe("1 event in the next 7 days.");
 
@@ -111,5 +114,38 @@ describe("catalyst reminders", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alerts = (await automationsRepository(db, ALICE).listAlerts()).filter((x) => x.automationId === a.id);
     expect(alerts.map((x) => x.title)).toEqual(["BBB: Beta AGM in 2 days"]);
+  });
+
+  it("adds expected reporting dates for a watched ASX company and market dates, with the pillars to watch (issue #115)", async () => {
+    const secs = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency) select id, 'ZZQ', 'Zeta Made-up Ltd', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`,
+    );
+    const zzq = secs.rows[0]!.id;
+    const list = await watchlistsRepository(db, ALICE).createWatchlist({ name: "Zeta" });
+    await watchlistsRepository(db, ALICE).addItem({ watchlistId: list.id, securityId: zzq });
+    await eventsRepository(db, ALICE).addManual({ securityIds: [zzq], kind: "announcement", category: "results", occurredOn: plainDate("2026-08-19"), title: "Appendix 4E and Annual Report", materiality: "material", sourceDescription: "ASX announcements page" });
+    await journalRepository(db, ALICE).addThesis({
+      securityId: zzq,
+      statement: "Made-up thesis.",
+      wouldChangeMyMind: "Made-up test.",
+      pillars: [{ title: "Margins hold", killCriteria: "Gross margin below 30%", indicators: [{ key: "00000000-0000-4000-8000-000000000115", kind: "metric", label: "Gross margin", metric: "gross_margin", comparator: "at_least", threshold: "0.3" }] }],
+    });
+
+    const entries = await loadCalendar(db, ALICE, plainDate("2027-08-09"), plainDate("2027-08-09"), plainDate("2027-08-20"));
+    expect(entries.map((e) => [e.ticker, e.kind, e.eventDate])).toEqual([
+      [null, "rate_decision", "2027-08-10"],
+      ["ZZQ", "results", "2027-08-19"],
+    ]);
+    expect(entries[1]).toMatchObject({ confirmed: false, watch: ["Margins hold: the new figures test Gross margin"] });
+
+    const a = await automationsRepository(db, ALICE).create({ name: "Everything", kind: "catalyst_reminder", config: { daysBefore: 14 }, schedule: "daily", minMateriality: "notable" });
+    const out = await runAutomation(automationRunDeps(db, ALICE), a, { trigger: "manual", runDate: plainDate("2027-08-09") });
+    expect(out).toMatchObject({ status: "succeeded" });
+    const raised = (await automationsRepository(db, ALICE).listAlerts()).filter((x) => x.automationId === a.id);
+    const zeta = raised.find((x) => x.securityId === zzq)!;
+    expect(zeta.title).toBe("ZZQ: Full-year results (Appendix 4E), period ended 30 June 2027 (expected) in 10 days");
+    expect(zeta.reason).toContain("A year after last year's (19 August 2026); due by 31 August 2027.");
+    expect(zeta.reason).toContain("Watch: Margins hold: the new figures test Gross margin.");
+    expect(raised.find((x) => x.title.startsWith("Market: RBA cash rate decision"))).toMatchObject({ securityId: null, materiality: "notable" });
   });
 });
