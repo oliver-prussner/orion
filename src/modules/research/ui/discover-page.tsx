@@ -8,8 +8,10 @@ import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
+import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
+import { loadFoundEvidence } from "../services/found-evidence";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -95,7 +97,10 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
     ideasRepo.signals(),
   ]);
   const found = foundByOrion(signals);
-  const foundSecurities = await securityMasterRepository(getDb()).findByIdsWithExchange(found.map((s) => s.securityId));
+  const [foundSecurities, foundEvidence] = await Promise.all([
+    securityMasterRepository(getDb()).findByIdsWithExchange(found.map((s) => s.securityId)),
+    loadFoundEvidence(getDb(), user.id, found.map((s) => s.securityId), today),
+  ]);
   const stageOf = new Map(ideas.map((i) => [i.securityId, i.stage]));
   const themes = await Promise.all(
     themeRows.map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })),
@@ -125,7 +130,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
         )}
       </section>
 
-      <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} />
+      <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} evidence={foundEvidence} />
       <IdeaPipeline ideas={ideas} />
       <Themes themes={themes} />
 
@@ -373,7 +378,17 @@ function foundByOrion(signals: readonly IdeaSignal[]): IdeaSignal[] {
   return [...usLatest, ...asx];
 }
 
-function FoundByOrion({ signals, securities, stageOf }: { signals: readonly IdeaSignal[]; securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>; stageOf: ReadonlyMap<string, IdeaStage> }) {
+function FoundByOrion({
+  signals,
+  securities,
+  stageOf,
+  evidence,
+}: {
+  signals: readonly IdeaSignal[];
+  securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>;
+  stageOf: ReadonlyMap<string, IdeaStage>;
+  evidence: ReadonlyMap<string, DiscoveryEvidence>;
+}) {
   return (
     <section aria-labelledby="found-by-orion">
       <h2 id="found-by-orion" className="text-lg font-semibold">
@@ -398,7 +413,10 @@ function FoundByOrion({ signals, securities, stageOf }: { signals: readonly Idea
                 </Link>{" "}
                 <span className="text-muted">{sec?.name}</span>
                 {stage && <span className="ml-1 text-xs text-muted">({IDEA_STAGE_LABELS[stage]})</span>}
-                <div className="text-xs text-muted">{s.summary}</div>
+                <div className="text-xs text-muted">
+                  <span className="font-medium">Why it surfaced:</span> {s.summary}
+                </div>
+                {evidence.has(s.securityId) && <div className="text-xs">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</div>}
               </li>
             );
           })}
