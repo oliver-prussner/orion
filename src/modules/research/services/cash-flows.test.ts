@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { CashFlowReport } from "@/core/db/repositories/cash-flows";
 import { currency, plainDate, toDecimal as d } from "@/core/finance";
-import { CashFlowFormError, parseCashFlowForm, runwayView } from "./cash-flows";
+import type { OrionEvent } from "@/core/db/repositories/events";
+import { CashFlowFormError, parseCashFlowForm, runwayView, waitingQuarterlyReport } from "./cash-flows";
 
 // Made-up explorer figures, hand-checked.
 const SEC = "00000000-0000-4000-8000-000000000198";
@@ -77,5 +78,47 @@ describe("runwayView", () => {
     expect(runwayView([report("2026-09-30", "-1", "0", "100", null)], null)!.dilutionNote).toMatch(/no raise/);
     expect(runwayView([report("2026-09-30", "-100", "0", "100", null)], null)!.dilutionNote).toMatch(/shares on issue/);
     expect(runwayView([report("2026-09-30", "-100", "0", "100")], { close: d(1), currency: "USD" })!.dilutionNote).toMatch(/AUD share price/);
+  });
+});
+
+describe("waitingQuarterlyReport", () => {
+  const event = (occurredOn: string, title: string, status: "active" | "withdrawn" = "active"): OrionEvent => ({
+    id: `00000000-0000-4000-8000-${occurredOn.replaceAll("-", "").padStart(12, "0")}`,
+    kind: "announcement",
+    category: "periodic_report",
+    occurredOn: plainDate(occurredOn),
+    publishedAt: null,
+    retrievedAt: new Date("2026-12-19T00:00:00Z"),
+    title,
+    materiality: "info",
+    status,
+    source: "user",
+    sourceDescription: "CommSec alert email",
+    url: null,
+    details: {},
+    manual: false,
+    securities: [],
+  });
+  const today = plainDate("2026-12-19");
+
+  it("picks the newest report lodged after the latest saved quarter's lodgement window", () => {
+    const saved = [report("2026-06-30", "-500", "-1500", "6000")];
+    const events = [
+      event("2026-07-28", "Quarterly Activities and Cashflow Report"), // the saved quarter's own report
+      event("2026-10-29", "September 2026 Quarterly Activities Report and Appendix 5B"),
+      event("2026-11-02", "Drilling results at the main prospect"),
+    ];
+    expect(waitingQuarterlyReport(events, saved, today)?.occurredOn).toBe("2026-10-29");
+  });
+
+  it("is null when the latest quarter is already saved", () => {
+    const saved = [report("2026-09-30", "-500", "-1500", "6000")];
+    expect(waitingQuarterlyReport([event("2026-10-29", "Quarterly Activities Report and Appendix 5B")], saved, today)).toBeNull();
+  });
+
+  it("with nothing saved, counts reports from the last 120 days only, and not withdrawn ones", () => {
+    expect(waitingQuarterlyReport([event("2026-07-28", "Appendix 4C quarterly cash flow report")], [], today)).toBeNull();
+    expect(waitingQuarterlyReport([event("2026-10-30", "Appendix 4C quarterly cash flow report", "withdrawn")], [], today)).toBeNull();
+    expect(waitingQuarterlyReport([event("2026-10-30", "Appendix 4C quarterly cash flow report")], [], today)?.title).toContain("4C");
   });
 });

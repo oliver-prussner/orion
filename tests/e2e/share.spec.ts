@@ -1,12 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up company and link only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("a link shared from another app is saved as an event for a company", async ({ page }) => {
-  const code = `S${String(Date.now()).slice(-5)}`;
+  const code = securityCode("S");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
     await sql`

@@ -16,6 +16,7 @@ import { ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { withDebateKillCriterion } from "@/core/theses/adopt";
 import { checkDebateFile, importDebateFile } from "../services/import-debate";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 export type DebateTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 export type DebateImportState =
@@ -39,8 +40,9 @@ async function loadBearCase(userId: string, id: unknown) {
 
 /** Builds the debate instructions for a new Claude chat. Stores nothing. */
 export async function debateTemplateAction(_prev: DebateTemplateState, form: FormData): Promise<DebateTemplateState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { user } = ctx;
   const loaded = await loadBearCase(user.id, form.get("bearCaseId"));
   if (!loaded) return { status: "error", message: "That bear case was not found." };
   const { view, security } = loaded;
@@ -82,8 +84,9 @@ async function readFileText(form: FormData): Promise<string | { error: string }>
 
 /** Checks a debate file and, on "import", stores it as a draft and opens it. */
 export async function debateImportAction(_prev: DebateImportState, form: FormData): Promise<DebateImportState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again.", problems: [] };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message, problems: [] };
+  const { db, user } = ctx;
   const loaded = await loadBearCase(user.id, form.get("bearCaseId"));
   if (!loaded) return { status: "error", message: "That bear case was not found.", problems: [] };
   const { view, security } = loaded;
@@ -96,7 +99,6 @@ export async function debateImportAction(_prev: DebateImportState, form: FormDat
       const n = file.rounds.length;
       return { status: "checked", message: `The file is valid: ${n} round${n === 1 ? "" : "s"} on bear case ${file.bearCaseVersion}, as of ${file.asOf}.`, warnings };
     }
-    const db = getDb();
     const result = await importDebateFile({ debates: bearCaseDebatesRepository(db, user.id), aiRuns: aiRunsRepository(db, user.id) }, text, view, {
       id: security.id,
       ticker: security.ticker,
@@ -113,12 +115,13 @@ export async function debateImportAction(_prev: DebateImportState, form: FormDat
 }
 
 export async function publishDebateAction(_prev: DebatePublishState, form: FormData): Promise<DebatePublishState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("debateId"));
   if (!id.success) return { status: "error", message: "That debate was not found." };
   try {
-    await bearCaseDebatesRepository(getDb(), user.id).publish(id.data);
+    await bearCaseDebatesRepository(db, user.id).publish(id.data);
   } catch (error) {
     if (error instanceof DebatePublishError) return { status: "error", message: error.message };
     throw error;
@@ -143,12 +146,12 @@ export type AdoptKillCriterionState = { status: "idle" | "ok" | "error"; message
  * judge's suggested kill criterion, saved as a new thesis version (issue #235).
  */
 export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, form: FormData): Promise<AdoptKillCriterionState> {
-  const user = await signedInUser();
-  if (!user) return { status: "error", message: "Please sign in again." };
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("debateId"));
   const round = z.coerce.number().int().min(0).safeParse(form.get("round"));
   if (!id.success || !round.success) return { status: "error", message: "That debate point was not found." };
-  const db = getDb();
   const view = await bearCaseDebatesRepository(db, user.id).get(id.data);
   const point = view?.rounds[round.data];
   if (!view || !point) return { status: "error", message: "That debate point was not found." };

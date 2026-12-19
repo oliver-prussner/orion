@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { loadDailyDigest } from "@/core/automations/digest-load";
+import { loadJobHealth } from "@/core/jobs/health-load";
+import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
@@ -343,11 +345,12 @@ const getDailyDigest = defineTool({
   name: "get_daily_digest",
   title: "Daily digest",
   description:
-    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired. Use it to open a daily check-in; suggest what to review, never a trade.",
+    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired, plus dataHealth: scheduled jobs failing or overdue and market data gone stale (figures built on stale data need care). Use it to open a daily check-in; suggest what to review, never a trade.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
-    const d = await loadDailyDigest(ctx.db, ctx.userId, ctx.now);
+    const health = await loadJobHealth(ctx.db, DAILY_JOBS, ctx.now);
+    const d = await loadDailyDigest(ctx.db, ctx.userId, ctx.now, health.problems);
     return { ...d, link: `${ctx.origin}/digest` };
   },
 });

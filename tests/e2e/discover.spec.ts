@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Reads whatever made-up securities other specs created.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -10,6 +11,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await page.getByRole("link", { name: "Discover" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
+  await expect(page.getByRole("region", { name: "Found by Orion" })).toContainText("not a quality score");
 
   await page.getByLabel("Field 1").selectOption({ label: "Gross margin (latest year)" });
   await page.getByLabel("Threshold 1").fill("0.5");
@@ -27,7 +29,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
 });
 
 test("an idea moves through the pipeline with a reason at each step", async ({ page }) => {
-  const code = `IP${String(Date.now()).slice(-4)}`;
+  const code = securityCode("IP");
   await page.goto(`/research/search?q=${code}`);
   const add = page.getByRole("form", { name: "Add a listing Orion has not seen" });
   await add.getByLabel("Company name").fill("IDEA TEST LTD");

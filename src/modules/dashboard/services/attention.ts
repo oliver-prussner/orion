@@ -6,7 +6,7 @@ import { ruleText, type PortfolioRules, type PortfolioSnapshot } from "@/core/po
 export const STALE_PRICE_DAYS = 5;
 
 export interface AttentionItem {
-  kind: "ledger" | "thesis-broken" | "policy" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due" | "digest";
+  kind: "ledger" | "thesis-broken" | "policy" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due" | "digest" | "job-health";
   /** Plain-language description of what needs attention. */
   text: string;
   href: string;

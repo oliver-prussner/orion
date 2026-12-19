@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and prices only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -8,7 +9,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 test("security page shows key facts, price changes and a chart", async ({ page }) => {
-  const code = `P${String(Date.now()).slice(-5)}`;
+  const code = securityCode("G");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let id: string;
   try {

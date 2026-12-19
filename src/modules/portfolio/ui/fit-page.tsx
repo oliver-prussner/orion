@@ -1,17 +1,16 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { signedInUser } from "@/core/auth/server";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, portfolioFit, type Exposure, type FitResult } from "@/core/finance";
 import { expectedReturnsNow, portfolioSnapshot } from "@/core/portfolio";
 import { fitPositions, parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
 import { countryOfExchange } from "../services/stress-test";
 import { grouped, marketName, Notice } from "./exposure-table";
+import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -41,9 +40,9 @@ export function FitPage({ searchParams }: { searchParams: SearchParams }) {
 
 async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   await connection();
-  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  const user = await signedInUser();
-  if (!user) return <Notice>Please sign in again.</Notice>;
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  const { db, user } = ctx;
   const params = await searchParams;
   const code = (first(params.code) ?? "").trim().toUpperCase();
   const exchange = EXCHANGES.find((e) => e === first(params.exchange)) ?? "ASX";
@@ -75,7 +74,6 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   if (!code || !parsedAmount) return <div className="mt-8">{form}</div>;
   if ("error" in parsedAmount) return <Result form={form}><Notice>{parsedAmount.error}</Notice></Result>;
 
-  const db = getDb();
   const master = securityMasterRepository(db);
   const security = (await master.findActive(exchange, [code])).get(code);
   if (!security) return <Result form={form}><Notice>{code} on {exchange} is not in Orion yet. Add it to a watchlist or enter a trade first.</Notice></Result>;
