@@ -16,6 +16,8 @@ import { currentThesisStates } from "@/core/theses/current";
 import { biasFlagsFor, concentrationContext } from "@/core/research/bias-inputs";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import type { AutomationRunDeps } from "./run";
+import { alertsToPush } from "./levels";
+import { portfolioSnapshot } from "@/core/portfolio";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -36,7 +38,24 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
       flags: (securityId, today, context) => biasFlagsFor(db, userId, securityId, today, context),
       context: (today) => concentrationContext(db, userId, today),
     },
-    notify: vapid ? (alerts) => pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, alerts) : undefined,
+    // Only act-now alerts are pushed, at most WEEKLY_PUSH_CAP in seven days (D-041); the rest wait in the digest.
+    notify: vapid
+      ? async (alerts) => {
+          const repo = automationsRepository(db, userId);
+          const now = new Date();
+          const chosen = alertsToPush(alerts, await repo.pushedSince(new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000)));
+          if (chosen.length === 0) return;
+          await repo.markPushed(
+            chosen.map((a) => a.id),
+            now,
+          );
+          await pushAlerts({ devices: pushSubscriptionsRepository(db, userId), send: webPushSender(vapid) }, chosen);
+        }
+      : undefined,
+    async heldSecurities(today) {
+      const snapshot = await portfolioSnapshot(db, userId, today);
+      return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
+    },
     automations: automationsRepository(db, userId),
     prices,
     async watchlistSecurities(watchlistId) {
