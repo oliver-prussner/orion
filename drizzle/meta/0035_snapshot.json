@@ -1,5 +1,5 @@
 {
-  "id": "8eafa078-3149-408f-902c-d9f29c7e7fe9",
+  "id": "1d13c227-ca00-477a-b594-75fc7e98bdd8",
   "prevId": "57f5a3e7-7a8a-484e-ba23-4f8db0c993c6",
   "version": "7",
   "dialect": "postgresql",
@@ -5998,7 +5998,7 @@
       "checkConstraints": {
         "thesis_checks_source": {
           "name": "thesis_checks_source",
-          "value": "source in ('statements', 'prices', 'manual')"
+          "value": "source in ('statements', 'prices', 'events', 'manual')"
         },
         "thesis_checks_note_length": {
           "name": "thesis_checks_note_length",

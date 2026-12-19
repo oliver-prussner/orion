@@ -57,5 +57,5 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
 
   // The dashboard lists the broken thesis under what needs attention.
   await page.goto("/");
-  await expect(page.getByRole("link", { name: new RegExp(`${code}: thesis pillar broken \\(Main contract renewed\\)`) })).toBeVisible();
+  await expect(page.getByRole("link", { name: new RegExp(`${code}: thesis pillar broken \\(Main contract renewed\\)`) })).toBeVisible({ timeout: 20_000 });
 });

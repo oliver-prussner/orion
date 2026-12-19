@@ -2,14 +2,19 @@ import { computeRatios, evaluateMetric, mergeStatements, toDecimal, type Decimal
 import type { ThesisPillar } from "./structure";
 
 /** The latest value of each metric for one security, with what it describes. */
-export type MetricValues = ReadonlyMap<string, { value: Decimal | null; period: string; source: "statements" | "prices" }>;
+export type MetricSource = "statements" | "prices" | "events";
+export type MetricValues = ReadonlyMap<string, { value: Decimal | null; period: string; source: MetricSource }>;
 
 /**
  * Latest annual ratios from stored statements (the newest fiscal year's value,
  * null where that year cannot give one) plus the latest close as "price".
  */
-export function latestMetricValues(statements: readonly StatementInput[], close: { value: Decimal; date: string } | null): MetricValues {
-  const out = new Map<string, { value: Decimal | null; period: string; source: "statements" | "prices" }>();
+export function latestMetricValues(
+  statements: readonly StatementInput[],
+  close: { value: Decimal; date: string } | null,
+  shortInterest: { percent: Decimal; date: string } | null = null,
+): MetricValues {
+  const out = new Map<string, { value: Decimal | null; period: string; source: MetricSource }>();
   const periods = mergeStatements(statements.filter((s) => s.periodLength === "annual"));
   const latest = periods.at(-1);
   if (latest) {
@@ -18,6 +23,7 @@ export function latestMetricValues(statements: readonly StatementInput[], close:
     }
   }
   if (close) out.set("price", { value: close.value, period: close.date, source: "prices" });
+  if (shortInterest) out.set("short_interest", { value: shortInterest.percent, period: shortInterest.date, source: "events" });
   return out;
 }
 
@@ -26,7 +32,7 @@ export interface IndicatorResult {
   readonly status: IndicatorStatus;
   readonly value: string | null;
   readonly period: string | null;
-  readonly source: "statements" | "prices";
+  readonly source: MetricSource;
 }
 
 /** Evaluates every metric indicator of a thesis; manual indicators are left to ollie. */
@@ -41,7 +47,7 @@ export function evaluatePillars(pillars: readonly ThesisPillar[], values: Metric
         status: evaluateMetric(v?.value ?? null, ind.comparator, toDecimal(ind.threshold)),
         value: v?.value?.toString() ?? null,
         period: v?.period ?? null,
-        source: v?.source ?? (ind.metric === "price" ? "prices" : "statements"),
+        source: v?.source ?? (ind.metric === "price" ? "prices" : ind.metric === "short_interest" ? "events" : "statements"),
       });
     }
   }

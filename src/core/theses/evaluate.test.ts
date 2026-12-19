@@ -78,4 +78,27 @@ describe("thesis evaluation (#191)", () => {
     expect(await handler(ctx)).toEqual({ theses: 1, recorded: 2 });
     expect(recorded.map((c) => (c as { indicatorKey: string }).indicatorKey)).toEqual(["p1i2", "p2i1"]);
   });
+
+  it("job: a short position indicator reads the newest ASIC short position event", async () => {
+    const recorded: { indicatorKey: string; status: string; value: string | null; source: string }[] = [];
+    const shortPillars = [
+      { title: "No crowded short", killCriteria: "k", indicators: [{ key: "p1i1", kind: "metric" as const, label: "Short at most 10%", metric: "short_interest", comparator: "at_most" as const, threshold: "10" }] },
+    ];
+    const handler = evaluateThesesHandler({
+      targets: async () => [{ userId: "u", thesisId: "t", securityId: "s", pillars: shortPillars }],
+      checksFor: () => ({
+        latest: async () => new Map() as never,
+        record: async (checks) => {
+          recorded.push(...(checks as never[]));
+          return [];
+        },
+      }),
+      statements: { listForSecurity: async () => [] as never },
+      prices: { latestCloses: async () => new Map() as never },
+      events: { latestBySecurity: async () => new Map([["s", { occurredOn: plainDate("2027-02-03"), details: { percent: "12.92" } }]]) },
+    });
+    const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
+    await handler(ctx);
+    expect(recorded).toEqual([expect.objectContaining({ indicatorKey: "p1i1", status: "fail", value: "12.92", source: "events", period: "2027-02-03" })]);
+  });
 });

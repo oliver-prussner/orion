@@ -72,6 +72,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       checksFor: (userId) => thesisChecksRepository(db, userId),
       statements: financialStatementsRepository(db),
       prices: pricesRepository(db),
+      events: sharedEventsRepository(db),
     }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),

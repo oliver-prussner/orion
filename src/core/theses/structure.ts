@@ -7,17 +7,18 @@ import { RATIO_DEFINITIONS, type RatioMeasure } from "@/core/finance";
  * checks) and the daily evaluation job.
  */
 
-/** Metrics an indicator can watch: the standard ratios from stored annual statements, plus the latest close. */
+/** Metrics an indicator can watch: the standard ratios from stored annual statements, the latest close, and the latest recorded short position (events). */
 export interface ThesisMetric {
   readonly code: string;
   readonly label: string;
-  /** "ratio" thresholds are fractions (0.15 = 15%) and shown as percentages. */
-  readonly measure: RatioMeasure | "price";
+  /** "ratio" thresholds are fractions (0.15 = 15%) and shown as percentages; "percent" values are already percentages (12.5 = 12.5%). */
+  readonly measure: RatioMeasure | "price" | "percent";
 }
 
 export const THESIS_METRICS: readonly ThesisMetric[] = [
   ...RATIO_DEFINITIONS.map((r) => ({ code: r.code, label: r.label, measure: r.measure })),
   { code: "price", label: "Share price (latest close)", measure: "price" },
+  { code: "short_interest", label: "Short position, % of shares (ASX, from ASIC)", measure: "percent" },
 ];
 
 export const thesisMetric = (code: string): ThesisMetric | undefined => THESIS_METRICS.find((m) => m.code === code);

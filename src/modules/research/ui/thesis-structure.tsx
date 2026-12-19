@@ -8,15 +8,15 @@ const STATUS: Record<string, string> = { pass: "holds", fail: "fails", unknown: 
 
 function rule(ind: Extract<ThesisIndicator, { kind: "metric" }>): string {
   const metric = thesisMetric(ind.metric);
-  const ratio = metric?.measure === "ratio";
-  const t = ratio ? `${toDecimal(ind.threshold).times(100).toString()}%` : ind.threshold;
+  const t = metric?.measure === "ratio" ? `${toDecimal(ind.threshold).times(100).toString()}%` : metric?.measure === "percent" ? `${ind.threshold}%` : ind.threshold;
   return `${metric?.label ?? ind.metric} ${ind.comparator === "at_least" ? "at least" : "at most"} ${t}`;
 }
 
 function shown(ind: ThesisIndicator, value: string | null): string {
   if (value === null || ind.kind !== "metric") return "";
-  const ratio = thesisMetric(ind.metric)?.measure === "ratio";
-  return ratio ? `${toDecimal(value).times(100).toDecimalPlaces(1).toString()}%` : toDecimal(value).toDecimalPlaces(2).toString();
+  const measure = thesisMetric(ind.metric)?.measure;
+  if (measure === "ratio") return `${toDecimal(value).times(100).toDecimalPlaces(1).toString()}%`;
+  return measure === "percent" ? `${toDecimal(value).toDecimalPlaces(2).toString()}%` : toDecimal(value).toDecimalPlaces(2).toString();
 }
 
 /** The current thesis's pillars with each indicator's latest status and the thesis health (issue #191). */

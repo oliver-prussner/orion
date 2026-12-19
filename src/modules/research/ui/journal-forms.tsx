@@ -98,7 +98,7 @@ export function ThesisForm({
                       {metrics.map((m) => (
                         <option key={m.code} value={m.code}>
                           {m.label}
-                          {m.measure === "ratio" ? " (%)" : ""}
+                          {m.measure === "ratio" || m.measure === "percent" ? " (%)" : ""}
                         </option>
                       ))}
                     </select>

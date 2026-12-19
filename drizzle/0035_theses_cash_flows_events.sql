@@ -16,7 +16,7 @@ CREATE TABLE "thesis_checks" (
 	"source" text NOT NULL,
 	"note" text,
 	"checked_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "thesis_checks_source" CHECK (source in ('statements', 'prices', 'manual')),
+	CONSTRAINT "thesis_checks_source" CHECK (source in ('statements', 'prices', 'events', 'manual')),
 	CONSTRAINT "thesis_checks_note_length" CHECK (note is null or char_length(note) <= 2000)
 );
 --> statement-breakpoint
