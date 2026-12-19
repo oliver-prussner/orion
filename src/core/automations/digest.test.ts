@@ -50,4 +50,11 @@ describe("dailyDigest", () => {
     expect(d.dataHealth).toEqual([problem]);
     expect(d.headline).toBe("1 data or job problem to check.");
   });
+
+  it("adds companies to re-research to the headline", () => {
+    const item = { securityId: "s1", code: "ABC", name: "ABC Ltd", held: true, watched: false, stale: [], triggers: [], reason: "research done before new results" };
+    const d = dailyDigest([], NOW, [], [item, { ...item, securityId: "s2" }]);
+    expect(d.needsReResearch).toHaveLength(2);
+    expect(d.headline).toBe("2 companies to re-research.");
+  });
 });

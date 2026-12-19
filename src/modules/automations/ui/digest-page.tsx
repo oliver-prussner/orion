@@ -67,6 +67,29 @@ function Digest({ d }: { d: DailyDigest }) {
           </p>
         </div>
       )}
+      {d.needsReResearch.length > 0 && (
+        <div>
+          <h2 id="needs-re-research" className="mb-2 text-lg font-semibold">
+            Needs re-research
+          </h2>
+          <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
+            {d.needsReResearch.map((s) => (
+              <li key={s.securityId} className="rounded-lg border border-border px-4 py-3">
+                <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
+                  {s.code}
+                </Link>{" "}
+                <span className="text-muted">{s.held ? "held" : "watched"}</span>
+                <p className="mt-1">{s.reason}.</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-sm text-muted">
+            <Link className="underline" href="/research#needs-re-research">
+              The full queue
+            </Link>
+          </p>
+        </div>
+      )}
       <p className="text-sm text-muted">
         {d.forTheRecord === 0 ? "No unread items for the record." : `${d.forTheRecord} unread ${d.forTheRecord === 1 ? "item" : "items"} for the record.`}{" "}
         <Link className="underline" href="/automations">

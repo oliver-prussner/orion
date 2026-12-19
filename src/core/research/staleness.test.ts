@@ -1,0 +1,73 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal } from "@/core/finance";
+import { staleResearch, staleResearchQueue, type StaleEvent, type StaleInput } from "./staleness";
+
+const d = plainDate;
+const security = (id: string, held = true) => ({ id, code: `C${id}`, name: `Company ${id}`, held, watched: !held });
+const event = (on: string, category: string, materiality: StaleEvent["materiality"] = "notable", title = `${category} ${on}`): StaleEvent => ({ occurredOn: d(on), category, materiality, title, url: null });
+const close = (date: string, c: string) => ({ date: d(date), close: toDecimal(c) });
+
+describe("stale research", () => {
+  it("is not stale when nothing happened since the work", () => {
+    const input: StaleInput = {
+      security: security("1"),
+      done: { research: d("2026-08-30"), valuation: d("2026-09-01") },
+      events: [event("2026-08-20", "results"), event("2026-10-01", "dividend"), event("2026-10-02", "other", "info")],
+      closes: [close("2026-08-28", "10"), close("2026-12-18", "10.90")],
+    };
+    expect(staleResearch(input)).toBeNull();
+  });
+
+  it("flags work done before results and a big announcement, newest trigger first", () => {
+    const item = staleResearch({
+      security: security("1"),
+      done: { research: d("2026-07-01"), valuation: d("2026-09-01"), quality_score: d("2026-11-01") },
+      events: [event("2026-08-20", "results", "material", "Full-year results"), event("2026-10-05", "capital", "notable", "Placement"), event("2026-10-06", "other", "info")],
+      closes: [],
+    })!;
+    expect(item.stale.map((s) => s.what)).toEqual(["research", "valuation"]);
+    expect(item.triggers.map((t) => [t.kind, t.on])).toEqual([
+      ["announcement", "2026-10-05"],
+      ["results", "2026-08-20"],
+    ]);
+    expect(item.reason).toBe("research, valuation done before new results, a big announcement");
+  });
+
+  it("counts a material event of any category and ignores withdrawn ones", () => {
+    const item = staleResearch({
+      security: security("1"),
+      done: { opportunity_score: d("2026-11-01") },
+      events: [event("2026-11-10", "other", "material", "Mine flooded"), { ...event("2026-11-12", "takeover"), status: "withdrawn" }],
+      closes: [],
+    })!;
+    expect(item.triggers).toHaveLength(1);
+    expect(item.triggers[0]).toMatchObject({ kind: "announcement", text: "Mine flooded" });
+  });
+
+  it("flags a price move of 10% or more since the work, from the close on or just before its date", () => {
+    const base = { security: security("1"), events: [], closes: [close("2026-09-30", "2.00"), close("2026-10-31", "2.10"), close("2026-12-18", "1.78")] };
+    // From 2.00 (30 Sep, the close just before 2 Oct) to 1.78: -11%.
+    const item = staleResearch({ ...base, done: { valuation: d("2026-10-02") } })!;
+    expect(item.triggers).toEqual([{ kind: "price_move", on: "2026-12-18", text: "Price -11.0% since 2026-10-02", url: null }]);
+    expect(item.reason).toBe("valuation done before price -11.0% since 2026-10-02");
+    // From 2.10 (31 Oct) to 1.78: -15.2%, measured from the older work when both moved.
+    const both = staleResearch({ ...base, done: { valuation: d("2026-10-02"), research: d("2026-11-01") } })!;
+    expect(both.stale.map((s) => s.what)).toEqual(["valuation", "research"]);
+    expect(both.triggers[0]!.text).toBe("Price -11.0% since 2026-10-02");
+    // Under 10%: not stale.
+    expect(staleResearch({ ...base, done: { valuation: d("2026-12-01") } })).toBeNull();
+    // No close near the work's date: the move is not measured.
+    expect(staleResearch({ ...base, done: { valuation: d("2026-09-01") } })).toBeNull();
+  });
+
+  it("queues holdings first, then the most recent trigger", () => {
+    const work = { done: { research: d("2026-06-01") }, closes: [] };
+    const queue = staleResearchQueue([
+      { ...work, security: security("1", false), events: [event("2026-12-01", "results")] },
+      { ...work, security: security("2", true), events: [event("2026-09-01", "results")] },
+      { ...work, security: security("3", true), events: [event("2026-11-01", "takeover")] },
+      { ...work, security: security("4", true), events: [] },
+    ]);
+    expect(queue.map((i) => i.securityId)).toEqual(["3", "2", "1"]);
+  });
+});
