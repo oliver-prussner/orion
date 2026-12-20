@@ -26,7 +26,9 @@ on:
     branches: [main]
     paths: [".github/workflows/backup.yml", "scripts/backup/**", "drizzle/**"]
   schedule:
-    - cron: "0 16 * * *" # 03:00 Sydney (AEDT)
+    # Off the hour: GitHub drops many scheduled runs at :00, when load peaks.
+    # Job health flags a missed backup after two days.
+    - cron: "41 15 * * *" # 02:41 Sydney (AEDT)
   workflow_dispatch:
     inputs:
       source:
