@@ -60,6 +60,14 @@ These steps need ollie's own accounts. Claude can do everything after them.
 4. In Vercel, Settings, Cron Jobs: `/api/cron/run-jobs` is listed for 22:00 UTC (09:00 Sydney). Vercel sends `CRON_SECRET` with each call. Hobby runs it once a day, at some point within that hour.
 5. The next morning, the Automations page (or the `job_runs` table) shows the daily jobs ran.
 
+## Hourly jobs
+
+Hourly jobs (ASX announcements, inbox emails, retries) need a call to `/api/cron/run-jobs` more often than Vercel Hobby's one a day. GitHub's schedule (`run-jobs.yml`, three times an hour) is free but GitHub drops most of those runs (twice in 13 hours on 2026-12-20). The reliable free option is a timer inside Supabase: pg_cron calls the runner through pg_net, with `CRON_SECRET` kept in Supabase Vault.
+
+- Workflow "Supabase job timer" (`.github/workflows/supabase-cron.yml`, script `scripts/cron/supabase-cron.sh`): `rehearse` proves the SQL on a database with a timer that never fires and a placeholder secret, then removes it; `install`, `status` and `remove` act for real.
+- Installing on `prod` is a production change and waits for ollie's approval. `remove` undoes it completely. The timer lives outside the `public` and `drizzle` schemas, so backups and migrations are unaffected.
+- Calls are idempotent (jobs are keyed by day or hour), so the GitHub schedule and the daily Vercel cron can stay as extra triggers.
+
 ## Limits worth knowing
 
 - Hobby allows one cron schedule per day per job and short function run times; the job runner is built for this (small idempotent steps, retried next run).
