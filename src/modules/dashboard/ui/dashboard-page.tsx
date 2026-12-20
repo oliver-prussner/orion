@@ -12,6 +12,7 @@ import { riskWords, weeklyPicks, type OpportunityCard } from "../services/opport
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { PicksTrackRecord } from "./picks-track-record";
 
 export function DashboardPage() {
   return (
@@ -462,6 +463,7 @@ function TopOpportunities({ data }: { data: DashboardData }) {
       {notEnoughEvidence.length > 0 && (
         <p className="mt-2 text-xs text-muted">Not enough evidence to score: {notEnoughEvidence.map((n) => n.ticker).join(", ")}.</p>
       )}
+      <PicksTrackRecord record={data.picksTrackRecord} />
       <p className="mt-2 text-xs text-muted">
         Picks need an opportunity score of at least {cutoff} after hard rules and a buy or special-situation verdict, from held, watched and found companies.
         Scores are a guide for research, not advice.

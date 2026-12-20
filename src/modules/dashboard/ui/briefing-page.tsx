@@ -5,6 +5,7 @@ import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { WeeklyBriefing } from "@/core/briefing/weekly";
 import { dateInTimeZone } from "@/core/finance";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { PicksTrackRecord } from "./picks-track-record";
 
 /** Weekly briefing (issue #200, free part): the last seven days for what ollie holds and watches, from stored data. */
 export function BriefingPage() {
@@ -61,6 +62,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
       </div>
 
       {b.picks && <Picks picks={b.picks} />}
+      {b.picksTrackRecord && <PicksTrackRecord record={b.picksTrackRecord} heading="h2" />}
 
       <div>
         <Heading>Theses that need attention</Heading>

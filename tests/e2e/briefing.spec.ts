@@ -9,7 +9,7 @@ test("open the weekly briefing from the dashboard", async ({ page }) => {
   await page.getByRole("link", { name: "Weekly briefing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Weekly briefing" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Headlines" }).getByRole("listitem").first()).toBeVisible();
-  for (const section of ["Orion’s picks", "Theses that need attention", "Announcements and filings", "Price moves", "Coming up next week", "Research reviews due", "Idea pipeline"]) {
+  for (const section of ["Orion’s picks", "Picks track record", "Theses that need attention", "Announcements and filings", "Price moves", "Coming up next week", "Research reviews due", "Idea pipeline"]) {
     await expect(page.getByRole("heading", { level: 2, name: section })).toBeVisible();
   }
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
