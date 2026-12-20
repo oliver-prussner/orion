@@ -1,0 +1,68 @@
+name: Supabase job timer
+
+# Installs, checks or removes the pg_cron timer that calls Orion's job runner
+# (scripts/cron/supabase-cron.sh; docs/deploy-vercel.md "Hourly jobs"). "rehearse" installs a timer that never
+# fires on the chosen database with a placeholder secret, shows its status and
+# removes it, to prove the SQL works on Supabase without calling anything.
+# Installing on prod is a production change: only with ollie's approval.
+# The push trigger only checks the script's syntax (and registers the workflow).
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/supabase-cron.yml", "scripts/cron/**"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which database
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
+      action:
+        description: What to do
+        required: true
+        type: choice
+        options: [rehearse, status, install, remove]
+        default: rehearse
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-cron-${{ inputs.target || 'check' }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n scripts/cron/supabase-cron.sh
+
+  run:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
+      APP_URL: ${{ vars.ORION_APP_URL || 'https://orion-wmoa.vercel.app' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the Postgres client
+        run: sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
+      - name: Rehearse (never-firing timer, placeholder secret)
+        if: inputs.action == 'rehearse'
+        env:
+          CRON_SECRET: rehearsal-placeholder
+          SCHEDULE: "0 0 31 2 *"
+        run: |
+          scripts/cron/supabase-cron.sh install
+          scripts/cron/supabase-cron.sh status
+          scripts/cron/supabase-cron.sh remove
+      - name: ${{ inputs.action }}
+        if: inputs.action != 'rehearse'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: scripts/cron/supabase-cron.sh "${{ inputs.action }}"
