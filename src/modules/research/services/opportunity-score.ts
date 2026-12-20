@@ -1,5 +1,6 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -10,6 +11,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import {
   addDays,
   computeScore,
+  mergeStatements,
   OPPORTUNITY_V1,
   opportunityVerdict,
   plainDate,
@@ -24,6 +26,7 @@ import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
 import { MOVING_AVERAGE_DAYS, OPPORTUNITY_MEASURED_KEYS, opportunityFacts, type OpportunityFacts } from "@/core/research/opportunity-inputs";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
+import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { addFormInputs, describeTemplate, type Judgement, type ManualMetric, type TemplateDescription } from "./quality-score";
 
 /**
@@ -89,7 +92,7 @@ const CLOSE_WINDOW_DAYS = 320;
 /** Loads everything the measured half and the hard rules need for one security. */
 export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<{ facts: OpportunityFacts; gates: OpportunityGatesInput }> {
   const prices = pricesRepository(db);
-  const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality] = await Promise.all([
+  const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements] = await Promise.all([
     valuationsRepository(db, userId).listVersions(securityId),
     investmentPolicyRepository(db, userId).effective(),
     prices.closesBetween([securityId], addDays(today, -CLOSE_WINDOW_DAYS), today),
@@ -99,8 +102,12 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
     bearCasesRepository(db, userId).latestPublished(securityId),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, [securityId]),
     scoreRunsRepository(db, userId).history(securityId, "quality", 1),
+    financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
   ]);
   const close = latestCloses.get(securityId) ?? null;
+  const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
+  const now = latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, latestClose) : null;
+  const marketImplied = latest?.method === "dcf" && now ? marketImpliedExpectations(latest.inputs, now.price, now.date, companyHistory(mergeStatements(statements))) : null;
   const facts = opportunityFacts({
     valuation: latest
       ? {
@@ -113,7 +120,8 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
           price: latest.outputs.price,
         }
       : null,
-    latestClose: close ? { date: close.date, close: close.close, currency: close.currency } : null,
+    latestClose,
+    marketImplied,
     closes: closes.filter((c) => !latest || c.currency === latest.currency).slice(-MOVING_AVERAGE_DAYS * 2),
     requiredReturnPercent: policy?.requiredReturnPercent ?? null,
     adjustment: latest ? returnAdjustment(trackRecord, latest.method, sectors.get(securityId) ?? null) : null,

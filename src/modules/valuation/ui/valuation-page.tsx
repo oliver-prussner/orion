@@ -11,10 +11,11 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
-import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
+import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, mergeStatements, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
 import { adjustedReturn, returnAdjustment, type ReturnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
+import { companyHistory, marketImpliedExpectations, priceNow, type MarketImplied } from "@/core/valuation/market-implied";
 import { valuationModule } from "../index";
 import { RISK_TIER_OPTIONS } from "../services/form-fields";
 import { explorerInputsToForm } from "../services/explorer-form";
@@ -248,6 +249,9 @@ async function SecurityView({
   let history: { fiscalPeriod: string; metric: string; value: string | null }[] = [];
   const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
   const prefill = prefillFromStatements(statements);
+  // What today's price assumes, against the base case and the company's own record.
+  const now = shown?.method === "dcf" ? priceNow({ currency: shown.currency, asOf: shown.asOf, price: shown.outputs.price }, close ? { date: close.date, close: close.close, currency: close.currency } : null) : null;
+  const marketImplied = shown?.method === "dcf" && now ? marketImpliedExpectations(shown.inputs, now.price, now.date, companyHistory(mergeStatements(statements))) : null;
   // A connector draft is always a discounted cash flow valuation.
   const method = openDraft ? "dcf" : (chosenMethod ?? versions[0]?.method ?? "dcf");
   // A new version starts from the latest version of the same method.
@@ -299,7 +303,7 @@ async function SecurityView({
         shown.method === "risked_nav" ? (
           <ExplorerDetail version={shown} riskAndReward={<RiskAndReward version={shown} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} />} />
         ) : (
-          <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} />
+          <VersionDetail version={shown} requiredReturnPercent={requiredReturnPercent} adjustment={adjustment} marketImplied={marketImplied} />
         )
       ) : (
         <p className="text-sm text-muted">Not valued yet.</p>
@@ -513,7 +517,17 @@ function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: st
   );
 }
 
-function VersionDetail({ version: v, requiredReturnPercent, adjustment }: { version: DcfValuationVersion; requiredReturnPercent: Decimal | null; adjustment: ReturnAdjustment | null }) {
+function VersionDetail({
+  version: v,
+  requiredReturnPercent,
+  adjustment,
+  marketImplied,
+}: {
+  version: DcfValuationVersion;
+  requiredReturnPercent: Decimal | null;
+  adjustment: ReturnAdjustment | null;
+  marketImplied: MarketImplied | null;
+}) {
   const o = v.outputs;
   const c = v.currency;
   const unitName = v.inputs.unit === "1000000" ? "millions" : v.inputs.unit === "1000" ? "thousands" : "units";
@@ -582,6 +596,20 @@ function VersionDetail({ version: v, requiredReturnPercent, adjustment }: { vers
                 <ReverseLine label="Revenue growth" output={o.price.reverse.revenueGrowth} />
                 <ReverseLine label="EBIT margin" output={o.price.reverse.ebitMargin} />
               </ul>
+            </div>
+          )}
+          {marketImplied && (
+            <div className="mt-3" role="note" aria-label="What today's price assumes">
+              <h5 className="text-sm font-medium">What today&apos;s price assumes, against the company&apos;s record</h5>
+              <ul className="mt-1 flex list-disc flex-col gap-1 pl-5 text-sm">
+                {marketImplied.sentences.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p className="mt-1 text-xs text-muted">
+                Worked out again at the latest stored price with every other base-case input unchanged; history is from stored annual statements. This feeds the opportunity
+                score&apos;s expectation gap.
+              </p>
             </div>
           )}
         </section>
