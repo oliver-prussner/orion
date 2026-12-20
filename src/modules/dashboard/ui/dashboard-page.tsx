@@ -8,7 +8,7 @@ import { ruleText } from "@/core/portfolio";
 import { dashboardModule } from "../index";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
-import { riskWords } from "../services/opportunities";
+import { riskWords, weeklyPicks, type OpportunityCard } from "../services/opportunities";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -403,96 +403,168 @@ const ACTION_LABELS = {
 
 const BEAR_VERDICTS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence" } as const;
 
-/** The opportunity card (D-041 Phase 1): top companies by opportunity score with the case against each. */
+/**
+ * Orion's picks (D-041 Phase 1): up to five companies whose opportunity score clears the cut-off with a buy or
+ * special-situation verdict, each with its buy-below price, risk, confidence, reasons, the case against it, what
+ * would prove it wrong and how it would fit the portfolio; then the other scored companies in brief.
+ */
 function TopOpportunities({ data }: { data: DashboardData }) {
   const { cards, more, notEnoughEvidence } = data.opportunities;
   if (cards.length === 0 && notEnoughEvidence.length === 0) {
     return (
-      <Card title="Top opportunities" headingId="top-opportunities">
+      <Card title="Orion's picks" headingId="top-opportunities">
         <Pending>
           No company has an opportunity score yet. Score one from its page in{" "}
           <Link className="underline" href="/research">
             Research
           </Link>{" "}
-          and the best ones will be ranked here.
+          and the best ones will be picked here.
         </Pending>
       </Card>
     );
   }
+  const { picks, cutoff } = weeklyPicks(cards);
+  const others = cards.filter((c) => !picks.includes(c));
   return (
-    <Card title="Top opportunities" headingId="top-opportunities" wide>
-      {cards.length === 0 ? (
-        <Pending>No company has enough evidence for an opportunity score yet.</Pending>
+    <Card title="Orion's picks" headingId="top-opportunities" wide>
+      {picks.length === 0 ? (
+        <p className="text-sm">
+          <strong>No strong ideas this week.</strong> No company scores at least {cutoff} for opportunity with a buy or special-situation verdict. Waiting is a
+          decision too.
+        </p>
       ) : (
-        <ol className="flex flex-col gap-4 text-sm">
-          {cards.map((c, i) => (
+        <ol aria-label="Orion's picks" className="flex flex-col gap-4 text-sm">
+          {picks.map((c, i) => (
             <li key={c.securityId} aria-label={`${i + 1}. ${c.ticker}`} className="border-t border-border pt-3 first:border-t-0 first:pt-0">
-              <div className="flex flex-wrap items-baseline gap-x-3">
-                <Link className="font-medium hover:underline" href={`/research/security/${c.securityId}#scores`}>
-                  {i + 1}. {c.ticker}
-                </Link>
-                <span className="text-muted">{c.name}</span>
-              </div>
-              <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
-                <dt className="text-muted">Opportunity</dt>
-                <dd className="tabular-nums">
-                  {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
-                  {c.action && <> · {ACTION_LABELS[c.action]}</>}
-                </dd>
-                <dt className="text-muted">Quality</dt>
-                <dd className="tabular-nums">{c.quality ? (c.quality.total ? `${c.quality.total.toFixed(1)}/100, confidence ${c.quality.grade}` : `not enough evidence (confidence ${c.quality.grade})`) : "Not scored yet"}</dd>
-                <dt className="text-muted">Risk</dt>
-                <dd>{c.risk ? riskWords(c.risk) : "Not rated: under a month of prices stored"}</dd>
-                <dt className="text-muted">Confidence</dt>
-                <dd>
-                  {c.confidence} · scored {c.asOf}
-                </dd>
-                <dt className="text-muted">Why</dt>
-                <dd>
-                  <ul className="list-disc pl-4">
-                    {c.reasons.map((r) => (
-                      <li key={r}>{r}</li>
-                    ))}
-                  </ul>
-                </dd>
-                <dt className="text-muted">Bear case</dt>
-                <dd>
-                  {c.bearCase ? (
-                    <>
-                      {c.bearCase.summary} <span className="text-xs text-muted">(v{c.bearCase.versionNumber}, judged {BEAR_VERDICTS[c.bearCase.verdict]})</span>
-                    </>
-                  ) : (
-                    <span className="text-muted">No published bear case</span>
-                  )}
-                  {c.bearValue && (
-                    <span className="block text-xs text-muted tabular-nums">
-                      Bear-case value {c.bearValue.bearValue.toFixed(2)} {c.bearValue.currency} (valuation v{c.bearValue.versionNumber})
-                    </span>
-                  )}
-                </dd>
-                <dt className="text-muted">Proven wrong if</dt>
-                <dd>
-                  {c.provenWrong.length === 0 ? (
-                    <span className="text-muted">Not written yet: answer &quot;What would invalidate it&quot; on the idea card or add kill criteria to the thesis</span>
-                  ) : (
-                    <ul className="list-disc pl-4">
-                      {c.provenWrong.map((w) => (
-                        <li key={w}>{w}</li>
-                      ))}
-                    </ul>
-                  )}
-                </dd>
-              </dl>
+              <PickCard card={c} rank={i + 1} />
             </li>
           ))}
         </ol>
+      )}
+      {others.length > 0 && (
+        <div className="mt-4">
+          <h3 className="text-sm font-medium">Other scored companies</h3>
+          <ul aria-label="Other scored companies" className="mt-1 flex flex-col gap-0.5 text-sm">
+            {others.map((c) => (
+              <li key={c.securityId}>
+                <Link className="hover:underline" href={`/research/security/${c.securityId}#scores`}>
+                  {c.ticker}
+                </Link>{" "}
+                <span className="tabular-nums">{c.score.toFixed(1)}/100</span>
+                {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
+                <span className="text-muted"> · {c.followed}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
       {more > 0 && <p className="mt-2 text-xs text-muted">{more} more scored companies are not shown.</p>}
       {notEnoughEvidence.length > 0 && (
         <p className="mt-2 text-xs text-muted">Not enough evidence to score: {notEnoughEvidence.map((n) => n.ticker).join(", ")}.</p>
       )}
-      <p className="mt-2 text-xs text-muted">Ranked by opportunity score after hard rules. Scores are a guide for research, not advice.</p>
+      <p className="mt-2 text-xs text-muted">
+        Picks need an opportunity score of at least {cutoff} after hard rules and a buy or special-situation verdict, from held, watched and found companies.
+        Scores are a guide for research, not advice.
+      </p>
     </Card>
+  );
+}
+
+const FOLLOWED_WORDS = { held: "You hold it", watched: "On a watchlist", found: "Found by Orion (not held or watched)" } as const;
+
+function PickCard({ card: c, rank }: { card: OpportunityCard; rank: number }) {
+  const below = c.buyBelow && c.price && c.buyBelow.currency === c.price.currency ? c.price.close.lessThanOrEqualTo(c.buyBelow.price) : null;
+  return (
+    <>
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <Link className="font-medium hover:underline" href={`/research/security/${c.securityId}#scores`}>
+          {rank}. {c.ticker}
+        </Link>
+        <span className="text-muted">{c.name}</span>
+        <span className="text-xs text-muted">{FOLLOWED_WORDS[c.followed]}</span>
+      </div>
+      <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
+        <dt className="text-muted">Opportunity</dt>
+        <dd className="tabular-nums">
+          {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
+          {c.action && <> · {ACTION_LABELS[c.action]}</>}
+        </dd>
+        <dt className="text-muted">Buy below</dt>
+        <dd className="tabular-nums">
+          {c.buyBelow ? (
+            <>
+              {c.buyBelow.price.toFixed(2)} {c.buyBelow.currency}
+              {c.price ? (
+                <>
+                  {" "}
+                  vs {c.price.close.toFixed(2)} {c.price.currency} on {c.price.date}
+                  {below !== null && <strong>{below ? " · at or below: meets your bar" : " · above: wait for a lower price"}</strong>}
+                </>
+              ) : (
+                " · no price stored"
+              )}
+              <span className="block text-xs text-muted">
+                Price for a {c.buyBelow.targetReturn.times(100).toFixed(1)}% yearly expected return over {c.buyBelow.years} years (your required return plus a margin)
+              </span>
+            </>
+          ) : (
+            <span className="text-muted">Needs a saved valuation and a required return in your investment policy</span>
+          )}
+        </dd>
+        <dt className="text-muted">Quality</dt>
+        <dd className="tabular-nums">{c.quality ? (c.quality.total ? `${c.quality.total.toFixed(1)}/100, confidence ${c.quality.grade}` : `not enough evidence (confidence ${c.quality.grade})`) : "Not scored yet"}</dd>
+        <dt className="text-muted">Risk</dt>
+        <dd>{c.risk ? riskWords(c.risk) : "Not rated: under a month of prices stored"}</dd>
+        <dt className="text-muted">Confidence</dt>
+        <dd>
+          {c.confidence} · scored {c.asOf}
+        </dd>
+        <dt className="text-muted">Top reason</dt>
+        <dd>{c.reasons[0]}</dd>
+        <dt className="text-muted">Bear case</dt>
+        <dd>
+          {c.bearCase ? (
+            <>
+              {c.bearCase.summary} <span className="text-xs text-muted">(v{c.bearCase.versionNumber}, judged {BEAR_VERDICTS[c.bearCase.verdict]})</span>
+            </>
+          ) : (
+            <span className="text-muted">No published bear case</span>
+          )}
+          {c.bearValue && (
+            <span className="block text-xs text-muted tabular-nums">
+              Bear-case value {c.bearValue.bearValue.toFixed(2)} {c.bearValue.currency} (valuation v{c.bearValue.versionNumber})
+            </span>
+          )}
+        </dd>
+        <dt className="text-muted">Proven wrong if</dt>
+        <dd>
+          {c.provenWrong.length === 0 ? (
+            <span className="text-muted">Not written yet: answer &quot;What would invalidate it&quot; on the idea card or add kill criteria to the thesis</span>
+          ) : (
+            <ul className="list-disc pl-4">
+              {c.provenWrong.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </dd>
+        <dt className="text-muted">Portfolio fit</dt>
+        <dd>
+          {c.fitWarnings.length === 0 ? (
+            <span className="text-muted">No limit warnings</span>
+          ) : (
+            <ul className="list-disc pl-4">
+              {c.fitWarnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+          <Link className="block text-xs underline" href="/portfolio/fit">
+            Try an amount in Portfolio fit
+          </Link>
+        </dd>
+      </dl>
+    </>
   );
 }
 
