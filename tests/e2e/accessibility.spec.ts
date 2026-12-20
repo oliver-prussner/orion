@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, type Page, test } from "@playwright/test";
 import { buildPdf } from "@/core/sources/testing/build-pdf";
 import { syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
@@ -13,7 +13,7 @@ const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name:
 ];
 
 async function violations(page: Page) {
-  const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
+  const results = await (await axeBuilder(page)).withTags(WCAG_TAGS).analyze();
   return results.violations.map((v) => ({
     rule: v.id,
     impact: v.impact,

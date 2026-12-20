@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { securityCode } from "./codes";
 
@@ -44,6 +44,6 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await expect(page.getByRole("table", { name: "Capital gains by financial year" })).toContainText("FY2025");
 
   // WCAG A/AA (issue #107).
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

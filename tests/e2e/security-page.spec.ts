@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -50,6 +50,6 @@ test("security page shows key facts, price changes and a chart", async ({ page }
   await expect(section.getByRole("img", { name: new RegExp(`${code} daily closes`) })).toBeVisible();
 
   // WCAG A/AA (issue #107).
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

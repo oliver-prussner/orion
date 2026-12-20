@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
@@ -34,7 +34,7 @@ test("make statements instructions, check a file, import it and open the company
   await expect(preview).toContainText("AUD, in thousands");
   await expect(preview.getByRole("row", { name: /FY2026/ })).toContainText("41230");
   // WCAG A/AA (issue #107), with the preview showing.
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 
   await page.getByRole("button", { name: "Import statements" }).click();

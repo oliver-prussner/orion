@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up policy text only.
@@ -33,6 +33,6 @@ test("write an investment policy, see it checked, keep versions", async ({ page 
   await form.getByRole("button", { name: "Save as new policy version" }).click();
   await expect(form.getByRole("status")).toHaveText(/Largest position % must be a number above 0 and at most 100/);
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 });

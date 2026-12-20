@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -53,7 +53,7 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   // The next version starts from the current pillars.
   await expect(form.getByLabel("Pillar 2 indicator 1 threshold")).toHaveValue("15");
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 
   // The dashboard lists the broken thesis under what needs attention.
