@@ -3,7 +3,11 @@ import {
   mergeStatements,
   plainDate,
   qualityMetricInputs,
+  QUALITY_BANK_V1,
+  QUALITY_BIOTECH_V1,
   QUALITY_EXPLORER_V1,
+  QUALITY_PRODUCER_V1,
+  QUALITY_REIT_V1,
   QUALITY_STANDARD_V1,
   RUBRIC_SCORES,
   toDecimal,
@@ -23,7 +27,9 @@ import {
  * reason or source. Pure apart from the inputs passed in.
  */
 
-export const QUALITY_TEMPLATES: readonly ScoreTemplate[] = [QUALITY_STANDARD_V1, QUALITY_EXPLORER_V1];
+export const QUALITY_TEMPLATES: readonly ScoreTemplate[] = [QUALITY_STANDARD_V1, QUALITY_EXPLORER_V1, QUALITY_PRODUCER_V1, QUALITY_BIOTECH_V1, QUALITY_BANK_V1, QUALITY_REIT_V1];
+
+const templateKeys = (t: ScoreTemplate) => new Set(t.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
 
 /** Plain description of a template for the client form (no decimals). */
 export interface TemplateField {
@@ -44,10 +50,10 @@ export interface TemplateDescription {
   readonly fields: readonly TemplateField[];
 }
 
-/** Keys qualityMetricInputs can fill (standard template only). */
+/** Keys qualityMetricInputs can fill, in any template that uses them (each template sets its own anchors). */
 export const STATEMENT_METRICS = new Set(["roic_5y", "roic_stability", "net_debt_to_ebitda", "interest_cover", "current_ratio", "cash_conversion", "share_growth_3y", "revenue_cagr_5y", "eps_cagr_5y", "fcf_ps_cagr_5y"]);
 
-export function describeTemplate(t: ScoreTemplate, automatic: (key: string) => string | null = (key) => (t.id === QUALITY_STANDARD_V1.id && STATEMENT_METRICS.has(key) ? "from stored statements" : null)): TemplateDescription {
+export function describeTemplate(t: ScoreTemplate, automatic: (key: string) => string | null = (key) => (t.kind === "quality" && STATEMENT_METRICS.has(key) ? "from stored statements" : null)): TemplateDescription {
   return {
     id: t.id,
     version: t.version,
@@ -105,7 +111,8 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
   const inputs: Record<string, SubFactorInput> = {};
   let gaps: Record<string, string> = {};
 
-  if (template.id === QUALITY_STANDARD_V1.id) {
+  const keys = templateKeys(template);
+  if ([...STATEMENT_METRICS].some((k) => keys.has(k))) {
     const annual = statements.filter((s) => s.periodLength === "annual");
     // A period is known from the day its figures were first stored in Orion.
     const known = new Map<string, PlainDate>();
@@ -115,8 +122,9 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
       if (!prev || day < prev) known.set(s.periodEnd, day);
     }
     const computed = qualityMetricInputs(mergeStatements(annual), { knownAt: (end) => known.get(end) ?? today, category: 2, source: "Stored annual statements" });
-    Object.assign(inputs, computed.inputs);
-    gaps = { ...computed.gaps };
+    // Only the factors this template scores; the rest would be unknown to it.
+    for (const [k, v] of Object.entries(computed.inputs)) if (keys.has(k)) inputs[k] = v;
+    gaps = Object.fromEntries(Object.entries(computed.gaps).filter(([k]) => k === "all" || keys.has(k)));
   }
   addFormInputs(template, inputs, judgements, metrics, today, "comes from the stored statements");
   return { result: computeScore(template, inputs, today), inputs, gaps };
