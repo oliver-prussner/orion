@@ -9,13 +9,15 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ResearchStatus } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { addDays, plainDate, type Decimal } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { watchlistsModule } from "../index";
-import { WATCHLIST_EVENTS_DAYS, watchlistEvents, watchlistRows, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
+import { buyBelowView, WATCHLIST_EVENTS_DAYS, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -106,6 +108,15 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
   );
   const onList = new Set(rows.map((r) => r.securityId));
   const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
+  // Buy-below price (D-041): the latest valuation's 3-year expected value worked back at the policy's required return plus a margin.
+  const [expected, policy] = await Promise.all([valuationsRepository(db, userId).latestExpectedReturns([...onList]), investmentPolicyRepository(db, userId).effective()]);
+  const buyBelow = new Map(
+    rows.flatMap((r) => {
+      const e = expected.get(r.securityId);
+      const view = buyBelowView(e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null, r.lastClose);
+      return view ? [[r.securityId, view] as const] : [];
+    }),
+  );
   const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
   const today = plainDate(sydneyDate(new Date()));
   const found = onList.size > 0 ? await eventsRepository(db, userId).between(addDays(today, -WATCHLIST_EVENTS_DAYS), today, [...onList]) : [];
@@ -121,7 +132,7 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         {list.description && <p className="text-sm text-muted">{list.description}</p>}
       </div>
 
-      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} news={news.latestBySecurity} />}
+      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} news={news.latestBySecurity} buyBelow={buyBelow} />}
       {rows.some((r) => r.lastClose === null) && (
         <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
       )}
@@ -209,7 +220,7 @@ function Announcements({ listId, events, alerting }: { listId: string; events: W
   );
 }
 
-function ItemsTable({ rows, scores, news }: { rows: WatchlistRowView[]; scores: LatestScores; news: Map<string, WatchlistEventView> }) {
+function ItemsTable({ rows, scores, news, buyBelow }: { rows: WatchlistRowView[]; scores: LatestScores; news: Map<string, WatchlistEventView>; buyBelow: ReadonlyMap<string, BuyBelowView> }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -293,6 +304,7 @@ function ItemsTable({ rows, scores, news }: { rows: WatchlistRowView[]; scores: 
                     <div className="text-xs tabular-nums">
                       {r.marginOfSafety ? `Margin of safety ${percent(r.marginOfSafety)}` : <span className="text-muted">Margin of safety pending a price</span>}
                     </div>
+                    <BuyBelowLine view={buyBelow.get(r.securityId)} />
                   </>
                 ) : (
                   <>
@@ -393,4 +405,15 @@ function percent(fraction: Decimal): string {
 
 function Notice({ children }: { children: React.ReactNode }) {
   return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+}
+
+const BUY_BELOW_STATUS = { at_or_below: "at or below: a price to act at", above: "above: wait", no_price: "no price to compare yet" } as const;
+
+function BuyBelowLine({ view }: { view: BuyBelowView | undefined }) {
+  if (!view) return null;
+  return (
+    <div className={`text-xs tabular-nums ${view.status === "at_or_below" ? "font-medium" : ""}`}>
+      Buy below {view.currency} {view.price.toFixed(2)} · {view.gap === null ? BUY_BELOW_STATUS[view.status] : `now ${percent(view.gap)} ${BUY_BELOW_STATUS[view.status]}`}
+    </div>
+  );
 }
