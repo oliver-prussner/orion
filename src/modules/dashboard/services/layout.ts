@@ -8,7 +8,7 @@ import { z } from "zod";
 
 export const DASHBOARD_WIDGETS = [
   { id: "portfolio", label: "Portfolio" },
-  { id: "opportunities", label: "Top opportunities" },
+  { id: "opportunities", label: "Orion's picks" },
   { id: "watchlist-moves", label: "Watchlist moves" },
   { id: "research", label: "Research" },
   { id: "valuation-gaps", label: "Valuation gaps" },
