@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh).
@@ -17,6 +17,6 @@ test("the proof-of-value page lists the four counted measures and the judgement 
   await expect(measures.nth(2)).toContainText("Event alerts worth reading");
   await expect(measures.nth(2)).toContainText("Not measured yet");
   await expect(measures.nth(4)).toContainText("Time spent reviewing");
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations).toEqual([]);
 });

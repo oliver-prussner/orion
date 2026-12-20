@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -25,6 +25,6 @@ test("opportunity cost lists a watched security without a valuation as not ranke
   await expect(page.getByRole("heading", { name: "Opportunity cost", level: 1 })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: `${code} (watched): No valuation saved yet.` })).toBeVisible();
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 });

@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -53,6 +53,6 @@ test("see where an account's return came from, by holding and by sector", async 
   await expect(reloaded.getByText("Set a benchmark below to see stock selection against the market.")).toBeVisible();
 
   // WCAG A/AA (issue #107).
-  const results = await new AxeBuilder({ page }).include("[data-section=attribution]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).include("[data-section=attribution]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

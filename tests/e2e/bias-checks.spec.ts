@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
@@ -31,6 +31,6 @@ test("a thesis rewritten after a price fall is flagged on the research page", as
   const section = page.getByRole("region", { name: "Bias checks" });
   await expect(section).toContainText("Thesis rewritten after a price fall");
   await expect(section).toContainText("Thesis v2 was written after the price fell 25.0% (10 to 7.5) since v1");
-  const axe = await new AxeBuilder({ page }).include("#bias-checks").analyze();
+  const axe = await (await axeBuilder(page)).include("#bias-checks").analyze();
   expect(axe.violations).toEqual([]);
 });

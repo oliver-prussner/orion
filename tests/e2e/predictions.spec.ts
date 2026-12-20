@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -50,7 +50,7 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Forecast figures against reported results" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What Orion has learned from its forecasts" })).toBeVisible();
-  const axe = await new AxeBuilder({ page }).analyze();
+  const axe = await (await axeBuilder(page)).analyze();
   expect(axe.violations).toEqual([]);
 
   await row.getByRole("link", { name: `ASX:${code}` }).click();

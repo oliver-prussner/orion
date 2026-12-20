@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { buildPdf, syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
 
@@ -47,6 +47,6 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
 
   // WCAG A/AA (issue #107) on the settings section.
   await page.goto("/settings");
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

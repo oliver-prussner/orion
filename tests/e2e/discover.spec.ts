@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -24,7 +24,7 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await page.goto("/research/discover?field=roic&op=at_least&min=lots");
   await expect(page.getByRole("region", { name: "Screen" }).getByRole("alert")).toContainText('"lots" is not a number.');
 
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });
 
