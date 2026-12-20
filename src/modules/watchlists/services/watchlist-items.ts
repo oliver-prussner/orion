@@ -307,3 +307,20 @@ export function watchlistEvents(
   }
   return { recent, latestBySecurity };
 }
+
+/** The buy-below price on a watchlist row and where the last close stands against it. */
+export interface BuyBelowView {
+  readonly price: Decimal;
+  readonly currency: string;
+  /** "at_or_below": a price to act at; "above": wait; "no_price": no close in the same currency yet. */
+  readonly status: "at_or_below" | "above" | "no_price";
+  /** How far the last close is above (+) or below (-) the buy-below price; null without a close. */
+  readonly gap: Decimal | null;
+}
+
+export function buyBelowView(buyBelow: { price: Decimal; currency: string } | null | undefined, lastClose: WatchlistRowView["lastClose"]): BuyBelowView | null {
+  if (!buyBelow || !buyBelow.price.isPositive()) return null;
+  if (!lastClose || lastClose.currency !== buyBelow.currency) return { price: buyBelow.price, currency: buyBelow.currency, status: "no_price", gap: null };
+  const gap = priceChange(buyBelow.price, lastClose.close).fraction;
+  return { price: buyBelow.price, currency: buyBelow.currency, status: gap.greaterThan(0) ? "above" : "at_or_below", gap };
+}
