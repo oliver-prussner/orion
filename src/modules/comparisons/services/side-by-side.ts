@@ -5,6 +5,8 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { addDays, addYears, isAfter, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { priceRisk, type PriceRisk } from "@/core/research/opportunity-ranking";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { PortfolioDatabase } from "@/core/portfolio";
 
 /** How many companies the side-by-side view shows. */
@@ -20,6 +22,8 @@ export interface DividendPoint {
 export interface CompanyFacts {
   readonly price: { readonly close: Decimal; readonly currency: CurrencyCode; readonly date: PlainDate } | null;
   readonly intrinsic: LatestIntrinsicValue | null;
+  /** Buy-below price (D-041) from the latest valuation's expected returns and the policy's required return. */
+  readonly buyBelow?: { readonly price: Decimal; readonly currency: CurrencyCode } | null;
   readonly quality: ScoreRun | null;
   readonly opportunity: ScoreRun | null;
   readonly risk: PriceRisk | null;
@@ -34,6 +38,8 @@ export interface SideBySideColumn {
   /** Base-case value over price, less 1 (0.25 = 25% below value); null when either is missing or currencies differ. */
   readonly valuationGap: Decimal | null;
   readonly valuationNote: string | null;
+  /** Buy-below price and how far the price is above (+) or below (-) it; gap null without a price in the same currency. */
+  readonly buyBelow: { readonly price: Decimal; readonly currency: CurrencyCode; readonly gap: Decimal | null } | null;
   readonly risk: PriceRisk | null;
   /** Dividends per share with an ex-date in the last 12 months, in the price currency. */
   readonly trailingDividend: Decimal | null;
@@ -68,6 +74,13 @@ export function sideBySideColumn(facts: CompanyFacts, today: PlainDate): SideByS
     intrinsic,
     valuationGap,
     valuationNote,
+    buyBelow: facts.buyBelow
+      ? {
+          price: facts.buyBelow.price,
+          currency: facts.buyBelow.currency,
+          gap: price && price.currency === facts.buyBelow.currency && facts.buyBelow.price.isPositive() ? price.close.dividedBy(facts.buyBelow.price).minus(1) : null,
+        }
+      : null,
     risk: facts.risk,
     trailingDividend,
     dividendYield: price && trailingDividend && price.close.isPositive() ? trailingDividend.dividedBy(price.close) : null,
@@ -81,13 +94,15 @@ export function sideBySideColumn(facts: CompanyFacts, today: PlainDate): SideByS
 export async function loadSideBySide(db: PortfolioDatabase, userId: string, securityIds: readonly string[], today: PlainDate): Promise<Map<string, SideBySideColumn>> {
   const ids = [...securityIds];
   const prices = pricesRepository(db);
-  const [latest, closes, intrinsic, scores, actions, catalysts] = await Promise.all([
+  const [latest, closes, intrinsic, scores, actions, catalysts, expected, policy] = await Promise.all([
     prices.latestCloses(ids, today),
     prices.closesBetween(ids, addYears(today, -1), today),
     valuationsRepository(db, userId).latestIntrinsicValues(ids),
     scoreRunsRepository(db, userId).latestBySecurity(ids),
     corporateActionsRepository(db).listForSecurities(ids),
     catalystsRepository(db, userId).between(today, addDays(today, 365), ids),
+    valuationsRepository(db, userId).latestExpectedReturns(ids),
+    investmentPolicyRepository(db, userId).effective(),
   ]);
   const byId = (list: readonly StoredClose[], id: string) => list.filter((c) => c.securityId === id);
   return new Map(
@@ -97,6 +112,11 @@ export async function loadSideBySide(db: PortfolioDatabase, userId: string, secu
       const facts: CompanyFacts = {
         price: close ? { close: close.close, currency: close.currency, date: close.date } : null,
         intrinsic: intrinsic.get(id) ?? null,
+        buyBelow: (() => {
+          const e = expected.get(id);
+          const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
+          return b ? { price: b.price, currency: b.currency } : null;
+        })(),
         quality: scores.get(id)?.quality ?? null,
         opportunity: scores.get(id)?.opportunity ?? null,
         risk: priceRisk(own.map((c) => ({ date: c.date, close: c.close }))),
