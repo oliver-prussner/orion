@@ -45,6 +45,22 @@ export function SideBySideTable({ companies, columns, today }: { companies: { se
         ),
     },
     {
+      label: "Buy-below price",
+      render: (c) =>
+        c.buyBelow ? (
+          <>
+            <span className="font-medium">
+              {c.buyBelow.price.toFixed(2)} {c.buyBelow.currency}
+            </span>
+            {c.buyBelow.gap !== null && (
+              <span className="block text-xs text-muted">{c.buyBelow.gap.isPositive() ? `Price ${percent(c.buyBelow.gap)} above: wait` : "Price at or below: a price to act at"}</span>
+            )}
+          </>
+        ) : (
+          <span className="text-muted">Needs a valuation with expected returns</span>
+        ),
+    },
+    {
       label: "Risk rating (1 low to 5 high)",
       render: (c) =>
         c.risk ? (

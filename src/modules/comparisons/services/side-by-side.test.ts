@@ -44,4 +44,13 @@ describe("side by side column", () => {
     expect(sideBySideColumn({ ...base, price: null }, d("2026-12-20")).valuationNote).toBe("No price");
     expect(sideBySideColumn({ ...base, intrinsic: { ...base.intrinsic!, currency: "USD" } }, d("2026-12-20")).valuationNote).toBe("Valued in USD, priced in AUD");
   });
+  it("compares the last price with the buy-below price (hand-worked)", () => {
+    // 8 / 6.40 - 1 = 25% above the buy-below price; 8 / 10 - 1 = 20% below it.
+    const above = sideBySideColumn({ ...base, buyBelow: { price: D("6.40"), currency: "AUD" } }, d("2026-12-20"));
+    expect(above.buyBelow!.gap!.toFixed(4)).toBe("0.2500");
+    const below = sideBySideColumn({ ...base, buyBelow: { price: D("10"), currency: "AUD" } }, d("2026-12-20"));
+    expect(below.buyBelow!.gap!.toFixed(4)).toBe("-0.2000");
+    expect(sideBySideColumn({ ...base, buyBelow: { price: D("10"), currency: "USD" } }, d("2026-12-20")).buyBelow!.gap).toBeNull();
+    expect(c.buyBelow).toBeNull();
+  });
 });
