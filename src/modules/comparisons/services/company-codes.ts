@@ -14,7 +14,7 @@ const CODE = /^(?:([A-Z]+):)?([A-Z0-9.]{1,10})$/;
 
 export type ParsedCodes = { ok: true; codes: CompanyCode[] } | { ok: false; message: string };
 
-export function parseCompanyCodes(input: string, max: number): ParsedCodes {
+export function parseCompanyCodes(input: string, max: number, min = 2): ParsedCodes {
   const parts = input
     .toUpperCase()
     .split(/[\s,;]+/)
@@ -31,7 +31,7 @@ export function parseCompanyCodes(input: string, max: number): ParsedCodes {
     seen.add(key);
     codes.push({ exchange, ticker: match[2]! });
   }
-  if (codes.length < 2) return { ok: false, message: "Enter at least two companies." };
+  if (codes.length < min) return { ok: false, message: "Enter at least two companies." };
   if (codes.length > max) return { ok: false, message: `Compare at most ${max} companies at a time.` };
   return { ok: true, codes };
 }

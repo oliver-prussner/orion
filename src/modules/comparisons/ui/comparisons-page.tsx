@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { followedSecurities } from "@/core/briefing/load";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
+import { dateInTimeZone } from "@/core/finance";
 import { comparisonsModule } from "../index";
 import { CreateComparisonForm } from "./create-comparison-form";
 import { Notice } from "./notice";
@@ -24,7 +26,11 @@ async function ComparisonsContent() {
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
-  const sets = await comparisonsRepository(db, user.id).listSets();
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const [sets, followed] = await Promise.all([comparisonsRepository(db, user.id).listSets(), followedSecurities(db, user.id, today)]);
+  const choices = followed
+    .map((f) => ({ id: f.id, label: f.code, why: [f.held && "held", f.watched && "watched"].filter(Boolean).join(", ") }))
+    .sort((a, b) => a.label.localeCompare(b.label));
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -47,7 +53,7 @@ async function ComparisonsContent() {
       </div>
       <div>
         <h2 className="mb-3 text-lg font-semibold">New comparison</h2>
-        <CreateComparisonForm />
+        <CreateComparisonForm choices={choices} />
       </div>
     </div>
   );
