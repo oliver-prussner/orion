@@ -39,6 +39,9 @@ describe("opportunity score from Orion's records", () => {
     // No resolved forecasts yet: used as forecast, against the suggested 10% required return.
     expect(facts.inputs.excess_return_3y?.evidence.source).toMatch(/Used as forecast: Not enough resolved forecasts/);
     expect(facts.inputs.excess_return_3y?.evidence.source).toMatch(/required return of 10%/);
+    // The expectation gap is worked out again at today's close, with no stored statements to compare with.
+    expect(facts.inputs.growth_gap?.evidence.source).toMatch(/At 15 \(2026-12-19\) the price assumes .* no stored history to compare with\.$/);
+    expect(facts.inputs.growth_gap?.evidence.asOf).toBe("2026-12-19");
     expect(gates).toEqual({ hasBearCase: false, killCriterionBroken: false, quality: null });
 
     const score = buildOpportunityScore({

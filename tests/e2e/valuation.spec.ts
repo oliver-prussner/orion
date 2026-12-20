@@ -76,6 +76,8 @@ test("value a security with three scenarios, then save a second version", async 
   // Reverse DCF: a price below the base value needs less growth than entered.
   await expect(page.getByText(/^Revenue growth: the price needs .* against your 10\.0% \(.* less\)/)).toBeVisible();
   await expect(page.getByText(/^EBIT margin: the price needs .* against your 20\.0%/)).toBeVisible();
+  // Worked out again at the latest price; no stored statements for this made-up company.
+  await expect(page.getByRole("note", { name: "What today's price assumes" })).toContainText(/the price assumes .* revenue growth a year for \d+ years, against 10\.0% in your base case; no stored history to compare with\./);
   await expect(page.getByRole("table", { name: /Value per share by discount rate/ })).toContainText("17.31");
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);

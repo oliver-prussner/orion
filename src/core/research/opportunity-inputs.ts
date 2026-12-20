@@ -1,6 +1,7 @@
 import { rebaseYearlyReturn, toDecimal, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
+import { priceNow, type MarketImplied } from "@/core/valuation/market-implied";
 
 /**
  * The measured half of the opportunity score (D-041, template OPPORTUNITY_V1),
@@ -41,6 +42,8 @@ export interface OpportunityFactsInput {
   readonly closes: readonly { readonly date: PlainDate; readonly close: Decimal }[];
   readonly requiredReturnPercent: Decimal | null;
   readonly adjustment: ReturnAdjustment | null;
+  /** What today's price assumes (DCF versions only), worked out at the same price as priceNow gives. */
+  readonly marketImplied?: MarketImplied | null;
 }
 
 export interface OpportunityFacts {
@@ -56,7 +59,7 @@ export interface OpportunityFacts {
 const pct = (d: Decimal, places = 1) => `${d.times(100).toFixed(places)}%`;
 const money = (d: Decimal, currency: string) => `${currency} ${d.toFixed(d.abs().lessThan(1) ? 4 : 2)}`;
 
-export function opportunityFacts({ valuation: v, latestClose, closes, requiredReturnPercent, adjustment }: OpportunityFactsInput): OpportunityFacts {
+export function opportunityFacts({ valuation: v, latestClose, closes, requiredReturnPercent, adjustment, marketImplied }: OpportunityFactsInput): OpportunityFacts {
   const inputs: Record<string, SubFactorInput> = {};
   const gaps: Record<string, string> = {};
   let expectedReturn3y: Decimal | null = null;
@@ -82,10 +85,10 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   }
 
   // Today's price when a newer close in the same currency exists, else the valuation's own.
-  // Same rule as expectedReturnsNow (src/core/portfolio), so the score and the ranking agree.
-  const useClose = latestClose && latestClose.currency === v.currency && (!v.price.priceDate || latestClose.date > v.price.priceDate);
-  const price = useClose ? latestClose.close : toDecimal(v.price.price);
-  const priceDate: PlainDate = useClose ? latestClose.date : ((v.price.priceDate as PlainDate | null) ?? v.asOf);
+  const now = priceNow(v, latestClose)!;
+  const useClose = now.fromClose;
+  const price = now.price;
+  const priceDate: PlainDate = now.date;
   const priceText = `price ${money(price, v.currency)} on ${priceDate}`;
   const label = `Valuation version ${v.versionNumber} (${METHOD_LABELS[v.method]}, ${v.asOf})`;
   if (!price.greaterThan(0)) {
@@ -133,9 +136,14 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
     }
   }
 
-  // Reverse DCF: base-case growth against the growth the price needs (DCF versions only).
+  // Reverse DCF: base-case growth against the growth the price needs (DCF versions only),
+  // at today's price when market-implied expectations were worked out, else at the valuation's.
   const reverse = v.price.reverse?.revenueGrowth;
+  const atToday = marketImplied?.growth;
   if (v.method !== "dcf") gaps.growth_gap = "Explorer valuations have no revenue forecast to compare with the price.";
+  else if (atToday && !("error" in atToday)) {
+    inputs.growth_gap = { kind: "metric", value: atToday.base.minus(atToday.implied), evidence: { asOf: marketImplied!.priceDate, category: 7, source: `${label}: ${marketImplied!.growthSentence}` } };
+  } else if (atToday && "error" in atToday) gaps.growth_gap = atToday.error;
   else if (!reverse) gaps.growth_gap = `${label} was saved before the reverse DCF existed.`;
   else if ("error" in reverse) gaps.growth_gap = reverse.error;
   else {
