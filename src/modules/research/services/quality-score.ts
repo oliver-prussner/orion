@@ -11,6 +11,7 @@ import {
   QUALITY_STANDARD_V1,
   RUBRIC_SCORES,
   toDecimal,
+  type Decimal,
   type PlainDate,
   type RubricScore,
   type ScoreInputs,
@@ -160,4 +161,45 @@ export function addFormInputs(
     if (!Number.isInteger(m.category) || m.category < 1 || m.category > 8) throw new QualityScoreError(`${f.label}: choose an evidence category.`);
     inputs[key] = { kind: "metric", value: toDecimal(m.value.trim()), evidence: { asOf: today, category: m.category, source: m.source.trim() } };
   }
+}
+
+export interface TemplateSuggestion {
+  readonly templateId: string;
+  /** Plain reason, e.g. "Sector Real Estate". */
+  readonly why: string;
+}
+
+/**
+ * The quality template that most likely fits a company, from its sector and
+ * whether it reports revenue yet. A suggestion only: the form lets ollie pick
+ * another (an insurer is in Financials but is not a bank; a medtech with sales
+ * fits the standard template). Null when the sector is unknown.
+ */
+export function suggestQualityTemplate(sector: string | null, latestRevenue: Decimal | null): TemplateSuggestion | null {
+  if (!sector) return null;
+  const earning = latestRevenue !== null && latestRevenue.greaterThan(0);
+  const revenueWords = latestRevenue === null ? "no revenue stored" : earning ? "reports revenue" : "no revenue yet";
+  switch (sector) {
+    case "Real Estate":
+      return { templateId: QUALITY_REIT_V1.id, why: `Sector ${sector}` };
+    case "Financials":
+      return { templateId: QUALITY_BANK_V1.id, why: `Sector ${sector} (pick standard for an insurer or fund manager)` };
+    case "Materials":
+    case "Energy":
+      return { templateId: earning ? QUALITY_PRODUCER_V1.id : QUALITY_EXPLORER_V1.id, why: `Sector ${sector}, ${revenueWords}` };
+    case "Health Care":
+      return { templateId: earning ? QUALITY_STANDARD_V1.id : QUALITY_BIOTECH_V1.id, why: `Sector ${sector}, ${revenueWords}` };
+    default:
+      return { templateId: QUALITY_STANDARD_V1.id, why: `Sector ${sector}` };
+  }
+}
+
+/** Revenue in the most recent annual income statement, or null when none is stored. */
+export function latestAnnualRevenue(statements: readonly StatementInput[]): Decimal | null {
+  const income = statements.filter((s) => s.type === "income" && s.periodLength === "annual").sort((a, b) => (a.periodEnd < b.periodEnd ? 1 : -1));
+  for (const s of income) {
+    const line = s.lineItems.find((l) => l.code === "revenue");
+    if (line) return line.value;
+  }
+  return null;
 }

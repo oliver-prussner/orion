@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { currency, plainDate, QUALITY_BANK_V1, QUALITY_BIOTECH_V1, QUALITY_EXPLORER_V1, QUALITY_PRODUCER_V1, QUALITY_REIT_V1, QUALITY_STANDARD_V1, toDecimal, type StatementInput } from "@/core/finance";
-import { buildQualityScore, describeTemplate, QUALITY_TEMPLATES, QualityScoreError } from "./quality-score";
+import { buildQualityScore, describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, QualityScoreError, suggestQualityTemplate } from "./quality-score";
 
 const d = toDecimal;
 const today = plainDate("2026-12-19");
@@ -80,6 +80,31 @@ describe("buildQualityScore", () => {
       const { result } = buildQualityScore({ template, statements: [], judgements, metrics, today });
       expect([template.id, result.total?.toString()]).toEqual([template.id, "50"]);
     }
+  });
+});
+
+describe("suggestQualityTemplate", () => {
+  it("picks a template from the sector and whether revenue is reported", () => {
+    const cases: [string | null, string | null, string | null][] = [
+      ["Real Estate", "10", "quality-reit"],
+      ["Financials", "10", "quality-bank"],
+      ["Materials", "500", "quality-producer"],
+      ["Materials", null, "quality-explorer"],
+      ["Energy", "0", "quality-explorer"],
+      ["Health Care", null, "quality-biotech"],
+      ["Health Care", "80", "quality-standard"],
+      ["Information Technology", null, "quality-standard"],
+      [null, "10", null],
+    ];
+    for (const [sector, revenue, id] of cases) {
+      expect([sector, revenue, suggestQualityTemplate(sector, revenue === null ? null : toDecimal(revenue))?.templateId ?? null]).toEqual([sector, revenue, id]);
+    }
+    expect(suggestQualityTemplate("Materials", null)?.why).toBe("Sector Materials, no revenue stored");
+  });
+
+  it("reads revenue from the latest annual income statement", () => {
+    expect(latestAnnualRevenue(statements)?.toString()).toBe("133.1");
+    expect(latestAnnualRevenue([])).toBeNull();
   });
 });
 
