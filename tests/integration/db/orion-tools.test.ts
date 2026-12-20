@@ -307,6 +307,16 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "get_daily_digest")).toMatchObject({ ok: true, result: { needsReResearch: [expect.objectContaining({ code: "BRF" })] } });
   });
 
+  it("lists watchlists with scores and the buy-below price from the latest valuation", async () => {
+    // BRF is watched and valued (tests above); no price or score is stored, so those say so.
+    const outcome = await call(ALICE, "list_watchlists");
+    const item = (outcome as { ok: true; result: { items: { security: string; buyBelow: unknown; qualityScore: unknown; opportunityScore: unknown; lastClose: unknown }[] }[] }).result
+      .flatMap((l) => l.items)
+      .find((i) => i.security === "ASX:BRF")!;
+    expect(item).toMatchObject({ lastClose: null, qualityScore: null, opportunityScore: null, buyBelow: { currency: "AUD", atOrBelow: null } });
+    expect((item.buyBelow as { price: string }).price).toMatch(/^\d+\.\d{2}$/);
+  });
+
   it("refuses a file that does not pass the research checks, saving nothing", async () => {
     const outcome = await call(ALICE, "save_research_draft", { file: '{"format":"nope"}' });
     expect(outcome.ok).toBe(false);
