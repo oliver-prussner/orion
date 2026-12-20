@@ -61,8 +61,11 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   // Orion's picks: the opportunity card's top companies that clear the cut-off, held, watched or found.
   const allTheses = await currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) });
   const killCriteria = new Map([...allTheses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
-  const { picks, cutoff } = weeklyPicks((await loadOpportunityCards(db, userId, today, killCriteria)).cards);
+  const { cards } = await loadOpportunityCards(db, userId, today, killCriteria);
+  const { picks, cutoff } = weeklyPicks(cards);
   const items = pickSummaries(picks);
-  const pickLine = items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`;
-  return { ...briefing, headlines: [...briefing.headlines, pickLine], picks: { cutoff, items } };
+  // No headline when nothing has an opportunity score yet: a quiet week stays one line.
+  const pickLine =
+    cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];
+  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items } };
 }
