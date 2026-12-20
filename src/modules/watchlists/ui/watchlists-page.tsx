@@ -17,7 +17,7 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { addDays, plainDate, type Decimal } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { watchlistsModule } from "../index";
-import { buyBelowView, WATCHLIST_EVENTS_DAYS, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
+import { atOrBelowBuyBelow, buyBelowView, orderRows, parseWatchlistSort, WATCHLIST_EVENTS_DAYS, type WatchlistSort, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -77,7 +77,7 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
         </nav>
       )}
 
-      {selected && <WatchlistSection list={selected} userId={user.id} query={first(params.q)?.trim() ?? ""} />}
+      {selected && <WatchlistSection list={selected} userId={user.id} query={first(params.q)?.trim() ?? ""} sort={parseWatchlistSort(first(params.sort))} />}
 
       <div>
         <h2 className="mb-3 text-lg font-semibold">New watchlist</h2>
@@ -89,7 +89,7 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
 
 const HEALTH_WORDS = { intact: "thesis intact", watch: "thesis on watch", broken: "thesis broken" } as const;
 
-async function WatchlistSection({ list, userId, query }: { list: WatchlistSummary; userId: string; query: string }) {
+async function WatchlistSection({ list, userId, query, sort }: { list: WatchlistSummary; userId: string; query: string; sort: WatchlistSort }) {
   const db = getDb();
   const research = researchRepository(db, userId);
   const journal = journalRepository(db, userId);
@@ -132,7 +132,18 @@ async function WatchlistSection({ list, userId, query }: { list: WatchlistSummar
         {list.description && <p className="text-sm text-muted">{list.description}</p>}
       </div>
 
-      {rows.length === 0 ? <p className="text-sm text-muted">Nothing on this watchlist yet.</p> : <ItemsTable rows={rows} scores={scores} news={news.latestBySecurity} buyBelow={buyBelow} />}
+      {rows.length > 0 && <ReadyLine tickers={atOrBelowBuyBelow(rows, buyBelow)} />}
+      {rows.length > 1 && <SortLinks listId={list.id} sort={sort} />}
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted">Nothing on this watchlist yet.</p>
+      ) : (
+        <ItemsTable
+          rows={orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, s.opportunity?.total ?? null])), buyBelow)}
+          scores={scores}
+          news={news.latestBySecurity}
+          buyBelow={buyBelow}
+        />
+      )}
       {rows.some((r) => r.lastClose === null) && (
         <p className="text-sm text-muted">Prices show as pending until the nightly price sync has loaded them for that security.</p>
       )}
@@ -415,5 +426,37 @@ function BuyBelowLine({ view }: { view: BuyBelowView | undefined }) {
     <div className={`text-xs tabular-nums ${view.status === "at_or_below" ? "font-medium" : ""}`}>
       Buy below {view.currency} {view.price.toFixed(2)} · {view.gap === null ? BUY_BELOW_STATUS[view.status] : `now ${percent(view.gap)} ${BUY_BELOW_STATUS[view.status]}`}
     </div>
+  );
+}
+
+const SORT_LABELS: Record<WatchlistSort, string> = { added: "As added", opportunity: "Opportunity score", "buy-below": "Closest to buy-below" };
+
+function SortLinks({ listId, sort }: { listId: string; sort: WatchlistSort }) {
+  return (
+    <nav aria-label="Sort the watchlist" className="flex flex-wrap items-center gap-2 text-sm">
+      <span className="text-muted">Sort:</span>
+      {(Object.keys(SORT_LABELS) as WatchlistSort[]).map((s) => (
+        <Link
+          key={s}
+          href={`/watchlists?list=${listId}${s === "added" ? "" : `&sort=${s}`}`}
+          aria-current={s === sort ? "true" : undefined}
+          className={`rounded border px-2 py-0.5 ${s === sort ? "border-foreground font-medium" : "border-border text-muted"}`}
+        >
+          {SORT_LABELS[s]}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+function ReadyLine({ tickers }: { tickers: string[] }) {
+  if (tickers.length === 0) return null;
+  return (
+    <p className="text-sm">
+      <strong>
+        {tickers.length === 1 ? "1 company is" : `${tickers.length} companies are`} at or below the buy-below price:
+      </strong>{" "}
+      {tickers.join(", ")}. A price to act at is not a reason on its own: check the thesis and the bear case first.
+    </p>
   );
 }
