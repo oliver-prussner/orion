@@ -134,6 +134,29 @@ describe("evaluateMarginOfSafety", () => {
   });
 });
 
+describe("evaluateMarginOfSafety against the buy-below price", () => {
+  const rule = { kind: "margin_of_safety", minMargin: toDecimal("0"), basis: "buy_below" } as const;
+  const buyBelow = { perShare: toDecimal("9.20"), currency: "AUD", valuationVersionId: "v2", valuedOn: plainDate("2026-12-01") } as const;
+
+  it("fires at or below the buy-below price with 0% and words it as such", () => {
+    const r = evaluateMarginOfSafety(rule, c("2026-12-15", "9.20"), buyBelow);
+    expect(r.status).toBe("fired");
+    expect(r.figures).toMatchObject({ buyBelow: "9.2", margin: "0" });
+    expect(r.figures.intrinsicValue).toBeUndefined();
+    expect(r.reason).toBe("Closed at AUD 9.2 on 2026-12-15, 0.00% below your buy-below price of AUD 9.2 (valued 2026-12-01); your minimum margin is 0.00%.");
+  });
+
+  it("says how far above the buy-below price the price is ((9.20 - 10.12) / 9.20 = -10%)", () => {
+    const r = evaluateMarginOfSafety(rule, c("2026-12-15", "10.12"), buyBelow);
+    expect(r.status).toBe("clear");
+    expect(r.reason).toBe("Price is 10.00% above the buy-below price at AUD 10.12 on 2026-12-15 against AUD 9.2 (valued 2026-12-01); you asked for 0.00% below.");
+  });
+
+  it("explains a missing buy-below price", () => {
+    expect(evaluateMarginOfSafety(rule, c("2026-12-15", "9"), null).reason).toMatch(/No buy-below price yet/);
+  });
+});
+
 describe("newlyFired", () => {
   it("alerts only on a change from not fired to fired", () => {
     const prev = new Map<string, RuleStatus>([

@@ -11,6 +11,8 @@ import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscri
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import type * as schema from "@/core/db/schema";
 import { holdingsFromParcels } from "@/core/finance";
@@ -94,6 +96,12 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
     async intrinsicValue(securityId) {
       const v = (await valuationsRepository(db, userId).latestIntrinsicValues([securityId])).get(securityId);
       return v ? { perShare: v.valuePerShare, currency: v.currency, valuationVersionId: v.versionId, valuedOn: v.asOf } : null;
+    },
+    async buyBelowValue(securityId) {
+      const [expected, policy] = await Promise.all([valuationsRepository(db, userId).latestExpectedReturns([securityId]), investmentPolicyRepository(db, userId).effective()]);
+      const e = expected.get(securityId);
+      const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
+      return e && b ? { perShare: b.price, currency: b.currency, valuationVersionId: e.versionId, valuedOn: e.asOf } : null;
     },
     portfolio: {
       account: (accountId) => portfolio.getAccount(accountId),

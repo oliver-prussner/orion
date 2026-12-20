@@ -69,7 +69,7 @@ export function parseAutomationForm(form: FormData): ParsedAutomationForm {
       : b.kind === "price_move"
         ? { thresholdPercent: text(form, "thresholdPercent"), lookbackDays: text(form, "lookbackDays") }
         : b.kind === "margin_of_safety"
-          ? { minMarginPercent: text(form, "minMarginPercent") }
+          ? { minMarginPercent: text(form, "minMarginPercent"), basis: text(form, "basis") ?? "intrinsic_value" }
           : b.kind === "catalyst_reminder"
             ? { daysBefore: text(form, "daysBefore") }
             : b.kind === "events"
