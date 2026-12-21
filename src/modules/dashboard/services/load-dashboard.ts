@@ -27,6 +27,7 @@ import { currentThesisStates } from "@/core/theses/current";
 import { loadDailyDigest } from "@/core/automations";
 import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
 import { loadOpportunityCards, type OpportunityCards } from "./opportunities";
+import { loadPicksTrackRecord, picksTrackRecordSummary, type PicksTrackRecordSummary } from "@/core/research/picks";
 import { loadCalendar } from "@/core/catalysts/load";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { researchOverview, type ResearchOverview } from "./research-overview";
@@ -56,6 +57,8 @@ export interface DashboardData {
   rules: PortfolioRules;
   /** Top companies by opportunity score (D-041). */
   opportunities: OpportunityCards;
+  /** How past weekly picks did (D-052). */
+  picksTrackRecord: PicksTrackRecordSummary;
   /** The next 30 days of the catalyst calendar for holdings and watchlists, plus market dates (issue #115). */
   upcoming: CalendarEntry[];
 }
@@ -162,6 +165,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
 
   const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
   const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
+  const picksTrackRecord = picksTrackRecordSummary(await loadPicksTrackRecord(db, userId, asOf));
   const followed = [...new Set([...held, ...items.map((v) => v.security.id)])];
   const upcoming = await loadCalendar(db, userId, asOf, asOf, addDays(asOf, COMING_UP_DAYS), { securityIds: followed, market: true });
 
@@ -177,6 +181,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     gaps,
     rules,
     opportunities,
+    picksTrackRecord,
     upcoming,
   };
 }
