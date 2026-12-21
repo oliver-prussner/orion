@@ -3,7 +3,9 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { dateInTimeZone } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
 import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/opportunity-score";
-import { describeTemplate, QUALITY_TEMPLATES } from "../services/quality-score";
+import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualityTemplate } from "../services/quality-score";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
 
 const ACTION_LABELS = {
@@ -108,6 +110,10 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
   const repo = scoreRunsRepository(db, userId);
   const [quality, opportunity] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2)]);
   const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
+  // Which quality template fits, from the sector and whether revenue is reported; a suggestion the form can change.
+  const [sectors, statements] = await Promise.all([sectorsRepository(db, userId).forSecurities([securityId]), financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" })]);
+  const suggestion = suggestQualityTemplate(sectors.get(securityId) ?? null, latestAnnualRevenue(statements));
+  const suggestedLabel = suggestion ? templates.find((t) => t.id === suggestion.templateId)?.label : undefined;
   const opportunityTemplate = describeOpportunityTemplate();
   const { facts } = await loadOpportunityFacts(db, userId, securityId, dateInTimeZone(new Date(), "Australia/Sydney"));
   const gaps = Object.entries(facts.gaps);
@@ -127,7 +133,12 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
       <details className="text-sm">
         <summary className="cursor-pointer">{quality.length === 0 ? "Score quality" : "Score quality again"}</summary>
         <div className="mt-3">
-          <QualityScoreForm securityId={securityId} templates={templates} defaults={defaultsFrom(quality)} initialTemplate={quality[0]?.templateId ?? templates[0]!.id} />
+          {suggestion && suggestedLabel && (
+            <p className="mb-2 text-xs text-muted">
+              Suggested template: {suggestedLabel} ({suggestion.why}).{quality[0] && quality[0].templateId !== suggestion.templateId ? " Your last score used another one, so that stays selected." : ""}
+            </p>
+          )}
+          <QualityScoreForm securityId={securityId} templates={templates} defaults={defaultsFrom(quality)} initialTemplate={quality[0]?.templateId ?? suggestion?.templateId ?? templates[0]!.id} />
         </div>
       </details>
       <details className="text-sm">

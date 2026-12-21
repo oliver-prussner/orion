@@ -16,6 +16,8 @@ import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
@@ -218,7 +220,8 @@ const getJournal = defineTool({
 const listWatchlists = defineTool({
   name: "list_watchlists",
   title: "Watchlists",
-  description: "ollie's watchlists with each item: date added, note, entry and target price, and the last stored close.",
+  description:
+    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores, and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -226,7 +229,25 @@ const listWatchlists = defineTool({
     const lists = await repo.listWatchlists();
     const withItems = await Promise.all(lists.map(async (l) => ({ list: l, items: await repo.listItems(l.id) })));
     const ids = [...new Set(withItems.flatMap((w) => w.items.map((i) => i.security.id)))];
-    const closes = await pricesRepository(ctx.db).latestCloses(ids, today(ctx));
+    const [closes, scores, expected, policy] = await Promise.all([
+      pricesRepository(ctx.db).latestCloses(ids, today(ctx)),
+      scoreRunsRepository(ctx.db, ctx.userId).latestBySecurity(ids),
+      valuationsRepository(ctx.db, ctx.userId).latestExpectedReturns(ids),
+      investmentPolicyRepository(ctx.db, ctx.userId).effective(),
+    ]);
+    const scoreOf = (r: { total: { toFixed(n: number): string } | null; grade: string; asOf: string } | undefined) =>
+      r ? { total: r.total ? r.total.toFixed(1) : null, grade: r.grade, asOf: r.asOf } : null;
+    const buyBelowOf = (id: string) => {
+      const e = expected.get(id);
+      const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
+      if (!b) return null;
+      const close = closes.get(id);
+      return {
+        price: b.price.toFixed(2),
+        currency: b.currency,
+        atOrBelow: close && close.currency === b.currency ? close.close.lessThanOrEqualTo(b.price) : null,
+      };
+    };
     return withItems.map(({ list, items }) => ({
       name: list.name,
       description: list.description,
@@ -239,6 +260,9 @@ const listWatchlists = defineTool({
         targetPrice: i.item.targetPrice,
         priceCurrency: i.item.priceCurrency,
         lastClose: closes.get(i.security.id) ?? null,
+        qualityScore: scoreOf(scores.get(i.security.id)?.quality),
+        opportunityScore: scoreOf(scores.get(i.security.id)?.opportunity),
+        buyBelow: buyBelowOf(i.security.id),
       })),
     }));
   },

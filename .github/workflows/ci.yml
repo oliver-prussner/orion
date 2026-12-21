@@ -81,6 +81,11 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
           ORION_E2E_USER_ID: 00000000-0000-4000-8000-0000000000e2
         run: scripts/e2e/setup-database.sh
+      - name: Repositories through postgres.js on Postgres (driver tests)
+        env:
+          # The tests create and drop their own database on this server.
+          DRIVER_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: npm run test:driver
       - name: End-to-end tests
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres

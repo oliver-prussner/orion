@@ -307,3 +307,55 @@ export function watchlistEvents(
   }
   return { recent, latestBySecurity };
 }
+
+/** The buy-below price on a watchlist row and where the last close stands against it. */
+export interface BuyBelowView {
+  readonly price: Decimal;
+  readonly currency: string;
+  /** "at_or_below": a price to act at; "above": wait; "no_price": no close in the same currency yet. */
+  readonly status: "at_or_below" | "above" | "no_price";
+  /** How far the last close is above (+) or below (-) the buy-below price; null without a close. */
+  readonly gap: Decimal | null;
+}
+
+export function buyBelowView(buyBelow: { price: Decimal; currency: string } | null | undefined, lastClose: WatchlistRowView["lastClose"]): BuyBelowView | null {
+  if (!buyBelow || !buyBelow.price.isPositive()) return null;
+  if (!lastClose || lastClose.currency !== buyBelow.currency) return { price: buyBelow.price, currency: buyBelow.currency, status: "no_price", gap: null };
+  const gap = priceChange(buyBelow.price, lastClose.close).fraction;
+  return { price: buyBelow.price, currency: buyBelow.currency, status: gap.greaterThan(0) ? "above" : "at_or_below", gap };
+}
+
+export const WATCHLIST_SORTS = ["added", "opportunity", "buy-below"] as const;
+export type WatchlistSort = (typeof WATCHLIST_SORTS)[number];
+
+export function parseWatchlistSort(value: string | undefined): WatchlistSort {
+  return (WATCHLIST_SORTS as readonly string[]).includes(value ?? "") ? (value as WatchlistSort) : "added";
+}
+
+/**
+ * Orders watchlist rows: as added (unchanged), by opportunity score (highest
+ * first, unscored last), or by distance to the buy-below price (furthest below
+ * first, then closest above; rows without one last). Ties keep the list order.
+ */
+export function orderRows(
+  rows: readonly WatchlistRowView[],
+  sort: WatchlistSort,
+  opportunity: ReadonlyMap<string, Decimal | null>,
+  buyBelow: ReadonlyMap<string, BuyBelowView>,
+): WatchlistRowView[] {
+  if (sort === "added") return [...rows];
+  const key = (r: WatchlistRowView): Decimal | null => (sort === "opportunity" ? (opportunity.get(r.securityId) ?? null) : (buyBelow.get(r.securityId)?.gap ?? null));
+  const direction = sort === "opportunity" ? -1 : 1;
+  return rows
+    .map((r, i) => ({ r, i, k: key(r) }))
+    .sort((a, b) => {
+      if (a.k === null || b.k === null) return a.k === b.k ? a.i - b.i : a.k === null ? 1 : -1;
+      return a.k.comparedTo(b.k) * direction || a.i - b.i;
+    })
+    .map((x) => x.r);
+}
+
+/** Companies on the list whose last close is at or below their buy-below price, in list order. */
+export function atOrBelowBuyBelow(rows: readonly WatchlistRowView[], buyBelow: ReadonlyMap<string, BuyBelowView>): string[] {
+  return rows.filter((r) => buyBelow.get(r.securityId)?.status === "at_or_below").map((r) => r.ticker);
+}

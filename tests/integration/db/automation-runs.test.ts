@@ -211,6 +211,32 @@ describe("running automations", () => {
     expect(alert.level).toBe(alert.materiality === "material" ? "act_now" : "review_today");
   });
 
+  it("compares with the buy-below price when asked, from the same valuation and the policy's required return", async () => {
+    const ccc = (await client.query<{ id: string }>(`select id from securities where ticker = 'CCC'`)).rows[0]!.id;
+    const buyBelow = await deps().buyBelowValue(ccc);
+    // The example valuation has expected returns and the default policy a required return, so a buy-below price exists.
+    expect(buyBelow).not.toBeNull();
+    expect(buyBelow!.perShare.greaterThan(0)).toBe(true);
+    const a = await repo().create({
+      name: "CCC at buy-below",
+      kind: "margin_of_safety",
+      securityId: ccc,
+      config: { minMarginPercent: "0", basis: "buy_below" },
+      schedule: "daily",
+      minMateriality: "notable",
+    });
+    await price(ccc, "2026-12-18", buyBelow!.perShare.times("1.1").toFixed(2));
+    let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-18") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+    await price(ccc, "2026-12-19", buyBelow!.perShare.times("0.99").toFixed(2));
+    out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-19") });
+    expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
+    expect(alert.title).toBe("CCC is at or below its buy-below price");
+    expect(alert.reason).toContain("below your buy-below price of AUD");
+    expect(alert.figures).toMatchObject({ buyBelow: buyBelow!.perShare.toString() });
+  });
+
   it("counts pushed alerts for the weekly cap and marks each one once (D-041)", async () => {
     const r = repo();
     const ids = (await r.listAlerts()).map((a) => a.id).slice(0, 2);

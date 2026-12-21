@@ -45,6 +45,8 @@ export interface MarginOfSafetyRule {
   readonly kind: "margin_of_safety";
   /** Fires when (value - price) / value is at least this fraction, e.g. 0.25. */
   readonly minMargin: Decimal;
+  /** The value compared with: intrinsic value (default) or the buy-below price, where 0% means "at or below it". */
+  readonly basis?: "intrinsic_value" | "buy_below";
 }
 
 export type AlertRule = PriceThresholdRule | PriceMoveRule | MarginOfSafetyRule;
@@ -166,7 +168,9 @@ export function evaluateMarginOfSafety(
   if (rule.minMargin.lt(ZERO) || rule.minMargin.gte(1)) {
     throw new AlertRuleError("Margin of safety must be from 0% up to (not including) 100%");
   }
-  if (!value) return insufficient("No published valuation yet.");
+  const buyBelow = rule.basis === "buy_below";
+  const what = buyBelow ? "buy-below price" : "intrinsic value";
+  if (!value) return insufficient(buyBelow ? "No buy-below price yet (needs a valuation with expected returns and a required return in your policy)." : "No published valuation yet.");
   if (!latest) return insufficient("No stored price yet.");
   if (!value.perShare.gt(ZERO)) throw new AlertRuleError("Intrinsic value must be above zero");
   if (value.currency !== latest.currency) {
@@ -176,15 +180,17 @@ export function evaluateMarginOfSafety(
   const fired = margin.gte(rule.minMargin);
   const valueText = `${money(value.perShare.toDecimalPlaces(2), value.currency)} (valued ${value.valuedOn})`;
   const reason = fired
-    ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your intrinsic value of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.`
-    : `Margin of safety is ${formatPercent(margin)} at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)}.`;
+    ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your ${what} of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.`
+    : buyBelow
+      ? `Price is ${formatPercent(margin.abs())} ${margin.isNegative() ? "above" : "below"} the buy-below price at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)} below.`
+      : `Margin of safety is ${formatPercent(margin)} at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)}.`;
   return {
     status: fired ? "fired" : "clear",
     reason,
     materiality: fired ? "notable" : "info",
     figures: {
       close: latest.close.toString(),
-      intrinsicValue: value.perShare.toString(),
+      [buyBelow ? "buyBelow" : "intrinsicValue"]: value.perShare.toString(),
       margin: margin.toString(),
       valuationVersionId: value.valuationVersionId,
     },

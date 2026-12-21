@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
 import { toDecimal, type CurrencyCode, type PlainDate } from "@/core/finance";
 import type { WatchlistEntry } from "../import/watchlist-entry";
-import { addToWatchlist, AddItemInput, buildRows, importEntries, previewImport, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import { addToWatchlist, AddItemInput, atOrBelowBuyBelow, buildRows, buyBelowView, orderRows, parseWatchlistSort, importEntries, previewImport, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
 import type { OrionEvent } from "@/core/db/repositories/events";
 
 // Made-up codes and prices only.
@@ -221,5 +221,49 @@ describe("watchlistEvents", () => {
     const { recent, latestBySecurity } = watchlistEvents([], ["a"], () => "");
     expect(recent).toEqual([]);
     expect(latestBySecurity.size).toBe(0);
+  });
+});
+
+describe("buyBelowView", () => {
+  const b = { price: toDecimal("9.20"), currency: "AUD" };
+  const close = (c: string, currency = "AUD") => ({ close: c, date: "2026-12-19", currency });
+  it("says where the last close stands against the buy-below price", () => {
+    const above = buyBelowView(b, close("10.12"));
+    expect([above?.status, above?.gap?.toString()]).toEqual(["above", "0.1"]);
+    expect(buyBelowView(b, close("9.20"))?.status).toBe("at_or_below");
+    expect(buyBelowView(b, close("8.28"))?.gap?.toString()).toBe("-0.1");
+  });
+  it("does not compare across currencies or without a price, and shows nothing without a buy-below price", () => {
+    expect(buyBelowView(b, close("10", "USD"))).toMatchObject({ status: "no_price", gap: null });
+    expect(buyBelowView(b, null)?.status).toBe("no_price");
+    expect(buyBelowView(null, close("10"))).toBeNull();
+  });
+});
+
+describe("orderRows", () => {
+  const rows = buildRows([view("AAA"), view("BBB"), view("CCC"), view("DDD")], new Map(), new Map(), null);
+  const b = (status: "at_or_below" | "above", gap: string) => ({ price: toDecimal("1"), currency: "AUD", status, gap: toDecimal(gap) });
+  const buyBelow = new Map([
+    ["sec-AAA", b("above", "0.2")],
+    ["sec-BBB", b("at_or_below", "-0.1")],
+    ["sec-DDD", b("above", "0.05")],
+  ]);
+  const opportunity = new Map([
+    ["sec-AAA", toDecimal("60")],
+    ["sec-BBB", null],
+    ["sec-CCC", toDecimal("72.5")],
+    ["sec-DDD", toDecimal("60")],
+  ]);
+  const tickers = (sort: Parameters<typeof orderRows>[1]) => orderRows(rows, sort, opportunity, buyBelow).map((r) => r.ticker);
+
+  it("keeps the list order, or sorts by opportunity (unscored last) or by distance to the buy-below price", () => {
+    expect(tickers("added")).toEqual(["AAA", "BBB", "CCC", "DDD"]);
+    expect(tickers("opportunity")).toEqual(["CCC", "AAA", "DDD", "BBB"]);
+    expect(tickers("buy-below")).toEqual(["BBB", "DDD", "AAA", "CCC"]);
+  });
+
+  it("names the companies at or below their buy-below price and reads the sort from the address", () => {
+    expect(atOrBelowBuyBelow(rows, buyBelow)).toEqual(["BBB"]);
+    expect([parseWatchlistSort("opportunity"), parseWatchlistSort("nope"), parseWatchlistSort(undefined)]).toEqual(["opportunity", "added", "added"]);
   });
 });

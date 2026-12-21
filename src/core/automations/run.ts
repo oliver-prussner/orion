@@ -51,6 +51,8 @@ export interface AutomationRunDeps {
   readonly securityLabels: (ids: readonly string[]) => Promise<Map<string, SecurityLabel>>;
   /** Latest published intrinsic value per share, or null (until the valuation store exists, always null). */
   readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
+  /** The buy-below price (D-041) from the latest valuation's expected returns and the policy's required return, shaped as a value. */
+  readonly buyBelowValue: (securityId: string) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
   /** Dates ollie typed in, for the risk signal "results within 7 days". */
@@ -106,6 +108,7 @@ function titleFor(rule: AlertRule, label: SecurityLabel | undefined, result: Rul
       return `${code} moved ${change.startsWith("-") ? "down" : "up"} more than ${rule.threshold.times(100).toFixed()}%`;
     }
     case "margin_of_safety":
+      if (rule.basis === "buy_below") return rule.minMargin.isZero() ? `${code} is at or below its buy-below price` : `${code} is ${rule.minMargin.times(100).toFixed()}% or more below its buy-below price`;
       return `${code} is ${rule.minMargin.times(100).toFixed()}% or more below your intrinsic value`;
   }
 }
@@ -132,7 +135,7 @@ async function evaluate(deps: AutomationRunDeps, rule: AlertRule, ids: readonly 
     if (rule.kind === "price_threshold") {
       results.set(id, safely(() => evaluatePriceThreshold(rule, close)));
     } else {
-      const value = await deps.intrinsicValue(id);
+      const value = rule.basis === "buy_below" ? await deps.buyBelowValue(id) : await deps.intrinsicValue(id);
       results.set(id, safely(() => evaluateMarginOfSafety(rule, close, value)));
     }
   }

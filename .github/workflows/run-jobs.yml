@@ -14,7 +14,12 @@ name: Run jobs hourly
 
 on:
   schedule:
-    - cron: "7 * * * *" # 7 minutes past every hour (avoid the top-of-hour rush on GitHub)
+    # Every 20 minutes, off the hour. GitHub delays scheduled runs under load and
+    # sometimes drops them (on 2026-12-20 the 00:07 and 01:07 runs never came), so
+    # three chances an hour make an hourly job far more likely to run each hour.
+    # Extra calls are harmless: jobs are keyed by day or hour and queued once,
+    # and a call with nothing due returns at once.
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:

@@ -21,6 +21,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
     else if (target === "account" || target === "all") setTarget("security");
   };
   const [schedule, setSchedule] = useState("weekdays");
+  const [basis, setBasis] = useState("intrinsic_value");
 
   return (
     <form action={action} className="flex flex-col gap-4" aria-label="New automation">
@@ -150,11 +151,24 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
           <p className="text-sm text-muted">Alerts once when a pillar of your current thesis breaks: an indicator fails its threshold or you mark it failed.</p>
         )}
         {kind === "margin_of_safety" && (
-          <label className={label}>
-            Price at least this far below intrinsic value (%)
-            <input name="minMarginPercent" required inputMode="decimal" defaultValue="25" className={`${input} w-24`} />
-            <span className="text-xs text-muted">Uses the latest published valuation.</span>
-          </label>
+          <>
+            <label className={label}>
+              Compare the price with
+              <select name="basis" value={basis} onChange={(e) => setBasis(e.target.value)} className={input}>
+                <option value="intrinsic_value">Intrinsic value</option>
+                <option value="buy_below">Buy-below price</option>
+              </select>
+            </label>
+            <label className={label}>
+              {basis === "buy_below" ? "Price at least this far below the buy-below price (%)" : "Price at least this far below intrinsic value (%)"}
+              <input key={basis} name="minMarginPercent" required inputMode="decimal" defaultValue={basis === "buy_below" ? "0" : "25"} className={`${input} w-24`} />
+              <span className="text-xs text-muted">
+                {basis === "buy_below"
+                  ? "0% alerts once the price is at or below the buy-below price: the latest valuation's 3-year expected value at your required return plus 3%."
+                  : "Uses the latest published valuation."}
+              </span>
+            </label>
+          </>
         )}
       </div>
 
