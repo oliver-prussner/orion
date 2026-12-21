@@ -1,9 +1,12 @@
 import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
+import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
+import { priceChange, toDecimal } from "@/core/finance";
 import { readPillars } from "@/core/theses/structure";
 
 /**
- * A company's "What changed" timeline (accumulating knowledge): events,
+ * A company's "What changed" timeline (accumulating knowledge): one-day price
+ * moves of 10% or more, events,
  * announcements and filings, insider trades, score runs, valuation and thesis
  * versions, thesis indicators that changed, claim verdicts, management promises
  * and published research, in one dated list. Each item says what kind of
@@ -37,7 +40,7 @@ export function labelOfCategory(category: string): KnowledgeLabel {
   }
 }
 
-export type TimelineKind = "event" | "insider_trade" | "score" | "valuation" | "thesis" | "indicator" | "claim" | "promise" | "research";
+export type TimelineKind = "price" | "event" | "insider_trade" | "score" | "valuation" | "thesis" | "indicator" | "claim" | "promise" | "research";
 
 export interface TimelineItem {
   readonly id: string;
@@ -100,10 +103,53 @@ function indicatorLabel(pillars: unknown, key: string): string {
   return "A thesis indicator";
 }
 
+/** A one-day move of at least this fraction goes on the timeline. */
+export const BIG_DAILY_MOVE = "0.1";
+/** From this size a daily move is flagged as needing attention. */
+const VERY_BIG_DAILY_MOVE = "0.15";
+
+/** Big one-day price moves from stored closes (each security's own currency), as facts. */
+function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>): TimelineItem[] {
+  const out: TimelineItem[] = [];
+  const bySecurity = new Map<string, StoredClose[]>();
+  for (const c of closes) {
+    if (!wanted.has(c.securityId)) continue;
+    const list = bySecurity.get(c.securityId) ?? [];
+    list.push(c);
+    bySecurity.set(c.securityId, list);
+  }
+  for (const [securityId, series] of bySecurity) {
+    const sorted = [...series].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1]!;
+      const cur = sorted[i]!;
+      if (prev.currency !== cur.currency || prev.close.isZero() || prev.date === cur.date) continue;
+      const move = priceChange(prev.close, cur.close).fraction;
+      if (move.abs().lessThan(BIG_DAILY_MOVE)) continue;
+      const pct = move.times(100).toFixed(1);
+      out.push({
+        id: `price:${securityId}:${cur.date}`,
+        securityId,
+        kind: "price",
+        date: cur.date,
+        // Closes arrive after the market day; count the move as known at the end of that day.
+        recordedAt: new Date(`${cur.date}T23:59:59Z`),
+        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day: ${cur.currency} ${prev.close.toString()} on ${prev.date} to ${cur.close.toString()}`,
+        detail: "A split, consolidation or capital return also shows as a big move; check the announcements.",
+        label: "fact",
+        source: `Stored daily closes (${cur.provider})`,
+        url: null,
+        important: move.abs().greaterThanOrEqualTo(toDecimal(VERY_BIG_DAILY_MOVE)),
+      });
+    }
+  }
+  return out;
+}
+
 /** Every change for the given securities, newest first (ties by kind and id, so the order is stable). */
-export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows, securityIds: readonly string[]): TimelineItem[] {
+export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows, securityIds: readonly string[], closes: readonly StoredClose[] = []): TimelineItem[] {
   const wanted = new Set(securityIds);
-  const items: TimelineItem[] = [];
+  const items: TimelineItem[] = priceItems(closes, wanted);
 
   for (const e of events) {
     if (e.status !== "active") continue;

@@ -956,7 +956,7 @@ const getWhatChanged = defineTool({
   name: "get_what_changed",
   title: "What changed at a company",
   description:
-    "One company's \"What changed\" timeline over the last year, newest first: announcements and filings, insider trades, score runs, valuation and thesis versions, thesis indicators that changed, claim verdicts, management promises and published research. Each item is labelled fact, guidance, estimate or speculation and names its source; `new` marks items recorded since ollie last marked the timeline as read. Use it to see what Orion has learned about a company before updating research.",
+    "One company's \"What changed\" timeline over the last year, newest first: one-day price moves of 10% or more, announcements and filings, insider trades, score runs, valuation and thesis versions, thesis indicators that changed, claim verdicts, management promises and published research. Each item is labelled fact, guidance, estimate or speculation and names its source; `new` marks items recorded since ollie last marked the timeline as read. Use it to see what Orion has learned about a company before updating research.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
