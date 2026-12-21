@@ -87,6 +87,22 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(analyst.getByText("In the catalyst calendar")).toBeVisible();
   const publishedUrl = page.url();
 
+  // Source track record (spec §18): guidance claim C3 is settled as partly true and counts for its publisher.
+  const outcomeForm = page.getByRole("form", { name: "Record outcome of claim C3", includeHidden: true });
+  const c3 = page.locator("li#C3");
+  const c3List = page.locator("details", { has: c3 }).first();
+  if (!(await c3List.evaluate((d) => (d as HTMLDetailsElement).open))) await c3List.locator("summary").first().click();
+  await c3.getByText("Did it come true?").click();
+  await outcomeForm.getByLabel("Outcome").selectOption("partly");
+  await outcomeForm.getByLabel("Settled on").fill("2026-12-20");
+  await outcomeForm.getByLabel("What showed it").fill("Made-up study: costs mid-range");
+  await outcomeForm.getByRole("button", { name: "Record" }).click();
+  await expect(c3.getByText("Partly came true")).toBeVisible();
+  await page.goto("/research/sources");
+  await expect(page.getByRole("heading", { name: "Source track record" })).toBeVisible();
+  await expect(page.getByRole("table", { name: "Publishers" })).toContainText(/\d+ \/ [1-9]\d* \/ \d+ \(\d+\)/);
+  await page.goto(publishedUrl);
+
   // Refresh: instructions carry this version for checking.
   await page.getByRole("button", { name: "Make refresh instructions" }).click();
   await expect(page.getByLabel("Refresh instructions")).toHaveValue(/Orion already holds version \d+ of this research/);

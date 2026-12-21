@@ -2,7 +2,7 @@ import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { SourceCheck } from "@/core/sources/check-url";
 import * as schema from "../schema";
-import { auditLog, claimChecks, claimReviews, claims, sourceChecks, sources } from "../schema";
+import { auditLog, claimChecks, claimOutcomes, claimReviews, claims, sourceChecks, sources } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -11,6 +11,28 @@ export type ClaimReviewRow = typeof claimReviews.$inferSelect;
 export type ClaimVerdict = ClaimReviewRow["verdict"];
 export type ClaimCheckRow = typeof claimChecks.$inferSelect;
 export type ClaimCheckVerdict = ClaimCheckRow["verdict"];
+export type ClaimOutcomeRow = typeof claimOutcomes.$inferSelect;
+export type ClaimOutcome = ClaimOutcomeRow["outcome"];
+
+/** Categories of claim that look forward and can come true or not (spec §18). */
+export const FORWARD_LOOKING = ["company_guidance", "analyst_consensus", "external_opinion", "speculation"] as const;
+export const isForwardLooking = (category: string) => (FORWARD_LOOKING as readonly string[]).includes(category);
+
+export class ClaimOutcomeError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ClaimOutcomeError";
+  }
+}
+
+/** One sourced claim with its latest review and outcome, for a publisher's track record. */
+export interface TrackRecordRow {
+  readonly claimId: string;
+  readonly category: string;
+  readonly publisher: string;
+  readonly verdict: ClaimVerdict | null;
+  readonly outcome: ClaimOutcome | null;
+}
 
 export interface NewClaimCheck {
   readonly claimId: string;
@@ -40,7 +62,7 @@ function latestBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T
  * current state. Checks are system actions; reviews are ollie's, and audited.
  */
 export function evidenceChecksRepository(db: Database, userId: string) {
-  return {
+  const repo = {
     async recordSourceCheck(sourceId: string, check: SourceCheck, excerpts: { found: number; checked: number }, at: Date = new Date()): Promise<SourceCheckRow | null> {
       const [owned] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.userId, userId), eq(sources.id, sourceId)));
       if (!owned) return null;
@@ -165,6 +187,57 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       });
     },
 
+    /**
+     * Records whether a forward-looking claim came true; audited. Refuses a
+     * claim that is not this user's or is not forward-looking.
+     */
+    async recordClaimOutcome(input: { claimId: string; outcome: ClaimOutcome; resolvedOn: string; evidence: string; note?: string | null }, at: Date = new Date()): Promise<ClaimOutcomeRow> {
+      const evidence = input.evidence.trim();
+      if (evidence.length === 0 || evidence.length > 300) throw new ClaimOutcomeError("Say what showed it, in at most 300 characters.");
+      const note = input.note?.trim() || null;
+      if (note && note.length > 1000) throw new ClaimOutcomeError("Keep the note to 1,000 characters.");
+      return db.transaction(async (tx) => {
+        const [claim] = await tx.select({ id: claims.id, category: claims.category }).from(claims).where(and(eq(claims.userId, userId), eq(claims.id, input.claimId)));
+        if (!claim) throw new ClaimOutcomeError("No such claim.");
+        if (!isForwardLooking(claim.category)) throw new ClaimOutcomeError("Only guidance, consensus, opinions and speculation can come true or not.");
+        const [row] = await tx
+          .insert(claimOutcomes)
+          .values({ userId, claimId: input.claimId, outcome: input.outcome, resolvedOn: input.resolvedOn, evidence, note, recordedAt: at })
+          .returning();
+        await tx.insert(auditLog).values({
+          userId,
+          actor: "user",
+          action: "create",
+          entityType: "claim_outcomes",
+          entityId: row!.id,
+          after: { claimId: input.claimId, outcome: input.outcome, resolvedOn: input.resolvedOn, evidence },
+        });
+        return row!;
+      });
+    },
+
+    async latestClaimOutcomes(claimIds: readonly string[]): Promise<Map<string, ClaimOutcomeRow>> {
+      if (claimIds.length === 0) return new Map();
+      const rows = await db
+        .select()
+        .from(claimOutcomes)
+        .where(and(eq(claimOutcomes.userId, userId), inArray(claimOutcomes.claimId, [...claimIds])))
+        .orderBy(desc(claimOutcomes.recordedAt), desc(claimOutcomes.id));
+      return latestBy(rows, (r) => r.claimId);
+    },
+
+    /** Every sourced claim of this user with its publisher, latest review and latest outcome. */
+    async trackRecordRows(): Promise<TrackRecordRow[]> {
+      const rows = await db
+        .select({ claimId: claims.id, category: claims.category, publisher: sources.publisher })
+        .from(claims)
+        .innerJoin(sources, and(eq(sources.id, claims.sourceId), eq(sources.userId, userId)))
+        .where(eq(claims.userId, userId));
+      const ids = rows.map((r) => r.claimId);
+      const [reviews, outcomes] = await Promise.all([repo.latestClaimReviews(ids), repo.latestClaimOutcomes(ids)]);
+      return rows.map((r) => ({ ...r, verdict: reviews.get(r.claimId)?.verdict ?? null, outcome: outcomes.get(r.claimId)?.outcome ?? null }));
+    },
+
     async latestClaimReviews(claimIds: readonly string[]): Promise<Map<string, ClaimReviewRow>> {
       if (claimIds.length === 0) return new Map();
       const rows = await db
@@ -175,6 +248,7 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       return latestBy(rows, (r) => r.claimId);
     },
   };
+  return repo;
 }
 
 export type EvidenceChecksRepository = ReturnType<typeof evidenceChecksRepository>;

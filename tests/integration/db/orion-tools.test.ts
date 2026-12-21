@@ -290,6 +290,15 @@ describe("Orion connector tools", () => {
     expect(read).toMatchObject({ ok: true, result: { sinceLastLooked: [] } });
   });
 
+  it("gives each cited publisher's track record", async () => {
+    expect(await call(BOB, "get_source_track_record")).toMatchObject({ ok: true, result: { publishers: [] } });
+    const result = await call(ALICE, "get_source_track_record");
+    expect(result).toMatchObject({ ok: true, result: { link: expect.stringContaining("/research/sources") } });
+    const publishers = (result as { result: { publishers: { claims: number; forecasts: { hitRate: string | null } }[] } }).result.publishers;
+    expect(publishers.length).toBeGreaterThan(0);
+    expect(publishers.every((p) => p.claims > 0 && p.forecasts.hitRate === null)).toBe(true);
+  });
+
   it("lists watched companies whose valuation predates new results as needing re-research", async () => {
     expect(await call(BOB, "list_research_to_refresh")).toMatchObject({ ok: true, result: { count: 0, items: [] } });
     // BRF (watched, from the briefing test) has a results event on 2026-12-19; a valuation from before it is out of date.

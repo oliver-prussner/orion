@@ -119,4 +119,28 @@ describe("claim checks (issue #238)", () => {
     expect(await repo.dismissClaimCheck(saved[0]!.id)).toBe(true);
     expect((await repo.latestClaimChecks([claimId])).get(claimId)).toMatchObject({ verdict: "contradicted", status: "accepted" });
   });
+
+  it("records outcomes of forward-looking claims only, audited, and builds each publisher's track record", async () => {
+    const evidence = evidenceRepository(db, ALICE);
+    const guidance = await evidence.insertClaim({ text: "FY2027 revenue of $150 million expected.", category: "company_guidance", sourceId, excerpt: null, period: "FY2027" });
+    const repo = evidenceChecksRepository(db, ALICE);
+    await expect(repo.recordClaimOutcome({ claimId, outcome: "right", resolvedOn: "2027-08-28", evidence: "FY2027 results" })).rejects.toThrow(/Only guidance/);
+    await expect(repo.recordClaimOutcome({ claimId: guidance.id, outcome: "right", resolvedOn: "2027-08-28", evidence: "   " })).rejects.toThrow(/what showed it/);
+    await expect(evidenceChecksRepository(db, BOB).recordClaimOutcome({ claimId: guidance.id, outcome: "wrong", resolvedOn: "2027-08-28", evidence: "x" })).rejects.toThrow(/No such claim/);
+    await repo.recordClaimOutcome({ claimId: guidance.id, outcome: "wrong", resolvedOn: "2027-08-20", evidence: "Early estimate" }, new Date("2027-08-20T00:00:00Z"));
+    await repo.recordClaimOutcome({ claimId: guidance.id, outcome: "partly", resolvedOn: "2027-08-28", evidence: "FY2027 results: revenue $140 million" }, new Date("2027-08-28T00:00:00Z"));
+    expect((await repo.latestClaimOutcomes([guidance.id])).get(guidance.id)).toMatchObject({ outcome: "partly", evidence: "FY2027 results: revenue $140 million" });
+    const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_type = 'claim_outcomes' and user_id = $1", [ALICE]);
+    expect(audit.rows[0]?.n).toBe(2);
+    const rows = await repo.trackRecordRows();
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { claimId, category: "company_reported", publisher: "Test Resources Ltd", verdict: "conflicting", outcome: null },
+        { claimId: guidance.id, category: "company_guidance", publisher: "Test Resources Ltd", verdict: null, outcome: "partly" },
+      ]),
+    );
+    expect(await evidenceChecksRepository(db, BOB).trackRecordRows()).toEqual([]);
+    const bobOutcomes = await asUser(client, BOB, (tx) => tx.query("select * from claim_outcomes"));
+    expect(bobOutcomes.rows).toHaveLength(0);
+  });
 });
