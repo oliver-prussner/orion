@@ -7,6 +7,8 @@ import type { StoredClose } from "@/core/db/repositories/prices";
 import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
 import type { PortfolioStressSummary } from "@/core/portfolio/stress";
+import { KNOWLEDGE_LABELS, labelCounts } from "@/core/research/timeline";
+import type { SinceLastLooked } from "@/core/research/timeline-load";
 import { brokenSummary, type CurrentThesis } from "@/core/theses/current";
 
 /**
@@ -43,6 +45,8 @@ export interface BriefingInput {
   readonly upcoming: readonly CalendarEntry[];
   /** Portfolio stress test on today's holdings; null without priced holdings. */
   readonly stress?: PortfolioStressSummary | null;
+  /** What is new on each followed company's timeline since ollie last marked it as read. */
+  readonly sinceLastLooked?: readonly SinceLastLooked[];
 }
 
 export interface BriefingMove {
@@ -72,6 +76,17 @@ export interface WeeklyBriefing {
     readonly worst: PortfolioStressSummary["worst"];
     readonly movesTogether: readonly (readonly string[])[];
   } | null;
+  /** Followed companies with something new on their "What changed" timeline, most new first. */
+  readonly sinceLastLooked: readonly {
+    readonly securityId: string;
+    readonly code: string;
+    /** Date last marked as read; null when never (then the last seven days count). */
+    readonly seenOn: string | null;
+    readonly total: number;
+    /** e.g. "2 facts, 1 estimate". */
+    readonly counts: string;
+    readonly highlights: readonly { readonly date: string; readonly title: string; readonly label: string; readonly source: string; readonly important: boolean }[];
+  }[];
   /** Plain sentences for the top of the page and for a scheduled session to start from. */
   readonly headlines: readonly string[];
   /** Orion's picks this week (up to five above the opportunity cut-off); empty means no strong ideas. Set by the loader. */
@@ -159,6 +174,17 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   if (reporting.length > 0) headlines.push(`Reporting next week: ${[...new Set(reporting.map((u) => u.code))].join(", ")}.`);
   const rba = upcoming.find((u) => u.title.startsWith("RBA"));
   if (rba) headlines.push(`RBA cash rate decision on ${rba.date}.`);
+  const sinceLastLooked = (input.sinceLastLooked ?? [])
+    .map((s) => ({
+      securityId: s.securityId,
+      code: byId.get(s.securityId)?.code ?? "Security",
+      seenOn: s.seenAt ? s.seenAt.toISOString().slice(0, 10) : null,
+      total: s.summary.total,
+      counts: labelCounts(s.summary.byLabel),
+      highlights: s.summary.highlights.map((h) => ({ date: h.date, title: h.title, label: KNOWLEDGE_LABELS[h.label], source: h.source, important: h.important })),
+    }))
+    .sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
+  if (sinceLastLooked.length > 0) headlines.push(`New since you last looked: ${sinceLastLooked.map((s) => `${s.code} (${s.total})`).join(", ")}.`);
   const stress = input.stress ?? null;
   if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
     headlines.push(
@@ -169,5 +195,5 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   if (headlines.length === 0) headlines.push("A quiet week: no broken theses, material events, big moves or reviews due.");
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
-  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, headlines };
+  return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, headlines };
 }

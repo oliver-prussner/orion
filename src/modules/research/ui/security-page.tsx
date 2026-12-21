@@ -32,6 +32,7 @@ import { PriceSection } from "./price-section";
 import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
 import { ScoresSection } from "./scores-section";
+import { TimelineSection } from "./timeline-section";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
@@ -139,6 +140,8 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
       </header>
 
       <PriceSection db={db} userId={user.id} security={security} today={today} />
+
+      <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
 
       <ScoresSection db={db} userId={user.id} securityId={securityId} />
 

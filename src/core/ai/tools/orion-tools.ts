@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
@@ -833,7 +834,7 @@ const getWeeklyBriefing = defineTool({
   name: "get_weekly_briefing",
   title: "Weekly briefing",
   description:
-    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch), and portfolio risk (the targeted stress scenario that would hurt most, the holdings driving it, and holdings whose prices move together), and Orion's picks and their track record (up to five held, watched or found companies whose opportunity score clears the cut-off, each with buy-below price vs today, risk, confidence, top reason, bear case, what would prove it wrong and portfolio-fit warnings; empty means no strong ideas this week), plus the picks track record (hit rate and average return against an index fund 3, 6 and 12 months after each recorded pick, and the misses with the reason, bear case and kill criterion given when picked). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch), and portfolio risk (the targeted stress scenario that would hurt most, the holdings driving it, and holdings whose prices move together), and Orion's picks and their track record (up to five held, watched or found companies whose opportunity score clears the cut-off, each with buy-below price vs today, risk, confidence, top reason, bear case, what would prove it wrong and portfolio-fit warnings; empty means no strong ideas this week), plus the picks track record (hit rate and average return against an index fund 3, 6 and 12 months after each recorded pick, and the misses with the reason, bear case and kill criterion given when picked), and what is new on each company's \"What changed\" timeline since ollie last marked it as read (each item labelled fact, guidance, estimate or speculation with its source). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -951,6 +952,28 @@ const saveClaimChecks = defineTool({
   },
 });
 
+const getWhatChanged = defineTool({
+  name: "get_what_changed",
+  title: "What changed at a company",
+  description:
+    "One company's \"What changed\" timeline over the last year, newest first: announcements and filings, insider trades, score runs, valuation and thesis versions, thesis indicators that changed, claim verdicts, management promises and published research. Each item is labelled fact, guidance, estimate or speculation and names its source; `new` marks items recorded since ollie last marked the timeline as read. Use it to see what Orion has learned about a company before updating research.",
+  input: z.object({ security: SecurityRef }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const sec = await resolveSecurity(ctx, security);
+    const t = await loadCompanyTimeline(ctx.db, ctx.userId, sec.id, today(ctx));
+    const fresh = new Set(t.fresh.map((i) => i.id));
+    return {
+      security: label(sec),
+      from: t.from,
+      lastMarkedRead: t.seenAt ? t.seenAt.toISOString() : null,
+      newCount: t.fresh.length,
+      items: t.items.slice(0, 100).map((i) => ({ date: i.date, kind: i.kind, title: i.title, detail: i.detail, label: i.label, source: i.source, url: i.url, important: i.important, new: fresh.has(i.id) })),
+      link: `${ctx.origin}/research/security/${sec.id}#what-changed`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -961,6 +984,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getRelationships,
   getDailyDigest,
   getWeeklyBriefing,
+  getWhatChanged,
   listResearchToRefresh,
   listWatchlists,
   getResearchInstructions,

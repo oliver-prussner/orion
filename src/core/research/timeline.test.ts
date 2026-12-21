@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import type { OrionEvent } from "@/core/db/repositories/events";
+import type { TimelineRows } from "@/core/db/repositories/timeline";
+import { plainDate } from "@/core/finance";
+import { buildTimeline, labelCounts, labelOfCategory, newSince, sinceSummary } from "./timeline";
+
+// Made-up company and records.
+const S = "sec-1";
+const empty: TimelineRows = { scores: [], valuations: [], theses: [], thesisChecks: [], claimReviews: [], promises: [], research: [] };
+const event = (id: string, over: Partial<OrionEvent>): OrionEvent => ({
+  id,
+  kind: "announcement",
+  category: "other",
+  occurredOn: plainDate("2026-11-02"),
+  publishedAt: null,
+  retrievedAt: new Date("2026-11-02T08:00:00Z"),
+  title: "Example",
+  materiality: "routine" as OrionEvent["materiality"],
+  status: "active",
+  source: "financial-filings",
+  sourceDescription: null,
+  url: null,
+  details: {},
+  manual: false,
+  securities: [{ id: S, ticker: "EXA", name: "Example", exchangeCode: "ASX" }],
+  ...over,
+});
+
+describe("labelOfCategory", () => {
+  it("coarsens the eight evidence categories to four labels", () => {
+    expect(["verified_fact", "company_reported", "company_guidance", "analyst_consensus", "orion_assumption", "analytical_inference", "external_opinion", "speculation"].map(labelOfCategory)).toEqual([
+      "fact",
+      "fact",
+      "guidance",
+      "estimate",
+      "estimate",
+      "estimate",
+      "speculation",
+      "speculation",
+    ]);
+  });
+});
+
+describe("buildTimeline", () => {
+  const rows: TimelineRows = {
+    ...empty,
+    scores: [{ id: "q1", securityId: S, kind: "quality", asOf: "2026-11-03", total: "62.0", previousTotal: "55.0", grade: "B", createdAt: new Date("2026-11-03T01:00:00Z") }],
+    valuations: [
+      { id: "v2", securityId: S, versionNumber: 2, method: "dcf", asOf: "2026-11-01", currency: "AUD", baseValuePerShare: "1.20", previousBase: "1.05", changeSummary: "New costs.", createdAt: new Date("2026-11-01T05:00:00Z") },
+    ],
+  };
+  const events = [
+    event("e1", { title: "Quarterly report", materiality: "material" as OrionEvent["materiality"] }),
+    event("e2", { kind: "shared_link", title: "Broker note", manual: true, sourceDescription: "Example newsletter", occurredOn: plainDate("2026-10-30"), retrievedAt: new Date("2026-10-30T08:00:00Z") }),
+    event("e3", { category: "guidance", title: "FY27 guidance", occurredOn: plainDate("2026-10-29"), retrievedAt: new Date("2026-10-29T08:00:00Z") }),
+    event("e4", { status: "withdrawn", title: "Withdrawn" }),
+    event("e5", { kind: "insider_trade", title: "Director sold", source: "sec-edgar", details: { form: "4" }, occurredOn: plainDate("2026-10-28"), retrievedAt: new Date("2026-10-28T08:00:00Z") }),
+  ];
+
+  it("labels and sources each item and lists newest first", () => {
+    const items = buildTimeline(events, rows, [S]);
+    expect(items.map((i) => [i.date, i.title, i.label, i.source])).toEqual([
+      ["2026-11-03", "Quality score 62.0 (was 55.0)", "estimate", "Orion score run"],
+      ["2026-11-02", "Announcement: Quarterly report", "fact", "ASX announcement (via FinancialFilings)"],
+      ["2026-11-01", "Valuation v2: AUD 1.20 a share (base case), was 1.05", "estimate", "Valuation version 2 (discounted cash flow)"],
+      ["2026-10-30", "Shared link: Broker note", "speculation", "Example newsletter"],
+      ["2026-10-29", "Announcement: FY27 guidance", "guidance", "ASX announcement (via FinancialFilings)"],
+      ["2026-10-28", "Insider trade: Director sold", "fact", "SEC EDGAR 4"],
+    ]);
+    expect(items.find((i) => i.title.includes("Quarterly"))!.important).toBe(true);
+    expect(buildTimeline(events, rows, ["other"])).toEqual([]);
+  });
+
+  it("finds what is new since the timeline was read and summarises it", () => {
+    const items = buildTimeline(events, rows, [S]);
+    const fresh = newSince(items, new Date("2026-11-01T12:00:00Z"));
+    expect(fresh.map((i) => i.id)).toEqual(["score:q1", "event:e1"]);
+    expect(newSince(items, null)).toHaveLength(items.length);
+    const s = sinceSummary(fresh, 1);
+    expect([s.total, s.highlights.map((h) => h.id), labelCounts(s.byLabel)]).toEqual([2, ["event:e1"], "1 fact, 1 estimate"]);
+    expect(labelCounts({ fact: 2, guidance: 1, estimate: 0, speculation: 3 })).toBe("2 facts, 1 guidance item, 3 speculative items");
+  });
+});

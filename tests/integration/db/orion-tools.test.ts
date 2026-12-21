@@ -1,4 +1,5 @@
 import type { PGlite } from "@electric-sql/pglite";
+import { timelineRepository } from "@/core/db/repositories/timeline";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
@@ -278,6 +279,15 @@ describe("Orion connector tools", () => {
     await eventsRepository(db, ALICE).addManual({ securityIds: [sec.id], kind: "announcement", category: "results", occurredOn: plainDate(day), title: "Quarterly report", materiality: "material", sourceDescription: "Exchange announcements page" });
     const again = await call(ALICE, "get_weekly_briefing");
     expect(again).toMatchObject({ ok: true, result: { events: [expect.objectContaining({ codes: "BRF", title: "Quarterly report", material: true, touchesThesis: false })] } });
+    // Never marked as read: the new announcement counts as new, on the briefing and on the company's timeline.
+    expect(again).toMatchObject({ ok: true, result: { sinceLastLooked: [expect.objectContaining({ code: "BRF", total: 1, counts: "1 fact", seenOn: null })] } });
+    expect(await call(ALICE, "get_what_changed", { security: "BRF" })).toMatchObject({
+      ok: true,
+      result: { security: "ASX:BRF", newCount: 1, items: [expect.objectContaining({ kind: "event", title: "Announcement: Quarterly report", label: "fact", source: "Exchange announcements page", important: true, new: true })] },
+    });
+    await timelineRepository(db, ALICE).markSeen(sec.id, new Date(Date.now() + 1000));
+    const read = await call(ALICE, "get_weekly_briefing");
+    expect(read).toMatchObject({ ok: true, result: { sinceLastLooked: [] } });
   });
 
   it("lists watched companies whose valuation predates new results as needing re-research", async () => {

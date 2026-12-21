@@ -78,6 +78,7 @@ const EXPECTED_TRIGGERS = [
   "score_runs.score_runs_permanent",
   "securities.securities_set_updated_at",
   "security_identifiers.security_identifiers_set_updated_at",
+  "security_seen.security_seen_set_updated_at",
   "security_sectors.security_sectors_set_updated_at",
   "sources.sources_set_updated_at",
   "statement_drafts.statement_drafts_set_updated_at",
