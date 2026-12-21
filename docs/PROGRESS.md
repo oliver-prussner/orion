@@ -1,6 +1,6 @@
 # Orion progress
 
-Last updated: 2026-12-19. This is a short status page: where Orion is, what is next, what is blocked. The dated history of what was built is in [`CHANGELOG.md`](CHANGELOG.md); how things are built is in [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md); why, in [`DECISIONS.md`](DECISIONS.md). Keep this page under about 40 lines: replace lines rather than adding to them.
+Last updated: 2026-12-22. This is a short status page: where Orion is, what is next, what is blocked. The dated history of what was built is in [`CHANGELOG.md`](CHANGELOG.md); how things are built is in [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md); why, in [`DECISIONS.md`](DECISIONS.md). Keep this page under about 40 lines: replace lines rather than adding to them.
 
 ## Current stage
 
@@ -8,26 +8,24 @@ Last updated: 2026-12-19. This is a short status page: where Orion is, what is n
 
 ## Being built now
 
-- Essential fixes from the independent review of 2026-12-19 (approved by ollie): release process and migration rehearsal (D-034, this change); a separate production Supabase project (T2); point-in-time rows for statements and corporate actions (T5); per-parcel takeover roll-over and ex-date dividends (T10, done in PR 228); stable ids for thesis pillars (T6, PR 212); a sounder expected-return method and prediction resolution (T11); a realistic proof scorecard (I10, done in D-037); connector writes as drafts only (T14); claims verified against fetched sources (I1).
-- Stage C decision quality: theses with kill criteria, opportunity cost, cash runway and the event spine (PR 212); the proof-of-value tracker (PR 221); explorer valuation methods on valuation versions (#198 part 2); the last bias check (#197) once theses are structured.
+- The essential fixes from the independent review of 2026-12-19 are done (release process D-034, orion-prod T2, point-in-time T5, takeovers and dividends T10, thesis pillar ids T6, expected returns T11, proof scorecard I10, connector drafts T14, claim checks I1); see `CHANGELOG.md`.
+- Stage C decision quality is built (theses, opportunity cost, runway, event spine, bias checks, predictions ledger, credibility ledger, "What changed" timeline, source track record). Work now is quality fixes and the free parts of Stage D (rules-based event triage, scores, briefing, digest) while the proof period runs.
+- Hourly jobs run from a pg_cron timer on orion-prod (installed 2026-12-21); nightly backups and restore rehearsals run on GitHub Actions.
 
 ## Next
 
-- Intelligence and scoring Phase 1 (D-041): FinancialFilings feed, quality and opportunity scores with history, signals, alert levels.
-
-- Stage D proactive intelligence starts only after the gate: scheduled research through Claude scheduled tasks on ollie's subscription, event triage, ASX announcements by free CommSec alert emails if their terms allow, discovery over whole-ASX fundamentals (the first paid item, about US$60 a month, needs ollie's approval).
-- Decide, with ollie, whether the remaining review recommendations (the non-essential ones) are adopted.
+- Stage D items that cost money start only after the proof gate (2027-03-19 at the latest): AI event triage and unattended research (#259, supersedes D-018), whole-ASX fundamentals.
+- Waiting on ollie's go-ahead: four free ideas from open-source projects (#239 figure audit, #240 weighted classifications, #241 SEC data sets, #242 median of three forecasts).
+- Before any second user: the RLS-enforcing app connection (#258) and the multi-user review (#117).
 
 ## Waiting on ollie
 
 - Sign in to the live site again after the move to `orion-prod` (same email link or passkey) and re-add the Orion connector in Claude with the new client ID (`docs/claude-connector.md`).
 - Install the Gmail Apps Script for contract notes (Settings, "Contract notes from Gmail") and add the Orion connector in Claude; both after signing in on the moved site.
-- Add the three web-push `VAPID_*` variables to Vercel (D-027) to turn on push notifications.
 
 ## Known problems and risks
 
 - Schema changes used to reach the live database with no gate; D-034 adds a rehearsal and a collision check, but the main branch still has no required reviews (GitHub Pro only), so merge discipline is by rule, not by tooling.
-- Claims in research are never verified against their sources (fixing under I1); statements and corporate actions are overwritten in place rather than kept point-in-time (fixing under T5).
 - The app's database connection is the table owner and bypasses row-level security; repository filtering by `user_id` is the real control.
 - ASX announcements and pre-filled ASX statements come from FinancialFilings' free tier (D-042, adapter in Phase 1 of D-041); 500 credits a month cover monitored companies, not the whole market, and extracted ASX figures need checking against filings.
 - Any future multi-user use needs business data licences and a legal check on financial advice rules.
