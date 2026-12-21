@@ -116,3 +116,36 @@ export const claimChecks = pgTable(
     pgPolicy("claim_checks_update_own", { for: "update", to: authenticatedRole, using: own(t.userId), withCheck: own(t.userId) }),
   ],
 ).enableRLS();
+
+/**
+ * Whether a forward-looking claim came true (spec §18, source track record):
+ * company guidance, analyst consensus, outside opinions and speculation, once
+ * their time has come. ollie records the outcome with the evidence; the
+ * latest row counts. Append-only. Feeds each publisher's track record.
+ */
+export const claimOutcomeEnum = pgEnum("claim_outcome", ["right", "partly", "wrong"]);
+
+export const claimOutcomes = pgTable(
+  "claim_outcomes",
+  {
+    id: id(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    claimId: uuid("claim_id")
+      .notNull()
+      .references(() => claims.id, { onDelete: "cascade" }),
+    outcome: claimOutcomeEnum("outcome").notNull(),
+    resolvedOn: date("resolved_on").notNull(),
+    /** What showed it, e.g. "FY2026 annual report, page 12". */
+    evidence: text("evidence").notNull(),
+    note: text("note"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("claim_outcomes_claim_idx").on(t.claimId, t.recordedAt),
+    check("claim_outcomes_evidence_length", sql`char_length(btrim(evidence)) between 1 and 300`),
+    check("claim_outcomes_note_length", sql`note is null or char_length(btrim(note)) between 1 and 1000`),
+    ...appendOnly("claim_outcomes", t.userId),
+  ],
+).enableRLS();

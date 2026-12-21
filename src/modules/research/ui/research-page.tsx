@@ -39,7 +39,11 @@ export function ResearchPage() {
         <Link href="/research/discover" className="underline">
           Discover
         </Link>{" "}
-        <span className="text-muted">shows every security by coverage and runs screens where every criterion is visible.</span>
+        <span className="text-muted">shows every security by coverage and runs screens where every criterion is visible.</span>{" "}
+        <Link href="/research/sources" className="underline">
+          Source track record
+        </Link>{" "}
+        <span className="text-muted">shows which publishers proved right.</span>
       </p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ResearchContent />

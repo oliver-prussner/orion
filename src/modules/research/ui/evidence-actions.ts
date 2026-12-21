@@ -3,7 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
-import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { ClaimOutcomeError, evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { requireUserDb } from "@/core/auth/require-user-db";
 import { researchRepository } from "@/core/db/repositories/research";
 import { getDb } from "@/core/db/server";
 import { matchExcerpts } from "@/core/research/evidence-status";
@@ -64,4 +65,32 @@ export async function decideClaimCheckAction(form: FormData): Promise<void> {
   if (parsed.data.decision === "accept") await repo.acceptClaimCheck(parsed.data.checkId);
   else await repo.dismissClaimCheck(parsed.data.checkId);
   revalidatePath(`/research/${parsed.data.versionId}`);
+}
+
+export type OutcomeState = { status: "idle" | "ok" | "error"; message: string };
+
+const OutcomeForm = z.object({
+  versionId: z.uuid(),
+  claimId: z.uuid(),
+  outcome: z.enum(["right", "partly", "wrong"], { message: "Choose whether it came true." }),
+  resolvedOn: z.iso.date({ message: "Enter the date it was settled." }),
+  evidence: z.string({ message: "Say what showed it." }).trim().min(1, "Say what showed it.").max(300, "Use at most 300 characters."),
+});
+
+/** Records whether a forward-looking claim came true, for its publisher's track record (spec §18). */
+export async function recordClaimOutcomeAction(_prev: OutcomeState, form: FormData): Promise<OutcomeState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const parsed = OutcomeForm.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: parsed.error.issues[0]?.message ?? "Check the form." };
+  const { versionId, ...input } = parsed.data;
+  try {
+    await evidenceChecksRepository(ctx.db, ctx.user.id).recordClaimOutcome(input);
+  } catch (error) {
+    if (error instanceof ClaimOutcomeError) return { status: "error", message: error.message };
+    throw error;
+  }
+  revalidatePath(`/research/${versionId}`);
+  revalidatePath("/research/sources");
+  return { status: "ok", message: "Outcome recorded." };
 }

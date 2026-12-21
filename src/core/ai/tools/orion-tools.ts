@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
+import { MIN_FOR_RATE, sourceTrackRecord } from "@/core/research/source-track-record";
 import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
@@ -974,6 +975,26 @@ const getWhatChanged = defineTool({
   },
 });
 
+const getSourceTrackRecord = defineTool({
+  name: "get_source_track_record",
+  title: "Source track record",
+  description: `Which publishers and commentators cited in ollie's research proved right. For each publisher: how many claims cite it; of its forward-looking claims (guidance, consensus, opinions, speculation), how many ollie recorded as came true, partly or did not, and how many are still open; the hit rate (partly counts half); and of its claims ollie reviewed against the source, how many held up rather than being out of date or in conflict. Rates are given from ${MIN_FOR_RATE} settled claims. Use it to weigh a source before relying on it.`,
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const records = sourceTrackRecord(await evidenceChecksRepository(ctx.db, ctx.userId).trackRecordRows());
+    return {
+      publishers: records.slice(0, 100).map((r) => ({
+        publisher: r.publisher,
+        claims: r.claims,
+        forecasts: { ...r.forecasts, hitRate: r.forecasts.hitRate?.toFixed(3) ?? null },
+        reviews: { checked: r.reviews.checked, outdated: r.reviews.outdated, conflicting: r.reviews.conflicting, heldUp: r.reviews.reliability?.toFixed(3) ?? null },
+      })),
+      link: `${ctx.origin}/research/sources`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   getPortfolio,
   searchSecurities,
@@ -985,6 +1006,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getDailyDigest,
   getWeeklyBriefing,
   getWhatChanged,
+  getSourceTrackRecord,
   listResearchToRefresh,
   listWatchlists,
   getResearchInstructions,

@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { evidenceChecksRepository, type ClaimCheckRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
+import { evidenceChecksRepository, isForwardLooking, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
+import { ClaimOutcomeForm } from "./claim-outcome-form";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
 import { databaseConfigured } from "@/core/db/server";
@@ -60,10 +61,11 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
   }
   const allClaims = view.sections.flatMap((sec) => sec.claims);
   const checks = evidenceChecksRepository(db, user.id);
-  const [sourceChecks, reviews, claimChecks] = await Promise.all([
+  const [sourceChecks, reviews, claimChecks, outcomes] = await Promise.all([
     checks.latestSourceChecks([...new Set(allClaims.flatMap((c) => (c.source ? [c.source.id] : [])))]),
     checks.latestClaimReviews(allClaims.map((c) => c.id)),
     checks.latestClaimChecks(allClaims.map((c) => c.id)),
+    checks.latestClaimOutcomes(allClaims.map((c) => c.id)),
   ]);
   const verdicts = new Map([...reviews].map(([id, r]) => [id, r.verdict] as const));
   // Catalysts from this version already in the calendar, as "date title".
@@ -98,6 +100,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
       verdicts={verdicts}
       calendarTitles={calendarTitles}
       claimChecks={claimChecks}
+      outcomes={outcomes}
     />
   );
 }
@@ -113,9 +116,11 @@ function VersionView({
   verdicts,
   calendarTitles,
   claimChecks,
+  outcomes,
 }: {
   calendarTitles: ReadonlySet<string>;
   claimChecks: ReadonlyMap<string, ClaimCheckRow>;
+  outcomes: ReadonlyMap<string, ClaimOutcomeRow>;
   evidence: EvidenceStatus;
   sourceChecks: ReadonlyMap<string, SourceCheckRow>;
   verdicts: ReadonlyMap<string, ClaimVerdict>;
@@ -199,7 +204,7 @@ function VersionView({
             <ResearchText text={section.body} />
           </div>
           {section.key === "assessment" && assessment.success && <AssessmentTable assessment={assessment.data} />}
-          <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} />
+          <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} outcomes={outcomes} />
         </section>
       ))}
 
@@ -333,16 +338,32 @@ function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; 
   );
 }
 
+const OUTCOME_LABELS: Record<ClaimOutcomeRow["outcome"], string> = { right: "Came true", partly: "Partly came true", wrong: "Did not come true" };
+
+function OutcomeNote({ outcome }: { outcome: ClaimOutcomeRow }) {
+  return (
+    <p className="text-xs">
+      <span className="font-medium">{OUTCOME_LABELS[outcome.outcome]}</span>
+      <span className="text-muted">
+        {" "}
+        ({outcome.resolvedOn}): {outcome.evidence}
+      </span>
+    </p>
+  );
+}
+
 export function ClaimList({
   claims,
   verdicts,
   versionId,
   claimChecks,
+  outcomes,
 }: {
   claims: ClaimView[];
   verdicts?: ReadonlyMap<string, ClaimVerdict>;
   versionId?: string;
   claimChecks?: ReadonlyMap<string, ClaimCheckRow>;
+  outcomes?: ReadonlyMap<string, ClaimOutcomeRow>;
 }) {
   return (
     <details className="rounded border border-border px-3 py-2 text-sm">
@@ -375,6 +396,8 @@ export function ClaimList({
             )}
             {versionId && claimChecks?.get(c.id) && <ClaimCheckNote check={claimChecks.get(c.id)!} versionId={versionId} label={c.ref} />}
             {versionId && <ClaimReview claimId={c.id} versionId={versionId} verdict={verdicts?.get(c.id)} label={c.ref} />}
+            {outcomes?.get(c.id) && <OutcomeNote outcome={outcomes.get(c.id)!} />}
+            {versionId && isForwardLooking(c.category) && <ClaimOutcomeForm claimId={c.id} versionId={versionId} label={c.ref} />}
           </li>
         ))}
       </ul>
