@@ -1,4 +1,5 @@
 import type { PickSummary } from "@/core/research/opportunity-cards";
+import type { PicksTrackRecordSummary } from "@/core/research/picks";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
@@ -75,6 +76,8 @@ export interface WeeklyBriefing {
   readonly headlines: readonly string[];
   /** Orion's picks this week (up to five above the opportunity cut-off); empty means no strong ideas. Set by the loader. */
   readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[] };
+  /** How past picks did after 3, 6 and 12 months (D-052). Set by the loader. */
+  readonly picksTrackRecord?: PicksTrackRecordSummary;
 }
 
 function lastOnOrBefore(series: readonly StoredClose[], date: PlainDate): StoredClose | undefined {

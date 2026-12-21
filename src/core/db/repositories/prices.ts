@@ -117,6 +117,9 @@ export function pricesRepository(db: Database) {
           union all select security_id, false from watchlist_items
           -- Account benchmarks need daily prices like holdings (risk figures).
           union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
+          -- Recorded picks and their benchmarks are measured later (D-052).
+          union all select security_id, false from pick_records
+          union all select benchmark_security_id, false from pick_records where benchmark_security_id is not null
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
         )

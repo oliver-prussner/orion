@@ -1,4 +1,5 @@
-import { loadOpportunityCards, pickSummaries, weeklyPicks } from "@/core/research/opportunity-cards";
+import { pickSummaries } from "@/core/research/opportunity-cards";
+import { loadPicksTrackRecord, loadWeeklyPicks, picksTrackRecordSummary, trackRecordLine } from "@/core/research/picks";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { loadCalendar } from "@/core/catalysts/load";
 import { eventsRepository } from "@/core/db/repositories/events";
@@ -59,13 +60,13 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
   const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress });
   // Orion's picks: the opportunity card's top companies that clear the cut-off, held, watched or found.
-  const allTheses = await currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) });
-  const killCriteria = new Map([...allTheses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
-  const { cards } = await loadOpportunityCards(db, userId, today, killCriteria);
-  const { picks, cutoff } = weeklyPicks(cards);
+  const { cards, picks, cutoff } = await loadWeeklyPicks(db, userId, today);
   const items = pickSummaries(picks);
+  const trackRecord = picksTrackRecordSummary(await loadPicksTrackRecord(db, userId, today));
   // No headline when nothing has an opportunity score yet: a quiet week stays one line.
   const pickLine =
     cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];
-  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items } };
+  const recordLine = trackRecordLine(trackRecord);
+  if (recordLine) pickLine.push(recordLine);
+  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items }, picksTrackRecord: trackRecord };
 }
