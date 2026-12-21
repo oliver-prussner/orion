@@ -7,12 +7,13 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type HoldingValue, type PerformanceOutcome, type PlainDate } from "@/core/finance";
-import { accountPerformance, portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
+import { accountPerformanceReport, portfolioSnapshot, SP500_AUD, type AccountSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import type { Health } from "@/core/finance";
 import { portfolioModule } from "../index";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
+import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
 import { deleteTransactionAction } from "./actions";
 import { HoldingsCheckForm } from "./holdings-check-form";
@@ -34,6 +35,14 @@ export function PortfolioPage() {
         {" · "}
         <Link href="/portfolio/allocation" className="underline">
           Allocation and concentration
+        </Link>
+        {" · "}
+        <Link href="/portfolio/income" className="underline">
+          Dividend income
+        </Link>
+        {" · "}
+        <Link href="/portfolio/capital-gains" className="underline">
+          Capital gains by financial year
         </Link>
         {" · "}
         <Link href="/portfolio/policy" className="underline">
@@ -107,7 +116,8 @@ async function AccountSection({
   const securityIds = [
     ...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null)),
   ];
-  const securities = await securityMasterRepository(db).findByIds(securityIds);
+  const master = securityMasterRepository(db);
+  const securities = await master.findByIds(securityIds);
 
   let state: AccountState | null = null;
   let ledgerProblem: string | null = null;
@@ -119,7 +129,15 @@ async function AccountSection({
     const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
     ledgerProblem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
   }
-  const performance = state ? await accountPerformance(db, userId, account.id, today) : null;
+  const sp500 = (await master.findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])).get(SP500_AUD.ticker);
+  const benchmarkTicker = account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null;
+  const report = state
+    ? await accountPerformanceReport(db, userId, account.id, today, {
+        benchmarkLabel: benchmarkTicker ? `benchmark (${benchmarkTicker})` : undefined,
+        extraBenchmarks: sp500 ? [{ label: SP500_AUD.label, securityId: sp500.id }] : [],
+      })
+    : null;
+  const performance = report?.performance ?? null;
   const values = new Map((snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]));
   const theses = state
     ? await currentThesisStates(
@@ -154,6 +172,13 @@ async function AccountSection({
             currency={account.baseCurrency}
             benchmark={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null}
           />
+          {report && (report.attribution || report.attributionNote) && (
+            <div className="mt-4">
+              <h4 className="mb-2 font-medium">Where the return came from</h4>
+              <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} />
+              {!report.attribution?.benchmarks.some((b) => b.label === SP500_AUD.label && b.benchmarkReturn !== null) && <p className="mt-1 text-xs text-muted">To compare with the S&amp;P 500 in Australian dollars, add IVV to a watchlist so its prices are stored.</p>}
+            </div>
+          )}
           <div className="mt-4">
             <BenchmarkForm accountId={account.id} current={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? null) : null} />
           </div>
@@ -394,7 +419,7 @@ function YearTable({ state }: { state: AccountState }) {
       </table>
       <p className="mt-1 text-xs text-muted">
         Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
-        carried forward or your other assets. Check with your tax adviser.
+        carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
       </p>
     </div>
   );

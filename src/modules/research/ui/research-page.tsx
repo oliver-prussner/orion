@@ -3,6 +3,8 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { dateInTimeZone } from "@/core/finance";
+import { loadStaleResearch } from "@/core/research/staleness-load";
+import type { StaleItem } from "@/core/research/staleness";
 import { researchModule } from "../index";
 import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
@@ -51,11 +53,12 @@ async function ResearchContent() {
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
-  const reports = await researchRepository(db, user.id).listReports();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const [reports, stale] = await Promise.all([researchRepository(db, user.id).listReports(), loadStaleResearch(db, user.id, today)]);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
+      <StaleQueue items={stale} />
       <div>
         <h2 className="mb-3 text-lg font-semibold">Research library</h2>
         {reports.length === 0 ? <Notice>No research yet. Make the instructions below, run them in Claude, then import the file.</Notice> : <ReportTable reports={reports} today={today} />}
@@ -141,3 +144,47 @@ function ReportTable({ reports, today }: { reports: ReportListItem[]; today: str
 function Notice({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
 }
+
+/** Held and watched companies whose work predates results, a big announcement or a 10% move. */
+function StaleQueue({ items }: { items: readonly StaleItem[] }) {
+  return (
+    <div>
+      <h2 id="needs-re-research" className="text-lg font-semibold">
+        Needs re-research
+      </h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        Held and watched companies whose published research, latest valuation or scores were done before new results, a big announcement (takeover, guidance, capital raise, or anything marked
+        material) or a price move of 10% or more. Claude can pick these up through the connector.
+      </p>
+      {items.length === 0 ? (
+        <Notice>Nothing to re-research: no held or watched company has news or a big price move since its research.</Notice>
+      ) : (
+        <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
+          {items.map((s) => (
+            <li key={s.securityId} className="rounded-lg border border-border px-4 py-3">
+              <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
+                {s.code}
+              </Link>{" "}
+              <span>{s.name}</span> <span className="text-muted">{s.held ? "held" : "watched"}</span>
+              <p className="mt-1">{s.reason}.</p>
+              <ul className="mt-1 list-disc pl-5 text-muted">
+                {s.triggers.slice(0, 3).map((t) => (
+                  <li key={`${t.kind}:${t.on}:${t.text}`}>
+                    {t.on}: {t.url ? (
+                      <a className="underline" href={t.url} rel="noreferrer" target="_blank">
+                        {t.text}
+                      </a>
+                    ) : (
+                      t.text
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+

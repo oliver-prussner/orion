@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { securityCode } from "./codes";
 
@@ -41,6 +41,6 @@ test("what if I add this: weights, exposures and policy before and after", async
   await expect(table.getByRole("row", { name: /Market: Australia/ })).toBeVisible();
   await expect(page.getByText(/No expected return is recorded/)).toBeVisible();
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 });

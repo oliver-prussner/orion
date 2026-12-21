@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test, type Locator } from "@playwright/test";
 import postgres from "postgres";
 
@@ -72,6 +72,6 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
   await expect(sectors.getByRole("row", { name: /Sector not set/ })).toContainText("25.0%");
 
   // WCAG A/AA (issue #107).
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

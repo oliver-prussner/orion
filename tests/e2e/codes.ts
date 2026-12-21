@@ -6,6 +6,10 @@
  * unregistered prefix or a code built without this helper.
  */
 export const CODE_PREFIXES: Readonly<Record<string, string>> = {
+  "AT": "attribution.spec.ts",
+  "IN": "income.spec.ts",
+  "CG": "capital-gains.spec.ts",
+  "CP": "comparisons.spec.ts",
   "B": "bear-case.spec.ts",
   "C": "automations.spec.ts",
   "D": "statements.spec.ts",
@@ -14,6 +18,7 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "G": "security-page.spec.ts",
   "H": "portfolio.spec.ts",
   "IP": "discover.spec.ts",
+  "PL": "phone-layout.spec.ts",
   "J": "debate.spec.ts",
   "K": "security-search.spec.ts",
   "L": "credibility.spec.ts",

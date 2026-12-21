@@ -17,6 +17,8 @@ import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
@@ -24,6 +26,7 @@ import { importResearchFile, ResearchImportError } from "@/core/research/import"
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
 import { runValuation, valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
@@ -218,7 +221,8 @@ const getJournal = defineTool({
 const listWatchlists = defineTool({
   name: "list_watchlists",
   title: "Watchlists",
-  description: "ollie's watchlists with each item: date added, note, entry and target price, and the last stored close.",
+  description:
+    "ollie's watchlists with each item: date added, note, entry and target price, the last stored close, the latest quality and opportunity scores, and the buy-below price (the latest valuation's 3-year expected value at the policy's required return plus 3%) with whether the last close is at or below it.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -226,7 +230,25 @@ const listWatchlists = defineTool({
     const lists = await repo.listWatchlists();
     const withItems = await Promise.all(lists.map(async (l) => ({ list: l, items: await repo.listItems(l.id) })));
     const ids = [...new Set(withItems.flatMap((w) => w.items.map((i) => i.security.id)))];
-    const closes = await pricesRepository(ctx.db).latestCloses(ids, today(ctx));
+    const [closes, scores, expected, policy] = await Promise.all([
+      pricesRepository(ctx.db).latestCloses(ids, today(ctx)),
+      scoreRunsRepository(ctx.db, ctx.userId).latestBySecurity(ids),
+      valuationsRepository(ctx.db, ctx.userId).latestExpectedReturns(ids),
+      investmentPolicyRepository(ctx.db, ctx.userId).effective(),
+    ]);
+    const scoreOf = (r: { total: { toFixed(n: number): string } | null; grade: string; asOf: string } | undefined) =>
+      r ? { total: r.total ? r.total.toFixed(1) : null, grade: r.grade, asOf: r.asOf } : null;
+    const buyBelowOf = (id: string) => {
+      const e = expected.get(id);
+      const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
+      if (!b) return null;
+      const close = closes.get(id);
+      return {
+        price: b.price.toFixed(2),
+        currency: b.currency,
+        atOrBelow: close && close.currency === b.currency ? close.close.lessThanOrEqualTo(b.price) : null,
+      };
+    };
     return withItems.map(({ list, items }) => ({
       name: list.name,
       description: list.description,
@@ -239,6 +261,9 @@ const listWatchlists = defineTool({
         targetPrice: i.item.targetPrice,
         priceCurrency: i.item.priceCurrency,
         lastClose: closes.get(i.security.id) ?? null,
+        qualityScore: scoreOf(scores.get(i.security.id)?.quality),
+        opportunityScore: scoreOf(scores.get(i.security.id)?.opportunity),
+        buyBelow: buyBelowOf(i.security.id),
       })),
     }));
   },
@@ -809,12 +834,29 @@ const getWeeklyBriefing = defineTool({
   name: "get_weekly_briefing",
   title: "Weekly briefing",
   description:
-    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch), and portfolio risk (the targeted stress scenario that would hurt most, the holdings driving it, and holdings whose prices move together), and what is new on each company's \"What changed\" timeline since ollie last marked it as read (each item labelled fact, guidance, estimate or speculation with its source). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
+    "The last seven days for the companies ollie holds or watches, from Orion's stored data: headlines, theses with a broken pillar or on watch, announcements and filings (material ones first), price moves (every holding, watched ones of 5% or more), research reviews due, the idea pipeline, and the coming week's dates (expected reporting dates, dividends, RBA decisions, index rebalances, each with its source and the thesis pillars to watch), and portfolio risk (the targeted stress scenario that would hurt most, the holdings driving it, and holdings whose prices move together), and Orion's picks (up to five held, watched or found companies whose opportunity score clears the cut-off, each with buy-below price vs today, risk, confidence, top reason, bear case, what would prove it wrong and portfolio-fit warnings; empty means no strong ideas this week), and what is new on each company's \"What changed\" timeline since ollie last marked it as read (each item labelled fact, guidance, estimate or speculation with its source). Start a weekly review here; anything you write from it is a draft for ollie, not advice.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
     const b = await loadWeeklyBriefing(ctx.db, ctx.userId, today(ctx));
     return { ...b, link: `${ctx.origin}/briefing` };
+  },
+});
+
+const listResearchToRefresh = defineTool({
+  name: "list_research_to_refresh",
+  title: "Research that needs redoing",
+  description:
+    "The \"Needs re-research\" queue: held and watched companies whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more. Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const items = await loadStaleResearch(ctx.db, ctx.userId, today(ctx));
+    return {
+      count: items.length,
+      items: items.map((i) => ({ ...i, link: `${ctx.origin}/research/security/${i.securityId}` })),
+      link: `${ctx.origin}/research#needs-re-research`,
+    };
   },
 });
 
@@ -943,6 +985,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getDailyDigest,
   getWeeklyBriefing,
   getWhatChanged,
+  listResearchToRefresh,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,

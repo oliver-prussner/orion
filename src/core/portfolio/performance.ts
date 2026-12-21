@@ -1,8 +1,14 @@
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import {
   addDays,
+  attributePerformance,
+  AttributionError,
+  dividendsAndFees,
+  isAfter,
+  type Attribution,
   calendarDays,
   currency,
   dailyValues,
@@ -20,6 +26,23 @@ import { PRICE_LOOKBACK_DAYS, type PortfolioDatabase } from "./snapshot";
 /** The longest period valued day by day in one request (about 20 years). */
 const MAX_DAYS = 7400;
 
+/** One benchmark's stored closes, named for display. */
+export interface NamedBenchmark {
+  readonly label: string;
+  readonly securityId: string;
+}
+
+/** The S&P 500 in Australian dollars: the iShares S&P 500 ETF on the ASX (unhedged). */
+export const SP500_AUD = { exchangeCode: "ASX", ticker: "IVV", label: "S&P 500 in AUD (IVV)" } as const;
+
+export interface PerformanceReport {
+  readonly performance: PerformanceOutcome;
+  /** Where the return came from, over the same period; null when there is no measured period. */
+  readonly attribution: Attribution | null;
+  /** Why attribution is missing, when it is. */
+  readonly attributionNote: string | null;
+}
+
 /**
  * Performance of one account's holdings from `from` (or the first transaction)
  * to `to`, valued every calendar day at the last stored close. Read only.
@@ -33,23 +56,41 @@ export async function accountPerformance(
   to: PlainDate,
   from?: PlainDate,
 ): Promise<PerformanceOutcome> {
+  return (await accountPerformanceReport(db, userId, accountId, to, { from })).performance;
+}
+
+/**
+ * accountPerformance plus attribution over the same period: each holding's and
+ * sector's gain split into price, currency, dividends and fees, and compared
+ * with the account benchmark and any `extraBenchmarks` that have stored prices.
+ */
+export async function accountPerformanceReport(
+  db: PortfolioDatabase,
+  userId: string,
+  accountId: string,
+  to: PlainDate,
+  options: { from?: PlainDate; extraBenchmarks?: readonly NamedBenchmark[]; benchmarkLabel?: string } = {},
+): Promise<PerformanceReport> {
+  const from = options.from;
   const repo = portfolioRepository(db, userId);
   const account = await repo.getAccount(accountId);
   if (!account) throw new Error(`Account ${accountId} not found`);
   const base = currency(account.baseCurrency);
   const events = toLedgerEvents(await repo.listTransactions(accountId));
-  if (events.length === 0) return { status: "no_holdings" };
+  const none = { performance: { status: "no_holdings" } as const, attribution: null, attributionNote: null };
+  if (events.length === 0) return none;
 
   // The day before the period is its starting point.
   const firstEvent = events[0]!.date;
   let start = addDays(from ?? firstEvent, -1);
   if (isBefore(start, addDays(firstEvent, -1))) start = addDays(firstEvent, -1);
-  if (!isBefore(start, to)) return { status: "no_holdings" };
+  if (!isBefore(start, to)) return none;
   const earliest = addDays(to, -MAX_DAYS);
   if (isBefore(start, earliest)) start = earliest;
 
   const securityIds = [...new Set(events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : [])))];
-  const closes = await pricesRepository(db).closesBetween(securityIds, start, to);
+  const prices = pricesRepository(db);
+  const closes = await prices.closesBetween(securityIds, start, to);
   const foreign = [...new Set(closes.map((c) => c.currency).filter((c) => c !== base))] as CurrencyCode[];
   const rates = await fxRatesRepository(db).ratesBetween(base, foreign, start, to);
 
@@ -60,10 +101,41 @@ export async function accountPerformance(
     priceLookupFromSeries(closes, PRICE_LOOKBACK_DAYS),
     fxLookupFromSeries(base, rates, PRICE_LOOKBACK_DAYS),
   );
-  const benchmarkCloses = account.benchmarkSecurityId
-    ? (await pricesRepository(db).closesBetween([account.benchmarkSecurityId], start, to)).map((c) => ({ date: c.date, value: c.close }))
-    : undefined;
+  const benchmarks: NamedBenchmark[] = [
+    ...(account.benchmarkSecurityId ? [{ label: options.benchmarkLabel ?? "Account benchmark", securityId: account.benchmarkSecurityId }] : []),
+    ...(options.extraBenchmarks ?? []).filter((b) => b.securityId !== account.benchmarkSecurityId),
+  ];
+  const benchmarkCloses = await prices.closesBetween(
+    benchmarks.map((b) => b.securityId),
+    start,
+    to,
+  );
+  const closesOf = (id: string) => benchmarkCloses.filter((c) => c.securityId === id).map((c) => ({ date: c.date, value: c.close }));
   // With no start date asked for, measure over the longest stretch that has prices
   // (the free price plan keeps about a year of history).
-  return measurePerformance(days, { startAfterGaps: from === undefined, benchmarkCloses, linked: linkedSecurities(events) });
+  const performance = measurePerformance(days, {
+    startAfterGaps: from === undefined,
+    benchmarkCloses: account.benchmarkSecurityId ? closesOf(account.benchmarkSecurityId) : undefined,
+    linked: linkedSecurities(events),
+  });
+  if (performance.status !== "ok") return { performance, attribution: null, attributionNote: null };
+
+  const result = performance.result;
+  const period = days.filter((d) => !isBefore(d.date, result.from) && !isAfter(d.date, result.to));
+  const held = [...new Set(period.flatMap((d) => d.holdings.map((h) => h.securityId)))];
+  try {
+    const { dividends, fees } = dividendsAndFees(base, events, result.from, result.to);
+    const attribution = attributePerformance({
+      days: period,
+      exclude: new Set(result.excluded.map((e) => e.securityId)),
+      dividends,
+      fees,
+      sectors: await sectorsRepository(db, userId).forSecurities(held),
+      benchmarks: benchmarks.map((b) => ({ label: b.label, closes: closesOf(b.securityId) })),
+    });
+    return { performance, attribution, attributionNote: null };
+  } catch (error) {
+    if (!(error instanceof AttributionError)) throw error;
+    return { performance, attribution: null, attributionNote: error.message };
+  }
 }

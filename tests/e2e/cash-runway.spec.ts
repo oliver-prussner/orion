@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { buildPdf } from "../../src/core/sources/testing/build-pdf";
@@ -37,7 +37,7 @@ test("cash runway: enter an Appendix 5B quarter and see runway and the dilution 
   await expect(section.getByText("Add shares on issue to the latest report to estimate dilution.")).toBeVisible();
   await expect(section.getByRole("table", { name: "Saved quarterly cash flow reports" })).toContainText("Appendix 5B, September 2026 quarter");
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 
   // The explorer valuation form starts from this quarter: cash 6 (millions), 8m needed for four quarters, so 2 to raise.

@@ -24,6 +24,12 @@ describe("parseAutomationForm", () => {
     expect(parsed.input).toMatchObject({ watchlistId: "w1", weekday: 5, config: { thresholdPercent: "8", lookbackDays: 7 } });
   });
 
+  it("reads a buy-below alert on a watchlist, and an older-style margin rule as intrinsic value", () => {
+    const parsed = parseAutomationForm(form({ ...base, target: "watchlist", watchlistId: "w1", kind: "margin_of_safety", basis: "buy_below", minMarginPercent: "0" }));
+    expect(parsed.input).toMatchObject({ kind: "margin_of_safety", config: { minMarginPercent: "0", basis: "buy_below" } });
+    expect(parseAutomationForm(form({ ...base, kind: "margin_of_safety", minMarginPercent: "25" })).input.config).toEqual({ minMarginPercent: "25", basis: "intrinsic_value" });
+  });
+
   it("explains what is missing", () => {
     expect(() => parseAutomationForm(form({ ...base, kind: "price_threshold", direction: "above" }))).toThrow(AutomationFormError);
     expect(() => parseAutomationForm(form({ ...base, code: "", kind: "margin_of_safety", minMarginPercent: "25" }))).toThrow("Enter the ASX code to watch.");

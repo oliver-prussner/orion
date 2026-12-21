@@ -6,10 +6,20 @@ name: Run jobs hourly
 # The address and the bearer secret come from the repository settings:
 # variable ORION_APP_URL (defaults to the production address) and secret
 # CRON_SECRET (the same value as in Vercel). A missing secret skips the call.
+#
+# GitHub runs a schedule only from the default branch, and registers it when
+# the workflow file changes there. Until 2026-12-19 the default branch was an
+# old claude/ branch, so this schedule never ran; this note's commit on main
+# registers it.
 
 on:
   schedule:
-    - cron: "7 * * * *" # 7 minutes past every hour (avoid the top-of-hour rush on GitHub)
+    # Every 20 minutes, off the hour. GitHub delays scheduled runs under load and
+    # sometimes drops them (on 2026-12-20 the 00:07 and 01:07 runs never came), so
+    # three chances an hour make an hourly job far more likely to run each hour.
+    # Extra calls are harmless: jobs are keyed by day or hour and queued once,
+    # and a call with nothing due returns at once.
+    - cron: "7,27,47 * * * *"
   workflow_dispatch:
 
 permissions:

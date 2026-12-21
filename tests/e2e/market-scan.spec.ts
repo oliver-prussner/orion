@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
@@ -46,7 +46,7 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   await expect(row).toContainText("30.0%");
   await expect(results).not.toContainText(`Made-up Thin Margins ${suffix}`);
 
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
   await row.getByRole("button", { name: `Add ${ticker} to ideas` }).click();

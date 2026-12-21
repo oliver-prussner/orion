@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { securityCode } from "./codes";
 
@@ -36,6 +36,6 @@ test("find a security, add one Orion has not seen, then find it", async ({ page 
   await expect(page.getByRole("form", { name: "Add a listing Orion has not seen" })).toHaveCount(0);
 
   // WCAG A/AA (issue #107).
-  const results2 = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results2 = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results2.violations.map((v) => v.id)).toEqual([]);
 });

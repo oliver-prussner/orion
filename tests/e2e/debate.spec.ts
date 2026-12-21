@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
@@ -62,7 +62,7 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   await expect(page.getByText("1 unanswered, 1 partly answered, 0 answered")).toBeVisible();
   await expect(page.getByRole("heading", { name: /Price assumptions look generous Unanswered/ })).toBeVisible();
   await expect(page.getByText("No binding debt facility signed by 30 June 2027.")).toBeVisible();
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   await page.getByRole("button", { name: "Publish debate" }).click();
   await expect(page.getByRole("article").getByText(/^Published \d{4}-\d{2}-\d{2} · as of/)).toBeVisible();

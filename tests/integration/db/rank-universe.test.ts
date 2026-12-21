@@ -6,7 +6,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository, type NewUniverseFigure } from "@/core/db/repositories/universe";
 import { allUserIds } from "@/core/db/repositories/users";
 import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { rankUniverseHandler } from "@/core/jobs/handlers/rank-universe";
+import { INFLECTION_CANDIDATES, rankUniverseHandler } from "@/core/jobs/handlers/rank-universe";
 import type { JobContext } from "@/core/jobs/runner";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -86,8 +86,9 @@ beforeAll(async () => {
   await watchlistsRepository(db, ALICE).addItem({ watchlistId: list.id, securityId: second.id });
 });
 
-const handler = () =>
+const handler = (inflectionCandidates = 10) =>
   rankUniverseHandler({
+    inflectionCandidates,
     universe: universeRepository(db),
     users: () => allUserIds(db),
     ideasFor: (userId) => ideasRepository(db, userId),
@@ -100,6 +101,26 @@ const handler = () =>
 describe("rank-universe", () => {
   it("waits for the first Saturday of the month", async () => {
     expect(await handler()(ctx("2026-12-06"))).toMatchObject({ skipped: expect.stringContaining("first Saturday") });
+  });
+
+  it("leaves the inflection screen off by default (D-050 backtest)", async () => {
+    let lookups = 0;
+    const off = rankUniverseHandler({
+      universe: universeRepository(db),
+      // No users, so this run records nothing and the next test starts clean.
+      users: async () => [],
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+      insiderBuys: async () => {
+        lookups += 1;
+        return toDecimal("0");
+      },
+    });
+    // The checks still run and are counted, but no Form 4 is read and none is opened.
+    expect(await off(ctx("2026-12-05"))).toMatchObject({ turning: 1, recorded: 0 });
+    expect(lookups).toBe(0);
+    expect(INFLECTION_CANDIDATES).toBe(0);
   });
 
   it("opens the best listed companies each user does not follow as spotted ideas, once per figures year", async () => {

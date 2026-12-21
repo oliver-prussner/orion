@@ -78,12 +78,7 @@ export function summariseFinancialYears(gains: readonly RealisedGain[], income: 
   return [...years.entries()]
     .sort(([a], [b]) => a - b)
     .map(([financialYear, y]) => {
-      const lossLeftAfterOther = y.losses.minus(y.other);
-      const otherAfterLosses = lossLeftAfterOther.isNegative() ? lossLeftAfterOther.negated() : zero;
-      const lossForDiscountable = lossLeftAfterOther.isNegative() ? zero : lossLeftAfterOther;
-      const discountableAfterLosses = y.discountable.minus(lossForDiscountable);
-      const netCapitalLoss = discountableAfterLosses.isNegative() ? discountableAfterLosses.negated() : zero;
-      const netCapitalGain = discountableAfterLosses.isNegative() ? otherAfterLosses : otherAfterLosses.plus(discountableAfterLosses.dividedBy(2));
+      const { netCapitalGain, unusedLoss: netCapitalLoss } = netCapitalGainAfterLosses(y.discountable, y.other, y.losses);
       return {
         financialYear,
         discountableGains: y.discountable,
@@ -97,4 +92,21 @@ export function summariseFinancialYears(gains: readonly RealisedGain[], income: 
         withholdingTax: y.withholding,
       };
     });
+}
+
+/**
+ * Net capital gain for individuals: losses are applied first to gains that get
+ * no discount (the order the ATO allows that gives the lowest result), then to
+ * discountable gains, and the 50% discount halves what remains of those.
+ * `unusedLoss` is what is left to carry forward when losses exceed gains.
+ */
+export function netCapitalGainAfterLosses(discountable: Decimal, other: Decimal, losses: Decimal): { netCapitalGain: Decimal; unusedLoss: Decimal; lossUsed: Decimal } {
+  const zero = toDecimal(0);
+  const lossLeftAfterOther = losses.minus(other);
+  const otherAfterLosses = lossLeftAfterOther.isNegative() ? lossLeftAfterOther.negated() : zero;
+  const lossForDiscountable = lossLeftAfterOther.isNegative() ? zero : lossLeftAfterOther;
+  const discountableAfterLosses = discountable.minus(lossForDiscountable);
+  const unusedLoss = discountableAfterLosses.isNegative() ? discountableAfterLosses.negated() : zero;
+  const netCapitalGain = discountableAfterLosses.isNegative() ? otherAfterLosses : otherAfterLosses.plus(discountableAfterLosses.dividedBy(2));
+  return { netCapitalGain, unusedLoss, lossUsed: losses.minus(unusedLoss) };
 }

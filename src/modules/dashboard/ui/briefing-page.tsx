@@ -60,6 +60,8 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
         </ul>
       </div>
 
+      {b.picks && <Picks picks={b.picks} />}
+
       <div>
         <Heading>Theses that need attention</Heading>
         {b.theses.length === 0 ? (
@@ -255,6 +257,46 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+const FOLLOWED = { held: "held", watched: "watched", found: "found by Orion" } as const;
+
+function Picks({ picks }: { picks: NonNullable<WeeklyBriefing["picks"]> }) {
+  return (
+    <div>
+      <Heading>Orion&rsquo;s picks</Heading>
+      {picks.items.length === 0 ? (
+        <p className="text-sm">
+          <strong>No strong ideas this week.</strong> No company scores at least {picks.cutoff} for opportunity with a buy or special-situation verdict.
+        </p>
+      ) : (
+        <ol aria-label="Orion's picks" className="flex flex-col gap-3 text-sm">
+          {picks.items.map((p, i) => (
+            <li key={p.securityId}>
+              <Link href={`/research/security/${p.securityId}#scores`} className="font-medium underline">
+                {i + 1}. {p.code}
+              </Link>{" "}
+              <span className="text-muted">
+                {p.name} · {FOLLOWED[p.followed]}
+              </span>
+              <span className="block">
+                Opportunity {p.opportunityScore}/100, confidence {p.confidence}, risk {p.riskRating === null ? "not rated" : `${p.riskRating}/5`}. Buy below{" "}
+                {p.buyBelow ?? "not set (needs a valuation and a required return)"}
+                {p.price && `; now ${p.price}`}
+                {p.atOrBelowBuyBelow === true && " (at or below)"}
+                {p.atOrBelowBuyBelow === false && " (above: wait)"}.
+              </span>
+              <span className="block">Why: {p.topReason}</span>
+              <span className="block">Against: {p.bearCase ?? "no published bear case"}</span>
+              <span className="block">Proven wrong if: {p.provenWrongIf ?? "not written yet"}</span>
+              {p.fitWarnings.length > 0 && <span className="block">Fit: {p.fitWarnings.join(" ")}</span>}
+            </li>
+          ))}
+        </ol>
+      )}
+      <p className="mt-1 text-xs text-muted">From the same ranking as the Dashboard&rsquo;s picks. Scores are a guide for research, not advice.</p>
     </div>
   );
 }

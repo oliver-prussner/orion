@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
@@ -30,7 +30,7 @@ test("a quality score is saved from judgements and shown with its grade (D-041)"
   await expect(form.getByRole("status")).toHaveText("Saved. Not enough evidence for a total yet (grade D).");
   await expect(section).toContainText("No total");
   await expect(section).toContainText("grade D");
-  const axe = await new AxeBuilder({ page }).include('section[aria-labelledby="scores"]').analyze();
+  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="scores"]').analyze();
   expect(axe.violations).toEqual([]);
 });
 
@@ -58,6 +58,6 @@ test("an opportunity score says what Orion cannot measure yet and saves the judg
   await form.getByRole("button", { name: "Save opportunity score" }).click();
   await expect(form.getByRole("status")).toHaveText("Saved. Not enough evidence for a score yet.");
   await expect(section).toContainText("Not enough evidence");
-  const axe = await new AxeBuilder({ page }).include('section[aria-labelledby="scores"]').analyze();
+  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="scores"]').analyze();
   expect(axe.violations).toEqual([]);
 });

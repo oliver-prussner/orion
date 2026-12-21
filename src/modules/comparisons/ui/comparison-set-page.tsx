@@ -2,10 +2,12 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
-import { DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
+import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
+import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
 import { statementsDataSource } from "../services/statements-data-source";
+import { SideBySideTable } from "./side-by-side-table";
 import { deleteComparisonAction } from "./actions";
 import { Notice } from "./notice";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -48,6 +50,9 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   // Figures: annual statements as reported (B6) and the finance library's ratios.
   const result = await buildComparison(companies, statementsDataSource(financialStatementsRepository(db)));
   const label = new Map(companies.map((c) => [c.securityId, c.label]));
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const shown = companies.slice(0, SIDE_BY_SIDE_MAX);
+  const columns = await loadSideBySide(db, user.id, shown.map((c) => c.securityId), today);
 
   return (
     <div className="mt-4 flex flex-col gap-8">
@@ -67,6 +72,11 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
           ))}
         </ol>
       </div>
+
+      <SideBySideTable companies={shown} columns={columns} today={today} />
+      {companies.length > SIDE_BY_SIDE_MAX && (
+        <p className="-mt-6 text-xs text-muted">Side by side shows the first {SIDE_BY_SIDE_MAX} companies; the financial comparison below covers all of them.</p>
+      )}
 
       <ConclusionPanel conclusion={result.assessment.conclusion} label={label} />
       <PeriodsTable result={result} label={label} />

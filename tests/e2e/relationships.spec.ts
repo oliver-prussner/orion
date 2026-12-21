@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 
@@ -58,7 +58,7 @@ test("link a company to a competitor and a commodity, see related companies, end
   await expect(related).toContainText(`ASX:${b} (competes with)`);
   await expect(related).toContainText(`ASX:${c} (linked through ${commodity})`);
 
-  const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 
   // The commodity's own page lists both companies (one entity despite the different letter case).

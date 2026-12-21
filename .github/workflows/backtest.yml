@@ -9,17 +9,24 @@ on:
     branches: [main]
     paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts"]
   workflow_dispatch:
+    inputs:
+      part:
+        description: "prescreen (SEC figures, about 10 minutes) or returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret)"
+        type: choice
+        options: [prescreen, returns]
+        default: prescreen
 
 permissions:
   contents: read
 
 concurrency:
-  group: backtest
+  group: backtest-${{ inputs.part || 'prescreen' }}
   cancel-in-progress: false
 
 jobs:
   prescreen:
     name: Pre-screen backtest
+    if: github.event_name == 'push' || inputs.part == 'prescreen'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -34,3 +41,25 @@ jobs:
           RUN_BACKTEST: "1"
           SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
         run: npx vitest run scripts/backtest/prescreen.test.ts --reporter=verbose
+
+  returns:
+    # Share returns (D-048): paced to the free Tiingo plan, prices kept in memory only (never cached or uploaded: the repository is public).
+    name: Share-return backtest
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'returns'
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Run share-return backtest
+        env:
+          RUN_RETURNS: "1"
+          TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        run: |
+          if [ -z "$TIINGO_API_KEY" ]; then echo "::warning::TIINGO_API_KEY secret is not set, so the share-return backtest is skipped"; exit 0; fi
+          npx vitest run scripts/backtest/returns.test.ts --reporter=verbose

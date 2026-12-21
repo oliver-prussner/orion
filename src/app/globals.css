@@ -38,3 +38,27 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
 }
+
+/*
+ * Phones: a wide table scrolls inside its own box instead of pushing the whole
+ * page sideways. Most tables are already wrapped in an overflow-x-auto div;
+ * this covers the rest in one place.
+ */
+@media (max-width: 767px) {
+  main table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}
+
+/* Screen-reader-only text (position: absolute) inside a scrolling box must not widen the page. */
+main table,
+main .overflow-x-auto {
+  position: relative;
+}
+
+/* Code fields show capitals as you type; their "e.g. BHP" hint keeps its own case. */
+input.uppercase::placeholder {
+  text-transform: none;
+}

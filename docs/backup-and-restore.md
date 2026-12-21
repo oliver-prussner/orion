@@ -4,7 +4,7 @@ Issue #10, ARCHITECTURE §9, D-015. Supabase's free plan has no backups, so GitH
 
 ## What runs
 
-Workflow `.github/workflows/backup.yml` ("Database backup"), every day at 16:00 UTC (03:00 Sydney in summer):
+Workflow `.github/workflows/backup.yml` ("Database backup"), every day at 15:41 UTC (02:41 Sydney in summer; off the hour because GitHub drops many scheduled runs at :00):
 
 1. **Export.** `pg_dump` of the `public` schema (all Orion tables, row-level security policies, triggers) and Drizzle's `drizzle` schema (which migrations are applied), plus the ids and emails from Supabase's `auth.users` (Orion's `users` table points at them), plus a row count per table.
 2. **Encrypt.** The three files are packed and encrypted with AES-256 using the `BACKUP_PASSPHRASE` secret, and kept as a workflow artifact: Sunday's (UTC) for 90 days, the others for 30. The repository is public since 2026-12-19, so anyone signed in to GitHub could download an artifact: the encryption is what protects it, and the logs show only how many tables were exported, never row counts or data.

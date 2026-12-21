@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
@@ -76,8 +76,10 @@ test("value a security with three scenarios, then save a second version", async 
   // Reverse DCF: a price below the base value needs less growth than entered.
   await expect(page.getByText(/^Revenue growth: the price needs .* against your 10\.0% \(.* less\)/)).toBeVisible();
   await expect(page.getByText(/^EBIT margin: the price needs .* against your 20\.0%/)).toBeVisible();
+  // Worked out again at the latest price; no stored statements for this made-up company.
+  await expect(page.getByRole("note", { name: "What today's price assumes" })).toContainText(/the price assumes .* revenue growth a year for \d+ years, against 10\.0% in your base case; no stored history to compare with\./);
   await expect(page.getByRole("table", { name: /Value per share by discount rate/ })).toContainText("17.31");
-  const axe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
   // A second version needs a reason and keeps the first.
@@ -187,7 +189,7 @@ test("value a company against its peers' multiples and save the version", async 
   const row = section.getByRole("row", { name: /EV \/ revenue/ });
   await expect(row).toContainText("13.00 / 18.00 / 23.00");
   await expect(row).toContainText("10.0% vs median");
-  await expect(new AxeBuilder({ page }).include("#comparables").analyze().then((r) => r.violations)).resolves.toEqual([]);
+  await expect((await axeBuilder(page)).include("#comparables").analyze().then((r) => r.violations)).resolves.toEqual([]);
 
   await section.getByRole("button", { name: "Save comparables version" }).click();
   await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
@@ -309,7 +311,7 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   await expect(page.getByRole("table", { name: "Projects, value if developed and chance of development" }).getByRole("row", { name: /^Project A/ })).toContainText("40.0");
   await expect(page.getByText(/existing holders keep 66\.7% of the company/)).toBeVisible();
   await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("84.4%");
-  const axe = await new AxeBuilder({ page }).analyze();
+  const axe = await (await axeBuilder(page)).analyze();
   expect(axe.violations).toEqual([]);
 
   // The next version starts from this one on the explorer form.
@@ -342,5 +344,5 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   const milestones = page.getByRole("table", { name: /Project B: milestones at 10\.0% a year/ });
   await expect(milestones.getByRole("row", { name: /^Phase 3/ })).toContainText("40.0%");
   await expect(page.getByText(/risk-adjusted value \(rNPV\) 39\.7/)).toBeVisible();
-  expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+  expect((await (await axeBuilder(page)).analyze()).violations).toEqual([]);
 });

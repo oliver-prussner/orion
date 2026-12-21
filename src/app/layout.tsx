@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <ModuleNav />
           </Suspense>
         </aside>
-        <main id="main" tabIndex={-1} className="flex-1 focus:outline-none">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">{children}</main>
         <ServiceWorkerRegistration />
       </body>
     </html>

@@ -142,6 +142,263 @@ export const QUALITY_EXPLORER_V1: ScoreTemplate = {
   ],
 };
 
+const metric = (key: string, label: string, unit: string, anchors: readonly [string, number][]) => ({
+  key,
+  label,
+  kind: "metric" as const,
+  unit,
+  anchors: anchors.map(([at, score]) => ({ at, score })),
+});
+
+/** Shared judgement rows, worded as in the standard template. */
+const capitalAllocation = rubric("capital_allocation", "Capital allocation record", ["Value-destroying deals or raises", "Mixed, some costly mistakes", "Sensible, unremarkable", "Disciplined: buybacks cheap, raises dear", "Outstanding long record"]);
+const governance = rubric("governance", "Governance", ["Serious red flags", "Several concerns", "Ordinary", "Clean, independent board", "Exemplary disclosure and pay"]);
+const insiderAlignment = rubric("insider_alignment", "Insider ownership and buying", ["Insiders selling heavily", "Little ownership", "Meaningful ownership", "Large ownership", "Large ownership and recent on-market buying"]);
+
+export const QUALITY_PRODUCER_V1: ScoreTemplate = {
+  id: "quality-producer",
+  version: 1,
+  kind: "quality",
+  label: "Quality: resource producer (miners and energy companies in production)",
+  pillars: [
+    {
+      key: "asset_quality",
+      label: "Asset quality and cost position",
+      weight: 25,
+      why: "Low-cost, long-life assets survive the bottom of the cycle; high-cost ones are the first to close.",
+      subFactors: [
+        metric("reserve_life_years", "Reserve life at current production", "years", [["5", 0], ["10", 5], ["20", 10]]),
+        rubric("cost_position", "Cost position (all-in sustaining cost against the industry curve)", ["Top quartile cost (most expensive)", "Third quartile", "Second quartile", "Lowest quartile", "Lowest decile"]),
+        rubric("asset_diversity", "Number and spread of operating assets", ["One asset, one pit", "One asset", "Two assets", "Several assets", "Diversified portfolio across regions"]),
+      ],
+    },
+    {
+      key: "financial_strength",
+      label: "Financial strength",
+      weight: 25,
+      why: "Commodity prices swing; a strong balance sheet is what lets a producer keep going through a downturn without a dilutive raise.",
+      subFactors: [
+        metric("net_debt_to_ebitda", "Net debt / EBITDA", "times (negative = net cash)", [["0", 10], ["1.5", 5], ["3", 0]]),
+        metric("interest_cover", "EBIT / interest expense", "times", [["2", 0], ["5", 5], ["12", 10]]),
+        metric("cash_conversion", "Free cash flow / net profit, 3-year average", "fraction", [["0.2", 0], ["0.7", 5], ["1", 10]]),
+        metric("share_growth_3y", "Share count growth a year, 3 years", "fraction a year", [["0", 10], ["0.05", 5], ["0.15", 0]]),
+      ],
+    },
+    {
+      key: "operations",
+      label: "Operating record",
+      weight: 20,
+      why: "Hitting production and cost guidance year after year shows the assets and team are what they claim.",
+      subFactors: [
+        metric("guidance_delivery", "Share of production and cost guidance met", "fraction", [["0.4", 0], ["0.7", 5], ["0.9", 10]]),
+        metric("roic_5y", "Return on invested capital, 5-year average (through the cycle)", "fraction (0.12 = 12%)", [["0.03", 0], ["0.08", 5], ["0.15", 10]]),
+        rubric("operating_record", "Safety, outages and ramp-ups", ["Serious incidents or failed ramp-up", "Repeated outages", "Ordinary", "Reliable", "Industry-leading reliability"]),
+      ],
+    },
+    {
+      key: "management",
+      label: "Management and capital allocation",
+      weight: 15,
+      why: "Producers destroy most value through acquisitions and projects bought at the top of the cycle.",
+      subFactors: [capitalAllocation, insiderAlignment, governance],
+    },
+    {
+      key: "commodity_jurisdiction",
+      label: "Commodity and jurisdiction",
+      weight: 15,
+      why: "Price and sovereign risk sit outside the company's control but decide its economics.",
+      subFactors: [
+        rubric("commodity_outlook", "Commodity outlook", ["Structural oversupply", "Weak", "Balanced", "Tightening", "Structural deficit"]),
+        rubric("jurisdiction", "Jurisdiction", ["High sovereign risk", "Elevated risk", "Moderate", "Stable", "Tier-one mining jurisdiction"]),
+      ],
+    },
+  ],
+};
+
+export const QUALITY_BIOTECH_V1: ScoreTemplate = {
+  id: "quality-biotech",
+  version: 1,
+  kind: "quality",
+  label: "Quality: biotech or medtech before steady revenue",
+  pillars: [
+    {
+      key: "pipeline",
+      label: "Pipeline and evidence",
+      weight: 30,
+      why: "Value depends on products reaching patients; each trial stage and each independent validation removes a reason they may not.",
+      subFactors: [
+        rubric("lead_stage", "Stage of the lead product", ["Preclinical", "Phase 1", "Phase 2", "Phase 3 or pivotal", "Approved and launching"]),
+        rubric("clinical_data", "Strength of the clinical data so far", ["Failed or no data", "Weak or uncontrolled", "Encouraging, small trials", "Clear benefit in controlled trials", "Clear benefit confirmed in large trials"]),
+        rubric("pipeline_breadth", "Breadth of the pipeline", ["One asset, one indication", "One asset, a few indications", "Two assets", "Several assets", "Platform producing new candidates"]),
+        rubric("partner_validation", "Validation by partners or regulators", ["None", "Small academic grants", "Small licensing deal", "Deal with a major pharma or device company", "Several major deals or breakthrough designation"]),
+      ],
+    },
+    {
+      key: "funding",
+      label: "Funding runway and dilution",
+      weight: 25,
+      why: "Most biotechs fail by running out of money before the data arrive; dilution decides how much of any success shareholders keep.",
+      subFactors: [
+        metric("runway_quarters", "Quarters of cash at current spend (Appendix 4C)", "quarters", [["4", 0], ["8", 5], ["16", 10]]),
+        metric("dilution_3y", "Share count growth a year, 3 years", "fraction a year", [["0.05", 10], ["0.2", 5], ["0.5", 0]]),
+      ],
+    },
+    {
+      key: "market",
+      label: "Market and competition",
+      weight: 20,
+      why: "An approved product is only worth what doctors, patients and payers will use and pay for.",
+      subFactors: [
+        rubric("addressable_market", "Size of the addressable market", ["Tiny niche", "Small", "Mid-sized", "Large", "Very large and underserved"]),
+        rubric("competitive_intensity", "Competition for the same patients", ["Many approved alternatives", "Several strong rivals", "A few rivals", "First or best in class", "No effective alternative"]),
+        rubric("reimbursement", "Path to being paid for (PBS, Medicare, insurers)", ["No clear path", "Uncertain", "Likely with conditions", "Clear precedent", "Already reimbursed"]),
+      ],
+    },
+    {
+      key: "management",
+      label: "Management and governance",
+      weight: 15,
+      why: "Teams that have taken products through approval before do it again more often, and honest disclosure matters most where outcomes are binary.",
+      subFactors: [
+        rubric("track_record", "Approvals or exits by this team", ["None and promoters only", "Little relevant experience", "Some relevant experience", "Has taken one product through", "Several successes"]),
+        metric("insider_ownership", "Board and management ownership", "fraction of shares", [["0.01", 0], ["0.05", 5], ["0.15", 10]]),
+        governance,
+      ],
+    },
+    {
+      key: "regulatory_ip",
+      label: "Regulatory path and patents",
+      weight: 10,
+      why: "Patent life sets how long any success pays; a clear regulatory path shortens the wait.",
+      subFactors: [
+        rubric("ip_life", "Patent protection on the lead product", ["Expired or none", "Under 5 years", "5 to 10 years", "10 to 15 years", "Over 15 years, several families"]),
+        rubric("regulatory_pathway", "Regulatory pathway", ["Unclear", "Standard, long", "Standard", "Accelerated or orphan designation", "Breakthrough or priority review"]),
+      ],
+    },
+  ],
+};
+
+export const QUALITY_BANK_V1: ScoreTemplate = {
+  id: "quality-bank",
+  version: 1,
+  kind: "quality",
+  label: "Quality: bank or lender",
+  pillars: [
+    {
+      key: "profitability",
+      label: "Profitability",
+      weight: 25,
+      why: "A bank's value rests on earning more on its equity than that equity costs, efficiently.",
+      subFactors: [
+        metric("roe_5y", "Return on equity, 5-year average", "fraction", [["0.06", 0], ["0.1", 5], ["0.15", 10]]),
+        metric("cost_to_income", "Cost-to-income ratio", "fraction", [["0.4", 10], ["0.5", 5], ["0.65", 0]]),
+        metric("net_interest_margin", "Net interest margin", "fraction", [["0.015", 0], ["0.02", 5], ["0.03", 10]]),
+      ],
+    },
+    {
+      key: "capital_liquidity",
+      label: "Capital and liquidity",
+      weight: 25,
+      why: "Banks are leveraged many times over; capital and liquidity decide whether a bad year is survivable without a raise or rescue.",
+      subFactors: [
+        metric("cet1_ratio", "CET1 capital ratio", "fraction", [["0.09", 0], ["0.11", 5], ["0.13", 10]]),
+        metric("liquidity_coverage", "Liquidity coverage ratio", "times", [["1", 0], ["1.2", 5], ["1.4", 10]]),
+        rubric("funding_mix", "Funding mix", ["Mostly short-term wholesale", "Heavy wholesale reliance", "Balanced", "Mostly deposits", "Stable retail deposits, little wholesale"]),
+      ],
+    },
+    {
+      key: "asset_quality",
+      label: "Asset quality",
+      weight: 25,
+      why: "Bad loans are where banks lose shareholders' money; fast growth into risky lending is how they make them.",
+      subFactors: [
+        metric("impaired_loans", "Impaired and 90-day past-due loans / gross loans", "fraction", [["0.003", 10], ["0.01", 5], ["0.03", 0]]),
+        rubric("loan_growth_risk", "Loan growth against the system", ["Far faster, into new risky segments", "Faster than system", "In line", "Slower, disciplined", "Disciplined through the cycle"]),
+        rubric("loan_book_concentration", "Concentration of the loan book", ["One sector or region dominates", "Heavy concentration", "Moderate", "Spread", "Well diversified"]),
+      ],
+    },
+    {
+      key: "franchise",
+      label: "Franchise",
+      weight: 15,
+      why: "Cheap, sticky deposits and customer relationships are a bank's moat.",
+      subFactors: [
+        rubric("deposit_franchise", "Deposit franchise", ["Rate-chasing deposits", "Weak", "Ordinary", "Strong, loyal customers", "Dominant, low-cost deposits"]),
+        rubric("market_share", "Market share trend", ["Losing share fast", "Losing share slowly", "Stable", "Gaining", "Gaining fast in a growing market"]),
+      ],
+    },
+    {
+      key: "management",
+      label: "Management, conduct and capital allocation",
+      weight: 10,
+      why: "Conduct failures bring fines and remediation for years; capital allocation decides dividends and buybacks.",
+      subFactors: [capitalAllocation, governance],
+    },
+  ],
+};
+
+export const QUALITY_REIT_V1: ScoreTemplate = {
+  id: "quality-reit",
+  version: 1,
+  kind: "quality",
+  label: "Quality: property trust (A-REIT or REIT)",
+  pillars: [
+    {
+      key: "portfolio",
+      label: "Portfolio quality",
+      weight: 30,
+      why: "Well-located, fully let buildings on long leases to strong tenants are what keep distributions steady.",
+      subFactors: [
+        metric("occupancy", "Occupancy", "fraction", [["0.9", 0], ["0.95", 5], ["0.99", 10]]),
+        metric("wale_years", "Weighted average lease expiry", "years", [["2", 0], ["5", 5], ["10", 10]]),
+        rubric("asset_quality", "Location and grade of the buildings", ["Secondary, ageing assets", "Mostly secondary", "Mixed", "Mostly prime", "Prime, well located"]),
+        rubric("tenant_quality", "Tenant quality", ["Weak, concentrated tenants", "Some weak tenants", "Ordinary", "Mostly strong tenants", "Government and blue-chip tenants"]),
+      ],
+    },
+    {
+      key: "capital",
+      label: "Capital strength",
+      weight: 25,
+      why: "Property trusts fail through debt, not empty buildings: gearing and refinancing risk decide survival when values fall.",
+      subFactors: [
+        metric("gearing", "Gearing (net debt / total tangible assets)", "fraction", [["0.25", 10], ["0.35", 5], ["0.45", 0]]),
+        metric("interest_cover", "Interest cover", "times", [["2", 0], ["3.5", 5], ["5", 10]]),
+        metric("debt_maturity_years", "Weighted average debt maturity", "years", [["2", 0], ["4", 5], ["6", 10]]),
+        metric("hedged_share", "Share of debt fixed or hedged", "fraction", [["0.3", 0], ["0.6", 5], ["0.9", 10]]),
+      ],
+    },
+    {
+      key: "income",
+      label: "Income growth",
+      weight: 20,
+      why: "Distributions should grow with rents and be paid from cash earnings, not borrowings.",
+      subFactors: [
+        metric("ffo_growth_3y", "Funds from operations per unit growth a year, 3 years", "fraction a year", [["0", 0], ["0.03", 5], ["0.06", 10]]),
+        metric("payout_ratio", "Distribution / adjusted funds from operations", "fraction", [["0.75", 10], ["0.9", 5], ["1", 0]]),
+        rubric("rent_reversion", "Rent reviews and re-leasing spreads", ["Rents falling sharply", "Rents falling", "Flat", "Fixed increases above inflation", "Strong positive re-leasing spreads"]),
+      ],
+    },
+    {
+      key: "management",
+      label: "Management and structure",
+      weight: 15,
+      why: "External managers paid on assets under management can grow the trust at unitholders' expense.",
+      subFactors: [
+        rubric("structure", "Management structure and fees", ["External, high fees, conflicts", "External, ordinary fees", "External, aligned fees", "Internal", "Internal, low cost, high ownership"]),
+        capitalAllocation,
+        governance,
+      ],
+    },
+    {
+      key: "sector",
+      label: "Property sector",
+      weight: 10,
+      why: "Demand differs by sector: warehouses, offices, shopping centres and childcare face different futures.",
+      subFactors: [rubric("sector_outlook", "Outlook for the trust's main property sector", ["Structural decline", "Weak", "Stable", "Growing", "Strong structural growth"])],
+    },
+  ],
+};
+
 export const OPPORTUNITY_V1: ScoreTemplate = {
   id: "opportunity",
   version: 1,

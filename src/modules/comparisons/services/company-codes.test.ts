@@ -20,4 +20,9 @@ describe("parseCompanyCodes", () => {
     expect(parseCompanyCodes("BHP", 10)).toMatchObject({ ok: false, message: "Enter at least two companies." });
     expect(parseCompanyCodes("A B C", 2)).toMatchObject({ ok: false, message: "Compare at most 2 companies at a time." });
   });
+
+  it("allows fewer typed codes when companies were ticked", () => {
+    expect(parseCompanyCodes("BHP", 10, 0)).toEqual({ ok: true, codes: [{ exchange: "ASX", ticker: "BHP" }] });
+    expect(parseCompanyCodes("", 10, 0)).toEqual({ ok: true, codes: [] });
+  });
 });
