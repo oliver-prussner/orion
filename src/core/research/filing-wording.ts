@@ -105,12 +105,15 @@ export function yearEarlier<T extends { form: string; reportDate: string | null 
 }
 
 /**
- * A report changed a lot when both measures fall at or under these values, the
- * lowest fifth of listed US companies, as in the study. TO BE MEASURED.
+ * A report changed a lot when both measures fall at or under these values: the
+ * most changed fifth, as in the study. Measured on 2026-12-24 over 98 annual and
+ * 101 quarterly reports of companies spread evenly over SEC's list of listed
+ * ones ("Provider evaluation" workflow, part `wording`). At the 20th percentile
+ * annual reports had 0.9979 and 0.849, quarterly ones 0.9908 and 0.704.
  */
 export const WORDING_CUTOFFS: Readonly<Record<"10-K" | "10-Q", { readonly cosine: number; readonly jaccard: number }>> = {
-  "10-K": { cosine: 0, jaccard: 0 },
-  "10-Q": { cosine: 0, jaccard: 0 },
+  "10-K": { cosine: 0.998, jaccard: 0.85 },
+  "10-Q": { cosine: 0.991, jaccard: 0.7 },
 };
 
 export function changedALot(form: "10-K" | "10-Q", c: WordingChange): boolean {

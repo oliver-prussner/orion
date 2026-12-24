@@ -238,7 +238,7 @@ export interface WordingChangeNotice {
 
 /** A report whose wording changed more than about four in five listed companies' do (core/research/filing-wording). */
 export function wordingChangedSignal(n: WordingChangeNotice): Signal {
-  const what = `The ${n.form} filed ${n.filedOn} is worded very differently from the one a year earlier: ${pct(toDecimal(n.jaccard).times(100))} of the words used appear in both`;
+  const what = `The wording of the ${n.form} filed ${n.filedOn} changed more from a year earlier than about four in five listed companies' reports do (${pct(toDecimal(n.jaccard).times(100))} of the different words used appear in both)`;
   return {
     kind: "wording_changed",
     direction: "warning",

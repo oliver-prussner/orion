@@ -11,7 +11,7 @@ import { PermanentJobError, type JobHandler } from "../runner";
 import { filingsToEvents } from "./sync-sec-filings";
 
 export const SCAN_INSIDER_BUYING_JOB = "scan-insider-buying";
-/** Form 4s read for the day at most, companies with the most filings first. */
+/** Form 4s read for the day at most, companies with the most filings first (391 to 629 a day, 21 to 23 December 2026). */
 export const SCAN_FORM4_LIMIT = 1200;
 /** Companies with a purchase that day whose last 30 days are read, at most. */
 export const SCAN_COMPANY_LIMIT = 40;
@@ -32,7 +32,7 @@ function isWeekday(day: PlainDate): boolean {
 /**
  * Daily job (D-057): reads every Form 4 SEC received the day before from
  * companies on NASDAQ and NYSE, and looks for several directors or officers of
- * one company buying on market within 30 days. The strongest few become ideas,
+ * one company buying on market within 30 days. The strongest one becomes an idea,
  * so ollie hears about companies nobody follows yet. Runs in the Sydney
  * afternoon: SEC publishes a day's index late in the evening, New York time.
  */
@@ -56,7 +56,7 @@ export function scanInsiderBuyingHandler(deps: {
     const out: { item: T; value: R }[] = [];
     let failed = 0;
     for (let i = 0; i < items.length; i += GROUP) {
-      const [results] = await Promise.all([Promise.allSettled(items.slice(i, i + GROUP).map(read)), i + GROUP < items.length ? pause(GROUP_MS) : undefined]);
+      const [results] = await Promise.all([Promise.allSettled(items.slice(i, i + GROUP).map(read)), pause(GROUP_MS)]);
       results.forEach((r, n) => {
         if (r.status === "fulfilled") return void out.push({ item: items[i + n]!, value: r.value });
         if (!(r.reason instanceof ProviderError) || r.reason.kind === "rate_limited") throw r.reason;
@@ -116,7 +116,7 @@ export function scanInsiderBuyingHandler(deps: {
       }
     }
 
-    // Step 3: the strongest few become signals. A company already signalled this month adds nothing and doesn't use up a place.
+    // Step 3: the strongest become signals, up to the daily limit. A company already signalled this month adds nothing and doesn't use up a place.
     let signals = 0;
     let opened = 0;
     for (const c of clusters.toSorted((a, b) => byStrength(a.cluster, b.cluster))) {

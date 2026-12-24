@@ -379,3 +379,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** free-text lessons (can't be counted); letting a review change the estimate's weights (one story would move the numbers); drafts ollie must confirm, as in D-035 (many clicks for something that changes no figure or thesis).
 - **Trade-offs:** The cause is Claude's judgement, made with hindsight. "No clear cause" is on the list so luck can be called luck. It will take months before anything repeats five times.
 - **Date:** 2026-12-24. **Status:** Decided (asked for by ollie; free).
+
+## D-056 A report whose wording changed unusually much is a warning
+- **Decision:** Each new 10-K and 10-Q of a followed US company is compared with the same form a year earlier (daily job `compare-filing-wording`). Orion counts words, leaving out numbers and tables of figures, and measures how alike the counts are (cosine) and what share of the different words both use (Jaccard). It warns when both fall in the most changed fifth: at or under 0.998 and 0.85 for a 10-K, 0.991 and 0.70 for a 10-Q. The cut-offs were measured on 199 reports of companies spread over SEC's list on 2026-12-24. The estimate uses half the low end of the gap in "Lazy Prices", for three months.
+- **Why:** ollie asked for tone shifts between reports. The study found that companies changing their reports most went on to do worse, with no reaction on the day.
+- **Alternatives:** asking an AI to judge the tone (costs money and can't be repeated exactly); scoring by lists of negative words (planned as an addition on the same documents); the study's own cut-offs (it sorts all companies each quarter, which would mean reading every filing).
+- **Trade-offs:** Word counts can't tell a merger or a new accounting rule from bad news, and the signal says so. The sample is one date. The study compared changers with non-changers, not with the market, so the size used is Orion's cautious reading. About one report in five or fewer will warn.
+- **Date:** 2026-12-25. **Status:** Decided (asked for by ollie; free).
+
+## D-057 Orion scans every listed US company for insiders buying together
+- **Decision:** The daily job `scan-insider-buying` reads SEC's index of the day before and every Form 4 from companies on NASDAQ and NYSE. When at least 3 directors or officers of one company bought on market within 30 days, for US$200,000 or more together and not all at one price, it is a candidate. The strongest new one each day, by number of buyers and then money, is added to Orion as an idea with an `insider_buying` signal. The filings are read but not kept; the purchases behind a signal are stored as events with links.
+- **Why:** ollie wants to hear about shares early, and until now signals only covered companies already in Orion. Over three days, 26 to 36 companies a day had an insider buying and 2 to 5 met this rule.
+- **Alternatives:** SEC's quarterly insider data sets (months late); the followed-company rule of 2 buyers or one US$100,000 purchase (many a day across the market); several companies a day (marking each takes about six price calls a year from the free allowance of 20 calls a day, so following three a day would crowd out ollie's own companies).
+- **Trade-offs:** A company beaten by a stronger one that day is only seen if another insider buys on a later day. A day SEC publishes late is missed, and the job's result says so. The effect used is the average for all insider purchases, not for groups.
+- **Date:** 2026-12-25. **Status:** Decided (asked for by ollie; free).

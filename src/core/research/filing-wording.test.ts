@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareWording, filingWords, MIN_WORDS, yearEarlier } from "./filing-wording";
+import { changedALot, compareWording, filingWords, MIN_WORDS, yearEarlier } from "./filing-wording";
 
 const repeat = (words: string[], n: number) => Array.from({ length: n }, (_, i) => words[i % words.length]!);
 
@@ -25,6 +25,17 @@ describe("compareWording", () => {
     expect(c.jaccard).toBeCloseTo(1 / 3, 10);
   });
   it("does not compare a short document", () => expect(compareWording(["a"], repeat(["a"], MIN_WORDS))).toBeNull());
+});
+
+describe("changedALot", () => {
+  const change = (cosine: number, jaccard: number) => ({ cosine, jaccard, words: 20000, wordsBefore: 20000 });
+  it("needs both measures at or under the form's cut-off", () => {
+    expect(changedALot("10-K", change(0.998, 0.85))).toBe(true);
+    expect(changedALot("10-K", change(0.9981, 0.6))).toBe(false);
+    expect(changedALot("10-K", change(0.99, 0.851))).toBe(false);
+    expect(changedALot("10-Q", change(0.995, 0.6))).toBe(false);
+    expect(changedALot("10-Q", change(0.98, 0.65))).toBe(true);
+  });
 });
 
 describe("yearEarlier", () => {

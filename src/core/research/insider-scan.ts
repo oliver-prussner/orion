@@ -5,7 +5,9 @@ import type { Form4Summary } from "@/core/marketdata";
  * Which US companies' insiders are buying together, across the whole market
  * (D-057): the companies nobody follows yet. Stricter than the rule for
  * followed companies (signals.ts), because a handful of insiders buy somewhere
- * every day and only the unusual ones are worth ollie's time.
+ * every day and only the unusual ones are worth ollie's time. Measured over 21
+ * to 23 December 2026 ("Provider evaluation" workflow, part `insider-scan`): 26
+ * to 36 listed companies a day had an insider buying, and 2 to 5 met this rule.
  */
 export const INSIDER_SCAN = {
   /** Different directors or officers buying on market within `days`. */
@@ -13,8 +15,8 @@ export const INSIDER_SCAN = {
   days: 30,
   /** Together, in US dollars. */
   totalUsd: "200000",
-  /** New companies a day at most, the most buyers first. */
-  newCompaniesPerDay: 3,
+  /** New companies a day at most, the most buyers first: each needs about six of the free price calls a year to be marked. */
+  newCompaniesPerDay: 1,
 } as const;
 
 export interface InsiderPurchaseFiling {
