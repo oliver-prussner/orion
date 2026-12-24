@@ -56,6 +56,8 @@ export const SIGNAL_KINDS = [
   "price_below_bear_case",
   "discovery_prescreen",
   "discovery_inflection",
+  "trial_stopped",
+  "serious_recall",
   "insider_buying",
   "late_report",
   "auditor_change",
@@ -76,6 +78,8 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   price_below_bear_case: "Price below the bear case",
   discovery_prescreen: "Discovery pre-screen",
   discovery_inflection: "Business turning up",
+  trial_stopped: "Clinical trial stopped early",
+  serious_recall: "Serious product recall (FDA Class I)",
   insider_buying: "US insiders buying",
   late_report: "Late financial report",
   auditor_change: "Auditor change",
@@ -628,6 +632,58 @@ export function inflectionSignal(p: InflectionSignalInput): Signal {
       what_happened: answer(`${what}.`, "analytical_inference"),
       evidence: answer(`${p.lines.join("; ")} (SEC XBRL frames, computed by Orion).`, "company_reported"),
       first_available: firstAvailable(p.periodEnd, `end of the ${p.period} figures; filed with the SEC within about 90 days after`, "company_reported"),
+    },
+  };
+}
+
+// --- Public records: clinical trials and FDA recalls ------------------------
+
+export interface StoppedTrial {
+  readonly nctId: string;
+  readonly title: string;
+  /** e.g. "Phase 3 study terminated: futility at interim analysis" (trialChanges). */
+  readonly summary: string;
+  readonly sponsor: string;
+  /** When the registry published the update. */
+  readonly postedOn: PlainDate;
+}
+
+/** A late-stage study of a held or watched company stopped early: a warning, never a buy idea. */
+export function trialStoppedSignal(t: StoppedTrial): Signal {
+  const what = `${t.sponsor}: ${t.summary} (${t.nctId}, ${t.title.slice(0, 160)})`;
+  return {
+    kind: "trial_stopped",
+    direction: "warning",
+    summary: what,
+    firstAvailableOn: t.postedOn,
+    card: {
+      what_happened: answer(`${what}.`, "verified_fact"),
+      first_available: firstAvailable(t.postedOn, `ClinicalTrials.gov posted the update to ${t.nctId}`, "verified_fact"),
+    },
+  };
+}
+
+export interface SeriousRecall {
+  readonly recallNumber: string;
+  readonly firm: string;
+  readonly product: "drug" | "device";
+  readonly description: string;
+  readonly reason: string;
+  /** Date of the FDA enforcement report, when the recall became public as classified. */
+  readonly reportedOn: PlainDate;
+}
+
+/** A Class I recall (reasonable chance of serious harm) by a held or watched company: a warning. */
+export function seriousRecallSignal(r: SeriousRecall): Signal {
+  const what = `FDA Class I ${r.product} recall ${r.recallNumber} by ${r.firm}: ${r.description.slice(0, 160)}. Reason: ${r.reason.slice(0, 200)}`;
+  return {
+    kind: "serious_recall",
+    direction: "warning",
+    summary: what,
+    firstAvailableOn: r.reportedOn,
+    card: {
+      what_happened: answer(`${what}.`, "verified_fact"),
+      first_available: firstAvailable(r.reportedOn, `the FDA enforcement report listed recall ${r.recallNumber}`, "verified_fact"),
     },
   };
 }

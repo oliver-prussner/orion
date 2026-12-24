@@ -57,6 +57,20 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     state: "In use: the hourly macro sync stores each decision",
     decision: "#250",
   },
+  {
+    id: "clinicaltrials-gov",
+    name: "ClinicalTrials.gov",
+    provides: "Late-stage industry trials that stopped early, finished or posted results",
+    state: "In use (free, no key): the daily public-records sync, matched to listed sponsors",
+    decision: "D-054",
+  },
+  {
+    id: "openfda",
+    name: "openFDA (US FDA recalls)",
+    provides: "Drug and device recalls, Class I flagged as serious",
+    state: "In use (free, no key): the daily public-records sync, matched to listed firms",
+    decision: "D-054",
+  },
 ];
 
 export function providerName(id: string): string {
