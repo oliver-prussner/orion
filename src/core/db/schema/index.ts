@@ -36,3 +36,4 @@ export * from "./picks";
 export * from "./timeline";
 export * from "./weighted-classifications";
 export * from "./signal-outlooks";
+export * from "./signal-reviews";

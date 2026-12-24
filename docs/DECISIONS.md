@@ -372,3 +372,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** a score from -10 to +10 by an AI (can't be marked, and costs API money); marking after 24 hours and 7 days (ordinary price moves drown the effect); the predictions ledger (needs a valuation version and has a single resolution).
 - **Trade-offs:** the 1-month mark is the earliest feedback, so learning takes months. Published effects come mostly from US shares and older years. Results depend on stored prices; a missing price is shown as waiting, never guessed.
 - **Date:** 2026-12-24. **Status:** Decided (asked for by ollie; free).
+
+## D-055 Measured signals get a post-mortem, and only repeated causes become lessons
+- **Decision:** Once a signal's result is measured, ollie's Claude finds out why through the connector (`list_signals_to_review`, `save_signal_review`) and saves one main cause from a fixed list, an explanation and dated sources (`signal_reviews`, migration 0070). The 3 and 12 month results are always reviewed; the 1 and 6 month ones only when they land outside the range that holds four times in five. A cause becomes a lesson, shown beside new signals of that kind, once at least 5 different signals share it and it covers half of the reviewed ones with that outcome. Lessons are words only: estimates move only with measured results (D-054). Reviews count without ollie confirming each one, are marked "not checked by ollie", and ollie can reject any of them.
+- **Why:** ollie asked Orion to go back, see whether it was right and why, and learn, while avoiding learning from one-off events.
+- **Alternatives:** free-text lessons (can't be counted); letting a review change the estimate's weights (one story would move the numbers); drafts ollie must confirm, as in D-035 (many clicks for something that changes no figure or thesis).
+- **Trade-offs:** The cause is Claude's judgement, made with hindsight. "No clear cause" is on the list so luck can be called luck. It will take months before anything repeats five times.
+- **Date:** 2026-12-24. **Status:** Decided (asked for by ollie; free).

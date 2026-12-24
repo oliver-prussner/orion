@@ -85,6 +85,7 @@ const EXPECTED_TRIGGERS = [
   "security_sectors.security_sectors_set_updated_at",
   "signal_outlooks.signal_outlooks_immutable",
   "signal_outlooks.signal_outlooks_owner",
+  "signal_reviews.signal_reviews_guard",
   "sources.sources_set_updated_at",
   "statement_drafts.statement_drafts_set_updated_at",
   "theses.theses_permanent",
