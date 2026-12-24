@@ -6,6 +6,9 @@ import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/o
 import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualityTemplate } from "../services/quality-score";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
+import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { proposalFormValues } from "@/core/research/score-templates";
+import { discardScoreDraftAction } from "./score-actions";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
 
 const ACTION_LABELS = {
@@ -105,10 +108,38 @@ function toFixedText(value: string): string {
   return Number.isFinite(n) ? String(Math.round(n * 10_000) / 10_000) : value;
 }
 
+/** Form values with a connector draft's proposals in place of its template's last run. */
+function withDraft(defaults: ScoreFormDefaults, draft: ScoreDraft | undefined): ScoreFormDefaults {
+  return draft ? { ...defaults, [draft.templateId]: proposalFormValues(draft) } : defaults;
+}
+
+function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
+  if (!draft) return null;
+  const given = Object.keys(draft.judgements).length + Object.keys(draft.metrics).length;
+  return (
+    <div role="note" aria-label="Proposed score" className="flex flex-col gap-1 rounded border border-border p-3 text-sm">
+      <p>
+        <span className="font-medium">Proposed by {draft.source}</span> on {draft.createdAt.toISOString().slice(0, 10)}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
+        what you disagree with and save the score as your own, or discard the proposal.
+      </p>
+      {draft.notes && <p className="text-muted">{draft.notes}</p>}
+      <form action={discardScoreDraftAction}>
+        <input type="hidden" name="draftId" value={draft.id} />
+        <button type="submit" className="underline">
+          Discard the proposal
+        </button>
+      </form>
+    </div>
+  );
+}
+
 /** Quality and opportunity scores for one security (D-041). */
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
-  const [quality, opportunity] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2)]);
+  const [quality, opportunity, drafts] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2), scoreDraftsRepository(db, userId).pending(securityId)]);
+  // Newest pending proposal of each kind; older ones stay listed until discarded or used.
+  const qualityDraft = drafts.find((d) => d.kind === "quality");
+  const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
   const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
   // Which quality template fits, from the sector and whether revenue is reported; a suggestion the form can change.
   const [sectors, statements] = await Promise.all([sectorsRepository(db, userId).forSecurities([securityId]), financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" })]);
@@ -131,19 +162,33 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
       <ScoreCard title="Quality" run={quality[0]} previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)} />
       <ScoreCard title="Opportunity" run={opportunity[0]} previous={opportunity[1]} />
       <details className="text-sm">
-        <summary className="cursor-pointer">{quality.length === 0 ? "Score quality" : "Score quality again"}</summary>
-        <div className="mt-3">
+        <summary className="cursor-pointer">
+          {quality.length === 0 ? "Score quality" : "Score quality again"}
+          {qualityDraft ? " (proposal waiting)" : ""}
+        </summary>
+        <div className="mt-3 flex flex-col gap-2">
+          <DraftNote draft={qualityDraft} />
           {suggestion && suggestedLabel && (
             <p className="mb-2 text-xs text-muted">
               Suggested template: {suggestedLabel} ({suggestion.why}).{quality[0] && quality[0].templateId !== suggestion.templateId ? " Your last score used another one, so that stays selected." : ""}
             </p>
           )}
-          <QualityScoreForm securityId={securityId} templates={templates} defaults={defaultsFrom(quality)} initialTemplate={quality[0]?.templateId ?? suggestion?.templateId ?? templates[0]!.id} />
+          <QualityScoreForm
+            securityId={securityId}
+            templates={templates}
+            defaults={withDraft(defaultsFrom(quality), qualityDraft)}
+            initialTemplate={qualityDraft?.templateId ?? quality[0]?.templateId ?? suggestion?.templateId ?? templates[0]!.id}
+            draftId={qualityDraft?.id}
+          />
         </div>
       </details>
       <details className="text-sm">
-        <summary className="cursor-pointer">{opportunity.length === 0 ? "Score opportunity" : "Score opportunity again"}</summary>
+        <summary className="cursor-pointer">
+          {opportunity.length === 0 ? "Score opportunity" : "Score opportunity again"}
+          {opportunityDraft ? " (proposal waiting)" : ""}
+        </summary>
         <div className="mt-3 flex flex-col gap-3">
+          <DraftNote draft={opportunityDraft} />
           <p className="text-muted">
             Orion works out {OPPORTUNITY_MEASURED_KEYS.size - gaps.length} of the {OPPORTUNITY_MEASURED_KEYS.size} measured factors from your latest valuation, stored prices and its
             own forecast track record when you save; give the judgements below. Choosing &quot;Breaks a policy limit&quot; for portfolio fit blocks a buy-candidate label.
@@ -161,8 +206,9 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
             kind="opportunity"
             securityId={securityId}
             templates={[{ id: opportunityTemplate.id, label: opportunityTemplate.label, fields: opportunityTemplate.fields }]}
-            defaults={defaultsFrom(opportunity)}
+            defaults={withDraft(defaultsFrom(opportunity), opportunityDraft)}
             initialTemplate={opportunityTemplate.id}
+            draftId={opportunityDraft?.id}
           />
         </div>
       </details>
