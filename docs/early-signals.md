@@ -44,6 +44,8 @@ Also watched: Australian and US federal government contracts (AusTender, CC BY 3
 
 Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read each afternoon (Sydney time) for several insiders buying together (D-057). New annual and quarterly reports of followed US companies are compared, word by word, with the same report a year earlier (D-056).
 
+ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying on market and new or growing holders (D-058). Index funds, custodians and banks' trading desks are left out.
+
 **Free, tested, being built:**
 
 | Source | What it gives | Terms |

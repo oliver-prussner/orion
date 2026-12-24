@@ -6,9 +6,10 @@ import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { directorBuyingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
+import { ASX_NOTICES_SOURCE, NoticeDetails } from "./read-asx-notices";
 
 export const SCAN_SIGNALS_JOB = "scan-signals";
 
@@ -21,8 +22,11 @@ export const SCAN_SIGNALS_JOB = "scan-signals";
  * short interest turning (ASIC short position events, once per report date).
  * US directors or officers buying on market (Form 4, at most once a month per
  * company), and late reports, auditor changes and withdrawn figures (once per filing).
- * Rules on ASX notices and 4C/5B reports are in core/research/signals and get
- * wired as those sources are stored.
+ * Directors of ASX companies buying on market (at most once a month per company)
+ * and new or growing substantial holders (once per notice), from the notices
+ * read-asx-notices has read (D-058).
+ * Rules on 4C/5B reports are in core/research/signals and get wired as that
+ * source is stored.
  * No provider calls.
  */
 export function scanSignalsHandler(deps: {
@@ -120,10 +124,26 @@ function insiderPurchase(e: OrionEvent): InsiderPurchase | null {
 async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
   const out: { securityId: string; signal: Signal; reference: string }[] = [];
   const purchases = new Map<string, InsiderPurchase[]>();
+  const directorTrades = new Map<string, DirectorTrade[]>();
   const flagsFrom = addDays(day, -SIGNAL_THRESHOLDS.redFlagDays);
   for (const e of await events.between(addDays(day, -SIGNAL_THRESHOLDS.insiderClusterDays), day)) {
     const bought = e.source === SEC_PROVIDER_ID ? insiderPurchase(e) : null;
     if (bought) for (const s of e.securities) purchases.set(s.id, [...(purchases.get(s.id) ?? []), bought]);
+    if (e.source === ASX_NOTICES_SOURCE) {
+      const n = NoticeDetails.safeParse(e.details);
+      if (!n.success) continue;
+      const trades = (n.data.directors ?? []).flatMap((t): DirectorTrade[] =>
+        t.status === "read" && t.side !== "other" && t.valueAud !== null ? [{ director: t.director, disclosedOn: e.occurredOn, onMarket: true, side: t.side, valueAud: t.valueAud }] : [],
+      );
+      const h = n.data.holding;
+      // Index funds and custodians cross 5% as money moves through them, which says nothing about the company.
+      const holder = h?.status === "read" && h.sameCompany && !h.passive && compareDates(e.occurredOn, flagsFrom) >= 0 ? substantialHolderSignal({ ...h, noticeOn: e.occurredOn }) : null;
+      for (const s of e.securities) {
+        if (trades.length > 0) directorTrades.set(s.id, [...(directorTrades.get(s.id) ?? []), ...trades]);
+        if (holder) out.push({ securityId: s.id, signal: holder, reference: `event:${e.id}` });
+      }
+      continue;
+    }
     if (e.source === WORDING_SOURCE) {
       const w = WordingDetails.safeParse(e.details);
       if (w.success && w.data.changedALot && compareDates(e.occurredOn, flagsFrom) >= 0) {
@@ -145,6 +165,10 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
     const signal = insiderBuyingSignal(buys, day);
     // One signal a month: later buys in the same month belong to the same story.
     if (signal) out.push({ securityId, signal, reference: `insider-buying:${signal.firstAvailableOn.slice(0, 7)}` });
+  }
+  for (const [securityId, trades] of directorTrades) {
+    const signal = directorBuyingSignal(trades, day);
+    if (signal) out.push({ securityId, signal, reference: `director-buying:${signal.firstAvailableOn.slice(0, 7)}` });
   }
   return out;
 }

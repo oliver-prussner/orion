@@ -460,7 +460,7 @@ export function substantialHolderSignal(n: SubstantialHolderNotice): Signal | nu
     firstAvailableOn: n.noticeOn,
     card: {
       what_happened: answer(`${what}.`, "company_reported"),
-      evidence: answer(`Substantial holder notice (Form 603/604) released ${n.noticeOn}.`, "company_reported"),
+      evidence: answer(`Substantial holder notice released ${n.noticeOn}.`, "company_reported"),
       first_available: firstAvailable(n.noticeOn, "the substantial holder notice", "company_reported"),
     },
   };
