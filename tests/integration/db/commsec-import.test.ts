@@ -96,6 +96,31 @@ describe("CommSec PDF import", () => {
     await expect(accountState(portfolio, account.id)).rejects.toThrow(/ABC|sell|units/i);
   });
 
+  it("imports a transactions CSV and skips trades already imported by another route", async () => {
+    const { portfolio } = deps();
+    const account = await portfolio.createAccount({ name: "CSV", broker: "CommSec", baseCurrency: "AUD" });
+    const note = { kind: "contract_note" as const, fileName: "C100000005.pdf", bytes: buildPdf(syntheticNote({ confirmation: "100000005", date: "02/05/2025", settlement: "06/05/2025" })) };
+    await commitCommsecImport(deps(), ALICE, account.id, note);
+    const csv = [
+      "Date,Reference,Details,Debit($),Credit($),Balance($)",
+      "10/05/2025,C100000002,B 50 XYZ @ 8.000000  ,410.00,,0.00",
+      "02/05/2025,C100000005,B 120 XYZ @ 8.250000  ,1000.00,,410.00",
+      "01/05/2025,R100000009,Direct Transfer 000000 00000000 Drawer TEST,,1410.00,1410.00",
+    ].join("\r\n");
+    const file = { kind: "transactions_csv" as const, fileName: "Transactions.csv", bytes: new TextEncoder().encode(csv) };
+    const preview = await previewCommsecImport(deps(), account.id, file);
+    expect(preview.rows.map((r) => [r.draft.externalReference, r.status, r.security.status])).toEqual([
+      ["commsec:100000005", "already_imported", "matched"],
+      ["commsec:100000002", "new", "matched"],
+    ]);
+    expect(preview.notes.join(" ")).toMatch(/1 cash row/);
+    const result = await commitCommsecImport(deps(), ALICE, account.id, file);
+    expect(result.batch).toMatchObject({ source: "commsec_transactions_csv", status: "committed" });
+    expect(result.inserted).toHaveLength(1);
+    expect(result.inserted[0]).toMatchObject({ type: "buy", quantity: "50", price: "8", amount: "400.00", fees: "10.00", tradeDate: "2025-05-10" });
+    expect(result.skippedReferences).toEqual(["commsec:100000005"]);
+  });
+
   it("refuses accounts in other currencies", async () => {
     const { portfolio } = deps();
     const account = await portfolio.createAccount({ name: "USD", broker: "Other", baseCurrency: "USD" });
