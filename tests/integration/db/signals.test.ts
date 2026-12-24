@@ -87,10 +87,34 @@ describe("signals", () => {
     expect((await repo.history(ids.SGB!))[0]).toMatchObject({ source: "Orion signal: Short interest falling" });
   });
 
+  it("records insider buying once a month and SEC warnings once per filing, without opening an idea for a warning", async () => {
+    const sec = (id: string, on: string, kind: string, details: object) => ({ id, kind, source: "sec-edgar", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details, securities: [{ id: ids.SGA! }] });
+    const form4 = (id: string, on: string, owner: string, roles: string[], boughtValue: string) => sec(id, on, "insider_trade", { form: "4", insider: { owner, roles, officerTitle: null, boughtValue } });
+    const rows = [
+      form4("e1", "2026-12-15", "Made-up A", ["director"], "20000"),
+      form4("e2", "2026-12-17", "Made-up B", ["officer"], "30000"),
+      form4("e3", "2026-12-18", "Made-up Fund", ["ten_percent_owner"], "9000000"),
+      sec("e4", "2026-12-18", "filing", { form: "NT 10-Q", items: [] }),
+      sec("e5", "2026-11-25", "filing", { form: "8-K", items: ["4.01"] }),
+    ];
+    const handler = scanSignalsHandler({
+      users: async () => [BOB],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map() },
+      eventsFor: () => ({ between: async () => rows as never }),
+    });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 2, opened: 1 });
+    expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
+    const signals = await ideasRepository(db, BOB).signals(ids.SGA!);
+    expect(signals.map((s) => [s.kind, s.reference]).sort()).toEqual([["insider_buying", "insider-buying:2026-12"], ["late_report", "event:e4"]]);
+    expect(signals.find((s) => s.kind === "insider_buying")?.summary).toContain("US$ 50,000");
+  });
+
   it("keeps signals permanent and private", async () => {
     await expect(client.query("update idea_signals set summary = 'x'")).rejects.toThrow();
-    expect(await ideasRepository(db, BOB).signals()).toEqual([]);
-    const rows = await asUser(client, BOB, (c) => c.query("select * from idea_signals"));
+    expect(await ideasRepository(db, BOB).signals(ids.SGC!)).toEqual([]);
+    const rows = await asUser(client, BOB, (c) => c.query(`select * from idea_signals where user_id = '${ALICE}'`));
     expect(rows.rows).toEqual([]);
   });
 });

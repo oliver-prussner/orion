@@ -34,6 +34,12 @@ export const SIGNAL_THRESHOLDS = {
   /** Warning: short interest at or above the peak level after rising by half within this many days. */
   shortRiseShare: "0.5",
   shortRiseDays: 30,
+  /** US insiders buying on market (Form 4): 2+ directors or officers within this many days, or one buy of at least this many US dollars. */
+  insiderClusterDays: 30,
+  insiderClusterCount: 2,
+  insiderLargeBuyUsd: "100000",
+  /** Filings with an accounting red flag older than this are not turned into signals. */
+  redFlagDays: 14,
   /** Price below the bear case counts only for companies with at least this quality score, once scores exist. */
   bearCaseMinQuality: 65,
 } as const;
@@ -50,6 +56,10 @@ export const SIGNAL_KINDS = [
   "price_below_bear_case",
   "discovery_prescreen",
   "discovery_inflection",
+  "insider_buying",
+  "late_report",
+  "auditor_change",
+  "figures_unreliable",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -65,6 +75,10 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   price_below_bear_case: "Price below the bear case",
   discovery_prescreen: "Discovery pre-screen",
   discovery_inflection: "Business turning up",
+  insider_buying: "US insiders buying",
+  late_report: "Late financial report",
+  auditor_change: "Auditor change",
+  figures_unreliable: "Past figures no longer reliable",
 };
 
 export interface Signal {
@@ -134,6 +148,73 @@ export function directorBuyingSignal(trades: readonly DirectorTrade[], asOf: Pla
       what_happened: answer(`${what}.`, "company_reported"),
       evidence: answer(`Change of director's interest notices (Appendix 3Y): ${buys.map((b) => `${b.director} ${b.disclosedOn} ${money(b.valueAud, "A$")}`).join("; ")}.`, "company_reported"),
       first_available: firstAvailable(completedOn, "the notice that completed the signal", "company_reported"),
+    },
+  };
+}
+
+// --- US insider buying -------------------------------------------------------
+
+export interface InsiderPurchase {
+  readonly owner: string;
+  /** What the insider is to the company, e.g. "Chief Financial Officer" or "director". */
+  readonly role: string;
+  /** Date the Form 4 was filed, which is when the market could know. */
+  readonly filedOn: PlainDate;
+  readonly valueUsd: DecimalInput;
+}
+
+/** Directors or officers of a US company bought on market: several within 30 days, or one large buy. */
+export function insiderBuyingSignal(purchases: readonly InsiderPurchase[], asOf: PlainDate): Signal | null {
+  const t = SIGNAL_THRESHOLDS;
+  const from = addDays(asOf, -t.insiderClusterDays);
+  const buys = purchases
+    .filter((x) => toDecimal(x.valueUsd).gt(0) && compareDates(x.filedOn, from) > 0 && compareDates(x.filedOn, asOf) <= 0)
+    .sort((a, b) => compareDates(a.filedOn, b.filedOn));
+  // First available: the filing that completed the condition.
+  const owners = new Set<string>();
+  const completing = buys.find((b) => (owners.add(b.owner), owners.size >= t.insiderClusterCount || toDecimal(b.valueUsd).gte(t.insiderLargeBuyUsd)));
+  if (!completing) return null;
+  const count = new Set(buys.map((b) => b.owner)).size;
+  const total = buys.reduce((s, b) => s.plus(toDecimal(b.valueUsd)), toDecimal(0));
+  const what =
+    count >= t.insiderClusterCount
+      ? `${count} directors or officers bought shares on market within ${t.insiderClusterDays} days (${money(total, "US$")} in total)`
+      : `${completing.owner} (${completing.role}) bought ${money(completing.valueUsd, "US$")} of shares on market`;
+  return {
+    kind: "insider_buying",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: completing.filedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(`SEC Form 4 filings: ${buys.map((b) => `${b.owner} (${b.role}) ${b.filedOn} ${money(b.valueUsd, "US$")}`).join("; ")}.`, "company_reported"),
+      first_available: firstAvailable(completing.filedOn, "the Form 4 that completed the signal", "company_reported"),
+    },
+  };
+}
+
+// --- Accounting red flags ----------------------------------------------------
+
+export type AccountingRedFlag = "auditor_change" | "late_report" | "restatement";
+
+const RED_FLAG_SIGNALS: Record<AccountingRedFlag, { kind: SignalKind; what: string }> = {
+  late_report: { kind: "late_report", what: "Said a financial report will be late" },
+  auditor_change: { kind: "auditor_change", what: "Reported a change of auditor" },
+  restatement: { kind: "figures_unreliable", what: "Said past financial statements can no longer be relied on" },
+};
+
+/** A warning from a filing or announcement that carries an accounting red flag (core/automations/filing-flags finds them). */
+export function redFlagSignal(flag: AccountingRedFlag, filing: { readonly title: string; readonly releasedOn: PlainDate }): Signal {
+  const { kind, what } = RED_FLAG_SIGNALS[flag];
+  return {
+    kind,
+    direction: "warning",
+    summary: `${what} ("${filing.title}")`,
+    firstAvailableOn: filing.releasedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(`"${filing.title}", released ${filing.releasedOn}.`, "company_reported"),
+      first_available: firstAvailable(filing.releasedOn, "the filing", "company_reported"),
     },
   };
 }
