@@ -1,4 +1,4 @@
-import { SCENARIO_NAMES, toDecimal } from "@/core/finance";
+import { medianOfPasses, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
 import { SCENARIO_LABELS, YEARLY_FIELDS } from "./form-fields";
 
@@ -86,6 +86,7 @@ export function formToInputs(values: FormValues): ValuationInputs {
   );
 
   const weightsGiven = SCENARIO_NAMES.some((s) => (values[`weight.${s}`] ?? "").trim() !== "");
+  const weights = weightsGiven ? (Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]} probability %`)])) as Record<(typeof SCENARIO_NAMES)[number], string>) : undefined;
   const price = cleanNumber(values.price, "the share price", { optional: true });
   const candidate = {
     format: 1,
@@ -100,7 +101,8 @@ export function formToInputs(values: FormValues): ValuationInputs {
     nonOperatingAssets: cleanNumber(values.nonOperatingAssets, "non-operating assets", { optional: true }) ?? "0",
     sharesOutstanding: cleanNumber(values.sharesOutstanding, "diluted shares"),
     scenarios,
-    weights: weightsGiven ? Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]} probability %`)])) : undefined,
+    weights,
+    weightPasses: passesStillMedian(values.weightPasses, weights),
     price,
     priceDate: price && values.priceDate ? values.priceDate : undefined,
     requiredMarginOfSafety: percent(values.requiredMarginOfSafety || "25", "required margin of safety %"),
@@ -119,6 +121,23 @@ export function formToInputs(values: FormValues): ValuationInputs {
 export const pct = (fraction: string) => toDecimal(fraction).times(100).toDecimalPlaces(6).toString();
 
 /** The form values that reproduce `inputs` (used to start a new version from the latest one). */
+/**
+ * Three passes at the probabilities from a connector draft (issue #242) are
+ * kept only while the probabilities on the form are still their median; once
+ * ollie changes them, the passes no longer describe the forecast and are dropped.
+ */
+function passesStillMedian(raw: string | undefined, weights: Record<string, string> | undefined): ValuationInputs["weightPasses"] {
+  if (!raw?.trim() || !weights) return undefined;
+  let passes: ValuationInputs["weightPasses"];
+  try {
+    passes = JSON.parse(raw);
+    const median = medianOfPasses(passes!);
+    return SCENARIO_NAMES.every((n) => toDecimal(weights[n]!).equals(median.weights[n])) ? passes : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function inputsToForm(inputs: ValuationInputs): FormValues {
   const base = inputs.scenarios.base;
   const values: FormValues = {
@@ -152,5 +171,6 @@ export function inputsToForm(inputs: ValuationInputs): FormValues {
     }
     if (inputs.weights) values[`weight.${s}`] = pct(inputs.weights[s]);
   }
+  if (inputs.weightPasses) values.weightPasses = JSON.stringify(inputs.weightPasses);
   return values;
 }
