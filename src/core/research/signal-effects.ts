@@ -50,6 +50,10 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
   price_below_bear_case: none("The market may know something the valuation does not; check the bear case before treating the gap as a bargain."),
   discovery_prescreen: none("The screen reads past figures only and knows nothing about price, so a good company may already be fully priced."),
   discovery_inflection: none("One year of improvement often reverses, and the figures are months old when filed."),
+  trial_stopped: none(
+    "A study can stop for business reasons, slow enrolment or because it already met its goal, and a large drug maker has many studies, so one stop may not matter. The registry update can lag the company's own announcement.",
+  ),
+  serious_recall: none("Most recalls cover a few lots and cost little; the record often names a subsidiary, and the company may have disclosed it first."),
   insider_buying: {
     // 0.41% a month, the middle of the study's 0.37% to 0.47%, times the months.
     excess: { 1: "0.0041", 3: "0.0123", 6: "0.0246", 12: "0.0492" },
