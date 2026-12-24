@@ -59,6 +59,10 @@ Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read
 
 **Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
 
+## Report tone
+
+The daily wording comparison (`compare-filing-wording`) also counts cautious words in each 10-K and 10-Q and the same report a year earlier (`src/core/research/report-tone.ts`, Orion's own short list such as "headwinds", "impairment", "uncertainty", not a licensed dictionary). A rise of at least 5 hits per 10,000 words and a quarter, or a newly present "going concern" or "material weakness", becomes a `cautious_tone` warning. Orion has not read a study of its own list, so the estimate is centred on the market; a new severe phrase matters more than the rate.
+
 ## Company names
 
 Registers name companies, not share codes. `src/core/research/company-match.ts` matches the whole name only, ignoring legal endings, plus a short list of known subsidiaries. A name that fits two listings matches neither.

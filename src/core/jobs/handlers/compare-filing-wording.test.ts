@@ -24,7 +24,7 @@ const listed: Record<string, SecFiling[]> = {
   "1": [filing("new", "2027-02-03", "2026-12-31"), filing("old", "2026-02-04", "2025-12-31"), filing("lone", "2027-02-01", "2026-12-31", "10-Q")],
   "2": [filing("same", "2027-02-05", "2026-12-31"), filing("before", "2026-02-05", "2025-12-31")],
 };
-const text: Record<string, string> = { new: words("alpha"), old: words("beta"), same: words("alpha"), before: words("alpha") };
+const text: Record<string, string> = { new: words("alpha"), old: words("beta"), same: `${words("alpha")}<p>substantial doubt about our ability to continue as a going concern</p>`, before: words("alpha") };
 
 function setup(options: { perRun?: number; document?: (url: string) => Promise<string> } = {}) {
   const stored: ProviderEvent[] = [];
@@ -59,9 +59,12 @@ describe("compareFilingWordingHandler", () => {
   it("compares each new report with the one a year earlier, once", async () => {
     const { handler, stored, read } = setup();
     // The 10-Q has no earlier one to compare with, so it is left alone.
-    expect(await handler(ctx)).toMatchObject({ compared: 2, results: { "AAA 10-K": { changedALot: true }, "BBB 10-K": { changedALot: false } } });
+    expect(await handler(ctx)).toMatchObject({ compared: 2, results: { "AAA 10-K": { changedALot: true }, "BBB 10-K": { changedALot: false, toneShift: true } } });
     expect(read).toEqual(["new", "old", "same", "before"]);
-    expect(stored.map((e) => [e.externalId, e.materiality, e.securityIds])).toEqual([["new", "notable", ["id-AAA"]], ["same", "info", ["id-BBB"]]]);
+    // BBB's wording hardly changed, but it newly says "going concern": material, with the tone kept.
+    expect(stored.map((e) => [e.externalId, e.materiality, e.securityIds])).toEqual([["new", "notable", ["id-AAA"]], ["same", "material", ["id-BBB"]]]);
+    expect(WordingDetails.parse(stored[1]!.details).tone).toMatchObject({ rose: false, newSevere: ["going concern"] });
+    expect(stored[1]!.title).toContain('new this year: "going concern"');
     expect(WordingDetails.parse(stored[0]!.details)).toMatchObject({ form: "10-K", changedALot: true, jaccard: "0.0000", comparedWithFiledOn: "2026-02-04" });
     expect(await handler(ctx)).toMatchObject({ compared: 0, results: {} });
   });
