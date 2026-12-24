@@ -409,6 +409,8 @@ export interface SubstantialHolderNotice {
   /** Voting power before and after, in percent. Zero before for a new holder. */
   readonly beforePercent: DecimalInput;
   readonly afterPercent: DecimalInput;
+  /** Name of the form; the Australian notice when left out. */
+  readonly notice?: string;
 }
 
 /** A new substantial holder (crosses 5%), or an existing one adding at least a point. */
@@ -427,7 +429,7 @@ export function substantialHolderSignal(n: SubstantialHolderNotice): Signal | nu
     firstAvailableOn: n.noticeOn,
     card: {
       what_happened: answer(`${what}.`, "company_reported"),
-      evidence: answer(`Substantial holder notice released ${n.noticeOn}.`, "company_reported"),
+      evidence: answer(`${n.notice ?? "Substantial holder notice"} released ${n.noticeOn}.`, "company_reported"),
       first_available: firstAvailable(n.noticeOn, "the substantial holder notice", "company_reported"),
     },
   };

@@ -1,7 +1,7 @@
 import type { EventCategory, EventKind, ProviderEvent, SharedEventsRepository } from "@/core/db/repositories/events";
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { addDays, dateInTimeZone, type Materiality, type PlainDate } from "@/core/finance";
-import { ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, type Form4Summary, type InsiderRole, type ProviderResult, type SecFiling } from "@/core/marketdata";
+import { ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, type Form4Summary, type Schedule13d, type InsiderRole, type ProviderResult, type SecFiling } from "@/core/marketdata";
 import type { JobHandler } from "../runner";
 import { SEC_EXCHANGES } from "./sync-statements";
 
@@ -119,12 +119,34 @@ export function insiderTradeEvent(f: SecFiling, s: Form4Summary): Pick<ProviderE
   };
 }
 
-/** `form4s` holds the Form 4s read so far, by accession number; the rest stay generic insider trade events. */
-export function filingsToEvents(securityId: string, filings: readonly SecFiling[], form4s: ReadonlyMap<string, Form4Summary> = new Map()): ProviderEvent[] {
+const isFirst13d = (form: string) => form === "SC 13D" || form === "SCHEDULE 13D";
+
+/**
+ * The title, materiality and details of a first Schedule 13D once read. SEC
+ * lists it under the company and under the holder, so for a listed holder it
+ * is about a stake in another company: kept for the record, never a signal.
+ */
+export function stakeEvent(f: SecFiling, s: Schedule13d, cik: string): Pick<ProviderEvent, "materiality" | "title" | "details"> {
+  const own = s.issuerCik === String(Number(cik));
+  return {
+    materiality: own ? "notable" : "info",
+    title: `${f.form}: ${s.holder} holds ${s.percent}%${own ? " and may seek a say in the company" : ` of ${s.issuerName}`}`,
+    details: { form: f.form, reportDate: f.reportDate, stake: { holder: s.holder, percent: s.percent, ofThisCompany: own } },
+  };
+}
+
+/** `form4s` and `stakes` hold the Form 4s and first 13Ds read so far, by accession number; the rest stay generic events. */
+export function filingsToEvents(
+  securityId: string,
+  filings: readonly SecFiling[],
+  form4s: ReadonlyMap<string, Form4Summary> = new Map(),
+  stakes: { readonly cik: string; readonly read: ReadonlyMap<string, Schedule13d> } = { cik: "0", read: new Map() },
+): ProviderEvent[] {
   return filings.flatMap((f) => {
     const e = filingEvent(f);
     if (!e) return [];
     const summary = e.kind === "insider_trade" ? form4s.get(f.accessionNumber) : undefined;
+    const stake = stakes.read.get(f.accessionNumber);
     return [
       {
         ...e,
@@ -135,6 +157,7 @@ export function filingsToEvents(securityId: string, filings: readonly SecFiling[
         details: { form: f.form, items: f.items, reportDate: f.reportDate, description: f.description },
         securityIds: [securityId],
         ...(summary ? insiderTradeEvent(f, summary) : {}),
+        ...(stake ? stakeEvent(f, stake, stakes.cik) : {}),
       },
     ];
   });
@@ -153,6 +176,8 @@ export function syncSecFilingsHandler(deps: {
   /** Reads one Form 4's XML; `fromCache` when the stored copy was used. */
   fetchForm4?: (accessionNumber: string, url: string) => Promise<{ data: Form4Summary; fromCache: boolean }>;
   form4CallsPerRun?: number;
+  /** Reads a first Schedule 13D's XML. */
+  fetchSchedule13d?: (accessionNumber: string, url: string) => Promise<{ data: Schedule13d }>;
   statements: Pick<FinancialStatementsRepository, "syncTargets">;
   events: Pick<SharedEventsRepository, "record">;
   callsPerRun?: number;
@@ -195,6 +220,20 @@ export function syncSecFilingsHandler(deps: {
       }
       return { form4s, waiting };
     };
+    /** Reads the first 13Ds, a few a year per company; one that fails for a passing reason waits for the next run. */
+    const readStakes = async (filings: readonly SecFiling[]) => {
+      const read = new Map<string, Schedule13d>();
+      const waiting = new Set<string>();
+      for (const f of deps.fetchSchedule13d ? filings.filter((x) => isFirst13d(x.form)) : []) {
+        try {
+          read.set(f.accessionNumber, (await deps.fetchSchedule13d!(f.accessionNumber, f.url)).data);
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+          if (error.kind !== "invalid_response" && error.kind !== "unsupported") waiting.add(f.accessionNumber);
+        }
+      }
+      return { read, waiting };
+    };
     for (const t of targets.slice(0, budget)) {
       if (limited) break;
       const key = `${t.exchangeCode}:${t.ticker}`;
@@ -202,8 +241,9 @@ export function syncSecFilingsHandler(deps: {
         try {
           const result = await deps.fetchFilings(t.symbol!, since);
           const { form4s, waiting } = await readForm4s(result.data);
-          const ready = result.data.filter((f) => !waiting.has(f.accessionNumber));
-          const added = await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(t.securityId, ready, form4s));
+          const stakes = await readStakes(result.data);
+          const ready = result.data.filter((f) => !waiting.has(f.accessionNumber) && !stakes.waiting.has(f.accessionNumber));
+          const added = await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(t.securityId, ready, form4s, { cik: t.symbol!, read: stakes.read }));
           return { status: "stored", filings: result.data.length, added, ...(waiting.size > 0 ? { form4sWaiting: waiting.size } : {}) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;

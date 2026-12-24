@@ -46,6 +46,15 @@ describe("filingEvent", () => {
   });
 });
 
+describe("first Schedule 13D", () => {
+  const stake = { issuerCik: "12", issuerName: "Made-up Target", holder: "Sample Fund", percent: "8.9" };
+  const events = (cik: string) => filingsToEvents("sec-1", [f("SCHEDULE 13D")], new Map(), { cik, read: new Map([["acc-SCHEDULE 13D", stake]]) });
+  it("names the holder, and says when the stake is in another company", () => {
+    expect(events("0000000012")[0]).toMatchObject({ materiality: "notable", title: "SCHEDULE 13D: Sample Fund holds 8.9% and may seek a say in the company", details: { stake: { ofThisCompany: true } } });
+    expect(events("7")[0]).toMatchObject({ materiality: "info", title: "SCHEDULE 13D: Sample Fund holds 8.9% of Made-up Target", details: { stake: { ofThisCompany: false } } });
+  });
+});
+
 describe("syncSecFilingsHandler", () => {
   const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
   const target = (ticker: string, symbol: string | null) => ({ securityId: `id-${ticker}`, ticker, exchangeCode: "NYSE", symbol, held: true, latestAnnualPeriodEnd: null, lastRetrievedAt: null });

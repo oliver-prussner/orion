@@ -61,6 +61,8 @@ ASX director and substantial-holder notices of followed companies: the text of e
 
 **Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
 
+**Looked at and left out:** new activist stakes (13D) across the whole US market. In 1,964 cases from 1994 to 2011 most of the gain came around the filing, and for all but the smallest fifth of companies nothing was left after about three months ([deHaan, Larcker and McClure, 2019](https://www.law.nyu.edu/sites/default/files/McClure_Long-term%20economic%20consequences%20of%20hedge%20fund%20activist%20interventions_2.18.2019_0.pdf)). For followed US companies a first 13D is read and is a signal with no expected gain.
+
 ## Company names
 
 Registers name companies, not share codes. `src/core/research/company-match.ts` matches the whole name only, ignoring legal endings, plus a short list of known subsidiaries. A name that fits two listings matches neither.

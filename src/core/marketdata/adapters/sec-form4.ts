@@ -4,6 +4,7 @@ import { fetchProviderText } from "../http";
 import { fetchRawFirst } from "../raw-store";
 import type { ProviderResult, RawResponse } from "../types";
 import { SEC_PROVIDER_ID, type SecEdgarProviderOptions } from "./sec-edgar";
+import { blocks, decode, first } from "./sec-xml";
 
 /**
  * What an insider did in one SEC Form 4 (issue #199, #251): who filed it, their
@@ -40,29 +41,6 @@ export interface Form4Summary {
   readonly otherTransactions: number;
   /** True when the filer ticked the Rule 10b5-1 box: trades under a plan set up in advance. */
   readonly underPlan: boolean;
-}
-
-const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
-
-function decode(text: string): string {
-  return text
-    .replace(/&(amp|lt|gt|quot|apos);/g, (_, e: string) => ENTITIES[e]!)
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
-    .trim();
-}
-
-/** Inner text of every `<tag>` block in `xml` (no nesting of the same tag in Form 4). */
-function blocks(xml: string, tag: string): string[] {
-  const out: string[] = [];
-  const re = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "g");
-  for (let m = re.exec(xml); m; m = re.exec(xml)) out.push(m[1]!);
-  return out;
-}
-
-function first(xml: string, tag: string): string | null {
-  const b = blocks(xml, tag)[0];
-  return b === undefined ? null : decode(b);
 }
 
 /** Form 4 wraps most values as `<tag><value>x</value></tag>`; some are bare. */
