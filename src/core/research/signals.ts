@@ -58,6 +58,8 @@ export const SIGNAL_KINDS = [
   "discovery_inflection",
   "trial_stopped",
   "serious_recall",
+  "mining_lease_granted",
+  "mining_lease_ended",
   "insider_buying",
   "late_report",
   "auditor_change",
@@ -80,6 +82,8 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   discovery_inflection: "Business turning up",
   trial_stopped: "Clinical trial stopped early",
   serious_recall: "Serious product recall (FDA Class I)",
+  mining_lease_granted: "Mining lease granted (WA)",
+  mining_lease_ended: "Mining lease surrendered or lost (WA)",
   insider_buying: "US insiders buying",
   late_report: "Late financial report",
   auditor_change: "Auditor change",
@@ -684,6 +688,47 @@ export function seriousRecallSignal(r: SeriousRecall): Signal {
     card: {
       what_happened: answer(`${what}.`, "verified_fact"),
       first_available: firstAvailable(r.reportedOn, `the FDA enforcement report listed recall ${r.recallNumber}`, "verified_fact"),
+    },
+  };
+}
+
+export interface TenementSignalInput {
+  readonly tenementId: string;
+  /** Title type as the register writes it, e.g. "MINING LEASE". */
+  readonly type: string;
+  readonly holders: readonly string[];
+  /** The day of the grant or of the title's end on the register. */
+  readonly on: PlainDate;
+  /** Why the title ended, as the register gives it. */
+  readonly reason?: string | null;
+}
+
+/** A mining-stage title granted in WA to a held or watched company: a step from exploring to mining. */
+export function miningLeaseGrantedSignal(t: TenementSignalInput): Signal {
+  const what = `WA ${t.type.toLowerCase()} ${t.tenementId} granted to ${t.holders.join(", ")}`;
+  return {
+    kind: "mining_lease_granted",
+    direction: "opportunity",
+    summary: what,
+    firstAvailableOn: t.on,
+    card: {
+      what_happened: answer(`${what}.`, "verified_fact"),
+      first_available: firstAvailable(t.on, `the WA mining tenement register shows ${t.tenementId} granted`, "verified_fact"),
+    },
+  };
+}
+
+/** A mining-stage title of a held or watched company surrendered, forfeited, refused or expired: a warning. */
+export function miningLeaseEndedSignal(t: TenementSignalInput): Signal {
+  const what = `WA ${t.type.toLowerCase()} ${t.tenementId} held by ${t.holders.join(", ")} ended (${(t.reason ?? "reason not given").toLowerCase()})`;
+  return {
+    kind: "mining_lease_ended",
+    direction: "warning",
+    summary: what,
+    firstAvailableOn: t.on,
+    card: {
+      what_happened: answer(`${what}.`, "verified_fact"),
+      first_available: firstAvailable(t.on, `the WA register of dead tenements lists ${t.tenementId}`, "verified_fact"),
     },
   };
 }

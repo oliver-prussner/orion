@@ -3,7 +3,7 @@ import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { ProviderEvent } from "@/core/db/repositories/events";
 import { ProviderError } from "@/core/marketdata";
 import { companyMatcher, type MatchableListing } from "@/core/research/company-match";
-import { seriousRecallSignal, trialStoppedSignal, type Signal } from "@/core/research/signals";
+import { miningLeaseEndedSignal, miningLeaseGrantedSignal, seriousRecallSignal, trialStoppedSignal, type Signal } from "@/core/research/signals";
 import {
   CLINICAL_TRIALS_ATTRIBUTION,
   CLINICAL_TRIALS_PROVIDER_ID,
@@ -14,6 +14,15 @@ import {
   type TrialsPage,
 } from "@/core/sources/public-records/clinical-trials";
 import { OPENFDA_ATTRIBUTION, OPENFDA_PROVIDER_ID, recallUrl, type RecallProduct, type RecallQuery, type RecallRecord, type RecallsPage } from "@/core/sources/public-records/openfda-recalls";
+import {
+  tenementChanges,
+  WA_TENEMENTS_ATTRIBUTION,
+  WA_TENEMENTS_DATASET_URL,
+  WA_TENEMENTS_PROVIDER_ID,
+  type TenementQuery,
+  type TenementRecord,
+  type TenementsPage,
+} from "@/core/sources/public-records/wa-tenements";
 import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SYNC_PUBLIC_RECORDS_JOB = "sync-public-records";
@@ -21,6 +30,8 @@ export const SYNC_PUBLIC_RECORDS_JOB = "sync-public-records";
 export const TRIAL_LOOKBACK_DAYS = 7;
 /** FDA enforcement reports come out weekly; two weeks covers a missed run. */
 export const RECALL_LOOKBACK_DAYS = 14;
+/** The WA tenement register is read for the last two weeks of grants, applications and ended titles. */
+export const TENEMENT_LOOKBACK_DAYS = 14;
 /** Most pages read per source and run (ClinicalTrials.gov pages hold up to 1,000 studies). */
 const MAX_PAGES = 3;
 const PAGE_SIZE = 1000;
@@ -31,6 +42,7 @@ const TRIAL_MATERIALITY = { stopped: "material", results_posted: "notable", comp
 export interface PublicRecordsDeps {
   fetchTrials: (q: TrialQuery) => Promise<TrialsPage>;
   fetchRecalls: (q: RecallQuery) => Promise<RecallsPage>;
+  fetchTenements: (q: TenementQuery) => Promise<TenementsPage>;
   /** Keeps each page as received (raw provider data). */
   saveRaw: (provider: string, requestKey: string, url: string, body: string) => Promise<void>;
   /** Listings company names are matched against (whole names only, company-match.ts). */
@@ -147,14 +159,65 @@ function recallEvents(recalls: readonly RecallRecord[], match: (name: string) =>
   return { found, unmatched };
 }
 
+const TENEMENT_CHANGE_LABEL = { mining_lease_applied: "application", mining_lease_granted: "grant", mining_lease_ended: "ended" } as const;
+
+function tenementEvents(records: readonly TenementRecord[], match: (name: string) => MatchableListing | null, since: PlainDate): { found: Found[]; unmatched: number } {
+  const found: Found[] = [];
+  let unmatched = 0;
+  for (const c of tenementChanges(records, since)) {
+    const matchedName = c.holders.find((n) => match(n)) ?? null;
+    const listing = matchedName ? match(matchedName) : null;
+    if (!listing) {
+      unmatched++;
+      continue;
+    }
+    const on = plainDate(c.on);
+    const input = { tenementId: c.tenementId, type: c.type, holders: c.holders, on, reason: null };
+    found.push({
+      source: WA_TENEMENTS_PROVIDER_ID,
+      event: {
+        externalId: `${c.kind}:${c.tenementId}`,
+        kind: "public_record",
+        category: "other",
+        occurredOn: on,
+        publishedAt: null,
+        title: `${listing.ticker}: ${c.title}`,
+        materiality: c.lean === "unknown" ? "info" : "notable",
+        url: WA_TENEMENTS_DATASET_URL,
+        details: {
+          record: "wa_tenement",
+          change: c.kind,
+          step: TENEMENT_CHANGE_LABEL[c.kind],
+          leaning: c.lean,
+          tenementId: c.tenementId,
+          type: c.type,
+          holders: c.holders,
+          matchedName,
+          attribution: WA_TENEMENTS_ATTRIBUTION,
+        },
+        securityIds: [listing.id],
+      },
+      signal:
+        c.kind === "mining_lease_granted"
+          ? miningLeaseGrantedSignal(input)
+          : c.kind === "mining_lease_ended" && c.lean === "negative"
+            ? miningLeaseEndedSignal({ ...input, reason: c.reason })
+            : null,
+    });
+  }
+  return { found, unmatched };
+}
+
 /**
- * Daily early-signal job for two free government registers (D-054, split with the
+ * Daily early-signal job for free government registers (D-054, split with the
  * government-contracts job): late-stage industry studies on ClinicalTrials.gov that
- * stopped early, finished or posted results, and FDA Class I drug and device recalls.
+ * stopped early, finished or posted results, FDA Class I drug and device recalls, and
+ * WA mining leases applied for, granted or ended (DEMIRS tenement register).
  * Records whose company matches a listing by whole name become shared events (read by
- * the event pass and the weekly briefing). Early stops and Class I recalls of a company a
- * user holds or watches are also recorded as warning signals, which start the outcome
- * estimate and its grading. A source that fails is reported and the other still runs.
+ * the event pass and the weekly briefing). Early stops, Class I recalls and lost mining
+ * leases of a company a user holds or watches are recorded as warning signals, and a
+ * granted mining lease as an opportunity signal; each starts the outcome estimate and its
+ * grading. A source that fails is reported and the others still run.
  */
 export function syncPublicRecordsHandler(deps: PublicRecordsDeps): JobHandler {
   return async (ctx) => {
@@ -204,15 +267,38 @@ export function syncPublicRecordsHandler(deps: PublicRecordsDeps): JobHandler {
       }
       return { all, failures };
     });
+    const tenementsFrom = addDays(day, -TENEMENT_LOOKBACK_DAYS);
+    const tenementStep = await ctx.step(`tenements-${day}`, async () => {
+      const all: TenementRecord[] = [];
+      const failures: string[] = [];
+      for (const kind of ["applied", "granted", "dead"] as const) {
+        try {
+          let offset = 0;
+          for (let page = 0; page < MAX_PAGES; page++) {
+            const p = await deps.fetchTenements({ kind, since: tenementsFrom, offset });
+            await deps.saveRaw(WA_TENEMENTS_PROVIDER_ID, `${kind}/${tenementsFrom}/${page}`, p.url, p.raw);
+            all.push(...p.tenements);
+            if (!p.more || p.tenements.length === 0) break;
+            offset += p.tenements.length;
+          }
+        } catch (error) {
+          if (!(error instanceof ProviderError)) throw error;
+          failures.push(`WA tenements ${kind}: ${error.kind}`);
+        }
+      }
+      return { all, failures };
+    });
     const trials = trialStep.all;
     const recalls = recallStep.all;
-    const failures = [...trialStep.failures, ...recallStep.failures];
+    const tenements = tenementStep.all;
+    const failures = [...trialStep.failures, ...recallStep.failures, ...tenementStep.failures];
 
     const t = trialEvents(trials, match, trialsFrom);
     const r = recallEvents(recalls, match);
-    const found = [...t.found, ...r.found];
+    const w = tenementEvents(tenements, match, tenementsFrom);
+    const found = [...t.found, ...r.found, ...w.found];
     let stored = 0;
-    for (const source of [CLINICAL_TRIALS_PROVIDER_ID, OPENFDA_PROVIDER_ID]) {
+    for (const source of [CLINICAL_TRIALS_PROVIDER_ID, OPENFDA_PROVIDER_ID, WA_TENEMENTS_PROVIDER_ID]) {
       stored += await deps.record(
         source,
         found.filter((f) => f.source === source).map((f) => f.event),
@@ -238,15 +324,17 @@ export function syncPublicRecordsHandler(deps: PublicRecordsDeps): JobHandler {
       day,
       trialsRead: trials.length,
       recallsRead: recalls.length,
+      tenementsRead: tenements.length,
       matched: found.length,
       unmatchedTrials: t.unmatched,
       unmatchedRecalls: r.unmatched,
+      unmatchedTenements: w.unmatched,
       eventsStored: stored,
       signalsRecorded: signals,
       failures,
     };
-    // Both sources down is a failed run, so job health flags it; one down is reported in the result.
-    if (failures.length > 0 && trials.length === 0 && recalls.length === 0) throw new Error(`Public records unavailable: ${failures.join("; ")}`);
+    // Every source down is a failed run, so job health flags it; one down is reported in the result.
+    if (failures.length > 0 && trials.length === 0 && recalls.length === 0 && tenements.length === 0) throw new Error(`Public records unavailable: ${failures.join("; ")}`);
     return summary;
   };
 }
