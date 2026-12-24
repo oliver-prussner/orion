@@ -22,7 +22,7 @@ import {
  */
 
 /** 2: format 2 evidence rules (issue #247). 3: structured analyst fields (issue #248). */
-export const RESEARCH_TEMPLATE_VERSION = 3;
+export const RESEARCH_TEMPLATE_VERSION = 4;
 
 export interface ResearchRequest {
   exchange: "ASX" | "NASDAQ" | "NYSE";
@@ -68,6 +68,21 @@ Each section has a Markdown \`body\` and a list of \`claims\`. Cite claims inlin
 Section 6 (\`growth_and_risks\`) also has \`whyThisCouldFail\`: a body and claims that argue against owning the stock and describe the paths to a permanent loss of capital. Make it as strong as the bull case.
 
 Section 7 (\`assessment\`) also has \`ratings\`, one for each of: ${dimensionLines}. Each rating has a \`view\` (strong, adequate, weak or insufficient_evidence), an \`uncertainty\` (low, medium or high) and \`reasoning\` that cites claims. Then a \`conclusion\` paragraph.
+
+## Evidence Orion's scores need
+
+Orion scores each company's quality from the research (D-041), and a factor without sourced evidence counts as missing. Where the company's reports or a named source allow it, include claims, with the source and the figure, for each of these:
+
+- Industry or market growth a year, with the period it covers.
+- The main competitors, and whether the company is gaining or losing market share.
+- Pricing power: whether price rises have held without losing volume.
+- How much of the company the board and management own, as a share of all shares.
+- Governance: board independence, related-party dealings, remuneration tied to results, and any auditor change or qualified audit opinion.
+- Guidance and promises: what management said it would deliver in the last two to three years, and how much was delivered on time.
+- The largest customer's share of revenue, when it is disclosed.
+- For an explorer or developer: resources and reserves (with the reporting code), cash runway in quarters, and permits still needed.
+
+When something is not disclosed, say so in a claim rather than estimating it.
 
 ## Analyst fields
 
