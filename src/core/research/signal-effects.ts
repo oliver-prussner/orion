@@ -50,4 +50,25 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
   price_below_bear_case: none("The market may know something the valuation does not; check the bear case before treating the gap as a bargain."),
   discovery_prescreen: none("The screen reads past figures only and knows nothing about price, so a good company may already be fully priced."),
   discovery_inflection: none("One year of improvement often reverses, and the figures are months old when filed."),
+  insider_buying: {
+    // 0.41% a month, the middle of the study's 0.37% to 0.47%, times the months.
+    excess: { 1: "0.0041", 3: "0.0123", 6: "0.0246", 12: "0.0492" },
+    finding: "US company insiders' own purchases beat the market by about 0.4% a month over the following year (1975 to 1996). A later study found more than 2% in the next month when several insiders bought together.",
+    caution: "The study is old, US filings now reach everyone within two days, and insiders of falling companies also buy too early or to show confidence.",
+    source: { label: "Jeng, Metrick and Zeckhauser", url: "https://www.nber.org/papers/w6913" },
+  },
+  late_report: {
+    // The mildest group in the study (accounting reasons): -1.11% by trading day 62 and -4.47% by day 182. 1 and 6 months are on a straight line between; 12 months keeps the day 182 figure.
+    excess: { 1: "-0.0037", 3: "-0.0111", 6: "-0.0290", 12: "-0.0447" },
+    finding: "US companies that said a report would be late fell short of the market for months afterwards: about 1% over three months at the mildest, and far more when the reason was not about accounting.",
+    caution: "Many late reports are filed within the extra days allowed and nothing follows. Orion does not read the reason given, so read the notice itself.",
+    source: { label: "Bartov and Konchitchki", url: "https://escholarship.org/uc/item/1sp8v8v3" },
+  },
+  auditor_change: {
+    excess: null,
+    finding: "Shares fell on the day when the change was reported in some ways (about 1% to 3%), and studies found no lasting move after that.",
+    caution: "Most auditor changes are routine, such as saving fees or regular rotation. A resignation, or a disagreement named in the notice, matters more.",
+    source: { label: "Lynch, 2008", url: "https://core.ac.uk/download/211326746.pdf" },
+  },
+  figures_unreliable: none("The price usually falls the same day, so most of the damage may already be done; some corrections are small and technical."),
 };
