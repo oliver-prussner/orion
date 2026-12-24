@@ -53,6 +53,10 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
   trial_stopped: none(
     "A study can stop for business reasons, slow enrolment or because it already met its goal, and a large drug maker has many studies, so one stop may not matter. The registry update can lag the company's own announcement.",
   ),
+  mining_lease_granted: none(
+    "A grant is often expected for months and the company may have announced the application; a lease is a permit to mine, not proof the mine will pay. The register can name a subsidiary Orion does not match.",
+  ),
+  mining_lease_ended: none("Companies drop titles they no longer need all the time; one title may be a small part of the ground they hold."),
   serious_recall: none("Most recalls cover a few lots and cost little; the record often names a subsidiary, and the company may have disclosed it first."),
   insider_buying: {
     // 0.41% a month, the middle of the study's 0.37% to 0.47%, times the months.
