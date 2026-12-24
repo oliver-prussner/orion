@@ -1,0 +1,47 @@
+name: Data presence check
+
+# Says only yes or no for whether each kind of user data exists in a database
+# (accounts, transactions, watchlists, research, Gmail inbox key and emails,
+# opportunity scores, rated alerts). Used to see where ollie's data lives after
+# the move from orion-dev to orion-prod. The repository is public: this prints
+# no rows, no counts, no dates and no names. Read only (SELECT exists).
+# The push trigger only registers the workflow; it queries nothing.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/data-presence.yml"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which database
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
+    steps:
+      - name: Install the Postgres client
+        run: sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
+      - name: Check which kinds of data exist
+        run: |
+          for t in accounts import_batches transactions watchlists watchlist_items research_reports \
+                   research_versions valuation_versions investment_decisions inbox_keys inbox_emails \
+                   inbox_documents score_runs pick_records; do
+            answer=$(psql "$DATABASE_URL" -X -At -v ON_ERROR_STOP=1 -c \
+              "select case when to_regclass('public.$t') is null then 'no such table' when exists (select 1 from public.$t) then 'yes' else 'no' end")
+            echo "$t: $answer"
+          done
+          answer=$(psql "$DATABASE_URL" -X -At -v ON_ERROR_STOP=1 -c \
+            "select case when to_regclass('public.alerts') is null then 'no such table' when exists (select 1 from public.alerts where rating is not null) then 'yes' else 'no' end")
+          echo "rated alerts: $answer"
