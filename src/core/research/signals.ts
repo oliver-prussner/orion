@@ -65,6 +65,7 @@ export const SIGNAL_KINDS = [
   "auditor_change",
   "figures_unreliable",
   "wording_changed",
+  "cautious_tone",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -89,6 +90,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   auditor_change: "Auditor change",
   figures_unreliable: "Past figures no longer reliable",
   wording_changed: "Report wording changed a lot",
+  cautious_tone: "Report tone more cautious",
 };
 
 export interface Signal {
@@ -251,6 +253,37 @@ export function wordingChangedSignal(n: WordingChangeNotice): Signal {
     card: {
       what_happened: answer(`${what}.`, "analytical_inference"),
       evidence: answer(`Word counts of the ${n.form}s filed ${n.filedOn} and ${n.comparedWithFiledOn}; likeness ${toDecimal(n.cosine).toFixed(3)} out of 1.`, "analytical_inference"),
+      first_available: firstAvailable(n.filedOn, `the ${n.form} filing`, "company_reported"),
+    },
+  };
+}
+
+export interface CautiousToneNotice {
+  readonly form: string;
+  readonly filedOn: PlainDate;
+  readonly comparedWithFiledOn: PlainDate;
+  /** Cautious words per 10,000 in the earlier and the new report. */
+  readonly before: number;
+  readonly after: number;
+  readonly rose: boolean;
+  readonly rising: readonly { term: string; before: number; after: number }[];
+  readonly newSevere: readonly string[];
+}
+
+/** A report that uses clearly more cautious words than a year earlier, or newly says "going concern" or "material weakness" (core/research/report-tone). */
+export function cautiousToneSignal(n: CautiousToneNotice): Signal {
+  const severe = n.newSevere.length > 0 ? `newly says "${n.newSevere.join('" and "')}"` : null;
+  const rate = `uses ${n.after} cautious words per 10,000, against ${n.before} a year earlier`;
+  const top = n.rising.length > 0 ? ` Rising most: ${n.rising.map((r) => `${r.term} (${r.before} to ${r.after})`).join(", ")}.` : "";
+  const what = `The ${n.form} filed ${n.filedOn} ${severe ? `${severe}, and ${rate}` : rate}`;
+  return {
+    kind: "cautious_tone",
+    direction: "warning",
+    summary: `${what}.${top} Orion counts words from its own short list and does not read the context; check the sentences before acting.`,
+    firstAvailableOn: n.filedOn,
+    card: {
+      what_happened: answer(`${what}.`, "analytical_inference"),
+      evidence: answer(`Word counts of the ${n.form}s filed ${n.filedOn} and ${n.comparedWithFiledOn}.${top}`, "analytical_inference"),
       first_available: firstAvailable(n.filedOn, `the ${n.form} filing`, "company_reported"),
     },
   };

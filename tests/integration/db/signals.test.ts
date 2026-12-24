@@ -99,6 +99,18 @@ describe("signals", () => {
       // Orion's wording comparisons: only the report that changed a lot becomes a signal.
       { ...sec("e6", "2026-12-15", "filing", { form: "10-K", changedALot: true, cosine: "0.9000", jaccard: "0.5500", comparedWithFiledOn: "2025-12-16" }), source: "sec-wording" },
       { ...sec("e7", "2026-12-16", "filing", { form: "10-Q", changedALot: false, cosine: "0.9990", jaccard: "0.9000", comparedWithFiledOn: "2025-12-16" }), source: "sec-wording" },
+      // A darker tone is its own warning, even when the wording hardly changed.
+      {
+        ...sec("e8", "2026-12-17", "filing", {
+          form: "10-Q",
+          changedALot: false,
+          cosine: "0.9990",
+          jaccard: "0.9000",
+          comparedWithFiledOn: "2025-12-17",
+          tone: { before: 20, after: 21, rose: false, rising: [{ term: "going concern", before: 0, after: 2 }], newSevere: ["going concern"] },
+        }),
+        source: "sec-wording",
+      },
     ];
     const handler = scanSignalsHandler({
       users: async () => [BOB],
@@ -107,10 +119,11 @@ describe("signals", () => {
       prices: { latestCloses: async () => new Map() },
       eventsFor: () => ({ between: async () => rows as never }),
     });
-    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 3, opened: 1 });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 4, opened: 1 });
     expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
     const signals = await ideasRepository(db, BOB).signals(ids.SGA!);
-    expect(signals.map((s) => [s.kind, s.reference]).sort()).toEqual([["insider_buying", "insider-buying:2026-12"], ["late_report", "event:e4"], ["wording_changed", "event:e6"]]);
+    expect(signals.map((s) => [s.kind, s.reference]).sort()).toEqual([["cautious_tone", "event:e8:tone"], ["insider_buying", "insider-buying:2026-12"], ["late_report", "event:e4"], ["wording_changed", "event:e6"]]);
+    expect(signals.find((s) => s.kind === "cautious_tone")?.summary).toContain('newly says "going concern"');
     expect(signals.find((s) => s.kind === "insider_buying")?.summary).toContain("US$ 50,000");
   });
 
