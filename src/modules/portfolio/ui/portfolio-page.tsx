@@ -37,6 +37,10 @@ export function PortfolioPage() {
           Allocation and concentration
         </Link>
         {" · "}
+        <Link href="/portfolio/classifications" className="underline">
+          Your classifications
+        </Link>
+        {" · "}
         <Link href="/portfolio/income" className="underline">
           Dividend income
         </Link>

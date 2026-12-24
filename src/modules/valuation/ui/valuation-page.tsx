@@ -11,7 +11,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type DcfValuationVersion, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { getDb } from "@/core/db/server";
-import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, mergeStatements, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
+import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, medianOfPasses, mergeStatements, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
 import { adjustedReturn, returnAdjustment, type ReturnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { runValuation, type ReverseOutput } from "@/core/valuation/inputs";
@@ -517,6 +517,21 @@ function HistoryTable({ history }: { history: { fiscalPeriod: string; metric: st
   );
 }
 
+/** The probabilities as the median of three independent passes, and how far apart the passes were (issue #242). */
+function PassesNote({ passes }: { passes: NonNullable<DcfValuationVersion["inputs"]["weightPasses"]> }) {
+  const { weights, spread, maxSpread } = medianOfPasses(passes);
+  const pc = (d: Decimal) => `${d.times(100).toDecimalPlaces(1).toString()}%`;
+  return (
+    <p className="text-sm" aria-label="Probability passes">
+      Probabilities are the median of three independent passes: bear {pc(weights.bear)}, base {pc(weights.base)}, bull {pc(weights.bull)}.{" "}
+      <span className="text-muted">
+        The passes differed by up to {pc(spread.bear)} on bear, {pc(spread.base)} on base and {pc(spread.bull)} on bull
+        {maxSpread.greaterThan("0.15") ? ", which is wide: the odds are unsure." : "."}
+      </span>
+    </p>
+  );
+}
+
 function VersionDetail({
   version: v,
   requiredReturnPercent,
@@ -553,6 +568,7 @@ function VersionDetail({
           <dd className="text-lg font-semibold">{o.weightedValuePerShare ? perShare(o.weightedValuePerShare, c) : "No weights given"}</dd>
         </div>
       </dl>
+      {v.inputs.weightPasses && <PassesNote passes={v.inputs.weightPasses} />}
       {!o.ordered && <p className="text-sm text-red-600">The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.</p>}
       {toDecimal(base.terminalShareOfEnterpriseValue).greaterThan("0.75") && (
         <p className="text-sm">
