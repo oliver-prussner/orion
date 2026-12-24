@@ -29,6 +29,7 @@ import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, t
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
 import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { flaggedFilings } from "./filing-flags";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -507,9 +508,12 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .filter((c) => c.kind === "results")
     .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
-  const allIds = [...new Set([...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const filings = flaggedFilings(events)
+    .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
+    .filter((f) => f.securityIds.length > 0);
+  const allIds = [...new Set([...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results, filings });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {

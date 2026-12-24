@@ -80,4 +80,21 @@ describe("riskSignals", () => {
     ]);
     expect(out[1]!.title).toBe("BBB: 2 of 8 research claims rest on sources over a year old");
   });
+  it("raises a material alert for a filing red flag and a notable one for news released at a quiet time", () => {
+    const filing = { title: "8-K: change of auditor", occurredOn: "2027-02-05", source: "sec-edgar", url: "https://www.sec.gov/x" };
+    const out = riskSignals({
+      ...base,
+      filings: [
+        { ...filing, eventId: "e1", securityIds: ["s1"], flag: "auditor_change", timing: "friday_evening" },
+        { ...filing, eventId: "e2", securityIds: ["s2"], flag: null, timing: "weekend", title: "Chief executive resigns", source: "financial-filings", url: null },
+      ],
+    });
+    expect(out.map((a) => [a.signal, a.key, a.materiality, a.title])).toEqual([
+      ["filing_red_flag", "filing:e1:s1", "material", "AAA: auditor change"],
+      ["quiet_release", "quiet:e2:s2", "notable", "BBB: news released at a weekend"],
+    ]);
+    expect(out[0]!.reason).toContain("8-K: change of auditor (2027-02-05, released after the close on a Friday).");
+    expect(out[0]!.evidence).toEqual([{ source: "SEC EDGAR", url: "https://www.sec.gov/x" }]);
+    expect(out[1]!.reason).toContain("Source: ASX announcement.");
+  });
 });
