@@ -42,8 +42,9 @@ import { SYNC_SEC_SECTORS_JOB, syncSecSectorsHandler } from "./handlers/sync-sec
 import { SEC_EXCHANGES } from "./handlers/sync-statements";
 import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/sync-short-positions";
 import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
-import { creditCheck, fetchFinancials, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
+import { creditCheck, creditsRemaining, fetchFinancials, filingMarkdown, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
+import { READ_ASX_NOTICES_JOB, readAsxNoticesHandler } from "./handlers/read-asx-notices";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
 import { fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
 import { SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
@@ -137,6 +138,15 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       events: sharedEventsRepository(db),
       users: () => allUserIds(db),
       ideasFor: (userId) => ideasRepository(db, userId),
+    }),
+    [READ_ASX_NOTICES_JOB]: readAsxNoticesHandler({
+      apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      holder: () => licenceHolderId(db),
+      followed: async (userId) => (await financialStatementsRepository(db).syncTargets(FINANCIAL_FILINGS_PROVIDER_ID, ["ASX"], { userId })).map((t) => t.securityId),
+      eventsFor: (userId) => eventsRepository(db, userId),
+      events: sharedEventsRepository(db),
+      creditsRemaining: (key) => creditsRemaining(key),
+      read: (key, id) => filingMarkdown(key, id),
     }),
     [COMPARE_FILING_WORDING_JOB]: compareFilingWordingHandler({
       fetchFilings: (cik) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik),
@@ -344,6 +354,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: EVALUATE_THESES_JOB, ...MARKETS_CLOSED },
   // Predictions ledger (#196): new predictions from valuations, then score the due ones on stored prices.
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
+  // Director and substantial-holder notices of followed ASX companies (D-058): at most 4 a day, 6 credits each, never into the reserve.
+  { type: READ_ASX_NOTICES_JOB, ...MARKETS_CLOSED },
   // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.
   { type: SCAN_SIGNALS_JOB, ...MARKETS_CLOSED },
   // What each new signal is expected to lead to, written before the result is known (D-054).

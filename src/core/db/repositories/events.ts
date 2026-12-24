@@ -10,7 +10,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  * Public-source providers whose terms allow personal use only (D-042, D-053):
  * their rows are shown only to the licence holder, the first account created.
  */
-export const PERSONAL_LICENCE_EVENT_SOURCES: readonly string[] = ["financial-filings"];
+export const PERSONAL_LICENCE_EVENT_SOURCES: readonly string[] = ["financial-filings", "asx-notices"];
 
 export const EVENT_KINDS = ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link", "public_record"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -24,6 +24,7 @@ const SOURCE_NAMES: Record<string, string> = {
   "asic-short-selling": "ASIC short position reports",
   "financial-filings": "ASX announcement (via FinancialFilings)",
   "rba-cash-rate": "Reserve Bank of Australia",
+  "asx-notices": "ASX notice (via FinancialFilings), read by Orion",
   "sec-wording": "SEC EDGAR, compared by Orion:",
   austender: "AusTender, Commonwealth of Australia (CC BY 3.0 AU)",
   usaspending: "USAspending.gov",
