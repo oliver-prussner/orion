@@ -61,6 +61,10 @@ ASX director and substantial-holder notices of followed companies: the text of e
 
 **Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
 
+## Linked companies
+
+Material news at a supplier, customer, competitor or a company sharing a theme or commodity, as recorded in your own links on the company page, raises a `linked_news` alert on the company you follow (risk-signals automation). It is a prompt to read, not a signal with an estimate: the link and its direction are yours to judge.
+
 ## Report tone
 
 The daily wording comparison (`compare-filing-wording`) also counts cautious words in each 10-K and 10-Q and the same report a year earlier (`src/core/research/report-tone.ts`, Orion's own short list such as "headwinds", "impairment", "uncertainty", not a licensed dictionary). A rise of at least 5 hits per 10,000 words and a quarter, or a newly present "going concern" or "material weakness", becomes a `cautious_tone` warning. Orion has not read a study of its own list, so the estimate is centred on the market; a new severe phrase matters more than the rate.
