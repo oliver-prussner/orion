@@ -29,6 +29,8 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_bear_case` | Checks a bear case file and saves it as a draft bear case; only a published one counts for a buy decision (#249) | Draft only |
 | `run_dcf` | What-if on a saved DCF version: changed discount rate, terminal growth or exit multiple, revenue growth, EBIT margin or price, next to the saved figures; saves nothing (#249) | No |
 | `save_valuation_draft` | Values proposed DCF inputs and saves them as a draft; ollie opens it in the valuation form and saves it as a version, or discards it (#249) | Draft only |
+| `get_score_instructions` | The quality and opportunity score templates: rubric levels to judge, metric units, and the factors Orion works out itself | Read only |
+| `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |
 | `list_opportunities` | Current opportunity scores grouped by verdict (buy candidate, special situation, wait for price, not now, insufficient evidence), highest first | No |

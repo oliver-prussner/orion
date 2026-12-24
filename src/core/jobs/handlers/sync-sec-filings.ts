@@ -22,6 +22,7 @@ const EIGHT_K_ITEMS: Record<string, { category: EventCategory; materiality: Mate
   "2.05": { category: "other", materiality: "material", label: "restructuring costs" },
   "2.06": { category: "other", materiality: "material", label: "impairment" },
   "3.02": { category: "capital", materiality: "notable", label: "unregistered share sale" },
+  "4.01": { category: "governance", materiality: "material", label: "change of auditor" },
   "4.02": { category: "results", materiality: "material", label: "past financial statements no longer reliable" },
   "5.02": { category: "governance", materiality: "notable", label: "director or officer change" },
   "5.07": { category: "governance", materiality: "info", label: "shareholder vote results" },
@@ -47,6 +48,10 @@ export function filingEvent(f: SecFiling): Pick<ProviderEvent, "kind" | "categor
       return make("filing", "results", "material", "annual report");
     case "10-Q":
       return make("filing", "results", "notable", "quarterly report");
+    case "NT 10-K":
+    case "NT 10-Q":
+    case "NT 20-F":
+      return make("filing", "results", "material", `late filing notice: the ${base.slice(3)} will be late`);
     case "6-K":
       return make("filing", "other", "info", "report of a foreign issuer");
     case "8-K": {

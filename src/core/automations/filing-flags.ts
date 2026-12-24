@@ -1,0 +1,94 @@
+import type { OrionEvent } from "@/core/db/repositories/events";
+
+/**
+ * Filing red flags (ollie's early-signal list, 2026-12-25): an auditor change,
+ * a report that will be late, past accounts no longer reliable, and news filed
+ * when fewest people are watching (after the close on a Friday, at a weekend,
+ * or the evening before Christmas or New Year). Pure: reads stored events only.
+ * A flag is a reason to look, never a verdict: auditors change for ordinary
+ * reasons, and late notices are sometimes filed and then met.
+ */
+
+export type FilingFlag = "auditor_change" | "late_report" | "restatement";
+export type FilingTiming = "friday_evening" | "weekend" | "holiday_eve";
+
+export const FILING_FLAG_LABELS: Record<FilingFlag, string> = {
+  auditor_change: "auditor change",
+  late_report: "report will be late",
+  restatement: "past accounts no longer reliable",
+};
+
+export const TIMING_LABELS: Record<FilingTiming, string> = {
+  friday_evening: "after the close on a Friday",
+  weekend: "at a weekend",
+  holiday_eve: "the evening before a holiday",
+};
+
+/** Exchange close in local time (both ASX and US markets close at 4 pm). */
+const CLOSE_HOUR = 16;
+
+const ASX_AUDITOR = /\b(change|resignation|appointment|replacement) of (the )?auditor\b|\bauditor('s)? (resign|resignation|change|rotation)\b/i;
+const ASX_LATE = /\b(late|delay(ed)?( in)?( the)?) (lodgement|lodging|filing)\b|\bunable to (lodge|release)\b|\bextension of time to lodge\b/i;
+
+/** Which red flag a stored event is, if any: SEC form and 8-K items, or an ASX announcement title. */
+export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" | "source">): FilingFlag | null {
+  const form = typeof e.details.form === "string" ? e.details.form.toUpperCase().replace(/\/A$/, "") : "";
+  const items = Array.isArray(e.details.items) ? e.details.items.filter((i): i is string => typeof i === "string") : [];
+  if (form.startsWith("NT ")) return "late_report";
+  if (form === "8-K" && items.includes("4.02")) return "restatement";
+  if (form === "8-K" && items.includes("4.01")) return "auditor_change";
+  if (e.kind === "announcement") {
+    if (ASX_AUDITOR.test(e.title)) return "auditor_change";
+    if (ASX_LATE.test(e.title)) return "late_report";
+  }
+  return null;
+}
+
+/** The exchange's time zone for an event's source: SEC filings in New York, everything else in Sydney. */
+export function eventTimeZone(source: string): string {
+  return source === "sec-edgar" ? "America/New_York" : "Australia/Sydney";
+}
+
+/** When a release time falls where it is least likely to be read; null for ordinary trading hours or evenings. */
+export function filingTiming(publishedAt: Date, timeZone: string): FilingTiming | null {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(publishedAt);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  const weekday = get("weekday");
+  const hour = Number(get("hour"));
+  const monthDay = `${get("month")}-${get("day")}`;
+  if (weekday === "Sat" || weekday === "Sun") return "weekend";
+  if (hour < CLOSE_HOUR) return null;
+  if (monthDay === "12-24" || monthDay === "12-31") return "holiday_eve";
+  if (weekday === "Fri") return "friday_evening";
+  return null;
+}
+
+/** Event categories where a quiet release time is worth pointing out: bad news is the kind that gets buried. */
+const BURIABLE = new Set(["governance", "guidance", "results", "other"]);
+
+export interface FlaggedFiling {
+  readonly eventId: string;
+  readonly securityIds: readonly string[];
+  readonly flag: FilingFlag | null;
+  readonly timing: FilingTiming | null;
+  readonly title: string;
+  readonly occurredOn: string;
+  readonly source: string;
+  readonly url: string | null;
+}
+
+/**
+ * The stored events that carry a red flag, or a notable or material release at
+ * a quiet time. Routine items released at a quiet time are left out.
+ */
+export function flaggedFilings(events: readonly Pick<OrionEvent, "id" | "kind" | "category" | "title" | "details" | "source" | "publishedAt" | "materiality" | "occurredOn" | "url" | "securities" | "status">[]): FlaggedFiling[] {
+  const out: FlaggedFiling[] = [];
+  for (const e of events) {
+    if (e.status !== "active" || e.securities.length === 0) continue;
+    const flag = filingRedFlag(e);
+    const quiet = e.publishedAt && e.materiality !== "info" && BURIABLE.has(e.category) ? filingTiming(e.publishedAt, eventTimeZone(e.source)) : null;
+    if (!flag && !quiet) continue;
+    out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, title: e.title, occurredOn: e.occurredOn, source: e.source, url: e.url });
+  }
+  return out;
+}

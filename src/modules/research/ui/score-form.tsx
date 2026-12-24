@@ -41,12 +41,15 @@ export function QualityScoreForm({
   defaults,
   initialTemplate,
   kind = "quality",
+  draftId,
 }: {
   securityId: string;
   templates: readonly ScoreFormTemplate[];
   defaults: ScoreFormDefaults;
   initialTemplate: string;
   kind?: "quality" | "opportunity";
+  /** The connector draft the starting values came from, marked used when the score is saved. */
+  draftId?: string;
 }) {
   const [state, action, pending] = useActionState(kind === "quality" ? scoreQualityAction : scoreOpportunityAction, INITIAL);
   const [templateId, setTemplateId] = useState(initialTemplate);
@@ -60,6 +63,7 @@ export function QualityScoreForm({
   return (
     <form action={action} aria-label={kind === "quality" ? "Score quality" : "Score opportunity"} className="flex flex-col gap-3">
       <input type="hidden" name="securityId" value={securityId} />
+      {draftId && <input type="hidden" name="draftId" value={draftId} />}
       <label className={templates.length > 1 ? "flex flex-col gap-1 text-sm" : "sr-only"}>
         Template
         <select name="templateId" value={templateId} onChange={(e) => setTemplateId(e.target.value)} className={input}>
