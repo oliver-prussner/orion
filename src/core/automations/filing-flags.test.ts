@@ -1,0 +1,63 @@
+import { describe, expect, it } from "vitest";
+import { plainDate } from "@/core/finance";
+import { filingRedFlag, filingTiming, flaggedFilings } from "./filing-flags";
+
+const sec = (form: string, items: string[] = []) => ({ kind: "filing" as const, title: `${form}: x`, details: { form, items }, source: "sec-edgar" });
+const asx = (title: string) => ({ kind: "announcement" as const, title, details: {}, source: "financial-filings" });
+
+describe("filing red flags", () => {
+  it("reads SEC forms and 8-K items", () => {
+    expect(filingRedFlag(sec("NT 10-K"))).toBe("late_report");
+    expect(filingRedFlag(sec("NT 10-Q/A"))).toBe("late_report");
+    expect(filingRedFlag(sec("8-K", ["4.01", "9.01"]))).toBe("auditor_change");
+    expect(filingRedFlag(sec("8-K", ["4.01", "4.02"]))).toBe("restatement");
+    expect(filingRedFlag(sec("8-K", ["5.02"]))).toBeNull();
+    expect(filingRedFlag(sec("10-K"))).toBeNull();
+  });
+
+  it("reads ASX announcement titles", () => {
+    expect(filingRedFlag(asx("Change of Auditor"))).toBe("auditor_change");
+    expect(filingRedFlag(asx("Resignation of auditor and appointment of replacement"))).toBe("auditor_change");
+    expect(filingRedFlag(asx("Delay in lodgement of Annual Report"))).toBe("late_report");
+    expect(filingRedFlag(asx("Late lodgement of Appendix 4C"))).toBe("late_report");
+    expect(filingRedFlag(asx("Auditor's review report for the half year"))).toBeNull();
+    expect(filingRedFlag(asx("Quarterly Activities Report"))).toBeNull();
+  });
+});
+
+describe("filing timing", () => {
+  const ny = "America/New_York";
+  const syd = "Australia/Sydney";
+  it("flags Friday after the close, weekends and holiday eves in the exchange's own time", () => {
+    // Friday 18 Dec 2026: 16:30 in New York (EST, UTC-5) and 15:59 just before.
+    expect(filingTiming(new Date("2026-12-18T21:30:00Z"), ny)).toBe("friday_evening");
+    expect(filingTiming(new Date("2026-12-18T20:59:00Z"), ny)).toBeNull();
+    // The same instant is Saturday morning in Sydney.
+    expect(filingTiming(new Date("2026-12-18T21:30:00Z"), syd)).toBe("weekend");
+    // Friday 18 Dec 2026, 17:00 in Sydney (AEDT, UTC+11).
+    expect(filingTiming(new Date("2026-12-18T06:00:00Z"), syd)).toBe("friday_evening");
+    // Thursday 24 Dec 2026, 17:00 in Sydney; a Thursday evening otherwise is ordinary.
+    expect(filingTiming(new Date("2026-12-24T06:00:00Z"), syd)).toBe("holiday_eve");
+    expect(filingTiming(new Date("2026-12-17T06:00:00Z"), syd)).toBeNull();
+    // New York keeps daylight saving in July (EDT, UTC-4): Friday 17 July 2026 16:05.
+    expect(filingTiming(new Date("2026-07-17T20:05:00Z"), ny)).toBe("friday_evening");
+  });
+});
+
+describe("flaggedFilings", () => {
+  const base = { status: "active" as const, materiality: "notable" as const, category: "governance" as const, occurredOn: plainDate("2026-12-18"), url: null, securities: [{ id: "s1", ticker: "EGX", name: "Example", exchangeCode: "NYSE" }] };
+  it("keeps red flags at any time, and notable news only when released at a quiet time", () => {
+    const events = [
+      { ...base, id: "a", ...sec("8-K", ["4.01"]), publishedAt: new Date("2026-12-16T15:00:00Z") },
+      { ...base, id: "b", ...sec("8-K", ["5.02"]), publishedAt: new Date("2026-12-18T21:30:00Z") },
+      { ...base, id: "c", ...sec("8-K", ["5.02"]), publishedAt: new Date("2026-12-16T15:00:00Z") },
+      { ...base, id: "d", ...sec("8-K", ["7.01"]), materiality: "info" as const, publishedAt: new Date("2026-12-18T21:30:00Z") },
+      { ...base, id: "e", ...sec("NT 10-K"), status: "withdrawn" as const, publishedAt: null },
+      { ...base, id: "f", ...sec("SC 13D"), category: "ownership" as const, publishedAt: new Date("2026-12-18T21:30:00Z") },
+    ];
+    expect(flaggedFilings(events).map((f) => [f.eventId, f.flag, f.timing])).toEqual([
+      ["a", "auditor_change", null],
+      ["b", null, "friday_evening"],
+    ]);
+  });
+});

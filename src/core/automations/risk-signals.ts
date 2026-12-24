@@ -1,5 +1,6 @@
 import type { NewAlert } from "@/core/db/repositories/automations";
 import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
 /**
  * Risk signals before the price moves (issue #251, review I7): research due
@@ -8,7 +9,7 @@ import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -17,6 +18,8 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   shorts_rising: "Short position rising",
   insider_selling: "Insider selling",
   results_soon: "Results within 7 days",
+  filing_red_flag: "Accounting red flag",
+  quiet_release: "News released at a quiet time",
 };
 
 export const RESULTS_SOON_DAYS = 7;
@@ -39,9 +42,17 @@ export interface RiskSignalInputs {
   shorts: readonly { eventId: string; securityId: string; occurredOn: PlainDate; percent: string; changePoints: string | null; material: boolean; source: string; url: string | null }[];
   /** Insider trade events of the last SHORTS_LOOKBACK_DAYS that sold shares (US dollars). */
   insiderSales: readonly { eventId: string; securityId: string; occurredOn: PlainDate; owner: string; soldValue: string; underPlan: boolean; url: string | null }[];
+  /** Events of the last SHORTS_LOOKBACK_DAYS with a filing red flag or a quiet release time (see flaggedFilings). */
+  filings?: readonly FlaggedFiling[];
   /** Results dates in the calendar from today. */
   results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
 }
+
+const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
+  auditor_change: "Auditors change for ordinary reasons (rotation, cost), but a resignation or a disagreement can point to problems in the accounts; read why.",
+  late_report: "A report that will be late can mean accounting problems or a funding issue; check the reason given and the new date.",
+  restatement: "Past financial statements can no longer be relied on; figures in research and valuations may need correcting.",
+};
 
 type SignalAlert = Omit<NewAlert, "dedupeKey"> & { signal: RiskSignal; key: string };
 
@@ -132,6 +143,35 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       figures: { signal: "insider_selling", soldValueUsd: total.toFixed(2), sellers: sellers.length, eventIds: sales.map((x) => x.eventId) },
       evidence: [{ source: "SEC EDGAR Form 4", url: latest.url }],
     });
+  }
+
+  for (const f of input.filings ?? []) {
+    for (const securityId of f.securityIds) {
+      const source = f.source === "sec-edgar" ? "SEC EDGAR" : "ASX announcement";
+      if (f.flag) {
+        out.push({
+          signal: "filing_red_flag",
+          key: `filing:${f.eventId}:${securityId}`,
+          securityId,
+          materiality: "material",
+          title: `${t(securityId)}: ${FILING_FLAG_LABELS[f.flag]}`,
+          reason: `${f.title} (${f.occurredOn}${f.timing ? `, released ${TIMING_LABELS[f.timing]}` : ""}). ${FLAG_ADVICE[f.flag]} Source: ${source}.`,
+          figures: { signal: "filing_red_flag", flag: f.flag, timing: f.timing, eventId: f.eventId },
+          evidence: [{ source, url: f.url }],
+        });
+      } else if (f.timing) {
+        out.push({
+          signal: "quiet_release",
+          key: `quiet:${f.eventId}:${securityId}`,
+          securityId,
+          materiality: "notable",
+          title: `${t(securityId)}: news released ${TIMING_LABELS[f.timing]}`,
+          reason: `${f.title} (${f.occurredOn}) was released ${TIMING_LABELS[f.timing]}, when fewest people are watching. Companies sometimes time bad news this way; read it before the next session. Source: ${source}.`,
+          figures: { signal: "quiet_release", timing: f.timing, eventId: f.eventId },
+          evidence: [{ source, url: f.url }],
+        });
+      }
+    }
   }
 
   for (const r of input.results) {
