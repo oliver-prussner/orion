@@ -29,16 +29,16 @@ const ISOLATION_TESTS: Record<string, readonly [string, string]> = {
   evidenceChecksRepository: ["evidence-checks.test.ts", "does not let another user review a claim"],
   evidenceRepository: ["user-scope.test.ts", "evidence repository functions never return another user's rows"],
   ideasRepository: ["ideas.test.ts", "versions opportunity cards, keeps them permanent and private, and audits each"],
-  inboxEmailsRepository: ["inbox-emails.test.ts", "keeps rows to their owner and refuses a converted row without an event"],
+  inboxEmailsRepository: ["inbox-emails.test.ts", "marks emails converted or ignored, oldest pending first, and only the owner's"],
   inboxRepository: ["inbox.test.ts", "keeps a readable note once, and an unreadable one with its problem"],
   investmentPolicyRepository: ["investment-policy.test.ts", "keeps each user's policy apart and rejects bad limits"],
   journalRepository: ["journal.test.ts", "never shows or links one user's journal to another"],
   outcomesRepository: ["outcomes.test.ts", "keeps each user's outcomes to themselves"],
   peerSetsRepository: ["peer-sets.test.ts", "row-level security and the database trigger keep peer sets private and sane"],
-  pickRecordsRepository: ["picks.test.ts", "measures the record on stored prices (hand-worked) and never shows another user's picks"],
+  pickRecordsRepository: ["picks.test.ts", "keeps each user's pick records to themselves"],
   portfolioRepository: ["portfolio.test.ts", "keeps users apart in code and in the database"],
   predictionsRepository: ["user-scope.test.ts", "predictions repository functions never return or resolve another user's predictions"],
-  proofGateRepository: ["proof-gate.test.ts", "rates an alert, marks it read, audits the change and refuses another user's alert"],
+  proofGateRepository: ["proof-gate.test.ts", "counts decisions, covered companies and rated alerts for one user within the period"],
   pushSubscriptionsRepository: ["push-subscriptions.test.ts", "refuses bad endpoints and never takes over another user's device"],
   relationshipsRepository: ["relationships.test.ts", "keeps each user's entities and links to themselves"],
   researchChecklistRepository: ["research-checklist.test.ts", "never edits a version, and keeps each user's checklist and lessons apart"],
@@ -139,6 +139,30 @@ function userOwnedTables(): { sql: Set<string>; drizzle: Set<string> } {
   return { sql, drizzle };
 }
 
+/** The users `factory` is called with in `text`, directly or through a local helper in `source`. */
+function factoryUsers(source: string, factory: string, text: string): Set<string> {
+  const direct = [...text.matchAll(new RegExp(`\\b${factory}\\(\\s*\\w+,\\s*([\\w.]+)`, "g"))].map((m) => m[1]!);
+  // A helper's own definition passes its parameter name, which is not a user.
+  const params = new Set([...source.matchAll(new RegExp(`\\((\\w+)[^)]*\\)\\s*(?::[^=]+)?=>\\s*${factory}\\(\\s*\\w+,\\s*\\1\\b`, "g"))].map((m) => m[1]!));
+  return new Set([...direct.filter((u) => !params.has(u)), ...repositoryHelperUsers(source, factory, text)]);
+}
+
+/**
+ * Users a test passes to a local helper that wraps the factory, e.g.
+ * `const calendar = (user = ALICE) => catalystsRepository(db, user)` then `calendar(BOB)`.
+ */
+function repositoryHelperUsers(source: string, factory: string, body: string): Set<string> {
+  const users = new Set<string>();
+  for (const m of source.matchAll(new RegExp(`const (\\w+) = \\((\\w+)[^)]*?(?:=\\s*([\\w.]+))?[^)]*\\)\\s*(?::[^=]+)?=>\\s*${factory}\\(\\s*\\w+,\\s*\\2\\b`, "g"))) {
+    const [, helper, , fallback] = m;
+    for (const call of body.matchAll(new RegExp(`\\b${helper}\\(([^)]*)\\)`, "g"))) {
+      const arg = call[1]!.split(",")[0]!.trim();
+      users.add(arg === "" ? (fallback ?? "default") : arg);
+    }
+  }
+  return users;
+}
+
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true, recursive: true })
     .filter((e) => e.isFile() && /\.(ts|tsx)$/.test(e.name) && !e.name.endsWith(".test.ts"))
@@ -161,7 +185,17 @@ describe("user isolation coverage (#368)", () => {
       const [file, test] = entry!;
       const path = join(INTEGRATION, file);
       expect(existsSync(path), `${path} is missing`).toBe(true);
-      expect(readFileSync(path, "utf8"), `${file} has no test named "${test}"`).toContain(`it(${JSON.stringify(test)}`);
+      const source = readFileSync(path, "utf8");
+      const start = source.indexOf(`it(${JSON.stringify(test)}`);
+      expect(start, `${file} has no test named "${test}"`).toBeGreaterThanOrEqual(0);
+      // The file must call the factory as two different users (a second user reached only through a
+      // loader or the audit log does not count), and the listed test must call it itself. Tests may
+      // check the second user's view of rows the first user wrote in an earlier test of the file.
+      const next = source.indexOf("\n  it(", start + 1);
+      const body = source.slice(start, next === -1 ? undefined : next);
+      const users = new Set([...factoryUsers(source, name, source)]);
+      expect(users.size, `${file} must call ${name} as two different users`).toBeGreaterThanOrEqual(2);
+      expect(factoryUsers(source, name, body).size, `"${test}" does not call ${name}`).toBeGreaterThanOrEqual(1);
     });
   }
 
