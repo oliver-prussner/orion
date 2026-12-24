@@ -40,13 +40,13 @@ The figures a signal uses, with its caution, are in `src/core/research/signal-ef
 
 **Watched today:** SEC filings and insider trades, ASX announcements for followed companies (within the free credits), ASIC short positions, quarterly cash reports, SEC financial statements for every US filer.
 
+Also watched: Australian and US federal government contracts (AusTender, CC BY 3.0 AU; USAspending), read daily.
+
 **Free, tested, being built:**
 
 | Source | What it gives | Terms |
 | --- | --- | --- |
 | SEC daily index | Late-report notices, auditor changes, activist stakes, insider buys, market-wide | US government data; contact in the User-Agent, 10 requests a second at most |
-| AusTender (OCDS) | Australian government contracts | CC BY 3.0 AU; contact names and emails are not stored |
-| USAspending | US federal contracts | US government data; how late defence contracts appear is still to be checked |
 | ClinicalTrials.gov | Trials stopped, delayed or finished | Credit the source, show the date read, say what was changed |
 | openFDA | Drug and device recalls | US government data; not for medical decisions |
 | WA mining tenements (DEMIRS, DMIRS-003 via the state map service SLIP) | Mining leases, general purpose leases and retention licences applied for, granted or ended, with company holders | CC BY 4.0 with credit; private holders' names are not kept |
