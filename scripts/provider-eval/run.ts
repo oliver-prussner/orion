@@ -309,6 +309,7 @@ async function main(): Promise<void> {
     }
     case "au-registers": {
       const ua = { "User-Agent": "Orion provider evaluation" };
+      const daysAgo = (n: number) => isoDate(new Date(today.getTime() - n * 86_400_000));
       const text = (t: string) => t;
       const rss = (t: unknown) => {
         const items = [...String(t).matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]!);
@@ -333,7 +334,13 @@ async function main(): Promise<void> {
         return { error: body.error ?? null, count: body.features?.length ?? 0, sample: (body.features ?? []).slice(0, 4).map((f) => redact(f.attributes)) };
       };
       results.push(await evaluate({ provider: "demirs", what: "tenements sample" }, `${slip}/3/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=4&f=json`, features, ua));
-      results.push(await evaluate({ provider: "demirs", what: "tenement count" }, `${slip}/3/query?where=1%3D1&returnCountOnly=true&f=json`, (b) => b, ua));
+      const q = (where: string, extra = "") => `${slip}/3/query?where=${encodeURIComponent(where)}&outFields=tenid,type,tenstatus,holdercnt,holder1,holder2,grantdate,startdate,enddate,extract_da${extra}&returnGeometry=false&f=json`;
+      const stats = encodeURIComponent(JSON.stringify([{ statisticType: "count", onStatisticField: "oid", outStatisticFieldName: "n" }]));
+      results.push(await evaluate({ provider: "demirs", what: "status and type counts" }, `${slip}/3/query?where=1%3D1&groupByFieldsForStatistics=tenstatus,type&outStatistics=${stats}&f=json`, (b) => b, ua));
+      results.push(await evaluate({ provider: "demirs", what: "recent grants" }, q(`grantdate >= DATE '${daysAgo(14)}'`, "&orderByFields=grantdate%20DESC&resultRecordCount=6"), features, ua));
+      results.push(await evaluate({ provider: "demirs", what: "pending mining leases" }, q("tenstatus = 'PENDING' AND type = 'MINING LEASE'", "&orderByFields=startdate%20DESC&resultRecordCount=4"), features, ua));
+      results.push(await evaluate({ provider: "demirs", what: "holder search" }, q("UPPER(holder1) LIKE '%NORTHERN STAR%' OR UPPER(holder2) LIKE '%NORTHERN STAR%'", "&resultRecordCount=3"), features, ua));
+      results.push(await evaluate({ provider: "demirs", what: "recently dead" }, `${slip}/15/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=3&f=json`, features, ua));
       break;
     }
     case "macro": {
