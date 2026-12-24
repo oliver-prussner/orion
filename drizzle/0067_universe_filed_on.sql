@@ -1,0 +1,1 @@
+ALTER TABLE "universe_figures" ADD COLUMN "filed_on" date;

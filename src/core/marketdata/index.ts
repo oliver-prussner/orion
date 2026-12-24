@@ -16,3 +16,4 @@ export * from "./adapters/asx-listed-companies";
 export * from "./adapters/rba-cash-rate";
 export * from "./adapters/abs-releases";
 export * from "./adapters/tiingo";
+export * from "./adapters/sec-fsds";

@@ -40,6 +40,14 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
   { metric: "diluted_shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], instant: false, unit: "shares" },
 ];
 
+/**
+ * The universe concepts as tags to keep from SEC's quarterly data sets (#241),
+ * in priority order: within one filing a metric takes the first tag listed.
+ */
+export function universeDataSetConcepts(): { metric: StandardLineCode; tag: string; instant: boolean; unit: "USD" | "shares" }[] {
+  return UNIVERSE_CONCEPTS.flatMap((c) => c.concepts.map((tag) => ({ metric: c.metric, tag, instant: c.instant, unit: c.unit ?? "USD" })));
+}
+
 /** Revenue is also read for the year before the two universe years, so the inflection screen can see growth speeding up. */
 const REVENUE_HISTORY = UNIVERSE_CONCEPTS.filter((c) => c.metric === "revenue");
 
