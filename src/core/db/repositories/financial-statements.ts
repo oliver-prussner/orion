@@ -167,6 +167,28 @@ export function financialStatementsRepository(db: Database) {
       return new Map(rows.map((r) => [r.securityId, plainDate(String(r.periodEnd).slice(0, 10))]));
     },
 
+    /**
+     * For each security with current annual statements: who provided them, how
+     * many financial years are stored and the latest year end. Securities with
+     * none are left out.
+     */
+    async annualCoverage(securityIds: readonly string[]): Promise<Map<string, { providers: string[]; years: number; latest: PlainDate }>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await db
+        .select({
+          securityId: financialReports.securityId,
+          providers: sql<string[]>`array_agg(distinct ${financialReports.provider})`,
+          years: sql<number>`count(distinct ${financialReports.periodEnd})::int`,
+          latest: sql<string>`max(${financialReports.periodEnd})`,
+        })
+        .from(financialReports)
+        .where(and(inArray(financialReports.securityId, [...securityIds]), eq(financialReports.periodLength, "annual"), isNull(financialReports.supersededAt)))
+        .groupBy(financialReports.securityId);
+      return new Map(
+        rows.map((r) => [r.securityId, { providers: [...r.providers].sort(), years: Number(r.years), latest: plainDate(String(r.latest).slice(0, 10)) }]),
+      );
+    },
+
     /** The current version of every stored statement for a security (or the version held at `asOf`), oldest period first. */
     async listForSecurity(
       securityId: string,
