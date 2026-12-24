@@ -44,6 +44,8 @@ import { SYNC_SHORT_POSITIONS_JOB, syncShortPositionsHandler } from "./handlers/
 import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handlers/sync-asx-announcements";
 import { creditCheck, fetchFinancials, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
+import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
+import { fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
@@ -137,6 +139,16 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       fetchLatest: (today) => latestAsicShortPositions({ store }, today),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
+    }),
+    [SYNC_GOVERNMENT_CONTRACTS_JOB]: syncGovernmentContractsHandler({
+      austender: (url) => fetchAustender(url),
+      usaspending: (q) => fetchUsaspending(q),
+      securities: securityMasterRepository(db),
+      universe: universeRepository(db),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+      users: () => allUserIds(db),
+      ideasFor: (userId) => ideasRepository(db, userId),
     }),
     [SYNC_ASX_ANNOUNCEMENTS_JOB]: syncAsxAnnouncementsHandler({
       // Free plan key (D-042); a missing key skips the job plainly.
@@ -283,6 +295,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_ASX_LISTINGS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
+  // Australian and US government contracts (free) of listed companies; one worth a tenth of yearly sales is a signal.
+  { type: SYNC_GOVERNMENT_CONTRACTS_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.

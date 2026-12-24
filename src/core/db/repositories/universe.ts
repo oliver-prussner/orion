@@ -1,6 +1,6 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { plainDate, toDecimal } from "@/core/finance";
+import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
 import * as schema from "../schema";
 import { universeCompanies, universeFigures } from "../schema";
@@ -155,6 +155,21 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         )
         .orderBy(asc(universeFigures.cik), asc(universeFigures.concept), asc(universeFigures.period), sql`${knownFrom} desc`, sql`${universeFigures.accession} desc`);
       return rows.map((r) => ({ ...r, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }));
+    },
+
+    /**
+     * Newest full-year revenue of some companies, in US dollars. A company can
+     * report revenue under several concepts: the largest is used, so a share of
+     * revenue worked out from it is never overstated.
+     */
+    async latestRevenue(ciks: readonly string[]): Promise<Map<string, { period: string; periodEnd: PlainDate; value: Decimal }>> {
+      if (ciks.length === 0) return new Map();
+      const rows = await db
+        .selectDistinctOn([universeFigures.cik], { cik: universeFigures.cik, period: universeFigures.period, periodEnd: universeFigures.periodEnd, value: universeFigures.value })
+        .from(universeFigures)
+        .where(and(eq(universeFigures.provider, provider), eq(universeFigures.metric, "revenue"), eq(universeFigures.currency, "USD"), inArray(universeFigures.cik, [...ciks]), sql`${universeFigures.period} ~ '^CY[0-9]{4}$'`))
+        .orderBy(asc(universeFigures.cik), sql`${universeFigures.periodEnd} desc`, sql`${universeFigures.value} desc`);
+      return new Map(rows.map((r) => [r.cik, { period: r.period, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }]));
     },
 
     async company(cik: string): Promise<UniverseCompany | null> {

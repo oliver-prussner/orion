@@ -238,6 +238,8 @@ export interface ContractAnnouncement {
   readonly lastYearRevenue: DecimalInput;
   readonly revenueCurrency: string;
   readonly revenuePeriod: string;
+  /** Where the contract was read, e.g. "AusTender"; left out, the company announced it. */
+  readonly register?: string;
 }
 
 /** A contract worth at least a tenth of last year's revenue. */
@@ -254,8 +256,8 @@ export function largeContractSignal(c: ContractAnnouncement): Signal | null {
     summary: what,
     firstAvailableOn: c.announcedOn,
     card: {
-      what_happened: answer(`${what}.`, "company_reported"),
-      first_available: firstAvailable(c.announcedOn, "the contract announcement", "company_reported"),
+      what_happened: answer(`${what}.`, c.register ? "verified_fact" : "company_reported"),
+      first_available: firstAvailable(c.announcedOn, c.register ? `published on ${c.register}` : "the contract announcement", c.register ? "verified_fact" : "company_reported"),
       financial_impact: answer(`The contract equals ${pct(share.times(100))} of ${c.revenuePeriod} revenue (${money(c.lastYearRevenue, c.currency)}); how much of it lands in any one year depends on its term.`, "analytical_inference"),
     },
   };
