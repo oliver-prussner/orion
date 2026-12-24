@@ -124,4 +124,15 @@ describe("jobHealth", () => {
     });
     expect(h.problems).toEqual([{ kind: "source-empty", subject: "Prices (EODHD)", text: "Prices (EODHD): nothing stored yet, though the scheduled jobs are running." }]);
   });
+
+  it("does not flag a store nothing needs yet", () => {
+    const h = jobHealth({
+      scheduled: ["sync-prices"],
+      runs: [run("sync-prices", "succeeded", "2026-12-19T22:00:00Z")],
+      outcomes: [outcome("sync-prices", "2026-12-19T22:00:00Z")],
+      sources: [{ name: "Prices (EODHD)", latestDate: null, needed: false }],
+      now: NOW,
+    });
+    expect(h.problems).toEqual([]);
+  });
 });

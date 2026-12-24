@@ -41,6 +41,11 @@ export interface SourceFreshness {
   /** Plain-language name, e.g. "Exchange rates (RBA)". */
   name: string;
   latestDate: string | null;
+  /**
+   * False when nothing needs this store yet (no held, watched or picked
+   * security to price), so an empty or old store is not a problem. Default true.
+   */
+  needed?: boolean;
 }
 
 export type JobState = "ok" | "failing" | "overdue" | "never-succeeded" | "never-run" | "waiting";
@@ -165,6 +170,7 @@ export function jobHealth(input: JobHealthInput): JobHealth {
   const problems: HealthProblem[] = rows.flatMap((row) => jobProblem(row, today) ?? []);
   if (anyHistory) {
     for (const source of input.sources) {
+      if (source.needed === false) continue;
       if (source.latestDate === null) {
         problems.push({ kind: "source-empty", subject: source.name, text: `${source.name}: nothing stored yet, though the scheduled jobs are running.` });
         continue;

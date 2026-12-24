@@ -33,8 +33,29 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     id: "eodhd",
     name: "EODHD (free plan)",
     provides: "ASX and US end-of-day prices, dividends and splits",
-    state: "Under evaluation (20 calls a day); prices are synced once the provider decision is made",
-    decision: "A6, issue #19",
+    state: "In use (free plan, 20 calls a day): prices for held, watched and picked securities each morning; dividends and splits on Sundays",
+    decision: "D-030",
+  },
+  {
+    id: "asx-listed-companies",
+    name: "ASX listed companies",
+    provides: "The list of every company listed on the ASX",
+    state: "In use: the daily listings sync keeps the security master current",
+    decision: "#257",
+  },
+  {
+    id: "abs",
+    name: "Australian Bureau of Statistics",
+    provides: "Headline CPI, unemployment, GDP and wage figures",
+    state: "In use: the hourly macro sync records each new figure as a market-wide event",
+    decision: "#250",
+  },
+  {
+    id: "rba-cash-rate",
+    name: "Reserve Bank of Australia (cash rate)",
+    provides: "Cash rate decisions",
+    state: "In use: the hourly macro sync stores each decision",
+    decision: "#250",
   },
 ];
 
