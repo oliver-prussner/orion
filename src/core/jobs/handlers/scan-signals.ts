@@ -1,11 +1,12 @@
-import { addDays, plainDate, type PlainDate } from "@/core/finance";
-import type { EventsRepository } from "@/core/db/repositories/events";
+import { addDays, compareDates, plainDate, type PlainDate } from "@/core/finance";
+import type { EventsRepository, OrionEvent } from "@/core/db/repositories/events";
+import { filingRedFlag } from "@/core/automations/filing-flags";
 import type { ScoreRunsRepository } from "@/core/db/repositories/score-runs";
-import { ASIC_SHORTS_PROVIDER_ID } from "@/core/marketdata";
+import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { priceBelowBearCaseSignal, shortInterestSignal, SIGNAL_THRESHOLDS, type ShortPosition } from "@/core/research/signals";
+import { insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, SIGNAL_THRESHOLDS, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SCAN_SIGNALS_JOB = "scan-signals";
@@ -17,6 +18,8 @@ export const SCAN_SIGNALS_JOB = "scan-signals";
  * stored close below the bear value of the latest valuation (once per
  * valuation version; needs a quality score of 65+ once one has been run), and
  * short interest turning (ASIC short position events, once per report date).
+ * US directors or officers buying on market (Form 4, at most once a month per
+ * company), and late reports, auditor changes and withdrawn figures (once per filing).
  * Rules on ASX notices and 4C/5B reports are in core/research/signals and get
  * wired as those sources are stored.
  * No provider calls.
@@ -69,6 +72,11 @@ export function scanSignalsHandler(deps: {
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
         }
+        for (const f of deps.eventsFor ? await filingSignals(deps.eventsFor(userId), day) : []) {
+          const out = await ideas.recordSignal(f.securityId, f.signal, f.reference, day);
+          if (out.recorded) rec += 1;
+          if (out.openedIdea) open += 1;
+        }
         return { rec, open };
       });
       recorded += r.rec;
@@ -94,5 +102,36 @@ async function shortSeries(events: Pick<EventsRepository, "between">, day: Plain
     for (const s of e.securities) out.set(s.id, [...(out.get(s.id) ?? []), point]);
   }
   for (const series of out.values()) series.sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
+  return out;
+}
+
+/** A Form 4 purchase by a director or officer, or null (sales, grants, amendments, holders of 10% who are neither). */
+function insiderPurchase(e: OrionEvent): InsiderPurchase | null {
+  const insider = e.details.insider as { owner?: unknown; roles?: unknown; officerTitle?: unknown; boughtValue?: unknown } | undefined;
+  if (e.details.form !== "4" || typeof insider?.owner !== "string" || typeof insider.boughtValue !== "string") return null;
+  const roles = Array.isArray(insider.roles) ? insider.roles : [];
+  if (!roles.includes("director") && !roles.includes("officer")) return null;
+  const role = typeof insider.officerTitle === "string" ? insider.officerTitle : roles.includes("officer") ? "officer" : "director";
+  return { owner: insider.owner, role, filedOn: e.occurredOn, valueUsd: insider.boughtValue };
+}
+
+/** Signals in the last month's stored filings: insider purchases (SEC) and accounting red flags (SEC and ASX). */
+async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
+  const out: { securityId: string; signal: Signal; reference: string }[] = [];
+  const purchases = new Map<string, InsiderPurchase[]>();
+  const flagsFrom = addDays(day, -SIGNAL_THRESHOLDS.redFlagDays);
+  for (const e of await events.between(addDays(day, -SIGNAL_THRESHOLDS.insiderClusterDays), day)) {
+    const bought = e.source === SEC_PROVIDER_ID ? insiderPurchase(e) : null;
+    if (bought) for (const s of e.securities) purchases.set(s.id, [...(purchases.get(s.id) ?? []), bought]);
+    // An amended filing repeats old news.
+    const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
+    const flag = amended || compareDates(e.occurredOn, flagsFrom) < 0 ? null : filingRedFlag(e);
+    if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: `event:${e.id}` });
+  }
+  for (const [securityId, buys] of purchases) {
+    const signal = insiderBuyingSignal(buys, day);
+    // One signal a month: later buys in the same month belong to the same story.
+    if (signal) out.push({ securityId, signal, reference: `insider-buying:${signal.firstAvailableOn.slice(0, 7)}` });
+  }
   return out;
 }

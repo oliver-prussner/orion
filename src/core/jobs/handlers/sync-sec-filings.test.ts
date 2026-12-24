@@ -34,6 +34,7 @@ describe("filingEvent", () => {
     expect(filingEvent(f("8-K", ["4.01", "9.01"]))).toMatchObject({ category: "governance", materiality: "material", title: "8-K: change of auditor" });
     expect(filingEvent(f("NT 10-K"))).toEqual({ kind: "filing", category: "results", materiality: "material", title: "NT 10-K: late filing notice: the 10-K will be late" });
     expect(filingEvent(f("NT 10-Q/A"))).toMatchObject({ title: "NT 10-Q/A: late filing notice: the 10-Q will be late (amended)" });
+    expect(filingEvent(f("SCHEDULE 13D/A"))).toMatchObject({ category: "ownership", materiality: "notable" });
     expect(filingEvent(f("424B2"))).toBeNull();
     expect(filingEvent(f("S-8"))).toBeNull();
   });
