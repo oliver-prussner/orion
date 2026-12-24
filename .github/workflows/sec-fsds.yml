@@ -1,0 +1,82 @@
+name: SEC statement data sets
+
+# Loads SEC's quarterly Financial Statement Data Sets (issue #241) into the
+# discovery universe: every US filer's annual-report figures with the date each
+# filing was made, so screens and backtests can read what was known on a past
+# date, and older years than the frames API sync keeps.
+#
+# Runs on the 12th of each month for the latest published quarter (writing
+# again is harmless: stored figures are skipped), or by hand for any quarter
+# from 2009q1, e.g. to fill in history. Hand runs choose dev or prod.
+#
+# The repository is public: the log prints counts only, never a company or a
+# figure. The run stops before writing if the database is near the free plan's
+# size limit.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/sec-fsds.yml"]
+  schedule:
+    - cron: "17 3 12 * *"
+  workflow_dispatch:
+    inputs:
+      quarter:
+        description: "Quarter to load, e.g. 2025q4 (blank = the latest published)"
+        required: false
+        default: ""
+      target:
+        description: Database to write
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sec-fsds
+  cancel-in-progress: false
+
+jobs:
+  load:
+    name: Load ${{ inputs.quarter || 'latest quarter' }} (${{ inputs.target || (github.event_name == 'schedule' && 'prod') || 'dev' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TARGET: ${{ inputs.target || (github.event_name == 'schedule' && 'prod') || 'dev' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Download the quarter
+        env:
+          QUARTER: ${{ inputs.quarter }}
+          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+        run: |
+          if [ -z "$SEC_USER_AGENT" ]; then echo "::error::The SEC_USER_AGENT repository variable is not set (SEC asks for a contact in the User-Agent)."; exit 1; fi
+          if [ -z "$QUARTER" ]; then
+            # The latest quarter SEC has published: the one before this, or two back early in a quarter.
+            QUARTER=$(node -e '
+              const d = new Date(); const y = d.getUTCFullYear(); const m = d.getUTCMonth() + 1;
+              const back = (m % 3 === 1 && d.getUTCDate() <= 10) ? 2 : 1;
+              const i = y * 4 + Math.ceil(m / 3) - 1 - back;
+              console.log(`${Math.floor(i / 4)}q${(i % 4) + 1}`);')
+          fi
+          case "$QUARTER" in 20[0-9][0-9]q[1-4]) ;; *) echo "::error::Quarter must look like 2025q4."; exit 1;; esac
+          echo "Loading $QUARTER into $TARGET."
+          mkdir -p "$RUNNER_TEMP/fsds"
+          curl --fail --silent --show-error --retry 3 --retry-delay 20 -A "$SEC_USER_AGENT" \
+            -o "$RUNNER_TEMP/fsds.zip" "https://www.sec.gov/files/dera/data/financial-statement-data-sets/$QUARTER.zip"
+          unzip -q -o "$RUNNER_TEMP/fsds.zip" sub.txt num.txt -d "$RUNNER_TEMP/fsds"
+          ls -la "$RUNNER_TEMP/fsds"
+      - name: Store the figures
+        env:
+          DATABASE_URL: ${{ (inputs.target || (github.event_name == 'schedule' && 'prod') || 'dev') == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
+        run: |
+          if [ -z "$DATABASE_URL" ]; then echo "::error::The SUPABASE_${TARGET^^}_DATABASE_URL secret is not set."; exit 1; fi
+          FSDS_DIR="$RUNNER_TEMP/fsds" npx vitest run scripts/fsds/import.test.ts --reporter=verbose

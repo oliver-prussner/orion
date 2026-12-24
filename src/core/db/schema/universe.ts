@@ -8,7 +8,8 @@ import { currencyCheck, currencyCode, id, timestamps } from "./columns";
 // companies Orion already tracks. Reference data: signed-in users read it; only
 // the sync-universe job writes it. Rows are never updated: a restated figure
 // arrives with a new filing (accession) and is a new row, so what was known on
-// a date can be read back (ARCHITECTURE §12.7).
+// a date can be read back (ARCHITECTURE §12.7). SEC's quarterly data sets
+// (#241) add older years and each filing's date.
 
 const readForSignedIn = (name: string) => pgPolicy(name, { for: "select", to: authenticatedRole, using: sql`true` });
 
@@ -53,6 +54,12 @@ export const universeFigures = pgTable(
     /** The XBRL concept read, e.g. RevenueFromContractWithCustomerExcludingAssessedTax. */
     concept: text("concept").notNull(),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+    /**
+     * Date SEC received the filing, from SEC's quarterly Financial Statement
+     * Data Sets (issue #241); null for figures only read from the frames API.
+     * Point-in-time reads use it in place of retrieved_at when it is known.
+     */
+    filedOn: date("filed_on"),
     ...timestamps(),
   },
   (t) => [

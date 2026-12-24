@@ -25,6 +25,18 @@ export interface NewUniverseFigure {
   readonly accession: string;
 }
 
+export interface FiledUniverseFigure extends NewUniverseFigure {
+  /** Date SEC received the filing (YYYY-MM-DD). */
+  readonly filedOn: string;
+}
+
+/**
+ * When a figure became known: the day after its filing date when known (a
+ * filing made on a day is counted from the next, to stay on the safe side),
+ * otherwise when Orion read it.
+ */
+const knownFrom = sql`coalesce((${universeFigures.filedOn} + 1)::timestamp at time zone 'UTC', ${universeFigures.retrievedAt})`;
+
 const BATCH = 1000;
 
 /**
@@ -82,8 +94,45 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
     },
 
     /**
+     * Saves figures with their filing dates (SEC's quarterly data sets, #241).
+     * A figure already stored from the frames API keeps its value and gains
+     * its filing date; nothing else about a stored figure changes.
+     */
+    async saveFiledFigures(figures: readonly FiledUniverseFigure[], retrievedAt: Date): Promise<{ inserted: number; dated: number }> {
+      let inserted = 0;
+      let dated = 0;
+      for (let i = 0; i < figures.length; i += BATCH) {
+        const result = await db
+          .insert(universeFigures)
+          .values(figures.slice(i, i + BATCH).map((f) => ({ provider, ...f, currency: "USD", retrievedAt })))
+          .onConflictDoUpdate({
+            target: [universeFigures.provider, universeFigures.cik, universeFigures.metric, universeFigures.period, universeFigures.accession],
+            set: { filedOn: sql`excluded.filed_on`, updatedAt: sql`now()` },
+            setWhere: sql`${universeFigures.filedOn} is null`,
+          })
+          .returning({ inserted: sql<boolean>`(xmax = 0)` });
+        for (const r of result) {
+          if (r.inserted) inserted += 1;
+          else dated += 1;
+        }
+      }
+      return { inserted, dated };
+    },
+
+    /** How many figures carry a filing date, and the latest such date (for the import log). */
+    async filedSummary(): Promise<{ figures: number; latestFiledOn: string | null }> {
+      const [row] = await db
+        .select({ figures: sql<number>`count(*)::int`, latest: sql<string | null>`max(${universeFigures.filedOn})::text` })
+        .from(universeFigures)
+        .where(and(eq(universeFigures.provider, provider), sql`${universeFigures.filedOn} is not null`));
+      return { figures: Number(row?.figures ?? 0), latestFiledOn: row?.latest ?? null };
+    },
+
+    /**
      * Figures for the given frame periods, the latest filing's figure for each
-     * company, concept and period. `knownAt` reads what Orion knew on that date.
+     * company, concept and period. `knownAt` reads what was known on that
+     * date: by filing date where SEC's data sets gave one, else by when Orion
+     * read the figure. "Latest" is by the same date.
      */
     async figures(periods: readonly string[], knownAt?: Date): Promise<UniverseFigure[]> {
       if (periods.length === 0) return [];
@@ -101,10 +150,10 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
           and(
             eq(universeFigures.provider, provider),
             inArray(universeFigures.period, [...periods]),
-            knownAt ? sql`${universeFigures.retrievedAt} <= ${knownAt.toISOString()}` : undefined,
+            knownAt ? sql`${knownFrom} <= ${knownAt.toISOString()}` : undefined,
           ),
         )
-        .orderBy(asc(universeFigures.cik), asc(universeFigures.concept), asc(universeFigures.period), sql`${universeFigures.retrievedAt} desc`, sql`${universeFigures.accession} desc`);
+        .orderBy(asc(universeFigures.cik), asc(universeFigures.concept), asc(universeFigures.period), sql`${knownFrom} desc`, sql`${universeFigures.accession} desc`);
       return rows.map((r) => ({ ...r, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }));
     },
 
