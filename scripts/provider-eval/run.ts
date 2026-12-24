@@ -22,6 +22,7 @@
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
  *              companies: prints percentiles only, used to set the filing-wording cut-offs (SEC_USER_AGENT)
+ *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -37,10 +38,11 @@ import {
   summariseRbaCsv,
   trimCompanyFacts,
 } from "./summarise.ts";
+import { measureInsiderScan } from "./insider-scan.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "wording"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "wording", "insider-scan"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -262,6 +264,11 @@ async function main(): Promise<void> {
     }
     case "wording": {
       log({ provider: "sec-edgar", what: "wording change", ...(await measureWording(process.env.SEC_USER_AGENT ?? "")) });
+      results.push(true);
+      break;
+    }
+    case "insider-scan": {
+      log({ provider: "sec-edgar", what: "insider buying across the market", ...(await measureInsiderScan(process.env.SEC_USER_AGENT ?? "", today)) });
       results.push(true);
       break;
     }

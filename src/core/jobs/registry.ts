@@ -25,7 +25,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecDocument, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -46,6 +46,7 @@ import { creditCheck, fetchFinancials, FINANCIAL_FILINGS_PROVIDER_ID, listFiling
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
 import { fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
+import { SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
 import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handlers/compare-filing-wording";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
@@ -123,6 +124,18 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       fetchForm4: (accession, url) => fetchForm4({ store, userAgent: secUserAgent() }, accession, url),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
+    }),
+    [SCAN_INSIDER_BUYING_JOB]: scanInsiderBuyingHandler({
+      fetchIndex: (day) => fetchSecDailyIndex({ userAgent: secUserAgent() }, day),
+      fetchSubmission: (entry) => fetchForm4Submission({ userAgent: secUserAgent() }, entry),
+      // Kept in memory only: a market-wide scan would fill the raw store, and SEC keeps every filing.
+      fetchFilings: async (cik, since) => (await fetchSecFilings({ store: new InMemoryRawResponseStore(), userAgent: secUserAgent() }, cik, since)).data,
+      fetchForm4: async (accession, url) => (await fetchForm4({ store: new InMemoryRawResponseStore(), userAgent: secUserAgent() }, accession, url)).data,
+      universe: universeRepository(db),
+      securities: securityMasterRepository(db),
+      events: sharedEventsRepository(db),
+      users: () => allUserIds(db),
+      ideasFor: (userId) => ideasRepository(db, userId),
     }),
     [COMPARE_FILING_WORDING_JOB]: compareFilingWordingHandler({
       fetchFilings: (cik) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik),
@@ -335,6 +348,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RECORD_SIGNAL_OUTLOOKS_JOB, ...MARKETS_CLOSED },
   // Orion's picks (D-052): record the week's picks once, after the day's prices, scores and signals.
   { type: RECORD_PICKS_JOB, ...MARKETS_CLOSED },
+  // Several insiders buying at any listed US company (D-057), from SEC's index of the day before, which is out by the Sydney afternoon.
+  { type: SCAN_INSIDER_BUYING_JOB, timeZone: "Australia/Sydney", earliestHour: 16 },
   // ollie's automations (C3), after the market data jobs queued above.
   { type: RUN_DUE_AUTOMATIONS_JOB, ...MARKETS_CLOSED },
 ];

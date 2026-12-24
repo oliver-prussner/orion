@@ -1,0 +1,145 @@
+import type { IdeasRepository } from "@/core/db/repositories/ideas";
+import type { SharedEventsRepository } from "@/core/db/repositories/events";
+import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
+import type { UniverseRepository } from "@/core/db/repositories/universe";
+import { addDays, plainDate, type PlainDate } from "@/core/finance";
+import { ProviderError, SEC_PROVIDER_ID, type Form4Summary, type SecFiling, type SecIndexEntry } from "@/core/marketdata";
+import { byStrength, INSIDER_SCAN, insiderCluster, isInsiderPurchase, type InsiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
+import { insiderBuyingSignal } from "@/core/research/signals";
+import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
+import { PermanentJobError, type JobHandler } from "../runner";
+import { filingsToEvents } from "./sync-sec-filings";
+
+export const SCAN_INSIDER_BUYING_JOB = "scan-insider-buying";
+/** Form 4s read for the day at most, companies with the most filings first. */
+export const SCAN_FORM4_LIMIT = 1200;
+/** Companies with a purchase that day whose last 30 days are read, at most. */
+export const SCAN_COMPANY_LIMIT = 40;
+/** Form 4s read per company when looking back. */
+const LOOKBACK_FILINGS = 40;
+/** Requests go out in groups of four, at most one group each half second: 8 a second, under SEC's limit of 10. */
+const GROUP = 4;
+const GROUP_MS = 500;
+/** Form 4s per saved step, so a run cut short carries on where it stopped. */
+const CHUNK = 200;
+
+/** Every weekday has an index except US market holidays; a missing one is reported in the result. */
+function isWeekday(day: PlainDate): boolean {
+  const d = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return d >= 1 && d <= 5;
+}
+
+/**
+ * Daily job (D-057): reads every Form 4 SEC received the day before from
+ * companies on NASDAQ and NYSE, and looks for several directors or officers of
+ * one company buying on market within 30 days. The strongest few become ideas,
+ * so ollie hears about companies nobody follows yet. Runs in the Sydney
+ * afternoon: SEC publishes a day's index late in the evening, New York time.
+ */
+export function scanInsiderBuyingHandler(deps: {
+  fetchIndex: (day: PlainDate) => Promise<SecIndexEntry[] | null>;
+  fetchSubmission: (entry: SecIndexEntry) => Promise<Form4Summary>;
+  fetchFilings: (cik: string, since: PlainDate) => Promise<readonly SecFiling[]>;
+  fetchForm4: (accessionNumber: string, url: string) => Promise<Form4Summary>;
+  universe: Pick<UniverseRepository, "companies">;
+  securities: Pick<SecurityMasterRepository, "ensure">;
+  events: Pick<SharedEventsRepository, "record">;
+  users: () => Promise<string[]>;
+  ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal">;
+  /** Waits; replaced in tests. */
+  pause?: (ms: number) => Promise<void>;
+}): JobHandler {
+  const pause = deps.pause ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  /** Runs `read` over the items at a pace SEC allows; items that fail are counted, a rate limit stops the job. */
+  async function paced<T, R>(items: readonly T[], read: (item: T) => Promise<R>): Promise<{ read: { item: T; value: R }[]; failed: number }> {
+    const out: { item: T; value: R }[] = [];
+    let failed = 0;
+    for (let i = 0; i < items.length; i += GROUP) {
+      const [results] = await Promise.all([Promise.allSettled(items.slice(i, i + GROUP).map(read)), i + GROUP < items.length ? pause(GROUP_MS) : undefined]);
+      results.forEach((r, n) => {
+        if (r.status === "fulfilled") return void out.push({ item: items[i + n]!, value: r.value });
+        if (!(r.reason instanceof ProviderError) || r.reason.kind === "rate_limited") throw r.reason;
+        failed += 1;
+      });
+    }
+    return { read: out, failed };
+  }
+
+  return async (ctx) => {
+    const payload = ctx.job.payload as { day?: unknown } | null;
+    if (typeof payload?.day !== "string") throw new PermanentJobError(`${SCAN_INSIDER_BUYING_JOB} payload needs a day (YYYY-MM-DD)`);
+    const day = plainDate(payload.day);
+    const filed = addDays(day, -1);
+    if (!isWeekday(filed)) return { filed, skipped: "weekend in the US" };
+    const users = await deps.users();
+    if (users.length === 0) return { skipped: "no users" };
+
+    const companies = new Map((await deps.universe.companies()).filter((c) => universeListing(c) !== null).map((c) => [String(Number(c.cik)), c]));
+    const index = await deps.fetchIndex(filed);
+    if (index === null) return { filed, skipped: "SEC has no index for this day (holiday, or not published yet)" };
+    const perCompany = new Map<string, number>();
+    const form4s = index.filter((e) => e.form === "4" && companies.has(e.cik));
+    for (const e of form4s) perCompany.set(e.cik, (perCompany.get(e.cik) ?? 0) + 1);
+    const ordered = form4s.toSorted((a, b) => perCompany.get(b.cik)! - perCompany.get(a.cik)! || a.cik.localeCompare(b.cik) || a.accessionNumber.localeCompare(b.accessionNumber));
+    const toRead = ordered.slice(0, SCAN_FORM4_LIMIT);
+
+    // Step 1: which companies had a director or officer buying that day.
+    const buying: string[] = [];
+    let failed = 0;
+    for (let i = 0; i < toRead.length; i += CHUNK) {
+      const r = await ctx.step(`form4:${i}`, async () => {
+        const chunk = await paced(toRead.slice(i, i + CHUNK), deps.fetchSubmission);
+        return { ciks: chunk.read.filter((x) => isInsiderPurchase(x.value)).map((x) => x.item.cik), failed: chunk.failed };
+      });
+      buying.push(...r.ciks);
+      failed += r.failed;
+    }
+    const buysPerCompany = new Map<string, number>();
+    for (const cik of buying) buysPerCompany.set(cik, (buysPerCompany.get(cik) ?? 0) + 1);
+    const candidates = [...buysPerCompany.keys()].toSorted((a, b) => buysPerCompany.get(b)! - buysPerCompany.get(a)! || a.localeCompare(b));
+
+    // Step 2: those companies' purchases over the last 30 days.
+    const clusters: { cik: string; cluster: InsiderCluster; filings: SecFiling[]; summaries: Map<string, Form4Summary>; purchases: InsiderPurchaseFiling[] }[] = [];
+    const since = addDays(filed, -INSIDER_SCAN.days);
+    for (const cik of candidates.slice(0, SCAN_COMPANY_LIMIT)) {
+      try {
+        const filings = (await deps.fetchFilings(cik, since)).filter((f) => f.form === "4" && f.filingDate <= filed).slice(0, LOOKBACK_FILINGS);
+        const r = await paced(filings, (f) => deps.fetchForm4(f.accessionNumber, f.url));
+        failed += r.failed;
+        const purchases = r.read.map(({ item, value }) => ({ accessionNumber: item.accessionNumber, filedOn: item.filingDate, form4: value }));
+        const cluster = insiderCluster(purchases, filed);
+        if (cluster) clusters.push({ cik, cluster, filings: r.read.map((x) => x.item), summaries: new Map(r.read.map((x) => [x.item.accessionNumber, x.value])), purchases });
+      } catch (error) {
+        if (!(error instanceof ProviderError) || error.kind === "rate_limited") throw error;
+        failed += 1;
+      }
+    }
+
+    // Step 3: the strongest few become signals. A company already signalled this month adds nothing and doesn't use up a place.
+    let signals = 0;
+    let opened = 0;
+    for (const c of clusters.toSorted((a, b) => byStrength(a.cluster, b.cluster))) {
+      if (signals >= INSIDER_SCAN.newCompaniesPerDay) break;
+      const bought = c.purchases.filter((p) => isInsiderPurchase(p.form4));
+      const signal = insiderBuyingSignal(
+        bought.map((p) => ({ owner: p.form4.owner, role: p.form4.officerTitle ?? (p.form4.roles.includes("officer") ? "officer" : "director"), filedOn: p.filedOn, valueUsd: p.form4.bought.value })),
+        filed,
+      );
+      if (!signal) continue;
+      const security = await ensureUniverseSecurity(deps.securities, companies.get(c.cik)!, users[0]!, "Several insiders buying (SEC Form 4, market-wide scan)");
+      if (!security) continue;
+      const purchased = new Set(bought.map((p) => p.accessionNumber));
+      await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(security.id, c.filings.filter((f) => purchased.has(f.accessionNumber)), c.summaries));
+      let isNew = false;
+      for (const userId of users) {
+        // The same reference as scan-signals uses, so a followed company isn't signalled twice.
+        const r = await deps.ideasFor(userId).recordSignal(security.id, signal, `insider-buying:${signal.firstAvailableOn.slice(0, 7)}`, day);
+        if (r.recorded) isNew = true;
+        if (r.openedIdea) opened += 1;
+      }
+      if (isNew) signals += 1;
+    }
+    return { filed, form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, signals, opened };
+  };
+}
