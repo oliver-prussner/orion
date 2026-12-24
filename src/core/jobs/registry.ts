@@ -25,7 +25,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecDocument, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -46,6 +46,7 @@ import { creditCheck, fetchFinancials, FINANCIAL_FILINGS_PROVIDER_ID, listFiling
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
 import { fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
+import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handlers/compare-filing-wording";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
@@ -117,6 +118,12 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_SEC_FILINGS_JOB]: syncSecFilingsHandler({
       fetchFilings: (cik, since) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since),
       fetchForm4: (accession, url) => fetchForm4({ store, userAgent: secUserAgent() }, accession, url),
+      statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [COMPARE_FILING_WORDING_JOB]: compareFilingWordingHandler({
+      fetchFilings: (cik) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik),
+      fetchDocument: (url) => fetchSecDocument({ userAgent: secUserAgent() }, url),
       statements: financialStatementsRepository(db),
       events: sharedEventsRepository(db),
     }),
@@ -272,6 +279,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },
   // US filings as events (#199), after statements so new CIKs are known.
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
+  // New US annual and quarterly reports against the same report a year earlier (D-056); reuses the filings responses.
+  { type: COMPARE_FILING_WORDING_JOB, ...MARKETS_CLOSED },
   // Sectors for US securities that have none, from SEC industry codes (#187); reuses the filings responses.
   { type: SYNC_SEC_SECTORS_JOB, ...MARKETS_CLOSED },
   // Every ASX-listed company in the security master with its shared sector (#203, #257), from ASX's free list.

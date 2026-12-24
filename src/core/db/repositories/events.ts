@@ -24,6 +24,7 @@ const SOURCE_NAMES: Record<string, string> = {
   "asic-short-selling": "ASIC short position reports",
   "financial-filings": "ASX announcement (via FinancialFilings)",
   "rba-cash-rate": "Reserve Bank of Australia",
+  "sec-wording": "SEC EDGAR, compared by Orion:",
   austender: "AusTender, Commonwealth of Australia (CC BY 3.0 AU)",
   usaspending: "USAspending.gov",
 };
@@ -288,6 +289,16 @@ export function sharedEventsRepository(db: Database) {
         });
       }
       return added;
+    },
+
+    /** Which of these provider ids are already stored from `source`. */
+    async known(source: string, externalIds: readonly string[]): Promise<Set<string>> {
+      if (externalIds.length === 0) return new Set();
+      const rows = await db
+        .select({ id: events.externalId })
+        .from(events)
+        .where(and(eq(events.source, source), isNull(events.userId), inArray(events.externalId, [...externalIds])));
+      return new Set(rows.flatMap((r) => (r.id ? [r.id] : [])));
     },
 
     /** Release time of the newest event stored from `source`, or null when none (where an incremental sync resumes). */

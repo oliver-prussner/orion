@@ -103,3 +103,16 @@ export function yearEarlier<T extends { form: string; reportDate: string | null 
   }
   return best?.filing ?? null;
 }
+
+/**
+ * A report changed a lot when both measures fall at or under these values, the
+ * lowest fifth of listed US companies, as in the study. TO BE MEASURED.
+ */
+export const WORDING_CUTOFFS: Readonly<Record<"10-K" | "10-Q", { readonly cosine: number; readonly jaccard: number }>> = {
+  "10-K": { cosine: 0, jaccard: 0 },
+  "10-Q": { cosine: 0, jaccard: 0 },
+};
+
+export function changedALot(form: "10-K" | "10-Q", c: WordingChange): boolean {
+  return c.cosine <= WORDING_CUTOFFS[form].cosine && c.jaccard <= WORDING_CUTOFFS[form].jaccard;
+}
