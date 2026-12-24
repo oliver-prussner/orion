@@ -40,7 +40,7 @@ async function SettingsContent() {
           <dt className="text-muted">Sign-in email</dt>
           <dd>{user.email}</dd>
           <dt className="text-muted">Sign-in method</dt>
-          <dd>Email link. Passkeys will be added once Supabase supports them fully.</dd>
+          <dd>Email link or passkey (add one under Passkeys below).</dd>
           <dt className="text-muted">Member since</dt>
           <dd>{user.createdAt.toLocaleDateString("en-AU", { timeZone: user.timeZone, dateStyle: "long" })}</dd>
         </dl>

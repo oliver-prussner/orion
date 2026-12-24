@@ -13,7 +13,7 @@ async function ConnectorAddress() {
  */
 export function ConnectorSection() {
   return (
-    <section aria-labelledby="connector-heading" className="mx-auto max-w-3xl px-6 pb-10">
+    <section id="claude-connector" aria-labelledby="connector-heading" className="mx-auto max-w-3xl px-6 pb-10">
       <h2 id="connector-heading" className="mb-2 text-lg font-semibold">
         Claude connector
       </h2>

@@ -58,7 +58,8 @@ test("data sources show providers, stores, the AI switch and server settings wit
   const providers = sources.getByRole("table", { name: "Data providers" });
   await expect(providers).toContainText("Reserve Bank of Australia");
   await expect(providers).toContainText("SEC EDGAR");
-  await expect(providers).toContainText("Under evaluation");
+  await expect(providers).toContainText("EODHD (free plan)");
+  await expect(providers).toContainText("ASX listed companies");
   await expect(sources).toContainText("Switched off");
   await expect(sources.getByRole("heading", { name: "Data quality" })).toBeVisible();
   const settings = sources.getByRole("list", { name: "Server settings" });
