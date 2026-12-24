@@ -20,6 +20,8 @@
  *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
  *   early-signals Layouts of the free early-signal sources (docs/early-signals.md): ClinicalTrials.gov,
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
+ *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
+ *              holder names that are not companies are redacted
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -37,7 +39,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -303,6 +305,35 @@ async function main(): Promise<void> {
         results.push(ok);
         if (ok) break;
       }
+      break;
+    }
+    case "au-registers": {
+      const ua = { "User-Agent": "Orion provider evaluation" };
+      const text = (t: string) => t;
+      const rss = (t: unknown) => {
+        const items = [...String(t).matchAll(/<item>([\s\S]*?)<\/item>/g)].map((m) => m[1]!);
+        return { items: items.length, head: String(t).slice(0, 600), first: items.slice(0, 4).map((i) => i.slice(0, 1500)) };
+      };
+      results.push(await evaluate({ provider: "accc", what: "all recalls RSS" }, "https://www.productsafety.gov.au/rss/recalls.xml", rss, ua, text));
+      results.push(await evaluate({ provider: "accc", what: "compulsory recalls RSS" }, "https://www.productsafety.gov.au/rss/recalls.xml?f%5B%5D=field_psa_product_category%3A40159", rss, ua, text));
+      results.push(await evaluate({ provider: "accc", what: "one recall page" }, "https://www.productsafety.gov.au/recalls?query=", (t) => {
+        const links = [...String(t).matchAll(/href="(\/recalls\/[^"?#]+)"/g)].map((m) => m[1]);
+        return { links: [...new Set(links)].slice(0, 5) };
+      }, ua, text));
+      const slip = "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Industry_and_Mining/MapServer";
+      results.push(await evaluate({ provider: "demirs", what: "layers" }, `${slip}/layers?f=pjson`, (b) => ({
+        layers: ((b as { layers?: { id: number; name: string; fields?: { name: string; type: string; alias: string }[] }[] }).layers ?? []).map((l) => ({ id: l.id, name: l.name, fields: (l.fields ?? []).map((f) => `${f.name}:${f.type}:${f.alias}`) })),
+      }), ua));
+      // Company holders only: individuals' names are personal details and this log is public.
+      const company = /\b(LTD|LIMITED|PTY|PLC|INC|CORP|NL|LLC|TRUST)\b/i;
+      const redact = (attrs: Record<string, unknown>) =>
+        Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k, /holder|name|owner|addr/i.test(k) && typeof v === "string" && !company.test(v) ? "(redacted)" : v]));
+      const features = (b: unknown) => {
+        const body = b as { features?: { attributes: Record<string, unknown> }[]; error?: unknown };
+        return { error: body.error ?? null, count: body.features?.length ?? 0, sample: (body.features ?? []).slice(0, 4).map((f) => redact(f.attributes)) };
+      };
+      results.push(await evaluate({ provider: "demirs", what: "tenements sample" }, `${slip}/3/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=4&f=json`, features, ua));
+      results.push(await evaluate({ provider: "demirs", what: "tenement count" }, `${slip}/3/query?where=1%3D1&returnCountOnly=true&f=json`, (b) => b, ua));
       break;
     }
     case "macro": {
