@@ -2,23 +2,28 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { signalOutlooksRepository, type StoredSignalOutlook } from "@/core/db/repositories/signal-outlooks";
+import { signalReviewsRepository, type SignalReview } from "@/core/db/repositories/signal-reviews";
 import type * as schema from "@/core/db/schema";
 import {
   addDays,
   ASSUMED_VOLATILITY,
   boundedVolatility,
   closeReturns,
+  compareDates,
   dateInTimeZone,
   daysBetween,
   MIN_RESULTS_TO_JUDGE,
   MIN_RESULTS_TO_LEARN,
   outlookEstimates,
+  outlookResult,
   signalTrackRecord,
   toDecimal,
   TRADING_DAYS_PER_YEAR,
   volatility,
   type Decimal,
+  type OutlookEstimate,
   type OutlookHorizon,
+  type OutlookResult,
   type OwnResults,
   type PlainDate,
   type SignalKindRecord,
@@ -26,6 +31,7 @@ import {
 import { PICK_BENCHMARKS } from "./picks";
 import { loadPriceFacts } from "./price-facts";
 import { SIGNAL_EFFECTS } from "./signal-effects";
+import { needsReview, signalLessons, type SignalLesson } from "./signal-reviews";
 import { SIGNAL_LABELS, type SignalKind } from "./signals";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -113,18 +119,44 @@ export async function recordSignalOutlooks(db: Database, userId: string, day: Pl
 export interface SignalTrackRecordView {
   readonly outlooks: readonly StoredSignalOutlook[];
   readonly records: readonly SignalKindRecord[];
+  /** Every measured mark, oldest due first. */
+  readonly marks: readonly SignalMark[];
+  readonly reviews: readonly SignalReview[];
+  readonly lessons: readonly SignalLesson[];
+}
+
+export interface SignalMark {
+  readonly outlook: StoredSignalOutlook;
+  readonly estimate: OutlookEstimate;
+  readonly result: Extract<OutlookResult, { status: "done" }>;
+  /** Went the way the signal pointed. */
+  readonly right: boolean;
+}
+
+/** Measured marks that deserve a review and have none that stands (D-055), oldest due first. */
+export function marksToReview(view: Pick<SignalTrackRecordView, "marks" | "reviews">): SignalMark[] {
+  const reviewed = new Set(view.reviews.map((r) => `${r.outlookId}|${r.months}`));
+  return view.marks.filter((m) => needsReview(m.estimate, m.result) && !reviewed.has(`${m.outlook.id}|${m.estimate.months}`));
 }
 
 /** Every estimate with the record per kind, measured on prices stored up to `today`. */
 export async function loadSignalTrackRecord(db: Database, userId: string, today: PlainDate): Promise<SignalTrackRecordView> {
-  const outlooks = await signalOutlooksRepository(db, userId).list();
-  if (outlooks.length === 0) return { outlooks, records: [] };
+  const [outlooks, reviews] = await Promise.all([signalOutlooksRepository(db, userId).list(), signalReviewsRepository(db, userId).standing()]);
+  if (outlooks.length === 0) return { outlooks, records: [], marks: [], reviews, lessons: [] };
   const ids = [...new Set(outlooks.flatMap((o) => [o.securityId, ...(o.benchmarkSecurityId ? [o.benchmarkSecurityId] : [])]))];
   const facts = await loadPriceFacts(db, ids, outlooks[0]!.madeOn, today);
-  return { outlooks, records: signalTrackRecord(outlooks, today, facts) };
+  const marks = outlooks
+    .flatMap((outlook) =>
+      outlook.estimates.flatMap((estimate): SignalMark[] => {
+        const result = outlookResult(outlook, estimate, today, facts);
+        return result.status === "done" ? [{ outlook, estimate, result, right: result.beat === (outlook.direction === "opportunity") }] : [];
+      }),
+    )
+    .sort((a, b) => compareDates(a.result.due, b.result.due));
+  return { outlooks, records: signalTrackRecord(outlooks, today, facts), marks, reviews, lessons: signalLessons(reviews) };
 }
 
-const percent = (d: Decimal, digits = 0) => `${d.greaterThan(0) ? "+" : ""}${d.times(100).toFixed(digits)}%`;
+export const percent = (d: Decimal, digits = 0) => `${d.greaterThan(0) ? "+" : ""}${d.times(100).toFixed(digits)}%`;
 
 /** One estimate in words, with both sides of the range. */
 export function outlookLine(e: StoredSignalOutlook["estimates"][number]): string {

@@ -13,7 +13,7 @@ import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
 import { loadFoundEvidence } from "../services/found-evidence";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { SignalRecord } from "./signal-outlook";
+import { SignalRecord, SignalReviews } from "./signal-outlook";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -134,6 +134,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
 
       <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} evidence={foundEvidence} />
       <SignalRecord view={signalRecord} />
+      <SignalReviews view={signalRecord} />
       <IdeaPipeline ideas={ideas} />
       <Themes themes={themes} />
 
