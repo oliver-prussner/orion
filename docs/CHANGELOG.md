@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-24
+- 2026-12-24 Workflow "Data presence check": says yes or no, per kind of user data (accounts, transactions, watchlists, research, Gmail inbox, scores, rated alerts), whether it exists in orion-dev or orion-prod, to find where ollie's data went after the move. Prints no rows, counts or dates (public repo). No migration.
+
 ## 2026-12-22
 - 2026-12-22 PROGRESS.md brought up to date: review fixes and Stage C marked done, what waits on ollie's go-ahead (#239-#242) and what waits for a second user (#258, #117), the VAPID item removed (set in Vercel 2026-12-19).
 - 2026-12-22 Source track record (spec §18, which publishers proved right): under each forward-looking claim (guidance, consensus, opinion, speculation) on a research version, "Did it come true?" records came true, partly or did not, with the date and what showed it, in the append-only `claim_outcomes` table (migration 0064, audited, `evidenceChecksRepository.recordClaimOutcome`). New page `/research/sources` (linked from Research) and connector tool `get_source_track_record` list each publisher's claims, forecast hit rate (partly counts half, shown from 3 settled) and how many of its claims held up when reviewed; pure maths in `src/core/research/source-track-record.ts`.
