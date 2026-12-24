@@ -10,6 +10,7 @@ import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_ST
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
@@ -235,6 +236,38 @@ describe("Orion connector tools", () => {
     const drafts = await statementDraftsRepository(db, ALICE).pending();
     expect(drafts.map((d) => [d.code, d.periods, d.source])).toEqual([["ZZX", ["FY2026", "FY2025"], "Orion connector"]]);
     expect(await statementDraftsRepository(db, BOB).pending()).toEqual([]);
+  });
+
+  it("lists which researched companies have stored accounts, and what to do about the rest", async () => {
+    const before = await call(ALICE, "list_statement_coverage");
+    expect(before).toMatchObject({ ok: true, result: { withStatements: 0, link: "https://orion.example/research/statements" } });
+    if (!before.ok) return;
+    const egx = (before.result as { companies: { security: string; stored: unknown; next: string | null }[] }).companies.find((c) => c.security === "ASX:EGX");
+    expect(egx).toMatchObject({ stored: null, next: expect.stringContaining("get_statements_instructions") });
+
+    const security = (await securityMasterRepository(db).findActive("ASX", ["EGX"])).get("EGX")!;
+    await financialStatementsRepository(db).upsert(
+      security.id,
+      [
+        {
+          type: "income",
+          fiscalPeriod: "FY2026",
+          periodStart: plainDate("2025-07-01"),
+          periodEnd: plainDate("2026-06-30"),
+          periodLength: "annual",
+          accountingStandard: "ifrs",
+          currency: "AUD",
+          unit: toDecimal(1_000_000),
+          lineItems: [{ code: "revenue", label: "Revenue", value: toDecimal("12.5") }],
+        },
+      ],
+      { provider: "company-report", licence: "personal", retrievedAt: new Date("2026-12-19T00:00:00Z") },
+    );
+    const after = await call(ALICE, "list_statement_coverage");
+    if (!after.ok) throw new Error("coverage failed");
+    const stored = (after.result as { companies: { security: string; stored: unknown; next: string | null }[] }).companies.find((c) => c.security === "ASX:EGX");
+    expect(stored).toEqual(expect.objectContaining({ stored: { providers: ["company-report"], years: 1, latestYearEnd: "2026-06-30" }, next: null }));
+    expect(await call(BOB, "list_statement_coverage")).toMatchObject({ ok: true, result: { companies: [], total: 0 } });
   });
 
   it("reads a company's links with their sources and related companies", async () => {

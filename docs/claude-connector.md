@@ -23,6 +23,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
 | `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
+| `list_statement_coverage` | For each researched company: whether annual statements are stored (provider, years, latest year end), drafts waiting, and what to do if none | Read only |
 | `list_claims_to_check` | Claims of a research version that cite a source and have not been reviewed or checked, with their sources | No |
 | `save_claim_checks` | Saves Claude's verdict per claim (supported, contradicted, not found, with the passage read) as a draft that ollie accepts or dismisses on the version page (D-044) | Draft only |
 | `get_bear_case_instructions` | Orion's independent bear case instructions and JSON Schema for one company; best run in a new chat (#249) | No |
