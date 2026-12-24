@@ -56,9 +56,10 @@ jobs:
       - name: Download the quarter
         env:
           QUARTER: ${{ inputs.quarter }}
-          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          # A secret, not a variable: it holds a contact email and the logs are public.
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: |
-          if [ -z "$SEC_USER_AGENT" ]; then echo "::error::The SEC_USER_AGENT repository variable is not set (SEC asks for a contact in the User-Agent)."; exit 1; fi
+          if [ -z "$SEC_USER_AGENT" ]; then echo "::error::The SEC_USER_AGENT repository secret is not set. SEC asks for a contact in the User-Agent: add a secret named SEC_USER_AGENT with the value Orion followed by a contact email (Settings, Secrets and variables, Actions)."; exit 1; fi
           if [ -z "$QUARTER" ]; then
             # The latest quarter SEC has published: the one before this, or two back early in a quarter.
             QUARTER=$(node -e '

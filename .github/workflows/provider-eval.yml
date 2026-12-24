@@ -45,5 +45,5 @@ jobs:
       - name: Run evaluation
         env:
           EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
-          SEC_USER_AGENT: ${{ vars.SEC_USER_AGENT }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: node scripts/provider-eval/run.ts "${{ matrix.part }}"
