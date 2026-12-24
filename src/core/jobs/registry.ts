@@ -52,6 +52,9 @@ import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
 import { RECORD_SIGNAL_OUTLOOKS_JOB, recordSignalOutlooksHandler } from "./handlers/record-signal-outlooks";
 import { recordSignalOutlooks } from "@/core/research/signal-outlooks";
 import { recordWeeklyPicks } from "@/core/research/picks";
+import { SYNC_PUBLIC_RECORDS_JOB, syncPublicRecordsHandler } from "./handlers/sync-public-records";
+import { fetchTrialUpdates } from "@/core/sources/public-records/clinical-trials";
+import { fetchRecalls } from "@/core/sources/public-records/openfda-recalls";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -204,6 +207,18 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       ideasFor: (userId) => ideasRepository(db, userId),
       followed: (userId) => followedSecurityIds(db, userId),
     }),
+    [SYNC_PUBLIC_RECORDS_JOB]: syncPublicRecordsHandler({
+      fetchTrials: (q) => fetchTrialUpdates(q),
+      fetchRecalls: (q) => fetchRecalls(q),
+      saveRaw: async (provider, requestKey, url, body) => {
+        await store.save({ provider, requestKey, request: url, contentType: "application/json", body, licence: "public", retrievedAt: new Date() });
+      },
+      listings: async () => (await securityMasterRepository(db).listActive()).map((s) => ({ id: s.id, exchangeCode: s.exchangeCode, ticker: s.ticker, name: s.name })),
+      record: (source, items) => sharedEventsRepository(db).record(source, items),
+      users: () => allUserIds(db),
+      followed: (userId) => followedSecurityIds(db, userId),
+      ideasFor: (userId) => ideasRepository(db, userId),
+    }),
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
       fetchAbs: (series) => fetchAbsSeries({ store }, series),
@@ -290,6 +305,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   // Discovery, ASX (D-048): companies seen in director, substantial-holder or takeover announcements
   // get the pre-screen on FinancialFilings statements, on the 20th, at most two paid calls a month.
   { type: PRESCREEN_ASX_JOB, ...MARKETS_CLOSED },
+  // ClinicalTrials.gov study stops, completions and results, and FDA Class I recalls, matched to listings (D-054).
+  { type: SYNC_PUBLIC_RECORDS_JOB, ...MARKETS_CLOSED },
   // RBA cash rate changes and ABS headline releases (CPI, jobs, GDP, wages) as market-wide events (#199),
   // every hour from 09:00 Sydney so a release at 11:30 shows the same day; five free requests a run.
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED, hourly: true },
