@@ -13,7 +13,7 @@ export function gmailScript(endpoint: string, key: string): string {
 // Run setUp once (choose setUp, then Run, then allow access). It then runs every hour.
 const ORION_URL = ${JSON.stringify(endpoint)};
 const ORION_KEY = ${JSON.stringify(key)};
-const ORION_EMAILS_URL = ORION_URL.replace(/\/contract-notes$/, "/emails");
+const ORION_EMAILS_URL = ORION_URL.replace("/contract-notes", "/emails");
 const SEARCH = 'from:commsec.com.au subject:"CommSec -" has:attachment filename:pdf newer_than:400d';
 // CommSec alerts (announcements, price, volume, ex-dividend) switched on for email in CommSec.
 const ALERT_SEARCH = "from:commsec.com.au subject:alert newer_than:7d";
