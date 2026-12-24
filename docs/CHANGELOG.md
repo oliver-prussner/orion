@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-24
+- 2026-12-25 "What changed" timeline shows valuation values per share to the cent instead of every stored digit.
 - 2026-12-24 Quality snapshot workflow (`.github/workflows/quality-snapshot.yml`, `scripts/quality/snapshot.test.ts`): runs every read-only Orion connector tool for the licence holder inside a rolled-back read-only transaction and uploads the answers encrypted to a public key given at dispatch, kept one day. Lets Claude check the scores, picks and briefing on real data without printing anything in the public log.
 - 2026-12-24 PROGRESS.md brought up to date: open-source ideas done, second-user status, what waits on ollie.
 - 2026-12-24 Data licence review (issue #118): `docs/data-licences.md` lists each source's terms for other users. EODHD's and FinancialFilings' free plans, and Tiingo's, are personal use only. SEC, ASIC and ABS data can be shared. The page also notes ASIC's licensing test for hosting recommendations for others (RG 36.59, no profit motive needed; not legal advice). `docs/own-copy.md` gives the steps for someone to run their own copy of Orion on free plans. `docs/second-user.md` now says a second account on ollie's Orion would have no prices.
