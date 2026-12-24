@@ -337,6 +337,11 @@ async function main(): Promise<void> {
         return { links: [...new Set(links)].slice(0, 5) };
       }, ua, text));
       const slip = "https://public-services.slip.wa.gov.au/public/rest/services/SLIP_Public_Services/Industry_and_Mining/MapServer";
+      results.push(await evaluate({ provider: "ip-australia", what: "IP RAPID dataset" }, "https://data.gov.au/data/api/3/action/package_show?id=iprapid", (b) => {
+        const r = (b as { result?: { resources?: { name?: string; url?: string; format?: string; size?: number; last_modified?: string }[]; license_id?: string } }).result;
+        return { licence: r?.license_id, resources: (r?.resources ?? []).map((x) => ({ name: x.name, url: x.url, format: x.format, size: x.size, modified: x.last_modified })) };
+      }, ua));
+      results.push(await evaluate({ provider: "ip-australia", what: "api portal" }, "https://www.ipaustralia.gov.au/api-transaction-channel", (t) => ({ text: String(t).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").slice(0, 3000) }), ua, text));
       results.push(await evaluate({ provider: "demirs", what: "layers" }, `${slip}/layers?f=pjson`, (b) => ({
         layers: ((b as { layers?: { id: number; name: string; fields?: { name: string; type: string; alias: string }[] }[] }).layers ?? []).map((l) => ({ id: l.id, name: l.name, fields: (l.fields ?? []).map((f) => `${f.name}:${f.type}:${f.alias}`) })),
       }), ua));
