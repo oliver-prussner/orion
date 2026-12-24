@@ -1,0 +1,65 @@
+name: Quality snapshot
+
+# Output check on real data: runs every read-only Orion connector tool for the
+# licence holder (scripts/quality/snapshot.test.ts) inside a rolled-back READ
+# ONLY transaction, so nothing changes. The answers are encrypted to the RSA
+# public key given at dispatch (base64 of the PEM) and uploaded as an artifact
+# kept for one day; only the holder of the private key can read them. The
+# repository is public: the log prints tool counts only, never a company or a
+# figure, and the plain file is deleted before the job ends.
+# The push trigger only registers the workflow; it queries nothing.
+
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/quality-snapshot.yml"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which database
+        required: true
+        type: choice
+        options: [dev, prod]
+        default: dev
+      public_key:
+        description: Base64 of an RSA public key (PEM) to encrypt the answers to
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Collect the answers
+        run: QUALITY_OUT="$RUNNER_TEMP/answers.json" npx vitest run scripts/quality/snapshot.test.ts --reporter=verbose
+      - name: Encrypt the answers
+        if: always()
+        env:
+          PUBLIC_KEY: ${{ inputs.public_key }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          printf '%s' "$PUBLIC_KEY" | base64 -d > "$RUNNER_TEMP/public.pem"
+          openssl rand -hex 32 > "$RUNNER_TEMP/key.txt"
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/answers.json" -out "$RUNNER_TEMP/out/answers.enc" -pass "file:$RUNNER_TEMP/key.txt"
+          openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/public.pem" -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/key.txt" -out "$RUNNER_TEMP/out/key.enc"
+          rm -f "$RUNNER_TEMP/answers.json" "$RUNNER_TEMP/key.txt"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: quality-snapshot
+          path: ${{ runner.temp }}/out
+          retention-days: 1
