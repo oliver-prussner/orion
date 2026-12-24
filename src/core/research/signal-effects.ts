@@ -79,6 +79,9 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     source: { label: "Lynch, 2008", url: "https://core.ac.uk/download/211326746.pdf" },
   },
   figures_unreliable: none("The price usually falls the same day, so most of the damage may already be done; some corrections are small and technical."),
+  cautious_tone: none(
+    "Orion has not read a study of its own word list. A recession, a lawsuit already in the news or new risk-factor wording that every company adds also raise the count; a newly present \"going concern\" or \"material weakness\" matters more than the rate.",
+  ),
   wording_changed: {
     // Changers lagged non-changers by 0.31% to 0.56% a month. Half the low end is taken as the changers' own share of that gap (Orion's choice), for the study's three month holding period, then held.
     excess: { 1: "-0.0016", 3: "-0.0047", 6: "-0.0047", 12: "-0.0047" },

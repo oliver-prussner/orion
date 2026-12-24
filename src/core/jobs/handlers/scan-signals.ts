@@ -6,7 +6,7 @@ import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { directorBuyingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, substantialHolderSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { directorBuyingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { isPassiveHolder } from "@/core/sources/financial-filings";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
@@ -157,6 +157,10 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
       if (w.success && w.data.changedALot && compareDates(e.occurredOn, flagsFrom) >= 0) {
         const signal = wordingChangedSignal({ ...w.data, filedOn: e.occurredOn, comparedWithFiledOn: plainDate(w.data.comparedWithFiledOn) });
         for (const s of e.securities) out.push({ securityId: s.id, signal, reference: `event:${e.id}` });
+      }
+      if (w.success && w.data.tone && compareDates(e.occurredOn, flagsFrom) >= 0) {
+        const signal = cautiousToneSignal({ ...w.data.tone, form: w.data.form, filedOn: e.occurredOn, comparedWithFiledOn: plainDate(w.data.comparedWithFiledOn) });
+        for (const s of e.securities) out.push({ securityId: s.id, signal, reference: `event:${e.id}:tone` });
       }
       continue;
     }
