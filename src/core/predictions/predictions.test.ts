@@ -95,6 +95,21 @@ describe("resolvePrediction", () => {
     expect(r.resolvedOn).toBe("2029-08-30");
   });
 
+  it("also scores each of three independent passes when the odds are their median (issue #242, hand-worked)", () => {
+    const weightPasses = [
+      { bear: "0.2", base: "0.5", bull: "0.3" },
+      { bear: "0.25", base: "0.55", bull: "0.2" },
+      { bear: "0.3", base: "0.45", bull: "0.25" },
+    ];
+    const [withPasses] = predictionsFromVersion({ ...version, inputs: { ...version.inputs, weightPasses } });
+    expect((withPasses!.prediction as FundamentalsPrediction).passes).toEqual(weightPasses);
+    const r = resolvePrediction(withPasses!, plainDate("2029-08-30"), { ...facts, close: null, reported });
+    if (r.status !== "resolved" || r.outcome.basis !== "fundamentals") throw new Error("expected a fundamentals resolution");
+    // Base happened. 0.2²+0.5²+0.3² = 0.38; 0.25²+0.45²+0.2² = 0.305; 0.3²+0.55²+0.25² = 0.455. The median odds score 0.375.
+    expect(r.outcome.passBrierScores).toEqual(["0.38", "0.305", "0.455"]);
+    expect(r.brierScore!.toString()).toBe("0.375");
+  });
+
   it("waits on scenario odds until the results are recorded, in the forecast's currency", () => {
     expect(resolvePrediction(onResults!, plainDate("2029-08-30"), { ...facts, reported: reported.slice(0, 1) })).toEqual({
       status: "waiting",

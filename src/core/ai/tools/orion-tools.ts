@@ -21,7 +21,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, medianOfPasses, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -30,7 +30,7 @@ import { researchSessionPrompt } from "@/core/research/template";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
-import { runValuation, valuationInputsSchema, type ValuationInputs } from "@/core/valuation/inputs";
+import { runValuation, valuationInputsSchema, withMedianWeights, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
@@ -619,6 +619,11 @@ const runDcf = defineTool({
   },
 });
 
+const passSpread = (passes: NonNullable<ValuationInputs["weightPasses"]>) => {
+  const { spread } = medianOfPasses(passes);
+  return { bear: spread.bear.toString(), base: spread.base.toString(), bull: spread.bull.toString() };
+};
+
 const saveValuationDraft = defineTool({
   name: "save_valuation_draft",
   title: "Save DCF inputs as a draft",
@@ -626,7 +631,11 @@ const saveValuationDraft = defineTool({
     "Saves proposed DCF inputs (bear, base and bull scenarios: discount rate, terminal method, yearly revenue growth, EBIT margin, tax, depreciation, capex and working capital ratios, plus the balance sheet base) as a draft for one security. Orion values them with its tested finance library and returns the values per share, or the problem to fix. Nothing becomes a valuation version: ollie opens the draft in the valuation form, changes what they want and saves it as their own, or discards it. Use get_valuations to start from the saved inputs.",
   input: z.object({
     security: SecurityRef,
-    inputs: valuationInputsSchema.describe("The full DCF input snapshot, in the same shape get_valuations returns as inputs. Rates are fractions (0.09 = 9%)."),
+    inputs: z
+      .preprocess((v) => (v && typeof v === "object" ? withMedianWeights(v as Parameters<typeof withMedianWeights>[0]) : v), valuationInputsSchema)
+      .describe(
+        "The full DCF input snapshot, in the same shape get_valuations returns as inputs. Rates are fractions (0.09 = 9%). For the scenario probabilities, give weightPasses: three independent passes at bear, base and bull (each adding up to 1, made without looking at the others); Orion sets weights to their median and shows the spread. Leave weights out when you give passes.",
+      ),
     notes: z.string().trim().max(5000).optional().describe("Why these assumptions, with the sources they rest on."),
   }),
   readOnly: false,
@@ -652,6 +661,7 @@ const saveValuationDraft = defineTool({
         probabilityWeighted: r4(outputs.weightedValuePerShare),
       },
       terminalShareOfBaseValue: r4(outputs.scenarios.base.terminalShareOfEnterpriseValue),
+      ...(inputs.weightPasses ? { probabilities: { median: inputs.weights, spread: passSpread(inputs.weightPasses) } } : {}),
       nextStep: "ollie opens the draft in the valuation form, checks and changes the assumptions, and saves it as a version, or discards it. Until then no valuation changes.",
       reviewAt: `${ctx.origin}/valuation?security=${sec.id}&draft=${draft.id}`,
     };

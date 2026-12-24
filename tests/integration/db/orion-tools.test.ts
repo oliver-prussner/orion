@@ -121,6 +121,16 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: bad })).toMatchObject({ ok: false, message: expect.stringContaining("cannot be valued") });
     expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { format: 1 } })).toMatchObject({ ok: false, message: "The input is not valid." });
 
+    // Three independent passes at the odds (issue #242): Orion sets the weights to their median and returns the spread.
+    const weightPasses = [
+      { bear: "0.2", base: "0.5", bull: "0.3" },
+      { bear: "0.25", base: "0.55", bull: "0.2" },
+      { bear: "0.3", base: "0.45", bull: "0.25" },
+    ];
+    const withPasses = await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { ...exampleValuationInputs, weights: undefined, weightPasses } });
+    expect(withPasses).toMatchObject({ ok: true, result: { probabilities: { median: { bear: "0.25", base: "0.5", bull: "0.25" }, spread: { bear: "0.1", base: "0.1", bull: "0.1" } } } });
+    if (withPasses.ok) await valuationDraftsRepository(db, ALICE).discard((withPasses.result as { draftId: string }).draftId);
+
     const saved = await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: exampleValuationInputs, notes: "Same as the hand-worked example." });
     expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", currency: "AUD", valuePerShare: { base: "17.3091" } } });
     if (!saved.ok) return;
