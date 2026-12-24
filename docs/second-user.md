@@ -5,7 +5,7 @@ How to give someone else (first: ollie's dad) their own account on ollie's Orion
 ## Before inviting anyone
 
 - **Isolation test.** Every repository that holds a user's rows has an integration test with two users, and `tests/unit/user-isolation-coverage.test.ts` fails if a new one doesn't (PR 373). It must pass on `main`.
-- **Licences.** FinancialFilings data and credits stay with the licence holder, the first account (ollie), as its personal-use terms require (D-053). The other free sources (SEC, ASIC, RBA, ABS) are shared. EODHD's free-plan prices and the multi-user review (#117, #118) still need checking before a second person signs in.
+- **Licences.** These rule out sharing for now (`docs/data-licences.md`). FinancialFilings data and credits stay with the licence holder, the first account (ollie), as its personal-use terms require (D-053). EODHD's free plan bans showing its prices to anyone else. A second account on ollie's Orion would therefore have no prices until the price store keeps each person's own key's data apart. Until then, the free and licence-safe way is for them to run their own copy (`docs/own-copy.md`).
 - **No advice.** Orion gives research and analysis, not personal financial advice. The second user decides for themselves, as ollie does.
 
 ## Invite them (once, about 10 minutes)
