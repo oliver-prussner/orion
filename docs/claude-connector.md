@@ -18,6 +18,8 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_what_changed` | One company's "What changed" timeline for the last year, each item labelled fact, guidance, estimate or speculation with its source, and what is new since ollie last marked it read | No |
 | `get_source_track_record` | Which publishers cited in research proved right: per publisher, forward-looking claims that came true, partly or not (hit rate from 3 settled), and how many claims held up when ollie checked them | No |
 | `list_signals` | The newest early signals with the range that usually follows, the study behind it and why it may be wrong, and how each kind of signal has turned out | No |
+| `list_signals_to_review` | Signals whose result has been measured and that need a post-mortem, with the causes to choose from | No |
+| `save_signal_review` | Why one measured signal turned out right or wrong: main cause, explanation, dated sources. Never changes an estimate; ollie can drop it on Discover | A review |
 | `list_research_to_refresh` | The "Needs re-research" queue: held and watched companies whose research, valuation or scores predate results, a big announcement or a 10% price move, holdings first, with what happened since | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
