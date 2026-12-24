@@ -20,6 +20,7 @@ import {
   type StatementInput,
   type SubFactorInput,
 } from "@/core/finance";
+import { QUALITY_TEMPLATES, STATEMENT_METRICS } from "@/core/research/score-templates";
 
 /**
  * Builds a quality score (D-041) from stored annual statements plus ollie's
@@ -28,7 +29,7 @@ import {
  * reason or source. Pure apart from the inputs passed in.
  */
 
-export const QUALITY_TEMPLATES: readonly ScoreTemplate[] = [QUALITY_STANDARD_V1, QUALITY_EXPLORER_V1, QUALITY_PRODUCER_V1, QUALITY_BIOTECH_V1, QUALITY_BANK_V1, QUALITY_REIT_V1];
+export { QUALITY_TEMPLATES, STATEMENT_METRICS };
 
 const templateKeys = (t: ScoreTemplate) => new Set(t.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
 
@@ -51,8 +52,6 @@ export interface TemplateDescription {
   readonly fields: readonly TemplateField[];
 }
 
-/** Keys qualityMetricInputs can fill, in any template that uses them (each template sets its own anchors). */
-export const STATEMENT_METRICS = new Set(["roic_5y", "roic_stability", "net_debt_to_ebitda", "interest_cover", "current_ratio", "cash_conversion", "share_growth_3y", "revenue_cagr_5y", "eps_cagr_5y", "fcf_ps_cagr_5y"]);
 
 export function describeTemplate(t: ScoreTemplate, automatic: (key: string) => string | null = (key) => (t.kind === "quality" && STATEMENT_METRICS.has(key) ? "from stored statements" : null)): TemplateDescription {
   return {
