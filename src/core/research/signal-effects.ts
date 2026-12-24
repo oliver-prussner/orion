@@ -79,4 +79,11 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     source: { label: "Lynch, 2008", url: "https://core.ac.uk/download/211326746.pdf" },
   },
   figures_unreliable: none("The price usually falls the same day, so most of the damage may already be done; some corrections are small and technical."),
+  wording_changed: {
+    // Changers lagged non-changers by 0.31% to 0.56% a month. Half the low end is taken as the changers' own share of that gap (Orion's choice), for the study's three month holding period, then held.
+    excess: { 1: "-0.0016", 3: "-0.0047", 6: "-0.0047", 12: "-0.0047" },
+    finding: "US companies whose reports changed most from a year earlier did 0.3% to 0.6% a month worse than those whose reports hardly changed (1995 to 2014), with no reaction on the day. Most changes were bad news.",
+    caution: "Orion only counts words. A merger, a new accounting rule or a rewrite by new lawyers also changes the text, and the gap in the study was against unchanged companies, not the market.",
+    source: { label: "Cohen, Malloy and Nguyen, Lazy Prices", url: "https://www.nber.org/papers/w25084" },
+  },
 };

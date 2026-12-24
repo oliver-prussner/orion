@@ -6,8 +6,9 @@ import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, SIGNAL_THRESHOLDS, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { PermanentJobError, type JobHandler } from "../runner";
+import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
 
 export const SCAN_SIGNALS_JOB = "scan-signals";
 
@@ -123,6 +124,14 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
   for (const e of await events.between(addDays(day, -SIGNAL_THRESHOLDS.insiderClusterDays), day)) {
     const bought = e.source === SEC_PROVIDER_ID ? insiderPurchase(e) : null;
     if (bought) for (const s of e.securities) purchases.set(s.id, [...(purchases.get(s.id) ?? []), bought]);
+    if (e.source === WORDING_SOURCE) {
+      const w = WordingDetails.safeParse(e.details);
+      if (w.success && w.data.changedALot && compareDates(e.occurredOn, flagsFrom) >= 0) {
+        const signal = wordingChangedSignal({ ...w.data, filedOn: e.occurredOn, comparedWithFiledOn: plainDate(w.data.comparedWithFiledOn) });
+        for (const s of e.securities) out.push({ securityId: s.id, signal, reference: `event:${e.id}` });
+      }
+      continue;
+    }
     // An amended filing repeats old news.
     const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
     const flag = amended || compareDates(e.occurredOn, flagsFrom) < 0 ? null : filingRedFlag(e);

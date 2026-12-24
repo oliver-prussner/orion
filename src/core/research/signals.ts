@@ -64,6 +64,7 @@ export const SIGNAL_KINDS = [
   "late_report",
   "auditor_change",
   "figures_unreliable",
+  "wording_changed",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -87,6 +88,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   late_report: "Late financial report",
   auditor_change: "Auditor change",
   figures_unreliable: "Past figures no longer reliable",
+  wording_changed: "Report wording changed a lot",
 };
 
 export interface Signal {
@@ -223,6 +225,33 @@ export function redFlagSignal(flag: AccountingRedFlag, filing: { readonly title:
       what_happened: answer(`${what}.`, "company_reported"),
       evidence: answer(`"${filing.title}", released ${filing.releasedOn}.`, "company_reported"),
       first_available: firstAvailable(filing.releasedOn, "the filing", "company_reported"),
+    },
+  };
+}
+
+// --- Report wording ----------------------------------------------------------
+
+export interface WordingChangeNotice {
+  readonly form: string;
+  readonly filedOn: PlainDate;
+  readonly comparedWithFiledOn: PlainDate;
+  /** Likeness of the word counts and share of words in common, 0 to 1. */
+  readonly cosine: DecimalInput;
+  readonly jaccard: DecimalInput;
+}
+
+/** A report whose wording changed more than about four in five listed companies' do (core/research/filing-wording). */
+export function wordingChangedSignal(n: WordingChangeNotice): Signal {
+  const what = `The wording of the ${n.form} filed ${n.filedOn} changed more from a year earlier than about four in five listed companies' reports do (${pct(toDecimal(n.jaccard).times(100))} of the different words used appear in both)`;
+  return {
+    kind: "wording_changed",
+    direction: "warning",
+    summary: `${what}. Orion counts words and does not read what changed; look at the risk factors and legal sections first.`,
+    firstAvailableOn: n.filedOn,
+    card: {
+      what_happened: answer(`${what}.`, "analytical_inference"),
+      evidence: answer(`Word counts of the ${n.form}s filed ${n.filedOn} and ${n.comparedWithFiledOn}; likeness ${toDecimal(n.cosine).toFixed(3)} out of 1.`, "analytical_inference"),
+      first_available: firstAvailable(n.filedOn, `the ${n.form} filing`, "company_reported"),
     },
   };
 }

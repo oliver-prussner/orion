@@ -42,11 +42,13 @@ The figures a signal uses, with its caution, are in `src/core/research/signal-ef
 
 Also watched: Australian and US federal government contracts (AusTender, CC BY 3.0 AU; USAspending), read daily.
 
+Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read each afternoon (Sydney time) for several insiders buying together (D-057). New annual and quarterly reports of followed US companies are compared, word by word, with the same report a year earlier (D-056).
+
 **Free, tested, being built:**
 
 | Source | What it gives | Terms |
 | --- | --- | --- |
-| SEC daily index | Late-report notices, auditor changes, activist stakes, insider buys, market-wide | US government data; contact in the User-Agent, 10 requests a second at most |
+| SEC daily index | Late-report notices, auditor changes and activist stakes at companies nobody follows yet (insider buys are read, see above) | US government data; contact in the User-Agent, 10 requests a second at most |
 | ClinicalTrials.gov | Trials stopped, delayed or finished | Credit the source, show the date read, say what was changed |
 | openFDA | Drug and device recalls | US government data; not for medical decisions |
 | WA mining tenements (DEMIRS, DMIRS-003 via the state map service SLIP) | Mining leases, general purpose leases and retention licences applied for, granted or ended, with company holders | CC BY 4.0 with credit; private holders' names are not kept |

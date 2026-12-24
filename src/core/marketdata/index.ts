@@ -10,6 +10,7 @@ export * from "./adapters/eodhd";
 export * from "./quality";
 export * from "./adapters/sec-filings";
 export * from "./adapters/sec-form4";
+export * from "./adapters/sec-daily-index";
 export * from "./sic-sectors";
 export * from "./adapters/asic-short-positions";
 export * from "./adapters/asx-listed-companies";

@@ -107,6 +107,17 @@ export async function fetchSecFilings(options: SecEdgarProviderOptions, cik: str
   });
 }
 
+/**
+ * The main document of a filing, as HTML. Annual reports run to megabytes and
+ * stay available at SEC, so the text is not kept in the raw store; what Orion
+ * works out from it is stored with the filing's address.
+ */
+export async function fetchSecDocument(options: Pick<SecEdgarProviderOptions, "userAgent" | "fetchImpl">, url: string): Promise<string> {
+  if (!url.startsWith("https://www.sec.gov/Archives/edgar/data/") || !/\.html?$/i.test(url)) throw new ProviderError(SEC_PROVIDER_ID, "unsupported", "not an HTML filing document");
+  const { body } = await fetchProviderText(SEC_PROVIDER_ID, url, `GET ${url.replace("https://", "")}`, { fetchImpl: options.fetchImpl, timeoutMs: 60_000, headers: { "User-Agent": options.userAgent, Accept: "text/html" } });
+  return body;
+}
+
 /** A company's industry as EDGAR records it: the four-digit SIC code and its name. */
 export interface SecIndustry {
   readonly sic: string;
