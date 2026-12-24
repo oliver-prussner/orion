@@ -2,3 +2,6 @@
 17474060ab095e328a1b0641d60bed9593be4d15:src/core/auth/bearer.test.ts:generic-api-key:7
 # ABS SDMX series dimensions (public statistics codes), flagged as a generic key; not a secret.
 ea1493e1aef8ee59903c0ea32c06c8493793b403:src/core/marketdata/adapters/abs-releases.ts:generic-api-key:34
+# ClinicalTrials.gov page tokens in the first recorded fixtures (public paging cursors, since replaced); not secrets.
+b4e207f10e3b21a5589d723a3bb265709315679e:src/core/sources/public-records/fixtures/clinicaltrials-recent.json:generic-api-key:5
+b4e207f10e3b21a5589d723a3bb265709315679e:src/core/sources/public-records/fixtures/clinicaltrials-sponsor.json:generic-api-key:4
