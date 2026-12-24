@@ -49,6 +49,8 @@ export interface FundamentalsOutcome {
   /** Average relative distance of each scenario from the reported figures. */
   readonly distances: Readonly<Record<string, string>>;
   readonly nearestScenario: string;
+  /** Brier score of each of the three independent passes, when the probabilities were their median (issue #242). */
+  readonly passBrierScores?: readonly string[];
 }
 
 export interface ResolutionOutcome {
@@ -100,6 +102,7 @@ function resolveOnFundamentals(p: PredictionToResolve, today: PlainDate, facts: 
       reported: metrics.map((m, i) => ({ metric: m.metric, value: found[i]!.value.toString() })),
       distances: Object.fromEntries(names.map((n, i) => [n, nearest.distances[i]!.toString()])),
       nearestScenario: names[nearest.index]!,
+      ...(f.passes ? { passBrierScores: f.passes.map((pass) => brierScore(names.map((n) => pass[n]), nearest.index).toString()) } : {}),
     },
     brierScore: brierScore(f.scenarios.map((x) => x.probability), nearest.index),
     error: null,

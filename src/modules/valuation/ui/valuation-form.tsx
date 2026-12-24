@@ -37,6 +37,7 @@ export function ValuationForm(props: {
       <input type="hidden" name="securityId" value={props.securityId} />
       <input type="hidden" name="dataSnapshot" value={props.dataSnapshot} />
       {props.draftId && <input type="hidden" name="draftId" value={props.draftId} />}
+      {values.weightPasses && <input type="hidden" name="weightPasses" value={values.weightPasses} />}
 
       <fieldset className="flex flex-wrap gap-4">
         <legend className="mb-2 font-medium">Base year and balance sheet</legend>
