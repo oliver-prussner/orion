@@ -15,6 +15,7 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { ReviewEvidenceSchema, signalReviewsRepository } from "@/core/db/repositories/signal-reviews";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository, ScoreDraftError } from "@/core/db/repositories/score-drafts";
@@ -68,6 +69,9 @@ export async function resolveSecurity(ctx: ToolContext, ref: string): Promise<Se
   if (!found) throw new ToolInputError(`${exchange}:${ticker} is not in Orion. Use search_securities to find the right code.`);
   return { ...found, exchangeCode: exchange };
 }
+
+/** Exchanges whose statements come from SEC (sync-statements). */
+const SEC_STATEMENT_EXCHANGES = ["NASDAQ", "NYSE"] as const;
 
 const label = (s: { exchangeCode?: string; exchange?: string; ticker: string }) => `${s.exchangeCode ?? s.exchange}:${s.ticker}`;
 
@@ -126,6 +130,39 @@ const versionSummary = (v: ReportListItem["versions"][number]) => ({
   publishedAt: v.publishedAt,
   reviewDueOn: v.reviewDueOn,
   summary: v.summary,
+});
+
+const listStatementCoverage = defineTool({
+  name: "list_statement_coverage",
+  title: "Which companies have stored accounts",
+  description:
+    "For every company Orion holds research on: whether its annual financial statements are stored (who provided them, how many years, the latest year end) and any statements drafts waiting for ollie. Score factors such as margins, returns on capital, debt and cash conversion are worked out from stored statements, so a company without them scores on judgements alone. For an ASX company with none, copy them from its annual report with get_statements_instructions and save_statements. US companies come from SEC's filings each day.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const reports = await researchRepository(ctx.db, ctx.userId).listReports();
+    const coverage = await financialStatementsRepository(ctx.db).annualCoverage(reports.map((r) => r.security.id));
+    const drafts = await statementDraftsRepository(ctx.db, ctx.userId).pending();
+    const companies = reports.map((r) => {
+      const stored = coverage.get(r.security.id);
+      const waiting = drafts.filter((d) => d.exchange === r.security.exchange && d.code === r.security.ticker).map((d) => ({ draftId: d.id, periods: d.periods, savedAt: d.createdAt }));
+      const sec = (SEC_STATEMENT_EXCHANGES as readonly string[]).includes(r.security.exchange);
+      return {
+        security: label(r.security),
+        name: r.security.name,
+        stored: stored ? { providers: stored.providers, years: stored.years, latestYearEnd: stored.latest } : null,
+        draftsWaiting: waiting,
+        next: stored
+          ? null
+          : waiting.length > 0
+            ? "A statements draft is waiting for ollie to check and import."
+            : sec
+              ? "None stored yet. Orion's daily SEC job fetches these; if it stays empty, SEC may not list this ticker."
+              : "None stored. Copy the last three annual reports' statements with get_statements_instructions, then save_statements.",
+      };
+    });
+    return { companies, withStatements: companies.filter((c) => c.stored).length, total: companies.length, link: `${ctx.origin}/research/statements` };
+  },
 });
 
 const listResearch = defineTool({
@@ -1256,6 +1293,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveResearchDraft,
   getStatementsInstructions,
   saveStatements,
+  listStatementCoverage,
   listClaimsToCheck,
   saveClaimChecks,
   getBearCaseInstructions,
