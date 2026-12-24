@@ -98,11 +98,11 @@ export interface ResolvedCompany {
   readonly isins: readonly string[];
 }
 
-async function getJson(apiKey: string, url: string, what: string, fetchImpl: FetchLike): Promise<{ json: unknown; raw: string; credits: CreditStatus }> {
+async function getText(apiKey: string, url: string, what: string, fetchImpl: FetchLike, accept: string): Promise<{ raw: string; credits: CreditStatus }> {
   if (!apiKey) throw new ProviderError(P, "unauthorised", "no API key configured");
   let response: Response;
   try {
-    response = await fetchImpl(url, { headers: { "X-API-Key": apiKey, Accept: "application/json" }, signal: AbortSignal.timeout(30_000) });
+    response = await fetchImpl(url, { headers: { "X-API-Key": apiKey, Accept: accept }, signal: AbortSignal.timeout(30_000) });
   } catch (error) {
     throw new ProviderError(P, "unavailable", `request failed: ${what}`, { cause: error });
   }
@@ -110,12 +110,36 @@ async function getJson(apiKey: string, url: string, what: string, fetchImpl: Fet
     const kind = response.status === 429 || response.status === 402 ? "rate_limited" : response.status === 401 || response.status === 403 ? "unauthorised" : response.status === 404 ? "not_found" : "unavailable";
     throw new ProviderError(P, kind, `HTTP ${response.status} for ${what}`);
   }
-  const raw = await response.text();
+  return { raw: await response.text(), credits: readCredits(response.headers) };
+}
+
+async function getJson(apiKey: string, url: string, what: string, fetchImpl: FetchLike): Promise<{ json: unknown; raw: string; credits: CreditStatus }> {
+  const { raw, credits } = await getText(apiKey, url, what, fetchImpl, "application/json");
   try {
-    return { json: JSON.parse(raw), raw, credits: readCredits(response.headers) };
+    return { json: JSON.parse(raw), raw, credits };
   } catch (error) {
     throw new ProviderError(P, "invalid_response", `${what}: body is not JSON`, { cause: error });
   }
+}
+
+const UsageBody = z.object({ free_credits: z.object({ remaining: z.number().int().nonnegative() }).nullable() });
+
+/** Credits left this month (free to ask); null when the account has no free pool. */
+export async function creditsRemaining(apiKey: string, fetchImpl: FetchLike = fetch): Promise<number | null> {
+  const { json } = await getJson(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/usage/`, "usage", fetchImpl);
+  const parsed = UsageBody.safeParse(json);
+  if (!parsed.success) throw new ProviderError(P, "invalid_response", `usage: ${parsed.error.issues[0]?.message ?? "unexpected shape"}`);
+  return parsed.data.free_credits?.remaining ?? null;
+}
+
+/** Enough for the form itself; the annexures of a bank's notice run to hundreds of pages. */
+const MARKDOWN_WINDOW = 40_000;
+
+/** The start of one filing as text (6 credits, whatever the length). */
+export async function filingMarkdown(apiKey: string, filingId: string, fetchImpl: FetchLike = fetch): Promise<{ markdown: string; credits: CreditStatus }> {
+  if (!/^\d{1,15}$/.test(filingId)) throw new ProviderError(P, "unsupported", "filing id not in the expected form");
+  const { raw, credits } = await getText(apiKey, `${FINANCIAL_FILINGS_BASE_URL}/filings/${filingId}/markdown/?limit=${MARKDOWN_WINDOW}`, "filing text", fetchImpl, "text/markdown");
+  return { markdown: raw, credits };
 }
 
 /**
