@@ -1,0 +1,40 @@
+{
+  "meta": {
+    "disclaimer": "Do not rely on openFDA to make decisions regarding medical care. While we make every effort to ensure that data is accurate, you should assume all results are unvalidated. We may limit or otherwise restrict your access to the API in line with our Terms of Service.",
+    "terms": "https://open.fda.gov/terms/",
+    "license": "https://open.fda.gov/license/",
+    "last_updated": "2026-12-16",
+    "results": {
+      "skip": 0,
+      "limit": 1,
+      "total": 3721
+    }
+  },
+  "results": [
+    {
+      "status": "Ongoing",
+      "city": "Indianapolis",
+      "state": "IN",
+      "country": "United States",
+      "classification": "Class I",
+      "openfda": {},
+      "product_type": "Devices",
+      "event_id": "100205",
+      "recalling_firm": "COMPACT MEDICAL INC.",
+      "address_1": "525 S Meridian St Ste 2d2",
+      "address_2": "N/A",
+      "postal_code": "46225-1108",
+      "voluntary_mandated": "Voluntary: Firm initiated",
+      "initial_firm_notification": "Letter",
+      "distribution_pattern": "Nationwide US distribution. OUS distribution (demo units only) to  Aruba Austria Brazil Canada Colombia Dominican Republic Estonia Guatemala Israel Italy Netherlands Poland Saudi Arabia Singapore Spain Switzerland Turkey United Kingdom",
+      "recall_number": "Z-0529-2027",
+      "product_description": "ButterflyBVM Single-Use Bag-Valve-Mask Resuscitator     (Correction-continued use with Pre-Use Test)    ButterflyBVM, READY R300/R308  ButterflyBVM A100/A108  ButterflyBVM, PLUS P200/P208",
+      "product_quantity": "8448 total",
+      "reason_for_recall": "A hole may develop in the bellows. If this happens, tidal volume can leak from the device instead of reaching the patient, causing inadequate ventilation and hypoxia.",
+      "recall_initiation_date": "20260926",
+      "center_classification_date": "20261202",
+      "report_date": "20261209",
+      "code_info": "ButterflyBVM, READY R300/R308 UDI-DI 00860012073528/ 10860012073525  Lots 000081 , 000083, 000084, 000086, 000093, 000094, 000097, 000098, 000099, 000100, 000101 , 000104, 000107, 000108  ButterflyBVM A100/A108 UDI-DI 00860012073504/ 10860012073501 Lots 000090, 000091 , 000096, 000105  ButterflyBVM, PLUS P200/P208 UDI-DI 00860012073511/ 10860012073518  Lots 000089, 000092, 000095, 000106"
+    }
+  ]
+}

@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-25
+- 2026-12-25 Early-signal adapters, part 1 (ollie's early-signal list, split with the early-signal discovery thread): `src/core/sources/public-records/clinical-trials.ts` reads ClinicalTrials.gov v2 (industry-sponsored phase 2/3 studies updated since a date) and `trialChanges` finds the changes that can move a sponsor's shares: an early stop (terminated, suspended, withdrawn; leans negative), completion, posted results and primary completion reached (direction unknown until the outcome is read). `openfda-recalls.ts` reads openFDA drug and device enforcement reports (Class I by default; openFDA's 404 means no recalls). Zod at the boundary, fixtures recorded by the provider evaluation, attribution text as both sources' terms ask. Not yet wired to events or signals; that follows the discovery thread's `public_record` event kind. No migration.
+
 ## 2026-12-24
 - 2026-12-25 "What changed" timeline shows valuation values per share to the cent instead of every stored digit.
 - 2026-12-24 Quality snapshot workflow (`.github/workflows/quality-snapshot.yml`, `scripts/quality/snapshot.test.ts`): runs every read-only Orion connector tool for the licence holder inside a rolled-back read-only transaction and uploads the answers encrypted to a public key given at dispatch, kept one day. Lets Claude check the scores, picks and briefing on real data without printing anything in the public log.
