@@ -49,10 +49,11 @@ The figures a signal uses, with its caution, are in `src/core/research/signal-ef
 | USAspending | US federal contracts | US government data; how late defence contracts appear is still to be checked |
 | ClinicalTrials.gov | Trials stopped, delayed or finished | Credit the source, show the date read, say what was changed |
 | openFDA | Drug and device recalls | US government data; not for medical decisions |
+| WA mining tenements (DEMIRS, DMIRS-003 via the state map service SLIP) | Mining leases, general purpose leases and retention licences applied for, granted or ended, with company holders | CC BY 4.0 with credit; private holders' names are not kept |
 
 **Needs ollie's account:** US patents (the patent office's data site has needed a USPTO.gov account since June 2026).
 
-**Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), and anything that needs to get around a site's blocks.
+**Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), ACCC product recalls (productsafety.gov.au refuses automated reads from GitHub's servers, checked 25 Dec 2026), and anything that needs to get around a site's blocks.
 
 **Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
 
