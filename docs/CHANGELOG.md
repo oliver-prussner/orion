@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-24
 - 2026-12-24 Workflow "Data presence check": says yes or no, per kind of user data (accounts, transactions, watchlists, research, Gmail inbox, scores, rated alerts), whether it exists in orion-dev or orion-prod, to find where ollie's data went after the move. Prints no rows, counts or dates (public repo). No migration.
+- 2026-12-24 Research figures checked against stored statements (issue #239, idea from FinRobot's audit operators, method only): a `company_reported` claim may carry `figure` (standard statement line, value as digits, unit, currency) with its `period`; imports keep it in `claims.figure` (migration 0065) and the research instructions ask for it. The version page's "Figures against stored statements" lists each figure that differs from the stored statement for that period (allowing for the stated rounding), is stored in another currency, or whose period or line Orion does not hold. Pure maths in `src/core/research/figure-audit.ts`. Stale prices are not part of it: research versions carry no price.
 
 ## 2026-12-22
 - 2026-12-22 PROGRESS.md brought up to date: review fixes and Stage C marked done, what waits on ollie's go-ahead (#239-#242) and what waits for a second user (#258, #117), the VAPID item removed (set in Vercel 2026-12-19).

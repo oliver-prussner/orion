@@ -57,7 +57,9 @@ describe("research import", () => {
       ["C1", "company_reported", "unverified", "https://example.com/egx/annual-report-2026.pdf"],
       ["C2", "company_reported", "unverified", "https://example.com/egx/annual-report-2026.pdf"],
     ]);
-    expect(business.claims[0]).toMatchObject({ excerpt: "100% owned flagship project", page: 4 });
+    expect(business.claims[0]).toMatchObject({ excerpt: "100% owned flagship project", page: 4, figure: null });
+    // A reported figure is kept for the statement audit (issue #239).
+    expect(business.claims[1]).toMatchObject({ period: "FY2026", figure: { line: "revenue", value: "0", unit: "millions", currency: "AUD" } });
     expect(view!.sections[6]!.claims.map((c) => c.category)).toEqual(["analytical_inference", "speculation"]);
 
     const run = await aiRunsRepository(db, ALICE).get(version.aiRunId!);

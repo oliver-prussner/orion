@@ -44,7 +44,7 @@ export function exampleResearchFile(): ResearchFile {
         body: "Example Graphite is developing one graphite project [C1] and has no revenue yet [C2].",
         claims: [
           claim("C1", "The company owns 100% of one graphite project.", "company_reported", { sourceRef: "S1", excerpt: "100% owned flagship project", page: 4 }),
-          claim("C2", "The company reported no revenue in FY2026.", "company_reported", { sourceRef: "S1", excerpt: "Revenue: nil", page: 30, period: "FY2026" }),
+          claim("C2", "The company reported no revenue in FY2026.", "company_reported", { sourceRef: "S1", excerpt: "Revenue: nil", page: 30, period: "FY2026", figure: { line: "revenue", value: "0", unit: "millions", currency: "AUD" } }),
         ],
       },
       competitive_advantages: {

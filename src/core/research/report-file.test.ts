@@ -47,6 +47,17 @@ describe("research file", () => {
     expect(errors).toContain("sections.growth_and_risks.whyThisCouldFail");
   });
 
+  it("checks figures: company-reported claims only, with a period, a standard line and digits", () => {
+    const file = exampleResearchFile();
+    const business = file.sections.business;
+    const withFigure = (claim: object) => ({ ...file, sections: { ...file.sections, business: { ...business, claims: [business.claims[0], { ...business.claims[1], ...claim }] } } });
+    expect(parse(file).ok).toBe(true);
+    expect(errorsOf(withFigure({ period: undefined }))).toContain("has a figure but no period");
+    expect(errorsOf(withFigure({ category: "analytical_inference", sourceRef: undefined, excerpt: undefined, page: undefined }))).toContain("only company_reported claims may carry");
+    expect(errorsOf(withFigure({ figure: { line: "ebitda", value: "1", unit: "millions", currency: "AUD" } }))).toContain("standard statement lines");
+    expect(errorsOf(withFigure({ figure: { line: "revenue", value: "1,200", unit: "millions", currency: "AUD" } }))).toContain("as digits");
+  });
+
   it("refuses unknown fields and categories", () => {
     const file = exampleResearchFile() as unknown as Record<string, unknown>;
     file.rating = "buy";
