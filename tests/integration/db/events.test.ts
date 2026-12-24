@@ -6,6 +6,7 @@ import { EventError, eventsRepository, sharedEventsRepository, type ProviderEven
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { licenceHolderId } from "@/core/db/repositories/users";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -64,6 +65,19 @@ describe("event store", () => {
     await expect(repo().addManual({ ...typed(aaa, "2027-01-10", "x"), sourceDescription: " " })).rejects.toThrow(EventError);
     await expect(repo().addManual({ ...typed(aaa, "2027-01-10", "x"), url: "http://example.com" })).rejects.toThrow(/https/);
     await expect(repo().addManual({ ...typed(aaa, "2027-01-10", "x"), securityIds: [] })).rejects.toThrow(/at least one/);
+  });
+
+  it("shows personal-use provider events to the licence holder only (D-053)", async () => {
+    // Alice is the first account, so the personal-use FinancialFilings key is hers.
+    expect(await licenceHolderId(db)).toBe(ALICE);
+    await sharedEventsRepository(db).record("financial-filings", [{ ...filing("ff-1", "2027-03-01", "Quarterly activities report", aaa), kind: "announcement" }]);
+    await sharedEventsRepository(db).record("sec-edgar", [filing("0000000000-27-000301", "2027-03-01")]);
+    const titles = async (user: string) => (await repo(user).between(plainDate("2027-03-01"), plainDate("2027-03-01"))).map((e) => `${e.source} ${e.title}`).sort();
+    expect(await titles(ALICE)).toEqual(["financial-filings Quarterly activities report", "sec-edgar 8-K: current report"]);
+    expect(await titles(BOB)).toEqual(["sec-edgar 8-K: current report"]);
+    const ff = (await repo(ALICE).between(plainDate("2027-03-01"), plainDate("2027-03-01"))).find((e) => e.source === "financial-filings")!;
+    expect(await repo(BOB).get(ff.id)).toBeNull();
+    expect((await repo(ALICE).get(ff.id))?.title).toBe("Quarterly activities report");
   });
 
   it("stores each provider event once, readable by every user, and not deletable by a user", async () => {

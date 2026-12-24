@@ -1,10 +1,16 @@
-import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type Materiality, type PlainDate } from "@/core/finance";
 import type * as schema from "../schema";
 import { auditLog, entities, eventLinks, events, exchanges, securities } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+/**
+ * Public-source providers whose terms allow personal use only (D-042, D-053):
+ * their rows are shown only to the licence holder, the first account created.
+ */
+export const PERSONAL_LICENCE_EVENT_SOURCES: readonly string[] = ["financial-filings"];
 
 export const EVENT_KINDS = ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
@@ -129,10 +135,15 @@ async function withSecurities(db: Database, rows: readonly EventRow[]): Promise<
 
 /**
  * Events a user can see (issue #199): their own typed entries plus rows from
- * free public sources. Typed entries are audited.
+ * free public sources. Rows from a personal-use source are seen only by the
+ * licence holder (D-053). Typed entries are audited.
  */
 export function eventsRepository(db: Database, userId: string) {
-  const visible = or(isNull(events.userId), eq(events.userId, userId));
+  const holder = sql`${userId} = (select u.id from users u order by u.created_at, u.id limit 1)`;
+  const visible = or(
+    eq(events.userId, userId),
+    and(isNull(events.userId), or(notInArray(events.source, [...PERSONAL_LICENCE_EVENT_SOURCES]), holder)),
+  );
   return {
     async addManual(input: ManualEventInput): Promise<OrionEvent> {
       return this.addOwned(input, { actor: "user", publishedAt: null });

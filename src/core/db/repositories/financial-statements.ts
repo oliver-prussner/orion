@@ -220,19 +220,29 @@ export function financialStatementsRepository(db: Database) {
      * `rawRequestKeyPrefix`, the raw response stored under prefix + symbol also
      * counts as the last fetch.
      */
-    async syncTargets(provider: ProviderId, exchanges: readonly string[], options: { rawRequestKeyPrefix?: string } = {}): Promise<StatementSyncTarget[]> {
+    async syncTargets(
+      provider: ProviderId,
+      exchanges: readonly string[],
+      options: {
+        rawRequestKeyPrefix?: string;
+        /** Only securities this user follows: a personal-use source spends its holder's credits on their companies only (D-053). */
+        userId?: string;
+      } = {},
+    ): Promise<StatementSyncTarget[]> {
       if (exchanges.length === 0) return [];
       const codes = sql.join(exchanges.map((c) => sql`${c}`), sql`, `);
+      const owner = options.userId ?? null;
+      const mine = sql`(${owner}::uuid is null or user_id = ${owner}::uuid)`;
       const result = await db.execute(sql`
         with used as (
-          select security_id, true as held from transactions where security_id is not null
-          union all select related_security_id, true from transactions where related_security_id is not null
-          union all select security_id, false from watchlist_items
-          union all select security_id, false from research_reports
-          union all select security_id, false from valuation_versions
-          union all select security_id, false from comparison_set_members
-          union all select security_id, false from peer_sets
-          union all select security_id, false from peer_set_members
+          select security_id, true as held from transactions where security_id is not null and ${mine}
+          union all select related_security_id, true from transactions where related_security_id is not null and ${mine}
+          union all select security_id, false from watchlist_items where ${mine}
+          union all select security_id, false from research_reports where ${mine}
+          union all select security_id, false from valuation_versions where ${mine}
+          union all select security_id, false from comparison_set_members where ${mine}
+          union all select security_id, false from peer_sets where ${mine}
+          union all select security_id, false from peer_set_members where ${mine}
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
         )

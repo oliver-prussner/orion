@@ -23,7 +23,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
-import { allUserIds } from "@/core/db/repositories/users";
+import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchSecFilings, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
@@ -137,13 +137,18 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
       list: (key, options) => listFilings(key, options),
       resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
-      statements: financialStatementsRepository(db),
+      // The key is the licence holder's (D-053): only their companies spend its credits.
+      statements: {
+        syncTargets: async (provider, exchanges, options) =>
+          financialStatementsRepository(db).syncTargets(provider, exchanges, { ...options, userId: (await licenceHolderId(db)) ?? undefined }),
+        recordSymbol: (securityId, provider, symbol, validFrom) => financialStatementsRepository(db).recordSymbol(securityId, provider, symbol, validFrom),
+      },
       events: sharedEventsRepository(db),
       // Untracked companies seen in director-dealing, substantial-holder or takeover announcements (D-048).
       candidates: {
         known: (companyIds) => financialStatementsRepository(db).securitiesBySymbol(FINANCIAL_FILINGS_PROVIDER_ID, companyIds),
         add: async (code, name, companyId, today) => {
-          const [auditUser] = await allUserIds(db);
+          const auditUser = await licenceHolderId(db);
           if (!auditUser) return null;
           const row = await securityMasterRepository(db).ensure(
             { exchangeCode: "ASX", ticker: code, name, type: "stock", currency: "AUD" },
@@ -177,7 +182,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
         return out;
       },
       creditCheck: (key, companyId) => creditCheck(key, companyId),
-      users: () => allUserIds(db),
+      // FinancialFilings figures are for the licence holder only (D-053).
+      users: async () => {
+        const holder = await licenceHolderId(db);
+        return holder ? [holder] : [];
+      },
       ideasFor: (userId) => ideasRepository(db, userId),
       followed: (userId) => followedSecurityIds(db, userId),
     }),
