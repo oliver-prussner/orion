@@ -38,7 +38,7 @@ The figures a signal uses, with its caution, are in `src/core/research/signal-ef
 
 ## Source map
 
-**Watched today:** SEC filings and insider trades, ASX announcements for followed companies (within the free credits), ASIC short positions, quarterly cash reports, SEC financial statements for every US filer.
+**Watched today:** WA mining leases applied for, granted or ended (the daily public-records sync), SEC filings and insider trades, ASX announcements for followed companies (within the free credits), ASIC short positions, quarterly cash reports, SEC financial statements for every US filer.
 
 Also watched: Australian and US federal government contracts (AusTender, CC BY 3.0 AU; USAspending), read daily.
 

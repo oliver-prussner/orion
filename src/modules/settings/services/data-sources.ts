@@ -71,6 +71,13 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     state: "In use (free, no key): the daily public-records sync, matched to listed firms",
     decision: "D-054",
   },
+  {
+    id: "wa-tenements",
+    name: "WA mining tenements (DEMIRS)",
+    provides: "Mining leases applied for, granted, surrendered or lost in Western Australia",
+    state: "In use (free, no key, CC BY 4.0): the daily public-records sync, matched to listed holders",
+    decision: "D-054",
+  },
 ];
 
 export function providerName(id: string): string {

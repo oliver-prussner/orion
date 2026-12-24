@@ -55,6 +55,7 @@ import { recordWeeklyPicks } from "@/core/research/picks";
 import { SYNC_PUBLIC_RECORDS_JOB, syncPublicRecordsHandler } from "./handlers/sync-public-records";
 import { fetchTrialUpdates } from "@/core/sources/public-records/clinical-trials";
 import { fetchRecalls } from "@/core/sources/public-records/openfda-recalls";
+import { fetchTenements } from "@/core/sources/public-records/wa-tenements";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -210,6 +211,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_PUBLIC_RECORDS_JOB]: syncPublicRecordsHandler({
       fetchTrials: (q) => fetchTrialUpdates(q),
       fetchRecalls: (q) => fetchRecalls(q),
+      fetchTenements: (q) => fetchTenements(q),
       saveRaw: async (provider, requestKey, url, body) => {
         await store.save({ provider, requestKey, request: url, contentType: "application/json", body, licence: "public", retrievedAt: new Date() });
       },
