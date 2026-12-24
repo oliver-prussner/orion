@@ -1,0 +1,60 @@
+{
+ "features": [
+  {
+   "attributes": {
+    "tenid": "M  3801338 ",
+    "type": "MINING LEASE",
+    "tenstatus": "PENDING",
+    "holdercnt": 1,
+    "holder1": "MINING EQUITIES PTY LTD",
+    "holder2": "",
+    "grantdate": 32503593600000,
+    "startdate": 1797897600000,
+    "enddate": 32503593600000,
+    "extract_da": 1798085448000
+   }
+  },
+  {
+   "attributes": {
+    "tenid": "M  7701335 ",
+    "type": "MINING LEASE",
+    "tenstatus": "PENDING",
+    "holdercnt": 1,
+    "holder1": "BLACK DRAGON ENERGY (AUS) PTY LTD",
+    "holder2": "",
+    "grantdate": 32503593600000,
+    "startdate": 1797811200000,
+    "enddate": 32503593600000,
+    "extract_da": 1798085453000
+   }
+  },
+  {
+   "attributes": {
+    "tenid": "M  3801337 ",
+    "type": "MINING LEASE",
+    "tenstatus": "PENDING",
+    "holdercnt": 1,
+    "holder1": "EAST LAVERTON EXPLORATION PTY LTD",
+    "holder2": "",
+    "grantdate": 32503593600000,
+    "startdate": 1797552000000,
+    "enddate": 32503593600000,
+    "extract_da": 1798085448000
+   }
+  },
+  {
+   "attributes": {
+    "tenid": "M  4701674 ",
+    "type": "MINING LEASE",
+    "tenstatus": "PENDING",
+    "holdercnt": 1,
+    "holder1": "HANCOCK PROSPECTING PTY LIMITED",
+    "holder2": "",
+    "grantdate": 32503593600000,
+    "startdate": 1797292800000,
+    "enddate": 32503593600000,
+    "extract_da": 1798085450000
+   }
+  }
+ ]
+}
