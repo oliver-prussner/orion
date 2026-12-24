@@ -7,6 +7,7 @@ import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
 import { directorBuyingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { isPassiveHolder } from "@/core/sources/financial-filings";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
 import { ASX_NOTICES_SOURCE, NoticeDetails } from "./read-asx-notices";
@@ -120,6 +121,13 @@ function insiderPurchase(e: OrionEvent): InsiderPurchase | null {
   return { owner: insider.owner, role, filedOn: e.occurredOn, valueUsd: insider.boughtValue };
 }
 
+/** A first Schedule 13D about this company, as a new substantial holder; null for other filings, holders' own stakes elsewhere and holders who only pass shares through. */
+function newStake(e: OrionEvent): Signal | null {
+  const s = e.details.stake as { holder?: unknown; percent?: unknown; ofThisCompany?: unknown } | undefined;
+  if (s?.ofThisCompany !== true || typeof s.holder !== "string" || typeof s.percent !== "string" || isPassiveHolder(s.holder)) return null;
+  return substantialHolderSignal({ holder: s.holder, noticeOn: e.occurredOn, beforePercent: "0", afterPercent: s.percent, notice: "Schedule 13D" });
+}
+
 /** Signals in the last month's stored filings: insider purchases (SEC) and accounting red flags (SEC and ASX). */
 async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
   const out: { securityId: string; signal: Signal; reference: string }[] = [];
@@ -156,6 +164,8 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
       }
       continue;
     }
+    const stake = e.source === SEC_PROVIDER_ID ? newStake(e) : null;
+    if (stake && compareDates(e.occurredOn, flagsFrom) >= 0) for (const s of e.securities) out.push({ securityId: s.id, signal: stake, reference: `event:${e.id}` });
     // An amended filing repeats old news.
     const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
     const flag = amended || compareDates(e.occurredOn, flagsFrom) < 0 ? null : filingRedFlag(e);
