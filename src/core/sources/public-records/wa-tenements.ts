@@ -244,6 +244,8 @@ export interface TenementChange {
   readonly on: string;
   /** Which way it may push the holder's shares. Unknown when it depends on why. */
   readonly lean: "positive" | "negative" | "unknown";
+  /** Why an ended title ended, as the register gives it; null otherwise. */
+  readonly reason: string | null;
   readonly title: string;
 }
 
@@ -263,14 +265,14 @@ export function tenementChanges(records: readonly TenementRecord[], since: strin
     const who = r.holders.join(", ");
     let change: TenementChange | null = null;
     if (r.status === "pending" && r.startedOn && r.startedOn >= since) {
-      change = { kind: "mining_lease_applied", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.startedOn, lean: "positive", title: `${who} applied for ${typeWords(r.type)} ${r.tenementId} (WA)` };
+      change = { kind: "mining_lease_applied", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.startedOn, lean: "positive", reason: null, title: `${who} applied for ${typeWords(r.type)} ${r.tenementId} (WA)` };
     } else if (r.status === "live" && r.grantedOn && r.grantedOn >= since) {
-      change = { kind: "mining_lease_granted", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.grantedOn, lean: "positive", title: `${typeWords(r.type)} ${r.tenementId} granted to ${who} (WA)` };
+      change = { kind: "mining_lease_granted", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.grantedOn, lean: "positive", reason: null, title: `${typeWords(r.type)} ${r.tenementId} granted to ${who} (WA)` };
     } else if (r.status === "dead" && r.endedOn && r.endedOn >= since) {
       const reason = r.deathReason ?? "unknown reason";
       const paperwork = /amalgamat|conver/i.test(reason);
       if (!paperwork)
-        change = { kind: "mining_lease_ended", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.endedOn, lean: /surrender|forfeit|refus|withdraw|expir/i.test(reason) ? "negative" : "unknown", title: `${typeWords(r.type)} ${r.tenementId} held by ${who} ended: ${reason.toLowerCase()} (WA)` };
+        change = { kind: "mining_lease_ended", tenementId: r.tenementId, type: r.type, holders: r.holders, on: r.endedOn, lean: /surrender|forfeit|refus|withdraw|expir/i.test(reason) ? "negative" : "unknown", reason: r.deathReason, title: `${typeWords(r.type)} ${r.tenementId} held by ${who} ended: ${reason.toLowerCase()} (WA)` };
     }
     const key = change ? `${change.kind}:${change.tenementId}` : "";
     if (change && !seen.has(key)) {
