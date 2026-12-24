@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { auditLog, users } from "../schema";
@@ -111,4 +111,15 @@ export type UsersRepository = ReturnType<typeof usersRepository>;
 export async function allUserIds(db: Database): Promise<string[]> {
   const rows = await db.select({ id: users.id }).from(users);
   return rows.map((r) => r.id);
+}
+
+/**
+ * The licence holder (D-053): the first account created, which is the
+ * person whose own API keys Orion uses for personal-use sources such as
+ * FinancialFilings. Data from those sources is shown only to them and their
+ * credits are spent only on companies they follow. Null before anyone signs in.
+ */
+export async function licenceHolderId(db: Database): Promise<string | null> {
+  const [row] = await db.select({ id: users.id }).from(users).orderBy(asc(users.createdAt), asc(users.id)).limit(1);
+  return row?.id ?? null;
 }

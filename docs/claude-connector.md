@@ -57,6 +57,8 @@ Set up on orion-dev on 2026-12-19 (steps 1, 2, 3 and 5).
 
 Then in Claude: Settings > Connectors > Add custom connector, paste `<Orion address>/api/mcp`, open Advanced settings and paste the client ID from the "Claude" OAuth app (leave the secret empty), then connect, sign in and Allow. Claude Code is not covered: it uses a localhost redirect that this app does not list. Settings in Orion shows the exact address.
 
+Another person with their own Orion account connects the same way from their own Claude; see `docs/second-user.md`.
+
 ## Weekly review session (issue #200)
 
 The weekly briefing is built from stored data at `/briefing`; `get_weekly_briefing` returns the same thing. To have Claude review it every week on ollie's subscription (no API spend, D-018), create a scheduled task in the Claude app (for example Monday 7 am Sydney) with the Orion connector switched on and this prompt:

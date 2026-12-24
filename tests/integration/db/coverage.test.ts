@@ -2,6 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { coverageRepository } from "@/core/db/repositories/coverage";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities only (issue #253).
@@ -50,5 +51,14 @@ describe("coverage tiers (#253)", () => {
   it("orders price syncs by tier: covered before watched, universe pins last", async () => {
     const order = (await pricesRepository(db).syncTargets("eodhd")).map((t) => t.ticker);
     expect(order).toEqual(["RES", "WAT", "UNI"]);
+  });
+
+  it("limits statement sync targets to one user's companies when asked (D-053)", async () => {
+    const [bobList] = (await client.query<{ id: string }>(`insert into watchlists (user_id, name) values ($1, 'Bob') returning id`, [BOB])).rows;
+    await client.query(`insert into watchlist_items (user_id, watchlist_id, security_id) values ($1, $2, $3)`, [BOB, bobList!.id, ids.PIN]);
+    const tickers = async (userId?: string) => (await financialStatementsRepository(db).syncTargets("financial-filings", ["TST"], { userId })).map((t) => t.ticker).sort();
+    expect(await tickers()).toEqual(["PIN", "RES", "UNI", "WAT"]);
+    expect(await tickers(ALICE)).toEqual(["RES", "UNI", "WAT"]);
+    expect(await tickers(BOB)).toEqual(["PIN"]);
   });
 });
