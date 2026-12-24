@@ -20,6 +20,8 @@
  *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
  *   early-signals Layouts of the free early-signal sources (docs/early-signals.md): ClinicalTrials.gov,
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
+ *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
+ *              companies: prints percentiles only, used to set the filing-wording cut-offs (SEC_USER_AGENT)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -35,9 +37,10 @@ import {
   summariseRbaCsv,
   trimCompanyFacts,
 } from "./summarise.ts";
+import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "wording"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -255,6 +258,11 @@ async function main(): Promise<void> {
         }
       }
       if (results.length === 0) results.push(false);
+      break;
+    }
+    case "wording": {
+      log({ provider: "sec-edgar", what: "wording change", ...(await measureWording(process.env.SEC_USER_AGENT ?? "")) });
+      results.push(true);
       break;
     }
     case "early-signals": {

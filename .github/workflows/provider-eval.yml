@@ -16,7 +16,7 @@ on:
         description: What to fetch
         required: true
         type: choice
-        options: [prices, dividends, splits, probe, eodhd-sample, sec, sec-sample, fx, rba, asic, macro, asx, early-signals]
+        options: [prices, dividends, splits, probe, eodhd-sample, sec, sec-sample, fx, rba, asic, macro, asx, early-signals, wording]
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
       matrix:
         # Hand runs fetch the chosen part; pushes fetch only the keyless parts.
         part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.part) || '["sec","fx","rba"]') }}
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
