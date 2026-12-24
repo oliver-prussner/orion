@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-24
+- 2026-12-24 Research figures checked against stored statements (issue #239, idea from FinRobot's audit operators, method only): a `company_reported` claim may carry `figure` (standard statement line, value as digits, unit, currency) with its `period`; imports keep it in `claims.figure` (migration 0065) and the research instructions ask for it. The version page's "Figures against stored statements" lists each figure that differs from the stored statement for that period (allowing for the stated rounding), is stored in another currency, or whose period or line Orion does not hold. Pure maths in `src/core/research/figure-audit.ts`. Stale prices are not part of it: research versions carry no price.
+
 ## 2026-12-22
 - 2026-12-22 PROGRESS.md brought up to date: review fixes and Stage C marked done, what waits on ollie's go-ahead (#239-#242) and what waits for a second user (#258, #117), the VAPID item removed (set in Vercel 2026-12-19).
 - 2026-12-22 Source track record (spec §18, which publishers proved right): under each forward-looking claim (guidance, consensus, opinion, speculation) on a research version, "Did it come true?" records came true, partly or did not, with the date and what showed it, in the append-only `claim_outcomes` table (migration 0064, audited, `evidenceChecksRepository.recordClaimOutcome`). New page `/research/sources` (linked from Research) and connector tool `get_source_track_record` list each publisher's claims, forecast hit rate (partly counts half, shown from 3 settled) and how many of its claims held up when reviewed; pure maths in `src/core/research/source-track-record.ts`.

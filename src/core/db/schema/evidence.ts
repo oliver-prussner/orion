@@ -5,6 +5,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgPolicy,
   pgTable,
@@ -115,6 +116,8 @@ export const claims = pgTable(
     page: integer("page"),
     /** Financial period the claim is about (e.g. "FY2026"), where relevant. */
     period: text("period"),
+    /** A machine-readable reported figure ({ line, value, unit, currency }) for the statement audit (issue #239). */
+    figure: jsonb("figure").$type<{ line: string; value: string; unit: string; currency: string }>(),
     status: claimStatusEnum("status").notNull().default("current"),
     securityId: uuid("security_id").references(() => securities.id),
     ...timestamps(),
