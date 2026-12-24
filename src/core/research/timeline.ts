@@ -181,7 +181,7 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
       kind: "valuation",
       date: r.asOf,
       recordedAt: r.createdAt,
-      title: `Valuation v${r.versionNumber}: ${r.currency} ${r.baseValuePerShare} a share (base case)${r.previousBase !== null && r.previousBase !== r.baseValuePerShare ? `, was ${r.previousBase}` : ""}`,
+      title: valuationTitle(r),
       detail: r.changeSummary,
       label: "estimate",
       source: `Valuation version ${r.versionNumber} (${r.method === "dcf" ? "discounted cash flow" : "risked net asset value"})`,
@@ -317,4 +317,12 @@ export function labelCounts(byLabel: Readonly<Record<KnowledgeLabel, number>>): 
     .filter((k) => byLabel[k] > 0)
     .map((k) => `${byLabel[k]} ${byLabel[k] === 1 ? (k === "guidance" ? "guidance item" : k === "speculation" ? "speculative item" : k) : plural[k]}`)
     .join(", ");
+}
+
+/** Values a share to the cent: stored values carry every digit of the DCF arithmetic. */
+function valuationTitle(r: TimelineRows["valuations"][number]): string {
+  const base = toDecimal(r.baseValuePerShare);
+  const previous = r.previousBase === null ? null : toDecimal(r.previousBase);
+  const was = previous !== null && !previous.equals(base) ? `, was ${previous.toFixed(2)}` : "";
+  return `Valuation v${r.versionNumber}: ${r.currency} ${base.toFixed(2)} a share (base case)${was}`;
 }
