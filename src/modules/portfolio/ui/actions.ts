@@ -13,6 +13,7 @@ import { LedgerError } from "@/core/finance";
 import { PdfTextError } from "@/core/sources/pdf-text";
 import { StatementError } from "../import/commsec-statement";
 import { TradeConfirmationError } from "../import/commsec-trade-confirmation";
+import { MAX_TRANSACTIONS_CSV_BYTES, TransactionsCsvError } from "../import/commsec-transactions-csv";
 import {
   commitCommsecImport,
   ImportRefusedError,
@@ -61,12 +62,19 @@ export async function createAccountAction(_prev: FormState, form: FormData): Pro
 
 const ImportInput = z.object({
   accountId: z.uuid(),
-  kind: z.enum(["statement", "contract_note"]),
+  kind: z.enum(["statement", "contract_note", "transactions_csv"]),
   file: z
-    .instanceof(File, { message: "Choose a PDF file." })
+    .instanceof(File, { message: "Choose a file." })
     .refine((f) => f.size > 0, "The file is empty.")
-    .refine((f) => f.size <= 5 * 1024 * 1024, "The file is larger than 5 MB.")
-    .refine((f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf"), "Choose a PDF file."),
+    .refine((f) => f.size <= 5 * 1024 * 1024, "The file is larger than 5 MB."),
+}).superRefine(({ kind, file }, ctx) => {
+  const name = file.name.toLowerCase();
+  if (kind === "transactions_csv") {
+    if (!name.endsWith(".csv")) ctx.addIssue({ code: "custom", path: ["file"], message: "Choose the CSV file CommSec downloads." });
+    else if (file.size > MAX_TRANSACTIONS_CSV_BYTES) ctx.addIssue({ code: "custom", path: ["file"], message: "The CSV file is larger than 1 MB." });
+  } else if (!(file.type === "application/pdf" || name.endsWith(".pdf"))) {
+    ctx.addIssue({ code: "custom", path: ["file"], message: "Choose a PDF file." });
+  }
 });
 
 /** Plain values only: what the browser needs to show the preview. */
@@ -107,7 +115,8 @@ function deps(userId: string) {
 
 /** Problems with the document itself, shown to the user as they are. */
 function documentProblem(error: unknown): string | null {
-  if (error instanceof TradeConfirmationError || error instanceof StatementError || error instanceof ImportRefusedError) return error.message;
+  if (error instanceof TradeConfirmationError || error instanceof StatementError || error instanceof TransactionsCsvError || error instanceof ImportRefusedError) return error.message;
+  if (error instanceof TypeError && /encoded data/i.test(error.message)) return "The CSV file is not plain text (UTF-8).";
   if (error instanceof PdfTextError) return `The PDF could not be read: ${error.message}`;
   return null;
 }
