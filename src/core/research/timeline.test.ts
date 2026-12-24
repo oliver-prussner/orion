@@ -57,6 +57,14 @@ describe("buildTimeline", () => {
     event("e5", { kind: "insider_trade", title: "Director sold", source: "sec-edgar", details: { form: "4" }, occurredOn: plainDate("2026-10-28"), retrievedAt: new Date("2026-10-28T08:00:00Z") }),
   ];
 
+  it("shows valuations to the cent, not every stored digit", () => {
+    const long = { ...rows, valuations: [{ ...rows.valuations[0]!, baseValuePerShare: "12.3456789012345678901234567890123456789", previousBase: "10.0049999999999999999999999999999999999" }] };
+    const item = buildTimeline([], long, [S]).find((i) => i.kind === "valuation");
+    expect(item?.title).toBe("Valuation v2: AUD 12.35 a share (base case), was 10.00");
+    const same = { ...rows, valuations: [{ ...rows.valuations[0]!, baseValuePerShare: "1.2", previousBase: "1.20" }] };
+    expect(buildTimeline([], same, [S]).find((i) => i.kind === "valuation")?.title).toBe("Valuation v2: AUD 1.20 a share (base case)");
+  });
+
   it("labels and sources each item and lists newest first", () => {
     const items = buildTimeline(events, rows, [S]);
     expect(items.map((i) => [i.date, i.title, i.label, i.source])).toEqual([
