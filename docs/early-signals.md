@@ -15,6 +15,7 @@ Public news is read by many people within minutes. The effects studies find are 
    - **Width:** the share's own price moves over the past year, or an assumed 60% a year when too few prices are stored.
 4. After 1, 3, 6 and 12 months the share's return from the first close after the estimate is compared with an index fund on the same market.
 5. From ten measured results of a kind, Orion's own average starts to move the centre of later estimates; the study counts as 20 results. Below 20 results Orion says it is too early to judge.
+6. Claude then looks up why a signal was right or wrong and saves one main cause with its sources (D-055). A cause shared by five different signals is shown as a lesson beside new ones.
 
 There is no 24-hour or 7-day mark: over days, a share's ordinary moves drown any effect this small.
 
