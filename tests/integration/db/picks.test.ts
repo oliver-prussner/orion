@@ -65,6 +65,20 @@ describe("pick records", () => {
     ]);
   });
 
+  it("keeps each user's pick records to themselves", async () => {
+    const week = plainDate("2026-01-05");
+    const carol = "00000000-0000-4000-8000-00000000000c";
+    await createUser(client, carol, "carol-picks@example.com");
+    const other = pickRecordsRepository(db, carol);
+    expect(await pickRecordsRepository(db, ALICE).hasWeek(week)).toBe(true);
+    expect(await other.hasWeek(week)).toBe(false);
+    expect(await other.list()).toEqual([]);
+    // Carol records her own week; Alice's rows are untouched and still hers alone.
+    expect(await other.recordWeek(week, [row(win, 1)])).toBe(1);
+    expect((await other.list()).map((r) => r.code)).toEqual(["PKW"]);
+    expect((await pickRecordsRepository(db, ALICE).list()).map((r) => r.code)).toEqual(["PKW", "PKL"]);
+  });
+
   it("measures the record on stored prices (hand-worked) and never shows another user's picks", async () => {
     const view = await loadPicksTrackRecord(db, ALICE, plainDate("2026-08-01"));
     const three = view.horizons.find((h) => h.months === 3)!;
