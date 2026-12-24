@@ -63,6 +63,10 @@ describe("pick records", () => {
       ["PKW", 1, "10"],
       ["PKL", 2, "10"],
     ]);
+    // Another user sees none of these picks and has no week recorded.
+    const bob = pickRecordsRepository(db, BOB);
+    expect(await bob.list()).toEqual([]);
+    expect(await bob.hasWeek(week)).toBe(false);
   });
 
   it("measures the record on stored prices (hand-worked) and never shows another user's picks", async () => {

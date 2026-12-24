@@ -267,5 +267,8 @@ describe("user scope", () => {
     const other = await auditLogRepository(db, BOB).page({ entityType: "connector_grants", page: 1, pageSize: 10 });
     expect(own.entries.map((e) => e.entityId)).toContain("scope_auth");
     expect(other.entries).toEqual([]);
+    await connectorRepository(db, BOB).recordConsent({ authorizationId: "scope_auth_bob", approved: false, clientName: "Claude" });
+    const ownAfter = await auditLogRepository(db, ALICE).page({ entityType: "connector_grants", page: 1, pageSize: 10 });
+    expect(ownAfter.entries.map((e) => e.entityId)).not.toContain("scope_auth_bob");
   });
 });
