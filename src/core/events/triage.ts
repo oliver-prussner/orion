@@ -8,7 +8,7 @@
 
 export type Materiality = "info" | "notable" | "material";
 export type EventCategory = "results" | "periodic_report" | "dividend" | "capital" | "takeover" | "guidance" | "governance" | "ownership" | "other";
-export type EventKind = "announcement" | "filing" | "insider_trade" | "short_position" | "macro_release" | "shared_link";
+export type EventKind = "announcement" | "filing" | "insider_trade" | "short_position" | "macro_release" | "shared_link" | "public_record";
 
 export interface TriageEvent {
   readonly kind: EventKind;

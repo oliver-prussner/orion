@@ -1,8 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pickRecordsRepository, type NewPickRecord, type StoredPickRecord } from "@/core/db/repositories/pick-records";
-import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import type * as schema from "@/core/db/schema";
@@ -17,6 +15,7 @@ import {
   type PlainDate,
 } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
+import { loadPriceFacts } from "./price-facts";
 import { loadOpportunityCards, weeklyPicks, type OpportunityCard, type OpportunityCards, type WeeklyPicks } from "./opportunity-cards";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -121,33 +120,12 @@ export async function loadPicksTrackRecord(db: Database, userId: string, today: 
   if (records.length === 0) return { picks: 0, horizons: picksTrackRecord([], today, emptyFacts()).horizons, misses: [], firstWeek: null, records };
   const ids = [...new Set(records.flatMap((r) => [r.securityId, ...(r.benchmarkSecurityId ? [r.benchmarkSecurityId] : [])]))];
   const from = addDays(records.map((r) => r.entryDate).reduce((a, b) => (a < b ? a : b)), -PICK_PRICE_WINDOW_DAYS);
-  const [closes, actions] = await Promise.all([pricesRepository(db).closesBetween(ids, from, today), corporateActionsRepository(db).listForSecurities(ids)]);
-  const splits = new Map<string, { exDate: PlainDate; from: Decimal; to: Decimal }[]>();
-  const dividends = new Map<string, Map<string, { exDate: PlainDate; amount: Decimal; currency: string }>>();
-  for (const a of actions) {
-    if (a.type === "split") splits.set(a.securityId, [...(splits.get(a.securityId) ?? []), { exDate: a.exDate, from: a.from, to: a.to }]);
-    // One dividend per ex date, in case two providers report it.
-    if (a.type === "dividend") dividends.set(a.securityId, (dividends.get(a.securityId) ?? new Map()).set(a.exDate, { exDate: a.exDate, amount: a.amount, currency: a.currency }));
-  }
-  const facts: PickPriceFacts = {
-    closes: groupBy(closes, (c) => c.securityId, (c) => ({ date: c.date, close: c.close, currency: c.currency })),
-    splits,
-    dividends: new Map([...dividends].map(([id, byDate]) => [id, [...byDate.values()]])),
-  };
+  const facts = await loadPriceFacts(db, ids, from, today);
   return { ...picksTrackRecord(records, today, facts), firstWeek: plainDate(records[0]!.weekOf), records };
 }
 
 function emptyFacts(): PickPriceFacts {
   return { closes: new Map(), splits: new Map(), dividends: new Map() };
-}
-
-function groupBy<T, V>(items: readonly T[], key: (t: T) => string, value: (t: T) => V): Map<string, V[]> {
-  const out = new Map<string, V[]>();
-  for (const item of items) {
-    const k = key(item);
-    out.set(k, [...(out.get(k) ?? []), value(item)]);
-  }
-  return out;
 }
 
 /** How many misses the summary lists. */

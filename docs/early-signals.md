@@ -1,0 +1,60 @@
+# Early signals from public sources
+
+Which public sources Orion watches for early news about a company, what studies say usually follows, and how Orion checks itself (D-054). Sources and studies checked 2026-12-24 to 2026-12-25; re-check a source's terms before relying on it for another user (`data-licences.md`).
+
+## What to expect
+
+Public news is read by many people within minutes. The effects studies find are small on average, mostly shrink after they are published, and hide wide ranges. Orion therefore never says a share "will" rise: it gives a range against the market index for 1, 3, 6 and 12 months, the reason it may be wrong, and later marks itself.
+
+## How a signal becomes an estimate and a mark
+
+1. A job reads a source and stores what happened as an event (kind `public_record` for registers and contracts, `filing` for company filings), with its link.
+2. A rule in `src/core/research/signals.ts` decides whether it is worth a signal: a kind, a direction (opportunity or warning) and the day the news was first public.
+3. The daily job `record-signal-outlooks` writes one estimate per signal and never changes it (`signal_outlooks`).
+   - **Centre:** the average effect a study measured, cut by 58% (the fall McLean and Pontiff found in returns after publication). With no usable study the centre is zero.
+   - **Width:** the share's own price moves over the past year, or an assumed 60% a year when too few prices are stored.
+4. After 1, 3, 6 and 12 months the share's return from the first close after the estimate is compared with an index fund on the same market.
+5. From ten measured results of a kind, Orion's own average starts to move the centre of later estimates; the study counts as 20 results. Below 20 results Orion says it is too early to judge.
+
+There is no 24-hour or 7-day mark: over days, a share's ordinary moves drown any effect this small.
+
+## Studies behind the estimates
+
+| News | What was found | Source |
+| --- | --- | --- |
+| US insiders buying | About 0.4% a month better than the market for a year (1975 to 1996). Sales said little. | [Jeng, Metrick and Zeckhauser](https://www.nber.org/papers/w6913) |
+| Several US insiders buying together | Over 2% in the following month | [Alldredge and Blank, 2019](https://econpapers.repec.org/RePEc:bla:jfnres:v:42:y:2019:i:2:p:331-360) |
+| Australian directors buying | Large companies +2.3% over 6 months; small companies 17% worse after a year (2005 to 2015) | [Study of 21,387 trades](https://core.ac.uk/download/212722098.pdf) |
+| Activist takes 5% or more (13D) | 7 to 8% around the filing, much of it before the filing; 62% rose (2001 to 2006) | Brav, Jiang, Partnoy and Thomas, 2008 |
+| US company files its report late | Shares lagged for months, more so when the reason was not about accounting | Bartov and Konchitchki |
+| Report wording changes a lot | Those companies lagged others by 0.31 to 0.56% a month (1995 to 2014) | [Cohen, Malloy and Nguyen, "Lazy Prices"](https://www.nber.org/papers/w25084) |
+| Auditor resigns or is dismissed | A fall on the day in some cases, no drift after | [Lynch, 2008](https://core.ac.uk/download/211326746.pdf) |
+| Contract worth 10% of sales or more | +1.8% over the 15 days around the award; smaller contracts nothing | Ferris and others, 2024 |
+| Trial result, early-stage biotech | Large move on the day; no reliable drift found | [Study of 13,807 trials](https://pmc.ncbi.nlm.nih.gov/articles/PMC9439234/) |
+| Any published effect | Returns 58% lower after publication | McLean and Pontiff, 2016 |
+
+The figures a signal uses, with its caution, are in `src/core/research/signal-effects.ts`.
+
+## Source map
+
+**Watched today:** SEC filings and insider trades, ASX announcements for followed companies (within the free credits), ASIC short positions, quarterly cash reports, SEC financial statements for every US filer.
+
+**Free, tested, being built:**
+
+| Source | What it gives | Terms |
+| --- | --- | --- |
+| SEC daily index | Late-report notices, auditor changes, activist stakes, insider buys, market-wide | US government data; contact in the User-Agent, 10 requests a second at most |
+| AusTender (OCDS) | Australian government contracts | CC BY 3.0 AU; contact names and emails are not stored |
+| USAspending | US federal contracts | US government data; how late defence contracts appear is still to be checked |
+| ClinicalTrials.gov | Trials stopped, delayed or finished | Credit the source, show the date read, say what was changed |
+| openFDA | Drug and device recalls | US government data; not for medical decisions |
+
+**Needs ollie's account:** US patents (the patent office's data site has needed a USPTO.gov account since June 2026).
+
+**Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), and anything that needs to get around a site's blocks.
+
+**Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
+
+## Company names
+
+Registers name companies, not share codes. `src/core/research/company-match.ts` matches the whole name only, ignoring legal endings, plus a short list of known subsidiaries. A name that fits two listings matches neither.

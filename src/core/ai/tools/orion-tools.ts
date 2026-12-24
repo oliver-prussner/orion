@@ -27,6 +27,8 @@ import { importResearchFile, ResearchImportError } from "@/core/research/import"
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { loadSignalTrackRecord, outlookLine, signalRecordRows } from "@/core/research/signal-outlooks";
+import { SIGNAL_LABELS } from "@/core/research/signals";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
@@ -1005,7 +1007,41 @@ const getSourceTrackRecord = defineTool({
   },
 });
 
+const listSignals = defineTool({
+  name: "list_signals",
+  title: "Early signals and how they turned out",
+  description:
+    "The newest early signals Orion found in public sources, each with what usually follows: ranges against the market index after 1, 3, 6 and 12 months, the study behind them, and why it may be wrong. Also how each kind of signal has turned out so far. Estimates, not forecasts of a company: always give both ends of the range, the caution and how many results have been measured.",
+  input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
+  readOnly: true,
+  async run(ctx, { limit }) {
+    const view = await loadSignalTrackRecord(ctx.db, ctx.userId, today(ctx));
+    return {
+      signals: [...view.outlooks]
+        .reverse()
+        .slice(0, limit)
+        .map((o) => ({
+          security: `${o.exchangeCode}:${o.code}`,
+          signal: SIGNAL_LABELS[o.kind as keyof typeof SIGNAL_LABELS] ?? o.kind,
+          direction: o.direction,
+          whatHappened: o.summary,
+          firstAvailableOn: o.firstAvailableOn,
+          estimatedOn: o.madeOn,
+          estimates: o.estimates.map(outlookLine),
+          evidence: o.basis.finding,
+          evidenceSource: o.basis.source,
+          whyItMayBeWrong: o.basis.caution,
+          rangeFrom: o.volatilityBasis === "own_prices" ? "the share's own price moves over the past year" : "an assumed volatility, because too few prices are stored",
+          measuredAgainst: o.benchmarkLabel,
+          link: `${ctx.origin}/research/security/${o.securityId}`,
+        })),
+      record: signalRecordRows(view.records),
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
+  listSignals,
   getPortfolio,
   searchSecurities,
   listResearch,

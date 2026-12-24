@@ -66,6 +66,7 @@ const KIND_NAMES: Record<string, string> = {
   short_position: "Short position",
   macro_release: "Release",
   shared_link: "Shared link",
+  public_record: "Public record",
 };
 
 const STATUS_WORDS: Record<string, string> = { pass: "passes", fail: "fails", unknown: "has no answer" };

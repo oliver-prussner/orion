@@ -78,7 +78,7 @@ function totalReturn(securityId: string, start: PriceClose, end: PlainDate, fact
   return { exitDate: exit.date, value: realised.total.dividedBy(start.close).minus(1) };
 }
 
-export function pickOutcome(pick: RecordedPick, months: PickHorizon, today: PlainDate, facts: PickPriceFacts): PickOutcome {
+export function pickOutcome(pick: RecordedPick, months: number, today: PlainDate, facts: PickPriceFacts): PickOutcome {
   const due = addMonths(pick.entryDate, months);
   if (compareDates(due, today) > 0) return { status: "pending", due };
   const own = totalReturn(pick.securityId, { date: pick.entryDate, close: pick.entryPrice, currency: pick.currency }, due, facts);

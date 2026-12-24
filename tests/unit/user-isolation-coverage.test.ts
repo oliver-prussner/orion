@@ -46,6 +46,7 @@ const ISOLATION_TESTS: Record<string, readonly [string, string]> = {
   retrospectivesRepository: ["retrospectives.test.ts", "keeps each user's retrospectives and forecasts to themselves"],
   scoreRunsRepository: ["score-runs.test.ts", "is a permanent record and is private to its user"],
   sectorsRepository: ["sectors.test.ts", "refuses unknown sectors and keeps sectors per user"],
+  signalOutlooksRepository: ["signal-outlooks.test.ts", "keeps each user's estimates to themselves"],
   statementDraftsRepository: ["statement-drafts.test.ts", "keeps drafts private to their owner"],
   thesisChecksRepository: ["thesis-checks.test.ts", "refuses checks on another user's thesis and changes to past checks"],
   timelineRepository: ["timeline.test.ts", "joins thesis versions, indicator changes, claim verdicts and promises with labels and sources"],
