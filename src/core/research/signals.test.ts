@@ -5,7 +5,9 @@ import {
   guidanceBeatenSignal,
   guidanceRaisedSignal,
   largeContractSignal,
+  insiderBuyingSignal,
   priceBelowBearCaseSignal,
+  redFlagSignal,
   receiptsAcceleratingSignal,
   shortInterestSignal,
   substantialHolderSignal,
@@ -134,5 +136,32 @@ describe("priceBelowBearCaseSignal", () => {
     expect(priceBelowBearCaseSignal({ ...base, price: "8.5", qualityScore: 64 })).toBeNull();
     expect(priceBelowBearCaseSignal({ ...base, price: "8.5", qualityScore: 65 })?.summary).toContain("Quality score 65.");
     expect(priceBelowBearCaseSignal({ ...base, price: "10" })).toBeNull();
+  });
+});
+
+describe("insiderBuyingSignal", () => {
+  const buy = (owner: string, on: string, valueUsd: string) => ({ owner, role: "director", filedOn: d(on), valueUsd });
+
+  it("fires when two insiders bought within 30 days, dated to the filing that completed it", () => {
+    const s = insiderBuyingSignal([buy("Made-up B", "2026-12-10", "30000"), buy("Made-up A", "2026-12-01", "20000")], d("2026-12-20"));
+    expect(s).toMatchObject({ kind: "insider_buying", direction: "opportunity", firstAvailableOn: "2026-12-10", summary: "2 directors or officers bought shares on market within 30 days (US$ 50,000 in total)" });
+  });
+
+  it("fires on one large buy, but not on small buys by one person or old ones", () => {
+    expect(insiderBuyingSignal([buy("Made-up A", "2026-12-01", "100000")], d("2026-12-20"))?.summary).toBe("Made-up A (director) bought US$ 100,000 of shares on market");
+    expect(insiderBuyingSignal([buy("Made-up A", "2026-12-01", "40000"), buy("Made-up A", "2026-12-02", "40000")], d("2026-12-20"))).toBeNull();
+    expect(insiderBuyingSignal([buy("Made-up A", "2026-11-20", "40000"), buy("Made-up B", "2026-12-19", "40000")], d("2026-12-20"))).toBeNull();
+  });
+});
+
+describe("redFlagSignal", () => {
+  it("is a warning dated to the filing, quoting its title", () => {
+    expect(redFlagSignal("late_report", { title: "NT 10-K: made-up", releasedOn: d("2026-12-18") })).toMatchObject({
+      kind: "late_report",
+      direction: "warning",
+      firstAvailableOn: "2026-12-18",
+      summary: 'Said a financial report will be late ("NT 10-K: made-up")',
+    });
+    expect(redFlagSignal("restatement", { title: "x", releasedOn: d("2026-12-18") }).kind).toBe("figures_unreliable");
   });
 });

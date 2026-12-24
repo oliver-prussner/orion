@@ -62,9 +62,12 @@ export function filingEvent(f: SecFiling): Pick<ProviderEvent, "kind" | "categor
     }
     case "4":
       return make("insider_trade", "ownership", "notable", "insider trade by a director, officer or 10% holder");
+    // SEC renamed these forms from "SC" to "SCHEDULE".
     case "SC 13D":
+    case "SCHEDULE 13D":
       return make("filing", "ownership", "notable", "activist or control stake of 5% or more");
     case "SC 13G":
+    case "SCHEDULE 13G":
       return make("filing", "ownership", "info", "passive stake of 5% or more");
     case "SC TO-T":
     case "SC 14D9":
