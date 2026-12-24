@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { dateInTimeZone, OPPORTUNITY_V1, type ScoreTemplate } from "@/core/finance";
 import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
@@ -33,7 +34,8 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const statements = await financialStatementsRepository(db).listForSecurity(parsed.data.securityId, { periodLength: "annual" });
     const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
-    await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
+    const run = await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
+    await markDraftUsed(db, user.id, form, run.id);
     revalidatePath("/research", "layout");
     revalidatePath("/watchlists", "layout");
     return { status: "ok", message: result.total === null ? "Saved. Not enough evidence for a total yet (grade D)." : `Saved: ${result.total.toFixed(1)} out of 100, grade ${result.grade}.` };
@@ -42,6 +44,22 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
     console.error(error);
     return { status: "error", message: "That could not be saved." };
   }
+}
+
+/** When the form was opened from a connector draft, links the draft to the score ollie saved. */
+async function markDraftUsed(db: Parameters<typeof scoreDraftsRepository>[0], userId: string, form: FormData, runId: string): Promise<void> {
+  const draftId = z.uuid().safeParse(form.get("draftId"));
+  if (draftId.success) await scoreDraftsRepository(db, userId).markUsed(draftId.data, runId);
+}
+
+/** Discards a connector score draft; nothing else changes. */
+export async function discardScoreDraftAction(form: FormData): Promise<void> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const draftId = z.uuid().safeParse(form.get("draftId"));
+  if (!draftId.success) return;
+  await scoreDraftsRepository(ctx.db, ctx.user.id).discard(draftId.data);
+  revalidatePath("/research", "layout");
 }
 
 /** Judgements and hand-entered figures from a score form; blank ones count as missing. */
@@ -90,7 +108,8 @@ export async function scoreOpportunityAction(_prev: JournalState, form: FormData
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const { facts, gates } = await loadOpportunityFacts(db, user.id, securityId.data, today);
     const { result, inputs, verdict } = buildOpportunityScore({ facts, judgements, metrics, gates, today });
-    await scoreRunsRepository(db, user.id).record({ securityId: securityId.data, result, inputs, verdict, trigger: "user" });
+    const run = await scoreRunsRepository(db, user.id).record({ securityId: securityId.data, result, inputs, verdict, trigger: "user" });
+    await markDraftUsed(db, user.id, form, run.id);
     revalidatePath("/research", "layout");
     revalidatePath("/watchlists", "layout");
     revalidatePath("/");

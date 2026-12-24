@@ -51,6 +51,7 @@ const ISOLATION_TESTS: Record<string, readonly [string, string]> = {
   thesisChecksRepository: ["thesis-checks.test.ts", "refuses checks on another user's thesis and changes to past checks"],
   timelineRepository: ["timeline.test.ts", "joins thesis versions, indicator changes, claim verdicts and promises with labels and sources"],
   usersRepository: ["user-scope.test.ts", "users repository functions only read and change the user's own row"],
+  scoreDraftsRepository: ["score-drafts.test.ts", "never reads or decides another user's drafts"],
   valuationDraftsRepository: ["user-scope.test.ts", "valuation drafts repository functions never read or decide another user's drafts"],
   valuationsRepository: ["valuations.test.ts", "keeps users apart in code and in the database"],
   watchlistsRepository: ["watchlists.test.ts", "never reads or changes another user's watchlists"],

@@ -44,7 +44,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -379,5 +379,32 @@ describe("Orion connector tools", () => {
     await connectorRepository(db, ALICE).recordConsent({ authorizationId: "auth_123", approved: true, clientName: "Claude" });
     const page = await auditLogRepository(db, ALICE).page({ entityType: "connector_grants", page: 1, pageSize: 10 });
     expect(page.entries).toMatchObject([{ actor: "user", action: "create", entityId: "auth_123", after: { approved: true, client: "Claude" } }]);
+  });
+  it("explains the score templates and saves proposed judgements as a draft, never a score", async () => {
+    const help = await call(ALICE, "get_score_instructions", { kind: "quality" });
+    expect(help).toMatchObject({ ok: true, result: { kind: "quality", templates: expect.arrayContaining([expect.objectContaining({ templateId: "quality-standard" })]) } });
+    const runs = async () => (await client.query("select id from score_runs")).rows.length;
+    const before = await runs();
+    const saved = await call(ALICE, "save_score_draft", {
+      security: "EGX",
+      kind: "quality",
+      templateId: "quality-standard",
+      judgements: [{ key: "pricing_power", score: 7.5, reason: "Raised prices without losing volume (made-up)." }],
+      metrics: [{ key: "industry_growth", value: "0.04", source: "Made-up industry report", category: 5 }],
+    });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", given: { judgements: 1, metrics: 1 } } });
+    expect(await runs()).toBe(before);
+    const refused = await call(ALICE, "save_score_draft", { security: "EGX", kind: "quality", templateId: "quality-standard", metrics: [{ key: "roic_5y", value: "0.2", source: "x", category: 2 }] });
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("Orion works this out itself") });
+    const twice = await call(ALICE, "save_score_draft", {
+      security: "EGX",
+      kind: "quality",
+      templateId: "quality-standard",
+      judgements: [
+        { key: "pricing_power", score: 5, reason: "a" },
+        { key: "pricing_power", score: 7.5, reason: "b" },
+      ],
+    });
+    expect(twice).toMatchObject({ ok: false, message: "Give each factor once: pricing_power." });
   });
 });

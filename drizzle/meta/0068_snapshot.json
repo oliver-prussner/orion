@@ -1,5 +1,5 @@
 {
-  "id": "059dedbf-ce6b-4633-86bf-f10ce1a33c45",
+  "id": "b3462ec4-a1cb-4ca8-9771-0122ee1d8ba5",
   "prevId": "e851b338-787b-4648-8529-fb7790f85b84",
   "version": "7",
   "dialect": "postgresql",
@@ -13398,6 +13398,216 @@
       },
       "isRLSEnabled": true
     },
+    "public.score_drafts": {
+      "name": "score_drafts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "security_id": {
+          "name": "security_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "score_kind",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "template_id": {
+          "name": "template_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "judgements": {
+          "name": "judgements",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "metrics": {
+          "name": "metrics",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notes": {
+          "name": "notes",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "score_draft_status",
+          "typeSchema": "public",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "used_run_id": {
+          "name": "used_run_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "decided_at": {
+          "name": "decided_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        }
+      },
+      "indexes": {
+        "score_drafts_user_security_status_idx": {
+          "name": "score_drafts_user_security_status_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "security_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "score_drafts_user_id_users_id_fk": {
+          "name": "score_drafts_user_id_users_id_fk",
+          "tableFrom": "score_drafts",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "score_drafts_security_id_securities_id_fk": {
+          "name": "score_drafts_security_id_securities_id_fk",
+          "tableFrom": "score_drafts",
+          "tableTo": "securities",
+          "columnsFrom": [
+            "security_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "score_drafts_used_run_id_score_runs_id_fk": {
+          "name": "score_drafts_used_run_id_score_runs_id_fk",
+          "tableFrom": "score_drafts",
+          "tableTo": "score_runs",
+          "columnsFrom": [
+            "used_run_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "score_drafts_select_own": {
+          "name": "score_drafts_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"score_drafts\".\"user_id\" = (select auth.uid())"
+        },
+        "score_drafts_insert_own": {
+          "name": "score_drafts_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "authenticated"
+          ],
+          "withCheck": "\"score_drafts\".\"user_id\" = (select auth.uid())"
+        },
+        "score_drafts_update_own": {
+          "name": "score_drafts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "authenticated"
+          ],
+          "using": "\"score_drafts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"score_drafts\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "score_drafts_notes_length": {
+          "name": "score_drafts_notes_length",
+          "value": "notes is null or char_length(notes) <= 5000"
+        },
+        "score_drafts_source_length": {
+          "name": "score_drafts_source_length",
+          "value": "char_length(source) between 1 and 200"
+        },
+        "score_drafts_decided": {
+          "name": "score_drafts_decided",
+          "value": "(status = 'pending') = (decided_at is null)"
+        },
+        "score_drafts_used_run": {
+          "name": "score_drafts_used_run",
+          "value": "(status = 'used') = (used_run_id is not null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
     "public.claim_checks": {
       "name": "claim_checks",
       "schema": "",
@@ -15551,198 +15761,6 @@
         }
       },
       "isRLSEnabled": true
-    },
-    "public.signal_outlooks": {
-      "name": "signal_outlooks",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "signal_id": {
-          "name": "signal_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "method": {
-          "name": "method",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "made_on": {
-          "name": "made_on",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "volatility": {
-          "name": "volatility",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "volatility_basis": {
-          "name": "volatility_basis",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "estimates": {
-          "name": "estimates",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "basis": {
-          "name": "basis",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "benchmark_security_id": {
-          "name": "benchmark_security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "benchmark_label": {
-          "name": "benchmark_label",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "signal_outlooks_signal_uq": {
-          "name": "signal_outlooks_signal_uq",
-          "columns": [
-            {
-              "expression": "signal_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": true,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "signal_outlooks_user_idx": {
-          "name": "signal_outlooks_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "made_on",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "signal_outlooks_user_id_users_id_fk": {
-          "name": "signal_outlooks_user_id_users_id_fk",
-          "tableFrom": "signal_outlooks",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "signal_outlooks_signal_id_idea_signals_id_fk": {
-          "name": "signal_outlooks_signal_id_idea_signals_id_fk",
-          "tableFrom": "signal_outlooks",
-          "tableTo": "idea_signals",
-          "columnsFrom": [
-            "signal_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "signal_outlooks_benchmark_security_id_securities_id_fk": {
-          "name": "signal_outlooks_benchmark_security_id_securities_id_fk",
-          "tableFrom": "signal_outlooks",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "benchmark_security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {
-        "signal_outlooks_select_own": {
-          "name": "signal_outlooks_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"signal_outlooks\".\"user_id\" = (select auth.uid())"
-        },
-        "signal_outlooks_insert_own": {
-          "name": "signal_outlooks_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"signal_outlooks\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {
-        "signal_outlooks_volatility": {
-          "name": "signal_outlooks_volatility",
-          "value": "volatility > 0"
-        },
-        "signal_outlooks_volatility_basis": {
-          "name": "signal_outlooks_volatility_basis",
-          "value": "volatility_basis in ('own_prices', 'assumed')"
-        }
-      },
-      "isRLSEnabled": true
     }
   },
   "enums": {
@@ -16186,8 +16204,7 @@
         "insider_trade",
         "short_position",
         "macro_release",
-        "shared_link",
-        "public_record"
+        "shared_link"
       ]
     },
     "public.event_status": {
@@ -16247,6 +16264,15 @@
       "values": [
         "quality",
         "opportunity"
+      ]
+    },
+    "public.score_draft_status": {
+      "name": "score_draft_status",
+      "schema": "public",
+      "values": [
+        "pending",
+        "used",
+        "discarded"
       ]
     },
     "public.claim_check_status": {

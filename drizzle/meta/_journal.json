@@ -481,8 +481,15 @@
     {
       "idx": 68,
       "version": "7",
-      "when": 1798147122424,
-      "tag": "0068_signal_outlooks",
+      "when": 1798146326032,
+      "tag": "0068_score_drafts",
+      "breakpoints": true
+    },
+    {
+      "idx": 69,
+      "version": "7",
+      "when": 1798147474629,
+      "tag": "0069_signal_outlooks",
       "breakpoints": true
     }
   ]
