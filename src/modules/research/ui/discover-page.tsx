@@ -9,9 +9,11 @@ import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type 
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
+import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
 import { loadFoundEvidence } from "../services/found-evidence";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { SignalRecord } from "./signal-outlook";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
@@ -89,11 +91,12 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const relationships = relationshipsRepository(db, user.id);
   const ideasRepo = ideasRepository(db, user.id);
-  const [discovery, ideas, themeRows, signals] = await Promise.all([
+  const [discovery, ideas, themeRows, signals, signalRecord] = await Promise.all([
     loadDiscovery(db, user.id, today, criteria),
     ideasRepo.pipeline(),
     relationships.listEntities("theme"),
     ideasRepo.signals(),
+    loadSignalTrackRecord(db, user.id, today),
   ]);
   const found = foundByOrion(signals);
   const [foundSecurities, foundEvidence] = await Promise.all([
@@ -130,6 +133,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
       </section>
 
       <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} evidence={foundEvidence} />
+      <SignalRecord view={signalRecord} />
       <IdeaPipeline ideas={ideas} />
       <Themes themes={themes} />
 

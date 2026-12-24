@@ -45,4 +45,5 @@ export * from "./attribution";
 export * from "./income";
 export * from "./capital-gains";
 export * from "./pick-track-record";
+export * from "./signal-outlook";
 export * from "./classification";

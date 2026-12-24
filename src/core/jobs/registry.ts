@@ -47,6 +47,8 @@ import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
+import { RECORD_SIGNAL_OUTLOOKS_JOB, recordSignalOutlooksHandler } from "./handlers/record-signal-outlooks";
+import { recordSignalOutlooks } from "@/core/research/signal-outlooks";
 import { recordWeeklyPicks } from "@/core/research/picks";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
@@ -218,6 +220,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
     [RECORD_PICKS_JOB]: recordPicksHandler({ users: () => allUserIds(db), record: (userId, day) => recordWeeklyPicks(db, userId, day) }),
+    [RECORD_SIGNAL_OUTLOOKS_JOB]: recordSignalOutlooksHandler({ users: () => allUserIds(db), record: (userId, day) => recordSignalOutlooks(db, userId, day) }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
       users: () => usersWithValuations(db),
       predictionsFor: (userId) => predictionsRepository(db, userId),
@@ -288,6 +291,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
   // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.
   { type: SCAN_SIGNALS_JOB, ...MARKETS_CLOSED },
+  // What each new signal is expected to lead to, written before the result is known (D-054).
+  { type: RECORD_SIGNAL_OUTLOOKS_JOB, ...MARKETS_CLOSED },
   // Orion's picks (D-052): record the week's picks once, after the day's prices, scores and signals.
   { type: RECORD_PICKS_JOB, ...MARKETS_CLOSED },
   // ollie's automations (C3), after the market data jobs queued above.
