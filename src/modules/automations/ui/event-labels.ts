@@ -11,11 +11,12 @@ export const EVENT_CATEGORY_LABELS: Record<"results" | "periodic_report" | "divi
   other: "Other",
 };
 
-export const EVENT_KIND_LABELS: Record<"announcement" | "filing" | "insider_trade" | "short_position" | "macro_release" | "shared_link", string> = {
+export const EVENT_KIND_LABELS: Record<"announcement" | "filing" | "insider_trade" | "short_position" | "macro_release" | "shared_link" | "public_record", string> = {
   announcement: "Announcement",
   filing: "Filing",
   insider_trade: "Insider trade",
   short_position: "Short position",
   macro_release: "Data release",
   shared_link: "Shared link",
+  public_record: "Public record",
 };

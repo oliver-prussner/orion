@@ -18,6 +18,8 @@
  *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
  *              observations of a few headline flows (no key), to record layouts for adapter tests
  *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
+ *   early-signals Layouts of the free early-signal sources (docs/early-signals.md): ClinicalTrials.gov,
+ *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *
  * The EODHD free plan allows 20 calls a day, so run at most one EODHD part a day.
  * Never logs the API key: request URLs are redacted before printing.
@@ -35,7 +37,7 @@ import {
 } from "./summarise.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -253,6 +255,54 @@ async function main(): Promise<void> {
         }
       }
       if (results.length === 0) results.push(false);
+      break;
+    }
+    case "early-signals": {
+      const ua = { "User-Agent": "Orion provider evaluation" };
+      const raw = (n: number) => (text: unknown) => ({ length: String(text).length, head: String(text).slice(0, n) });
+      const text = (t: string) => t;
+      const daysAgo = (n: number) => isoDate(new Date(today.getTime() - n * 86_400_000));
+      const fields = "NCTId|BriefTitle|OverallStatus|WhyStopped|Phase|LeadSponsorName|LeadSponsorClass|CollaboratorName|PrimaryCompletionDate|PrimaryCompletionDateType|CompletionDate|ResultsFirstPostDate|LastUpdatePostDate|LastUpdatePostDateType|EnrollmentCount|StudyFirstPostDate|InterventionName";
+      const range = encodeURIComponent(`AREA[LastUpdatePostDate]RANGE[${daysAgo(7)},MAX] AND AREA[LeadSponsorClass]INDUSTRY AND (AREA[Phase]PHASE2 OR AREA[Phase]PHASE3)`);
+      results.push(await evaluate({ provider: "clinicaltrials", what: "recent phase 2/3" }, `https://clinicaltrials.gov/api/v2/studies?format=json&countTotal=true&pageSize=3&sort=LastUpdatePostDate&fields=${encodeURIComponent(fields)}&filter.advanced=${range}`, raw(6000), ua, text));
+      results.push(await evaluate({ provider: "clinicaltrials", what: "sponsor search" }, `https://clinicaltrials.gov/api/v2/studies?format=json&countTotal=true&pageSize=2&query.lead=${encodeURIComponent("CSL Behring")}&fields=${encodeURIComponent(fields)}`, raw(3000), ua, text));
+      results.push(await evaluate({ provider: "austender", what: "contracts published in a day" }, `https://api.tenders.gov.au/ocds/findByDates/contractPublished/${daysAgo(4)}T00:00:00Z/${daysAgo(3)}T00:00:00Z`, raw(7000), ua, text));
+      const award = {
+        filters: { time_period: [{ start_date: daysAgo(10), end_date: daysAgo(1), date_type: "new_awards_only" }], award_type_codes: ["A", "B", "C", "D"], award_amounts: [{ lower_bound: 25_000_000 }] },
+        fields: ["Award ID", "Recipient Name", "Recipient UEI", "Award Amount", "Awarding Agency", "Base Obligation Date", "Start Date", "End Date", "Description", "Last Modified Date"],
+        page: 1, limit: 5, sort: "Award Amount", order: "desc",
+      };
+      try {
+        const r = await fetch("https://api.usaspending.gov/api/v2/search/spending_by_award/", { method: "POST", headers: { ...ua, "Content-Type": "application/json" }, body: JSON.stringify(award), signal: AbortSignal.timeout(30_000) });
+        log({ provider: "usaspending", status: r.status, body: (await r.text()).slice(0, 5000) });
+        results.push(r.ok);
+      } catch (error) {
+        log({ provider: "usaspending", error: String(error) });
+        results.push(false);
+      }
+      results.push(await evaluate({ provider: "openfda", what: "class I drug recalls" }, `https://api.fda.gov/drug/enforcement.json?search=classification:%22Class+I%22&sort=report_date:desc&limit=2`, raw(3500), ua, text));
+      results.push(await evaluate({ provider: "openfda", what: "device recalls" }, `https://api.fda.gov/device/enforcement.json?search=classification:%22Class+I%22&sort=report_date:desc&limit=1`, raw(2500), ua, text));
+      const sec = { "User-Agent": process.env.SEC_USER_AGENT ?? "" };
+      const q = `${today.getUTCFullYear()}/QTR${Math.floor(today.getUTCMonth() / 3) + 1}`;
+      results.push(await evaluate({ provider: "sec", what: "daily index listing" }, `https://www.sec.gov/Archives/edgar/daily-index/${q}/index.json`, (t) => ({ tail: String(t).slice(-900) }), sec, text));
+      for (const back of [2, 3, 4, 5]) {
+        const day = daysAgo(back).replaceAll("-", "");
+        const ok = await evaluate(
+          { provider: "sec", what: `form index ${day}` },
+          `https://www.sec.gov/Archives/edgar/daily-index/${q}/form.${day}.idx`,
+          (t) => {
+            const lines = String(t).split("\n");
+            const count: Record<string, number> = {};
+            for (const l of lines.slice(11)) count[l.slice(0, 17).trim()] = (count[l.slice(0, 17).trim()] ?? 0) + 1;
+            const wanted = Object.entries(count).filter(([k]) => /^(4|4\/A|SC.*13D.*|SCHEDULE 13D.*|NT .*|8-K|10-K|10-Q)$/.test(k));
+            return { rows: lines.length, head: lines.slice(0, 14), wanted, samples: lines.filter((l) => /^(SCHEDULE 13D|NT 10-|4 )/.test(l)).slice(0, 6) };
+          },
+          sec,
+          text,
+        );
+        results.push(ok);
+        if (ok) break;
+      }
       break;
     }
     case "macro": {

@@ -12,7 +12,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  */
 export const PERSONAL_LICENCE_EVENT_SOURCES: readonly string[] = ["financial-filings"];
 
-export const EVENT_KINDS = ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link"] as const;
+export const EVENT_KINDS = ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link", "public_record"] as const;
 export type EventKind = (typeof EVENT_KINDS)[number];
 export const EVENT_CATEGORIES = ["results", "periodic_report", "dividend", "capital", "takeover", "guidance", "governance", "ownership", "other"] as const;
 export type EventCategory = (typeof EVENT_CATEGORIES)[number];

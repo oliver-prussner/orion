@@ -1,9 +1,11 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
+import { signalOutlooksRepository } from "@/core/db/repositories/signal-outlooks";
 import type * as schema from "@/core/db/schema";
 import { answeredCount, IDEA_CARD_FIELDS, judgementAnswers } from "@/core/research/idea-card";
 import { IDEA_STAGE_LABELS, IDEA_STAGE_MEANINGS, nextIdeaStages } from "@/core/research/ideas";
 import { SIGNAL_LABELS } from "@/core/research/signals";
+import { SignalOutlookDetails } from "./signal-outlook";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
 import { IdeaCardForm } from "./idea-card-form";
 import { IdeaStepForm } from "./idea-form";
@@ -13,7 +15,8 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 /** A security's place in the idea pipeline (issue #203), every step with its reason, and the next step. */
 export async function IdeaSection({ db, userId, securityId, today }: { db: Database; userId: string; securityId: string; today: string }) {
   const ideas = ideasRepository(db, userId);
-  const [history, cards, signals] = await Promise.all([ideas.history(securityId), ideas.cardHistory(securityId), ideas.signals(securityId)]);
+  const [history, cards, signals, outlooks] = await Promise.all([ideas.history(securityId), ideas.cardHistory(securityId), ideas.signals(securityId), signalOutlooksRepository(db, userId).list(securityId)]);
+  const outlookOf = new Map(outlooks.map((o) => [o.signalId, o]));
   const card = cards[0] ?? null;
   const categoryLabel = (id: string) => EVIDENCE_CATEGORIES.find((c) => c.id === id)?.label ?? id;
   const current = history.at(-1)?.stage ?? null;
@@ -45,6 +48,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
               <li key={s.id}>
                 <strong>{SIGNAL_LABELS[s.kind] ?? s.kind}</strong>
                 {s.direction === "warning" ? " (warning)" : ""}, first available {s.firstAvailableOn}: {s.summary}
+                <SignalOutlookDetails outlook={outlookOf.get(s.id) ?? null} />
               </li>
             ))}
           </ul>

@@ -120,6 +120,18 @@ export function pricesRepository(db: Database) {
           -- Recorded picks and their benchmarks are measured later (D-052).
           union all select security_id, false from pick_records
           union all select benchmark_security_id, false from pick_records where benchmark_security_id is not null
+          union all select distinct benchmark_security_id, false from signal_outlooks where benchmark_security_id is not null
+          -- Signals are measured later (D-054). Each needs only a few calls: one for its history, one for the first
+          -- close after the estimate, and one after each date it is measured on (a call returns up to a year).
+          union all select g.security_id, false from idea_signals g
+            left join signal_outlooks o on o.signal_id = g.id
+            left join lateral (select max(p.date) as latest from prices_daily p where p.security_id = g.security_id) c on true
+            where (o.id is null and c.latest is null)
+              or (o.id is not null and (c.latest is null
+                or (current_date > o.made_on + 4 and c.latest <= o.made_on)
+                or exists (select 1 from unnest(array[1, 3, 6, 12]) as m(months)
+                  where current_date > (o.made_on + make_interval(months => m.months))::date + 7
+                    and c.latest < (o.made_on + make_interval(months => m.months))::date + 7)))
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
         )

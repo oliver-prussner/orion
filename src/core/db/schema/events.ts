@@ -17,7 +17,7 @@ import { entities } from "./relationships";
 // Point in time (§12.7): occurred_on is when it happened, published_at when it
 // became public, retrieved_at when Orion learnt it. Corrections are new rows.
 
-export const eventKindEnum = pgEnum("event_kind", ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link"]);
+export const eventKindEnum = pgEnum("event_kind", ["announcement", "filing", "insider_trade", "short_position", "macro_release", "shared_link", "public_record"]);
 export const eventCategoryEnum = pgEnum("event_category", ["results", "periodic_report", "dividend", "capital", "takeover", "guidance", "governance", "ownership", "other"]);
 export const eventStatusEnum = pgEnum("event_status", ["active", "withdrawn"]);
 

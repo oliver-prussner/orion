@@ -364,6 +364,7 @@ const EVENT_KIND_LABELS: Record<string, string> = {
   short_position: "Short position",
   macro_release: "Data release",
   shared_link: "Shared link",
+  public_record: "Public record",
 };
 
 /**
