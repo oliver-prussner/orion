@@ -10,7 +10,13 @@ describe("gmailScript", () => {
     expect(script).toContain("function sendAlertEmails()");
     expect(script).toContain('ScriptApp.newTrigger("runOrion")');
     // The emails endpoint sits next to the contract-notes one.
-    expect(script).toContain('ORION_URL.replace(/\/contract-notes$/, "/emails")');
+    expect(script).toContain('ORION_URL.replace("/contract-notes", "/emails")');
     expect(script).not.toMatch(/addLabel|moveToTrash|markRead|createLabel/);
+  });
+
+  it("is valid JavaScript as pasted into Apps Script", () => {
+    // A backslash inside the template literal once vanished and turned a regex into a comment.
+    const script = gmailScript("https://example.test/api/inbox/contract-notes", "orion_inbox_x");
+    expect(() => new Function(script)).not.toThrow();
   });
 });

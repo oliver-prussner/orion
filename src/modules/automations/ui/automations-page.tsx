@@ -156,7 +156,7 @@ function RecentEvents({ items }: { items: OrionEvent[] }) {
     <div>
       <h2 className="mb-1 text-lg font-semibold">Announcements and filings</h2>
       <p className="mb-3 text-sm text-muted">
-        The last 30 days. US filings arrive from SEC EDGAR each night, and changes in ASX short positions from ASIC&rsquo;s daily report (about three business days late, © Australian Securities &amp; Investments Commission); ASX announcements are recorded here by hand, because there is no free ASX feed. Add a
+        The last 30 days. US filings arrive from SEC EDGAR each night, and changes in ASX short positions from ASIC&rsquo;s daily report (about three business days late, © Australian Securities &amp; Investments Commission); ASX announcements for companies you hold or watch arrive from FinancialFilings during ASX hours and from CommSec alert emails once the Gmail script is set up (Settings); you can also record one by hand below. Add a
         &ldquo;New announcements and filings&rdquo; automation to be alerted.
       </p>
       {items.length === 0 ? (

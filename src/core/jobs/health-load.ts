@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { dataStatusRepository } from "@/core/db/repositories/data-status";
+import { pricesRepository } from "@/core/db/repositories/prices";
 import type * as schema from "@/core/db/schema";
 import { EODHD_PROVIDER_ID, RBA_PROVIDER_ID } from "@/core/marketdata";
 import { HISTORY_DAYS, jobHealth, type JobHealth, type SourceFreshness } from "./health";
@@ -28,8 +29,16 @@ export const EXTERNAL_DAILY_JOBS = ["database-backup"] as const;
 export async function loadJobHealth(db: Database, schedule: readonly DailyJob[], now: Date = new Date()): Promise<JobHealth> {
   const status = dataStatusRepository(db);
   const since = new Date(now.getTime() - HISTORY_DAYS * 24 * 3_600_000);
-  const [runs, outcomes, fx, prices] = await Promise.all([status.systemJobRuns(since), status.systemJobOutcomes(), status.fxRates(), status.prices()]);
+  const [runs, outcomes, fx, prices, priceTargets] = await Promise.all([
+    status.systemJobRuns(since),
+    status.systemJobOutcomes(),
+    status.fxRates(),
+    status.prices(),
+    // Prices are synced only for held, watched and picked securities: with none, an empty store is expected.
+    pricesRepository(db).syncTargets(EODHD_PROVIDER_ID),
+  ]);
   const latest = { fx: new Map(fx.map((r) => [r.provider, r.latestDate])), prices: new Map(prices.map((r) => [r.provider, r.latestDate])) };
-  const sources: SourceFreshness[] = WATCHED_SOURCES.map((s) => ({ name: s.name, latestDate: latest[s.store].get(s.provider) ?? null }));
+  const needed = { fx: true, prices: priceTargets.length > 0 };
+  const sources: SourceFreshness[] = WATCHED_SOURCES.map((s) => ({ name: s.name, latestDate: latest[s.store].get(s.provider) ?? null, needed: needed[s.store] }));
   return jobHealth({ scheduled: [...new Set([...schedule.map((j) => j.type), ...EXTERNAL_DAILY_JOBS])], runs, outcomes, sources, now });
 }

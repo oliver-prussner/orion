@@ -6,7 +6,7 @@ import { importAction, type ImportState } from "./actions";
 const INITIAL: ImportState = { status: "idle", message: "" };
 
 /**
- * Upload a CommSec PDF, check the preview, then confirm. The browser keeps the
+ * Upload a CommSec PDF or transactions CSV, check the preview, then confirm. The browser keeps the
  * chosen file and sends it again on confirm; the server re-reads it rather than
  * trusting anything from the preview.
  */
@@ -31,11 +31,12 @@ export function ImportForm({ accountId }: { accountId: string }) {
           <select name="kind" className="rounded border border-border bg-transparent px-2 py-1.5" defaultValue="statement">
             <option value="statement">Financial Year statement (PDF)</option>
             <option value="contract_note">Trade confirmation / contract note (PDF)</option>
+            <option value="transactions_csv">Account transactions (CSV)</option>
           </select>
         </label>
         <label className="flex flex-col gap-1 text-sm">
           File
-          <input name="file" type="file" accept="application/pdf,.pdf" required className="text-sm" />
+          <input name="file" type="file" accept="application/pdf,.pdf,text/csv,.csv" required className="text-sm" />
         </label>
         <button type="submit" name="step" value="preview" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
           {pending ? "Working…" : "Preview"}

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { ImportResult, PortfolioRepository } from "@/core/db/repositories/portfolio";
 import type { SecurityMasterRepository, SecurityRow } from "@/core/db/repositories/securities";
 import { parseCommsecStatementPdf, statementTradeDrafts } from "../import/commsec-statement";
+import { parseCommsecTransactionsCsv } from "../import/commsec-transactions-csv";
 import {
   parseCommsecTradeConfirmationPdf,
   toTradeTransactionDraft,
@@ -17,7 +18,7 @@ import type { TradeTransactionDraft } from "../import/trade-draft";
  * Nothing is written by the preview. The commit is one database transaction.
  */
 
-export type CommsecDocumentKind = "statement" | "contract_note";
+export type CommsecDocumentKind = "statement" | "contract_note" | "transactions_csv";
 
 export interface CommsecFile {
   kind: CommsecDocumentKind;
@@ -49,6 +50,12 @@ export interface ImportDeps {
 }
 
 const EXCHANGE = "ASX";
+
+const IMPORT_SOURCES = {
+  statement: "commsec_statement_pdf",
+  contract_note: "commsec_contract_note",
+  transactions_csv: "commsec_transactions_csv",
+} as const;
 
 export class ImportRefusedError extends Error {
   constructor(message: string) {
@@ -109,7 +116,7 @@ export async function commitCommsecImport(deps: ImportDeps, userId: string, acco
   const result = await deps.portfolio.importTransactions(
     {
       accountId,
-      source: file.kind === "statement" ? "commsec_statement_pdf" : "commsec_contract_note",
+      source: IMPORT_SOURCES[file.kind],
       fileName: file.fileName,
       fileSha256: preview.fileSha256,
     },
@@ -153,6 +160,18 @@ async function readFile(file: CommsecFile): Promise<{ rows: Array<{ draft: Trade
   if (file.kind === "contract_note") {
     const note = await parseCommsecTradeConfirmationPdf(file.bytes);
     return { rows: [{ draft: toTradeTransactionDraft(note), printedName: note.companyName }], notes: [] };
+  }
+  if (file.kind === "transactions_csv") {
+    const csv = parseCommsecTransactionsCsv(new TextDecoder("utf-8", { fatal: true }).decode(file.bytes));
+    return {
+      // The file prints codes only; a code missing from the security master is created under its code.
+      rows: csv.trades.map((draft) => ({ draft, printedName: draft.code })),
+      notes: [
+        "Dates are as the transactions file shows them; it shows no settlement dates.",
+        `${csv.otherRows} cash ${csv.otherRows === 1 ? "row" : "rows"} (transfers, interest) skipped: Orion records trades from this file, not cash movements.`,
+        "Takeovers, dividends, transfers and other corporate actions are not in this file; enter them separately.",
+      ],
+    };
   }
   const statement = await parseCommsecStatementPdf(file.bytes);
   return {
