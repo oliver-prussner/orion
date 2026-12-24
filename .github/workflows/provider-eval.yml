@@ -16,7 +16,7 @@ on:
         description: What to fetch
         required: true
         type: choice
-        options: [prices, dividends, splits, probe, eodhd-sample, sec, sec-sample, fx, rba, asic, macro, asx, early-signals]
+        options: [prices, dividends, splits, probe, eodhd-sample, sec, sec-sample, fx, rba, asic, macro, asx, early-signals, au-registers]
 
 permissions:
   contents: read
