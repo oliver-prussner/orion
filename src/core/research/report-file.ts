@@ -1,3 +1,4 @@
+import { STANDARD_LINES, type StandardLineCode } from "@/core/finance/statement-lines";
 import { z } from "zod";
 import { sourceTypeEnum } from "@/core/db/schema/evidence";
 import { EVIDENCE_CATEGORIES } from "@/core/sources/evidence";
@@ -80,6 +81,21 @@ export const ResearchSourceSchema = z.strictObject({
   periodCovered: text(40).optional(),
 });
 
+/** Scale words a reported figure can be in (issue #239). */
+export const FIGURE_UNITS = { units: "1", thousands: "1000", millions: "1000000", billions: "1000000000" } as const;
+
+/**
+ * A company-reported figure in a claim, machine-readable, so Orion can audit it
+ * against stored statements (issue #239). Optional; give it with `period`.
+ */
+export const ResearchFigureSchema = z.strictObject({
+  line: z.enum(STANDARD_LINES.map((l) => l.code) as [StandardLineCode, ...StandardLineCode[]], { message: "Use one of Orion's standard statement lines." }),
+  value: z.string().regex(/^-?\d+(\.\d+)?$/, "Write the figure as digits, e.g. 412.3 or -12."),
+  unit: z.enum(Object.keys(FIGURE_UNITS) as [keyof typeof FIGURE_UNITS, ...(keyof typeof FIGURE_UNITS)[]]),
+  currency: z.string().regex(/^[A-Z]{3}$/, "Use a three-letter currency code such as AUD."),
+});
+export type ResearchFigure = z.infer<typeof ResearchFigureSchema>;
+
 export const ResearchClaimSchema = z.strictObject({
   ref: claimRef,
   text: text(2000),
@@ -91,6 +107,8 @@ export const ResearchClaimSchema = z.strictObject({
   page: z.int().positive().optional(),
   /** Financial period the claim is about, e.g. "FY2026" or "Q3 FY2026" (a token from format 2). */
   period: text(40).optional(),
+  /** The reported figure in a company_reported claim, for the statement audit (issue #239). */
+  figure: ResearchFigureSchema.optional(),
 });
 type ResearchCategory = (typeof EVIDENCE_CATEGORIES)[number]["id"];
 
@@ -214,6 +232,8 @@ export const ResearchFileSchema = BaseSchema.superRefine((file, ctx) => {
       if (FACTUAL.has(c.category) && !c.sourceRef) issue(`Claim ${c.ref} is ${c.category} and must cite a source.`, [...at, "sourceRef"]);
       if (c.sourceRef && !sourceRefs.has(c.sourceRef)) issue(`Claim ${c.ref} cites ${c.sourceRef}, which is not in the source list.`, [...at, "sourceRef"]);
       if ((c.excerpt || c.page) && !c.sourceRef) issue(`Claim ${c.ref} has an excerpt or page but no source.`, [...at, "sourceRef"]);
+      if (c.figure && c.category !== "company_reported") issue(`Claim ${c.ref} has a figure, which only company_reported claims may carry.`, [...at, "figure"]);
+      if (c.figure && !c.period) issue(`Claim ${c.ref} has a figure but no period.`, [...at, "period"]);
     });
     citedClaimRefs(part.body).forEach((ref) => cited.add(ref));
   }

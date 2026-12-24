@@ -36,6 +36,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByText(summary)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Why this could fail" })).toBeVisible();
   await expect(page.getByText("has not been reviewed")).toBeVisible();
+  // Figure audit (issue #239): the reported revenue is checked against stored statements; none are stored for this made-up company.
+  const figureCheck = page.getByRole("region", { name: "Figures against stored statements" });
+  await expect(figureCheck).toContainText("0 of 1 reported figure match");
+  await expect(figureCheck.getByRole("table", { name: "Figure check" })).toContainText("Period not stored");
   await page.getByText("2 claims").first().click();
   await expect(page.getByText("2. Company-reported historical information").first()).toBeVisible();
 

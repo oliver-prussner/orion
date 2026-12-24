@@ -11,7 +11,8 @@ import { researchRepository, type ClaimView, type VersionView } from "@/core/db/
 import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { claimCheckSummary, evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
-import { ASSESSMENT_DIMENSIONS } from "@/core/research/report-file";
+import { ASSESSMENT_DIMENSIONS, ResearchFigureSchema } from "@/core/research/report-file";
+import { auditFigures, type FigureAudit } from "@/core/research/figure-audit";
 import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
 import { checkSourcesAction, decideClaimCheckAction, reviewClaimAction } from "./evidence-actions";
@@ -54,12 +55,13 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
   const refreshes = versions.find((v) => v.id === view.version.refreshesVersionId) ?? null;
   // Refresh from the latest version only, once it is published (a newer draft is the refresh in progress).
   const canRefresh = view.version.status === "published" && versions[0]?.id === versionId;
-  let review: ReviewDate | null = null;
-  if (view.version.status === "draft") {
-    const statements = await financialStatementsRepository(db).listForSecurity(view.security.id);
-    review = defaultReviewDate(dateInTimeZone(new Date(), "Australia/Sydney"), reportingRhythm(statements));
-  }
   const allClaims = view.sections.flatMap((sec) => sec.claims);
+  const figureClaims = allClaims.map((c) => ({ ref: c.ref, period: c.period, figure: ResearchFigureSchema.safeParse(c.figure).data ?? null }));
+  const needStatements = view.version.status === "draft" || figureClaims.some((c) => c.figure);
+  const statements = needStatements ? await financialStatementsRepository(db).listForSecurity(view.security.id) : [];
+  let review: ReviewDate | null = null;
+  if (view.version.status === "draft") review = defaultReviewDate(dateInTimeZone(new Date(), "Australia/Sydney"), reportingRhythm(statements));
+  const figureAudit = auditFigures(figureClaims, statements);
   const checks = evidenceChecksRepository(db, user.id);
   const [sourceChecks, reviews, claimChecks, outcomes] = await Promise.all([
     checks.latestSourceChecks([...new Set(allClaims.flatMap((c) => (c.source ? [c.source.id] : [])))]),
@@ -101,6 +103,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
       calendarTitles={calendarTitles}
       claimChecks={claimChecks}
       outcomes={outcomes}
+      figureAudit={figureAudit}
     />
   );
 }
@@ -117,7 +120,9 @@ function VersionView({
   calendarTitles,
   claimChecks,
   outcomes,
+  figureAudit,
 }: {
+  figureAudit: FigureAudit;
   calendarTitles: ReadonlySet<string>;
   claimChecks: ReadonlyMap<string, ClaimCheckRow>;
   outcomes: ReadonlyMap<string, ClaimOutcomeRow>;
@@ -194,6 +199,8 @@ function VersionView({
           )}
         </div>
       </header>
+
+      {figureAudit.items.length > 0 && <FigureAuditSection audit={figureAudit} />}
 
       {sections.map((section) => (
         <section key={section.id} aria-labelledby={`s-${section.key}`} className="flex flex-col gap-3">
@@ -335,6 +342,67 @@ function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; 
         </form>
       ))}
     </div>
+  );
+}
+
+const AUDIT_LABELS: Record<FigureAudit["items"][number]["status"], string> = {
+  matches: "Matches",
+  differs: "Differs",
+  other_currency: "Stored in another currency",
+  missing_period: "Period not stored",
+  missing_line: "Line not stored",
+};
+
+/** Figures in the research checked against Orion's stored statements (issue #239). */
+function FigureAuditSection({ audit }: { audit: FigureAudit }) {
+  const { counts } = audit;
+  const caveats = counts.differs + counts.other_currency + counts.missing_period + counts.missing_line;
+  return (
+    <section aria-labelledby="figure-check" className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
+      <h2 id="figure-check" className="text-base font-semibold">
+        Figures against stored statements
+      </h2>
+      <p>
+        {counts.matches} of {audit.items.length} reported figure{audit.items.length === 1 ? "" : "s"} match Orion&apos;s stored statements
+        {counts.differs > 0 ? `; ${counts.differs} differ${counts.differs === 1 ? "s" : ""}` : ""}
+        {caveats - counts.differs > 0 ? `; ${caveats - counts.differs} could not be checked` : ""}.
+        {audit.noStatements && <span className="text-muted"> Orion holds no statements for this company yet, so nothing could be compared.</span>}
+      </p>
+      {caveats > 0 && (
+        <table className="w-full text-left" aria-label="Figure check">
+          <thead className="text-muted">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Claim</th>
+              <th className="py-1 pr-3 font-normal">Line and period</th>
+              <th className="py-1 pr-3 font-normal">Research says</th>
+              <th className="py-1 pr-3 font-normal">Stored</th>
+              <th className="py-1 font-normal">Result</th>
+            </tr>
+          </thead>
+          <tbody>
+            {audit.items
+              .filter((i) => i.status !== "matches")
+              .map((i) => (
+                <tr key={i.ref} className="border-t border-border">
+                  <td className="py-1 pr-3">
+                    <a href={`#${i.ref}`} className="font-mono text-xs underline">
+                      {i.ref}
+                    </a>
+                  </td>
+                  <td className="py-1 pr-3">
+                    {i.lineLabel}, {i.period}
+                  </td>
+                  <td className="py-1 pr-3">{i.stated}</td>
+                  <td className="py-1 pr-3" title={i.storedFrom ?? undefined}>
+                    {i.stored ?? "–"}
+                  </td>
+                  <td className={`py-1 ${i.status === "differs" ? "font-medium text-red-700 dark:text-red-400" : "text-muted"}`}>{AUDIT_LABELS[i.status]}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 
