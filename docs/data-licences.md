@@ -11,6 +11,8 @@ Who may see each source's data (issue #118). Checked 2026-12-24 against each pro
 | ASX listed companies list | The ASX security master | personal | Unclear. Treat as personal until checked. |
 | SEC EDGAR, frames, data sets | US statements, filings, insider trades, the discovery universe | public | Yes. US government data. |
 | ASIC short positions | Short interest | redistributable | Yes, with attribution (CC BY 4.0). |
+| AusTender | Australian Government contracts | public | Yes, with attribution (CC BY 3.0 AU). Contact names and emails are not stored. |
+| USAspending | US federal contracts | public | Yes. US government data. |
 | ABS | Macro releases | redistributable | Yes, with attribution (CC BY 4.0). |
 | Morningstar, IBISWorld (State Library Victoria) | Research ollie reads under their own library membership | none stored | No. Library licences are for the member. Research files quote them under ollie's own use only. |
 

@@ -24,6 +24,8 @@ const SOURCE_NAMES: Record<string, string> = {
   "asic-short-selling": "ASIC short position reports",
   "financial-filings": "ASX announcement (via FinancialFilings)",
   "rba-cash-rate": "Reserve Bank of Australia",
+  austender: "AusTender, Commonwealth of Australia (CC BY 3.0 AU)",
+  usaspending: "USAspending.gov",
 };
 
 /** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
