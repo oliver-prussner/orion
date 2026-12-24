@@ -7,6 +7,7 @@ import {
   expectedReturns,
   impliedDiscountRate,
   isCurrencyCode,
+  medianOfPasses,
   reverseDcf,
   SCENARIO_NAMES,
   scenarioGrowthRate,
@@ -90,6 +91,12 @@ export const valuationInputsSchema = z.object({
   sharesOutstanding: decimalString,
   scenarios: z.object({ bear: scenarioSchema, base: scenarioSchema, bull: scenarioSchema }),
   weights: z.object({ bear: decimalString, base: decimalString, bull: decimalString }).optional(),
+  /**
+   * Three independent passes at the probabilities (issue #242). When given,
+   * `weights` is their median per scenario (see medianOfPasses) and the spread
+   * shows the uncertainty.
+   */
+  weightPasses: z.array(z.object({ bear: decimalString, base: decimalString, bull: decimalString })).length(3).optional(),
   /** The WACC build-up behind the base discount rate, when ollie worked it out. */
   wacc: waccSchema.optional(),
   /** Share price the valuation is compared with, per share in `currency`. */
@@ -99,7 +106,34 @@ export const valuationInputsSchema = z.object({
   /** ollie's risk tier for the idea (issue #192), always with a reason. */
   riskTier: z.enum(RISK_TIERS).optional(),
   riskTierReason: z.string().trim().max(1000).optional(),
-}).refine((v) => !v.riskTier || (v.riskTierReason ?? "").length > 0, { message: "Give a reason for the risk tier.", path: ["riskTierReason"] });
+})
+  .refine((v) => !v.riskTier || (v.riskTierReason ?? "").length > 0, { message: "Give a reason for the risk tier.", path: ["riskTierReason"] })
+  .superRefine((v, ctx) => {
+    if (!v.weightPasses) return;
+    let median;
+    try {
+      median = medianOfPasses(v.weightPasses);
+    } catch (error) {
+      ctx.addIssue({ code: "custom", message: error instanceof Error ? error.message : "The passes are not valid.", path: ["weightPasses"] });
+      return;
+    }
+    const w = v.weights;
+    if (!w || SCENARIO_NAMES.some((n) => !toDecimal(w[n]).equals(median.weights[n]))) {
+      ctx.addIssue({ code: "custom", message: `With three passes, the probabilities must be their median: bear ${median.weights.bear}, base ${median.weights.base}, bull ${median.weights.bull}.`, path: ["weights"] });
+    }
+  });
+
+/** Sets `weights` to the median of `weightPasses` when the passes are given and the weights are not (issue #242). */
+export function withMedianWeights<T extends { weights?: Record<ScenarioName, string>; weightPasses?: readonly Record<ScenarioName, string>[] }>(inputs: T): T {
+  if (!inputs.weightPasses || inputs.weights) return inputs;
+  let median;
+  try {
+    median = medianOfPasses(inputs.weightPasses);
+  } catch {
+    return inputs; // validation reports the problem
+  }
+  return { ...inputs, weights: { bear: median.weights.bear.toString(), base: median.weights.base.toString(), bull: median.weights.bull.toString() } };
+}
 export type ValuationInputs = z.infer<typeof valuationInputsSchema>;
 
 export function parseValuationInputs(value: unknown): ValuationInputs {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleValuationInputs } from "./example-inputs";
-import { forecastRows, parseValuationInputs, runValuation } from "./inputs";
+import { forecastRows, parseValuationInputs, runValuation, valuationInputsSchema, withMedianWeights } from "./inputs";
 
 const fixed = (s: string, dp = 6) => Number.parseFloat(s).toFixed(dp);
 
@@ -81,5 +81,27 @@ describe("runValuation", () => {
   it("rejects malformed snapshots", () => {
     expect(() => parseValuationInputs({ ...exampleValuationInputs, baseRevenue: "1,000" })).toThrow();
     expect(() => parseValuationInputs({ ...exampleValuationInputs, currency: "XYZ" })).toThrow();
+  });
+});
+
+describe("probability passes (issue #242)", () => {
+  const weightPasses = [
+    { bear: "0.2", base: "0.5", bull: "0.3" },
+    { bear: "0.25", base: "0.55", bull: "0.2" },
+    { bear: "0.3", base: "0.45", bull: "0.25" },
+  ];
+
+  it("fills the weights with the median and accepts them", () => {
+    const filled = withMedianWeights({ ...exampleValuationInputs, weights: undefined, weightPasses });
+    expect(filled.weights).toEqual({ bear: "0.25", base: "0.5", bull: "0.25" });
+    expect(valuationInputsSchema.safeParse(filled).success).toBe(true);
+  });
+
+  it("refuses weights that are not the median of the passes, and passes that do not add up", () => {
+    const wrong = valuationInputsSchema.safeParse({ ...exampleValuationInputs, weights: { bear: "0.2", base: "0.5", bull: "0.3" }, weightPasses });
+    expect(wrong.success).toBe(false);
+    expect(wrong.error?.issues[0]?.message).toContain("must be their median: bear 0.25, base 0.5, bull 0.25");
+    const bad = valuationInputsSchema.safeParse({ ...exampleValuationInputs, weightPasses: [weightPasses[0], weightPasses[1], { bear: "0.5", base: "0.5", bull: "0.5" }] });
+    expect(bad.error?.issues[0]?.message).toContain("Pass 3: probabilities must add up");
   });
 });

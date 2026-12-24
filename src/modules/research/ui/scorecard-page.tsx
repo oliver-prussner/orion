@@ -67,6 +67,12 @@ async function ScorecardContent() {
             This measures the market, not your forecast, so it is kept out of the tables below. Predictions recorded before 19 December 2026 (method 1) were only scored this way.
           </span>
         </p>
+        {scorecard.medianOfPasses.count > 0 && (
+          <p className="mt-1 text-sm">
+            Odds taken as the median of three independent passes: <strong>{score(scorecard.medianOfPasses.meanMedianBrier)}</strong> over {scorecard.medianOfPasses.count}, against{" "}
+            <strong>{score(scorecard.medianOfPasses.meanPassBrier)}</strong> for the single passes. <span className="text-muted">Lower is better; a lower median score means taking the median helped.</span>
+          </p>
+        )}
       </section>
 
       <div className="grid gap-8 md:grid-cols-2">

@@ -41,6 +41,8 @@ export interface FundamentalsPrediction {
   readonly price: string;
   readonly currency: string;
   readonly scenarios: readonly { readonly name: ScenarioName; readonly probability: string }[];
+  /** The three independent passes the probabilities are the median of (issue #242), scored too. */
+  readonly passes?: readonly Readonly<Record<ScenarioName, string>>[];
   readonly target: FundamentalsTarget;
 }
 
@@ -79,7 +81,7 @@ export interface VersionForPredictions {
   readonly asOf: PlainDate;
   readonly createdAt: Date;
   readonly currency: string;
-  readonly inputs: Pick<ValuationInputs, "weights" | "scenarios" | "riskTier" | "unit">;
+  readonly inputs: Pick<ValuationInputs, "weights" | "scenarios" | "riskTier" | "unit"> & { readonly weightPasses?: ValuationInputs["weightPasses"] };
   readonly outputs: Pick<ValuationOutputs, "price" | "scenarios">;
 }
 
@@ -147,7 +149,13 @@ export function predictionsFromVersion(v: VersionForPredictions): NewPrediction[
       horizonYears: h,
       resolvesOn: addYears(madeOn, h),
       statement: `From ${label}: reported results for ${target.fiscalPeriod} land nearest bear ${pct(weights.bear)}, base ${pct(weights.base)}, bull ${pct(weights.bull)}.`,
-      prediction: { price: price.price, currency: v.currency, scenarios: SCENARIO_NAMES.map((name) => ({ name, probability: toDecimal(weights[name]).toString() })), target },
+      prediction: {
+        price: price.price,
+        currency: v.currency,
+        scenarios: SCENARIO_NAMES.map((name) => ({ name, probability: toDecimal(weights[name]).toString() })),
+        target,
+        ...(v.inputs.weightPasses ? { passes: v.inputs.weightPasses.map((p) => ({ bear: toDecimal(p.bear).toString(), base: toDecimal(p.base).toString(), bull: toDecimal(p.bull).toString() })) } : {}),
+      },
       resolutionRule: rule("scenario_fundamentals"),
     });
   }

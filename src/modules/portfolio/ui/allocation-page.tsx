@@ -28,6 +28,9 @@ import {
   typeName,
 } from "./exposure-table";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
+import { classifiedAllocation } from "@/core/finance";
+import { ClassifiedTable } from "./classified-table";
 
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */
 export function AllocationPage() {
@@ -80,9 +83,10 @@ async function AllocationContent() {
       ),
     ),
   ];
-  const [securities, sectors] = await Promise.all([
+  const [securities, sectors, trees] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     sectorsRepository(db, user.id).forSecurities(ids),
+    weightedClassificationsRepository(db, user.id).list(),
   ]);
   const healthy = snapshot.accounts.filter((a) => !a.problem);
   const bases = new Set(healthy.map((a) => a.account.baseCurrency));
@@ -98,6 +102,7 @@ async function AllocationContent() {
           accounts={healthy}
           securities={securities}
           sectors={sectors}
+          trees={trees}
         />
       )}
       {snapshot.accounts.map((account) =>
@@ -126,6 +131,7 @@ async function AllocationContent() {
             accounts={[account]}
             securities={securities}
             sectors={sectors}
+            trees={trees}
           />
         ),
       )}
@@ -140,7 +146,9 @@ function AllocationSection({
   accounts,
   securities,
   sectors,
+  trees,
 }: {
+  trees: ClassificationTree[];
   id: string;
   title: string;
   base: string;
@@ -227,6 +235,18 @@ function AllocationSection({
               caption="By type"
               rows={by(holdings, (h) => typeName(h.type))}
             />
+          </div>
+
+          <div className="flex flex-col gap-4">
+            {trees.map((tree) => (
+              <ClassifiedTable key={tree.id} caption={`By ${tree.name.toLowerCase()} (your classification)`} rows={classifiedAllocation(holdings, tree.splits, tree.categories)} />
+            ))}
+            <p className="text-sm text-muted">
+              <Link href="/portfolio/classifications" className="underline">
+                Your classifications
+              </Link>{" "}
+              split holdings across your own categories, such as commodity or region, with targets.
+            </p>
           </div>
 
           {id !== "all" && (

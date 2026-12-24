@@ -14,6 +14,8 @@ export interface ScorecardRow {
   readonly basis: "fundamentals" | "price" | null;
   /** Scenario predictions once resolved: each scenario's probability and whether it was the closest. */
   readonly events: readonly ProbabilityEvent[];
+  /** Brier scores of the three independent passes, when the odds were their median (issue #242). */
+  readonly passBrierScores?: readonly Decimal[];
 }
 
 export interface GroupScore {
@@ -30,6 +32,12 @@ export interface Scorecard {
   readonly probabilities: { readonly count: number; readonly meanBrier: Decimal | null };
   /** Scenario probabilities scored on where the price went: a measure of the market, kept apart. */
   readonly priceConvergence: { readonly count: number; readonly meanBrier: Decimal | null };
+  /**
+   * Predictions whose odds were the median of three passes (issue #242): the
+   * median's average Brier score beside the average of the single passes, so
+   * it shows whether taking the median helped.
+   */
+  readonly medianOfPasses: { readonly count: number; readonly meanMedianBrier: Decimal | null; readonly meanPassBrier: Decimal | null };
   readonly byRiskTier: readonly GroupScore[];
   readonly bySector: readonly GroupScore[];
   readonly calibration: readonly CalibrationBucket[];
@@ -61,6 +69,10 @@ export function buildScorecard(rows: readonly ScorecardRow[]): Scorecard {
     pending: rows.filter((r) => !r.resolved).length,
     probabilities: { count: scored.length, meanBrier: meanScore(scored.map((r) => r.brierScore!)) },
     priceConvergence: { count: onPrice.length, meanBrier: meanScore(onPrice.map((r) => r.brierScore!)) },
+    medianOfPasses: (() => {
+      const withPasses = scored.filter((r) => r.passBrierScores && r.passBrierScores.length > 0);
+      return { count: withPasses.length, meanMedianBrier: meanScore(withPasses.map((r) => r.brierScore!)), meanPassBrier: meanScore(withPasses.flatMap((r) => r.passBrierScores!)) };
+    })(),
     byRiskTier: groupScores(scored, (r) => r.riskTier ?? "none"),
     bySector: groupScores(scored, (r) => r.sector ?? "none"),
     calibration: calibrationBuckets(scored.flatMap((r) => r.events)),

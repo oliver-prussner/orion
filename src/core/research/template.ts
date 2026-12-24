@@ -1,3 +1,4 @@
+import { STANDARD_LINES } from "@/core/finance/statement-lines";
 import { z } from "zod";
 import { MODELS } from "@/core/ai/models";
 import { definePrompt } from "@/core/ai/prompts";
@@ -50,6 +51,7 @@ export const RESEARCH_INSTRUCTIONS = `You are writing an equity research report 
 ${categoryLines}
 - Keep categories honest: management saying they have a moat is \`company_guidance\` or \`company_reported\`, never \`verified_fact\`. Your own reasoning is \`analytical_inference\`. Anything you are guessing is \`speculation\`.
 - Report financial figures exactly as the company reported them, with currency, units and period (e.g. "Revenue A$412.3m in FY2026"). Do not calculate ratios, growth rates, margins or valuations yourself: Orion's finance library computes those from stored statements. You may describe a trend in words when the reported figures show it.
+- When a \`company_reported\` claim states a figure from the income statement, balance sheet or cash flow statement, also give it as \`figure\` with its \`period\`, so Orion can check it against stored statements: \`{ "line": "revenue", "value": "412.3", "unit": "millions", "currency": "AUD" }\`. Lines: ${STANDARD_LINES.map((l) => l.code).join(", ")}. Units: units, thousands, millions, billions. Use the value as reported, with the company's sign (expenses positive, losses negative).
 - Give every source a working URL to the document itself, the date it was published and the date you retrieved it.
 ${EVIDENCE_RULES_INSTRUCTIONS}
 - Keep each figure in its original currency and accounting basis. If you adjust or normalise anything, say what and why.
@@ -85,7 +87,7 @@ Return only the JSON, with no text before or after it, in this shape (the JSON S
   "summary": "Two or three sentences.",
   "sources": [{ "ref": "S1", "type": "annual_report", "title": "...", "publisher": "...", "url": "https://...", "publishedOn": "YYYY-MM-DD", "retrievedOn": "YYYY-MM-DD", "periodCovered": "FY2026" }],
   "sections": {
-    "business": { "body": "... [C1] ...", "claims": [{ "ref": "C1", "text": "...", "category": "company_reported", "sourceRef": "S1", "excerpt": "...", "page": 12, "period": "FY2026" }] },
+    "business": { "body": "... [C1] ...", "claims": [{ "ref": "C1", "text": "...", "category": "company_reported", "sourceRef": "S1", "excerpt": "...", "page": 12, "period": "FY2026", "figure": { "line": "revenue", "value": "412.3", "unit": "millions", "currency": "AUD" } }] },
     "competitive_advantages": { "body": "...", "claims": [] },
     "management": { "body": "...", "claims": [] },
     "financials": { "body": "...", "claims": [] },

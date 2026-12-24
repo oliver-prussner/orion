@@ -204,6 +204,7 @@ export function researchRepository(db: Database, userId: string) {
                 excerpt: c.excerpt ?? null,
                 page: c.page ?? null,
                 period: c.period ?? null,
+                figure: c.figure ?? null,
                 status: "unverified" as const,
                 securityId: input.securityId,
               })),

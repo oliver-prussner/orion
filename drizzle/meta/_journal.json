@@ -456,6 +456,20 @@
       "when": 1797882362702,
       "tag": "0064_claim_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798114831380,
+      "tag": "0065_claim_figures",
+      "breakpoints": true
+    },
+    {
+      "idx": 66,
+      "version": "7",
+      "when": 1798115792222,
+      "tag": "0066_weighted_classifications",
+      "breakpoints": true
     }
   ]
 }

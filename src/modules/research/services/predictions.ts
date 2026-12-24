@@ -11,6 +11,11 @@ export function predictionBasis(p: Pick<StoredPrediction, "kind" | "resolutionRu
   return p.resolutionRule.rule === "scenario_fundamentals" ? "fundamentals" : "price";
 }
 
+const passScores = (p: StoredPrediction) => {
+  const outcome = p.resolution?.outcome as { passBrierScores?: readonly string[] } | undefined;
+  return outcome?.passBrierScores?.map((s) => toDecimal(s));
+};
+
 export function scorecardRows(predictions: readonly StoredPrediction[], sectors: ReadonlyMap<string, string>): ScorecardRow[] {
   return predictions.map((p) => {
     const nearest = p.resolution?.outcome.nearestScenario;
@@ -29,6 +34,7 @@ export function scorecardRows(predictions: readonly StoredPrediction[], sectors:
       resolved: p.resolution !== null,
       basis,
       events,
+      passBrierScores: passScores(p),
     };
   });
 }
