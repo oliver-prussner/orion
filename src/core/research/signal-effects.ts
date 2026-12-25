@@ -45,8 +45,18 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
   guidance_raised: none("The price usually moves the same day, so most of the gain may be gone, and raised guidance raises the bar for the next result."),
   guidance_beaten: none("The price usually moves the same day, and one good period may include one-off items."),
   substantial_holder: none("Many 5% holders are index funds or lenders of shares with no view on the company."),
-  short_interest_falling: none("Short sellers may be closing for reasons of their own, such as cost, and not because the company improved."),
-  short_interest_rising: none("Short positions are often hedges against another holding, and a crowded short can push the price up sharply."),
+  short_interest_falling: {
+    excess: null,
+    finding: "On the ASX, the least shorted shares went on to do best, but a change in short positions did not by itself predict later returns.",
+    caution: "Short sellers may be closing for reasons of their own, such as cost, and not because the company improved.",
+    source: { label: "Comerton-Forde, Do, Gray and Manton, ASX 200 shares, 2012 to 2014", url: "https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/2acb73ae-2c88-5de3-83c2-a7a9c8cc2fed/content" },
+  },
+  short_interest_rising: {
+    excess: null,
+    finding: "On the ASX, how heavily a share was shorted mattered, not how fast that rose: the most shorted fifth (6.6% of shares on average) roughly matched the market, while the least shorted fifth beat it.",
+    caution: "Short positions are often hedges against another holding, and a crowded short can push the price up sharply.",
+    source: { label: "Comerton-Forde, Do, Gray and Manton, ASX 200 shares, 2012 to 2014", url: "https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/2acb73ae-2c88-5de3-83c2-a7a9c8cc2fed/content" },
+  },
   price_below_bear_case: none("The market may know something the valuation does not; check the bear case before treating the gap as a bargain."),
   discovery_prescreen: none("The screen reads past figures only and knows nothing about price, so a good company may already be fully priced."),
   discovery_inflection: none("One year of improvement often reverses, and the figures are months old when filed."),
@@ -88,5 +98,13 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     finding: "US companies whose reports changed most from a year earlier did 0.3% to 0.6% a month worse than those whose reports hardly changed (1995 to 2014), with no reaction on the day. Most changes were bad news.",
     caution: "Orion only counts words. A merger, a new accounting rule or a rewrite by new lawyers also changes the text, and the gap in the study was against unchanged companies, not the market.",
     source: { label: "Cohen, Malloy and Nguyen, Lazy Prices", url: "https://www.nber.org/papers/w25084" },
+  },
+  class_action: {
+    // US securities suits averaged -0.6% a month over the first year (the milder of the study's figures; the first six months averaged -1.7%).
+    // The first month is left at zero because a second study of 845 suits found no significant move in the 30 trading days after filing.
+    excess: { 1: "0", 3: "-0.0180", 6: "-0.0360", 12: "-0.0720" },
+    finding: "US companies sued by shareholders fell about 4% around the filing, then lagged by about 0.6% a month over the next year (650 companies, 1996 to 2007). By two years there was no gap.",
+    caution: "The study covers US suits by shareholders. Orion reads only the title of the ASX announcement, so this may be a claim by customers or staff, which can be small, insured or fail.",
+    source: { label: "Bauer and Braun, 2010", url: "https://core.ac.uk/download/357562143.pdf" },
   },
 };

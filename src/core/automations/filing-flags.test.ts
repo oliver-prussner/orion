@@ -23,6 +23,14 @@ describe("filing red flags", () => {
     expect(filingRedFlag(asx("Auditor's review report for the half year"))).toBeNull();
     expect(filingRedFlag(asx("Quarterly Activities Report"))).toBeNull();
   });
+
+  it("flags a new class action, not news of how one is going or ended", () => {
+    expect(filingRedFlag(asx("Class Action"))).toBe("class_action");
+    expect(filingRedFlag(asx("Example Limited: Shareholder class action proceedings filed"))).toBe("class_action");
+    for (const later of ["Class action settlement", "Class Action dismissed", "Update on class action", "Class action judgment"]) expect(filingRedFlag(asx(later))).toBeNull();
+    // SEC filings are flagged by form and item, never by title.
+    expect(filingRedFlag({ ...sec("8-K", ["8.01"]), title: "Class action" })).toBeNull();
+  });
 });
 
 describe("filing timing", () => {
@@ -45,6 +53,11 @@ describe("filing timing", () => {
 });
 
 describe("flaggedFilings", () => {
+  it("lists an announcement the source holds twice only once", () => {
+    const twice = ["Example Limited: Class Action", "Class Action"].map((title, i) => ({ ...base, id: `x${i}`, ...asx(title), publishedAt: null }));
+    expect(flaggedFilings(twice).map((f) => f.eventId)).toEqual(["x0"]);
+  });
+
   const base = { status: "active" as const, materiality: "notable" as const, category: "governance" as const, occurredOn: plainDate("2026-12-18"), url: null, securities: [{ id: "s1", ticker: "EGX", name: "Example", exchangeCode: "NYSE" }] };
   it("keeps red flags at any time, and notable news only when released at a quiet time", () => {
     const events = [

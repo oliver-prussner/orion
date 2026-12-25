@@ -130,6 +130,22 @@ describe("signals", () => {
     expect(signals.find((s) => s.kind === "insider_buying")?.summary).toContain("US$ 50,000");
   });
 
+  it("records one class action warning for an ASX company, even when the source lists it twice", async () => {
+    const asx = (id: string, title: string) => ({ id, kind: "announcement", title, source: "financial-filings", occurredOn: plainDate("2026-12-18"), retrievedAt: new Date("2026-12-18T10:00:00Z"), details: {}, securities: [{ id: ids.SGA! }] });
+    const rows = [asx("c1", "Made-up Limited: Class Action"), asx("c2", "Class Action"), asx("c3", "Class action settlement")];
+    const handler = scanSignalsHandler({
+      users: async () => [BOB],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map() },
+      eventsFor: () => ({ between: async () => rows as never }),
+    });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 1, opened: 0 });
+    expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
+    const found = (await ideasRepository(db, BOB).signals(ids.SGA!)).filter((s) => s.kind === "class_action");
+    expect(found.map((s) => [s.direction, s.reference])).toEqual([["warning", "class-action:2026-12"]]);
+  });
+
   it("turns ASX notices into director-buying and new-holder signals, leaving out index funds and unread notices", async () => {
     const notice = (id: string, on: string, details: object) => ({ id, kind: "insider_trade", source: "asx-notices", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details, securities: [{ id: ids.SGB! }] });
     const trade = (director: string, side: string, valueAud: string | null) => ({ directors: [{ status: "read", director, side, valueAud, nature: "On-market trade" }] });

@@ -30,6 +30,8 @@ There is no 24-hour or 7-day mark: over days, a share's ordinary moves drown any
 | US company files its report late | Shares lagged for months, more so when the reason was not about accounting | Bartov and Konchitchki |
 | Report wording changes a lot | Those companies lagged others by 0.31 to 0.56% a month (1995 to 2014) | [Cohen, Malloy and Nguyen, "Lazy Prices"](https://www.nber.org/papers/w25084) |
 | Auditor resigns or is dismissed | A fall on the day in some cases, no drift after | [Lynch, 2008](https://core.ac.uk/download/211326746.pdf) |
+| ASX short positions | Level matters, change does not: the least shorted fifth of the ASX 200 beat the most shorted by about 0.85 to 1.2% a month after adjusting for risk, nearly all of it from the least shorted (2012 to 2014) | [Comerton-Forde, Do, Gray and Manton](https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/2acb73ae-2c88-5de3-83c2-a7a9c8cc2fed/content) |
+| US class action filed | About 4% down around the filing, then 0.6% a month behind over a year; no gap by two years (1996 to 2007). A second study found nothing in the first 30 trading days | [Bauer and Braun, 2010](https://core.ac.uk/download/357562143.pdf); [Klock, 2015](https://core.ac.uk/download/228477267.pdf) |
 | Contract worth 10% of sales or more | +1.8% over the 15 days around the award; smaller contracts nothing | Ferris and others, 2024 |
 | Trial result, early-stage biotech | Large move on the day; no reliable drift found | [Study of 13,807 trials](https://pmc.ncbi.nlm.nih.gov/articles/PMC9439234/) |
 | Any published effect | Returns 58% lower after publication | McLean and Pontiff, 2016 |
@@ -46,6 +48,8 @@ Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read
 
 ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying on market and new or growing holders (D-058). Index funds, custodians and banks' trading desks are left out.
 
+ASX companies announcing a class action: read from the announcement titles Orion already stores, once a month per company at most. Titles about a settlement, ruling or update are left out. Federal Court lists are not used (updated every two to three months, reuse reserved).
+
 **Free, tested, being built:**
 
 | Source | What it gives | Terms |
@@ -59,9 +63,11 @@ ASX director and substantial-holder notices of followed companies: the text of e
 
 **Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), ACCC product recalls (productsafety.gov.au refuses automated reads from GitHub's servers, checked 25 Dec 2026), and anything that needs to get around a site's blocks.
 
-**Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
+**Not planned until the above has a record:** product stock levels and new web domains (noisy, and most shop sites forbid automated reading), and job adverts. A rise in a company's own job adverts did go with better results later ([Gutierrez, Lourie, Nekrasov and Shevlin](https://papers.ssrn.com/abstract=3342669)), but investors already reacted to it. Some hiring systems offer a public job list, but each company's list has to be found by hand, no history comes with it, and each provider's terms still have to be read.
 
-**Looked at and left out:** new activist stakes (13D) across the whole US market. In 1,964 cases from 1994 to 2011 most of the gain came around the filing, and for all but the smallest fifth of companies nothing was left after about three months ([deHaan, Larcker and McClure, 2019](https://www.law.nyu.edu/sites/default/files/McClure_Long-term%20economic%20consequences%20of%20hedge%20fund%20activist%20interventions_2.18.2019_0.pdf)). For followed US companies a first 13D is read and is a signal with no expected gain.
+**Looked at and left out:** a separate signal for sudden jumps in short positions. In ASIC's reports for 16 September to 18 December 2026, 61 ASX shares rose a full point within five report days in the last 20 report days alone, and the ASX 200 study found that changes did not predict returns. The two existing rules stay, with that finding shown beside them (evaluation part `shorts-scan`).
+
+Also left out: new activist stakes (13D) across the whole US market. In 1,964 cases from 1994 to 2011 most of the gain came around the filing, and for all but the smallest fifth of companies nothing was left after about three months ([deHaan, Larcker and McClure, 2019](https://www.law.nyu.edu/sites/default/files/McClure_Long-term%20economic%20consequences%20of%20hedge%20fund%20activist%20interventions_2.18.2019_0.pdf)). For followed US companies a first 13D is read and is a signal with no expected gain.
 
 ## Report tone
 

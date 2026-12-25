@@ -23,6 +23,7 @@ export const SCAN_SIGNALS_JOB = "scan-signals";
  * short interest turning (ASIC short position events, once per report date).
  * US directors or officers buying on market (Form 4, at most once a month per
  * company), and late reports, auditor changes and withdrawn figures (once per filing).
+ * An ASX company announcing a class action (at most once a month per company).
  * Directors of ASX companies buying on market (at most once a month per company)
  * and new or growing substantial holders (once per notice), from the notices
  * read-asx-notices has read (D-058).
@@ -128,7 +129,7 @@ function newStake(e: OrionEvent): Signal | null {
   return substantialHolderSignal({ holder: s.holder, noticeOn: e.occurredOn, beforePercent: "0", afterPercent: s.percent, notice: "Schedule 13D" });
 }
 
-/** Signals in the last month's stored filings: insider purchases (SEC) and accounting red flags (SEC and ASX). */
+/** Signals in the last month's stored filings: insider purchases (SEC) and red flags (SEC and ASX). */
 async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
   const out: { securityId: string; signal: Signal; reference: string }[] = [];
   const purchases = new Map<string, InsiderPurchase[]>();
@@ -168,8 +169,9 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
     if (stake && compareDates(e.occurredOn, flagsFrom) >= 0) for (const s of e.securities) out.push({ securityId: s.id, signal: stake, reference: `event:${e.id}` });
     // An amended filing repeats old news.
     const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
+    // One class action signal a month per company: the source can list the same announcement twice.
     const flag = amended || compareDates(e.occurredOn, flagsFrom) < 0 ? null : filingRedFlag(e);
-    if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: `event:${e.id}` });
+    if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: flag === "class_action" ? `class-action:${e.occurredOn.slice(0, 7)}` : `event:${e.id}` });
   }
   for (const [securityId, buys] of purchases) {
     const signal = insiderBuyingSignal(buys, day);
