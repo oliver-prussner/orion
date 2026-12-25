@@ -13,7 +13,8 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
-import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import type * as schema from "@/core/db/schema";
 import { holdingsFromParcels } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
@@ -82,6 +83,12 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
     async heldSecurities(today) {
       const snapshot = await portfolioSnapshot(db, userId, today);
       return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
+    },
+    async linkedCompanies() {
+      const relationships = relationshipsRepository(db, userId);
+      const followed = [...(await followedSecurityIds(db, userId))];
+      const links = await Promise.all(followed.map(async (securityId) => (await relationships.relatedSecurities(securityId)).map((r) => ({ securityId, relatedId: r.securityId, relatedLabel: r.label, via: r.via }))));
+      return links.flat();
     },
     automations: automationsRepository(db, userId),
     prices,

@@ -6,6 +6,7 @@ import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { createJobRunner } from "@/core/jobs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
@@ -306,5 +307,23 @@ describe("running automations", () => {
     expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 3 new alerts.");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-05") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+  });
+
+  it("tells a follower about material news at a linked company, once", async () => {
+    // Made-up: Alpha (watched) supplies Gamma, which Alice does not follow.
+    const ccc = (
+      await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'GMX', 'Gamma Mining Ltd', 'stock', 'AUD' from exchanges where code = 'TST' returning id`)
+    ).rows[0]!.id;
+    await relationshipsRepository(db, ALICE).add({ kind: "supplier_to", from: { securityId: aaa }, to: { securityId: ccc }, category: "analytical_inference", note: "made-up link" });
+    await sharedEventsRepository(db).record("test-source", [
+      { externalId: "gamma-1", kind: "announcement", category: "guidance", occurredOn: plainDate("2026-06-02"), publishedAt: null, title: "Gamma cuts production guidance", materiality: "material", url: null, details: {}, securityIds: [ccc] },
+      { externalId: "gamma-2", kind: "announcement", category: "other", occurredOn: plainDate("2026-06-02"), publishedAt: null, title: "Gamma names a new secretary", materiality: "info", url: null, details: {}, securityIds: [ccc] },
+    ]);
+    const a = await repo().create({ name: "Risk signals 2", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-06-03") })).toMatchObject({ status: "succeeded", alertsRaised: 1 });
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
+    expect(raised.map((x) => [x.securityId, x.title])).toEqual([[aaa, "AAA: material news at TST:GMX"]]);
+    expect(raised[0]!.reason).toContain("Your links say AAA supplies TST:GMX");
+    expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-06-04") })).toMatchObject({ alertsRaised: 0 });
   });
 });
