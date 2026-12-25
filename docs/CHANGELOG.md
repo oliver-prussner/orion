@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-25
+- 2026-12-25 Data-licence check (#118): `sync-asx-listings` no longer downloads asx.com.au's company list, because ASX's terms forbid automated downloads. It now reads EODHD's exchange symbol list (`EodhdProvider.getExchangeSymbols`, `parseEodhdSymbols`) on Saturdays only, at 1 call, and adds shares without sectors. The ASX CSV adapter and the provider-evaluation part `asx` were removed; the new part is `eodhd-symbols`. `docs/data-licences.md` adds the RBA terms, the WA register and the own-copy rule.
 - 2026-12-25 Automations page: a rule that watches everything says "Everything you follow" instead of "Not set", and the risk-signals rule names directors selling, late reports, auditor changes and class actions.
 - 2026-12-25 First live runs of the early-signal jobs, two fixes: `scan-insider-buying` reads the last day SEC published when it was closed the day before (24 December), and `sync-government-contracts` reads up to 30 pages of AusTender a run (it stopped at 500 contracts, short of three days' worth).
 - 2026-12-25 Early-signal source checked and parked: IP Australia patent filings (no downloadable weekly file; the patent API needs a hand-approved registration). Listed in `docs/early-signals.md`. Docs only.

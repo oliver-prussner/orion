@@ -13,11 +13,11 @@
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
+ *   eodhd-symbols EODHD's ASX symbol list (1 call): counts by type and the first and last rows, to record its layout
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
  *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
  *              observations of a few headline flows (no key), to record layouts for adapter tests
- *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
  *   early-signals Layouts of the free early-signal sources (docs/early-signals.md): ClinicalTrials.gov,
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
@@ -48,7 +48,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -202,6 +202,17 @@ async function main(): Promise<void> {
       }
       break;
     }
+    case "eodhd-symbols": {
+      results.push(
+        await evaluate({ provider: "eodhd", endpoint: "exchange-symbol-list", exchange: "AU" }, eodhdUrl("exchange-symbol-list/AU", {}), (body) => {
+          const rows = (typeof body === "string" ? JSON.parse(body) : body) as Record<string, unknown>[];
+          const types: Record<string, number> = {};
+          for (const r of rows) types[String(r.Type)] = (types[String(r.Type)] ?? 0) + 1;
+          return { rows: rows.length, types, keys: Object.keys(rows[0] ?? {}), head: rows.slice(0, 3), tail: rows.slice(-2), withIsin: rows.filter((r) => r.Isin).length };
+        }),
+      );
+      break;
+    }
     case "fx": {
       const url = `https://api.frankfurter.dev/v1/${from}..${to}?base=AUD&symbols=USD`;
       results.push(await evaluate({ provider: "frankfurter", pair: "AUD/USD" }, url, (body) => summariseFx(body, "USD")));
@@ -222,25 +233,6 @@ async function main(): Promise<void> {
           (text) => text,
         ),
       );
-      break;
-    }
-    case "asx": {
-      const ok = await evaluate(
-        { provider: "asx", list: "listed-companies" },
-        "https://www.asx.com.au/asx/research/ASXListedCompanies.csv",
-        (text) => {
-          const lines = String(text).split(/\r?\n/);
-          const groups = new Map<string, number>();
-          for (const l of lines.slice(3)) {
-            const m = /"([^"]*)"\s*$/.exec(l);
-            if (m) groups.set(m[1]!, (groups.get(m[1]!) ?? 0) + 1);
-          }
-          return { lines: lines.length, head: lines.slice(0, 6), tail: lines.filter((l) => l.trim() !== "").slice(-2), industryGroups: Object.fromEntries([...groups].sort()) };
-        },
-        { "User-Agent": "Orion provider evaluation" },
-        (text) => text,
-      );
-      results.push(ok);
       break;
     }
     case "asic": {

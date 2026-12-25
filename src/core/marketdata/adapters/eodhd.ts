@@ -7,7 +7,8 @@ import type { CorporateAction, CorporateActionsProvider, DateRange, PriceBar, Pr
 import { validateCorporateActions, validatePriceBars } from "../validation";
 
 /**
- * EODHD end-of-day prices, dividends and splits (A6 evaluation, issue #20).
+ * EODHD end-of-day prices, dividends, splits and exchange symbol lists (A6
+ * evaluation, issue #20).
  * Symbols are EODHD's own, e.g. "BHP.AU" or "AAPL.US". The free plan allows 20
  * calls a day and one year of history; responses are kept in the raw store and
  * reused while fresh, so a repeat request costs no call.
@@ -59,6 +60,7 @@ const DividendRow = z.object({
   currency: z.string().length(3),
   franking: z.string().nullable().optional(),
 });
+const SymbolRow = z.object({ Code: z.string(), Name: z.string(), Type: z.string(), Isin: z.string().nullable().optional() });
 const SplitRow = z.object({ date: isoDate, split: z.string().regex(/^\d+(\.\d+)?\/\d+(\.\d+)?$/) });
 
 function parseRows<T>(schema: z.ZodType<T>, raw: Pick<RawResponse, "body">, what: string): T[] {
@@ -124,6 +126,37 @@ export function parseEodhdSplits(raw: Pick<RawResponse, "body">, range: DateRang
   return validateCorporateActions(EODHD_PROVIDER_ID, actions, range);
 }
 
+/** One listing from EODHD's exchange symbol list. */
+export interface EodhdListing {
+  /** Exchange code, e.g. "BHP". */
+  readonly code: string;
+  readonly name: string;
+  readonly type: "stock" | "etf";
+  readonly isin: string | null;
+}
+
+const LISTING_TYPES: Record<string, EodhdListing["type"]> = { "Common Stock": "stock", ETF: "etf" };
+const LISTING_CODE = /^[A-Z0-9]{3,6}$/;
+
+/**
+ * EODHD's list of an exchange's symbols, keeping shares and ETFs with a plain
+ * exchange code. Funds (EODHD's own "0P..." codes), notes and preferred
+ * securities are left out. Layout recorded from GitHub Actions on 2026-12-25
+ * (provider evaluation part "eodhd-symbols"): 2,429 ASX rows, 1,888 of them
+ * common stock and 484 ETFs.
+ */
+export function parseEodhdSymbols(raw: Pick<RawResponse, "body">, minimum = 500): EodhdListing[] {
+  const rows = parseRows(SymbolRow, raw, "symbols");
+  const listings = rows.flatMap((r): EodhdListing[] => {
+    const type = LISTING_TYPES[r.Type];
+    const code = r.Code.trim().toUpperCase();
+    const name = r.Name.trim();
+    return type && LISTING_CODE.test(code) && name ? [{ code, name, type, isin: r.Isin?.trim() || null }] : [];
+  });
+  if (listings.length < minimum) throw new ProviderError(EODHD_PROVIDER_ID, "invalid_response", `symbols: only ${listings.length} listings, expected at least ${minimum}`);
+  return listings;
+}
+
 export interface EodhdProviderOptions extends HttpOptions {
   readonly apiKey: string;
   readonly store: RawResponseStore;
@@ -145,7 +178,7 @@ export class EodhdProvider implements PriceProvider, CorporateActionsProvider {
     return symbol.symbol;
   }
 
-  private call<T>(path: string, params: Record<string, string>, parse: (raw: RawResponse) => T): Promise<ProviderResult<T>> {
+  private call<T>(path: string, params: Record<string, string>, parse: (raw: RawResponse) => T, maxAgeMs?: number): Promise<ProviderResult<T>> {
     const query = new URLSearchParams({ ...params, fmt: "json" });
     // The key goes on the URL only; the stored request and error text never include it.
     const request = `GET eodhd.com/api/${path}?${query.toString()}`;
@@ -155,12 +188,17 @@ export class EodhdProvider implements PriceProvider, CorporateActionsProvider {
       licence: "personal",
       requestKey: `${path}?${query.toString()}`,
       request,
-      maxAgeMs: this.options.maxAgeMs ?? 12 * 60 * 60 * 1000,
+      maxAgeMs: maxAgeMs ?? this.options.maxAgeMs ?? 12 * 60 * 60 * 1000,
       store: this.options.store,
       now: this.options.now,
       fetchRaw: () => fetchProviderText(EODHD_PROVIDER_ID, url, request, this.options),
       parse,
     });
+  }
+
+  /** Shares and ETFs listed on one exchange ("AU" for the ASX); 1 call, reused for a week. */
+  getExchangeSymbols(exchange: "AU", minimum?: number): Promise<ProviderResult<EodhdListing[]>> {
+    return this.call(`exchange-symbol-list/${exchange}`, {}, (raw) => parseEodhdSymbols(raw, minimum), 7 * 24 * 60 * 60 * 1000);
   }
 
   getDailyPrices(symbol: ProviderSymbol, range: DateRange): Promise<ProviderResult<PriceBar[]>> {
