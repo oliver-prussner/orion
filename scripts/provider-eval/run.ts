@@ -206,7 +206,7 @@ async function main(): Promise<void> {
     case "eodhd-symbols": {
       results.push(
         await evaluate({ provider: "eodhd", endpoint: "exchange-symbol-list", exchange: "AU" }, eodhdUrl("exchange-symbol-list/AU", {}), (body) => {
-          const rows = JSON.parse(String(body)) as Record<string, unknown>[];
+          const rows = (typeof body === "string" ? JSON.parse(body) : body) as Record<string, unknown>[];
           const types: Record<string, number> = {};
           for (const r of rows) types[String(r.Type)] = (types[String(r.Type)] ?? 0) + 1;
           return { rows: rows.length, types, keys: Object.keys(rows[0] ?? {}), head: rows.slice(0, 3), tail: rows.slice(-2), withIsin: rows.filter((r) => r.Isin).length };
