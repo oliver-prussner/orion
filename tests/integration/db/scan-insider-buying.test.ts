@@ -31,10 +31,11 @@ const filed: Record<string, [string, string, Form4Summary]> = {
 };
 const entry = (id: string): SecIndexEntry => ({ form: "4", cik: filed[id]![0], filedOn: plainDate(filed[id]![1]), accessionNumber: id, url: id });
 
-function handler(options: { index?: SecIndexEntry[] | null; read?: string[] } = {}) {
+function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; closed?: string[] } = {}) {
   return scanInsiderBuyingHandler({
     fetchIndex: async (day) => {
-      expect(day).toBe("2026-12-22");
+      if (options.closed?.includes(day)) return null;
+      if (options.index === undefined) expect(day).toBe("2026-12-22");
       return options.index === undefined ? [...["a1", "b1", "c1"].map(entry), { ...entry("a1"), form: "10-K", accessionNumber: "x" }] : options.index;
     },
     fetchSubmission: async (e) => {
@@ -88,7 +89,12 @@ describe("scan-insider-buying", () => {
     expect(await handler()(ctx("2026-12-23"))).toMatchObject({ clusters: 1, signals: 0, opened: 0 });
   });
 
-  it("says why it did nothing on a US holiday or weekend", async () => {
+  it("reads the last published day after a US holiday, skipping the weekend in between", async () => {
+    // Tuesday 22 December is published; Wednesday to Friday are not. Monday's run would read Sunday, so Saturday 26 (Friday's filings) is the last to look back.
+    expect(await handler({ closed: ["2026-12-23", "2026-12-24", "2026-12-25"] })(ctx("2026-12-26"))).toMatchObject({ filed: "2026-12-22", noIndexFor: "2026-12-25", clusters: 1, signals: 0 });
+  });
+
+  it("says why it did nothing when SEC has published nothing lately, or at a weekend", async () => {
     expect(await handler({ index: null })(ctx("2026-12-23"))).toMatchObject({ skipped: expect.stringContaining("no index") });
     expect(await handler()(ctx("2026-12-21"))).toMatchObject({ filed: "2026-12-20", skipped: "weekend in the US" });
   });
