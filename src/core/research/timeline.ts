@@ -1,7 +1,7 @@
 import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
-import { priceChange, toDecimal } from "@/core/finance";
+import { priceChange, toDecimal, type Decimal } from "@/core/finance";
 import { readPillars } from "@/core/theses/structure";
 
 /**
@@ -135,7 +135,7 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
         date: cur.date,
         // Closes arrive after the market day; count the move as known at the end of that day.
         recordedAt: new Date(`${cur.date}T23:59:59Z`),
-        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day: ${cur.currency} ${prev.close.toString()} on ${prev.date} to ${cur.close.toString()}`,
+        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day: ${cur.currency} ${priceText(prev.close)} on ${prev.date} to ${priceText(cur.close)}`,
         detail: "A split, consolidation or capital return also shows as a big move; check the announcements.",
         label: "fact",
         source: `Stored daily closes (${cur.provider})`,
@@ -326,4 +326,9 @@ function valuationTitle(r: TimelineRows["valuations"][number]): string {
   const previous = r.previousBase === null ? null : toDecimal(r.previousBase);
   const was = previous !== null && !previous.equals(base) ? `, was ${previous.toFixed(2)}` : "";
   return `Valuation v${r.versionNumber}: ${r.currency} ${base.toFixed(2)} a share (base case)${was}`;
+}
+
+/** A closing price with at least cents, keeping a penny stock's extra places: 10 -> "10.00", 0.0045 -> "0.0045". */
+function priceText(close: Decimal): string {
+  return close.toFixed(Math.max(2, close.decimalPlaces()));
 }
