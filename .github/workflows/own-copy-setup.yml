@@ -1,0 +1,92 @@
+name: Set up my copy
+
+# One-time setup of someone's own copy of Orion (docs/own-copy.md). Runs only
+# in a fork, never in oliver-prussner/orion. It migrates their database, sets
+# up sign-in and the OAuth server, creates the "Claude" OAuth app and their
+# account, and starts the hourly job timer. Safe to run again.
+#
+# Repository secrets it needs: SUPABASE_ACCESS_TOKEN, SUPABASE_PROJECT_REF,
+# SUPABASE_PROD_DATABASE_URL, CRON_SECRET, OWNER_EMAIL. Prints no secrets.
+
+on:
+  # The push trigger only registers the workflow and tests the setup script.
+  push:
+    branches: [main]
+    paths: [".github/workflows/own-copy-setup.yml", "scripts/own-copy/**"]
+  workflow_dispatch:
+    inputs:
+      site_url:
+        description: Your Orion address from Vercel, e.g. https://orion-yourname.vercel.app
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: own-copy-setup
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run scripts/own-copy
+
+  setup:
+    if: github.event_name == 'workflow_dispatch' && github.repository != 'oliver-prussner/orion'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SITE_URL: ${{ inputs.site_url }}
+    steps:
+      - name: Check the secrets are set
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          DATABASE_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+        run: |
+          missing=0
+          for name in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF DATABASE_URL CRON_SECRET OWNER_EMAIL; do
+            if [ -z "${!name}" ]; then
+              label="$name"; [ "$name" = DATABASE_URL ] && label=SUPABASE_PROD_DATABASE_URL
+              echo "::error::The repository secret $label is not set (docs/own-copy.md, step 5)."; missing=1
+            fi
+          done
+          case "$SITE_URL" in https://*) ;; *) echo "::error::The site address must start with https://"; missing=1;; esac
+          exit $missing
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Create Orion's tables
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+        run: npm run db:migrate
+      - name: Set up sign-in, the Claude app and your account
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          OWNER_EMAIL: ${{ secrets.OWNER_EMAIL }}
+        run: node scripts/own-copy/setup-supabase.ts
+      - name: Start the hourly job timer
+        env:
+          DATABASE_URL: ${{ secrets.SUPABASE_PROD_DATABASE_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+          APP_URL: ${{ inputs.site_url }}
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
+          scripts/cron/supabase-cron.sh install
+          scripts/cron/supabase-cron.sh status

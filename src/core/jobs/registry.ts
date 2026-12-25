@@ -25,7 +25,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchAsxListedCompanies, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -157,9 +157,8 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     }),
     [COMPRESS_RAW_RESPONSES_JOB]: compressRawResponsesHandler({ compress: (before, limit) => compressOldProviderResponses(db, before, limit) }),
     [SYNC_ASX_LISTINGS_JOB]: syncAsxListingsHandler({
-      fetchList: () => fetchAsxListedCompanies({ store }),
+      fetchList: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }).getExchangeSymbols("AU"),
       securities: securityMasterRepository(db),
-      shared: sharedSectorsRepository(db),
     }),
     [SYNC_SEC_SECTORS_JOB]: syncSecSectorsHandler({
       targets: () => sectorFillTargets(db, SEC_PROVIDER_ID, SEC_EXCHANGES),
@@ -324,7 +323,7 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: COMPARE_FILING_WORDING_JOB, ...MARKETS_CLOSED },
   // Sectors for US securities that have none, from SEC industry codes (#187); reuses the filings responses.
   { type: SYNC_SEC_SECTORS_JOB, ...MARKETS_CLOSED },
-  // Every ASX-listed company in the security master with its shared sector (#203, #257), from ASX's free list.
+  // Every ASX-listed share in the security master (#203, #257), from EODHD's symbol list, Saturdays (1 call).
   { type: SYNC_ASX_LISTINGS_JOB, ...MARKETS_CLOSED },
   // ASX short positions from ASIC's free daily report (#199), about three business days late.
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },

@@ -38,9 +38,9 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
   },
   {
     id: "asx-listed-companies",
-    name: "ASX listed companies",
+    name: "ASX listed companies (from EODHD)",
     provides: "The list of every company listed on the ASX",
-    state: "In use: the daily listings sync keeps the security master current",
+    state: "In use: the listings sync reads EODHD's symbol list each Saturday (1 call). asx.com.au is no longer read, because its terms forbid automated downloads",
     decision: "#257",
   },
   {
