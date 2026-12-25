@@ -268,12 +268,13 @@ export async function runAutomation(
       if (r.status === "insufficient_data") counts.noData++;
       if (r.status === "error") counts.errors++;
     }
-    const parts = [`Checked ${plural(ids.length, "security", "securities")}`, `${counts.fired} met the rule`, `${plural(alerts.length, "new alert")}`];
-    if (counts.noData > 0) parts.push(`${counts.noData} without enough data`);
-    if (counts.errors > 0) parts.push(`${plural(counts.errors, "error")}`);
+    const parts = [`Checked ${plural(ids.length, "security", "securities")}`, `${counts.fired} met the rule`];
+    const problems: string[] = [];
+    if (counts.noData > 0) problems.push(`${counts.noData} without enough data`);
+    if (counts.errors > 0) problems.push(`${plural(counts.errors, "error")}`);
     const finished = await finishRun(
       run.id,
-      { status: "succeeded", results, summary: `${parts.join(", ")}.`, alerts },
+      { status: "succeeded", results, summary: (raised) => `${[...parts, plural(raised, "new alert"), ...problems].join(", ")}.`, alerts },
       now(),
     );
     await notifySafely(deps, finished.alerts);
@@ -359,7 +360,7 @@ async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, r
     });
   }
   const brokenCount = [...current.values()].filter((s) => s === "fired").length;
-  return { results, alerts, summary: `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(alerts.length, "new alert")}.` };
+  return { results, alerts, summary: (raised: number) => `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(raised, "new alert")}.` };
 }
 
 const EVENT_KIND_LABELS: Record<string, string> = {
@@ -430,7 +431,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
     });
   }
   const scope = "event";
-  return { results, alerts, summary: `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(alerts.length, "new alert")}.` };
+  return { results, alerts, summary: (raised: number) => `${plural(found.length, scope)} in the last ${plural(lookbackDays, "day")}, ${plural(raised, "new alert")}.` };
 }
 
 /**
@@ -537,7 +538,7 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   }
   const counts = (Object.keys(RISK_SIGNAL_LABELS) as RiskSignal[]).map((s) => [s, fired.filter((f) => f.signal === s).length] as const).filter(([, n]) => n > 0);
   const found = counts.length === 0 ? "no risk signals" : counts.map(([s, n]) => `${RISK_SIGNAL_LABELS[s].toLowerCase()} ${n}`).join(", ");
-  return { results: resultsBySignal, alerts, summary: `Checked ${found}, ${plural(alerts.length, "new alert")}.` };
+  return { results: resultsBySignal, alerts, summary: (raised: number) => `Checked ${found}, ${plural(raised, "new alert")}.` };
 }
 
 /** Material news at companies linked to a followed one; a failure here leaves the other risk signals running. */

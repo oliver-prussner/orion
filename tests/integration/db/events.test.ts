@@ -7,6 +7,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { licenceHolderId } from "@/core/db/repositories/users";
+import { unmatchedSymbol } from "@/core/jobs/handlers/sync-asx-announcements";
 import { plainDate } from "@/core/finance";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -185,6 +186,10 @@ describe("event store", () => {
     await statements.recordSymbol(aaa, "financial-filings", "9001", plainDate("2026-12-10"));
     expect(await statements.securitiesBySymbol("financial-filings", ["9001", "9002"])).toEqual(new Map([["9001", aaa]]));
     expect(await statements.symbolsFor("financial-filings", [aaa, bbb])).toEqual(new Map([[aaa, "9001"]]));
+    // Two funds the provider doesn't cover, found on the same day, are both remembered.
+    await statements.recordSymbol(aaa, "uncovered-test", unmatchedSymbol("AAA"), plainDate("2026-12-10"));
+    await statements.recordSymbol(bbb, "uncovered-test", unmatchedSymbol("BBB"), plainDate("2026-12-10"));
+    expect(await statements.symbolsFor("uncovered-test", [aaa, bbb])).toEqual(new Map([[aaa, "unmatched:AAA"], [bbb, "unmatched:BBB"]]));
   });
 });
 

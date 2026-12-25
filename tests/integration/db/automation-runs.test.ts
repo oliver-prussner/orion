@@ -307,6 +307,7 @@ describe("running automations", () => {
     expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 3 new alerts.");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-05-05") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+    expect((await repo().listRuns(a.id))[0]!.summary).toBe("Checked short position rising 1, insider selling 1, results within 7 days 1, 0 new alerts.");
   });
 
   it("tells a follower about material news at a linked company, once", async () => {
