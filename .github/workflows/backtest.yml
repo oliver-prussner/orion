@@ -7,13 +7,13 @@ name: Backtest
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts"]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts"]
   workflow_dispatch:
     inputs:
       part:
-        description: "prescreen (SEC figures, about 10 minutes) or returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret)"
+        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) or signals (signal rules on US history, SEC data only, about an hour)"
         type: choice
-        options: [prescreen, returns]
+        options: [prescreen, returns, signals]
         default: prescreen
 
 permissions:
@@ -63,3 +63,60 @@ jobs:
         run: |
           if [ -z "$TIINGO_API_KEY" ]; then echo "::warning::TIINGO_API_KEY secret is not set, so the share-return backtest is skipped"; exit 0; fi
           npx vitest run scripts/backtest/returns.test.ts --reporter=verbose
+
+  signals:
+    # Signal rules on US history (D-059): SEC insider data sets, filing lists and fails-to-deliver prices. US government data, no key.
+    name: Signal rules backtest
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'signals'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Download SEC's files
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if [ -z "$SEC_USER_AGENT" ]; then echo "::error::The SEC_USER_AGENT repository secret is not set."; exit 1; fi
+          D="$RUNNER_TEMP/signals"; mkdir -p "$D/fails" "$D/form345" "$D/submissions" "$D/zip"
+          # First address that has the file; one request at a time, under SEC's limit of 10 a second.
+          get() { out="$1"; shift; for u in "$@"; do sleep 0.2; if curl --fail --silent --retry 3 --retry-delay 10 -A "$SEC_USER_AGENT" -o "$out" "$u"; then return 0; fi; done; return 1; }
+          S=https://www.sec.gov/files; NOW=$(date -u +%Y%m); missing=0
+          for y in $(seq 2009 "$(date -u +%Y)"); do for m in 01 02 03 04 05 06 07 08 09 10 11 12; do for h in a b; do
+            if [ "$y$m" -lt 200912 ] || [ "$y$m" -gt "$NOW" ]; then continue; fi
+            n="cnsfails$y$m$h"
+            if get "$D/zip/$n.zip" "$S/data/fails-deliver-data/$n.zip" "$S/data/frequently-requested-foia-document-fails-deliver-data/$n.zip" && unzip -p "$D/zip/$n.zip" > "$D/fails/$n.txt"; then :; else echo "no price file $n"; rm -f "$D/fails/$n.txt"; missing=$((missing+1)); fi
+          done; done; done
+          for y in $(seq 2009 "$(date -u +%Y)"); do for q in 1 2 3 4; do
+            n="${y}q${q}"
+            if get "$D/zip/$n.zip" "$S/structureddata/data/insider-transactions-data-sets/${n}_form345.zip" "$S/datastandardsinnovation/data/insider-transactions-data-sets/${n}_form345.zip"; then
+              unzip -q -j -o "$D/zip/$n.zip" '*SUBMISSION.tsv' '*REPORTINGOWNER.tsv' '*NONDERIV_TRANS.tsv' -d "$D/form345/$n"; else echo "no insider file $n"; fi
+          done; done
+          rm -rf "$D/zip"
+          curl --fail --silent --show-error --retry 3 --retry-delay 20 -A "$SEC_USER_AGENT" -o "$RUNNER_TEMP/submissions.zip" https://www.sec.gov/Archives/edgar/daily-index/bulkdata/submissions.zip
+          # Only companies with insider filings, about 15,000 of the 900,000 lists.
+          python3 - "$RUNNER_TEMP/submissions.zip" "$D" <<'PY'
+          import glob, os, sys, zipfile
+          src, d = sys.argv[1:]
+          want = set()
+          for f in glob.glob(d + "/form345/*/SUBMISSION.tsv"):
+              with open(f, encoding="latin1") as h:
+                  head = h.readline().rstrip("\r\n").split("\t"); i = head.index("ISSUERCIK")
+                  want |= {c[i].strip().zfill(10) for c in (l.split("\t") for l in h) if len(c) > i}
+          n = 0
+          with zipfile.ZipFile(src) as z:
+              for e in z.infolist():
+                  b = os.path.basename(e.filename)
+                  if b.startswith("CIK") and b[3:13] in want:
+                      with open(os.path.join(d, "submissions", b), "wb") as o: o.write(z.read(e))
+                      n += 1
+          print(f"{len(want)} companies, {n} filing lists")
+          PY
+          rm "$RUNNER_TEMP/submissions.zip"
+          echo "$(ls "$D/fails" | wc -l) price files, $(ls "$D/form345" | wc -l) insider quarters"; du -sh "$D"/*; df -h "$RUNNER_TEMP" | tail -1
+      - name: Test the rules
+        run: SIGNALS_DIR="$RUNNER_TEMP/signals" NODE_OPTIONS=--max-old-space-size=12000 npx vitest run scripts/backtest/signals.test.ts --reporter=verbose
