@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
+import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
 import { relationshipsRepository, RelationshipError, type NewRelationship, type Side } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
@@ -117,4 +118,32 @@ export async function removeRelationshipAction(form: FormData): Promise<void> {
   if (!user || !parsed.success) return;
   await relationshipsRepository(getDb(), user.id).remove(parsed.data.relationshipId);
   revalidatePath(`/research/security/${parsed.data.securityId}`);
+}
+
+const DraftInput = z.object({ securityId: z.uuid(), draftId: z.uuid(), decision: z.enum(["accept", "discard"]) });
+
+/** Accepts a proposed link (recording it as ollie's own) or discards it. */
+export async function decideLinkDraftAction(_prev: RelationshipState, form: FormData): Promise<RelationshipState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
+  const parsed = DraftInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: "Reload the page and try again." };
+  const repo = linkDraftsRepository(db, user.id);
+  let message: string;
+  if (parsed.data.decision === "accept") {
+    try {
+      const linkId = await repo.accept(parsed.data.draftId);
+      if (!linkId) return { status: "error", message: "That proposal was already decided." };
+    } catch (error) {
+      if (error instanceof RelationshipError) return { status: "error", message: error.message };
+      throw error;
+    }
+    message = "Link added.";
+  } else {
+    if (!(await repo.discard(parsed.data.draftId))) return { status: "error", message: "That proposal was already decided." };
+    message = "Proposal discarded.";
+  }
+  revalidatePath(`/research/security/${parsed.data.securityId}`);
+  return { status: "ok", message };
 }

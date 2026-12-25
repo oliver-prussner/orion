@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
+import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
 import { relationshipsRepository, RELATIONSHIP_WORDING, type LinkEnd, type RelationshipView } from "@/core/db/repositories/relationships";
 import { EvidenceLabel } from "./evidence-label";
 import { removeRelationshipAction } from "./relationship-actions";
 import { ENTITY_KIND_LABELS } from "./relationship-choices";
-import { AddRelationshipForm, EndRelationshipForm } from "./relationship-forms";
+import { AddRelationshipForm, EndRelationshipForm, LinkDraftDecision } from "./relationship-forms";
 
 /** Where a link end goes: a security page or an entity page. */
 export function LinkEndLink({ end }: { end: LinkEnd }) {
@@ -54,7 +55,7 @@ export function LinkDetails({ r }: { r: RelationshipView }) {
  */
 export async function RelationshipsSection({ db, userId, securityId, label, today }: { db: Db; userId: string; securityId: string; label: string; today: string }) {
   const repo = relationshipsRepository(db, userId);
-  const [links, related] = await Promise.all([repo.forSecurity(securityId), repo.relatedSecurities(securityId)]);
+  const [links, related, proposed] = await Promise.all([repo.forSecurity(securityId), repo.relatedSecurities(securityId), linkDraftsRepository(db, userId).pending(securityId)]);
   const current = links.filter((r) => !r.validTo);
   const ended = links.filter((r) => r.validTo);
 
@@ -120,6 +121,45 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
                   {r.label}
                 </Link>{" "}
                 <span className="text-muted">({r.via})</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {proposed.length > 0 && (
+        <div className="flex flex-col gap-2 rounded border border-border p-3 text-sm">
+          <p className="font-medium">Proposed links ({proposed.length})</p>
+          <p className="text-xs text-muted">Proposed by Claude through the Orion connector. Nothing is recorded until you accept a proposal.</p>
+          <ul aria-label="Proposed links" className="flex flex-col gap-2">
+            {proposed.map((d) => (
+              <li key={d.id} className="flex flex-wrap items-start justify-between gap-2 border-t border-border pt-2">
+                <div className="flex flex-col">
+                  <span>
+                    {label} {d.words}{" "}
+                    {d.otherSecurityId ? (
+                      <Link href={`/research/security/${d.otherSecurityId}`} className="underline">
+                        {d.otherLabel}
+                      </Link>
+                    ) : (
+                      d.otherLabel
+                    )}{" "}
+                    <span className="text-xs text-muted">({ENTITY_KIND_LABELS[d.otherKind]})</span>
+                  </span>
+                  <span className="text-xs text-muted">
+                    <EvidenceLabel category={d.category} />
+                    {d.source && (
+                      <>
+                        {" "}
+                        <a href={d.source.url} className="underline" rel="noreferrer" target="_blank">
+                          {d.source.title}
+                        </a>
+                      </>
+                    )}
+                    {d.validFrom && `, since ${d.validFrom}`}
+                    {d.note && `. ${d.note}`}
+                  </span>
+                </div>
+                <LinkDraftDecision securityId={securityId} draftId={d.id} />
               </li>
             ))}
           </ul>

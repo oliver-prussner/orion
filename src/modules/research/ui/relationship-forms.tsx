@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { addRelationshipAction, endRelationshipAction, type RelationshipState } from "./relationship-actions";
+import { addRelationshipAction, decideLinkDraftAction, endRelationshipAction, type RelationshipState } from "./relationship-actions";
 import { BASIS_CHOICES, OTHER_KINDS, RELATION_CHOICES } from "./relationship-choices";
 
 const INITIAL: RelationshipState = { status: "idle", message: "" };
@@ -112,6 +112,24 @@ export function EndRelationshipForm({ securityId, relationshipId, today }: { sec
       </label>
       <button type="submit" disabled={pending} className="underline disabled:opacity-60">
         End
+      </button>
+      {state.status === "error" && <span className="text-red-600">{state.message}</span>}
+    </form>
+  );
+}
+
+/** Accept or discard buttons for one proposed link. */
+export function LinkDraftDecision({ securityId, draftId }: { securityId: string; draftId: string }) {
+  const [state, action, pending] = useActionState(decideLinkDraftAction, INITIAL);
+  return (
+    <form action={action} aria-label="Decide on this proposed link" className="flex items-center gap-3 text-xs">
+      <input type="hidden" name="securityId" value={securityId} />
+      <input type="hidden" name="draftId" value={draftId} />
+      <button type="submit" name="decision" value="accept" disabled={pending} className="rounded border border-border px-2 py-0.5 disabled:opacity-60">
+        Accept
+      </button>
+      <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
+        Discard
       </button>
       {state.status === "error" && <span className="text-red-600">{state.message}</span>}
     </form>
