@@ -414,13 +414,23 @@ function TopOpportunities({ data }: { data: DashboardData }) {
   if (cards.length === 0 && notEnoughEvidence.length === 0) {
     return (
       <Card title="Orion's picks" headingId="top-opportunities">
-        <Pending>
-          No company has an opportunity score yet. Score one from its page in{" "}
-          <Link className="underline" href="/research">
-            Research
-          </Link>{" "}
-          and the best ones will be picked here.
-        </Pending>
+        {data.waitingScores > 0 ? (
+          <Pending>
+            No company has an opportunity score yet. {data.waitingScores} {data.waitingScores === 1 ? "proposal is" : "proposals are"} waiting: save {data.waitingScores === 1 ? "it" : "them"} at the top of{" "}
+            <Link className="underline" href="/research">
+              Research
+            </Link>{" "}
+            and the best companies will be picked here.
+          </Pending>
+        ) : (
+          <Pending>
+            No company has an opportunity score yet. Score one from its page in{" "}
+            <Link className="underline" href="/research">
+              Research
+            </Link>{" "}
+            and the best ones will be picked here.
+          </Pending>
+        )}
       </Card>
     );
   }

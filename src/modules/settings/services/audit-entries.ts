@@ -11,7 +11,20 @@ const ENTITY_LABELS: Record<string, string> = {
   research_versions: "Research version",
   sources: "Source",
   claims: "Claim",
+  statement_drafts: "Accounts draft",
+  score_drafts: "Score proposal",
+  valuation_drafts: "Valuation draft",
+  link_drafts: "Link proposal",
+  score_runs: "Score",
+  valuation_versions: "Valuation",
+  financial_reports: "Company accounts",
+  relationships: "Company link",
+  security_seen: "Last visit to a company page",
+  connector_grants: "Claude connector approval",
 };
+
+/** Records only the Orion connector creates: Claude proposes them, ollie decides on them (D-035). */
+const CONNECTOR_DRAFTS = new Set(["statement_drafts", "score_drafts", "valuation_drafts", "link_drafts"]);
 
 const ACTION_LABELS: Record<string, string> = {
   create: "Created",
@@ -30,7 +43,13 @@ export function actionLabel(action: string): string {
   return ACTION_LABELS[action] ?? action;
 }
 
-export function actorLabel(actor: string): string {
+/**
+ * Who made the change. The connector acts with ollie's sign-in, so the log
+ * stores "user" for a draft Claude saved; creating one is still Claude's work,
+ * while using or discarding it is ollie's.
+ */
+export function actorLabel(actor: string, entry?: { action: string; entityType: string }): string {
+  if (actor === "user" && entry?.action === "create" && CONNECTOR_DRAFTS.has(entry.entityType)) return "Claude, through your connector";
   return ACTOR_LABELS[actor] ?? actor;
 }
 

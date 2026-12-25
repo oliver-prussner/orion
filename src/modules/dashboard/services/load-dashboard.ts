@@ -5,6 +5,7 @@ import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
@@ -57,6 +58,8 @@ export interface DashboardData {
   rules: PortfolioRules;
   /** Top companies by opportunity score (D-041). */
   opportunities: OpportunityCards;
+  /** Opportunity score proposals Claude saved that ollie has not decided on; picks can only come from saved scores. */
+  waitingScores: number;
   /** How past weekly picks did (D-052). */
   picksTrackRecord: PicksTrackRecordSummary;
   /** The next 30 days of the catalyst calendar for holdings and watchlists, plus market dates (issue #115). */
@@ -165,6 +168,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
 
   const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
   const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
+  const waitingScores = (await scoreDraftsRepository(db, userId).pending()).filter((d) => d.kind === "opportunity").length;
   const picksTrackRecord = picksTrackRecordSummary(await loadPicksTrackRecord(db, userId, asOf));
   const followed = [...new Set([...held, ...items.map((v) => v.security.id)])];
   const upcoming = await loadCalendar(db, userId, asOf, asOf, addDays(asOf, COMING_UP_DAYS), { securityIds: followed, market: true });
@@ -181,6 +185,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     gaps,
     rules,
     opportunities,
+    waitingScores,
     picksTrackRecord,
     upcoming,
   };
