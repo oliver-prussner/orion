@@ -18,7 +18,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   shorts_rising: "Short position rising",
   insider_selling: "Insider selling",
   results_soon: "Results within 7 days",
-  filing_red_flag: "Accounting red flag",
+  filing_red_flag: "Filing red flag",
   quiet_release: "News released at a quiet time",
   linked_news: "News at a linked company",
 };
@@ -75,6 +75,7 @@ export function linkPhrase(followed: string, via: string, related: string): stri
 }
 
 const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
+  class_action: "A class action claims the company wronged its shareholders, customers or staff; anyone can file one and it takes years. Read what is claimed, how large it could be and whether insurance covers it.",
   auditor_change: "Auditors change for ordinary reasons (rotation, cost), but a resignation or a disagreement can point to problems in the accounts; read why.",
   late_report: "A report that will be late can mean accounting problems or a funding issue; check the reason given and the new date.",
   restatement: "Past financial statements can no longer be relied on; figures in research and valuations may need correcting.",
