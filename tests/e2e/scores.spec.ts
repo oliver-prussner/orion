@@ -61,3 +61,36 @@ test("an opportunity score says what Orion cannot measure yet and saves the judg
   const axe = await (await axeBuilder(page)).include('section[aria-labelledby="scores"]').analyze();
   expect(axe.violations).toEqual([]);
 });
+
+test("score proposals from the connector can all be saved with one button from Research", async ({ page }) => {
+  const code = `SD${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let draftId: string;
+  try {
+    const [sec] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Draft Score Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    const [draft] = await sql<{ id: string }[]>`
+      insert into score_drafts (user_id, security_id, kind, template_id, judgements, metrics, source)
+      values (${process.env.ORION_E2E_USER_ID!}, ${sec!.id}, 'quality', 'quality-standard',
+        ${sql.json({ pricing_power: { score: 7.5, reason: "Made-up: raised prices" } })}, ${sql.json({})}, 'Claude via the Orion connector')
+      returning id`;
+    draftId = draft!.id;
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/research");
+  const form = page.getByRole("form", { name: "Save all score proposals" });
+  await expect(form.getByRole("list", { name: "Score proposals" })).toContainText(`ASX:${code}: quality score (quality-standard), 1 judgements and 0 figures proposed`);
+  await form.getByRole("button", { name: /^Save all \d+ as my scores$/ }).click();
+  await expect(page.getByRole("form", { name: "Save all score proposals" })).toHaveCount(0);
+
+  const check = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [row] = await check<{ status: string; used: boolean }[]>`select status, used_run_id is not null as used from score_drafts where id = ${draftId}`;
+    expect(row).toEqual({ status: "used", used: true });
+  } finally {
+    await check.end();
+  }
+});
