@@ -85,6 +85,7 @@ test("score proposals from the connector can all be saved with one button from R
   await expect(form.getByRole("list", { name: "Score proposals" })).toContainText(`ASX:${code}: quality score (quality-standard), 1 judgements and 0 figures proposed`);
   await form.getByRole("button", { name: /^Save all \d+ as my scores$/ }).click();
   await expect(page.getByRole("form", { name: "Save all score proposals" })).toHaveCount(0);
+  await expect(page.getByRole("list", { name: "Scores you saved this week" })).toContainText("quality");
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {

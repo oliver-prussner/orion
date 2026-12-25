@@ -1,13 +1,13 @@
-import { addDays, dateParts, isBefore, plainDate, type PlainDate } from "@/core/finance";
+import { addDays, isBefore, plainDate, type PlainDate } from "@/core/finance";
 import type { CorporateActionsRepository, CorporateActionSyncTarget } from "@/core/db/repositories/corporate-actions";
 import { ProviderError, type CorporateActionsProvider } from "@/core/marketdata";
 import { PermanentJobError, type JobHandler } from "../runner";
-import { eodhdSymbol } from "./sync-prices";
+import { eodhdSymbol, isSunday } from "./sync-prices";
 
 export const SYNC_CORPORATE_ACTIONS_JOB = "sync-corporate-actions";
 
 /**
- * EODHD's free plan allows 20 calls a day and the price sync uses up to 15 on
+ * EODHD's free plan allows 20 calls a day and the price sync uses up to 18 on
  * weekdays. On Sunday mornings (Sydney) the price sync has nothing new to
  * fetch, so this job runs then: two calls (dividends, splits) per security.
  */
@@ -16,12 +16,6 @@ export const CORPORATE_ACTION_CALLS_PER_RUN = 14;
 export const CORPORATE_ACTION_OVERLAP_DAYS = 30;
 /** A security checked this recently is skipped. */
 export const CORPORATE_ACTION_RECHECK_DAYS = 6;
-
-/** True for a Sunday. */
-export function isSunday(day: PlainDate): boolean {
-  const { year, month, day: d } = dateParts(day);
-  return new Date(Date.UTC(year, month - 1, d)).getUTCDay() === 0;
-}
 
 /** The days to read: from the first trade (first time) or 30 days before the last check, to yesterday. */
 export function corporateActionRange(target: Pick<CorporateActionSyncTarget, "firstTradeDate" | "checkedTo">, day: PlainDate): { from: PlainDate; to: PlainDate } {

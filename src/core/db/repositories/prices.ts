@@ -115,6 +115,9 @@ export function pricesRepository(db: Database) {
           select security_id, true as held from transactions where security_id is not null
           union all select related_security_id, true from transactions where related_security_id is not null
           union all select security_id, false from watchlist_items
+          -- Researched or valued companies need today's price beside their value, followed or not.
+          union all select security_id, false from research_reports
+          union all select security_id, false from valuation_versions
           -- Account benchmarks need daily prices like holdings (risk figures).
           union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
           -- Recorded picks and their benchmarks are measured later (D-052).

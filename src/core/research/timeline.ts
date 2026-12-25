@@ -76,6 +76,14 @@ const VERDICT_WORDS: Record<string, string> = { checked: "checked and current", 
 const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const dateOf = (d: Date) => d.toISOString().slice(0, 10);
 
+/** "Insider trade: Form 4: ...", and a title that already opens with its kind is not given it twice. */
+function eventTitle(e: OrionEvent): string {
+  const kind = KIND_NAMES[e.kind] ?? "Event";
+  const form = typeof e.details.form === "string" ? e.details.form : null;
+  const title = form && /^\d/.test(form) && e.title.startsWith(`${form}:`) ? `Form ${e.title}` : e.title;
+  return title.toLowerCase().startsWith(kind.toLowerCase()) ? title : `${kind}: ${title}`;
+}
+
 function eventItem(e: OrionEvent, securityId: string): TimelineItem {
   const kind = e.kind === "insider_trade" ? "insider_trade" : "event";
   // A shared link is someone's view; a company's own guidance is guidance; everything else filed or announced is a fact as reported.
@@ -86,7 +94,7 @@ function eventItem(e: OrionEvent, securityId: string): TimelineItem {
     kind,
     date: e.occurredOn,
     recordedAt: e.retrievedAt,
-    title: `${KIND_NAMES[e.kind] ?? "Event"}: ${e.title}`,
+    title: eventTitle(e),
     detail: null,
     label,
     source: e.manual ? (e.sourceDescription ?? "Entered by hand") : eventSourceName(e.source, e.details),

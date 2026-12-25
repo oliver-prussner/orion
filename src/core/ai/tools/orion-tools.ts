@@ -107,7 +107,10 @@ const getPortfolio = defineTool({
             weight: a.weights.find((w) => w.securityId === h.securityId)?.weight ?? null,
           };
         }),
-        cash: a.ledger?.cash ?? null,
+        // Without deposits recorded, the ledger's cash is only what trades cost, not money in the account.
+        ...(a.events.some((e) => e.type === "deposit")
+          ? { cash: a.ledger?.cash ?? null }
+          : { cash: null, cashNote: "Unknown: no deposits are recorded for this account, so Orion cannot work out its cash." }),
       })),
     };
   },

@@ -30,6 +30,10 @@ describe("statementDraftsRepository", () => {
     expect(await repo.pending()).toEqual([]);
     expect((await repo.get(a.id))?.status).toBe("imported");
 
+    // The page says what was imported lately; discarded and older ones are left out.
+    expect((await repo.importedSince(new Date("2026-12-19T00:00:00Z"))).map((d) => d.id)).toEqual([a.id]);
+    expect(await repo.importedSince(new Date("2026-12-20T00:00:00Z"))).toEqual([]);
+
     const audit = await client.query<{ action: string; after: { status?: string; source?: string } }>(
       "select action, after from audit_log where entity_type = 'statement_drafts' and entity_id = $1 order by created_at",
       [a.id],

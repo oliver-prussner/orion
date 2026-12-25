@@ -10,6 +10,7 @@ import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { saveAllScoreDraftsAction } from "./score-actions";
@@ -55,19 +56,33 @@ export function ResearchPage() {
   );
 }
 
+/** How long the page keeps showing scores saved from proposals. */
+const SAVED_SHOWN_MS = 7 * 24 * 3600 * 1000;
+
 async function ResearchContent() {
   await connection();
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [reports, stale, scoreDrafts] = await Promise.all([researchRepository(db, user.id).listReports(), loadStaleResearch(db, user.id, today), scoreDraftsRepository(db, user.id).pending()]);
-  const draftLabels = await securityMasterRepository(db).findByIdsWithExchange([...new Set(scoreDrafts.map((d) => d.securityId))]);
+  const scoreDraftsRepo = scoreDraftsRepository(db, user.id);
+  const [reports, stale, scoreDrafts, savedDrafts] = await Promise.all([
+    researchRepository(db, user.id).listReports(),
+    loadStaleResearch(db, user.id, today),
+    scoreDraftsRepo.pending(),
+    scoreDraftsRepo.usedSince(new Date(new Date().getTime() - SAVED_SHOWN_MS)),
+  ]);
+  const [draftLabels, scores] = await Promise.all([
+    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts].map((d) => d.securityId))]),
+    scoreRunsRepository(db, user.id).latestBySecurity([...new Set(savedDrafts.map((d) => d.securityId))]),
+  ]);
+  const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
     <div className="mt-8 flex flex-col gap-10">
+      <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />
+      <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
       <StaleQueue items={stale} />
-      <ScoreDraftsWaiting drafts={scoreDrafts} labels={new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]))} />
       <div>
         <h2 className="mb-3 text-lg font-semibold">Research library</h2>
         {reports.length === 0 ? <Notice>No research yet. Make the instructions below, run them in Claude, then import the file.</Notice> : <ReportTable reports={reports} today={today} />}
@@ -226,6 +241,31 @@ function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[];
           Save all {ordered.length} as my scores
         </button>
       </form>
+    </section>
+  );
+}
+
+/** The scores saved from proposals in the last week, so pressing Save all shows what it did. */
+function SavedScores({ drafts, labels, scores }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string>; scores: ReadonlyMap<string, { quality?: ScoreRun; opportunity?: ScoreRun }> }) {
+  if (drafts.length === 0) return null;
+  const rows = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", ...scores.get(id) })).sort((a, b) => a.label.localeCompare(b.label));
+  const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? `not enough evidence yet (grade ${run.grade})` : `${run.total.toFixed(1)} of 100 (grade ${run.grade})`);
+  return (
+    <section aria-labelledby="saved-scores">
+      <h2 id="saved-scores" className="text-lg font-semibold">
+        Scores you saved this week
+      </h2>
+      <p className="mb-3 mt-1 text-sm text-muted">Quality asks whether it is a good company; opportunity asks whether buying now is likely to reward the risk. A pick needs both.</p>
+      <ul className="list-disc pl-5 text-sm" aria-labelledby="saved-scores">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <Link href={`/research/security/${r.id}#scores`} className="underline">
+              {r.label}
+            </Link>
+            : quality {text(r.quality)}, opportunity {text(r.opportunity)}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }

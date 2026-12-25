@@ -7,6 +7,8 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { plainDate } from "@/core/finance";
+import { CORPORATE_ACTION_CALLS_PER_RUN } from "@/core/jobs/handlers/sync-corporate-actions";
+import { PRICE_CALLS_ON_SUNDAY } from "@/core/jobs/handlers/sync-prices";
 import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, lastTradingDayBefore, syncPricesHandler } from "@/core/jobs";
 import { EodhdProvider } from "@/core/marketdata";
 import { createTestDatabase, createUser } from "./test-database";
@@ -65,6 +67,22 @@ function runner(callsPerRun?: number) {
 }
 
 describe("sync-prices job", () => {
+  it("also prices a researched company nobody holds or watches", async () => {
+    const added = await client.query<{ id: string }>(
+      `insert into securities (exchange_id, ticker, name, type, currency) select id, 'RES', 'Test RES', 'stock', currency from exchanges where code = 'ASX' returning id`,
+    );
+    await client.query("insert into research_reports (user_id, security_id) values ($1, $2)", [ALICE, added.rows[0]!.id]);
+    const t = runner();
+    await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toContain("/api/eod/RES.AU");
+    expect(calls[0]).toBe("/api/eod/HLD.AU");
+  });
+
+  it("makes only a few calls on a Sunday, when dividends and splits are read", () => {
+    expect(PRICE_CALLS_ON_SUNDAY + CORPORATE_ACTION_CALLS_PER_RUN).toBeLessThanOrEqual(20);
+  });
+
   it("prices held securities first, then watchlist ones, skipping delisted ones", async () => {
     const t = runner();
     const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });

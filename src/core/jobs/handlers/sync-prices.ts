@@ -5,8 +5,10 @@ import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SYNC_PRICES_JOB = "sync-prices";
 
-/** EODHD's free plan allows 20 calls a day; keep 5 for hand-run checks. */
-export const PRICE_CALLS_PER_RUN = 15;
+/** EODHD's free plan allows 20 calls a day; keep 1 for Saturday's ASX symbol list and 1 for a hand-run check. */
+export const PRICE_CALLS_PER_RUN = 18;
+/** On Sundays the corporate actions job needs most of the day's calls, so prices left over from Saturday get only a few. */
+export const PRICE_CALLS_ON_SUNDAY = 5;
 /** History fetched for a security with no stored prices (the free plan's limit). */
 export const PRICE_HISTORY_DAYS = 365;
 /** Days re-read before the latest stored close, so provider corrections are picked up. */
@@ -34,13 +36,19 @@ export function lastTradingDayBefore(day: PlainDate): PlainDate {
   }
 }
 
+/** True for a Sunday. */
+export function isSunday(day: PlainDate): boolean {
+  const { year, month, day: d } = dateParts(day);
+  return new Date(Date.UTC(year, month - 1, d)).getUTCDay() === 0;
+}
+
 type Outcome =
   | { status: "stored"; symbol: string; from: PlainDate; written: number }
   | { status: "failed"; symbol: string; reason: string };
 
 /**
  * Daily job (#18): stores end-of-day prices for every security in a portfolio
- * or on a watchlist, and every account benchmark, within the provider's daily call limit. Held securities and
+ * or on a watchlist, every company researched or valued, and every account benchmark, within the provider's daily call limit. Held securities and
  * those longest without a price go first; the rest wait for the next run.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.
@@ -66,7 +74,7 @@ export function syncPricesHandler(deps: {
 
     const targets = await deps.prices.syncTargets(deps.providerId);
     const due = targets.filter((t) => t.latestDate === null || isBefore(t.latestDate, newest));
-    const budget = deps.callsPerRun ?? PRICE_CALLS_PER_RUN;
+    const budget = deps.callsPerRun ?? (isSunday(day) ? PRICE_CALLS_ON_SUNDAY : PRICE_CALLS_PER_RUN);
     const results: Record<string, Outcome> = {};
     const unknown: string[] = [];
     let calls = 0;

@@ -1,6 +1,7 @@
 import { and, desc, eq, gte, inArray, isNull, lte, notInArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, type Materiality, type PlainDate } from "@/core/finance";
+import { readMateriality } from "@/core/events/routine";
 import type * as schema from "../schema";
 import { auditLog, entities, eventLinks, events, exchanges, securities } from "../schema";
 
@@ -126,7 +127,7 @@ async function withSecurities(db: Database, rows: readonly EventRow[]): Promise<
     publishedAt: r.publishedAt,
     retrievedAt: r.retrievedAt,
     title: r.title,
-    materiality: r.materiality,
+    materiality: readMateriality(r.source, r.title, r.materiality),
     status: r.status,
     source: r.source,
     sourceDescription: r.sourceDescription,

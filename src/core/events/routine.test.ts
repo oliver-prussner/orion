@@ -1,0 +1,45 @@
+import { describe, expect, it } from "vitest";
+import { plainDate } from "@/core/finance";
+import { readMateriality, withoutRepeats } from "./routine";
+
+const FF = "financial-filings";
+const sec = { id: "s1", ticker: "MUM", name: "MADE-UP MINING LIMITED", exchangeCode: "ASX" };
+const event = (id: string, title: string, source = FF, url = `https://example.com/${id}`) => ({ id, title, source, url, occurredOn: plainDate("2026-12-23"), securities: [sec] });
+
+describe("readMateriality", () => {
+  it.each(["MUM Cleansing Notice - A Person", "Application for quotation of securities - MUM", "Notification regarding unquoted securities - MUM", "Notice under Section 708A"])(
+    "treats %s as routine",
+    (title) => expect(readMateriality(FF, title, "material")).toBe("info"),
+  );
+
+  it("caps a standard director form at notable but leaves a headline about a sale alone", () => {
+    expect(readMateriality(FF, "Change of Director's Interest Notice x 6", "material")).toBe("notable");
+    expect(readMateriality(FF, "Sale of 755,000 shares each by founders", "material")).toBe("material");
+  });
+
+  it("keeps raisings, deals and other sources as stored", () => {
+    expect(readMateriality(FF, "Proposed issue of securities - MUM", "notable")).toBe("notable");
+    expect(readMateriality(FF, "Acquisition of Example Project", "material")).toBe("material");
+    expect(readMateriality("manual", "Cleansing Notice", "material")).toBe("material");
+  });
+});
+
+describe("withoutRepeats", () => {
+  const ids = (events: ReturnType<typeof event>[]) => withoutRepeats(events).map((e) => e.id);
+
+  it("counts one headline once, with or without the company's name in front", () => {
+    expect(ids([event("a", "Class Action"), event("b", "Made-up Mining Limited: Class Action"), event("c", "Update: Class Action")])).toEqual(["a", "c"]);
+  });
+
+  it("keeps the same headline on another day or for another company", () => {
+    const later = { ...event("b", "Class Action"), occurredOn: plainDate("2026-12-24") };
+    const other = { ...event("c", "Class Action"), securities: [{ ...sec, id: "s2" }] };
+    expect(ids([event("a", "Class Action"), later, other])).toEqual(["a", "b", "c"]);
+  });
+
+  it("shows what a notice says instead of the bare form, and the form when the notice could not be read", () => {
+    const url = "https://example.com/n1";
+    expect(ids([event("form", "Becoming a substantial holder", FF, url), event("read", "Example Fund holds 5.1% (new substantial holder)", "asx-notices", url)])).toEqual(["read"]);
+    expect(ids([event("form", "Change of Director's Interest Notice", FF, url), event("read", "Director's interest notice not read: a field is missing", "asx-notices", url)])).toEqual(["form"]);
+  });
+});
