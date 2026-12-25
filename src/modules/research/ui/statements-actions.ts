@@ -94,28 +94,52 @@ export async function statementsImportAction(_prev: StatementsImportState, form:
 
 const DraftId = z.uuid();
 
+type Drafts = ReturnType<typeof statementDraftsRepository>;
+
+/** Imports one pending draft; false (draft left pending, page shows why) when it no longer passes the checks. */
+async function importDraft(db: ReturnType<typeof getDb>, userId: string, drafts: Drafts, id: string): Promise<boolean> {
+  const draft = await drafts.get(id);
+  if (!draft || draft.status !== "pending") return false;
+  try {
+    const result = await importStatementsFile(
+      { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, userId) },
+      userId,
+      draft.body,
+      `Orion connector draft ${draft.id}`,
+    );
+    await drafts.markImported(draft.id);
+    revalidatePath(`/research/security/${result.securityId}`);
+    return true;
+  } catch (error) {
+    if (!(error instanceof StatementsImportError)) throw error;
+    return false;
+  }
+}
+
 /** Imports a statements draft saved through the connector (T14, D-035), after ollie compared it with the report. */
 export async function importStatementsDraftAction(form: FormData): Promise<void> {
   const user = await signedInUser();
   const id = DraftId.safeParse(form.get("id"));
   if (!user || !id.success) return;
   const db = getDb();
+  await importDraft(db, user.id, statementDraftsRepository(db, user.id), id.data);
+  revalidatePath("/research/statements");
+}
+
+/**
+ * Imports every draft listed on the page when ollie pressed "Import all", oldest
+ * first, so a later report's figures replace an earlier one's. Only the ids the
+ * page showed are imported; a draft saved since then waits for the next look.
+ */
+export async function importAllStatementsDraftsAction(form: FormData): Promise<void> {
+  const user = await signedInUser();
+  const ids = z.array(DraftId).max(100).safeParse(form.getAll("id"));
+  if (!user || !ids.success) return;
+  const db = getDb();
   const drafts = statementDraftsRepository(db, user.id);
-  const draft = await drafts.get(id.data);
-  if (!draft || draft.status !== "pending") return;
-  try {
-    const result = await importStatementsFile(
-      { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, user.id) },
-      user.id,
-      draft.body,
-      `Orion connector draft ${draft.id}`,
-    );
-    await drafts.markImported(draft.id);
-    revalidatePath(`/research/security/${result.securityId}`);
-  } catch (error) {
-    // A draft that no longer passes the checks stays pending; the page shows its problems.
-    if (!(error instanceof StatementsImportError)) throw error;
-  }
+  const shown = new Set(ids.data);
+  const oldestFirst = (await drafts.pending()).filter((d) => shown.has(d.id)).reverse();
+  for (const draft of oldestFirst) await importDraft(db, user.id, drafts, draft.id);
   revalidatePath("/research/statements");
 }
 

@@ -10,6 +10,9 @@ import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { saveAllScoreDraftsAction } from "./score-actions";
 
 export function ResearchPage() {
   return (
@@ -58,11 +61,13 @@ async function ResearchContent() {
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [reports, stale] = await Promise.all([researchRepository(db, user.id).listReports(), loadStaleResearch(db, user.id, today)]);
+  const [reports, stale, scoreDrafts] = await Promise.all([researchRepository(db, user.id).listReports(), loadStaleResearch(db, user.id, today), scoreDraftsRepository(db, user.id).pending()]);
+  const draftLabels = await securityMasterRepository(db).findByIdsWithExchange([...new Set(scoreDrafts.map((d) => d.securityId))]);
 
   return (
     <div className="mt-8 flex flex-col gap-10">
       <StaleQueue items={stale} />
+      <ScoreDraftsWaiting drafts={scoreDrafts} labels={new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]))} />
       <div>
         <h2 className="mb-3 text-lg font-semibold">Research library</h2>
         {reports.length === 0 ? <Notice>No research yet. Make the instructions below, run them in Claude, then import the file.</Notice> : <ReportTable reports={reports} today={today} />}
@@ -192,3 +197,35 @@ function StaleQueue({ items }: { items: readonly StaleItem[] }) {
   );
 }
 
+
+/** Score proposals Claude saved through the connector, with one button to save them all as ollie's own scores. */
+function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string> }) {
+  if (drafts.length === 0) return null;
+  const ordered = [...drafts.filter((d) => d.kind === "quality"), ...drafts.filter((d) => d.kind === "opportunity")];
+  return (
+    <section aria-labelledby="score-drafts">
+      <h2 id="score-drafts" className="text-lg font-semibold">
+        Score proposals waiting for you
+      </h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        Judgements Claude proposed through the Orion connector, each with its reasons. Open a company to check or change one in the score form, or save them all as proposed. Orion still measures its own factors from stored statements, valuations and prices.
+      </p>
+      <form action={saveAllScoreDraftsAction} aria-label="Save all score proposals" className="text-sm">
+        <ul className="list-disc pl-5" aria-label="Score proposals">
+          {ordered.map((d) => (
+            <li key={d.id}>
+              <Link href={`/research/security/${d.securityId}#scores`} className="underline">
+                {labels.get(d.securityId) ?? "Unknown security"}
+              </Link>
+              : {d.kind} score ({d.templateId}), {Object.keys(d.judgements).length} judgements and {Object.keys(d.metrics).length} figures proposed
+              <input type="hidden" name="draftId" value={d.id} />
+            </li>
+          ))}
+        </ul>
+        <button type="submit" className="mt-2 rounded border border-border px-3 py-1.5">
+          Save all {ordered.length} as my scores
+        </button>
+      </form>
+    </section>
+  );
+}
