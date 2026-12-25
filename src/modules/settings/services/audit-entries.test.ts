@@ -8,6 +8,12 @@ describe("audit entry labels", () => {
     expect(actionLabel("update")).toBe("Changed");
     expect(actorLabel("system")).toBe("Orion");
   });
+
+  it("names Claude for drafts the connector created, and ollie for what was done with them", () => {
+    expect(actorLabel("user", { action: "create", entityType: "score_drafts" })).toBe("Claude, through your connector");
+    expect(actorLabel("user", { action: "update", entityType: "score_drafts" })).toBe("You");
+    expect(actorLabel("user", { action: "create", entityType: "score_runs" })).toBe("You");
+  });
 });
 
 describe("fieldChanges", () => {

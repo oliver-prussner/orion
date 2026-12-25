@@ -109,7 +109,7 @@ function EntriesTable({ entries, timeZone }: { entries: AuditEntryRow[]; timeZon
           return (
             <tr key={e.id} className="border-t border-border align-top">
               <td className="py-2 pr-4 whitespace-nowrap">{when.format(e.occurredAt)}</td>
-              <td className="py-2 pr-4">{actorLabel(e.actor)}</td>
+              <td className="py-2 pr-4">{actorLabel(e.actor, e)}</td>
               <td className="py-2 pr-4">
                 {actionLabel(e.action)} {entityLabel(e.entityType).toLowerCase()}
                 {e.context && <div className="text-xs text-muted">{e.context}</div>}

@@ -145,6 +145,16 @@ describe("dashboard data", () => {
     expect(valued.gaps[0]).toMatchObject({ held: true, watched: true, withinRange: false });
     expect((await loadDashboard(db, BOB, AS_OF)).gaps).toEqual([]); // never another user's valuations
 
+    expect(data.waitingScores).toBe(0);
+    await client.query(
+      `insert into score_drafts (user_id, security_id, kind, template_id, judgements, metrics, source, status, decided_at)
+       values ($1, $2, 'opportunity', 'opportunity', '{}', '{}', 'test', 'pending', null), ($1, $2, 'opportunity', 'opportunity', '{}', '{}', 'test', 'discarded', now()),
+              ($1, $2, 'quality', 'quality-standard', '{}', '{}', 'test', 'pending', null)`,
+      [ALICE, s1],
+    );
+    expect((await loadDashboard(db, ALICE, AS_OF)).waitingScores).toBe(1); // pending opportunity proposals only
+    expect((await loadDashboard(db, BOB, AS_OF)).waitingScores).toBe(0);
+
     expect(data.watchlistCount).toBe(1);
     expect(data.moves.map((m) => [m.ticker, m.sinceAdded?.toFixed(4) ?? m.pending])).toEqual([
       ["DA1", "0.1364"], // 12.50 / 11 - 1
