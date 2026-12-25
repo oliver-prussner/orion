@@ -22,6 +22,7 @@
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
  *              companies: prints percentiles only, used to set the filing-wording cut-offs (SEC_USER_AGENT)
+ *   shorts-scan  How often short positions jump or collapse on the ASX, from ASIC's daily reports: counts only
  *   schedule-13d  Which fields 13D filings carry, from SEC's daily indexes: tag names and counts only (SEC_USER_AGENT)
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
@@ -42,11 +43,12 @@ import {
   trimCompanyFacts,
 } from "./summarise.ts";
 import { measureInsiderScan } from "./insider-scan.ts";
+import { measureShortsScan } from "./shorts-scan.ts";
 import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -273,6 +275,11 @@ async function main(): Promise<void> {
     }
     case "insider-scan": {
       log({ provider: "sec-edgar", what: "insider buying across the market", ...(await measureInsiderScan(process.env.SEC_USER_AGENT ?? "", today)) });
+      results.push(true);
+      break;
+    }
+    case "shorts-scan": {
+      log({ provider: "asic", what: "short position jumps", ...(await measureShortsScan(today)) });
       results.push(true);
       break;
     }
