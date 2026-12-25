@@ -6,16 +6,17 @@
  * Prints totals only: the log is public, so no company is ever named.
  *
  * SIGNALS_DIR holds: fails/*.txt (fails-to-deliver files), form345/<quarter>/*.tsv
- * (insider data sets) and submissions/*.json (each company's list of filings).
+ * (insider data sets), submissions/*.json (each company's list of filings) and
+ * float/*.json (value of shares held by the public, from annual reports).
  */
 import { createReadStream, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { describe, expect, it } from "vitest";
 import { addDays, compareDates, plainDate, toDecimal, type PlainDate } from "@/core/finance";
-import { dayToDate, epochDay, parseFailsLine, readInsiderOwners, readInsiderPurchases, readInsiderSubmissions, type Form4Summary, type InsiderSubmission } from "@/core/marketdata";
+import { dayToDate, epochDay, parseFailsLine, parseSecFrame, readInsiderOwners, readInsiderPurchases, readInsiderSubmissions, type Form4Summary, type InsiderSubmission } from "@/core/marketdata";
 import { insiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
-import { averageShare, PriceBook, summariseBacktest, withoutRepeats, type BacktestEvent } from "@/core/research/signal-backtest";
+import { averageShare, PriceBook, SIZE_BANDS, sizeBand, summariseBacktest, withoutRepeats, type BacktestEvent, type MonthAverage, type SizeBand } from "@/core/research/signal-backtest";
 import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 
 const dir = process.env.SIGNALS_DIR ?? "";
@@ -55,10 +56,31 @@ describe.runIf(dir)("signal rules on US history (SEC data)", () => {
     const tickers = new Map<string, { filedOn: PlainDate; symbol: string }[]>();
     for (const s of submissions) if (s.symbol) push(tickers, s.cik, { filedOn: s.filedOn, symbol: s.symbol });
     for (const list of tickers.values()) list.sort((a, b) => compareDates(a.filedOn, b.filedOn));
+    const latest = <T>(list: readonly T[] | undefined, dateOf: (t: T) => string, on: PlainDate): T | undefined => {
+      let [lo, hi] = [0, list?.length ?? 0];
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (dateOf(list![mid]!) <= on) lo = mid + 1;
+        else hi = mid;
+      }
+      return list?.[lo - 1];
+    };
     const symbolAt = (cik: string, on: PlainDate): string | null => {
-      const last = (tickers.get(cik) ?? []).filter((t) => compareDates(t.filedOn, on) <= 0).at(-1);
+      const last = latest(tickers.get(cik), (t) => t.filedOn, on);
       return last && compareDates(last.filedOn, addDays(on, -TICKER_DAYS)) >= 0 ? last.symbol : null;
     };
+
+    // Size: the value of shares held by the public on the last date an annual report gave before then.
+    const floats = new Map<string, { end: string; band: SizeBand }[]>();
+    for (const f of readdirSync(join(dir, "float"))) {
+      for (const r of parseSecFrame({ body: readFileSync(join(dir, "float", f), "utf8") }).rows) if (r.value.gt(0)) push(floats, r.cik, { end: r.end, band: sizeBand(r.value) });
+    }
+    for (const list of floats.values()) list.sort((a, b) => a.end.localeCompare(b.end));
+    const sizeAt = (cik: string, on: PlainDate): SizeBand | null => {
+      const last = latest(floats.get(cik), (x) => x.end, on);
+      return last && last.end >= addDays(on, -TICKER_DAYS) ? last.band : null;
+    };
+    console.log(`${floats.size} companies with a size`);
 
     const book = new PriceBook(new Set(["SPY", "IWM", ...submissions.flatMap((s) => (s.symbol ? [s.symbol] : []))]));
     const files = readdirSync(join(dir, "fails")).sort();
@@ -74,8 +96,7 @@ describe.runIf(dir)("signal rules on US history (SEC data)", () => {
       }
     }
     book.build();
-    const companies = book.companies().length;
-    console.log(`${files.length} price files: ${rows} prices to ${dayToDate(lastDay)}, ${companies} companies kept, ${book.splits} splits, ${book.links} CUSIP changes, ${book.glitches} wrong-looking prices left out`);
+    console.log(`${files.length} price files: ${rows} prices to ${dayToDate(lastDay)}, ${book.size} securities kept, ${book.splits} splits, ${book.links} CUSIP changes, ${book.glitches} wrong-looking prices left out`);
     // Only signals whose year is over.
     const to = addDays(plainDate(dayToDate(lastDay)), -375);
 
@@ -89,7 +110,7 @@ describe.runIf(dir)("signal rules on US history (SEC data)", () => {
     let noTicker = 0;
     const add = (rule: string, cik: string, on: PlainDate) => {
       const symbol = symbolAt(cik, on);
-      if (symbol) events[rule]!.push({ company: cik, symbol, day: epochDay(on) });
+      if (symbol) events[rule]!.push({ company: cik, symbol, size: sizeAt(cik, on), day: epochDay(on) });
       else noTicker += 1;
     };
     for (const [cik, filings] of buys) {
@@ -129,12 +150,22 @@ describe.runIf(dir)("signal rules on US history (SEC data)", () => {
 
     const months: string[] = [];
     for (let y = 2010; y <= Number(to.slice(0, 4)); y += 1) for (let m = 1; m <= 12; m += 1) if (`${y}-${String(m).padStart(2, "0")}` <= to.slice(0, 7)) months.push(`${y}-${String(m).padStart(2, "0")}`);
-    const average = averageShare(book, index, months, new Set([index, small]));
-    const usual = [1, 3, 6, 12].map((h) => {
-      const all = months.flatMap((m) => average.get(`${m}|${h}`) ?? []);
-      return { months: h, shares: Math.round(all.reduce((s, a) => s + a.count, 0) / all.length), mean: all.reduce((s, a) => s.plus(a.mean), toDecimal(0)).dividedBy(all.length).toFixed(4) };
-    });
-    console.log(`Average share less SPY: ${JSON.stringify(usual)}`);
+    const average = new Map<string, MonthAverage>();
+    for (const m of months) {
+      const first = plainDate(`${m}-01`);
+      const listed = [...tickers.keys()].flatMap((cik) => {
+        const symbol = symbolAt(cik, first);
+        const series = symbol ? book.find(symbol, epochDay(first) - 1) : null;
+        return series && series !== index && series !== small ? [{ series, size: sizeAt(cik, first) }] : [];
+      });
+      for (const [k, v] of averageShare(index, m, listed)) average.set(k, v);
+    }
+    for (const size of [...SIZE_BANDS.map((b) => b.band), "all"]) {
+      for (const h of [1, 3, 6, 12]) {
+        const all = months.flatMap((m) => average.get(`${m}|${h}|${size}`) ?? []);
+        if (all.length > 0) console.log(`AVERAGE ${size} ${h} months: ${Math.round(all.reduce((s, a) => s + a.count, 0) / all.length)} shares a month, ${all.reduce((s, a) => s.plus(a.mean), toDecimal(0)).dividedBy(all.length).toFixed(4)} against SPY`);
+      }
+    }
 
     const report: Record<string, unknown> = {};
     for (const [rule, all] of Object.entries(events)) {
@@ -149,6 +180,10 @@ describe.runIf(dir)("signal rules on US history (SEC data)", () => {
       print("all", kept);
       print("2010-2017", kept.filter((e) => e.day < half));
       print("2018-", kept.filter((e) => e.day >= half));
+      for (const { band } of SIZE_BANDS) {
+        print(`${band}`, kept.filter((e) => e.size === band));
+        print(`${band} 2018-`, kept.filter((e) => e.size === band && e.day >= half));
+      }
       print("against IWM", kept, small, new Map());
     }
     writeFileSync(join(dir, "report.json"), JSON.stringify({ to, report }, null, 1));

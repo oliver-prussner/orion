@@ -82,7 +82,7 @@ jobs:
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: |
           if [ -z "$SEC_USER_AGENT" ]; then echo "::error::The SEC_USER_AGENT repository secret is not set."; exit 1; fi
-          D="$RUNNER_TEMP/signals"; mkdir -p "$D/fails" "$D/form345" "$D/submissions" "$D/zip"
+          D="$RUNNER_TEMP/signals"; mkdir -p "$D/fails" "$D/form345" "$D/submissions" "$D/float" "$D/zip"
           # First address that has the file; one request at a time, under SEC's limit of 10 a second.
           get() { out="$1"; shift; for u in "$@"; do sleep 0.2; if curl --fail --silent --retry 3 --retry-delay 10 -A "$SEC_USER_AGENT" -o "$out" "$u"; then return 0; fi; done; return 1; }
           S=https://www.sec.gov/files; NOW=$(date -u +%Y%m); missing=0
@@ -97,6 +97,9 @@ jobs:
               unzip -q -j -o "$D/zip/$n.zip" '*SUBMISSION.tsv' '*REPORTINGOWNER.tsv' '*NONDERIV_TRANS.tsv' -d "$D/form345/$n"; else echo "no insider file $n"; fi
           done; done
           rm -rf "$D/zip"
+          for y in $(seq 2009 "$(date -u +%Y)"); do for q in 1 2 3 4; do
+            get "$D/float/$y$q.json" "https://data.sec.gov/api/xbrl/frames/dei/EntityPublicFloat/USD/CY${y}Q${q}I.json" || { echo "no size file $y q$q"; rm -f "$D/float/$y$q.json"; }
+          done; done
           curl --fail --silent --show-error --retry 3 --retry-delay 20 -A "$SEC_USER_AGENT" -o "$RUNNER_TEMP/submissions.zip" https://www.sec.gov/Archives/edgar/daily-index/bulkdata/submissions.zip
           # Only companies with insider filings, about 15,000 of the 900,000 lists.
           python3 - "$RUNNER_TEMP/submissions.zip" "$D" <<'PY'

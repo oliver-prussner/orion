@@ -43,8 +43,6 @@ export class PriceBook {
   private readonly raw = new Map<string, RawSeries>();
   private readonly byCusip = new Map<string, PriceSeries>();
   private readonly bySymbol = new Map<string, { cusip: string; first: EpochDay; last: EpochDay }[]>();
-  /** CUSIPs that carry on another one's series. */
-  private readonly continued = new Set<string>();
   private built = false;
   splits = 0;
   links = 0;
@@ -92,10 +90,7 @@ export class PriceBook {
       for (let i = 0; i + 1 < list.length; i += 1) {
         const [a, b] = [list[i]!, list[i + 1]!];
         const end = clean.get(a.cusip)!.days.at(-1)!;
-        if (a.last === end && b.first > end && b.first - end <= LINK_DAYS && !next.has(a.cusip)) {
-          next.set(a.cusip, b.cusip);
-          this.continued.add(b.cusip);
-        }
+        if (a.last === end && b.first > end && b.first - end <= LINK_DAYS && !next.has(a.cusip)) next.set(a.cusip, b.cusip);
       }
     }
     for (const cusip of clean.keys()) {
@@ -134,9 +129,8 @@ export class PriceBook {
     return hit ? this.byCusip.get(hit.cusip)! : null;
   }
 
-  /** Every company once. */
-  companies(): PriceSeries[] {
-    return [...this.byCusip].filter(([cusip]) => !this.continued.has(cusip)).map(([, s]) => s);
+  get size(): number {
+    return this.byCusip.size;
   }
 }
 
@@ -199,10 +193,24 @@ export function excessReturn(s: PriceSeries, index: PriceSeries, day: EpochDay, 
   return { status: "done", excess: changeBetween(s, from, to).minus(changeBetween(index, a, b)), ended };
 }
 
+/** Company size when the news came out, by market value in US dollars. Small companies behave unlike large ones. */
+export const SIZE_BANDS = [
+  { band: "small", from: "0", label: "under US$300 million" },
+  { band: "medium", from: "300000000", label: "US$300 million to US$2 billion" },
+  { band: "large", from: "2000000000", label: "US$2 billion or more" },
+] as const;
+export type SizeBand = (typeof SIZE_BANDS)[number]["band"];
+
+export function sizeBand(marketValueUsd: Decimal): SizeBand {
+  return [...SIZE_BANDS].reverse().find((b) => marketValueUsd.gte(b.from))?.band ?? "small";
+}
+
 export interface BacktestEvent {
   /** The company, for leaving out repeats. */
   readonly company: string;
   readonly symbol: string;
+  /** Null when its size at the time isn't known. */
+  readonly size: SizeBand | null;
   /** Day the news was public. */
   readonly day: EpochDay;
 }
@@ -240,7 +248,7 @@ export interface BacktestSummary {
   readonly high50: Decimal;
   readonly low80: Decimal;
   readonly high80: Decimal;
-  /** Mean less what the average share did in the same months. */
+  /** Mean less what the average share of the same size did in the same months. */
   readonly meanOverAverageShare: Decimal | null;
   /** Standard error of `mean`, treating each calendar year as one observation group. */
   readonly standardError: Decimal | null;
@@ -277,25 +285,24 @@ export function clusteredError(values: readonly { readonly value: Decimal; reado
 
 const monthOf = (day: EpochDay) => dayToDate(day).slice(0, 7);
 
-/** Average excess of every share in the book bought at the start of each month (`YYYY-MM`). */
-export function averageShare(book: PriceBook, index: PriceSeries, months: readonly string[], skip: ReadonlySet<PriceSeries>): Map<string, MonthAverage> {
-  const out = new Map<string, MonthAverage>();
-  const all = book.companies().filter((s) => !skip.has(s));
-  for (const month of months) {
-    const day = epochDay(`${month}-01`) - 1;
+const averageKey = (month: string, months: OutlookHorizon, size: SizeBand | null) => `${month}|${months}|${size ?? "all"}`;
+
+/** Average excess of the shares listed at the start of one month (`YYYY-MM`), all together and by size, bought then. */
+export function averageShare(index: PriceSeries, month: string, listed: readonly { readonly series: PriceSeries; readonly size: SizeBand | null }[]): Map<string, MonthAverage> {
+  const day = epochDay(`${month}-01`) - 1;
+  const totals = new Map<string, { total: Decimal; count: number }>();
+  for (const { series, size } of listed) {
     for (const h of OUTLOOK_HORIZONS_MONTHS) {
-      let total = toDecimal(0);
-      let count = 0;
-      for (const s of all) {
-        const r = excessReturn(s, index, day, h);
-        if (r.status !== "done") continue;
-        total = total.plus(r.excess);
-        count += 1;
+      const r = excessReturn(series, index, day, h);
+      if (r.status !== "done") continue;
+      for (const group of size ? [size, null] : [null]) {
+        const key = averageKey(month, h, group);
+        const t = totals.get(key) ?? { total: toDecimal(0), count: 0 };
+        totals.set(key, { total: t.total.plus(r.excess), count: t.count + 1 });
       }
-      if (count > 0) out.set(`${month}|${h}`, { mean: total.dividedBy(count), count });
     }
   }
-  return out;
+  return new Map([...totals].map(([k, t]) => [k, { mean: t.total.dividedBy(t.count), count: t.count }]));
 }
 
 /** Summary per horizon; null for a horizon with nothing measured. */
@@ -311,7 +318,8 @@ export function summariseBacktest(events: readonly BacktestEvent[], book: PriceB
         continue;
       }
       if (r.ended) ended += 1;
-      const usual = average.get(`${monthOf(e.day)}|${months}`);
+      // Against shares of its own size, or all of them when its size isn't known.
+      const usual = average.get(averageKey(monthOf(e.day), months, e.size));
       results.push({ value: r.excess, group: dayToDate(e.day).slice(0, 4), over: usual ? r.excess.minus(usual.mean) : null });
     }
     if (results.length === 0) return [];
