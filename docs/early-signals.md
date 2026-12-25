@@ -11,13 +11,36 @@ Public news is read by many people within minutes. The effects studies find are 
 1. A job reads a source and stores what happened as an event (kind `public_record` for registers and contracts, `filing` for company filings), with its link.
 2. A rule in `src/core/research/signals.ts` decides whether it is worth a signal: a kind, a direction (opportunity or warning) and the day the news was first public.
 3. The daily job `record-signal-outlooks` writes one estimate per signal and never changes it (`signal_outlooks`).
-   - **Centre:** the average effect a study measured, cut by 58% (the fall McLean and Pontiff found in returns after publication). With no usable study the centre is zero.
+   - **Centre:** for a US company of known size and a tested rule, the average of Orion's own test on past data, moved one standard error towards zero (D-059, below). Otherwise the average effect a study measured, cut by 58% (the fall McLean and Pontiff found in returns after publication). With neither, zero.
    - **Width:** the share's own price moves over the past year, or an assumed 60% a year when too few prices are stored.
 4. After 1, 3, 6 and 12 months the share's return from the first close after the estimate is compared with an index fund on the same market.
 5. From ten measured results of a kind, Orion's own average starts to move the centre of later estimates; the study counts as 20 results. Below 20 results Orion says it is too early to judge.
 6. Claude then looks up why a signal was right or wrong and saves one main cause with its sources (D-055). A cause shared by five different signals is shown as a lesson beside new ones.
 
 There is no 24-hour or 7-day mark: over days, a share's ordinary moves drown any effect this small.
+
+## Orion's own test on past data (backtest)
+
+Four US rules were run over every filing from January 2010 to November 2025 (D-059). It is history, not Orion's live record. Average against the S&P 500 fund, dividends left out; in brackets, against companies of the same size in the same months. "Beat" is the share of cases that beat the fund.
+
+| Rule | Company worth | Cases (12 months) | After 3 months | After 12 months | Beat over 12 months |
+| --- | --- | --- | --- | --- | --- |
+| Late report | under US$300m | 2,775 | -9.1% (-6.5%) | -27.5% (-19.8%) | 26% |
+| Late report | US$300m to US$2bn | 921 | -5.7% (-3.4%) | -11.4% (-7.0%) | 36% |
+| Late report | US$2bn or more | 327 | -4.0% (-3.4%) | -14.8% (-11.9%) | 34% |
+| Auditor change | under US$300m | 1,724 | -5.7% (-3.8%) | -24.4% (-17.4%) | 27% |
+| Auditor change | US$300m to US$2bn | 754 | -1.4% (-0.3%) | -6.9% (-4.5%) | 37% |
+| Auditor change | US$2bn or more | 298 | -1.4% (-0.4%) | -2.9% (+0.2%) | 38% |
+| Withdrawn figures | under US$300m | 654 | -6.0% (-2.0%) | -13.0% (-3.4%) | 39% |
+| Withdrawn figures | US$300m to US$2bn | 435 | -4.4% (-1.0%) | -7.3% (-2.0%) | 50% |
+| Withdrawn figures | US$2bn or more | 122 | -2.4% (-1.5%) | -12.5% (-9.1%) | 33% |
+| Insiders buying | under US$300m | 8,845 | +0.3% (+2.1%) | -1.4% (+4.1%) | 40% |
+| Insiders buying | US$300m to US$2bn | 7,385 | -0.3% (+0.6%) | -1.5% (+1.4%) | 41% |
+| Insiders buying | US$2bn or more | 6,968 | -0.3% (+0.3%) | -3.4% (-0.7%) | 42% |
+
+What to take from it: a late report was the clearest warning, at every size. An auditor change mattered at small companies and not measurably at large ones. Insider buying helped a little against similar companies when they were small, but not against simply holding the index. The stricter rule for the whole-market scan (three buyers, US$200,000) did no better: 1% to 6% behind the index over a year.
+
+To run it again: the "Backtest" workflow, part `signals` (about 15 minutes), then replace `src/core/research/signal-backtest-data.ts` with the new log's figures. The Australian rules can't be tested for free: no free source has more than a year of ASX prices.
 
 ## Studies behind the estimates
 

@@ -26,6 +26,8 @@ export const OutlookBasisSchema = z.object({
   source: z.object({ label: z.string(), url: z.string() }).nullable(),
   /** Orion's own settled results used in the estimate, per horizon; empty until there are enough. */
   ownResults: z.array(z.object({ months: z.number(), measured: z.number(), averageExcess: z.string() })),
+  /** Orion's test of the rule on past data (D-059), when it set the centre; missing on older estimates. */
+  backtest: z.object({ summary: z.string(), period: z.string() }).optional(),
 });
 export type OutlookBasis = z.infer<typeof OutlookBasisSchema>;
 
@@ -58,6 +60,7 @@ export interface SignalWithoutOutlook {
   readonly kind: string;
   readonly direction: "opportunity" | "warning";
   readonly exchangeCode: string;
+  readonly ticker: string;
   readonly recordedAt: Date;
 }
 
@@ -67,14 +70,14 @@ export function signalOutlooksRepository(db: Database, userId: string) {
     /** Signals that have no estimate yet, oldest first. */
     async waiting(): Promise<SignalWithoutOutlook[]> {
       const rows = await db
-        .select({ s: ideaSignals, exchangeCode: exchanges.code })
+        .select({ s: ideaSignals, exchangeCode: exchanges.code, ticker: securities.ticker })
         .from(ideaSignals)
         .innerJoin(securities, eq(securities.id, ideaSignals.securityId))
         .innerJoin(exchanges, eq(exchanges.id, securities.exchangeId))
         .leftJoin(signalOutlooks, eq(signalOutlooks.signalId, ideaSignals.id))
         .where(and(eq(ideaSignals.userId, userId), isNull(signalOutlooks.id)))
         .orderBy(asc(ideaSignals.createdAt));
-      return rows.map(({ s, exchangeCode }) => ({ signalId: s.id, securityId: s.securityId, kind: s.kind, direction: s.direction as "opportunity" | "warning", exchangeCode, recordedAt: s.createdAt }));
+      return rows.map(({ s, exchangeCode, ticker }) => ({ signalId: s.id, securityId: s.securityId, kind: s.kind, direction: s.direction as "opportunity" | "warning", exchangeCode, ticker, recordedAt: s.createdAt }));
     },
 
     /** Writes an estimate once per signal; a second one is ignored. */
