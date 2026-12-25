@@ -23,7 +23,10 @@ const GROUP_MS = 500;
 /** Form 4s per saved step, so a run cut short carries on where it stopped. */
 const CHUNK = 200;
 
-/** Every weekday has an index except US market holidays; a missing one is reported in the result. */
+/** On a day SEC was closed (or late), the newest index of this many days before it is read instead. */
+const INDEX_LOOKBACK_DAYS = 5;
+
+/** Every weekday has an index except US holidays. */
 function isWeekday(day: PlainDate): boolean {
   const d = new Date(`${day}T00:00:00Z`).getUTCDay();
   return d >= 1 && d <= 5;
@@ -35,6 +38,8 @@ function isWeekday(day: PlainDate): boolean {
  * one company buying on market within 30 days. The strongest one becomes an idea,
  * so ollie hears about companies nobody follows yet. Runs in the Sydney
  * afternoon: SEC publishes a day's index late in the evening, New York time.
+ * After a holiday it reads the last day that has an index: what was already
+ * signalled is skipped, so the next strongest company gets its turn.
  */
 export function scanInsiderBuyingHandler(deps: {
   fetchIndex: (day: PlainDate) => Promise<SecIndexEntry[] | null>;
@@ -70,14 +75,19 @@ export function scanInsiderBuyingHandler(deps: {
     const payload = ctx.job.payload as { day?: unknown } | null;
     if (typeof payload?.day !== "string") throw new PermanentJobError(`${SCAN_INSIDER_BUYING_JOB} payload needs a day (YYYY-MM-DD)`);
     const day = plainDate(payload.day);
-    const filed = addDays(day, -1);
-    if (!isWeekday(filed)) return { filed, skipped: "weekend in the US" };
+    const yesterday = addDays(day, -1);
+    if (!isWeekday(yesterday)) return { filed: yesterday, skipped: "weekend in the US" };
     const users = await deps.users();
     if (users.length === 0) return { skipped: "no users" };
 
     const companies = new Map((await deps.universe.companies()).filter((c) => universeListing(c) !== null).map((c) => [String(Number(c.cik)), c]));
-    const index = await deps.fetchIndex(filed);
-    if (index === null) return { filed, skipped: "SEC has no index for this day (holiday, or not published yet)" };
+    let filed = yesterday;
+    let index = await deps.fetchIndex(filed);
+    for (let back = 1; index === null && back <= INDEX_LOOKBACK_DAYS; back++) {
+      filed = addDays(yesterday, -back);
+      if (isWeekday(filed)) index = await deps.fetchIndex(filed);
+    }
+    if (index === null) return { filed: yesterday, skipped: "SEC has no index for this day or the days before it" };
     const perCompany = new Map<string, number>();
     const form4s = index.filter((e) => e.form === "4" && companies.has(e.cik));
     for (const e of form4s) perCompany.set(e.cik, (perCompany.get(e.cik) ?? 0) + 1);
@@ -88,7 +98,7 @@ export function scanInsiderBuyingHandler(deps: {
     const buying: string[] = [];
     let failed = 0;
     for (let i = 0; i < toRead.length; i += CHUNK) {
-      const r = await ctx.step(`form4:${i}`, async () => {
+      const r = await ctx.step(`form4:${filed}:${i}`, async () => {
         const chunk = await paced(toRead.slice(i, i + CHUNK), deps.fetchSubmission);
         return { ciks: chunk.read.filter((x) => isInsiderPurchase(x.value)).map((x) => x.item.cik), failed: chunk.failed };
       });
@@ -140,6 +150,6 @@ export function scanInsiderBuyingHandler(deps: {
       }
       if (isNew) signals += 1;
     }
-    return { filed, form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, signals, opened };
+    return { filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, signals, opened };
   };
 }
