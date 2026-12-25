@@ -105,5 +105,14 @@ describe("income view", () => {
     });
     expect(v.payments.filter((p) => p.basis === "declared")).toEqual([]);
     expect(v.holdings.find((h) => h.securityId === "Z")!.note).toBe("No dividends in the last 12 months and none declared.");
+    // A holding whose history was never read must not claim there were none.
+    const unread = incomeView({
+      asOf: d("2026-12-20"),
+      baseCurrency: "AUD",
+      accounts: [{ events: paid, ledger: replayLedger("AUD", paid), holdings: [holding("Z", 5, "10", "AUD", "1", 50)] }],
+      dividends: [],
+      unchecked: new Set(["Z"]),
+    });
+    expect(unread.holdings.find((h) => h.securityId === "Z")!.note).toBe("Dividend history not loaded yet, so any dividends are missing here.");
   });
 });

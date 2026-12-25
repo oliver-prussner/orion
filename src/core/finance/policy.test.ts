@@ -48,6 +48,18 @@ describe("checkPolicy (#189)", () => {
     expect([gap.status, gap.offenders]).toEqual(["unknown", ["DDD"]]);
   });
 
+  it("does not call a fund's missing sector or risk tier a gap, but counts what is recorded", () => {
+    // 1,000 fund on the 10,000 book: speculative 3,000 of 11,000 = 27.27%, Materials 6,000 of 11,000 = 54.55%.
+    const fund = { ...pos("ETF", "1000", null, null), fund: true };
+    const limits = { ...none, maxSectorPercent: d(60), maxSpeculativePercent: d(30) };
+    expect(checkPolicy(limits, [...book, fund]).map((r) => [r.rule, r.status, r.actualPercent!.toFixed(2)])).toEqual([
+      ["max_sector", "holds", "54.55"],
+      ["max_speculative", "holds", "27.27"],
+    ]);
+    // A fund recorded as speculative still counts: 4,000 of 11,000 = 36.36%.
+    expect(checkPolicy(limits, [...book, { ...fund, speculative: true }])[1]).toMatchObject({ status: "breaks", offenders: ["CCC", "DDD", "ETF"] });
+  });
+
   it("checks the speculative share, unknown while any tier is missing", () => {
     const r = checkPolicy({ ...none, maxSpeculativePercent: d(25) }, book)[0]!;
     expect([r.status, r.actualPercent!.toFixed(2), r.offenders]).toEqual(["breaks", "30.00", ["CCC", "DDD"]]);

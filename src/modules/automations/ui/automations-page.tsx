@@ -3,11 +3,12 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { ALERT_LEVEL_LABELS, WEEKLY_PUSH_CAP, automationsToday, describeSchedule } from "@/core/automations";
 import { catalystsRepository, type CatalystEvent } from "@/core/db/repositories/catalysts";
+import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import { eventSourceName, eventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import { addDays, whenFrom, type PlainDate } from "@/core/finance";
 import { automationsRepository, type AlertRow, type AutomationRow, type AutomationRunRow } from "@/core/db/repositories/automations";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository, type PushSubscriptionRow } from "@/core/db/repositories/push-subscriptions";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
@@ -72,10 +73,11 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
     portfolioRepository(db, user.id).listAccounts(),
   ]);
   const today = automationsToday();
-  const [devices, catalysts, recent] = await Promise.all([
+  const [devices, catalysts, recent, followed] = await Promise.all([
     pushSubscriptionsRepository(db, user.id).list(),
     catalystsRepository(db, user.id).between(today, addDays(today, 365)),
     eventsRepository(db, user.id).between(addDays(today, -30), today),
+    followedSecurityIds(db, user.id),
   ]);
   const vapid = vapidConfigFromEnv();
   const accountNames = new Map(accounts.map((a) => [a.id, a.name]));
@@ -127,7 +129,7 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
 
       {selected && <RunHistory automation={selected} runs={runs} />}
 
-      <RecentEvents items={recent} />
+      <RecentEvents items={withoutRepeats(recent)} followed={new Set(followed)} />
 
       <CatalystCalendar events={catalysts} today={today} />
 
@@ -150,8 +152,71 @@ function sourceLabel(e: OrionEvent): string {
   return eventSourceName(e.source, e.details);
 }
 
+function EventsTable({ items, label }: { items: readonly OrionEvent[]; label: string }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm" aria-label={label}>
+        <thead className="text-muted">
+          <tr>
+            <th className="py-2 pr-4 font-medium">Date</th>
+            <th className="py-2 pr-4 font-medium">Security</th>
+            <th className="py-2 pr-4 font-medium">Headline</th>
+            <th className="py-2 pr-4 font-medium">Source</th>
+            <th className="py-2 font-medium">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((e) => (
+            <tr key={e.id} className="border-t border-border align-top">
+              <td className="py-2 pr-4">{e.occurredOn}</td>
+              <td className="py-2 pr-4">
+                {e.securities.map((s, i) => (
+                  <span key={s.id}>
+                    {i > 0 && ", "}
+                    <Link href={`/research/security/${s.id}`} className="font-medium underline">
+                      {s.ticker}
+                    </Link>
+                  </span>
+                ))}
+              </td>
+              <td className="py-2 pr-4">
+                {e.url ? (
+                  <a href={e.url} target="_blank" rel="noreferrer" className="underline">
+                    {readableTitle(e)}
+                  </a>
+                ) : (
+                  readableTitle(e)
+                )}
+                <div className="text-xs text-muted">
+                  {EVENT_KIND_LABELS[e.kind]} · {EVENT_CATEGORY_LABELS[e.category]}
+                  {e.materiality === "material" ? " · material" : ""}
+                </div>
+              </td>
+              <td className="py-2 pr-4">{sourceLabel(e)}</td>
+              <td className="py-2">
+                {e.manual && (
+                  <form action={deleteEventAction}>
+                    <input type="hidden" name="id" value={e.id} />
+                    <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
+                      Delete
+                    </button>
+                  </form>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** Events of the last 30 days (issue #199): typed-in announcements and rows from free public sources. */
-function RecentEvents({ items }: { items: OrionEvent[] }) {
+function RecentEvents({ items, followed }: { items: OrionEvent[]; followed: ReadonlySet<string> }) {
+  // Entries added by hand and shared links always stay in view.
+  const main = items.filter((e) => e.manual || e.kind === "shared_link" || (e.materiality !== "info" && (e.securities.length === 0 || e.securities.some((s) => followed.has(s.id)))));
+  const shown = new Set(main.map((e) => e.id));
+  const rest = items.filter((e) => !shown.has(e.id));
   return (
     <div>
       <h2 className="mb-1 text-lg font-semibold">Announcements and filings</h2>
@@ -162,60 +227,17 @@ function RecentEvents({ items }: { items: OrionEvent[] }) {
       {items.length === 0 ? (
         <p className="text-sm text-muted">Nothing in the last 30 days.</p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm" aria-label="Announcements and filings">
-            <thead className="text-muted">
-              <tr>
-                <th className="py-2 pr-4 font-medium">Date</th>
-                <th className="py-2 pr-4 font-medium">Security</th>
-                <th className="py-2 pr-4 font-medium">Headline</th>
-                <th className="py-2 pr-4 font-medium">Source</th>
-                <th className="py-2 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((e) => (
-                <tr key={e.id} className="border-t border-border align-top">
-                  <td className="py-2 pr-4">{e.occurredOn}</td>
-                  <td className="py-2 pr-4">
-                    {e.securities.map((s, i) => (
-                      <span key={s.id}>
-                        {i > 0 && ", "}
-                        <Link href={`/research/security/${s.id}`} className="font-medium underline">
-                          {s.ticker}
-                        </Link>
-                      </span>
-                    ))}
-                  </td>
-                  <td className="py-2 pr-4">
-                    {e.url ? (
-                      <a href={e.url} target="_blank" rel="noreferrer" className="underline">
-                        {e.title}
-                      </a>
-                    ) : (
-                      e.title
-                    )}
-                    <div className="text-xs text-muted">
-                      {EVENT_KIND_LABELS[e.kind]} · {EVENT_CATEGORY_LABELS[e.category]}
-                      {e.materiality === "material" ? " · material" : ""}
-                    </div>
-                  </td>
-                  <td className="py-2 pr-4">{sourceLabel(e)}</td>
-                  <td className="py-2">
-                    {e.manual && (
-                      <form action={deleteEventAction}>
-                        <input type="hidden" name="id" value={e.id} />
-                        <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
-                          Delete
-                        </button>
-                      </form>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          {main.length > 0 ? <EventsTable items={main} label="Announcements and filings" /> : <p className="text-sm text-muted">Only routine notices, or news about companies you do not follow.</p>}
+          {rest.length > 0 && (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer text-muted">
+                {rest.length} more: routine notices, and companies you do not hold or watch
+              </summary>
+              <EventsTable items={rest} label="Routine notices and other companies" />
+            </details>
+          )}
+        </>
       )}
       <div className="mt-4">
         <NewEventForm />

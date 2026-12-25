@@ -15,6 +15,7 @@ import {
   type Decimal,
   type Scenario,
   type StressHolding,
+  type StressResult,
 } from "@/core/finance";
 import { holdingCorrelations, loadStressContext, type AccountSnapshot, type HoldingCorrelations, type StressContext } from "@/core/portfolio";
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
@@ -106,6 +107,12 @@ function AccountStress({
   const results = scenarios.map((s) => stressTest(base, holdings, s));
   const detail = results.find((r) => r.scenario.id === (customResult && !("error" in customResult) ? "custom" : selected)) ?? null;
   const tickerOf = (id: string) => securities.get(id)?.ticker ?? "Unknown";
+  // A gold or rates move with nothing linked to it says nothing about the holdings: "0.00%" would read as "safe".
+  const linked = new Set(holdings.flatMap((h) => h.factors ?? []));
+  const unlinked = (r: StressResult) => {
+    const factors = Object.keys(r.scenario.factors ?? {});
+    return r.change.isZero() && factors.length > 0 && !factors.some((f) => linked.has(f));
+  };
 
   return (
     <article aria-labelledby={headingId} className="flex flex-col gap-8">
@@ -127,12 +134,12 @@ function AccountStress({
               <ExposureTable caption="By market" rows={exposures(holdings, (h) => marketName(h.country))} />
               <ExposureTable caption="By currency" rows={exposures(holdings, (h) => h.currency)} />
               <ExposureTable caption="By type" rows={exposures(holdings, (h) => typeName(h.type))} />
-              <ExposureTable caption="By sector" rows={exposures(holdings, (h) => h.sector ?? "No sector recorded")} />
+              <ExposureTable caption="By sector" rows={exposures(holdings, (h) => h.sector ?? (h.type === "etf" ? "Funds (many sectors)" : "No sector recorded"))} />
               <ExposureTable caption="By linked commodity or rate" rows={factorExposure(holdings, context.factorNames)} />
             </div>
             {!holdings.some((h) => h.factors?.includes(GOLD_FACTOR)) && (
               <p className="mt-2 text-sm text-muted">
-                No holding is linked to gold, so &ldquo;Gold falls 25%&rdquo; moves nothing. Link a company to the commodity &ldquo;Gold&rdquo; (&ldquo;is exposed to&rdquo;) under
+                No holding is linked to gold, so Orion cannot say what &ldquo;Gold falls 25%&rdquo; would do. Link a company to the commodity &ldquo;Gold&rdquo; (&ldquo;is exposed to&rdquo;) under
                 Relationships on its research page.
               </p>
             )}
@@ -174,9 +181,9 @@ function AccountStress({
                         {r.scenario.name}
                       </Link>
                     </th>
-                    <td className="py-2 pr-4 text-right tabular-nums">{grouped(r.after, 2)}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{signedAmount(r.change)}</td>
-                    <td className="py-2 text-right tabular-nums">{r.changeFraction ? signedPercent(r.changeFraction) : "—"}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{unlinked(r) ? "—" : grouped(r.after, 2)}</td>
+                    <td className="py-2 pr-4 text-right tabular-nums">{unlinked(r) ? "—" : signedAmount(r.change)}</td>
+                    <td className="py-2 text-right tabular-nums">{unlinked(r) ? "Not known: no holding linked" : r.changeFraction ? signedPercent(r.changeFraction) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

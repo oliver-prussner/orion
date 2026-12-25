@@ -61,6 +61,12 @@ async function IncomeContent() {
       {report.accountsWithProblems.length > 0 && (
         <Notice>Left out until the ledger problem on the Portfolio page is fixed: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
+      {report.dividendsNotLoaded.length > 0 && (
+        <Notice>
+          Orion has not read the dividend history of {report.dividendsNotLoaded.map(ticker).sort().join(", ")} yet, so the figures below leave their dividends out. It reads it on Sunday
+          mornings.
+        </Notice>
+      )}
       {report.views.map(({ baseCurrency, accountNames, view }) => (
         <IncomeSection key={baseCurrency} title={accountNames.join(", ")} currency={baseCurrency} view={view} ticker={ticker} />
       ))}

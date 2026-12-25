@@ -236,6 +236,11 @@ function SecurityCell({ entry }: { entry: DiscoveryEntry }) {
 
 const tierLabel = (t: CoverageTier) => COVERAGE_TIERS.find((x) => x.tier === t)!.label;
 
+const TIER_ORDER: Record<CoverageTier, number> = { covered: 0, monitored: 1, universe: 2 };
+
+/** Companies followed closely before the rest of the market, each group in its own (alphabetical) order. */
+const closestFirst = (entries: readonly DiscoveryEntry[]) => [...entries].sort((a, b) => TIER_ORDER[a.coverage.tier] - TIER_ORDER[b.coverage.tier]);
+
 function CoverageList({ entries }: { entries: readonly DiscoveryEntry[] }) {
   if (entries.length === 0) return <p className="text-sm text-muted">No securities match.</p>;
   return (
@@ -253,7 +258,7 @@ function CoverageList({ entries }: { entries: readonly DiscoveryEntry[] }) {
           </tr>
         </thead>
         <tbody>
-          {entries.slice(0, LIST_LIMIT).map((e) => (
+          {closestFirst(entries).slice(0, LIST_LIMIT).map((e) => (
             <tr key={e.security.id} className="border-b border-border/50">
               <SecurityCell entry={e} />
               <td className="py-1 pr-3">

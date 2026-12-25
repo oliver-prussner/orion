@@ -78,6 +78,20 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     state: "In use (free, no key, CC BY 4.0): the daily public-records sync, matched to listed holders",
     decision: "D-054",
   },
+  {
+    id: "asic-short-selling",
+    name: "ASIC short position reports",
+    provides: "Share of each ASX company sold short",
+    state: "In use (free, no key, CC BY 4.0): read daily, about three business days late",
+    decision: "#199",
+  },
+  {
+    id: "company-report",
+    name: "Company annual reports",
+    provides: "Income statements, balance sheets and cash flows for ASX companies",
+    state: "In use: Claude copies them from the annual report, Orion checks them, and you import them",
+    decision: "D-035",
+  },
 ];
 
 export function providerName(id: string): string {

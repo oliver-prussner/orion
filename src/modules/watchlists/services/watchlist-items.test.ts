@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
 import { toDecimal, type CurrencyCode, type PlainDate } from "@/core/finance";
 import type { WatchlistEntry } from "../import/watchlist-entry";
-import { addToWatchlist, AddItemInput, atOrBelowBuyBelow, buildRows, buyBelowView, orderRows, parseWatchlistSort, importEntries, previewImport, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import { addToWatchlist, AddItemInput, atOrBelowBuyBelow, buildRows, buyBelowView, orderRows, parseWatchlistSort, importEntries, previewImport, splitRoutine, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
 import type { OrionEvent } from "@/core/db/repositories/events";
 
 // Made-up codes and prices only.
@@ -200,6 +200,17 @@ describe("watchlistEvents", () => {
     details: {},
     manual,
     securities,
+  });
+
+  it("shows the newest event worth reading per security, and folds routine ones away", () => {
+    const routine: OrionEvent = { ...event("r1", "2026-12-18", [sec("a", "AAA")]), materiality: "info", title: "4: Smith Jo (director) grant", details: { form: "4" } };
+    const only: OrionEvent = { ...event("r2", "2026-12-18", [sec("b", "BBB")]), materiality: "info" };
+    const { recent, latestBySecurity } = watchlistEvents([routine, only, event("e1", "2026-12-17", [sec("a", "AAA")])], ["a", "b"], (e) => e.source);
+    expect(latestBySecurity.get("a")?.id).toBe("e1");
+    expect(latestBySecurity.get("b")?.id).toBe("r2");
+    const { main, routine: folded } = splitRoutine(recent);
+    expect(main.map((e) => e.id)).toEqual(["e1"]);
+    expect(folded.map((e) => e.title)).toEqual(["Form 4: Smith Jo (director) grant", "Event r2"]);
   });
 
   it("keeps events about the list, newest per security, and names only listed tickers", () => {

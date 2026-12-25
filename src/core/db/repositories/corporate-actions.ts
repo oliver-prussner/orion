@@ -127,6 +127,16 @@ export function corporateActionsRepository(db: Database) {
       }));
     },
 
+    /** Which of the securities have had their actions read from any provider at least once. */
+    async checkedAmong(securityIds: readonly string[]): Promise<Set<string>> {
+      if (securityIds.length === 0) return new Set();
+      const rows = await db
+        .select({ securityId: corporateActionSyncs.securityId })
+        .from(corporateActionSyncs)
+        .where(inArray(corporateActionSyncs.securityId, [...securityIds]));
+      return new Set(rows.map((r) => r.securityId));
+    },
+
     /** Current actions for the securities (or those held at `asOf`), oldest ex-date first. */
     async listForSecurities(securityIds: readonly string[], options: { asOf?: Date } = {}): Promise<StoredCorporateAction[]> {
       if (securityIds.length === 0) return [];

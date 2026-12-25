@@ -8,6 +8,8 @@ export interface IncomeReport {
   readonly snapshot: PortfolioSnapshot;
   /** One view per base currency, over the accounts whose ledger works out. */
   readonly views: readonly { readonly baseCurrency: string; readonly accountNames: readonly string[]; readonly view: IncomeView }[];
+  /** Held securities whose dividend history has not been read yet. */
+  readonly dividendsNotLoaded: readonly string[];
   /** Accounts left out because their ledger cannot be replayed. */
   readonly accountsWithProblems: readonly string[];
 }
@@ -21,7 +23,10 @@ export async function loadIncome(db: PortfolioDatabase, userId: string, asOf: Pl
   const snapshot = await portfolioSnapshot(db, userId, asOf);
   const healthy = snapshot.accounts.filter((a) => a.ledger && a.valuation);
   const held = [...new Set(healthy.flatMap((a) => a.valuation!.holdings.map((h) => h.securityId)))];
-  const dividends: ProviderDividend[] = (await corporateActionsRepository(db).listForSecurities(held)).flatMap((a) =>
+  const repository = corporateActionsRepository(db);
+  const [actions, checked] = await Promise.all([repository.listForSecurities(held), repository.checkedAmong(held)]);
+  const unchecked = new Set(held.filter((id) => !checked.has(id)));
+  const dividends: ProviderDividend[] = actions.flatMap((a) =>
     a.type === "dividend"
       ? [{ securityId: a.securityId, exDate: a.exDate, payDate: a.payDate, amount: a.amount, currency: a.currency, frankingPercent: a.frankingPercent, provider: PROVIDER_NAMES[a.provider] ?? a.provider }]
       : [],
@@ -37,8 +42,9 @@ export async function loadIncome(db: PortfolioDatabase, userId: string, asOf: Pl
         baseCurrency: accounts[0]!.ledger!.baseCurrency,
         accounts: accounts.map((a) => ({ events: a.events, ledger: a.ledger!, holdings: a.valuation!.holdings })),
         dividends,
+        unchecked,
       }),
     };
   });
-  return { snapshot, views, accountsWithProblems: snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name) };
+  return { snapshot, views, dividendsNotLoaded: [...unchecked], accountsWithProblems: snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name) };
 }

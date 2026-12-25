@@ -71,6 +71,8 @@ describe("sync-corporate-actions job", () => {
     // Only HLD was traded; WAT is not checked.
     expect(calls).toEqual(["/api/div/HLD.AU", "/api/splits/HLD.AU"]);
     expect((await t.jobs.get(job.id))?.result).toMatchObject({ securities: 1, fetched: 1 });
+    // Read for HLD, never for WAT: "no dividends" may only be said of HLD.
+    expect(await corporateActionsRepository(db).checkedAmong([ids.get("HLD")!, ids.get("WAT")!])).toEqual(new Set([ids.get("HLD")!]));
     const stored = await corporateActionsRepository(db).listForSecurities([ids.get("HLD")!]);
     expect(stored.length).toBeGreaterThan(0);
     expect(stored.every((a) => a.type === "dividend" && a.exDate >= "2025-01-02")).toBe(true); // 2014 and 2020 splits are before the first trade
