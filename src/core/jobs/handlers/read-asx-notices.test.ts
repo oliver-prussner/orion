@@ -4,7 +4,8 @@ import { plainDate } from "@/core/finance";
 import { ProviderError } from "@/core/marketdata";
 import { CREDIT_RESERVE } from "@/core/sources/financial-filings";
 import type { JobContext } from "../runner";
-import { ASX_NOTICES_SOURCE, NoticeDetails, readAsxNoticesHandler } from "./read-asx-notices";
+import { ASX_NOTICES_SOURCE, NoticeDetails } from "@/core/sources/financial-filings";
+import { readAsxNoticesHandler } from "./read-asx-notices";
 
 // Made-up notices of a made-up company.
 const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext;
