@@ -411,3 +411,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Not tested:** the Australian rules (no free source has more than a year of ASX prices), government contracts (matching years of awards to companies and their sales is a separate piece of work), report wording and tone.
 - **Alternatives:** Tiingo's free plan (500 tickers a month, needs an account); EODHD's free plan (one year, 20 calls a day); keeping only the published studies (older, and not Orion's rules).
 - **Date:** 2026-12-25. **Status:** Decided (free, changes D-054's starting point only; follows ollie's ask that Orion learns from past calls).
+
+## D-060 The insider scan puts late filers last and flags them
+- **Decision:** When the market-wide insider scan (D-057) finds a company whose insiders are buying together, it also looks for a notice to SEC in the past 365 days that a 10-K, 10-Q or 20-F would be late. Companies without one come first; a late filer is added only when no other company qualifies that day, and its signal says "Caution" with the date and form.
+- **Why:** In Orion's own test (D-059) shares lagged the S&P 500 over the year after a late report at every company size, by 11% to 27% on average, while insider buying alone did not beat it. An idea that shows the buying and not the late report would mislead.
+- **Alternatives:** Leaving late filers out (the two together were not tested, and hiding a company hides the reason too); a separate late-report signal for every US company (warnings about shares ollie neither holds nor is being shown).
+- **Trade-offs:** The outcome estimate is still the one for insider buying; it does not combine the two effects, because that was not measured. No extra requests: the filing list was already read.
+- **Date:** 2026-12-26. **Status:** Decided (refines D-057's order; free and easy to change).

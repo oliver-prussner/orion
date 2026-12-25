@@ -28,6 +28,15 @@ const filed: Record<string, [string, string, Form4Summary]> = {
   b1: ["22", "2026-12-22", buy("Ed", "1000", "900000")],
   // Not on NASDAQ or NYSE.
   c1: ["33", "2026-12-22", buy("Flo", "1000", "900000")],
+  // Four buyers, but the company filed a report late.
+  l1: ["44", "2026-12-22", buy("Gil", "1000", "400000")],
+  l2: ["44", "2026-12-21", buy("Hal", "1000", "410000")],
+  l3: ["44", "2026-12-18", buy("Ida", "1000", "420000")],
+  l4: ["44", "2026-12-17", buy("Jo", "1000", "430000")],
+  // Three buyers, no late report.
+  m1: ["55", "2026-12-22", buy("Kim", "1000", "100000")],
+  m2: ["55", "2026-12-21", buy("Lee", "1000", "110000")],
+  m3: ["55", "2026-12-18", buy("Mo", "1000", "120000")],
 };
 const entry = (id: string): SecIndexEntry => ({ form: "4", cik: filed[id]![0], filedOn: plainDate(filed[id]![1]), accessionNumber: id, url: id });
 
@@ -44,7 +53,8 @@ function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; clo
     },
     fetchFilings: async (cik) => {
       if (cik === "22") throw new ProviderError("sec-edgar", "unavailable", "down");
-      return Object.entries(filed).filter(([, f]) => f[0] === cik).map(([id, f]): SecFiling => ({ accessionNumber: id, form: "4", filingDate: plainDate(f[1]), reportDate: null, acceptedAt: null, items: [], description: null, url: `https://www.sec.gov/${id}` }));
+      const late: SecFiling[] = cik === "44" ? [{ accessionNumber: "nt1", form: "NT 10-Q", filingDate: plainDate("2026-05-12"), reportDate: null, acceptedAt: null, items: [], description: null, url: "https://www.sec.gov/nt1" }] : [];
+      return [...late, ...Object.entries(filed).filter(([, f]) => f[0] === cik).map(([id, f]): SecFiling => ({ accessionNumber: id, form: "4", filingDate: plainDate(f[1]), reportDate: null, acceptedAt: null, items: [], description: null, url: `https://www.sec.gov/${id}` }))];
     },
     fetchForm4: async (id) => filed[id]![2],
     universe: universeRepository(db),
@@ -64,6 +74,8 @@ beforeAll(async () => {
       { cik: "11", name: "Cluster Corp", ticker: "CLST", exchange: "Nasdaq" },
       { cik: "22", name: "Single Corp", ticker: "SNGL", exchange: "NYSE" },
       { cik: "33", name: "Otc Corp", ticker: "OTCC", exchange: "OTC" },
+      { cik: "44", name: "Tardy Corp", ticker: "TRDY", exchange: "NYSE" },
+      { cik: "55", name: "Prompt Corp", ticker: "PRMT", exchange: "NYSE" },
     ],
     new Date("2026-12-01T00:00:00Z"),
   );
@@ -72,7 +84,7 @@ beforeAll(async () => {
 describe("scan-insider-buying", () => {
   it("opens an idea for a company nobody follows when three insiders bought, with the filings as evidence", async () => {
     const read: string[] = [];
-    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, signals: 1, opened: 1 });
+    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, lateFilers: 0, signals: 1, opened: 1 });
     expect(read.sort()).toEqual(["a1", "b1"]);
     const security = (await securityMasterRepository(db).findActive("NASDAQ", ["CLST"])).get("CLST")!;
     const [signal] = await ideasRepository(db, ALICE).signals(security.id);
@@ -87,6 +99,20 @@ describe("scan-insider-buying", () => {
 
   it("adds nothing when run again", async () => {
     expect(await handler()(ctx("2026-12-23"))).toMatchObject({ clusters: 1, signals: 0, opened: 0 });
+  });
+
+  it("puts a company that filed late after the others, with the caution in its signal", async () => {
+    const index = ["l1", "m1"].map(entry);
+    expect(await handler({ index })(ctx("2026-12-23"))).toMatchObject({ clusters: 2, lateFilers: 1, signals: 1 });
+    const found = await securityMasterRepository(db).findActive("NYSE", ["TRDY", "PRMT"]);
+    expect([...found.keys()]).toEqual(["PRMT"]);
+    // The next run finds nothing better, so the late filer is signalled, flagged.
+    expect(await handler({ index })(ctx("2026-12-23"))).toMatchObject({ signals: 1 });
+    const tardy = (await securityMasterRepository(db).findActive("NYSE", ["TRDY"])).get("TRDY")!;
+    const [signal] = await ideasRepository(db, ALICE).signals(tardy.id);
+    expect(signal!.summary).toMatch(/^4 directors or officers bought .*\. Caution: the company told SEC on 2026-05-12 that a financial report would be late \(NT 10-Q\)$/);
+    const events = await eventsRepository(db, ALICE).between(plainDate("2026-05-01"), plainDate("2026-05-31"));
+    expect(events.map((e) => e.title)).toEqual(["NT 10-Q: late filing notice: the 10-Q will be late"]);
   });
 
   it("reads the last published day after a US holiday, skipping the weekend in between", async () => {

@@ -68,7 +68,7 @@ The figures a signal uses, with its caution, are in `src/core/research/signal-ef
 
 Also watched: Australian and US federal government contracts (AusTender, CC BY 3.0 AU; USAspending), read daily.
 
-Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read each afternoon (Sydney time) for several insiders buying together (D-057). After a day SEC was closed, the last published day is read again for the next strongest company. New annual and quarterly reports of followed US companies are compared, word by word, with the same report a year earlier (D-056).
+Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read each afternoon (Sydney time) for several insiders buying together (D-057). A company that told SEC in the past year that a report would be late goes after the others and carries a caution (D-060). After a day SEC was closed, the last published day is read again for the next strongest company. New annual and quarterly reports of followed US companies are compared, word by word, with the same report a year earlier (D-056).
 
 ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying or selling on market and new or growing holders (D-058). Selling warns when one director sells A$1 million or more, or two or more sell, within 30 days, as a signal and an alert. Index funds, custodians and banks' trading desks are left out.
 

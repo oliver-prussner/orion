@@ -4,7 +4,7 @@ import type { SecurityMasterRepository } from "@/core/db/repositories/securities
 import type { UniverseRepository } from "@/core/db/repositories/universe";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
 import { ProviderError, SEC_PROVIDER_ID, type Form4Summary, type SecFiling, type SecIndexEntry } from "@/core/marketdata";
-import { byStrength, INSIDER_SCAN, insiderCluster, isInsiderPurchase, type InsiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
+import { byStrength, INSIDER_SCAN, insiderCluster, isInsiderPurchase, lateReportNotice, withLateReport, type InsiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
 import { insiderBuyingSignal } from "@/core/research/signals";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { PermanentJobError, type JobHandler } from "../runner";
@@ -36,7 +36,8 @@ function isWeekday(day: PlainDate): boolean {
  * Daily job (D-057): reads every Form 4 SEC received the day before from
  * companies on NASDAQ and NYSE, and looks for several directors or officers of
  * one company buying on market within 30 days. The strongest one becomes an idea,
- * so ollie hears about companies nobody follows yet. Runs in the Sydney
+ * so ollie hears about companies nobody follows yet. One that filed a report late
+ * in the past year goes after the others and carries a caution (D-060). Runs in the Sydney
  * afternoon: SEC publishes a day's index late in the evening, New York time.
  * After a holiday it reads the last day that has an index: what was already
  * signalled is skipped, so the next strongest company gets its turn.
@@ -110,37 +111,39 @@ export function scanInsiderBuyingHandler(deps: {
     const candidates = [...buysPerCompany.keys()].toSorted((a, b) => buysPerCompany.get(b)! - buysPerCompany.get(a)! || a.localeCompare(b));
 
     // Step 2: those companies' purchases over the last 30 days.
-    const clusters: { cik: string; cluster: InsiderCluster; filings: SecFiling[]; summaries: Map<string, Form4Summary>; purchases: InsiderPurchaseFiling[] }[] = [];
+    const clusters: { cik: string; cluster: InsiderCluster; filings: SecFiling[]; summaries: Map<string, Form4Summary>; purchases: InsiderPurchaseFiling[]; late: SecFiling | null }[] = [];
     const since = addDays(filed, -INSIDER_SCAN.days);
     for (const cik of candidates.slice(0, SCAN_COMPANY_LIMIT)) {
       try {
-        const filings = (await deps.fetchFilings(cik, since)).filter((f) => f.form === "4" && f.filingDate <= filed).slice(0, LOOKBACK_FILINGS);
+        const recent = await deps.fetchFilings(cik, addDays(filed, -INSIDER_SCAN.lateReportDays));
+        const filings = recent.filter((f) => f.form === "4" && f.filingDate >= since && f.filingDate <= filed).slice(0, LOOKBACK_FILINGS);
         const r = await paced(filings, (f) => deps.fetchForm4(f.accessionNumber, f.url));
         failed += r.failed;
         const purchases = r.read.map(({ item, value }) => ({ accessionNumber: item.accessionNumber, filedOn: item.filingDate, form4: value }));
         const cluster = insiderCluster(purchases, filed);
-        if (cluster) clusters.push({ cik, cluster, filings: r.read.map((x) => x.item), summaries: new Map(r.read.map((x) => [x.item.accessionNumber, x.value])), purchases });
+        if (cluster) clusters.push({ cik, cluster, filings: r.read.map((x) => x.item), summaries: new Map(r.read.map((x) => [x.item.accessionNumber, x.value])), purchases, late: lateReportNotice(recent, filed) });
       } catch (error) {
         if (!(error instanceof ProviderError) || error.kind === "rate_limited") throw error;
         failed += 1;
       }
     }
 
-    // Step 3: the strongest become signals, up to the daily limit. A company already signalled this month adds nothing and doesn't use up a place.
+    // Step 3: the strongest, those without a late report first, become signals, up to the daily limit. A company already signalled this month adds nothing and doesn't use up a place.
     let signals = 0;
     let opened = 0;
-    for (const c of clusters.toSorted((a, b) => byStrength(a.cluster, b.cluster))) {
+    for (const c of clusters.toSorted((a, b) => Number(a.late !== null) - Number(b.late !== null) || byStrength(a.cluster, b.cluster))) {
       if (signals >= INSIDER_SCAN.newCompaniesPerDay) break;
       const bought = c.purchases.filter((p) => isInsiderPurchase(p.form4));
-      const signal = insiderBuyingSignal(
+      const buying = insiderBuyingSignal(
         bought.map((p) => ({ owner: p.form4.owner, role: p.form4.officerTitle ?? (p.form4.roles.includes("officer") ? "officer" : "director"), filedOn: p.filedOn, valueUsd: p.form4.bought.value })),
         filed,
       );
-      if (!signal) continue;
+      if (!buying) continue;
+      const signal = c.late ? withLateReport(buying, c.late) : buying;
       const security = await ensureUniverseSecurity(deps.securities, companies.get(c.cik)!, users[0]!, "Several insiders buying (SEC Form 4, market-wide scan)");
       if (!security) continue;
       const purchased = new Set(bought.map((p) => p.accessionNumber));
-      await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(security.id, c.filings.filter((f) => purchased.has(f.accessionNumber)), c.summaries));
+      await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(security.id, [...(c.late ? [c.late] : []), ...c.filings.filter((f) => purchased.has(f.accessionNumber))], c.summaries));
       let isNew = false;
       for (const userId of users) {
         // The same reference as scan-signals uses, so a followed company isn't signalled twice.
@@ -150,6 +153,6 @@ export function scanInsiderBuyingHandler(deps: {
       }
       if (isNew) signals += 1;
     }
-    return { filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, signals, opened };
+    return { filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened };
   };
 }
