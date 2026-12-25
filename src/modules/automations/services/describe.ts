@@ -22,7 +22,7 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
     case "bias_review":
       return "Bias checks on securities with your theses or decisions";
     case "risk_signals":
-      return "Risk signals: research review due, aged research evidence, over the policy limit, short position rising, insider selling, results within 7 days, accounting red flags, news at quiet times, news at linked companies";
+      return "Risk signals: research review due, aged research evidence, over the policy limit, short position rising, insiders or directors selling, results within 7 days, late reports, auditor changes, withdrawn accounts, class actions, news at quiet times, news at linked companies";
   }
 }
 
