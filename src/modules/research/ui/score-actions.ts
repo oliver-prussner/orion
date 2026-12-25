@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -106,6 +107,8 @@ export async function saveAllScoreDraftsAction(form: FormData): Promise<void> {
   revalidatePath("/research", "layout");
   revalidatePath("/watchlists", "layout");
   revalidatePath("/");
+  // To the list of saved scores: the button sat below a list that is now gone, so on a phone the result would be off the screen.
+  redirect(`/research?done=${Date.now()}#saved-scores`);
 }
 
 /** Judgements and hand-entered figures from a score form; blank ones count as missing. */
