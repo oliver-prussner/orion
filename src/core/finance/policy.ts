@@ -24,7 +24,9 @@ export interface PolicyPosition {
   readonly sector: string | null;
   /** True or false once a risk tier is recorded; null when unknown. */
   readonly speculative: boolean | null;
-  /** An ETF or other fund: already spread over many companies, so the single-company limit does not apply. */
+  /**
+   * An ETF or other fund: already spread over many companies, so the single-company limit does not apply,
+   * and a missing sector or risk tier is not a gap. One that is recorded still counts. */
   readonly fund?: boolean;
 }
 
@@ -113,7 +115,7 @@ export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosi
   if (limits.maxSectorPercent) {
     const limit = limits.maxSectorPercent;
     const known = positions.filter((p) => p.sector !== null);
-    const missing = [...new Set(positions.filter((p) => p.sector === null).map((p) => p.label))].sort();
+    const missing = [...new Set(positions.filter((p) => p.sector === null && !p.fund).map((p) => p.label))].sort();
     const bySector = [...sums(known, (p) => p.sector!)].map(([sector, v]) => ({ sector, percent: percentOf(v, total) }));
     const largest = bySector.reduce((m, x) => (x.percent.greaterThan(m) ? x.percent : m), ZERO);
     const over = bySector.filter((x) => x.percent.greaterThan(limit)).map((x) => x.sector).sort();
@@ -126,7 +128,7 @@ export function checkPolicy(limits: PolicyLimits, positions: readonly PolicyPosi
     const limit = limits.maxSpeculativePercent;
     const speculative = positions.filter((p) => p.speculative === true).reduce((s, p) => s.plus(p.value), ZERO);
     const share = percentOf(speculative, total);
-    const missing = [...new Set(positions.filter((p) => p.speculative === null).map((p) => p.label))].sort();
+    const missing = [...new Set(positions.filter((p) => p.speculative === null && !p.fund).map((p) => p.label))].sort();
     const status: PolicyRuleStatus = share.greaterThan(limit) ? "breaks" : missing.length ? "unknown" : "holds";
     results.push({
       rule: "max_speculative",

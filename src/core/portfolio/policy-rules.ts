@@ -24,7 +24,7 @@ type SecurityInfo = { ticker: string; type?: string };
 /**
  * The policy check for the whole portfolio: every healthy account given, a
  * security held in several accounts counted once. Unpriced holdings are left
- * out and named. Index ETFs and other funds are exempt from the single-company limit.
+ * out and named. Index ETFs and other funds are exempt from the single-company limit and need no sector or risk tier.
  */
 export function portfolioPolicyCheck(
   limits: PolicyLimits,

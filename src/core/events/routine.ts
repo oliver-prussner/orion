@@ -26,6 +26,12 @@ export function readMateriality(source: string, title: string, stored: Materiali
   return stored;
 }
 
+/** The headline without a bare form number in front: "4: Smith sold..." reads "Form 4: Smith sold...". */
+export function readableTitle(e: Pick<OrionEvent, "title" | "details">): string {
+  const form = typeof e.details.form === "string" ? e.details.form : null;
+  return form && /^\d/.test(form) && e.title.startsWith(`${form}:`) ? `Form ${e.title}` : e.title;
+}
+
 type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities">;
 
 /** "NEXTDC Limited: Class Action" and "Class Action" are the same headline for that company. */

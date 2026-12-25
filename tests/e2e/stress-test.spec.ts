@@ -58,8 +58,8 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   await expect(page.getByRole("article", { name: new RegExp(name) })).toContainText(`Most of the fall comes from ${code} (100%).`);
   await expect(account.getByRole("table", { name: "By sector" })).toContainText("100.0%");
   await expect(account.getByRole("table", { name: "By linked commodity or rate" })).toContainText("Not linked");
-  // Gold falls 25%: nothing is linked to gold, so nothing moves.
-  await expect(scenarios.getByRole("row", { name: /Gold falls 25%/ })).toContainText("0.00%");
+  // Gold falls 25%: nothing is linked to gold, so the effect is not known (not "0%").
+  await expect(scenarios.getByRole("row", { name: /Gold falls 25%/ })).toContainText("Not known: no holding linked");
   await expect(page.getByRole("heading", { level: 2, name: "Holdings that move together" })).toBeVisible();
 
   // Your own moves: Australian shares down 10%.

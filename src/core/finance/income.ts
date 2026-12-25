@@ -58,6 +58,8 @@ export interface IncomeInput {
   readonly baseCurrency: CurrencyCode;
   readonly accounts: readonly IncomeAccount[];
   readonly dividends: readonly ProviderDividend[];
+  /** Securities whose dividend history no provider has been read for yet, so "none" would be a guess. */
+  readonly unchecked?: ReadonlySet<string>;
   readonly companyTaxRate?: Decimal;
 }
 
@@ -293,7 +295,9 @@ export function incomeView(input: IncomeInput): IncomeView {
         note: skippedFx.has(securityId)
           ? "No exchange rate for its dividend currency."
           : mine.length === 0
-            ? "No dividends in the last 12 months and none declared."
+            ? input.unchecked?.has(securityId)
+              ? "Dividend history not loaded yet, so any dividends are missing here."
+              : "No dividends in the last 12 months and none declared."
             : null,
       };
     })

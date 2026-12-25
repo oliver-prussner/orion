@@ -17,7 +17,7 @@ import { databaseConfigured, getDb } from "@/core/db/server";
 import { addDays, plainDate, type Decimal } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { watchlistsModule } from "../index";
-import { atOrBelowBuyBelow, buyBelowView, orderRows, parseWatchlistSort, WATCHLIST_EVENTS_DAYS, type WatchlistSort, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
+import { atOrBelowBuyBelow, buyBelowView, orderRows, parseWatchlistSort, splitRoutine, WATCHLIST_EVENTS_DAYS, type WatchlistSort, watchlistEvents, watchlistRows, type BuyBelowView, type WatchlistEventView, type WatchlistRowView } from "../services/watchlist-items";
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -110,6 +110,7 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
   const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
   // Buy-below price (D-041): the latest valuation's 3-year expected value worked back at the policy's required return plus a margin.
   const [expected, policy] = await Promise.all([valuationsRepository(db, userId).latestExpectedReturns([...onList]), investmentPolicyRepository(db, userId).effective()]);
+  const noBuyBelow = new Set(rows.filter((r) => r.valuation && !expected.get(r.securityId)?.expectedYearlyReturn).map((r) => r.securityId));
   const buyBelow = new Map(
     rows.flatMap((r) => {
       const e = expected.get(r.securityId);
@@ -142,6 +143,7 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
           scores={scores}
           news={news.latestBySecurity}
           buyBelow={buyBelow}
+          noBuyBelow={noBuyBelow}
         />
       )}
       {rows.some((r) => r.lastClose === null) && (
@@ -189,7 +191,29 @@ function scoreLabel(s: { quality?: ScoreRun; opportunity?: ScoreRun } | undefine
   return `${one("Quality", s.quality)} · ${one("Opportunity", s.opportunity)}`;
 }
 
+function AnnouncementList({ events }: { events: readonly WatchlistEventView[] }) {
+  return (
+    <ul className="flex flex-col gap-1.5 text-sm">
+      {events.map((e) => (
+        <li key={e.id}>
+          <span className="tabular-nums text-muted">{e.occurredOn}</span> <span className="font-medium">{e.tickers.join(", ")}</span>{" "}
+          {e.url ? (
+            <a href={e.url} className="underline" rel="noreferrer" target="_blank">
+              {e.title}
+            </a>
+          ) : (
+            e.title
+          )}
+          {e.materiality === "material" && <span className="ml-1 font-semibold">(material)</span>}
+          <span className="ml-1 text-xs text-muted">{e.source}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Announcements({ listId, events, alerting }: { listId: string; events: WatchlistEventView[]; alerting: boolean }) {
+  const { main, routine } = splitRoutine(events);
   return (
     <section aria-labelledby={`announcements-${listId}`}>
       <h3 id={`announcements-${listId}`} className="mb-2 font-medium">
@@ -198,22 +222,19 @@ function Announcements({ listId, events, alerting }: { listId: string; events: W
       {events.length === 0 ? (
         <p className="text-sm text-muted">No announcements or filings stored for these companies in that time.</p>
       ) : (
-        <ul className="flex flex-col gap-1.5 text-sm">
-          {events.map((e) => (
-            <li key={e.id}>
-              <span className="tabular-nums text-muted">{e.occurredOn}</span> <span className="font-medium">{e.tickers.join(", ")}</span>{" "}
-              {e.url ? (
-                <a href={e.url} className="underline" rel="noreferrer" target="_blank">
-                  {e.title}
-                </a>
-              ) : (
-                e.title
-              )}
-              {e.materiality === "material" && <span className="ml-1 font-semibold">(material)</span>}
-              <span className="ml-1 text-xs text-muted">{e.source}</span>
-            </li>
-          ))}
-        </ul>
+        <>
+          {main.length > 0 ? <AnnouncementList events={main} /> : <p className="text-sm text-muted">Only routine notices in that time.</p>}
+          {routine.length > 0 && (
+            <details className="mt-3 text-sm">
+              <summary className="cursor-pointer text-muted">
+                {routine.length} routine {routine.length === 1 ? "notice" : "notices"} (paperwork, share grants, small short positions)
+              </summary>
+              <div className="mt-2">
+                <AnnouncementList events={routine} />
+              </div>
+            </details>
+          )}
+        </>
       )}
       {alerting ? (
         <p className="mt-2 text-sm text-muted">
@@ -231,7 +252,7 @@ function Announcements({ listId, events, alerting }: { listId: string; events: W
   );
 }
 
-function ItemsTable({ rows, scores, news, buyBelow }: { rows: WatchlistRowView[]; scores: LatestScores; news: Map<string, WatchlistEventView>; buyBelow: ReadonlyMap<string, BuyBelowView> }) {
+function ItemsTable({ rows, scores, news, buyBelow, noBuyBelow }: { rows: WatchlistRowView[]; scores: LatestScores; news: Map<string, WatchlistEventView>; buyBelow: ReadonlyMap<string, BuyBelowView>; noBuyBelow: ReadonlySet<string> }) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -316,6 +337,7 @@ function ItemsTable({ rows, scores, news, buyBelow }: { rows: WatchlistRowView[]
                       {r.marginOfSafety ? `Margin of safety ${percent(r.marginOfSafety)}` : <span className="text-muted">Margin of safety pending a price</span>}
                     </div>
                     <BuyBelowLine view={buyBelow.get(r.securityId)} />
+                    {noBuyBelow.has(r.securityId) && <div className="max-w-xs text-xs text-muted">No buy-below price: this valuation gives no expected return, for example because its bear case is below zero.</div>}
                   </>
                 ) : (
                   <>

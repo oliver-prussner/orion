@@ -1,3 +1,4 @@
+import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import { z } from "zod";
 import type { PricesRepository, StoredClose } from "@/core/db/repositories/prices";
@@ -280,7 +281,8 @@ export const WATCHLIST_EVENTS_DAYS = 30;
 
 /**
  * Splits events (newest first, as eventsRepository.between returns them) into
- * the list's recent events and the newest event per security on the list.
+ * the list's recent events and the newest event per security on the list,
+ * preferring one that is not routine. Second copies are left out.
  */
 export function watchlistEvents(
   events: readonly OrionEvent[],
@@ -290,12 +292,12 @@ export function watchlistEvents(
   const onList = new Set(securityIds);
   const recent: WatchlistEventView[] = [];
   const latestBySecurity = new Map<string, WatchlistEventView>();
-  for (const e of events) {
+  for (const e of withoutRepeats(events)) {
     const linked = e.securities.filter((s) => onList.has(s.id));
     if (linked.length === 0) continue;
     const view: WatchlistEventView = {
       id: e.id,
-      title: e.title,
+      title: readableTitle(e),
       occurredOn: e.occurredOn,
       url: e.url,
       source: sourceName(e),
@@ -303,9 +305,18 @@ export function watchlistEvents(
       tickers: linked.map((s) => s.ticker),
     };
     recent.push(view);
-    for (const s of linked) if (!latestBySecurity.has(s.id)) latestBySecurity.set(s.id, view);
+    for (const s of linked) {
+      // The row shows the newest thing worth reading; routine paperwork only when there is nothing else.
+      const shown = latestBySecurity.get(s.id);
+      if (!shown || (shown.materiality === "info" && view.materiality !== "info")) latestBySecurity.set(s.id, view);
+    }
   }
   return { recent, latestBySecurity };
+}
+
+/** Announcements worth showing first, and routine ones (paperwork, grants, small daily figures) to fold away. */
+export function splitRoutine(events: readonly WatchlistEventView[]): { main: WatchlistEventView[]; routine: WatchlistEventView[] } {
+  return { main: events.filter((e) => e.materiality !== "info"), routine: events.filter((e) => e.materiality === "info") };
 }
 
 /** The buy-below price on a watchlist row and where the last close stands against it. */

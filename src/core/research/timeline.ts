@@ -1,3 +1,4 @@
+import { readableTitle } from "@/core/events/routine";
 import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
@@ -79,8 +80,7 @@ const dateOf = (d: Date) => d.toISOString().slice(0, 10);
 /** "Insider trade: Form 4: ...", and a title that already opens with its kind is not given it twice. */
 function eventTitle(e: OrionEvent): string {
   const kind = KIND_NAMES[e.kind] ?? "Event";
-  const form = typeof e.details.form === "string" ? e.details.form : null;
-  const title = form && /^\d/.test(form) && e.title.startsWith(`${form}:`) ? `Form ${e.title}` : e.title;
+  const title = readableTitle(e);
   return title.toLowerCase().startsWith(kind.toLowerCase()) ? title : `${kind}: ${title}`;
 }
 
