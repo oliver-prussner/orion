@@ -128,7 +128,7 @@ function readDirectorForm(form: string): DirectorNotice | Unreadable {
   if (klass === null || acquired === null || disposed === null || value === null || !nature) return unreadable("a field of the form is missing");
   const other = { status: "read", director, side: "other", valueAud: null, nature: nature.slice(0, 300) } as const;
   const shares = !/\b(rights?|options?|warrants?|notes?|bonds?)\b/i.test(`${klass} ${acquired} ${disposed}`);
-  const onMarket = /\bon[- ]?market\b/i.test(nature) && !/off[- ]?market|exercise|vest|reinvest|\bDRP\b|issue|placement|entitlement|employee|incentive|salary|\bplan\b/i.test(nature);
+  const onMarket = /\bon[- ]?market\b/i.test(nature) && !/off[- ]?market|exercise|vest|reinvest|\bDRP\b|issue|placement|entitlement|employee|incentive|salary|\bplan\b|\btransfer|no change in/i.test(nature);
   if (!shares || !onMarket || isNil(acquired) === isNil(disposed)) return other;
   const side = isNil(disposed) ? "buy" : "sell";
   return { ...other, side, valueAud: considerationAud(value, side === "buy" ? acquired : disposed) };

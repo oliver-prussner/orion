@@ -85,6 +85,7 @@ Appendix 3Y  Page 1
       { nature: "Exercise of options followed by on-market trade" },
       { klass: "Listed options", nature: "On-market trade" },
       { disposed: "5,000" },
+      { acquired: "Nil", disposed: "5,000", nature: "Transfer between two accounts of the director via an on-market sale. There is no change in the overall holding." },
     ])
       expect(readDirectorNotices(form3y(o))[0], JSON.stringify(o)).toMatchObject({ status: "read", side: "other" });
   });

@@ -3,7 +3,7 @@ import type { ProviderEvent } from "@/core/db/repositories/events";
 import { ProviderError } from "@/core/marketdata";
 import type { Announcement, FilingsPage, ListOptions } from "@/core/sources/financial-filings";
 import type { JobContext } from "../runner";
-import { syncAsxAnnouncementsHandler, UNMATCHED_SYMBOL } from "./sync-asx-announcements";
+import { syncAsxAnnouncementsHandler, unmatchedSymbol } from "./sync-asx-announcements";
 
 // Made-up companies and announcements. 2026-12-18 00:30 UTC is Friday 11:30 in Sydney.
 const NOW = new Date("2026-12-18T00:30:00Z");
@@ -19,6 +19,7 @@ function setup(opts: {
   pages: FilingsPage[];
   resolveTo?: Record<string, number | null>;
   latest?: Date | null;
+  remaining?: number | null;
   candidates?: { known: Record<string, string>; added: string[] };
 }) {
   const symbols = { ...opts.symbols };
@@ -29,6 +30,7 @@ function setup(opts: {
   const handler = syncAsxAnnouncementsHandler({
     apiKey: () => "test-key",
     now: () => NOW,
+    creditsRemaining: async () => (opts.remaining === undefined ? 400 : opts.remaining),
     list: async (_k, o) => {
       listed.push(o);
       return opts.pages[page++]!;
@@ -75,7 +77,7 @@ describe("syncAsxAnnouncementsHandler", () => {
     });
     const result = await s.handler(ctx);
     expect(s.resolved).toEqual(["BBB", "CCC"]);
-    expect(s.symbols).toEqual({ AAA: "1001", BBB: "1002", CCC: UNMATCHED_SYMBOL });
+    expect(s.symbols).toEqual({ AAA: "1001", BBB: "1002", CCC: unmatchedSymbol("CCC") });
     expect(s.listed[0]).toMatchObject({ countries: ["AU"], releasedFrom: new Date("2026-12-17T22:59:00Z"), cursor: undefined });
     expect(s.listed[1]).toMatchObject({ cursor: "c2" });
     expect(s.recorded[0]!.map((e) => [e.externalId, e.kind, e.category, e.materiality, e.occurredOn, e.securityIds])).toEqual([
@@ -92,6 +94,19 @@ describe("syncAsxAnnouncementsHandler", () => {
     expect(await night(ctx)).toMatchObject({ status: "skipped" });
   });
 
+  it("spends nothing below the reserve, and afterwards catches up from the last stored release", async () => {
+    const low = setup({ symbols: { AAA: "1001", BBB: null }, pages: [], remaining: 19 });
+    expect(await low.handler(ctx)).toEqual({ status: "skipped", reason: "Only 19 of 500 credits left this month; keeping 100 in reserve." });
+    expect([low.resolved, low.listed]).toEqual([[], []]);
+    const page = { announcements: [], nextCursor: null, credits: credits(399), raw: "" };
+    const paused = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-12-08T00:00:00Z"), pages: [page] });
+    await paused.handler(ctx);
+    expect(paused.listed[0]!.releasedFrom).toEqual(new Date("2026-12-07T23:59:00Z"));
+    const long = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-10-01T00:00:00Z"), pages: [page] });
+    await long.handler(ctx);
+    expect(long.listed[0]!.releasedFrom).toEqual(new Date("2026-12-04T00:30:00Z"));
+  });
+
   it("skips without a key and reports provider failures plainly", async () => {
     const s = setup({ symbols: { AAA: "1001" }, pages: [] });
     const noKey = syncAsxAnnouncementsHandler({ apiKey: () => "", now: () => NOW } as never);
@@ -100,6 +115,7 @@ describe("syncAsxAnnouncementsHandler", () => {
     (failing as { handler: unknown }).handler = syncAsxAnnouncementsHandler({
       apiKey: () => "k",
       now: () => NOW,
+      creditsRemaining: async () => 400,
       list: async () => {
         throw new ProviderError("financial-filings", "unauthorised", "HTTP 401");
       },

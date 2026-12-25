@@ -22,10 +22,17 @@ import {
 import type { JobHandler } from "../runner";
 
 export const SYNC_ASX_ANNOUNCEMENTS_JOB = "sync-asx-announcements";
-/** Symbol recorded when the provider has no single matching company, so the ticker is not looked up (and paid for) again. */
-export const UNMATCHED_SYMBOL = "unmatched";
-/** First run, or after a long gap: look back this far. */
+/**
+ * Symbol recorded when the provider has no single matching company (index
+ * funds, mostly), so the ticker is not looked up and paid for again. It names
+ * the ticker because a provider's symbol is stored once a day only: a shared
+ * word was kept for the first fund and dropped for the rest.
+ */
+export const unmatchedSymbol = (ticker: string) => `unmatched:${ticker}`;
+/** First run: look back this far. */
 const FIRST_LOOKBACK_MS = 3 * 24 * 3600 * 1000;
+/** After a pause, such as when the month's credits ran out: catch up this far. */
+const CATCH_UP_MS = 14 * 24 * 3600 * 1000;
 /** Most companies resolved in one run (1 credit each). */
 const RESOLVE_PER_RUN = 10;
 /** Most untracked ASX companies added per run from signal-relevant announcements (each costs a 1-credit lookup), D-048. */
@@ -52,14 +59,16 @@ export function syncAsxAnnouncementsHandler(deps: {
   resolve: (apiKey: string, ticker: string, country: string) => Promise<{ company: ResolvedCompany | null; credits: CreditStatus }>;
   statements: Pick<FinancialStatementsRepository, "syncTargets" | "recordSymbol">;
   events: Pick<SharedEventsRepository, "record" | "latestPublishedAt">;
+  /** Credits left this month, free to ask; null when the provider does not say. */
+  creditsRemaining: (apiKey: string) => Promise<number | null>;
   /** Discovery candidates from the same pages; left out, untracked companies are dropped as before. */
   candidates?: CandidateDeps;
   now?: () => Date;
 }): JobHandler {
   return async (ctx) => {
     const now = deps.now?.() ?? new Date();
-    const decision = syncDecision(sydneyClock(now), null);
-    if (!decision.run) return { status: "skipped", reason: decision.reason };
+    const planned = syncDecision(sydneyClock(now), null);
+    if (!planned.run) return { status: "skipped", reason: planned.reason };
     const apiKey = deps.apiKey();
     if (!apiKey) return { status: "skipped", reason: "FINANCIAL_FILINGS_API_KEY is not set" };
     const targets = await deps.statements.syncTargets(FINANCIAL_FILINGS_PROVIDER_ID, ["ASX"]);
@@ -67,6 +76,8 @@ export function syncAsxAnnouncementsHandler(deps: {
     const today = dateInTimeZone(now, "Australia/Sydney");
 
     try {
+      const decision = syncDecision(sydneyClock(now), await deps.creditsRemaining(apiKey));
+      if (!decision.run) return { status: "skipped", reason: decision.reason };
       const resolved = await ctx.step("resolve-companies", async () => {
         let count = 0;
         let remaining: number | null = null;
@@ -74,7 +85,7 @@ export function syncAsxAnnouncementsHandler(deps: {
           if (remaining !== null && remaining <= CREDIT_RESERVE) break;
           const { company, credits } = await deps.resolve(apiKey, t.ticker, "AU");
           remaining = credits.monthlyRemaining;
-          await deps.statements.recordSymbol(t.securityId, FINANCIAL_FILINGS_PROVIDER_ID, company ? String(company.id) : UNMATCHED_SYMBOL, today);
+          await deps.statements.recordSymbol(t.securityId, FINANCIAL_FILINGS_PROVIDER_ID, company ? String(company.id) : unmatchedSymbol(t.ticker), today);
           count++;
         }
         return { count, remaining };
@@ -83,9 +94,9 @@ export function syncAsxAnnouncementsHandler(deps: {
       const tracked = after.filter((t) => t.symbol && /^\d+$/.test(t.symbol)).map((t) => ({ securityId: t.securityId, providerCompanyId: Number(t.symbol), isins: [] }));
       if (tracked.length === 0) return { status: "skipped", reason: "no ASX security matched to a FinancialFilings company yet", resolved: resolved.count };
 
-      const since = (await deps.events.latestPublishedAt(FINANCIAL_FILINGS_PROVIDER_ID)) ?? new Date(now.getTime() - FIRST_LOOKBACK_MS);
+      const since = await deps.events.latestPublishedAt(FINANCIAL_FILINGS_PROVIDER_ID);
       // Resume a minute early: the provider's time filter is inclusive and duplicates are dropped by provider id.
-      const releasedFrom = new Date(Math.max(since.getTime() - 60_000, now.getTime() - FIRST_LOOKBACK_MS));
+      const releasedFrom = new Date(since ? Math.max(since.getTime() - 60_000, now.getTime() - CATCH_UP_MS) : now.getTime() - FIRST_LOOKBACK_MS);
       return await ctx.step(`list-from-${releasedFrom.toISOString()}`, async () => {
         const matched: MatchedAnnouncement[] = [];
         const candidates: Announcement[] = [];

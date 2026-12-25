@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-26
+- 2026-12-26 Morning check of the early signals on live Orion. The hourly ASX announcement job looked up the same six index funds every run, because the "not covered" mark could be stored for only one company a day, and that used about 50 of the 500 free FinancialFilings credits a trading day. Each now gets its own mark (`unmatchedSymbol`). The job asks for the credits left (free) before it spends any, and after a pause catches up as far as 14 days (was 3). Director and holder notices are read up to 30 days back (was 14), so ones that wait for credits still count. A director moving shares between their own accounts through the market is no longer a sale. An automation's run note counts only alerts it raised, not repeats
+
 ## 2026-12-25
 - 2026-12-25 Import and Save all now take you to the result. After "Import all" on a phone the list emptied and the confirmation was off the screen, so it looked as if everything had vanished. Both buttons (and a single Import) now go to the message, which starts "Done: 7 files of accounts imported", counts only that press, and links to the score proposals if any wait. End-to-end tests check it is on screen at phone size.
 - 2026-12-25 Live check, third fixes. The audit log names Claude, not "You", as the maker of drafts saved through the connector, in plain words ("Created score proposal"), while using or discarding one stays "You" (`actorLabel`). When Orion's picks are empty but score proposals are waiting, the dashboard says so and links to Research (`waitingScores`).

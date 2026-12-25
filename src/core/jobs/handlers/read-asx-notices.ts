@@ -19,7 +19,7 @@ import type { JobHandler } from "../runner";
 
 export const READ_ASX_NOTICES_JOB = "read-asx-notices";
 /** Notices released within this many days are read. */
-export const NOTICE_LOOKBACK_DAYS = 14;
+export const NOTICE_LOOKBACK_DAYS = 30;
 /** Notices read a run, at 6 credits each. */
 export const NOTICES_PER_RUN = 4;
 

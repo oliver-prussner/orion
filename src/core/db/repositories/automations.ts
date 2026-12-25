@@ -39,7 +39,8 @@ export interface NewAlert {
 export interface RunFinish {
   status: "succeeded" | "failed";
   results?: Record<string, unknown> | null;
-  summary?: string | null;
+  /** A function gets the number of alerts actually raised: ones raised by an earlier run are left out. */
+  summary?: string | ((alertsRaised: number) => string) | null;
   error?: string | null;
   costUsd?: string;
   alerts?: readonly NewAlert[];
@@ -183,7 +184,7 @@ export function automationsRepository(db: Database, userId: string) {
             status: finish.status,
             finishedAt,
             results: finish.results ?? null,
-            summary: finish.summary ?? null,
+            summary: typeof finish.summary === "function" ? finish.summary(raised.length) : (finish.summary ?? null),
             error: finish.error ?? null,
             costUsd: finish.costUsd ?? "0",
             alertsRaised: raised.length,

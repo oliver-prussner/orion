@@ -183,6 +183,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_ASX_ANNOUNCEMENTS_JOB]: syncAsxAnnouncementsHandler({
       // Free plan key (D-042); a missing key skips the job plainly.
       apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
+      creditsRemaining: (key) => creditsRemaining(key),
       list: (key, options) => listFilings(key, options),
       resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
       // The key is the licence holder's (D-053): only their companies spend its credits.
