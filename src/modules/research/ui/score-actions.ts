@@ -62,6 +62,52 @@ export async function discardScoreDraftAction(form: FormData): Promise<void> {
   revalidatePath("/research", "layout");
 }
 
+/**
+ * Saves every score draft the Research page listed when ollie pressed "Save all"
+ * as their own score, exactly as proposed: quality first, then opportunity
+ * (whose verdict reads the latest quality score). Each is computed the way the
+ * score form computes it, with Orion's own measured factors. A draft that no
+ * longer fits stays waiting; only the ids the page showed are saved.
+ */
+export async function saveAllScoreDraftsAction(form: FormData): Promise<void> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return;
+  const { db, user } = ctx;
+  const ids = z.array(z.uuid()).max(100).safeParse(form.getAll("draftId"));
+  if (!ids.success) return;
+  const shown = new Set(ids.data);
+  const drafts = scoreDraftsRepository(db, user.id);
+  const waiting = (await drafts.pending()).filter((d) => shown.has(d.id));
+  const ordered = [...waiting.filter((d) => d.kind === "quality"), ...waiting.filter((d) => d.kind === "opportunity")];
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const runs = scoreRunsRepository(db, user.id);
+  for (const draft of ordered) {
+    const judgements: Record<string, Judgement> = { ...draft.judgements };
+    const metrics: Record<string, ManualMetric> = { ...draft.metrics };
+    try {
+      if (draft.kind === "quality") {
+        const template = QUALITY_TEMPLATES.find((t) => t.id === draft.templateId);
+        if (!template) continue;
+        const statements = await financialStatementsRepository(db).listForSecurity(draft.securityId, { periodLength: "annual" });
+        const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
+        const run = await runs.record({ securityId: draft.securityId, result, inputs, trigger: "user" });
+        await drafts.markUsed(draft.id, run.id);
+      } else {
+        const { facts, gates } = await loadOpportunityFacts(db, user.id, draft.securityId, today);
+        const { result, inputs, verdict } = buildOpportunityScore({ facts, judgements, metrics, gates, today });
+        const run = await runs.record({ securityId: draft.securityId, result, inputs, verdict, trigger: "user" });
+        await drafts.markUsed(draft.id, run.id);
+      }
+    } catch (error) {
+      if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) continue;
+      throw error;
+    }
+  }
+  revalidatePath("/research", "layout");
+  revalidatePath("/watchlists", "layout");
+  revalidatePath("/");
+}
+
 /** Judgements and hand-entered figures from a score form; blank ones count as missing. */
 function formEntries(form: FormData, template: ScoreTemplate): { judgements: Record<string, Judgement>; metrics: Record<string, ManualMetric> } {
   const text = (name: string) => {

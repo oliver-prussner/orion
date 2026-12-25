@@ -83,3 +83,38 @@ test("statements Claude saved through the connector wait as drafts until importe
     await check.end();
   }
 });
+
+test("import all waiting statements drafts with one button, after seeing which", async ({ page }) => {
+  const code = securityCode("D");
+  const files = [code, `${code}Y`.slice(0, 10)].map((c) => {
+    const f = exampleStatementsFile();
+    f.company.code = c;
+    return f;
+  });
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    for (const f of files) {
+      await sql`
+        insert into statement_drafts (user_id, exchange, code, company_name, periods, body, source)
+        values (${process.env.ORION_E2E_USER_ID!}, 'ASX', ${f.company.code}, 'Example Ltd', ${sql.json(["FY2026", "FY2025"])}, ${JSON.stringify(f)}, 'Orion connector')`;
+    }
+  } finally {
+    await sql.end();
+  }
+
+  await page.goto("/research/statements");
+  const all = page.getByRole("form", { name: "Import all statements drafts" });
+  for (const f of files) await expect(all).toContainText(`Example Ltd (ASX: ${f.company.code}): FY2026, FY2025`);
+  await all.getByRole("button", { name: "Import all 2" }).click();
+  await expect(page.getByRole("list", { name: "Statements drafts" })).toHaveCount(0);
+
+  const check = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const rows = await check<{ ticker: string; n: number }[]>`
+      select s.ticker, count(f.id)::int as n from securities s join financial_reports f on f.security_id = s.id
+      where s.ticker in ${check(files.map((f) => f.company.code))} group by s.ticker order by s.ticker`;
+    expect(rows).toEqual(files.map((f) => ({ ticker: f.company.code, n: 6 })).sort((a, b) => a.ticker.localeCompare(b.ticker)));
+  } finally {
+    await check.end();
+  }
+});

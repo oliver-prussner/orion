@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
 import { checkStatementsFile, StatementsImportError } from "@/core/statements";
 import { preview } from "../services/statements-preview";
-import { discardStatementsDraftAction, importStatementsDraftAction } from "./statements-actions";
+import { discardStatementsDraftAction, importAllStatementsDraftsAction, importStatementsDraftAction } from "./statements-actions";
 import { StatementsImportForm, StatementsTemplateForm } from "./statements-forms";
 import { PreviewTable } from "./statements-preview-table";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -58,12 +58,29 @@ async function Drafts() {
   const { db, user } = ctx;
   const drafts = await statementDraftsRepository(db, user.id).pending();
   if (drafts.length === 0) return null;
+  const importable = drafts.filter((d) => passesChecks(d.body)).reverse();
   return (
     <div id="drafts">
       <h2 className="text-lg font-semibold">Waiting for you</h2>
       <p className="mb-3 mt-1 text-sm text-muted">
         Statements Claude saved through the Orion connector. Nothing is stored as figures until you compare the key figures with the annual report and import them.
       </p>
+      {importable.length > 1 && (
+        <form action={importAllStatementsDraftsAction} aria-label="Import all statements drafts" className="mb-4 rounded-lg border border-border px-4 py-3 text-sm">
+          <p className="font-medium">Import all {importable.length} drafts that pass Orion&apos;s checks, oldest first:</p>
+          <ul className="mt-1 list-disc pl-5">
+            {importable.map((d) => (
+              <li key={d.id}>
+                {d.companyName} ({d.exchange}: {d.code}): {d.periods.join(", ")}
+                <input type="hidden" name="id" value={d.id} />
+              </li>
+            ))}
+          </ul>
+          <button type="submit" className="mt-2 rounded border border-border px-3 py-1.5">
+            Import all {importable.length}
+          </button>
+        </form>
+      )}
       <ul className="flex flex-col gap-4" aria-label="Statements drafts">
         {drafts.map((d) => (
           <Draft key={d.id} draft={d} />
@@ -74,6 +91,16 @@ async function Drafts() {
 }
 
 const sydney = (at: Date) => at.toLocaleString("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" });
+
+function passesChecks(body: string): boolean {
+  try {
+    checkStatementsFile(body);
+    return true;
+  } catch (error) {
+    if (!(error instanceof StatementsImportError)) throw error;
+    return false;
+  }
+}
 
 function Draft({ draft }: { draft: StatementDraftRow }) {
   let checked: ReturnType<typeof checkStatementsFile> | null = null;
