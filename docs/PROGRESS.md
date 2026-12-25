@@ -1,6 +1,6 @@
 # Orion progress
 
-Last updated: 2026-12-24. This is a short status page: where Orion is, what is next, what is blocked. The dated history of what was built is in [`CHANGELOG.md`](CHANGELOG.md); how things are built is in [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md); why, in [`DECISIONS.md`](DECISIONS.md). Keep this page under about 40 lines: replace lines rather than adding to them.
+Last updated: 2026-12-25. This is a short status page: where Orion is, what is next, what is blocked. The dated history of what was built is in [`CHANGELOG.md`](CHANGELOG.md); how things are built is in [`IMPLEMENTATION_NOTES.md`](IMPLEMENTATION_NOTES.md); why, in [`DECISIONS.md`](DECISIONS.md). Keep this page under about 40 lines: replace lines rather than adding to them.
 
 ## Current stage
 
@@ -15,13 +15,13 @@ Last updated: 2026-12-24. This is a short status page: where Orion is, what is n
 ## Next
 
 - Stage D items that cost money start only after the proof gate (2027-03-19 at the latest): AI event triage and unattended research (#259, supersedes D-018), whole-ASX fundamentals.
-- The four open-source ideas (#239 to #242) are built. Next free work: net brokerage and crystallised tax in decision scores (#256).
-- A second user (ollie's dad): the isolation guard, licence-holder rule (D-053) and steps are done (#368). The free price and announcement feeds are personal-use only (`docs/data-licences.md`), so ollie is choosing between his own copy (`docs/own-copy.md`) and a per-person price store on ollie's Orion (#117). The RLS-enforcing connection (#258) applies only to the shared option.
+- The four open-source ideas (#239 to #242) and net costs in decision scores (#256) are built.
+- Early signals from free public sources are being added one at a time (D-054, `docs/early-signals.md`); each one starts with a centre of zero unless a study measured a drift, and Orion marks its own record.
+- A second user (ollie's dad) gets his own copy of Orion (`docs/own-copy.md`, chosen 2026-12-25), because the free price and announcement feeds are personal-use only (`docs/data-licences.md`).
 
 ## Waiting on ollie
 
-- Type the value of the GitHub Actions secret `SEC_USER_AGENT` (page open in Browser 1). Until then the SEC data set, backtest and provider-evaluation workflows stop before downloading.
-- Choose how a second user gets Orion (decision card in the Stage C/D thread).
+- Check and import the 14 drafted ASX annual accounts at `/research/statements#drafts`, so the quality scores of the seven ASX companies can be measured.
 
 ## Known problems and risks
 
