@@ -18,7 +18,6 @@
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
  *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
  *              observations of a few headline flows (no key), to record layouts for adapter tests
- *   asx        ASX listed companies (CSV: name, code, GICS industry group), public, no key
  *   early-signals Layouts of the free early-signal sources (docs/early-signals.md): ClinicalTrials.gov,
  *              AusTender, USAspending, openFDA recalls and SEC's daily filing index (SEC_USER_AGENT)
  *   wording    How much US annual and quarterly reports change from a year earlier, on a spread of listed
@@ -49,7 +48,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -234,25 +233,6 @@ async function main(): Promise<void> {
           (text) => text,
         ),
       );
-      break;
-    }
-    case "asx": {
-      const ok = await evaluate(
-        { provider: "asx", list: "listed-companies" },
-        "https://www.asx.com.au/asx/research/ASXListedCompanies.csv",
-        (text) => {
-          const lines = String(text).split(/\r?\n/);
-          const groups = new Map<string, number>();
-          for (const l of lines.slice(3)) {
-            const m = /"([^"]*)"\s*$/.exec(l);
-            if (m) groups.set(m[1]!, (groups.get(m[1]!) ?? 0) + 1);
-          }
-          return { lines: lines.length, head: lines.slice(0, 6), tail: lines.filter((l) => l.trim() !== "").slice(-2), industryGroups: Object.fromEntries([...groups].sort()) };
-        },
-        { "User-Agent": "Orion provider evaluation" },
-        (text) => text,
-      );
-      results.push(ok);
       break;
     }
     case "asic": {

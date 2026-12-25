@@ -8,7 +8,7 @@ Who may see each source's data (issue #118). Checked 2026-12-24 and 2026-12-25 a
 | FinancialFilings (free plan) | ASX announcements, ASX pre-screen statements | personal | **No.** Personal and internal use only (D-042). Already kept to the licence holder (D-053). |
 | Tiingo (free plan) | Share returns for the discovery backtest, in GitHub Actions only | personal | **No.** Basic and Power data "is for internal and personal use only". The exception is software where each user enters their own Tiingo token. ([documentation 1.1.6](https://www.tiingo.com/documentation/)) |
 | RBA | Exchange rates, cash rate | personal (FX), public (cash rate) | Yes, with the credit "Source: RBA". Most RBA material is CC BY 4.0. The cash rate tables have their own terms: don't suggest the RBA endorses Orion, and don't present the rate as coming from anyone else. Other statistics carry no warranty. ([copyright](https://www.rba.gov.au/copyright/), checked 2026-12-25) |
-| ASX listed companies list | The ASX security master (daily job `sync-asx-listings`) | personal | **No**, and see the warning below. ASX allows its site content only for "your own personal and private decision making". Its terms also forbid using a "robot" or similar to download content without ASX's written consent. ([terms of use](https://www.asx.com.au/legals/terms-of-use), checked 2026-12-25) |
+| ASX listed companies list | The ASX security master (weekly job `sync-asx-listings`) | personal | **No.** Now read from EODHD's symbol list, under the EODHD terms above. asx.com.au itself allows its content only for "your own personal and private decision making" and forbids using a "robot" to download it ([terms of use](https://www.asx.com.au/legals/terms-of-use), checked 2026-12-25), so Orion no longer reads it. |
 | SEC EDGAR, frames, data sets | US statements, filings, insider trades, the discovery universe | public | Yes. US government data. |
 | ASIC short positions | Short interest | redistributable | Yes, with attribution (CC BY 4.0). |
 | AusTender | Australian Government contracts | public | Yes, with attribution (CC BY 3.0 AU). Contact names and emails are not stored. |
@@ -17,9 +17,9 @@ Who may see each source's data (issue #118). Checked 2026-12-24 and 2026-12-25 a
 | ABS | Macro releases | redistributable | Yes, with attribution (CC BY 4.0). |
 | Morningstar, IBISWorld (State Library Victoria) | Research ollie reads under their own library membership | none stored | No. Library licences are for the member. Research files quote them under ollie's own use only. |
 
-## Warning: the daily ASX list download
+## The ASX list now comes from EODHD
 
-`sync-asx-listings` downloads `ASXListedCompanies.csv` from asx.com.au every day. ASX's terms forbid automated downloading without its written consent, so this breaks them even for ollie's own use. The free replacement is EODHD's exchange symbol list. It's on all plans, costs 1 of the 20 daily calls, and gives the code, name, type and ISIN, but no industry group. That data stays personal to the key holder. Until the job is changed, an own copy should leave the job off.
+Until 2026-12-25 `sync-asx-listings` downloaded `ASXListedCompanies.csv` from asx.com.au every day. ASX's terms forbid automated downloading without its written consent, so that broke them even for ollie's own use. The job now reads EODHD's exchange symbol list instead, once a week on Saturdays. It's on all plans and costs 1 of the 20 daily calls. It gives the code, name, type and ISIN but no industry group, so new ASX listings get no shared sector; sectors already stored stay. The data is personal to the key holder, like EODHD's prices.
 
 ## What this means for a second user
 

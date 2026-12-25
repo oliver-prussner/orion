@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { InMemoryRawResponseStore } from "../raw-store";
-import { eodhdCurrency, EodhdProvider, parseEodhdDividends, parseEodhdPrices, parseEodhdSplits } from "./eodhd";
+import { eodhdCurrency, EodhdProvider, parseEodhdDividends, parseEodhdPrices, parseEodhdSplits, parseEodhdSymbols } from "./eodhd";
 
 // Recorded from EODHD on 2026-12-18 (GitHub Actions, provider evaluation part
 // "eodhd-sample"): BHP.AU prices 1-12 Dec 2026, BHP.AU dividends since 2025,
@@ -106,5 +106,29 @@ describe("EodhdProvider", () => {
 
   it("refuses to start without a key", () => {
     expect(() => new EodhdProvider({ apiKey: "", store: new InMemoryRawResponseStore() })).toThrow(ProviderError);
+  });
+});
+
+describe("parseEodhdSymbols", () => {
+  // First and last rows of the real ASX list (provider evaluation, 2026-12-25), plus made-up rows for the other types.
+  const recorded = JSON.parse(readFileSync(new URL("./fixtures/eodhd-symbols-au-excerpt.json", import.meta.url), "utf8")) as Record<string, unknown>[];
+  const madeUp = [
+    { Code: "EGX", Name: " Example Graphite Ltd ", Country: "Australia", Exchange: "AU", Currency: "AUD", Type: "Common Stock", Isin: "AU0000000EGX" },
+    { Code: "EGXN", Name: "Example Graphite Notes", Country: "Australia", Exchange: "AU", Currency: "AUD", Type: "Notes", Isin: null },
+    { Code: "EG-X", Name: "Bad code Ltd", Country: "Australia", Exchange: "AU", Currency: "AUD", Type: "Common Stock", Isin: null },
+  ];
+  const body = JSON.stringify([...recorded, ...madeUp]);
+
+  it("keeps shares and ETFs with plain codes and leaves out funds, notes and odd codes", () => {
+    expect(parseEodhdSymbols({ body }, 1)).toEqual([
+      { code: "ZYAU", name: "Global X S&P/ASX 200 High Dividend ETF", type: "etf", isin: "AU00000ZYAU3" },
+      { code: "ZYUS", name: "Global X S&P 500 High Yield Low Volatility ETF", type: "etf", isin: "AU00000ZYUS5" },
+      { code: "EGX", name: "Example Graphite Ltd", type: "stock", isin: "AU0000000EGX" },
+    ]);
+  });
+
+  it("refuses a short or malformed list instead of shrinking the security master", () => {
+    expect(() => parseEodhdSymbols({ body })).toThrow(/only 3 listings/);
+    expect(() => parseEodhdSymbols({ body: '{"error":"x"}' }, 1)).toThrow(ProviderError);
   });
 });
