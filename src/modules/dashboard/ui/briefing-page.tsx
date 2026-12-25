@@ -3,7 +3,8 @@ import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { WeeklyBriefing } from "@/core/briefing/weekly";
-import { dateInTimeZone } from "@/core/finance";
+import { Decimal, dateInTimeZone } from "@/core/finance";
+import { grouped } from "./format";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { PicksTrackRecord } from "./picks-track-record";
 
@@ -187,7 +188,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           <ul className="flex flex-col gap-1 text-sm" aria-label="Portfolio risk">
             <li>
               {b.risk.worst
-                ? `Hardest-hitting scenario: ${b.risk.worst.name}, ${b.risk.worst.changePercent}% (${b.risk.worst.change} ${b.risk.currency})${b.risk.worst.drivers.length > 0 ? `, mostly from ${b.risk.worst.drivers.map((d) => `${d.code} (${d.sharePercent}%)`).join(", ")}` : ""}.`
+                ? `Hardest-hitting scenario: ${b.risk.worst.name}, ${b.risk.worst.changePercent}% (${grouped(new Decimal(b.risk.worst.change), 2)} ${b.risk.currency})${b.risk.worst.drivers.length > 0 ? `, mostly from ${b.risk.worst.drivers.map((d) => `${d.code} (${d.sharePercent}%)`).join(", ")}` : ""}.`
                 : "None of the targeted scenarios lowers the portfolio's value."}
             </li>
             <li>
