@@ -81,6 +81,31 @@ describe("government contracts", () => {
     expect(events.find((e) => e.source === "austender")!.securities.map((s) => s.id)).toEqual([works]);
   });
 
+  it("reads AusTender past the first 500 contracts, up to its limit", async () => {
+    const pages: string[] = [];
+    const deps = (last: number) =>
+      syncGovernmentContractsHandler({
+        austender: async (url) => {
+          pages.push(url);
+          const next = pages.length < last ? `https://api.tenders.gov.au/page/${pages.length + 1}` : null;
+          return { contracts: [], next, hasMore: next !== null };
+        },
+        usaspending: async () => ({ contracts: [], next: null, hasMore: false }),
+        securities: securityMasterRepository(db),
+        universe: universeRepository(db),
+        statements: financialStatementsRepository(db),
+        events: sharedEventsRepository(db),
+        users: async () => [ALICE],
+        ideasFor: (u) => ideasRepository(db, u),
+        now: () => new Date("2026-12-20T22:00:00Z"),
+      });
+    expect(await deps(12)(ctx)).toMatchObject({ australia: { complete: true } });
+    expect(pages).toHaveLength(12);
+    pages.length = 0;
+    expect(await deps(1000)(ctx)).toMatchObject({ australia: { complete: false } });
+    expect(pages).toHaveLength(30);
+  });
+
   it("adds nothing the second time, and one source failing does not stop the other", async () => {
     expect(await handler([contract({ id: "CN3", value: "25000000" })], new ProviderError("usaspending", "unavailable", "down"))(ctx)).toMatchObject({ australia: { noted: 0, signals: 0 }, us: { status: "failed", reason: "unavailable" } });
   });

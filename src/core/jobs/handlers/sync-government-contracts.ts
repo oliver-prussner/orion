@@ -24,8 +24,9 @@ export const SYNC_GOVERNMENT_CONTRACTS_JOB = "sync-government-contracts";
 /** Days read each run, so a missed day or a late entry is picked up. */
 export const AUSTENDER_DAYS = 3;
 export const USASPENDING_DAYS = 10;
-/** Pages read per source and run. */
-export const CONTRACT_PAGES = 5;
+/** Pages of 100 read per run. AusTender gives every contract whatever its size, more than 500 in three days, so it needs more. */
+export const AUSTENDER_PAGES = 30;
+export const USASPENDING_PAGES = 5;
 /** Smallest contracts looked at: a tenth of sales for a company with 50 million of them. */
 export const MINIMUM_CONTRACT = "5000000";
 /** From this size a contract is noted even when it is small next to sales, or sales are unknown. */
@@ -149,7 +150,7 @@ export function syncGovernmentContractsHandler(deps: {
     const australia = await attempt(AUSTENDER_PROVIDER_ID, async () => {
       const contracts: GovernmentContract[] = [];
       let url: string | null = austenderUrl(new Date(now.getTime() - AUSTENDER_DAYS * 86_400_000), now);
-      for (let page = 0; url && page < CONTRACT_PAGES; page++) {
+      for (let page = 0; url && page < AUSTENDER_PAGES; page++) {
         const r: ContractsPage = await deps.austender(url);
         contracts.push(...r.contracts);
         url = r.next;
@@ -169,7 +170,7 @@ export function syncGovernmentContractsHandler(deps: {
     const us = await attempt(USASPENDING_PROVIDER_ID, async () => {
       const contracts: GovernmentContract[] = [];
       let more = true;
-      for (let page = 1; more && page <= CONTRACT_PAGES; page++) {
+      for (let page = 1; more && page <= USASPENDING_PAGES; page++) {
         const r = await deps.usaspending({ from: addDays(day, -USASPENDING_DAYS), to: day, minimum: Number(MINIMUM_CONTRACT), page });
         contracts.push(...r.contracts);
         more = r.hasMore;
