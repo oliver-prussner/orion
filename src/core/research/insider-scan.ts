@@ -1,5 +1,7 @@
 import { addDays, compareDates, Decimal, toDecimal, type PlainDate } from "@/core/finance";
-import type { Form4Summary } from "@/core/marketdata";
+import type { Form4Summary, SecFiling } from "@/core/marketdata";
+import { MAX_IDEA_CARD_ANSWER } from "./idea-card";
+import type { Signal } from "./signals";
 
 /**
  * Which US companies' insiders are buying together, across the whole market
@@ -17,6 +19,8 @@ export const INSIDER_SCAN = {
   totalUsd: "200000",
   /** New companies a day at most, the most buyers first: each needs about six of the free price calls a year to be marked. */
   newCompaniesPerDay: 1,
+  /** A late-report notice this recent counts against the company: shares lagged for the whole year after one (D-059). */
+  lateReportDays: 365,
 } as const;
 
 export interface InsiderPurchaseFiling {
@@ -54,4 +58,25 @@ export function insiderCluster(filings: readonly InsiderPurchaseFiling[], asOf: 
 /** Most buyers first, then the most money. */
 export function byStrength(a: InsiderCluster, b: InsiderCluster): number {
   return b.buyers - a.buyers || b.total.comparedTo(a.total);
+}
+
+/** The company's newest notice to SEC that an annual or quarterly report would be late, within the last year; null when there is none. */
+export function lateReportNotice(filings: readonly SecFiling[], asOf: PlainDate): SecFiling | null {
+  const from = addDays(asOf, -INSIDER_SCAN.lateReportDays);
+  const notices = filings.filter((f) => /^NT (10-K|10-Q|20-F)/.test(f.form) && compareDates(f.filingDate, from) > 0 && compareDates(f.filingDate, asOf) <= 0);
+  return notices.reduce<SecFiling | null>((newest, f) => (newest === null || compareDates(f.filingDate, newest.filingDate) > 0 ? f : newest), null);
+}
+
+/** The insider-buying signal with the late report beside it, so the good news is never shown without the bad. */
+export function withLateReport(signal: Signal, notice: SecFiling): Signal {
+  const caution = `the company told SEC on ${notice.filingDate} that a financial report would be late (${notice.form})`;
+  const evidence = signal.card.evidence;
+  return {
+    ...signal,
+    summary: `${signal.summary}. Caution: ${caution}`,
+    card: {
+      ...signal.card,
+      ...(evidence?.status === "answered" ? { evidence: { ...evidence, text: `Caution: ${caution}, ${notice.url}. ${evidence.text}`.slice(0, MAX_IDEA_CARD_ANSWER) } } : {}),
+    },
+  };
 }
