@@ -92,7 +92,7 @@ async function AutomationsContent({ searchParams }: { searchParams: SearchParams
         ? `Watchlist: ${watchlistNames.get(a.watchlistId) ?? "deleted"}`
         : a.accountId
           ? `Account: ${accountNames.get(a.accountId) ?? "deleted"}`
-          : "Not set";
+          : a.kind === "portfolio_summary" ? "Not set" : "Everything you follow";
 
   return (
     <div className="mt-8 flex flex-col gap-10">
