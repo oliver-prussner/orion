@@ -146,14 +146,14 @@ describe("signals", () => {
     expect(found.map((s) => [s.direction, s.reference])).toEqual([["warning", "class-action:2026-12"]]);
   });
 
-  it("turns ASX notices into director-buying and new-holder signals, leaving out index funds and unread notices", async () => {
+  it("turns ASX notices into director-buying, director-selling and new-holder signals, leaving out index funds and unread notices", async () => {
     const notice = (id: string, on: string, details: object) => ({ id, kind: "insider_trade", source: "asx-notices", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details, securities: [{ id: ids.SGB! }] });
     const trade = (director: string, side: string, valueAud: string | null) => ({ directors: [{ status: "read", director, side, valueAud, nature: "On-market trade" }] });
     const holding = (holder: string, passive: boolean, sameCompany = true) => ({ holding: { status: "read", company: "Made-up", holder, beforePercent: "0", afterPercent: "5.68", passive, sameCompany } });
     const rows = [
       notice("n1", "2026-12-10", trade("Made-up A", "buy", "20000.00")),
       notice("n2", "2026-12-17", trade("Made-up B", "buy", "30000.00")),
-      notice("n3", "2026-12-17", trade("Made-up C", "sell", "900000.00")),
+      notice("n3", "2026-12-17", trade("Made-up C", "sell", "1900000.00")),
       notice("n4", "2026-12-17", { directors: [{ status: "unreadable", reason: "a field of the form is missing" }] }),
       notice("n5", "2026-12-16", holding("Made-up Partners", false)),
       notice("n6", "2026-12-16", holding("BlackRock", true)),
@@ -166,10 +166,10 @@ describe("signals", () => {
       prices: { latestCloses: async () => new Map() },
       eventsFor: () => ({ between: async () => rows as never }),
     });
-    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 2, opened: 1 });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 3, opened: 1 });
     expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
     const signals = await ideasRepository(db, BOB).signals(ids.SGB!);
-    expect(signals.map((x) => [x.kind, x.reference]).sort()).toEqual([["director_buying", "director-buying:2026-12"], ["substantial_holder", "event:n5"]]);
+    expect(signals.map((x) => [x.kind, x.reference]).sort()).toEqual([["director_buying", "director-buying:2026-12"], ["director_selling", "director-selling:2026-12"], ["substantial_holder", "event:n5"]]);
     expect(signals.find((x) => x.kind === "director_buying")?.summary).toBe("2 directors bought shares on market within 30 days (A$ 50,000 in total)");
   });
 

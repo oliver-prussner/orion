@@ -107,4 +107,11 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     caution: "The study covers US suits by shareholders. Orion reads only the title of the ASX announcement, so this may be a claim by customers or staff, which can be small, insured or fail.",
     source: { label: "Bauer and Braun, 2010", url: "https://core.ac.uk/download/357562143.pdf" },
   },
+  director_selling: {
+    // Large companies: -1.84% over 20 trading days for someone following the published notice (Table 6); -5.00%, -6.80% and -11.44% by days 60, 120 and 250 after the sale (Table 2).
+    excess: { 1: "-0.0184", 3: "-0.0500", 6: "-0.0680", 12: "-0.1144" },
+    finding: "After directors of large Australian companies sold, the shares fell about 5% short of similar-sized companies over three months and 11% over a year (2005 to 2015).",
+    caution: "Directors also sell to pay tax, buy a house or spread their money, and may keep most of their shares; the notice says how many are left. The longer figures count from the sale, a few days before the notice. For small and medium companies the one-year result could be chance.",
+    source: { label: "Study of Australian directors' trades, 2005 to 2015", url: "https://core.ac.uk/download/212722098.pdf" },
+  },
 };

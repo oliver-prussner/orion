@@ -5,6 +5,7 @@ import { eventSourceName, type EventsRepository } from "@/core/db/repositories/e
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
+  compareDates,
   AlertRuleError,
   evaluateMarginOfSafety,
   evaluatePriceMove,
@@ -20,6 +21,8 @@ import {
   type RuleResult,
   type RuleStatus,
 } from "@/core/finance";
+import { ASX_NOTICES_SOURCE, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
+import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 import { triageEvent } from "@/core/events/triage";
 import type { CurrentThesis } from "@/core/theses/current";
 import { brokenSummary } from "@/core/theses/current";
@@ -470,13 +473,21 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
 async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
   const scoped = (id: string) => ids === undefined || ids.includes(id);
-  const [reviews, agedClaims, context, events, catalysts] = await Promise.all([
+  const [reviews, agedClaims, context, monthEvents, catalysts] = await Promise.all([
     deps.reviews(ids),
     deps.agedClaims(addDays(runDate, -CLAIMS_MAX_AGE_DAYS), ids),
     deps.bias.context(runDate),
-    deps.events.between(addDays(runDate, -SHORTS_LOOKBACK_DAYS), runDate, ids),
+    deps.events.between(addDays(runDate, -SIGNAL_THRESHOLDS.directorClusterDays), runDate, ids),
     deps.catalysts.between(runDate, addDays(runDate, RESULTS_SOON_DAYS), ids),
   ]);
+  const weekFrom = addDays(runDate, -SHORTS_LOOKBACK_DAYS);
+  const events = monthEvents.filter((e) => compareDates(e.occurredOn, weekFrom) >= 0);
+  const directorSales = monthEvents.flatMap((e) => {
+    const notice = e.source === ASX_NOTICES_SOURCE ? NoticeDetails.safeParse(e.details) : null;
+    if (!notice?.success) return [];
+    const sales = noticeTrades(notice.data).filter((x) => x.side === "sell");
+    return e.securities.filter((s) => scoped(s.id)).flatMap((s) => sales.map((x) => ({ eventId: e.id, securityId: s.id, director: x.director, disclosedOn: e.occurredOn, valueAud: x.valueAud, url: e.url })));
+  });
   const shorts = events
     .filter((e) => e.kind === "short_position")
     .flatMap((e) =>
@@ -514,9 +525,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);
-  const allIds = [...new Set([...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const allIds = [...new Set([...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results, filings, linked });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {

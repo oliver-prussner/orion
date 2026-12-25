@@ -1,5 +1,6 @@
 import type { NewAlert } from "@/core/db/repositories/automations";
 import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { directorSellingSignal, type DirectorSale } from "@/core/research/signals";
 import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
 /**
@@ -43,6 +44,8 @@ export interface RiskSignalInputs {
   shorts: readonly { eventId: string; securityId: string; occurredOn: PlainDate; percent: string; changePoints: string | null; material: boolean; source: string; url: string | null }[];
   /** Insider trade events of the last SHORTS_LOOKBACK_DAYS that sold shares (US dollars). */
   insiderSales: readonly { eventId: string; securityId: string; occurredOn: PlainDate; owner: string; soldValue: string; underPlan: boolean; url: string | null }[];
+  /** Directors of ASX companies selling on market in the last SIGNAL_THRESHOLDS.directorClusterDays (Appendix 3Y notices Orion has read). */
+  directorSales?: readonly (DirectorSale & { eventId: string; securityId: string; url: string | null })[];
   /** Events of the last SHORTS_LOOKBACK_DAYS with a filing red flag or a quiet release time (see flaggedFilings). */
   filings?: readonly FlaggedFiling[];
   /**
@@ -183,6 +186,26 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       reason: `${l.relatedLabel}: ${l.title} (${l.occurredOn}). Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your thesis. Source: ${l.source}.`,
       figures: { signal: "linked_news", eventId: l.eventId, related: l.relatedLabel, via: l.via },
       evidence: [{ source: l.source, url: l.url }],
+    });
+  }
+
+  // The same rule as the director_selling signal, at most one alert a month per company.
+  const directorSales = new Map<string, NonNullable<RiskSignalInputs["directorSales"]>[number][]>();
+  for (const sale of input.directorSales ?? []) directorSales.set(sale.securityId, [...(directorSales.get(sale.securityId) ?? []), sale]);
+  for (const [securityId, sales] of directorSales) {
+    const signal = directorSellingSignal(sales, input.today);
+    if (!signal) continue;
+    const latest = sales.reduce((a, b) => (compareDates(b.disclosedOn, a.disclosedOn) > 0 ? b : a));
+    const sellers = [...new Set(sales.map((x) => x.director))];
+    out.push({
+      signal: "insider_selling",
+      key: `director-selling:${securityId}:${signal.firstAvailableOn.slice(0, 7)}`,
+      securityId,
+      materiality: sellers.length > 1 ? "material" : "notable",
+      title: `${t(securityId)}: ${signal.summary.charAt(0).toLowerCase()}${signal.summary.slice(1)}`,
+      reason: `${sellers.join(", ")} sold shares on market. Directors sell for many reasons (tax, spreading their money); check in the notice how many shares they still hold. Source: Appendix 3Y notices.`,
+      figures: { signal: "insider_selling", sellers: sellers.length, eventIds: sales.map((x) => x.eventId) },
+      evidence: [{ source: "ASX Appendix 3Y notice", url: latest.url }],
     });
   }
 

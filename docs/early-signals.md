@@ -26,6 +26,7 @@ There is no 24-hour or 7-day mark: over days, a share's ordinary moves drown any
 | US insiders buying | About 0.4% a month better than the market for a year (1975 to 1996). Sales said little. | [Jeng, Metrick and Zeckhauser](https://www.nber.org/papers/w6913) |
 | Several US insiders buying together | Over 2% in the following month | [Alldredge and Blank, 2019](https://econpapers.repec.org/RePEc:bla:jfnres:v:42:y:2019:i:2:p:331-360) |
 | Australian directors buying | Large companies +2.3% over 6 months; small companies 17% worse after a year (2005 to 2015) | [Study of 21,387 trades](https://core.ac.uk/download/212722098.pdf) |
+| Australian directors selling | Large companies fell short of similar-sized ones by 1.8% in the 20 trading days after the notice, 5% by 60 days and 11% by 250 days after the sale (2005 to 2015) | [Same study](https://core.ac.uk/download/212722098.pdf) |
 | Activist takes 5% or more (13D) | 7 to 8% around the filing, much of it before the filing; 62% rose (2001 to 2006) | Brav, Jiang, Partnoy and Thomas, 2008 |
 | US company files its report late | Shares lagged for months, more so when the reason was not about accounting | Bartov and Konchitchki |
 | Report wording changes a lot | Those companies lagged others by 0.31 to 0.56% a month (1995 to 2014) | [Cohen, Malloy and Nguyen, "Lazy Prices"](https://www.nber.org/papers/w25084) |
@@ -46,7 +47,7 @@ Also watched: Australian and US federal government contracts (AusTender, CC BY 3
 
 Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read each afternoon (Sydney time) for several insiders buying together (D-057). New annual and quarterly reports of followed US companies are compared, word by word, with the same report a year earlier (D-056).
 
-ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying on market and new or growing holders (D-058). Index funds, custodians and banks' trading desks are left out.
+ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying or selling on market and new or growing holders (D-058). Selling warns when one director sells A$1 million or more, or two or more sell, within 30 days, as a signal and an alert. Index funds, custodians and banks' trading desks are left out.
 
 ASX companies announcing a class action: read from the announcement titles Orion already stores, once a month per company at most. Titles about a settlement, ruling or update are left out. Federal Court lists are not used (updated every two to three months, reuse reserved).
 

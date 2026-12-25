@@ -20,6 +20,9 @@ export const SIGNAL_THRESHOLDS = {
   directorClusterCount: 2,
   /** Or one on-market director buy of at least this many Australian dollars. */
   directorLargeBuyAud: "100000",
+  /** Director selling: one seller of at least this many Australian dollars, or 2+ sellers with at least the second figure together (or a value not stated). */
+  directorLargeSaleAud: "1000000",
+  directorClusterSaleAud: "100000",
   /** A contract worth at least this share of last financial year's revenue. */
   contractShareOfRevenue: "0.10",
   /** Quarters running in which receipts beat both the prior quarter and the same quarter a year earlier. */
@@ -67,6 +70,7 @@ export const SIGNAL_KINDS = [
   "wording_changed",
   "cautious_tone",
   "class_action",
+  "director_selling",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -93,6 +97,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   wording_changed: "Report wording changed a lot",
   cautious_tone: "Report tone more cautious",
   class_action: "Class action announced (ASX)",
+  director_selling: "Directors selling (ASX)",
 };
 
 export interface Signal {
@@ -162,6 +167,53 @@ export function directorBuyingSignal(trades: readonly DirectorTrade[], asOf: Pla
       what_happened: answer(`${what}.`, "company_reported"),
       evidence: answer(`Change of director's interest notices (Appendix 3Y): ${buys.map((b) => `${b.director} ${b.disclosedOn} ${money(b.valueAud, "A$")}`).join("; ")}.`, "company_reported"),
       first_available: firstAvailable(completedOn, "the notice that completed the signal", "company_reported"),
+    },
+  };
+}
+
+// --- Director selling ------------------------------------------------------
+
+export interface DirectorSale {
+  readonly director: string;
+  /** Date the change of interest notice (Appendix 3Y) was released. */
+  readonly disclosedOn: PlainDate;
+  /** Null when the notice does not state the value plainly. */
+  readonly valueAud: DecimalInput | null;
+}
+
+/** Directors selling on market in the 30 days to `asOf`: one who sold a lot, or several. */
+export function directorSellingSignal(trades: readonly DirectorSale[], asOf: PlainDate): Signal | null {
+  const t = SIGNAL_THRESHOLDS;
+  const from = addDays(asOf, -t.directorClusterDays);
+  const sales = trades
+    .filter((x) => compareDates(x.disclosedOn, from) > 0 && compareDates(x.disclosedOn, asOf) <= 0)
+    .sort((a, b) => compareDates(a.disclosedOn, b.disclosedOn));
+  // The first notice after which the sales so far meet the rule is when the market could know.
+  const total = (list: readonly DirectorSale[]) => list.reduce((sum, x) => sum.plus(toDecimal(x.valueAud ?? 0)), toDecimal(0));
+  const meets = (list: readonly DirectorSale[]) => {
+    const sellers = [...new Set(list.map((x) => x.director))];
+    if (sellers.some((s) => total(list.filter((x) => x.director === s)).gte(t.directorLargeSaleAud))) return true;
+    return sellers.length >= t.directorClusterCount && (total(list).gte(t.directorClusterSaleAud) || list.some((x) => x.valueAud === null));
+  };
+  const completing = sales.find((_, i) => meets(sales.slice(0, i + 1)));
+  if (!completing) return null;
+  const sellers = new Set(sales.map((x) => x.director)).size;
+  const unstated = sales.some((x) => x.valueAud === null);
+  const sum = total(sales);
+  const worth = sum.isZero() ? "value not stated plainly" : `${unstated ? "at least " : ""}${money(sum, "A$")}${sellers > 1 ? " in total" : ""}`;
+  const what = `${sellers === 1 ? "A director" : `${sellers} directors`} sold shares on market within ${t.directorClusterDays} days (${worth})`;
+  return {
+    kind: "director_selling",
+    direction: "warning",
+    summary: what,
+    firstAvailableOn: completing.disclosedOn,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer(
+        `Change of director's interest notices (Appendix 3Y): ${sales.map((x) => `${x.director} ${x.disclosedOn} ${x.valueAud === null ? "value not stated plainly" : money(x.valueAud, "A$")}`).join("; ")}.`,
+        "company_reported",
+      ),
+      first_available: firstAvailable(completing.disclosedOn, "the notice that completed the signal", "company_reported"),
     },
   };
 }

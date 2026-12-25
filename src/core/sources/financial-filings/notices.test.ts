@@ -91,6 +91,8 @@ Appendix 3Y  Page 1
 
   it("reads a sale, several forms in one release, and says when a field is missing", () => {
     expect(readDirectorNotices(form3y({ acquired: "Nil", disposed: "2,000", value: "$8,000.00", nature: "On market sale" }))[0]).toMatchObject({ side: "sell", valueAud: "8000.00" });
+    const twoDays = "600 (21 Dec 2026)<br>155 (22 Dec 2026)<br>**Total number disposed: 755**";
+    expect(readDirectorNotices(form3y({ acquired: "nil", disposed: twoDays, value: "$28.10 per share", nature: "On market trade" }))[0]).toMatchObject({ side: "sell", valueAud: "21215.50" });
     expect(readDirectorNotices(form3y() + form3y())).toHaveLength(2);
     expect(readDirectorNotices(form3y().replace("Number disposed", "Something else"))).toEqual([{ status: "unreadable", reason: "a field of the form is missing" }]);
     expect(readDirectorNotices("A letter to shareholders")).toEqual([{ status: "unreadable", reason: "not an Appendix 3Y" }]);
@@ -111,6 +113,12 @@ describe("considerationAud", () => {
     expect(considerationAud("US$36,500", "10,000")).toBeNull();
     expect(considerationAud("$3.65 per share", "6,000 and 4,000")).toBeNull();
     expect(considerationAud("N/A", "10,000")).toBeNull();
+  });
+
+  it("uses a stated total when sales over several days add up to it", () => {
+    expect(considerationAud("$2.50 per share", "6,000 (21 Dec 2026) 4,000 (22 Dec 2026) Total number disposed: 10,000")).toBe("25000.00");
+    expect(considerationAud("$2.50 per share", "10,000 (21 December 2026)")).toBe("25000.00");
+    expect(considerationAud("$2.50 per share", "6,000 (21 Dec 2026) 4,000 (22 Dec 2026) Total number disposed: 11,000")).toBeNull();
   });
 });
 

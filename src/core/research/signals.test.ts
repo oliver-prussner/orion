@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate as d } from "@/core/finance";
 import {
   directorBuyingSignal,
+  directorSellingSignal,
   guidanceBeatenSignal,
   guidanceRaisedSignal,
   largeContractSignal,
@@ -38,6 +39,29 @@ describe("directorBuyingSignal", () => {
     expect(directorBuyingSignal([buy("A Smith", "2026-12-01", "50000"), buy("B Jones", "2026-12-02", "50000", false)], d("2026-12-19"))).toBeNull();
     expect(directorBuyingSignal([buy("A Smith", "2026-11-19", "50000"), buy("B Jones", "2026-12-02", "50000")], d("2026-12-19"))).toBeNull();
     expect(directorBuyingSignal([{ ...buy("A Smith", "2026-12-01", "500000"), side: "sell" }], d("2026-12-19"))).toBeNull();
+  });
+});
+
+describe("directorSellingSignal", () => {
+  const sale = (director: string, on: string, valueAud: string | null) => ({ director, disclosedOn: d(on), valueAud });
+  const asOf = d("2026-12-19");
+
+  it("warns when one director sells A$1m or more, dated by the notice that reached it", () => {
+    const s = directorSellingSignal([sale("A Smith", "2026-12-01", "600000"), sale("A Smith", "2026-12-08", "400000")], asOf);
+    expect(s).toMatchObject({ kind: "director_selling", direction: "warning", firstAvailableOn: "2026-12-08", summary: "A director sold shares on market within 30 days (A$ 1,000,000)" });
+  });
+
+  it("warns when several sell, including when a value is not stated", () => {
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", "60000"), sale("B Jones", "2026-12-08", "40000")], asOf)?.summary).toBe("2 directors sold shares on market within 30 days (A$ 100,000 in total)");
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", "60000"), sale("B Jones", "2026-12-08", null)], asOf)?.summary).toBe("2 directors sold shares on market within 30 days (at least A$ 60,000 in total)");
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", null), sale("B Jones", "2026-12-08", null)], asOf)?.summary).toContain("value not stated plainly");
+  });
+
+  it("ignores small sales, one unstated sale and sales outside the 30 days", () => {
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", "999999")], asOf)).toBeNull();
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", "50000"), sale("B Jones", "2026-12-08", "49999")], asOf)).toBeNull();
+    expect(directorSellingSignal([sale("A Smith", "2026-12-01", null)], asOf)).toBeNull();
+    expect(directorSellingSignal([sale("A Smith", "2026-11-19", "5000000")], asOf)).toBeNull();
   });
 });
 

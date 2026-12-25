@@ -71,6 +71,14 @@ describe("riskSignals", () => {
     expect(out[0]!.figures).toMatchObject({ soldValueUsd: "1000000.00", sellers: 2 });
   });
 
+  it("flags directors of an ASX company selling, once a month", () => {
+    const sale = (eventId: string, director: string, valueAud: string | null) => ({ eventId, securityId: "s1", director, disclosedOn: plainDate("2027-02-08"), valueAud, url: null });
+    const out = riskSignals({ ...base, directorSales: [sale("e1", "A Smith", "2000000.00"), sale("e2", "B Jones", "3000000.00")] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "insider_selling", key: "director-selling:s1:2027-02", materiality: "material", title: "AAA: 2 directors sold shares on market within 30 days (A$ 5,000,000 in total)" });
+    expect(riskSignals({ ...base, directorSales: [sale("e1", "A Smith", "20000.00")] })).toEqual([]);
+  });
+
   it("flags research resting on sources over a year old, notable from a quarter of its sourced claims", () => {
     const aged = (versionId: string, securityId: string, agedClaims: number, sourcedClaims: number) => ({ securityId, versionId, versionNumber: 2, sourcedClaims, agedClaims, oldestSourceOn: plainDate("2025-08-01") });
     const out = riskSignals({ ...base, agedClaims: [aged("v1", "s1", 1, 8), aged("v2", "s2", 2, 8), aged("v3", "s2", 0, 8)] });
