@@ -2,20 +2,22 @@ import type { OrionEvent } from "@/core/db/repositories/events";
 
 /**
  * Filing red flags (ollie's early-signal list, 2026-12-25): an auditor change,
- * a report that will be late, past accounts no longer reliable, and news filed
+ * a report that will be late, past accounts no longer reliable, a class action
+ * announced to the ASX, and news filed
  * when fewest people are watching (after the close on a Friday, at a weekend,
  * or the evening before Christmas or New Year). Pure: reads stored events only.
  * A flag is a reason to look, never a verdict: auditors change for ordinary
  * reasons, and late notices are sometimes filed and then met.
  */
 
-export type FilingFlag = "auditor_change" | "late_report" | "restatement";
+export type FilingFlag = "auditor_change" | "late_report" | "restatement" | "class_action";
 export type FilingTiming = "friday_evening" | "weekend" | "holiday_eve";
 
 export const FILING_FLAG_LABELS: Record<FilingFlag, string> = {
   auditor_change: "auditor change",
   late_report: "report will be late",
   restatement: "past accounts no longer reliable",
+  class_action: "class action",
 };
 
 export const TIMING_LABELS: Record<FilingTiming, string> = {
@@ -29,6 +31,9 @@ const CLOSE_HOUR = 16;
 
 const ASX_AUDITOR = /\b(change|resignation|appointment|replacement) of (the )?auditor\b|\bauditor('s)? (resign|resignation|change|rotation)\b/i;
 const ASX_LATE = /\b(late|delay(ed)?( in)?( the)?) (lodgement|lodging|filing)\b|\bunable to (lodge|release)\b|\bextension of time to lodge\b/i;
+/** A new class action. Titles about how one is going or ended are old news, and often good news. */
+const ASX_CLASS_ACTION = /\bclass action\b/i;
+const CLASS_ACTION_LATER = /\b(settle\w*|dismiss\w*|discontinu\w*|judge?ment|approv\w*|updat\w*|appeal\w*|won|win|wins|success\w*|resol\w*|withdraw\w*|conclu\w*|outcome|decision|insurance)\b/i;
 
 /** Which red flag a stored event is, if any: SEC form and 8-K items, or an ASX announcement title. */
 export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" | "source">): FilingFlag | null {
@@ -40,6 +45,7 @@ export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" |
   if (e.kind === "announcement") {
     if (ASX_AUDITOR.test(e.title)) return "auditor_change";
     if (ASX_LATE.test(e.title)) return "late_report";
+    if (ASX_CLASS_ACTION.test(e.title) && !CLASS_ACTION_LATER.test(e.title)) return "class_action";
   }
   return null;
 }
@@ -79,15 +85,23 @@ export interface FlaggedFiling {
 
 /**
  * The stored events that carry a red flag, or a notable or material release at
- * a quiet time. Routine items released at a quiet time are left out.
+ * a quiet time. Routine items released at a quiet time are left out, and so is
+ * a second copy of the same flag for the same companies on the same day (the
+ * source sometimes lists one announcement twice).
  */
 export function flaggedFilings(events: readonly Pick<OrionEvent, "id" | "kind" | "category" | "title" | "details" | "source" | "publishedAt" | "materiality" | "occurredOn" | "url" | "securities" | "status">[]): FlaggedFiling[] {
   const out: FlaggedFiling[] = [];
+  const seen = new Set<string>();
   for (const e of events) {
     if (e.status !== "active" || e.securities.length === 0) continue;
     const flag = filingRedFlag(e);
     const quiet = e.publishedAt && e.materiality !== "info" && BURIABLE.has(e.category) ? filingTiming(e.publishedAt, eventTimeZone(e.source)) : null;
     if (!flag && !quiet) continue;
+    if (flag) {
+      const key = [flag, e.occurredOn, ...e.securities.map((s) => s.id).sort()].join(":");
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, title: e.title, occurredOn: e.occurredOn, source: e.source, url: e.url });
   }
   return out;

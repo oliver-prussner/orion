@@ -66,6 +66,7 @@ export const SIGNAL_KINDS = [
   "figures_unreliable",
   "wording_changed",
   "cautious_tone",
+  "class_action",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -91,6 +92,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   figures_unreliable: "Past figures no longer reliable",
   wording_changed: "Report wording changed a lot",
   cautious_tone: "Report tone more cautious",
+  class_action: "Class action announced (ASX)",
 };
 
 export interface Signal {
@@ -205,18 +207,19 @@ export function insiderBuyingSignal(purchases: readonly InsiderPurchase[], asOf:
   };
 }
 
-// --- Accounting red flags ----------------------------------------------------
+// --- Filing red flags ----------------------------------------------------
 
-export type AccountingRedFlag = "auditor_change" | "late_report" | "restatement";
+export type FilingRedFlag = "auditor_change" | "late_report" | "restatement" | "class_action";
 
-const RED_FLAG_SIGNALS: Record<AccountingRedFlag, { kind: SignalKind; what: string }> = {
+const RED_FLAG_SIGNALS: Record<FilingRedFlag, { kind: SignalKind; what: string }> = {
   late_report: { kind: "late_report", what: "Said a financial report will be late" },
   auditor_change: { kind: "auditor_change", what: "Reported a change of auditor" },
   restatement: { kind: "figures_unreliable", what: "Said past financial statements can no longer be relied on" },
+  class_action: { kind: "class_action", what: "Announced a class action" },
 };
 
-/** A warning from a filing or announcement that carries an accounting red flag (core/automations/filing-flags finds them). */
-export function redFlagSignal(flag: AccountingRedFlag, filing: { readonly title: string; readonly releasedOn: PlainDate }): Signal {
+/** A warning from a filing or announcement that carries a red flag (core/automations/filing-flags finds them). */
+export function redFlagSignal(flag: FilingRedFlag, filing: { readonly title: string; readonly releasedOn: PlainDate }): Signal {
   const { kind, what } = RED_FLAG_SIGNALS[flag];
   return {
     kind,
