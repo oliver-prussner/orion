@@ -28,7 +28,7 @@ import type { ConcentrationContext } from "@/core/research/bias-inputs";
 import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, thesisBrokenConfig } from "./config";
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
-import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
+import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
 import { flaggedFilings } from "./filing-flags";
 
 /**
@@ -79,6 +79,8 @@ export interface AutomationRunDeps {
   readonly agedClaims: (cutoff: PlainDate, securityIds?: readonly string[]) => Promise<RiskSignalInputs["agedClaims"]>;
   /** Securities held in any of ollie's accounts on a date, for alert levels (none when absent). */
   readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
+  /** Companies linked to each held or watched one through the user's own relationships (read-through news). */
+  readonly linkedCompanies?: () => Promise<readonly { securityId: string; relatedId: string; relatedLabel: string; via: string }[]>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -511,9 +513,10 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const filings = flaggedFilings(events)
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
-  const allIds = [...new Set([...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const linked = await linkedEvents(deps, runDate, scoped);
+  const allIds = [...new Set([...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results, filings });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, results, filings, linked });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {
@@ -524,6 +527,29 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const counts = (Object.keys(RISK_SIGNAL_LABELS) as RiskSignal[]).map((s) => [s, fired.filter((f) => f.signal === s).length] as const).filter(([, n]) => n > 0);
   const found = counts.length === 0 ? "no risk signals" : counts.map(([s, n]) => `${RISK_SIGNAL_LABELS[s].toLowerCase()} ${n}`).join(", ");
   return { results: resultsBySignal, alerts, summary: `Checked ${found}, ${plural(alerts.length, "new alert")}.` };
+}
+
+/** Material news at companies linked to a followed one; a failure here leaves the other risk signals running. */
+async function linkedEvents(deps: AutomationRunDeps, runDate: PlainDate, scoped: (id: string) => boolean): Promise<LinkedEvent[]> {
+  if (!deps.linkedCompanies) return [];
+  try {
+    const links = (await deps.linkedCompanies()).filter((l) => scoped(l.securityId));
+    if (links.length === 0) return [];
+    const relatedIds = [...new Set(links.map((l) => l.relatedId))];
+    const events = (await deps.events.between(addDays(runDate, -SHORTS_LOOKBACK_DAYS), runDate, relatedIds)).filter((e) => e.materiality === "material");
+    const out: LinkedEvent[] = [];
+    for (const e of events) {
+      const named = new Set(e.securities.map((s) => s.id));
+      for (const l of links) {
+        if (!named.has(l.relatedId) || named.has(l.securityId)) continue;
+        out.push({ eventId: e.id, securityId: l.securityId, relatedLabel: l.relatedLabel, via: l.via, title: e.title, occurredOn: e.occurredOn, source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details), url: e.url });
+      }
+    }
+    return out;
+  } catch (error) {
+    console.error("Linked-company news failed", error instanceof Error ? error.message : error);
+    return [];
+  }
 }
 
 /** Sets each new alert's level (D-041) from its kind, materiality, event and whether the security is held. */

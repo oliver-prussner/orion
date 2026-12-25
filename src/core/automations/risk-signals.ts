@@ -9,7 +9,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -20,6 +20,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   results_soon: "Results within 7 days",
   filing_red_flag: "Accounting red flag",
   quiet_release: "News released at a quiet time",
+  linked_news: "News at a linked company",
 };
 
 export const RESULTS_SOON_DAYS = 7;
@@ -44,8 +45,33 @@ export interface RiskSignalInputs {
   insiderSales: readonly { eventId: string; securityId: string; occurredOn: PlainDate; owner: string; soldValue: string; underPlan: boolean; url: string | null }[];
   /** Events of the last SHORTS_LOOKBACK_DAYS with a filing red flag or a quiet release time (see flaggedFilings). */
   filings?: readonly FlaggedFiling[];
+  /**
+   * Material events of the last SHORTS_LOOKBACK_DAYS at companies linked to a
+   * followed one (a supplier, customer, competitor or a shared theme), from the
+   * user's own relationships. Events that already name the followed company are left out.
+   */
+  linked?: readonly LinkedEvent[];
   /** Results dates in the calendar from today. */
   results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
+}
+
+export interface LinkedEvent {
+  readonly eventId: string;
+  /** The company the user follows. */
+  readonly securityId: string;
+  /** The linked company the news is about. */
+  readonly relatedLabel: string;
+  /** How the followed company is linked, from relatedSecurities: "supplies", "competes with", "linked through Lithium". */
+  readonly via: string;
+  readonly title: string;
+  readonly occurredOn: PlainDate;
+  readonly source: string;
+  readonly url: string | null;
+}
+
+/** "WA1 supplies XYZ" or "WA1 and XYZ are linked through Lithium". */
+export function linkPhrase(followed: string, via: string, related: string): string {
+  return via.startsWith("linked through ") ? `${followed} and ${related} are ${via}` : `${followed} ${via} ${related}`;
 }
 
 const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
@@ -142,6 +168,20 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       reason: `${sellers.join(", ")} sold shares on market in the ${SHORTS_LOOKBACK_DAYS} days to ${input.today}, not under a 10b5-1 plan set up in advance. Insiders sell for many reasons; check whether it fits a known need (tax, diversification) before reading it as a view on the price. Source: SEC Form 4.`,
       figures: { signal: "insider_selling", soldValueUsd: total.toFixed(2), sellers: sellers.length, eventIds: sales.map((x) => x.eventId) },
       evidence: [{ source: "SEC EDGAR Form 4", url: latest.url }],
+    });
+  }
+
+  for (const l of input.linked ?? []) {
+    const link = linkPhrase(t(l.securityId), l.via, l.relatedLabel);
+    out.push({
+      signal: "linked_news",
+      key: `linked:${l.eventId}:${l.securityId}`,
+      securityId: l.securityId,
+      materiality: "notable",
+      title: `${t(l.securityId)}: material news at ${l.relatedLabel}`,
+      reason: `${l.relatedLabel}: ${l.title} (${l.occurredOn}). Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your thesis. Source: ${l.source}.`,
+      figures: { signal: "linked_news", eventId: l.eventId, related: l.relatedLabel, via: l.via },
+      evidence: [{ source: l.source, url: l.url }],
     });
   }
 
