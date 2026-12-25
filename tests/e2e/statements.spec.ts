@@ -93,6 +93,8 @@ test("import all waiting statements drafts with one button, after seeing which",
   });
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
+    // Earlier tests' imports happened a while ago, so the message counts only this press.
+    await sql`update statement_drafts set decided_at = decided_at - interval '1 hour' where user_id = ${process.env.ORION_E2E_USER_ID!} and status = 'imported'`;
     for (const f of files) {
       await sql`
         insert into statement_drafts (user_id, exchange, code, company_name, periods, body, source)
@@ -102,12 +104,15 @@ test("import all waiting statements drafts with one button, after seeing which",
     await sql.end();
   }
 
+  await page.setViewportSize({ width: 390, height: 664 }); // a phone, where the message used to be off the screen
   await page.goto("/research/statements");
   const all = page.getByRole("form", { name: "Import all statements drafts" });
   for (const f of files) await expect(all).toContainText(`Example Ltd (ASX: ${f.company.code}): FY2026, FY2025`);
   await all.getByRole("button", { name: "Import all 2" }).click();
   await expect(page.getByRole("list", { name: "Statements drafts" })).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "files of accounts" })).toContainText(files[0]!.company.code);
+  const done = page.getByRole("status").filter({ hasText: "Done: 2 files of accounts imported" });
+  await expect(done).toContainText(files[0]!.company.code);
+  await expect(done).toBeInViewport();
   await expect(page.getByText("Nothing is waiting to be imported.")).toBeVisible();
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });

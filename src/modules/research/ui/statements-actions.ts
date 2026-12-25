@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
@@ -116,13 +117,23 @@ async function importDraft(db: ReturnType<typeof getDb>, userId: string, drafts:
   }
 }
 
+/**
+ * Back to the top of the drafts, where the page says what was imported. The
+ * buttons sit below a list that empties, so on a phone the message would
+ * otherwise be off the screen. `done` only makes the address new each time.
+ */
+function showImported(): never {
+  revalidatePath("/research/statements");
+  redirect(`/research/statements?done=${Date.now()}#drafts`);
+}
+
 /** Imports a statements draft saved through the connector (T14, D-035), after ollie compared it with the report. */
 export async function importStatementsDraftAction(form: FormData): Promise<void> {
   const user = await signedInUser();
   const id = DraftId.safeParse(form.get("id"));
   if (!user || !id.success) return;
   const db = getDb();
-  await importDraft(db, user.id, statementDraftsRepository(db, user.id), id.data);
+  if (await importDraft(db, user.id, statementDraftsRepository(db, user.id), id.data)) showImported();
   revalidatePath("/research/statements");
 }
 
@@ -139,7 +150,9 @@ export async function importAllStatementsDraftsAction(form: FormData): Promise<v
   const drafts = statementDraftsRepository(db, user.id);
   const shown = new Set(ids.data);
   const oldestFirst = (await drafts.pending()).filter((d) => shown.has(d.id)).reverse();
-  for (const draft of oldestFirst) await importDraft(db, user.id, drafts, draft.id);
+  let imported = 0;
+  for (const draft of oldestFirst) if (await importDraft(db, user.id, drafts, draft.id)) imported += 1;
+  if (imported > 0) showImported();
   revalidatePath("/research/statements");
 }
 
