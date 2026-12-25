@@ -24,6 +24,9 @@ export const STALE_PRICE_MOVE = toDecimal("0.10");
 /** A close at most this many days before the work counts as the price it was done at. */
 const PRICE_GAP_DAYS = 10;
 
+/** Paperwork (rated info) and changes in who holds the shares do not change what the company is worth. */
+const NOT_A_REASON = (e: StaleEvent) => e.materiality === "info" || (e.category === "ownership" && e.materiality !== "material");
+
 const RESULTS_CATEGORIES = new Set(["results", "periodic_report"]);
 const BIG_CATEGORIES = new Set(["takeover", "guidance", "capital"]);
 
@@ -69,6 +72,7 @@ export interface StaleItem {
 function trigger(e: StaleEvent): StaleTrigger | null {
   if (e.status === "withdrawn") return null;
   if (RESULTS_CATEGORIES.has(e.category)) return { kind: "results", on: e.occurredOn, text: e.title, url: e.url };
+  if (NOT_A_REASON(e)) return null;
   if (BIG_CATEGORIES.has(e.category) || e.materiality === "material") return { kind: "announcement", on: e.occurredOn, text: e.title, url: e.url };
   return null;
 }

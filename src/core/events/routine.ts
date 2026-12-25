@@ -1,0 +1,61 @@
+import type { OrionEvent } from "@/core/db/repositories/events";
+import type { Materiality } from "@/core/finance";
+import { normaliseCompanyName } from "@/core/research/company-match";
+
+/**
+ * How Orion reads ASX announcements that are paperwork rather than news. The
+ * provider files a cleansing notice under "director's dealing" and a quotation
+ * form under "share issue", so the type alone makes routine forms look big.
+ * Applied when events are read, so rows already stored follow the same rules
+ * and the provider's own fields stay as received. Pure.
+ */
+
+const ASX_ANNOUNCEMENTS = "financial-filings";
+const ASX_NOTICES = "asx-notices";
+
+/** Forms that follow a share issue or trade already announced; they say nothing new about the company. */
+const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a)\b/i;
+/** The standard director form: what it says is read separately (D-058), and most report no trade on market. */
+const DIRECTOR_FORM = /^(initial |final |change (of|in) )director('|’)?s'? interest notice\b/i;
+
+/** The materiality to use for a stored event: ASX paperwork is routine, and a standard director form is notable at most. */
+export function readMateriality(source: string, title: string, stored: Materiality): Materiality {
+  if (source !== ASX_ANNOUNCEMENTS) return stored;
+  if (PAPERWORK.test(title)) return "info";
+  if (DIRECTOR_FORM.test(title.trim()) && stored === "material") return "notable";
+  return stored;
+}
+
+type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities">;
+
+/** "NEXTDC Limited: Class Action" and "Class Action" are the same headline for that company. */
+function headline(e: Repeatable): string {
+  const title = e.title.trim();
+  const colon = title.indexOf(":");
+  const prefix = colon > 0 ? normaliseCompanyName(title.slice(0, colon)) : "";
+  const own = prefix !== "" && e.securities.some((s) => normaliseCompanyName(s.name) === prefix || s.ticker.toLowerCase() === prefix);
+  return (own ? title.slice(colon + 1) : title).trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+const unread = (title: string) => /notice not read:/i.test(title);
+
+/**
+ * The events without second copies, for lists and counts: an ASX notice Orion
+ * has read replaces the bare form it came from (or the form stays when the
+ * notice could not be read), and one company's identical ASX headlines on one
+ * day count once. Keeps the given order.
+ */
+export function withoutRepeats<T extends Repeatable>(events: readonly T[]): T[] {
+  const read = new Set(events.flatMap((e) => (e.source === ASX_NOTICES && e.url && !unread(e.title) ? [e.url] : [])));
+  const forms = new Set(events.flatMap((e) => (e.source === ASX_ANNOUNCEMENTS && e.url ? [e.url] : [])));
+  const seen = new Set<string>();
+  return events.filter((e) => {
+    if (e.source === ASX_NOTICES) return !(unread(e.title) && e.url && forms.has(e.url));
+    if (e.source !== ASX_ANNOUNCEMENTS) return true;
+    if (e.url && read.has(e.url)) return false;
+    const key = [e.occurredOn, ...e.securities.map((s) => s.id).sort(), headline(e)].join("|");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

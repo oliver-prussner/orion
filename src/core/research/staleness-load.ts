@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { followedSecurities } from "@/core/briefing/load";
+import { withoutRepeats } from "@/core/events/routine";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -55,7 +56,7 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
     .map((s) => ({
       security: s,
       done: done.get(s.id)!,
-      events: events.filter((e) => e.securities.some((x) => x.id === s.id)),
+      events: withoutRepeats(events.filter((e) => e.securities.some((x) => x.id === s.id))),
       closes: closes.filter((c) => c.securityId === s.id),
     }));
   return staleResearchQueue(inputs);

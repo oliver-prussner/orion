@@ -33,7 +33,7 @@ export const KNOWN_PROVIDERS: readonly ProviderInfo[] = [
     id: "eodhd",
     name: "EODHD (free plan)",
     provides: "ASX and US end-of-day prices, dividends and splits",
-    state: "In use (free plan, 20 calls a day): prices for held, watched and picked securities each morning; dividends and splits on Sundays",
+    state: "In use (free plan, 20 calls a day): prices for held, watched, researched and picked securities each morning; dividends and splits on Sundays",
     decision: "D-030",
   },
   {

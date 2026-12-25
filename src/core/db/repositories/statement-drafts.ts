@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { auditLog, statementDrafts } from "../schema";
@@ -57,6 +57,15 @@ export function statementDraftsRepository(db: Database, userId: string) {
         .from(statementDrafts)
         .where(and(eq(statementDrafts.userId, userId), eq(statementDrafts.status, "pending")))
         .orderBy(desc(statementDrafts.createdAt));
+    },
+
+    /** Drafts imported on or after `since`, latest first, so the page can say what an import did. */
+    async importedSince(since: Date): Promise<StatementDraftRow[]> {
+      return db
+        .select()
+        .from(statementDrafts)
+        .where(and(eq(statementDrafts.userId, userId), eq(statementDrafts.status, "imported"), gte(statementDrafts.decidedAt, since)))
+        .orderBy(desc(statementDrafts.decidedAt));
     },
 
     async get(id: string): Promise<StatementDraftRow | null> {

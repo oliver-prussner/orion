@@ -4,6 +4,7 @@ import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
+import { withoutRepeats } from "@/core/events/routine";
 import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
 import type { PortfolioStressSummary } from "@/core/portfolio/stress";
@@ -125,7 +126,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   }
   moves.sort((a, b) => toDecimal(b.changePercent).abs().comparedTo(toDecimal(a.changePercent).abs()) || a.code.localeCompare(b.code));
 
-  const events = input.events
+  const events = withoutRepeats(input.events)
     .filter((e) => e.occurredOn > from && e.occurredOn <= input.today && e.status === "active")
     .map((e) => ({
       id: e.id,

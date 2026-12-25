@@ -107,6 +107,8 @@ test("import all waiting statements drafts with one button, after seeing which",
   for (const f of files) await expect(all).toContainText(`Example Ltd (ASX: ${f.company.code}): FY2026, FY2025`);
   await all.getByRole("button", { name: "Import all 2" }).click();
   await expect(page.getByRole("list", { name: "Statements drafts" })).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "files of accounts" })).toContainText(files[0]!.company.code);
+  await expect(page.getByText("Nothing is waiting to be imported.")).toBeVisible();
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {

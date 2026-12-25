@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, gte } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ScoreKind } from "@/core/finance";
 import { scoreProposalProblems, type ProposedJudgement, type ProposedMetric } from "@/core/research/score-templates";
@@ -96,6 +96,16 @@ export function scoreDraftsRepository(db: Database, userId: string) {
         .from(scoreDrafts)
         .where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.status, "pending"), securityId ? eq(scoreDrafts.securityId, securityId) : undefined))
         .orderBy(desc(scoreDrafts.createdAt));
+      return rows.map(toDraft);
+    },
+
+    /** Drafts saved as scores on or after `since`, latest first, so the page can say what saving did. */
+    async usedSince(since: Date): Promise<ScoreDraft[]> {
+      const rows = await db
+        .select()
+        .from(scoreDrafts)
+        .where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.status, "used"), gte(scoreDrafts.decidedAt, since)))
+        .orderBy(desc(scoreDrafts.decidedAt));
       return rows.map(toDraft);
     },
 

@@ -11,7 +11,7 @@ Their own Claude, with Claude in Chrome, can click through every step. They do t
 | GitHub | Their fork of `oliver-prussner/orion`. Actions run the setup, database migrations, backups and SEC loads. A fork of a public repository is public, and Orion's workflows print no data rows. |
 | Supabase | Their database and sign-in. One free project (Sydney region). |
 | Vercel (Hobby) | Hosts their site and deploys from their fork. |
-| EODHD (free) | Prices and the ASX company list: 20 calls a day, so about 15 companies a day refresh. |
+| EODHD (free) | Prices and the ASX company list: 20 calls a day, so about 18 companies a day refresh. |
 | FinancialFilings (free) | ASX announcements: 500 credits a month. Optional. |
 | Claude (their own plan) | Uses Orion through the connector. |
 

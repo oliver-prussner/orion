@@ -50,14 +50,40 @@ export function StatementsPage() {
   );
 }
 
-/** Statements saved through the Orion connector, waiting for ollie (T14, D-035). Hidden when there are none. */
+/** How long the page keeps saying what was imported. */
+const IMPORTED_SHOWN_MS = 7 * 24 * 3600 * 1000;
+
+/** What was imported lately, so pressing Import never looks like the drafts just vanished. */
+function Imported({ drafts }: { drafts: readonly StatementDraftRow[] }) {
+  if (drafts.length === 0) return null;
+  const companies = [...new Set(drafts.map((d) => d.code))].sort();
+  return (
+    <p role="status" className="mb-4 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
+      <strong>
+        Imported {drafts.length} {drafts.length === 1 ? "file" : "files"} of accounts
+      </strong>
+      , the latest on {sydney(drafts[0]!.decidedAt!)} (Sydney time): {companies.join(", ")}. Orion&apos;s ratios, scores and valuations now use them.
+    </p>
+  );
+}
+
+/** Statements saved through the Orion connector, waiting for ollie (T14, D-035), and what was imported in the last week. */
 async function Drafts() {
   await connection();
   const ctx = await requireUserDb();
   if (!ctx.ok) return null;
   const { db, user } = ctx;
-  const drafts = await statementDraftsRepository(db, user.id).pending();
-  if (drafts.length === 0) return null;
+  const repo = statementDraftsRepository(db, user.id);
+  const [drafts, imported] = await Promise.all([repo.pending(), repo.importedSince(new Date(new Date().getTime() - IMPORTED_SHOWN_MS))]);
+  if (drafts.length === 0) {
+    return (
+      <div id="drafts">
+        <h2 className="mb-3 text-lg font-semibold">Waiting for you</h2>
+        <Imported drafts={imported} />
+        <p className="text-sm text-muted">Nothing is waiting to be imported. Accounts Claude copies for you appear here.</p>
+      </div>
+    );
+  }
   const importable = drafts.filter((d) => passesChecks(d.body)).reverse();
   return (
     <div id="drafts">
@@ -65,6 +91,7 @@ async function Drafts() {
       <p className="mb-3 mt-1 text-sm text-muted">
         Statements Claude saved through the Orion connector. Nothing is stored as figures until you compare the key figures with the annual report and import them.
       </p>
+      <Imported drafts={imported} />
       {importable.length > 1 && (
         <form action={importAllStatementsDraftsAction} aria-label="Import all statements drafts" className="mb-4 rounded-lg border border-border px-4 py-3 text-sm">
           <p className="font-medium">Import all {importable.length} drafts that pass Orion&apos;s checks, oldest first:</p>
