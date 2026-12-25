@@ -1,14 +1,15 @@
-import { z } from "zod";
 import type { EventsRepository, OrionEvent, ProviderEvent, SharedEventsRepository } from "@/core/db/repositories/events";
 import { addDays, dateInTimeZone, toDecimal } from "@/core/finance";
 import { ProviderError } from "@/core/marketdata";
 import { normaliseCompanyName } from "@/core/research/company-match";
 import {
+  ASX_NOTICES_SOURCE,
   CREDIT_COST,
   CREDIT_RESERVE,
   FINANCIAL_FILINGS_PROVIDER_ID,
   isPassiveHolder,
   noticeKind,
+  type NoticeDetails,
   readDirectorNotices,
   readHolderNotice,
   type CreditStatus,
@@ -17,34 +18,10 @@ import {
 import type { JobHandler } from "../runner";
 
 export const READ_ASX_NOTICES_JOB = "read-asx-notices";
-/** Event source of the readings: the notice's text from FinancialFilings, read by Orion. Personal use only (D-053). */
-export const ASX_NOTICES_SOURCE = "asx-notices";
 /** Notices released within this many days are read. */
 export const NOTICE_LOOKBACK_DAYS = 14;
 /** Notices read a run, at 6 credits each. */
 export const NOTICES_PER_RUN = 4;
-
-const Percent = z.string().regex(/^\d{1,3}(\.\d+)?$/);
-const Unread = z.object({ status: z.literal("unreadable"), reason: z.string() });
-
-/** What the reader found, as kept on the event. */
-export const NoticeDetails = z.object({
-  directors: z
-    .array(
-      z.discriminatedUnion("status", [
-        z.object({ status: z.literal("read"), director: z.string(), side: z.enum(["buy", "sell", "other"]), valueAud: z.string().regex(/^\d+\.\d{2}$/).nullable(), nature: z.string() }),
-        Unread,
-      ]),
-    )
-    .optional(),
-  holding: z
-    .discriminatedUnion("status", [
-      z.object({ status: z.literal("read"), company: z.string(), holder: z.string(), beforePercent: Percent, afterPercent: Percent, passive: z.boolean(), sameCompany: z.boolean() }),
-      Unread,
-    ])
-    .optional(),
-});
-export type NoticeDetails = z.infer<typeof NoticeDetails>;
 
 const aud = (value: string) => `A$${toDecimal(value).toDecimalPlaces(0).toNumber().toLocaleString("en-AU")}`;
 
@@ -102,7 +79,7 @@ type Outcome = { status: "read"; remaining: number | null } | { status: "failed"
  * Daily job (D-058): reads the director's interest and substantial holder
  * notices of ASX companies the licence holder follows, a few a day within the
  * free credits, and stores what they say. scan-signals turns directors buying
- * on market and new or growing holders into signals.
+ * or selling on market and new or growing holders into signals.
  */
 export function readAsxNoticesHandler(deps: {
   apiKey: () => string;

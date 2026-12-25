@@ -1,4 +1,4 @@
-import { toDecimal } from "@/core/finance";
+import { toDecimal, type Decimal } from "@/core/finance";
 
 /**
  * Reads the two ASX ownership notices from FinancialFilings' text of the
@@ -68,6 +68,16 @@ const BOILERPLATE_3Y = [
 
 const NUMBER = /\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?/g;
 const numbersIn = (text: string) => (text.match(NUMBER) ?? []).map((n) => toDecimal(n.replace(/,/g, "")));
+const DATES = /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d{4}\b|\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/gi;
+
+/** How many shares changed hands: one number, or a stated total that its parts add up to. Null when it isn't plain. */
+function sharesIn(quantity: string): Decimal | null {
+  const found = numbersIn(quantity.replace(DATES, " "));
+  if (found.length === 1) return found[0]!;
+  const last = found.at(-1);
+  if (found.length < 3 || !last || !/\btotal\b/i.test(quantity)) return null;
+  return found.slice(0, -1).reduce((sum, n) => sum.plus(n), toDecimal(0)).eq(last) ? last : null;
+}
 const isNil = (text: string) => !/[1-9]/.test(text);
 
 /** ASX shares never trade below a tenth of a cent, so an amount under this per share is a price, not a total. */
@@ -80,8 +90,7 @@ export function considerationAud(text: string, quantity: string): string | null 
     value: toDecimal(m[1]!.replace(/,/g, "")),
     each: /^ ?(\(?(average|avg)[^)]*\)? ?)?(per|each|a share|\/)/i.test(m[2]!),
   }));
-  const held = numbersIn(quantity);
-  const shares = held.length === 1 ? held[0]! : null;
+  const shares = sharesIn(quantity);
   const isPrice = (a: (typeof amounts)[number]) => a.each || (shares !== null && a.value.lt(shares.times(LOWEST_PRICE)));
   const totals = amounts.filter((a) => !isPrice(a));
   const prices = amounts.filter(isPrice);
