@@ -94,8 +94,8 @@ describe("buildTimeline", () => {
     // 1.00 -> 1.12 (+12%), 1.12 -> 1.10 (-1.8%), 1.10 -> 0.88 (-20%), then a currency change is skipped.
     const items = buildTimeline([], empty, [S], [c("2026-11-04", "1.12"), c("2026-11-03", "1.00"), c("2026-11-05", "1.10"), c("2026-11-06", "0.88"), c("2026-11-07", "5", "USD")]);
     expect(items.map((i) => [i.date, i.title, i.label, i.source, i.important])).toEqual([
-      ["2026-11-06", "Price down 20.0% in a day: AUD 1.1 on 2026-11-05 to 0.88", "fact", "Stored daily closes (eodhd)", true],
-      ["2026-11-04", "Price up 12.0% in a day: AUD 1 on 2026-11-03 to 1.12", "fact", "Stored daily closes (eodhd)", false],
+      ["2026-11-06", "Price down 20.0% in a day: AUD 1.10 on 2026-11-05 to 0.88", "fact", "Stored daily closes (eodhd)", true],
+      ["2026-11-04", "Price up 12.0% in a day: AUD 1.00 on 2026-11-03 to 1.12", "fact", "Stored daily closes (eodhd)", false],
     ]);
   });
 });
