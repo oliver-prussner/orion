@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-29
+- 2026-12-29 Statements import keeps a newer report's figures: importing an older annual report after a newer one (Orion already holds a later year from company reports) leaves the shared years as the newer report gave them, adds only the missing years, says which years were kept and records them in the audit entry. Quality score growth factors (revenue, EPS, free cash flow per share) are left out with the reason when the first and last years are reported in different currencies; share count growth still counts.
+
 ## 2026-12-27
 - 2026-12-27 Dividends the ledger is missing can be recorded with one button (D-061). Income lists each one with units, cash and franking credit, worked out from EODHD's dividends and the units held (`loadMissingDividends`, `recordMissingDividends`), and says what was recorded. The dashboard shows them as one line that links there, instead of one line each with nowhere to act.
 

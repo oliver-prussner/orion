@@ -72,7 +72,7 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
   if (conversion.length >= 2) put("cash_conversion", mean(conversion.map((r) => r.value)), conversion.at(-1)!.end, `${label(conversion[0]!.end)} to ${label(conversion.at(-1)!.end)}`);
   else gaps.cash_conversion = `Cash conversion needs at least 2 years with positive net income; ${conversion.length} available.`;
 
-  const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string) => {
+  const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string, inMoney = true) => {
     const window = annual.slice(-(maxYears + 1));
     const first = window.find((p) => value(p) !== null);
     const last = window.at(-1)!;
@@ -84,6 +84,8 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     const years = toDecimal(daysBetween(first.periodEnd, last.periodEnd)).dividedBy(365).toDecimalPlaces(0);
     const start = value(first)!;
     if (years.lessThan(minYears)) gaps[key] = `${what} needs at least ${minYears} years of figures; ${years.toString()} available.`;
+    // A company that changed its reporting currency (say AUD to USD) would show the exchange rate as growth.
+    else if (inMoney && first.currency !== last.currency) gaps[key] = `${what} is left out: ${first.fiscalPeriod} is reported in ${first.currency} and ${last.fiscalPeriod} in ${last.currency}, so the change would include the exchange rate.`;
     else if (!start.greaterThan(0) || !end.greaterThan(0)) gaps[key] = `${what} is not meaningful when the start or end value is zero or negative.`;
     else put(key, cagr(start, end, years), last.periodEnd, `${first.fiscalPeriod} to ${last.fiscalPeriod}`);
   };
@@ -94,7 +96,7 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     return v === null || !s || !s.greaterThan(0) ? null : v.dividedBy(s);
   };
   const fcf = (p: ReportedPeriod) => (p.lines.operating_cash_flow && p.lines.capital_expenditure ? p.lines.operating_cash_flow.minus(p.lines.capital_expenditure) : null);
-  growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth");
+  growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth", false);
   growth("revenue_cagr_5y", 5, 3, line("revenue"), "Revenue growth");
   growth("eps_cagr_5y", 5, 3, perShare(line("net_income")), "EPS growth");
   growth("fcf_ps_cagr_5y", 5, 3, perShare(fcf), "Free cash flow per share growth");
