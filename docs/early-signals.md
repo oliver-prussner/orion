@@ -57,7 +57,7 @@ ASX director and substantial-holder notices of followed companies: the text of e
 
 **Needs ollie's account:** US patents (the patent office's data site has needed a USPTO.gov account since June 2026).
 
-**Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), ACCC product recalls (productsafety.gov.au refuses automated reads from GitHub's servers, checked 25 Dec 2026), and anything that needs to get around a site's blocks.
+**Parked, costs money or not allowed:** options flow and dark-pool trades, shipping manifests, ship and aircraft tracking, app downloads, card spending, US court dockets (PACER charges per page), automated reading of the ASX site (its terms forbid it, so ASX news comes through FinancialFilings), ACCC product recalls (productsafety.gov.au refuses automated reads from GitHub's servers, checked 25 Dec 2026), IP Australia patent filings (the weekly IP RAPID dataset lists no download file on data.gov.au, and its patent search API needs a registration that IP Australia approves by hand after checking the applicant's identity, checked 25 Dec 2026), Federal Court class actions (the list changes only every 2 to 3 months and the court's terms reserve reuse), and anything that needs to get around a site's blocks.
 
 **Not planned until the above has a record:** job adverts, product stock levels and new web domains. They are noisy, and most job and shop sites forbid automated reading.
 
