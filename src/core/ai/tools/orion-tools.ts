@@ -19,6 +19,8 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository, ScoreDraftError } from "@/core/db/repositories/score-drafts";
+import { LinkDraftError, linkDraftsRepository, type NewLinkDraft } from "@/core/db/repositories/link-drafts";
+import { OTHER_KINDS, RELATION_CHOICES } from "@/core/research/relation-choices";
 import { automaticKeys, PROPOSAL_CATEGORIES, QUALITY_TEMPLATES, scoreTemplate } from "@/core/research/score-templates";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
@@ -1272,6 +1274,77 @@ const saveScoreDraft = defineTool({
   },
 });
 
+const RELATION_VALUES = RELATION_CHOICES.map((c) => c.value) as [string, ...string[]];
+const OTHER_KIND_VALUES = OTHER_KINDS.map((k) => k.value) as [(typeof OTHER_KINDS)[number]["value"], ...(typeof OTHER_KINDS)[number]["value"][]];
+const LINK_CATEGORIES = ["verified_fact", "company_reported", "company_guidance", "analyst_consensus", "external_opinion", "analytical_inference", "speculation"] as const;
+
+const saveLinkDrafts = defineTool({
+  name: "save_link_drafts",
+  title: "Propose links to other companies and themes",
+  description:
+    "Proposes up to 15 links for one company as drafts: competitors, suppliers, customers, the themes, industries, commodities or macro series it is exposed to, and directors, each with its evidence category and source. Read get_relationships first so you only propose what is missing. Nothing becomes a link: ollie accepts or discards each one on the company page. Accepted links feed the alert for news at a linked company and the portfolio stress test.",
+  input: z.object({
+    security: SecurityRef,
+    links: z
+      .array(
+        z.object({
+          relation: z.enum(RELATION_VALUES).describe(`From this company's side: ${RELATION_CHOICES.map((c) => `"${c.value}" (${c.label})`).join(", ")}.`),
+          otherKind: z.enum(OTHER_KIND_VALUES).describe('"security" for a company listed in Orion (give its code), otherwise the kind of the other side.'),
+          other: z.string().trim().min(1).max(200).describe('A code such as "ASX:RIO" or "NASDAQ:AAPL" for a security, otherwise the name, e.g. "Lithium" or "Jane Citizen".'),
+          category: z.enum(LINK_CATEGORIES).describe("Evidence category. Every category except analytical_inference and speculation needs a source."),
+          source: z
+            .object({
+              url: z.url({ protocol: /^https?$/ }),
+              title: z.string().trim().min(1).max(300),
+              publisher: z.string().trim().min(1).max(200),
+              type: z.enum(["annual_report", "company_announcement", "investor_presentation", "regulatory_filing", "news", "website", "other"]).default("other"),
+              publishedOn: z.iso.date().optional(),
+            })
+            .optional(),
+          note: z.string().trim().max(1000).optional().describe("What the source says, e.g. its share of sales."),
+          validFrom: z.iso.date().optional().describe("When the link started, if the source says."),
+        }),
+      )
+      .min(1)
+      .max(15),
+  }),
+  readOnly: false,
+  async run(ctx, { security, links }) {
+    const sec = await resolveSecurity(ctx, security);
+    const problems: string[] = [];
+    const drafts: NewLinkDraft[] = [];
+    for (const [i, link] of links.entries()) {
+      if (link.otherKind === "security") {
+        try {
+          const other = await resolveSecurity(ctx, link.other);
+          drafts.push({ securityId: sec.id, relation: link.relation, other: { kind: "security", securityId: other.id }, category: link.category, source: link.source ?? null, note: link.note ?? null, validFrom: link.validFrom ?? null });
+        } catch (error) {
+          if (!(error instanceof ToolInputError)) throw error;
+          problems.push(`Link ${i + 1}: ${error.message} An unlisted company can be proposed with otherKind "private_company".`);
+        }
+      } else {
+        drafts.push({ securityId: sec.id, relation: link.relation, other: { kind: link.otherKind, name: link.other }, category: link.category, source: link.source ?? null, note: link.note ?? null, validFrom: link.validFrom ?? null });
+      }
+    }
+    if (problems.length > 0) throw new ToolInputError(`Nothing was saved. ${problems.join(" ")}`, problems);
+    let result;
+    try {
+      result = await linkDraftsRepository(ctx.db, ctx.userId).createMany(drafts, "Claude via the Orion connector");
+    } catch (error) {
+      if (error instanceof LinkDraftError) throw new ToolInputError(`Nothing was saved. ${error.message}`, error.problems);
+      throw error;
+    }
+    return {
+      saved: "drafts",
+      security: label(sec),
+      proposed: result.drafts.map((d) => `${label(sec)} ${d.words} ${d.otherLabel}`),
+      alreadyWaiting: result.skipped,
+      nextStep: "ollie accepts or discards each proposed link on the company page. Until then no link changes.",
+      reviewAt: `${ctx.origin}/research/security/${sec.id}#relationships`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   listSignals,
   listSignalsToReview,
@@ -1305,5 +1378,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listOpportunities,
   getScoreInstructions,
   saveScoreDraft,
+  saveLinkDrafts,
 ] as unknown as readonly OrionTool[];
 

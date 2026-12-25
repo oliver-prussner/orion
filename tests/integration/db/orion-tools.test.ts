@@ -45,7 +45,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -439,5 +439,31 @@ describe("Orion connector tools", () => {
       ],
     });
     expect(twice).toMatchObject({ ok: false, message: "Give each factor once: pricing_power." });
+  });
+
+  it("saves proposed links as drafts, refuses a code Orion does not have, and records nothing until accepted", async () => {
+    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'EGL', 'Example Lithium Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX'`);
+    const links = async () => (await client.query("select id from relationships")).rows.length;
+    const before = await links();
+    const source = { url: "https://example.com/egx/annual-report-2026.pdf", title: "Annual report 2026 (made-up)", publisher: "Example Graphite" };
+    const saved = await call(ALICE, "save_link_drafts", {
+      security: "EGX",
+      links: [
+        { relation: "supplies", otherKind: "security", other: "ASX:EGL", category: "company_reported", source, note: "About a fifth of sales (made-up)." },
+        { relation: "exposed-to", otherKind: "commodity", other: "Graphite", category: "analytical_inference" },
+      ],
+    });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "drafts", security: "ASX:EGX", proposed: ["ASX:EGX supplies ASX:EGL", "ASX:EGX is exposed to Graphite"], alreadyWaiting: 0 } });
+    expect(await links()).toBe(before);
+
+    const again = await call(ALICE, "save_link_drafts", { security: "EGX", links: [{ relation: "exposed-to", otherKind: "commodity", other: "graphite", category: "speculation" }] });
+    expect(again).toMatchObject({ ok: true, result: { proposed: [], alreadyWaiting: 1 } });
+
+    const unknown = await call(ALICE, "save_link_drafts", { security: "EGX", links: [{ relation: "competes", otherKind: "security", other: "ASX:ZZZ", category: "speculation" }] });
+    expect(unknown).toMatchObject({ ok: false, message: expect.stringContaining("ASX:ZZZ is not in Orion") });
+    const noSource = await call(ALICE, "save_link_drafts", { security: "EGX", links: [{ relation: "competes", otherKind: "private_company", other: "Example Pty Ltd", category: "company_reported" }] });
+    expect(noSource).toMatchObject({ ok: false, message: expect.stringContaining("A fact needs its source") });
+    const wrongKind = await call(ALICE, "save_link_drafts", { security: "EGX", links: [{ relation: "exposed-to", otherKind: "person", other: "Jane Example", category: "speculation" }] });
+    expect(wrongKind).toMatchObject({ ok: false, message: expect.stringContaining("exposed to a theme") });
   });
 });
