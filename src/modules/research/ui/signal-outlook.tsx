@@ -1,5 +1,6 @@
 import type { StoredSignalOutlook } from "@/core/db/repositories/signal-outlooks";
 import { marksToReview, outlookLine, percent, signalRecordRows, type SignalTrackRecordView } from "@/core/research/signal-outlooks";
+import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-results";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSES, type SignalLesson } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS, type SignalKind } from "@/core/research/signals";
 import { toDecimal } from "@/core/finance";
@@ -17,8 +18,13 @@ export function SignalOutlookDetails({ outlook, lessons = [] }: { outlook: Store
           <li key={e.months}>{outlookLine(e)}</li>
         ))}
       </ul>
+      {basis.backtest && (
+        <p className="mt-1">
+          <strong>Orion&apos;s test on past data ({basis.backtest.period}):</strong> {basis.backtest.summary}
+        </p>
+      )}
       <p className="mt-1">
-        <strong>Evidence:</strong> {basis.finding}{" "}
+        <strong>{basis.backtest ? "Published study" : "Evidence"}:</strong> {basis.finding}{" "}
         {basis.source ? (
           <a href={basis.source.url} className="underline" rel="noreferrer" target="_blank">
             {basis.source.label}
@@ -37,8 +43,8 @@ export function SignalOutlookDetails({ outlook, lessons = [] }: { outlook: Store
         ))}
       <p className="mt-1 text-muted">
         An Orion estimate, not a forecast of this company. The width comes from{" "}
-        {outlook.volatilityBasis === "own_prices" ? "how much this share has moved in the past year" : "an assumed volatility of 60% a year, because too few prices are stored"}. The centre is the
-        published effect cut by 58%, the average fall once an effect is known
+        {outlook.volatilityBasis === "own_prices" ? "how much this share has moved in the past year" : "an assumed volatility of 60% a year, because too few prices are stored"}. The centre is{" "}
+        {basis.backtest ? "Orion's own test on past data, moved towards zero for chance" : "the published effect cut by 58%, the average fall once an effect is known"}
         {basis.ownResults.length > 0 ? `, moved by Orion's own ${basis.ownResults.map((r) => `${r.measured} results at ${r.months} months`).join(", ")}` : ""}. Measured against{" "}
         {outlook.benchmarkLabel ?? "no index"}.
       </p>
@@ -98,6 +104,52 @@ export function SignalRecord({ view }: { view: SignalTrackRecordView }) {
           </table>
         </div>
       )}
+    </section>
+  );
+}
+
+/** What the rules did on past US data (D-059). Kept apart from the live record above it. */
+export function SignalBacktest() {
+  return (
+    <section aria-labelledby="signal-backtest">
+      <h2 id="signal-backtest" className="text-lg font-semibold">
+        How the rules did in the past (backtest)
+      </h2>
+      <p className="mt-1 text-sm text-muted">
+        Not Orion&apos;s live record: the rules were run over US filings from {BACKTEST_PERIOD}, failed companies included, and measured the same way. Dividends are left out. No free source has years of
+        ASX prices, so the Australian rules are not tested. Past results may not repeat.
+      </p>
+      <div className="mt-2 overflow-x-auto">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-border">
+              <th className="py-1 pr-3">Signal</th>
+              <th className="py-1 pr-3">Company worth</th>
+              <th className="py-1 pr-3">After</th>
+              <th className="py-1 pr-3">Cases</th>
+              <th className="py-1 pr-3">Average against the S&amp;P 500</th>
+              <th className="py-1 pr-3">Beat it</th>
+              <th className="py-1 pr-3">Against companies the same size</th>
+            </tr>
+          </thead>
+          <tbody>
+            {backtestTable().map((r) => (
+              <tr key={`${r.kind}-${r.size}-${r.months}`} className="border-b border-border/50">
+                <td className="py-1 pr-3">{SIGNAL_LABELS[r.kind]}</td>
+                <td className="py-1 pr-3">{r.size}</td>
+                <td className="py-1 pr-3">{r.months} months</td>
+                <td className="py-1 pr-3">{r.measured.toLocaleString("en-AU")}</td>
+                <td className="py-1 pr-3">{r.average}</td>
+                <td className="py-1 pr-3">{r.beat}</td>
+                <td className="py-1 pr-3">
+                  {r.overAverage}
+                  {r.clear ? "" : " (could be chance)"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

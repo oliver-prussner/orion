@@ -66,28 +66,41 @@ export const PUBLISHED_WEIGHT = 20;
  * Orion's own average as results settle. With 10 results the own average
  * weighs a third, with 20 a half; below 10 it is ignored.
  */
-export function learnedEffect(published: DecimalInput, own: OwnResults | undefined): Decimal {
-  const prior = toDecimal(published).times(PUBLISHED_EFFECT_KEPT);
+export function learnedEffect(published: DecimalInput, own: OwnResults | undefined, kept: DecimalInput = PUBLISHED_EFFECT_KEPT): Decimal {
+  const prior = toDecimal(published).times(kept);
   if (!own?.averageExcess || own.measured < MIN_RESULTS_TO_LEARN) return prior;
   return prior.times(PUBLISHED_WEIGHT).plus(own.averageExcess.times(own.measured)).dividedBy(PUBLISHED_WEIGHT + own.measured);
 }
 
 /**
+ * What a rule did in Orion's own test on past data, kept only as far as chance
+ * allows: moved one standard error towards zero, and zero when that crosses it.
+ */
+export function cautiousAverage(mean: DecimalInput, standardError: DecimalInput): Decimal {
+  const m = toDecimal(mean);
+  const left = m.abs().minus(toDecimal(standardError).abs());
+  return left.greaterThan(0) ? (m.isNegative() ? left.negated() : left) : toDecimal(0);
+}
+
+/**
  * `effect` holds the published average excess return per horizon (fractions,
  * before the cut); null when no study supports one. `own` holds Orion's settled
- * results per horizon, known on the day of the estimate.
+ * results per horizon, known on the day of the estimate. `kept` is the share of
+ * `effect` used: less than all for a study, all of it for Orion's own test on
+ * past data, which already starts after the news was public (D-059).
  */
 export function outlookEstimates(
   effect: Readonly<Record<OutlookHorizon, DecimalInput>> | null,
   annualVolatility: DecimalInput,
   own: ReadonlyMap<OutlookHorizon, OwnResults> = new Map(),
+  kept: DecimalInput = PUBLISHED_EFFECT_KEPT,
 ): OutlookEstimate[] {
   const vol = toDecimal(annualVolatility);
   if (!vol.greaterThan(0)) throw new Error("Volatility must be above zero.");
   // A share cannot lose more than everything; the benchmark's own return is left out of this floor.
   const floor = (d: Decimal) => Decimal.max(d, -1).toDecimalPlaces(4);
   return OUTLOOK_HORIZONS_MONTHS.map((months) => {
-    const expected = learnedEffect(effect?.[months] ?? 0, own.get(months));
+    const expected = learnedEffect(effect?.[months] ?? 0, own.get(months), kept);
     const spread = vol.times(toDecimal(months).dividedBy(12).sqrt());
     return {
       months,

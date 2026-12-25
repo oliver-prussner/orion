@@ -33,6 +33,7 @@ import { importResearchFile, ResearchImportError } from "@/core/research/import"
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
 import { researchSessionPrompt } from "@/core/research/template";
+import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-results";
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS } from "@/core/research/signals";
@@ -1057,7 +1058,7 @@ const listSignals = defineTool({
   name: "list_signals",
   title: "Early signals and how they turned out",
   description:
-    "The newest early signals Orion found in public sources, each with what usually follows: ranges against the market index after 1, 3, 6 and 12 months, the study behind them, and why it may be wrong. Also how each kind of signal has turned out so far, and the causes that repeated. Estimates, not forecasts of a company: always give both ends of the range, the caution and how many results have been measured.",
+    "The newest early signals Orion found in public sources, each with what usually follows: ranges against the market index after 1, 3, 6 and 12 months, the study behind them, and why it may be wrong. Also how each kind of signal has turned out so far, the same rules tested on past US data (`backtest`, not a live record), and the causes that repeated. Estimates, not forecasts of a company: always give both ends of the range, the caution and how many results have been measured.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {
@@ -1076,12 +1077,17 @@ const listSignals = defineTool({
           estimates: o.estimates.map(outlookLine),
           evidence: o.basis.finding,
           evidenceSource: o.basis.source,
+          orionBacktest: o.basis.backtest ?? null,
           whyItMayBeWrong: o.basis.caution,
           rangeFrom: o.volatilityBasis === "own_prices" ? "the share's own price moves over the past year" : "an assumed volatility, because too few prices are stored",
           measuredAgainst: o.benchmarkLabel,
           link: `${ctx.origin}/research/security/${o.securityId}`,
         })),
       record: signalRecordRows(view.records),
+      backtest: {
+        note: `Orion's rules run over US filings from ${BACKTEST_PERIOD}. History, not Orion's live record: never add the two together. Australian rules are not tested.`,
+        rows: backtestTable().map((r) => ({ ...r, kind: SIGNAL_LABELS[r.kind] })),
+      },
       lessons: view.lessons.map((l) => l.text),
       waitingForReview: marksToReview(view).length,
     };

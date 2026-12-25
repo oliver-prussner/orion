@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate } from "./dates";
 import { toDecimal } from "./decimal";
 import type { PickPriceFacts } from "./pick-track-record";
-import { boundedVolatility, learnedEffect, normalCdf, outlookEstimates, outlookResult, signalTrackRecord, type RecordedOutlook } from "./signal-outlook";
+import { boundedVolatility, cautiousAverage, learnedEffect, normalCdf, outlookEstimates, outlookResult, signalTrackRecord, type RecordedOutlook } from "./signal-outlook";
 
 const effect = { 1: "0.02", 3: "0.02", 6: "0.02", 12: "0.05" };
 
@@ -48,6 +48,17 @@ describe("learnedEffect", () => {
     // 10 results averaging -6%: (0.021 x 20 - 0.06 x 10) / 30 = -0.006.
     expect(learnedEffect("0.05", { measured: 10, averageExcess: toDecimal("-0.06") }).toString()).toBe("-0.006");
     expect(learnedEffect("0", undefined).toString()).toBe("0");
+  });
+});
+
+describe("cautiousAverage", () => {
+  it("moves a tested average one error towards zero, never past it", () => {
+    expect(["-0.18", "0.05", "0.01"].map((m) => cautiousAverage(m, "0.03").toString())).toEqual(["-0.15", "0.02", "0"]);
+  });
+
+  it("is used whole, not cut like a published effect", () => {
+    const year = outlookEstimates(effect, "0.40", new Map(), "1").find((e) => e.months === 12)!;
+    expect(year.expected.toString()).toBe("0.05");
   });
 });
 

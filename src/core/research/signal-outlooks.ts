@@ -1,7 +1,8 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { signalOutlooksRepository, type StoredSignalOutlook } from "@/core/db/repositories/signal-outlooks";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { signalOutlooksRepository, type SignalWithoutOutlook, type StoredSignalOutlook } from "@/core/db/repositories/signal-outlooks";
 import { signalReviewsRepository, type SignalReview } from "@/core/db/repositories/signal-reviews";
 import type * as schema from "@/core/db/schema";
 import {
@@ -30,6 +31,8 @@ import {
 } from "@/core/finance";
 import { PICK_BENCHMARKS } from "./picks";
 import { loadPriceFacts } from "./price-facts";
+import { sizeBand, type SizeBand } from "./signal-backtest";
+import { BACKTEST_PERIOD, testedEffect, testedSummary } from "./signal-backtest-results";
 import { SIGNAL_EFFECTS } from "./signal-effects";
 import { needsReview, signalLessons, type SignalLesson } from "./signal-reviews";
 import { SIGNAL_LABELS, type SignalKind } from "./signals";
@@ -37,7 +40,7 @@ import { SIGNAL_LABELS, type SignalKind } from "./signals";
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** Changes with the rules or studies behind an estimate, so records of different methods can be told apart. */
-export const OUTLOOK_METHOD = "outlook.v1";
+export const OUTLOOK_METHOD = "outlook.v2";
 /** Daily returns needed to measure a share's own volatility. */
 export const MIN_RETURNS_FOR_OUTLOOK = 60;
 /** A signal waits this many days for a price history before the assumed volatility is used. */
@@ -59,8 +62,35 @@ function ownResults(records: readonly SignalKindRecord[]): Map<string, Map<Outlo
 }
 
 /**
+ * How big each US company with a waiting signal is: the diluted shares of its
+ * last annual report, after any split since, at its last stored close. A
+ * company without both is left out: its size is not guessed.
+ */
+async function companySizes(db: Database, waiting: readonly SignalWithoutOutlook[], day: PlainDate): Promise<Map<string, SizeBand>> {
+  const us = waiting.filter((w) => w.exchangeCode === "NASDAQ" || w.exchangeCode === "NYSE");
+  if (us.length === 0) return new Map();
+  // SEC writes class shares with a dash (BRK-B).
+  const secTicker = (ticker: string) => ticker.replaceAll(".", "-");
+  const [shares, facts] = await Promise.all([
+    universeRepository(db).latestDilutedShares([...new Set(us.map((w) => secTicker(w.ticker)))]),
+    loadPriceFacts(db, [...new Set(us.map((w) => w.securityId))], addDays(day, -30), day),
+  ]);
+  const out = new Map<string, SizeBand>();
+  for (const w of us) {
+    const count = shares.get(secTicker(w.ticker));
+    const last = [...(facts.closes.get(w.securityId) ?? [])].sort((a, b) => compareDates(b.date, a.date))[0];
+    if (!count || !last || last.currency !== "USD") continue;
+    const splits = (facts.splits.get(w.securityId) ?? []).filter((s) => compareDates(s.exDate, count.periodEnd) > 0 && compareDates(s.exDate, last.date) <= 0);
+    const now = splits.reduce((n, s) => n.times(s.to).dividedBy(s.from), count.value);
+    out.set(w.securityId, sizeBand(now.times(last.close)));
+  }
+  return out;
+}
+
+/**
  * Writes the outcome estimate of every signal that has none (D-054): the
- * published effect after its cut, moved by Orion's own settled results, inside
+ * average of Orion's own test on past data for companies of that size (D-059),
+ * or else the published effect after its cut, moved by Orion's own settled results, inside
  * a range set by the share's own volatility. A signal on a share with no price
  * history waits a few days for one. No provider calls.
  */
@@ -69,7 +99,11 @@ export async function recordSignalOutlooks(db: Database, userId: string, day: Pl
   const waiting = await repo.waiting();
   if (waiting.length === 0) return { recorded: 0, waiting: 0 };
   const ids = [...new Set(waiting.map((w) => w.securityId))];
-  const [closes, track] = await Promise.all([pricesRepository(db).closesBetween(ids, addDays(day, -HISTORY_DAYS), day), loadSignalTrackRecord(db, userId, day)]);
+  const [closes, track, sizes] = await Promise.all([
+    pricesRepository(db).closesBetween(ids, addDays(day, -HISTORY_DAYS), day),
+    loadSignalTrackRecord(db, userId, day),
+    companySizes(db, waiting, day),
+  ]);
   const own = ownResults(track.records);
   const master = securityMasterRepository(db);
   const benchmarks = new Map<string, { id: string; label: string }>();
@@ -95,18 +129,21 @@ export async function recordSignalOutlooks(db: Database, userId: string, day: Pl
     }
     const benchmark = benchmarks.get(w.exchangeCode) ?? null;
     const results = own.get(recordKey(w.kind, w.direction)) ?? new Map<OutlookHorizon, OwnResults>();
+    const size = sizes.get(w.securityId);
+    const tested = size ? testedEffect(w.kind as SignalKind, size) : null;
     const saved = await repo.record({
       signalId: w.signalId,
       method: OUTLOOK_METHOD,
       madeOn: day,
       volatility: vol,
       volatilityBasis: usable ? "own_prices" : "assumed",
-      estimates: outlookEstimates(effect.excess, vol, results),
+      estimates: tested ? outlookEstimates(tested, vol, results, "1") : outlookEstimates(effect.excess, vol, results),
       basis: {
         finding: effect.finding,
         caution: effect.caution,
         source: effect.source,
         ownResults: [...results].flatMap(([months, r]) => (r.averageExcess && r.measured >= MIN_RESULTS_TO_LEARN ? [{ months, measured: r.measured, averageExcess: r.averageExcess.toFixed(4) }] : [])),
+        ...(tested && size ? { backtest: { summary: testedSummary(w.kind as SignalKind, size) ?? "", period: BACKTEST_PERIOD } } : {}),
       },
       benchmarkSecurityId: benchmark?.id ?? null,
       benchmarkLabel: benchmark?.label ?? null,
