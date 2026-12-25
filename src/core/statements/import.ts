@@ -34,6 +34,8 @@ export interface CheckedStatementsFile {
 export interface StatementsImportResult extends CheckedStatementsFile {
   securityId: string;
   statementsWritten: number;
+  /** Years left as a newer report gave them, because this file comes from an older report. */
+  keptNewer: string[];
 }
 
 const CURRENCY = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" } as const;
@@ -57,7 +59,7 @@ export async function importStatementsFile(deps: StatementsImportDeps, userId: s
     userId,
     `statements import ${fileName}`,
   );
-  const { statementsWritten } = await deps.companyStatements.import({
+  const { statementsWritten, keptNewer } = await deps.companyStatements.import({
     provider: COMPANY_REPORT_PROVIDER,
     securityId: security.id,
     securityLabel: `${exchange}:${code}`,
@@ -68,5 +70,9 @@ export async function importStatementsFile(deps: StatementsImportDeps, userId: s
     sourceTitle: checked.file.source.title,
     retrievedAt: now,
   });
-  return { ...checked, securityId: security.id, statementsWritten };
+  const warnings =
+    keptNewer.length > 0
+      ? [...checked.warnings, `${keptNewer.join(", ")} kept the figures from the newer report already imported, which may have restated them. Only years Orion did not have were added.`]
+      : checked.warnings;
+  return { ...checked, warnings, securityId: security.id, statementsWritten, keptNewer };
 }
