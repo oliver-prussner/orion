@@ -172,6 +172,26 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return new Map(rows.map((r) => [r.cik, { period: r.period, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }]));
     },
 
+    /** Newest full-year diluted share count by ticker, as SEC writes it, of companies on NASDAQ or NYSE. */
+    async latestDilutedShares(tickers: readonly string[]): Promise<Map<string, { periodEnd: PlainDate; value: Decimal }>> {
+      if (tickers.length === 0) return new Map();
+      const rows = await db
+        .selectDistinctOn([universeCompanies.ticker], { ticker: universeCompanies.ticker, periodEnd: universeFigures.periodEnd, value: universeFigures.value })
+        .from(universeFigures)
+        .innerJoin(universeCompanies, and(eq(universeCompanies.provider, universeFigures.provider), eq(universeCompanies.cik, universeFigures.cik)))
+        .where(
+          and(
+            eq(universeFigures.provider, provider),
+            eq(universeFigures.metric, "diluted_shares"),
+            inArray(universeCompanies.ticker, [...tickers]),
+            inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]),
+            sql`${universeFigures.period} ~ '^CY[0-9]{4}$'`,
+          ),
+        )
+        .orderBy(asc(universeCompanies.ticker), sql`${universeFigures.periodEnd} desc`, sql`${universeFigures.filedOn} desc nulls last`);
+      return new Map(rows.map((r) => [r.ticker!, { periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }]));
+    },
+
     async company(cik: string): Promise<UniverseCompany | null> {
       const [row] = await db
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
