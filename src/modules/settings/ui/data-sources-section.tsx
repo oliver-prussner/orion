@@ -83,7 +83,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
       <div id="data-quality">
         <h3 className="mb-2 font-medium">Data quality</h3>
         <p className="mb-2 text-sm text-muted">
-          Checked each morning: price moves over 40% with no split, more than a week without a price, and balance sheets that do not add up. Nothing is corrected
+          Checked each morning: price moves over 40% with no split and no surge in trading to explain them, more than a week without a price, and balance sheets that do not add up. Nothing is corrected
           automatically; treat figures built on these with care.
         </p>
         {issues.length === 0 ? (
