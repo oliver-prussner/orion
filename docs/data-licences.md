@@ -1,20 +1,25 @@
 # Data licences and other users
 
-Who may see each source's data (issue #118). Checked 2026-12-24 against each provider's own pages. Re-check before anyone other than ollie uses Orion. Every stored provider row carries its licence tag (`personal`, `public` or `redistributable`, `src/core/marketdata/types.ts`).
+Who may see each source's data (issue #118). Checked 2026-12-24 and 2026-12-25 against each provider's own pages. Re-check before anyone other than ollie uses Orion. Every stored provider row carries its licence tag (`personal`, `public` or `redistributable`, `src/core/marketdata/types.ts`).
 
 | Source | What Orion uses it for | Tag | Shown to another user? |
 | --- | --- | --- | --- |
 | EODHD (free plan) | ASX and US end-of-day prices, dividends, splits | personal | **No.** Its personal-use page allows private display to yourself only. It bans "an app used by others" and sharing a key, even with family. ([personal use](https://eodhd.com/help/personal-use)) |
 | FinancialFilings (free plan) | ASX announcements, ASX pre-screen statements | personal | **No.** Personal and internal use only (D-042). Already kept to the licence holder (D-053). |
 | Tiingo (free plan) | Share returns for the discovery backtest, in GitHub Actions only | personal | **No.** Basic and Power data "is for internal and personal use only". The exception is software where each user enters their own Tiingo token. ([documentation 1.1.6](https://www.tiingo.com/documentation/)) |
-| RBA | Exchange rates, cash rate | personal (FX), public (cash rate) | Probably yes. RBA content is generally under Creative Commons Attribution, but the FX adapter is tagged personal to be safe. Check the RBA copyright page before relying on it. |
-| ASX listed companies list | The ASX security master | personal | Unclear. Treat as personal until checked. |
+| RBA | Exchange rates, cash rate | personal (FX), public (cash rate) | Yes, with the credit "Source: RBA". Most RBA material is CC BY 4.0. The cash rate tables have their own terms: don't suggest the RBA endorses Orion, and don't present the rate as coming from anyone else. Other statistics carry no warranty. ([copyright](https://www.rba.gov.au/copyright/), checked 2026-12-25) |
+| ASX listed companies list | The ASX security master (daily job `sync-asx-listings`) | personal | **No**, and see the warning below. ASX allows its site content only for "your own personal and private decision making". Its terms also forbid using a "robot" or similar to download content without ASX's written consent. ([terms of use](https://www.asx.com.au/legals/terms-of-use), checked 2026-12-25) |
 | SEC EDGAR, frames, data sets | US statements, filings, insider trades, the discovery universe | public | Yes. US government data. |
 | ASIC short positions | Short interest | redistributable | Yes, with attribution (CC BY 4.0). |
 | AusTender | Australian Government contracts | public | Yes, with attribution (CC BY 3.0 AU). Contact names and emails are not stored. |
 | USAspending | US federal contracts | public | Yes. US government data. |
+| WA tenement register (DEMIRS) | Mining leases applied for, granted or ended | public | Yes, with attribution (CC BY 4.0). Only company holders are stored. |
 | ABS | Macro releases | redistributable | Yes, with attribution (CC BY 4.0). |
 | Morningstar, IBISWorld (State Library Victoria) | Research ollie reads under their own library membership | none stored | No. Library licences are for the member. Research files quote them under ollie's own use only. |
+
+## Warning: the daily ASX list download
+
+`sync-asx-listings` downloads `ASXListedCompanies.csv` from asx.com.au every day. ASX's terms forbid automated downloading without its written consent, so this breaks them even for ollie's own use. The free replacement is EODHD's exchange symbol list. It's on all plans, costs 1 of the 20 daily calls, and gives the code, name, type and ISIN, but no industry group. That data stays personal to the key holder. Until the job is changed, an own copy should leave the job off.
 
 ## What this means for a second user
 
@@ -22,6 +27,8 @@ On ollie's Orion, a second account would see no prices, so it couldn't value a p
 
 1. **Their own copy of Orion** (`docs/own-copy.md`). They use their own free accounts and keys, so every licence is personal to them. No code changes are needed.
 2. **Their own keys on ollie's Orion.** Prices, FX and the ASX list would be stored per key holder and shown only to that holder, the way D-053 does for FinancialFilings. This is a rebuild of the price store.
+
+For an own copy, each source above is used under that person's own account or as public data: their own EODHD, FinancialFilings and (if used) Tiingo keys, and their own library membership for Morningstar or IBISWorld. Nothing of ollie's is shared.
 
 A paid redistribution licence is the third way, ruled out while ollie spends nothing.
 

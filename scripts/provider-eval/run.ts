@@ -13,6 +13,7 @@
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
+ *   eodhd-symbols EODHD's ASX symbol list (1 call): counts by type and the first and last rows, to record its layout
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
  *   macro      RBA F1.1 cash rate layout, and the ABS Data API's dataflow list plus the latest
@@ -48,7 +49,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "asx", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -200,6 +201,17 @@ async function main(): Promise<void> {
       for (const [symbol, path, params] of samples) {
         results.push(await evaluate({ provider: "eodhd", symbol, endpoint: path.split("/")[0], sample: true }, eodhdUrl(path, params), (body) => body));
       }
+      break;
+    }
+    case "eodhd-symbols": {
+      results.push(
+        await evaluate({ provider: "eodhd", endpoint: "exchange-symbol-list", exchange: "AU" }, eodhdUrl("exchange-symbol-list/AU", {}), (body) => {
+          const rows = JSON.parse(String(body)) as Record<string, unknown>[];
+          const types: Record<string, number> = {};
+          for (const r of rows) types[String(r.Type)] = (types[String(r.Type)] ?? 0) + 1;
+          return { rows: rows.length, types, keys: Object.keys(rows[0] ?? {}), head: rows.slice(0, 3), tail: rows.slice(-2), withIsin: rows.filter((r) => r.Isin).length };
+        }),
+      );
       break;
     }
     case "fx": {
