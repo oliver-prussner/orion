@@ -13,6 +13,8 @@ export interface StoredClose {
   close: Decimal;
   currency: CurrencyCode;
   provider: string;
+  /** Shares traded that day; only `closesBetween` reads it, and a provider may not give it. */
+  volume?: Decimal | null;
 }
 
 export interface PriceSyncTarget {
@@ -28,13 +30,14 @@ export interface PriceSyncTarget {
 
 type SyncTargetRow = { security_id: string; ticker: string; exchange_code: string; held: boolean; symbol: string | null; latest_date: string | null };
 
-type CloseRow = { security_id: string; date: string; close: string; currency: string; provider: string };
+type CloseRow = { security_id: string; date: string; close: string; currency: string; provider: string; volume?: string | null };
 const toClose = (r: CloseRow): StoredClose => ({
   securityId: r.security_id,
   date: r.date as PlainDate,
   close: toDecimal(r.close),
   currency: r.currency as CurrencyCode,
   provider: r.provider,
+  ...(r.volume === undefined ? {} : { volume: r.volume === null ? null : toDecimal(r.volume) }),
 });
 
 /**
@@ -171,14 +174,14 @@ export function pricesRepository(db: Database) {
       const ids = sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `);
       const result = await db.execute<CloseRow>(sql`
         with one_per_day as (
-          select distinct on (security_id, date) security_id, date, close, currency, provider
+          select distinct on (security_id, date) security_id, date, close, currency, provider, volume
           from prices_daily
           where security_id in (${ids}) and date <= ${to}::date
           order by security_id, date, retrieved_at desc
         ), opening as (
           select distinct on (security_id) * from one_per_day where date < ${from}::date order by security_id, date desc
         )
-        select security_id, date::text as date, close::text as close, currency, provider from (
+        select security_id, date::text as date, close::text as close, currency, provider, volume::text as volume from (
           select * from opening union all select * from one_per_day where date >= ${from}::date
         ) p order by security_id, date`);
       return rowsOf<CloseRow>(result).map(toClose);

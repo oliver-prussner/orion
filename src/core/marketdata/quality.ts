@@ -21,6 +21,12 @@ export interface QualityFinding {
 export const PRICE_JUMP_THRESHOLD = toDecimal("0.4");
 /** A split within this many days explains a jump. */
 export const SPLIT_WINDOW_DAYS = 3;
+/** Trading at least this many times the usual on a jump day, in shares and in money, means the market really moved. */
+export const REAL_MOVE_TURNOVER = 3;
+/** The usual trading is the median of up to this many earlier days with any trades (halts leave days with none)... */
+export const USUAL_TRADING_DAYS = 20;
+/** ...and needs at least this many of them. */
+export const USUAL_TRADING_MIN_DAYS = 5;
 /** More calendar days than this between closes is a gap (the longest market holidays are about 4 days). */
 export const PRICE_GAP_DAYS = 7;
 /** Assets may differ from liabilities plus parent equity by this much (non-controlling interests, rounding). */
@@ -28,10 +34,40 @@ export const BALANCE_TOLERANCE = toDecimal("0.1");
 
 const pct = (d: Decimal) => `${d.times(100).toFixed(0)}%`;
 
-/** Jumps without a split, and gaps between closes. `closes` oldest first, one per day. */
+interface DayTraded {
+  readonly date: PlainDate;
+  readonly close: Decimal;
+  readonly volume?: Decimal | null;
+}
+
+const median = (values: readonly Decimal[]): Decimal => {
+  const sorted = [...values].sort((a, b) => a.comparedTo(b));
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 === 1 ? sorted[mid]! : sorted[mid - 1]!.plus(sorted[mid]!).div(2);
+};
+
+/**
+ * Whether trading on day `i` shows its jump was real news. Both shares and
+ * money traded must be far above usual: an unrecorded split multiplies the
+ * shares but not the money, and a mistyped price the money but not the shares.
+ */
+function tradedLikeNews(days: readonly DayTraded[], i: number): boolean {
+  const { close, volume } = days[i]!;
+  if (!volume || volume.isZero()) return false;
+  const before = days
+    .slice(0, i)
+    .filter((d): d is DayTraded & { volume: Decimal } => !!d.volume && !d.volume.isZero())
+    .slice(-USUAL_TRADING_DAYS);
+  if (before.length < USUAL_TRADING_MIN_DAYS) return false;
+  const shares = median(before.map((d) => d.volume));
+  const money = median(before.map((d) => d.volume.times(d.close)));
+  return volume.gte(shares.times(REAL_MOVE_TURNOVER)) && volume.times(close).gte(money.times(REAL_MOVE_TURNOVER));
+}
+
+/** Jumps with neither a split nor the heavy trading of real news, and gaps between closes. `closes` oldest first, one per day. */
 export function checkPrices(
   securityId: string,
-  closes: readonly { date: PlainDate; close: Decimal }[],
+  closes: readonly DayTraded[],
   splitExDates: readonly PlainDate[] = [],
 ): QualityFinding[] {
   const findings: QualityFinding[] = [];
@@ -44,7 +80,7 @@ export function checkPrices(
     }
     if (prev.close.isZero()) continue;
     const move = cur.close.div(prev.close).minus(1);
-    if (move.abs().greaterThan(PRICE_JUMP_THRESHOLD) && !splitExDates.some((d) => Math.abs(daysBetween(d, cur.date)) <= SPLIT_WINDOW_DAYS)) {
+    if (move.abs().greaterThan(PRICE_JUMP_THRESHOLD) && !splitExDates.some((d) => Math.abs(daysBetween(d, cur.date)) <= SPLIT_WINDOW_DAYS) && !tradedLikeNews(closes, i)) {
       findings.push({
         securityId,
         check: "price_jump",

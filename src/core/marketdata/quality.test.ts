@@ -27,6 +27,31 @@ describe("checkPrices", () => {
     expect(checkPrices("s1", series, [day("2026-08-27")])).toHaveLength(1);
   });
 
+  describe("a jump on unusual trading", () => {
+    // Five ordinary days at 10.00 on 1,000 shares, a halt, then the jump day.
+    const withJump = (close: string, volume: string | null) => [
+      ...["01", "02", "03", "04", "07"].map((n) => ({ date: day(`2026-12-${n}`), close: d("10"), volume: d("1000") })),
+      { date: day("2026-12-08"), close: d("10"), volume: d("0") },
+      { date: day("2026-12-09"), close: d(close), volume: volume === null ? null : d(volume) },
+    ];
+
+    it("accepts real news: many more shares and much more money than usual", () => {
+      expect(checkPrices("s1", withJump("5", "6000"))).toEqual([]); // 6x the shares, 3x the money
+      expect(checkPrices("s1", withJump("15", "3000"))).toEqual([]); // 3x the shares, 4.5x the money
+    });
+
+    it("still flags an unrecorded split, a mistyped price, ordinary trading and unknown volume", () => {
+      expect(checkPrices("s1", withJump("1", "10000"))).toHaveLength(1); // 10-for-1: 10x the shares, same money
+      expect(checkPrices("s1", withJump("100", "1000"))).toHaveLength(1); // same shares, 10x the money
+      expect(checkPrices("s1", withJump("5", "5900"))).toHaveLength(1); // 2.95x the money
+      expect(checkPrices("s1", withJump("5", null))).toHaveLength(1);
+    });
+
+    it("needs five earlier trading days to know what is usual", () => {
+      expect(checkPrices("s1", withJump("5", "6000").slice(1))).toHaveLength(1);
+    });
+  });
+
   it("flags more than 7 days without a close, but not a long weekend", () => {
     const series = closes([
       ["2026-12-24", "10"],
