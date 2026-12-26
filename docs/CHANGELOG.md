@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-27
+- 2026-12-27 Dividends the ledger is missing can be recorded with one button (D-061). Income lists each one with units, cash and franking credit, worked out from EODHD's dividends and the units held (`loadMissingDividends`, `recordMissingDividends`), and says what was recorded. The dashboard shows them as one line that links there, instead of one line each with nowhere to act.
+
 ## 2026-12-26
 - 2026-12-26 Data quality: a price move over 40% is no longer flagged as a possible bad price when at least three times the usual shares and money traded that day (median of up to 20 earlier trading days), because the market really moved. NEXTDC's fall of 42% on 21 October (guidance cut) and rise of 51% on 5 November (Goodman and Digital Realty buying in) had been flagged. An unrecorded split or mistyped price is still caught (`checkPrices`, `closesBetween` now reads volume).
 - 2026-12-26 The market-wide insider scan flags late filers (D-060): a company that told SEC in the past year that a financial report would be late goes after the others, and its signal, idea and company page name the notice (`lateReportNotice`, `withLateReport`). The job's result counts them (`lateFilers`)

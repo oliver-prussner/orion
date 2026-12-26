@@ -26,15 +26,13 @@ function snapshot(ledgerFails = false): PortfolioSnapshot {
 describe("missingEntryItems", () => {
   const dividend = { securityId: "s1", type: "dividend" as const, exDate: plainDate("2026-08-20"), payDate: plainDate("2026-09-15"), amount: d("0.125"), currency: "AUD" as const };
 
-  it("names the account, the security, the dates and the expected amount", () => {
-    expect(missingEntryItems(snapshot(), [dividend, { securityId: "s1", type: "split", exDate: plainDate("2026-10-01") }])).toEqual([
-      {
-        kind: "missing-entry",
-        text: "Main: no dividend recorded for XYZ (ex-date 2026-08-20, paid 2026-09-15). You held 200 units, so about AUD 25.00 before any withholding.",
-        href: "/portfolio",
-      },
+  it("puts an account's missing dividends on one line that links to Income, and names each split", () => {
+    const later = { ...dividend, exDate: plainDate("2026-11-02"), payDate: plainDate("2026-11-20") };
+    expect(missingEntryItems(snapshot(), [dividend, later, { securityId: "s1", type: "split", exDate: plainDate("2026-10-01") }])).toEqual([
       { kind: "missing-entry", text: "Main: no split recorded for XYZ (ex-date 2026-10-01). You held 200 units.", href: "/portfolio" },
+      { kind: "missing-entry", text: "Main: 2 dividends paid on shares you held are not recorded (XYZ 2). Check and record them on Income.", href: "/portfolio/income#missing-dividends" },
     ]);
+    expect(missingEntryItems(snapshot(), [dividend])[0]!.text).toBe("Main: 1 dividend paid on shares you held is not recorded (XYZ 1). Check and record it on Income.");
   });
 
   it("leaves out accounts whose ledger fails", () => {

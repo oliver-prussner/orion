@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { COMPANY_TAX_RATE, dateInTimeZone, type Decimal, type IncomeView } from "@/core/finance";
-import { loadIncome } from "@/core/portfolio";
+import { loadIncome, loadMissingDividends, recentlyRecordedDividends, type MissingDividend } from "@/core/portfolio";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { recordDividendsAction } from "./dividend-actions";
 import { grouped, Notice } from "./exposure-table";
 
 const cell = "py-1 pr-3 text-right tabular-nums";
@@ -53,7 +54,11 @@ async function IncomeContent() {
   const report = await loadIncome(db, user.id, today);
   if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;
   const ids = [...new Set(report.views.flatMap((v) => v.view.holdings.map((h) => h.securityId)))];
-  const securities = await securityMasterRepository(db).findByIds(ids);
+  const [securities, missing, recorded] = await Promise.all([
+    securityMasterRepository(db).findByIds(ids),
+    loadMissingDividends(db, user.id, today, report.snapshot),
+    recentlyRecordedDividends(db, user.id, report.snapshot, new Date(new Date().getTime() - RECORDED_SHOWN_MS)),
+  ]);
   const ticker = (id: string) => securities.get(id)?.ticker ?? "?";
 
   return (
@@ -61,6 +66,19 @@ async function IncomeContent() {
       {report.accountsWithProblems.length > 0 && (
         <Notice>Left out until the ledger problem on the Portfolio page is fixed: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
+      {recorded.count > 0 && (
+        <p id="recorded-dividends" role="status" className="rounded-lg border border-emerald-600 bg-surface px-4 py-3 text-sm">
+          <strong className="text-base">
+            Done: {recorded.count} {recorded.count === 1 ? "dividend" : "dividends"} recorded this week
+          </strong>
+          , {recorded.cash.map((c) => `${c.currency} ${grouped(c.amount, 2)}`).join(" and ")} in all. Your income and returns now include {recorded.count === 1 ? "it" : "them"}. Each is on the{" "}
+          <Link href="/portfolio" className="underline">
+            Portfolio
+          </Link>{" "}
+          page, where you can delete one that is wrong.
+        </p>
+      )}
+      <MissingDividends rows={missing} />
       {report.dividendsNotLoaded.length > 0 && (
         <Notice>
           Orion has not read the dividend history of {report.dividendsNotLoaded.map(ticker).sort().join(", ")} yet, so the figures below leave their dividends out. It reads it on Sunday
@@ -77,6 +95,51 @@ async function IncomeContent() {
         otherwise from your own ledger.
       </p>
     </div>
+  );
+}
+
+/** How long the page keeps saying what was recorded. */
+const RECORDED_SHOWN_MS = 7 * 24 * 3600 * 1000;
+
+/** Dividends paid on shares ollie held that the ledger does not have, with one button to record them (D-061). */
+function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
+  if (rows.length === 0) return null;
+  const several = new Set(rows.map((r) => r.accountId)).size > 1;
+  return (
+    <section aria-labelledby="missing-dividends">
+      <h2 id="missing-dividends" className="text-xl font-semibold">
+        Dividends not recorded yet
+      </h2>
+      <p className="mb-3 mt-1 text-sm text-muted">
+        These were paid on shares you held, but trade files from CommSec do not include dividends. Orion worked out each amount from the units you held and the dividend a share. Untick any you
+        did not get as cash, such as one reinvested in new shares.
+      </p>
+      <form action={recordDividendsAction} aria-label="Record dividends" className="text-sm">
+        <ul className="flex flex-col gap-2">
+          {rows.map((r) => (
+            <li key={r.key}>
+              <label className="flex items-start gap-2">
+                <input type="checkbox" name="key" value={r.key} defaultChecked className="mt-1" />
+                <span>
+                  <span className="font-medium">
+                    {r.ticker}: {r.currency} {grouped(r.cash, 2)}
+                  </span>{" "}
+                  paid {r.payDate}
+                  <span className="block text-xs text-muted">
+                    {grouped(r.units, 0)} units x {r.currency} {r.perShare.toFixed()}
+                    {r.frankingCredit && `, franking credit ${grouped(r.frankingCredit, 2)}`}
+                    {several && `, ${r.accountName}`}
+                  </span>
+                </span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        <button type="submit" className="mt-3 rounded border border-border px-3 py-1.5">
+          Record the ticked dividends
+        </button>
+      </form>
+    </section>
   );
 }
 
