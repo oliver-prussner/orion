@@ -2,7 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { plainDate } from "@/core/finance";
-import { loadIncome } from "@/core/portfolio";
+import { loadIncome, loadMissingDividends, recentlyRecordedDividends, recordMissingDividends } from "@/core/portfolio";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up account, security, price and dividends only.
@@ -52,5 +52,31 @@ describe("loadIncome", () => {
     const { views, snapshot } = await loadIncome(db, BOB, plainDate("2026-12-20"));
     expect(snapshot.accounts).toEqual([]);
     expect(views).toEqual([]);
+  });
+});
+
+describe("missing dividends", () => {
+  const today = plainDate("2026-12-20");
+
+  it("lists what was paid on shares held, worked out by hand, and records only what was chosen, once", async () => {
+    // March: 1,000 units x 0.40 = 400.00, 70% franked: 400 x 0.7 x 30/70 = 120.00. September is already in the ledger.
+    const [march, ...rest] = await loadMissingDividends(db, ALICE, today);
+    expect(rest).toEqual([]);
+    expect([march!.ticker, march!.exDate, march!.payDate, march!.units.toFixed(), march!.cash.toFixed(2), march!.frankingCredit!.toFixed(2)]).toEqual(["INC", "2026-03-02", "2026-03-25", "1000", "400.00", "120.00"]);
+
+    expect(await recordMissingDividends(db, BOB, today, [march!.key])).toBe(0); // never another user's
+    expect(await recordMissingDividends(db, ALICE, today, ["something-else"])).toBe(0);
+    expect(await recordMissingDividends(db, ALICE, today, [march!.key])).toBe(1);
+    expect(await recordMissingDividends(db, ALICE, today, [march!.key])).toBe(0); // pressed twice
+    expect(await loadMissingDividends(db, ALICE, today)).toEqual([]);
+
+    const { views, snapshot } = await loadIncome(db, ALICE, today);
+    expect([views[0]!.view.received.cash.toFixed(2), views[0]!.view.received.franking.toFixed(2)]).toEqual(["700.00", "248.57"]);
+    const recorded = await recentlyRecordedDividends(db, ALICE, snapshot, new Date(Date.now() - 60_000));
+    expect([recorded.count, recorded.cash.map((c) => `${c.currency} ${c.amount.toFixed(2)}`)]).toEqual([1, ["AUD 400.00"]]);
+    const row = await client.query<{ trade_date: string; notes: string }>(`select trade_date::text, notes from transactions where external_reference like 'dividend:%'`);
+    expect(row.rows).toEqual([{ trade_date: "2026-03-25", notes: "Worked out by Orion: 1000 units x AUD 0.4 a share (EODHD). Not from a dividend statement." }]);
+    const audit = await client.query<{ context: string }>(`select context from audit_log where context = 'missing dividends'`);
+    expect(audit.rows).toHaveLength(1);
   });
 });

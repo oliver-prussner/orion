@@ -86,16 +86,21 @@ export function missingEntryItems(snapshot: PortfolioSnapshot, actions: readonly
   const items: AttentionItem[] = [];
   for (const a of snapshot.accounts) {
     if (!a.ledger) continue;
+    const dividends = new Map<string, number>();
     for (const m of missingLedgerEntries(currency(a.account.baseCurrency), a.events, actions, snapshot.asOf)) {
       const code = label(snapshot.securities, m.action.securityId);
-      const units = m.unitsHeld.toString();
-      const text =
-        m.action.type === "dividend"
-          ? `${a.account.name}: no dividend recorded for ${code} (ex-date ${m.action.exDate}${m.action.payDate ? `, paid ${m.action.payDate}` : ""}). You held ${units} units${
-              m.expectedAmount && m.action.currency ? `, so about ${m.action.currency} ${m.expectedAmount.toFixed(2)} before any withholding` : ""
-            }.`
-          : `${a.account.name}: no split recorded for ${code} (ex-date ${m.action.exDate}). You held ${units} units.`;
-      items.push({ kind: "missing-entry", text, href: "/portfolio" });
+      if (m.action.type === "dividend") dividends.set(code, (dividends.get(code) ?? 0) + 1);
+      else items.push({ kind: "missing-entry", text: `${a.account.name}: no split recorded for ${code} (ex-date ${m.action.exDate}). You held ${m.unitsHeld.toString()} units.`, href: "/portfolio" });
+    }
+    // One line for them all: Income lists each one and records them with one button (D-061).
+    if (dividends.size > 0) {
+      const count = [...dividends.values()].reduce((sum, n) => sum + n, 0);
+      const which = [...dividends].sort(([x], [y]) => x.localeCompare(y)).map(([code, n]) => `${code} ${n}`);
+      items.push({
+        kind: "missing-entry",
+        text: `${a.account.name}: ${count} ${count === 1 ? "dividend" : "dividends"} paid on shares you held ${count === 1 ? "is" : "are"} not recorded (${which.join(", ")}). Check and record ${count === 1 ? "it" : "them"} on Income.`,
+        href: "/portfolio/income#missing-dividends",
+      });
     }
   }
   return items;

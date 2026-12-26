@@ -418,3 +418,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Leaving late filers out (the two together were not tested, and hiding a company hides the reason too); a separate late-report signal for every US company (warnings about shares ollie neither holds nor is being shown).
 - **Trade-offs:** The outcome estimate is still the one for insider buying; it does not combine the two effects, because that was not measured. No extra requests: the filing list was already read.
 - **Date:** 2026-12-26. **Status:** Decided (refines D-057's order; free and easy to change).
+
+## D-061 Missing dividends are worked out by Orion and recorded when ollie presses the button
+- **Decision:** When EODHD reports a dividend on shares an account held and the ledger has no matching entry, Income lists it with the cash (units held before the ex-date x cash a share, to the cent) and franking credit. One button records the ticked ones as dividend transactions, dated the day they were paid. Each one's note says Orion worked it out and that it is not from a dividend statement.
+- **Why:** CommSec's trade files and contract notes leave dividends out, so income and total return were too low and ollie would have had to type each one in. The ledger stays the source of truth: nothing is added without ollie's press, and each entry is audited and can be deleted.
+- **Alternatives:** Adding them automatically (the ledger would change without ollie, and a reinvested dividend would be wrong); typing them in from statements (still possible, and best for tax).
+- **Trade-offs:** The amount can differ from the statement when tax was withheld or a fund corrected its figure later. Franking credits assume the 30% company tax rate. Dividends in another currency are not offered, because the exchange rate and tax withheld are not known.
+- **Date:** 2026-12-27. **Status:** Decided (free and easy to change).

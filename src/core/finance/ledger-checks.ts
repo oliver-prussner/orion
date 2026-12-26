@@ -20,8 +20,8 @@ export interface ReportedAction {
   readonly currency?: CurrencyCode | null;
 }
 
-export interface MissingEntry {
-  readonly action: ReportedAction;
+export interface MissingEntry<A extends ReportedAction = ReportedAction> {
+  readonly action: A;
   /** Units held at the end of the day before the ex-date. */
   readonly unitsHeld: Decimal;
   /** Dividends: units held x cash per share, in the dividend's currency. */
@@ -51,13 +51,13 @@ function unitsBefore(baseCurrency: CurrencyCode, events: readonly LedgerEvent[],
  * are only checked once two weeks have passed since they were paid. `events`
  * must be in ledger order and replay without errors.
  */
-export function missingLedgerEntries(
+export function missingLedgerEntries<A extends ReportedAction>(
   baseCurrency: CurrencyCode,
   events: readonly LedgerEvent[],
-  actions: readonly ReportedAction[],
+  actions: readonly A[],
   asOf: PlainDate,
-): MissingEntry[] {
-  const missing: MissingEntry[] = [];
+): MissingEntry<A>[] {
+  const missing: MissingEntry<A>[] = [];
   for (const action of actions) {
     if (action.exDate > asOf) continue;
     let window: { from: PlainDate; to: PlainDate };
