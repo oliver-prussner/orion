@@ -110,6 +110,21 @@ function issuePath(path: readonly PropertyKey[]): string {
   return path.map((p) => (typeof p === "number" ? `[${p}]` : `.${String(p)}`)).join("").replace(/^\./, "");
 }
 
+/**
+ * A report can print several gains outside operations. Each printed line is
+ * kept as it is, and Orion adds them into one coded line (one per statement),
+ * so the person copying never has to.
+ */
+function addUpGains(lines: CheckedLine[]): CheckedLine[] {
+  const gains = lines.filter((l) => l.code === "investment_gains");
+  if (gains.length < 2) return lines;
+  const total = gains.reduce((sum, l) => sum.plus(l.value), toDecimal(0));
+  return [
+    ...lines.map((l) => (l.code === "investment_gains" ? { ...l, code: null } : l)),
+    { label: `Total added up by Orion: ${gains.map((l) => l.label).join(" + ")}`, code: "investment_gains", value: total },
+  ];
+}
+
 /** Parses and checks a statements file; returns Orion's statements or every problem found. */
 export function parseStatementsFile(raw: string): StatementsFileResult {
   let json: unknown;
@@ -161,7 +176,7 @@ export function parseStatementsFile(raw: string): StatementsFileResult {
         warnings.push(`${label}: no ${part.type.replace("_", " ")} lines.`);
         continue;
       }
-      const checked: CheckedLine[] = lines.map((l) => ({ label: l.label, code: l.code ?? null, value: toDecimal(l.value) }));
+      const checked = addUpGains(lines.map((l) => ({ label: l.label, code: l.code ?? null, value: toDecimal(l.value) })));
       const result = checkStatement({ type: part.type, fiscalPeriod: label, lines: checked });
       errors.push(...result.errors);
       warnings.push(...result.warnings);

@@ -2,7 +2,8 @@ import type { CurrencyCode } from "./currency";
 import type { PlainDate } from "./dates";
 import type { Decimal } from "./decimal";
 import { freeCashFlow } from "./cash-flow";
-import { mergeStatements, type StatementInput } from "./ratios";
+import { mergeStatements, type ReportedPeriod, type StatementInput } from "./ratios";
+import type { StandardLineCode } from "./statement-lines";
 
 /**
  * Observed outcomes (roadmap C5, issue #97): the figures a company actually
@@ -16,13 +17,15 @@ export type OutcomeMetric = (typeof OUTCOME_METRICS)[number];
 
 export const OUTCOME_METRIC_DEFINITIONS: Record<OutcomeMetric, { label: string; definition: string }> = {
   revenue: { label: "Revenue", definition: "Revenue as reported (standard line revenue)." },
-  ebit: { label: "EBIT", definition: "Operating income as reported (standard line operating_income)." },
+  ebit: { label: "EBIT", definition: "Operating income as reported (standard line operating_income), or worked out from profit before tax, interest and gains outside operations where the report prints none (D-065)." },
   free_cash_flow: {
     label: "Free cash flow",
     definition:
       "Net cash from operating activities less capital expenditure, as reported. A valuation's forecast is unlevered (before interest); the reported figure is after interest and tax paid, so compare with care.",
   },
 };
+
+const pick = (lines: ReportedPeriod["lines"], codes: readonly StandardLineCode[]): Record<string, string> => Object.fromEntries(codes.flatMap((c) => (lines[c] ? [[c, lines[c].toString()]] : [])));
 
 export interface ObservedOutcome {
   readonly fiscalPeriod: string;
@@ -45,7 +48,7 @@ export function outcomesFromStatements(statements: readonly StatementInput[]): O
     const base = { fiscalPeriod: p.fiscalPeriod, periodEnd: p.periodEnd, currency: p.currency };
     const { revenue, operating_income: ebit, operating_cash_flow: ocf, capital_expenditure: capex } = p.lines;
     if (revenue) out.push({ ...base, metric: "revenue", value: revenue, lines: { revenue: revenue.toString() } });
-    if (ebit) out.push({ ...base, metric: "ebit", value: ebit, lines: { operating_income: ebit.toString() } });
+    if (ebit) out.push({ ...base, metric: "ebit", value: ebit, lines: p.operatingIncomeWorkedOut ? pick(p.lines, ["pretax_income", "interest_expense", "interest_income", "investment_gains"]) : { operating_income: ebit.toString() } });
     const fcf = ocf && capex ? freeCashFlow(ocf, capex) : null;
     if (ocf && capex && fcf) {
       out.push({

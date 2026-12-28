@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { figuresFromStatements } from "@/core/statements/figures";
+import { RATIO_DEFINITIONS } from "@/core/finance";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
@@ -140,17 +142,29 @@ const versionSummary = (v: ReportListItem["versions"][number]) => ({
   summary: v.summary,
 });
 
+/** Ratios the quality score rests on that a thin copy of a report most often leaves out. */
+const SCORE_RATIOS = ["operating_margin", "roic", "net_debt_to_ebitda", "interest_cover", "current_ratio", "free_cash_flow"];
+
 const listStatementCoverage = defineTool({
   name: "list_statement_coverage",
   title: "Which companies have stored accounts",
   description:
-    "For every company Orion holds research on: whether its annual financial statements are stored (who provided them, how many years, the latest year end) and any statements drafts waiting for ollie. Score factors such as margins, returns on capital, debt and cash conversion are worked out from stored statements, so a company without them scores on judgements alone. For an ASX company with none, copy them from its annual report with get_statements_instructions and save_statements. US companies come from SEC's filings each day.",
+    "For every company Orion holds research on: whether its annual financial statements are stored (who provided them, how many years, the latest year end) and any statements drafts waiting for ollie. Score factors such as margins, returns on capital, debt and cash conversion are worked out from stored statements, so a company without them scores on judgements alone. For an ASX company with none, copy them from its annual report with get_statements_instructions and save_statements. US companies come from SEC's filings each day. notMeasured lists the figures Orion could not work out for the latest year and which line is missing: add those lines by saving the same report again, with every line it had before.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
     const reports = await researchRepository(ctx.db, ctx.userId).listReports();
     const coverage = await financialStatementsRepository(ctx.db).annualCoverage(reports.map((r) => r.security.id));
     const drafts = await statementDraftsRepository(ctx.db, ctx.userId).pending();
+    const statements = financialStatementsRepository(ctx.db);
+    const latestRatios = new Map(
+      await Promise.all(
+        [...coverage.keys()].map(async (id) => {
+          const { ratios } = figuresFromStatements(await statements.listForSecurity(id, { periodLength: "annual" }));
+          return [id, ratios.filter((x) => x.fiscalPeriodEnd === ratios.at(-1)?.fiscalPeriodEnd)] as const;
+        }),
+      ),
+    );
     const companies = reports.map((r) => {
       const stored = coverage.get(r.security.id);
       const waiting = drafts.filter((d) => d.exchange === r.security.exchange && d.code === r.security.ticker).map((d) => ({ draftId: d.id, periods: d.periods, savedAt: d.createdAt }));
@@ -159,6 +173,9 @@ const listStatementCoverage = defineTool({
         security: label(r.security),
         name: r.security.name,
         stored: stored ? { providers: stored.providers, years: stored.years, latestYearEnd: stored.latest } : null,
+        notMeasured: (latestRatios.get(r.security.id) ?? [])
+          .filter((x) => SCORE_RATIOS.includes(x.metric) && x.value === null)
+          .map((x) => ({ figure: RATIO_DEFINITIONS.find((d) => d.code === x.metric)!.label, reason: x.reason })),
         draftsWaiting: waiting,
         next: stored
           ? null

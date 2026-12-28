@@ -23,6 +23,16 @@ describe("parseStatementsFile", () => {
     expect(income.lineItems.find((l) => l.code === "revenue")?.value.toString()).toBe("41230");
   });
 
+  it("adds several gains outside operations into one coded line and keeps the printed ones", () => {
+    const file = example();
+    file.periods[0]!.income.push({ label: "Fair value gain on shares", code: "investment_gains", value: "120" }, { label: "Loss on sale of a business", code: "investment_gains", value: "-20" });
+    const result = parse(file);
+    if (!result.ok) throw new Error(result.errors.join("\n"));
+    const lines = result.statements.find((s) => s.type === "income" && s.fiscalPeriod === file.periods[0]!.fiscalPeriod)!.lineItems;
+    expect(lines.filter((l) => l.code === "investment_gains").map((l) => [l.label, l.value.toString()])).toEqual([["Total added up by Orion: Fair value gain on shares + Loss on sale of a business", "100"]]);
+    expect(lines.filter((l) => l.label === "Fair value gain on shares")).toMatchObject([{ code: null }]);
+  });
+
   it("records figures copied through Morningstar DatAnalysis and asks for a spot check", () => {
     const result = parse({ ...example(), copiedVia: "morningstar_datanalysis" });
     if (!result.ok) throw new Error(result.errors.join("\n"));

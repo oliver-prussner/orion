@@ -44,6 +44,13 @@ interface LineDefinition {
   readonly unit?: "USD" | "shares";
 }
 
+/**
+ * When SEC_LINES last changed. Companies read before this are read once more
+ * (sync-statements), so years already stored gain the new lines without
+ * waiting for the next annual report. Move it forward with every change.
+ */
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-28T22:00:00Z");
+
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"] },
   { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
@@ -88,9 +95,15 @@ export const SEC_LINES: readonly LineDefinition[] = [
     statement: "cash_flow",
     code: "depreciation_amortization",
     label: "Depreciation and amortization",
-    concepts: ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet"],
+    concepts: [
+      "DepreciationDepletionAndAmortization",
+      "DepreciationAndAmortization",
+      "DepreciationAmortizationAndAccretionNet",
+      // Microsoft tags its cash flow line itself and gives the two parts in the notes.
+      ["Depreciation", "AmortizationOfIntangibleAssets"],
+    ],
   },
-  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment"] },
+  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
 
