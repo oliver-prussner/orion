@@ -8,17 +8,21 @@ import { useId, type ReactNode } from "react";
  */
 
 /** The screen's name, with where it sits above it and its main action beside it. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="-ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
+      <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+      {label}
+    </Link>
+  );
+}
+
 export function PageTitle({ title, back, action, children }: { title: ReactNode; back?: { href: string; label: string }; action?: ReactNode; children?: ReactNode }) {
   return (
     <header>
-      {back && (
-        <Link href={back.href} className="-ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-          {back.label}
-        </Link>
-      )}
+      {back && <BackLink {...back} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{title}</h1>
         {action}
@@ -163,5 +167,66 @@ export function HeroValue({ label, value, unit, figures, note }: { label: string
       </dl>
       {note && <p className="mt-3 text-sm text-hero-muted">{note}</p>}
     </div>
+  );
+}
+
+export interface TabLink {
+  readonly href: string;
+  readonly label: string;
+  readonly current: boolean;
+}
+
+/** The parts of a big screen, one shown at a time. Plain links, so each part has its own address. */
+export function TabBar({ label, tabs }: { label: string; tabs: readonly TabLink[] }) {
+  return (
+    <nav aria-label={label} className="-mx-4 overflow-x-auto border-b border-border px-4 md:mx-0 md:px-0">
+      <ul className="flex min-w-max gap-5">
+        {tabs.map((t) => (
+          <li key={t.href}>
+            <Link
+              href={t.href}
+              scroll={false}
+              aria-current={t.current ? "page" : undefined}
+              className={`inline-flex min-h-11 items-center border-b-2 text-[0.9375rem] ${t.current ? "border-accent font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+            >
+              {t.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Positions along a price scale, 0 to 100 (see priceScale in core/finance). */
+export interface ScaleMarks {
+  readonly low: number;
+  readonly high: number;
+  readonly price: number;
+  readonly buyBelow: number | null;
+}
+
+/**
+ * Where today's price sits between the bad and good cases. Decorative: the same
+ * facts are always written next to it. Green runs up to the buy price.
+ */
+export function PriceScale({ marks, small = false }: { marks: ScaleMarks; small?: boolean }) {
+  const { low, high, price, buyBelow } = marks;
+  return (
+    <div aria-hidden className={`relative rounded-full bg-surface ${small ? "h-1.5" : "h-2.5"}`}>
+      <span className="absolute inset-y-0 rounded-full bg-accent/25" style={{ left: `${low}%`, width: `${high - low}%` }} />
+      {buyBelow !== null && buyBelow > low && <span data-motion="grow" className="absolute inset-y-0 rounded-full bg-positive/70" style={{ left: `${low}%`, width: `${buyBelow - low}%` }} />}
+      <span className={`absolute rounded-full bg-foreground ring-2 ring-card ${small ? "-inset-y-1 w-1 -ml-0.5" : "-inset-y-1.5 w-1.5 -ml-[3px]"}`} style={{ left: `${price}%` }} />
+    </div>
+  );
+}
+
+/** A form or a long list that stays folded until it is wanted. No client JavaScript. */
+export function Fold({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="card px-4 text-[0.9375rem]">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{summary}</summary>
+      <div className="pt-1 pb-4">{children}</div>
+    </details>
   );
 }

@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
@@ -163,7 +164,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           <ul className="flex flex-col gap-2 text-sm" aria-label="New since you last looked">
             {b.sinceLastLooked.map((s) => (
               <li key={s.securityId}>
-                <Link href={`/research/security/${s.securityId}#what-changed`} className="font-medium underline">
+                <Link href={companyHref(s.securityId, "what-changed")} className="font-medium underline">
                   {s.code}
                 </Link>
                 : {s.total} new ({s.counts}){s.seenOn ? ` since ${s.seenOn}` : " this week"}.
@@ -278,7 +279,7 @@ function Picks({ picks }: { picks: NonNullable<WeeklyBriefing["picks"]> }) {
         <ol aria-label="Orion's picks" className="flex flex-col gap-3 text-sm">
           {picks.items.map((p, i) => (
             <li key={p.securityId}>
-              <Link href={`/research/security/${p.securityId}#scores`} className="font-medium underline">
+              <Link href={companyHref(p.securityId, "scores")} className="font-medium underline">
                 {i + 1}. {p.code}
               </Link>{" "}
               <span className="text-muted">

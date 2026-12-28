@@ -32,14 +32,15 @@ test("security page shows key facts, price changes and a chart", async ({ page }
     await sql.end();
   }
 
-  await page.goto(`/research/security/${id}`);
+  await page.goto(`/research/security/${id}?show=research`);
   // Coverage tier (issue #253): not held, watched or researched, so universe until pinned.
   const coverage = page.getByRole("form", { name: "Coverage tier" });
   await expect(coverage).toContainText("Universe (prices only)");
   await coverage.getByLabel("Coverage tier").selectOption("covered");
   await coverage.getByRole("button", { name: "Set" }).click();
   await expect(coverage).toContainText("Covered (full research and valuation) (set by hand)");
-  const section = page.getByRole("region", { name: "Key facts and price" });
+  await page.getByRole("navigation", { name: "Parts of this company" }).getByRole("link", { name: "Value" }).click();
+  const section = page.getByRole("region", { name: "Price", exact: true });
   await expect(section).toContainText("ASX");
   await expect(section).toContainText("11.00 AUD");
   await expect(section).toContainText("8.00 to 12.00 AUD");

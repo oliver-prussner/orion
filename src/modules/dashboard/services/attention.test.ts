@@ -48,8 +48,8 @@ describe("brokenThesisItems", () => {
         { securityId: "s1", ticker: "AAA", pillars: ["Debt falls", "Volumes grow"] },
       ]),
     ).toEqual([
-      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning AAA has failed", detail: "Debt falls; Volumes grow. Decide whether the case still holds.", href: "/research/security/s1#thesis" },
-      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning ZZZ has failed", detail: "Margins expand. Decide whether the case still holds.", href: "/research/security/s2#thesis" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning AAA has failed", detail: "Debt falls; Volumes grow. Decide whether the case still holds.", href: "/research/security/s1?show=notes#thesis" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning ZZZ has failed", detail: "Margins expand. Decide whether the case still holds.", href: "/research/security/s2?show=notes#thesis" },
     ]);
   });
 

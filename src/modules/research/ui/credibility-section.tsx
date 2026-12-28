@@ -1,3 +1,4 @@
+import { Fold } from "@/lib/ui/kit";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
 import { compareDates, credibility, type PlainDate } from "@/core/finance";
@@ -18,7 +19,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
   return (
     <section aria-labelledby="credibility" className="flex flex-col gap-3">
       <h2 id="credibility" className="text-lg font-semibold">
-        Management credibility
+        Does management keep its word?
       </h2>
       <p className="text-sm text-muted">
         Record what management guided or promised and, when the date comes, what it delivered. The share of promises kept can be a thesis indicator
@@ -83,7 +84,9 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
         </table>
       )}
 
-      <AddPromiseForm securityId={securityId} />
+      <Fold summary="Record a promise">
+        <AddPromiseForm securityId={securityId} />
+      </Fold>
     </section>
   );
 }

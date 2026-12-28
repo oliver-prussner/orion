@@ -20,7 +20,7 @@ test("cash runway: enter an Appendix 5B quarter and see runway and the dilution 
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=research`);
   const section = page.getByRole("region", { name: "Cash runway and dilution" });
   await section.getByText("Add a quarter").click();
   const form = section.getByRole("form", { name: "Add a quarterly cash flow report" });
@@ -75,7 +75,7 @@ test("cash runway: read the figures from a lodged 5B PDF, check and save", async
   ];
   const pdf = buildPdf(lines.map((text, i) => ({ text, x: 20, y: 800 - i * 14 })));
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=research`);
   const section = page.getByRole("region", { name: "Cash runway and dilution" });
   await section.getByText("Add a quarter").click();
   const reader = section.getByRole("form", { name: "Read figures from a 4C or 5B PDF" });

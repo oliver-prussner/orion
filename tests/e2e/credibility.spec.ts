@@ -18,8 +18,9 @@ test("record a management promise and its outcome, and see the share kept (#254)
     await sql.end();
   }
 
-  await page.goto(`/research/security/${id}`);
+  await page.goto(`/research/security/${id}?show=research`);
   const add = page.getByRole("form", { name: "Record a management promise" });
+  await page.getByText("Record a promise").click();
   await add.getByLabel("What was promised").fill("First production by June 2026");
   await add.getByLabel("Said on").fill("2025-09-01");
   await add.getByLabel("Due by").fill("2026-06-30");
@@ -37,7 +38,7 @@ test("record a management promise and its outcome, and see the share kept (#254)
 
   const resolved = page.getByRole("table", { name: "Resolved promises" });
   await expect(resolved).toContainText("Partly delivered on 2026-07-15");
-  await expect(page.getByRole("region", { name: "Management credibility" })).toContainText("Promises kept: 50% of 1 resolved");
+  await expect(page.getByRole("region", { name: "Does management keep its word?" })).toContainText("Promises kept: 50% of 1 resolved");
 
   // The promise and its outcome appear on the company's "What changed" timeline, labelled, and count as new until marked as read.
   await page.reload();

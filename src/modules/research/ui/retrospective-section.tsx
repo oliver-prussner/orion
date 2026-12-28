@@ -1,3 +1,4 @@
+import { Fold } from "@/lib/ui/kit";
 import type { Db } from "@/core/db/client";
 import { describeAccuracy, loadRetrospective, metricLabel, millions, signedPercent } from "../services/retrospective";
 import { OutcomeForm, RecordFromStatements, RetrospectiveForm, type Choice } from "./retrospective-forms";
@@ -56,7 +57,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
               <p className="text-sm">
                 Valuation v{v.versionNumber} (as of {v.asOf}), {v.currency}. {summary ?? "No results reported yet for its forecast years."}
               </p>
-              {table}
+              <Fold summary="Every year of the forecast">{table}</Fold>
             </div>
           ) : (
             <details key={v.versionId} className="text-sm">
@@ -117,10 +118,10 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
 
       <section aria-labelledby="lessons" className="flex flex-col gap-3">
         <h2 id="lessons" className="text-lg font-semibold">
-          Retrospectives and lessons
+          What you learned
         </h2>
         {view.retrospectives.length === 0 ? (
-          <p className="text-sm text-muted">No retrospectives yet.</p>
+          <p className="text-sm text-muted">Nothing written yet. Looking back at a decision is how the next one gets better.</p>
         ) : (
           <ol aria-label="Retrospectives, newest first" className="flex flex-col gap-3 text-sm">
             {view.retrospectives.map((r) => (
@@ -137,7 +138,9 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
             ))}
           </ol>
         )}
-        <RetrospectiveForm securityId={securityId} today={today} decisions={decisions} valuations={valuations} />
+        <Fold summary="Look back at a decision">
+          <RetrospectiveForm securityId={securityId} today={today} decisions={decisions} valuations={valuations} />
+        </Fold>
       </section>
     </>
   );

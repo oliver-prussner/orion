@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { figuresFromStatements } from "@/core/statements/figures";
 import { RATIO_DEFINITIONS } from "@/core/finance";
@@ -787,7 +788,7 @@ const getScores = defineTool({
           opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
         },
         note: SCORE_NOTE,
-        link: `${ctx.origin}/research/security/${sec.id}#scores`,
+        link: `${ctx.origin}${companyHref(sec.id, "scores")}`,
       };
     }
     const latest = await repo.latestAll();
@@ -797,7 +798,7 @@ const getScores = defineTool({
         ...name(id),
         quality: runs.quality ? scoreSummary(runs.quality) : null,
         opportunity: runs.opportunity ? scoreSummary(runs.opportunity) : null,
-        link: `${ctx.origin}/research/security/${id}#scores`,
+        link: `${ctx.origin}${companyHref(id, "scores")}`,
       })),
       note: SCORE_NOTE,
     };
@@ -844,7 +845,7 @@ const explainScore = defineTool({
       whatWouldMoveIt: movers.map((m) => ({ subFactor: m.label, ifItWentTo10: `+${m.up.toString()} points`, ifItWentTo0: `${m.down.toString()} points` })),
       trigger: run.trigger,
       note: `${SCORE_NOTE} Evidence categories (PRODUCT_SPEC §3): 1 verified fact, 2 company-reported history, 3 company guidance, 4 analyst consensus, 5 external research or opinion, 6 Orion assumption, 7 analytical inference, 8 speculation.`,
-      link: `${ctx.origin}/research/security/${run.securityId}#scores`,
+      link: `${ctx.origin}${companyHref(run.securityId, "scores")}`,
     };
   },
 });
@@ -871,7 +872,7 @@ const listOpportunities = defineTool({
         reasons: r.opportunity!.verdict?.reasons ?? [],
         opportunity: scoreSummary(r.opportunity!),
         quality: r.quality ? { total: r.quality.total?.toString() ?? null, grade: r.quality.grade, asOf: r.quality.asOf } : null,
-        link: `${ctx.origin}/research/security/${id}#scores`,
+        link: `${ctx.origin}${companyHref(id, "scores")}`,
       })),
       unscored: "Companies without an opportunity score are not listed; score them in Orion first.",
       note: SCORE_NOTE,
@@ -1063,7 +1064,7 @@ const getWhatChanged = defineTool({
       lastMarkedRead: t.seenAt ? t.seenAt.toISOString() : null,
       newCount: t.fresh.length,
       items: t.items.slice(0, 100).map((i) => ({ date: i.date, kind: i.kind, title: i.title, detail: i.detail, label: i.label, source: i.source, url: i.url, important: i.important, new: fresh.has(i.id) })),
-      link: `${ctx.origin}/research/security/${sec.id}#what-changed`,
+      link: `${ctx.origin}${companyHref(sec.id, "what-changed")}`,
     };
   },
 });
@@ -1312,7 +1313,7 @@ const saveScoreDraft = defineTool({
       template: `${template.id} v${template.version}`,
       given: { judgements: judgements.length, metrics: metrics.length, of: total },
       nextStep: "ollie opens the company page, checks the proposed judgements in the score form and saves the score, or discards the draft. Until then no score changes.",
-      reviewAt: `${ctx.origin}/research/security/${sec.id}#scores`,
+      reviewAt: `${ctx.origin}${companyHref(sec.id, "scores")}`,
     };
   },
 });
@@ -1383,7 +1384,7 @@ const saveLinkDrafts = defineTool({
       proposed: result.drafts.map((d) => `${label(sec)} ${d.words} ${d.otherLabel}`),
       alreadyWaiting: result.skipped,
       nextStep: "ollie accepts or discards each proposed link on the company page. Until then no link changes.",
-      reviewAt: `${ctx.origin}/research/security/${sec.id}#relationships`,
+      reviewAt: `${ctx.origin}${companyHref(sec.id, "relationships")}`,
     };
   },
 });

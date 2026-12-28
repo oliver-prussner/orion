@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
@@ -355,7 +356,7 @@ function Picks({ data }: { data: DashboardData }) {
               <ul aria-label="Other scored companies" className="mt-1 flex flex-col text-sm">
                 {others.map((c) => (
                   <li key={c.securityId}>
-                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={`/research/security/${c.securityId}#scores`}>
+                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
                       <span>
                         <span className="font-medium">{c.ticker}</span>
                         {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
@@ -387,7 +388,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <Link className="font-semibold text-accent" href={`/research/security/${c.securityId}#scores`}>
+        <Link className="font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
           Open {c.ticker}
         </Link>
         <span className="text-xs text-muted">{FOLLOWED_WORDS[c.followed]}</span>

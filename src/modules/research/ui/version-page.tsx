@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
 import { notFound } from "next/navigation";
@@ -149,8 +150,8 @@ function VersionView({
           <Link href="/research" className="underline">
             Research library
           </Link>
-          <Link href={`/research/security/${security.id}`} className="underline">
-            Thesis, decisions and notes
+          <Link href={companyHref(security.id, "thesis")} className="underline">
+            Your reasons, decisions and notes
           </Link>
         </nav>
         <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
