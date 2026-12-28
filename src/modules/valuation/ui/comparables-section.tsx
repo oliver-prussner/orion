@@ -1,9 +1,13 @@
 import { comparablesVersionsRepository, type ComparablesVersion } from "@/core/db/repositories/comparables-versions";
 import type { getDb } from "@/core/db/server";
 import { COMPARABLE_MULTIPLES, MULTIPLE_LABELS, toDecimal, ValuationError, type ComparablesResult } from "@/core/finance";
+import { Section } from "@/lib/ui/kit";
 import { runComparables, type ComparablesInputs } from "@/core/valuation/comparables-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
+import { FigureTable } from "./figure-table";
 import { saveComparablesAction } from "./actions";
+import { shareText } from "./format";
+import { INPUT } from "./styles";
 
 type Database = ReturnType<typeof getDb>;
 
@@ -39,127 +43,160 @@ export async function ComparablesSection({ db, userId, securityId, asOf, error }
   const latest = versions[0] ?? null;
 
   return (
-    <section id="comparables" aria-labelledby="comparables-heading" className="flex flex-col gap-4">
-      <h3 id="comparables-heading" className="text-lg font-semibold">
-        Comparable companies
-      </h3>
-      {latest && <SavedSummary version={latest} />}
-      {error && (
-        <p role="alert" className="text-sm text-negative">
-          {error}
-        </p>
-      )}
-      {previewProblem && <p className="text-sm text-muted">{previewProblem}</p>}
-      {preview && <Preview inputs={preview.inputs} result={preview.result} />}
-      {preview?.result.range && (
-        <form action={saveComparablesAction} className="flex max-w-2xl flex-col gap-3">
-          <input type="hidden" name="securityId" value={securityId} />
-          <label className="flex flex-col gap-1 text-sm">
-            Valuation date
-            <input type="date" name="asOf" defaultValue={asOf} required className="w-44 rounded border border-border bg-transparent px-2 py-1.5" />
-          </label>
-          {versions.length > 0 && (
-            <label className="flex flex-col gap-1 text-sm">
-              What changed since the previous comparables version
-              <input name="changeSummary" required maxLength={500} className="rounded border border-border bg-transparent px-2 py-1.5" />
-            </label>
+    <div id="comparables" className="scroll-mt-4">
+      <Section title="Comparable companies">
+        <div className="flex flex-col gap-4 text-[0.9375rem]">
+          {error && (
+            <p role="alert" className="text-negative">
+              {error}
+            </p>
           )}
-          <label className="flex flex-col gap-1 text-sm">
-            Notes (optional)
-            <textarea name="notes" rows={2} maxLength={5000} className="rounded border border-border bg-transparent px-2 py-1.5" />
-          </label>
-          <button type="submit" className="self-start rounded border border-border px-3 py-1.5 text-sm">
-            Save comparables version
-          </button>
-        </form>
-      )}
-      {versions.length > 0 && (
-        <ul aria-label="Comparables versions" className="flex flex-col gap-1 text-sm">
-          {versions.map((v) => (
-            <li key={v.id}>
-              v{v.versionNumber} {v.asOf}: {v.currency} {fmt(v.low)} to {fmt(v.high)}, mid {fmt(v.mid)} ({v.inputs.peers.length} peers)
-              {v.changeSummary && <span className="text-muted"> ({v.changeSummary})</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+          {previewProblem && <p className="text-muted">{previewProblem}</p>}
+          {preview && <Preview inputs={preview.inputs} result={preview.result} />}
+          {latest && <SavedSummary version={latest} />}
+          {versions.length > 1 && (
+            <ul aria-label="Comparables versions" className="card divide-y divide-border px-4">
+              {versions.map((v) => (
+                <VersionLine key={v.id} version={v} />
+              ))}
+            </ul>
+          )}
+          {preview?.result.range && (
+            <details className="card px-4" open={versions.length === 0}>
+              <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Save this comparison</summary>
+              <form action={saveComparablesAction} className="flex max-w-2xl flex-col gap-4 pt-1 pb-4">
+                <input type="hidden" name="securityId" value={securityId} />
+                <label className="flex flex-col gap-1 text-sm">
+                  Valuation date
+                  <input type="date" name="asOf" defaultValue={asOf} required className={INPUT} />
+                </label>
+                {versions.length > 0 && (
+                  <label className="flex flex-col gap-1 text-sm">
+                    What changed since the previous comparables version
+                    <input name="changeSummary" required maxLength={500} className={INPUT} />
+                  </label>
+                )}
+                <label className="flex flex-col gap-1 text-sm">
+                  Notes (optional)
+                  <textarea name="notes" rows={2} maxLength={5000} className={INPUT} />
+                </label>
+                <button type="submit" className="btn-primary self-start">
+                  Save comparables version
+                </button>
+              </form>
+            </details>
+          )}
+        </div>
+      </Section>
+    </div>
+  );
+}
+
+function VersionLine({ version: v }: { version: ComparablesVersion }) {
+  return (
+    <li className="flex items-start justify-between gap-3 py-3 leading-snug">
+      <span>
+        <span className="font-semibold">Version {v.versionNumber}</span>
+        <span className="mt-0.5 block text-[0.84375rem] text-muted">
+          {v.asOf}, {v.inputs.peers.length} peers{v.changeSummary && `. ${v.changeSummary}`}
+        </span>
+      </span>
+      <span className="shrink-0 text-right tabular-nums">
+        <span className="font-semibold">{shareText(v.mid, v.currency)}</span>
+        <span className="mt-0.5 block text-[0.84375rem] text-muted">
+          {fmt(v.low)} to {fmt(v.high)}
+        </span>
+      </span>
+    </li>
   );
 }
 
 function SavedSummary({ version: v }: { version: ComparablesVersion }) {
   return (
-    <p className="text-sm">
-      Saved comparables value (v{v.versionNumber}, {v.asOf}):{" "}
-      <strong>
-        {v.currency} {fmt(v.mid)}
-      </strong>{" "}
-      per share, range {fmt(v.low)} to {fmt(v.high)} from {v.multiplesUsed} multiple{v.multiplesUsed === 1 ? "" : "s"}.
+    <p>
+      Last saved (version {v.versionNumber}, {v.asOf}): <strong>{shareText(v.mid, v.currency)}</strong> a share, from {fmt(v.low)} to {fmt(v.high)}, using {v.multiplesUsed} measure
+      {v.multiplesUsed === 1 ? "" : "s"} and {v.inputs.peers.length} peers.
     </p>
   );
 }
 
 function Preview({ inputs, result }: { inputs: ComparablesInputs; result: ComparablesResult }) {
   const labels = new Map([[inputs.target.companyId, inputs.target.label], ...inputs.peers.map((p) => [p.companyId, p.label] as const)]);
+  const rows = COMPARABLE_MULTIPLES.map((m) => {
+    const stats = result.statistics.find((s) => s.multiple === m)!;
+    return { m, stats, implied: result.implied.find((i) => i.multiple === m)! };
+  });
   return (
-    <div className="flex flex-col gap-4">
-      <p className="text-sm text-muted">
-        Preview from the latest annual statements ({inputs.target.fiscalPeriod} for {inputs.target.label}) and last stored prices. Analytical
-        inference: multiples assume the peers are fairly priced.
-      </p>
-      {result.range ? (
-        <p className="text-sm">
-          Implied value: <strong>{`${result.currency} ${fmt(result.range.mid)}`}</strong> per share (range {fmt(result.range.low)} to {fmt(result.range.high)}, {result.range.multiplesUsed}{" "}
-          multiple{result.range.multiplesUsed === 1 ? "" : "s"}).
-        </p>
-      ) : (
-        <p className="text-sm">Not enough comparable peers for any multiple yet (each needs at least three).</p>
-      )}
-      <div className="overflow-x-auto">
-        <table className="min-w-full text-sm">
-          <caption className="sr-only">Peer multiples and implied values</caption>
-          <thead>
-            <tr className="text-left">
-              <th scope="col" className="pr-4">Multiple</th>
-              {inputs.peers.map((p) => (
-                <th key={p.companyId} scope="col" className="pr-4">{p.label}</th>
-              ))}
-              <th scope="col" className="pr-4">Median (quartiles)</th>
-              <th scope="col" className="pr-4">{inputs.target.label}</th>
-              <th scope="col" className="pr-4">Implied per share</th>
-            </tr>
-          </thead>
-          <tbody>
-            {COMPARABLE_MULTIPLES.map((m) => {
-              const stats = result.statistics.find((s) => s.multiple === m)!;
-              const implied = result.implied.find((i) => i.multiple === m)!;
-              return (
-                <tr key={m} className="border-t border-border">
-                  <th scope="row" className="pr-4 text-left font-normal">{MULTIPLE_LABELS[m]}</th>
-                  {inputs.peers.map((p) => {
-                    const v = stats.values.find((x) => x.companyId === p.companyId);
-                    const outlier = stats.outliers.some((o) => o.companyId === p.companyId);
-                    return (
-                      <td key={p.companyId} className="pr-4">
-                        {v?.value ? `${fmt(v.value, 1)}${outlier ? " (outlier)" : ""}` : result.includedPeers.includes(p.companyId) ? "n/m" : "excluded"}
-                      </td>
-                    );
-                  })}
-                  <td className="pr-4">{stats.median ? `${fmt(stats.median, 1)} (${fmt(stats.lowerQuartile, 1)} to ${fmt(stats.upperQuartile, 1)})` : "too few"}</td>
-                  <td className="pr-4">
-                    {implied.targetMultiple ? fmt(implied.targetMultiple, 1) : "n/m"}
-                    {implied.premiumToMedian && <span className="text-muted"> ({pct(implied.premiumToMedian)} vs median)</span>}
-                  </td>
-                  <td className="pr-4">{implied.mid ? `${fmt(implied.low)} / ${fmt(implied.mid)} / ${fmt(implied.high)}` : <span className="text-muted">{implied.reason}</span>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <>
+      <div className="card p-4">
+        {result.range ? (
+          <>
+            <p className="text-muted">If it were priced like its peers</p>
+            <p className="mt-0.5 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">{shareText(result.range.mid, result.currency)}</p>
+            <p className="mt-0.5 text-muted">
+              From {fmt(result.range.low)} to {fmt(result.range.high)}, using {result.range.multiplesUsed} measure{result.range.multiplesUsed === 1 ? "" : "s"}.
+            </p>
+          </>
+        ) : (
+          <p>Not enough comparable peers for any measure yet (each needs at least three).</p>
+        )}
       </div>
-      <p className="text-xs text-muted">n/m: not meaningful (missing, zero or negative figure). Implied per share: lower quartile / median / upper quartile.</p>
+      <FigureTable
+        caption="Implied value by multiple"
+        columns={["Measure", inputs.target.label, "Peers", "Worth"]}
+        rows={rows.map(({ m, stats, implied }) => ({
+          id: m,
+          head: (
+            <>
+              {MULTIPLE_LABELS[m]}
+              <span className="block font-normal whitespace-normal text-muted">
+                {implied.premiumToMedian ? `${pct(toDecimal(String(implied.premiumToMedian)).abs())} ${toDecimal(String(implied.premiumToMedian)).isNegative() ? "below" : "above"} peers` : implied.reason}
+              </span>
+            </>
+          ),
+          cells: [implied.targetMultiple ? fmt(implied.targetMultiple, 1) : "none", stats.median ? fmt(stats.median, 1) : "too few", implied.mid ? fmt(implied.mid) : "none"],
+        }))}
+      />
+      <details className="card px-4">
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Each peer&apos;s figures</summary>
+        <div className="flex flex-col gap-3 pb-4">
+          {rows.map(({ m, stats, implied }) => (
+            <section key={m} aria-label={`${MULTIPLE_LABELS[m]}, peer by peer`} className="border-t border-border pt-3">
+              <h3 className="font-semibold">{MULTIPLE_LABELS[m]}</h3>
+              <dl className="mt-1 tabular-nums">
+                {inputs.peers.map((p) => {
+                  const v = stats.values.find((x) => x.companyId === p.companyId);
+                  const outlier = stats.outliers.some((o) => o.companyId === p.companyId);
+                  return (
+                    <div key={p.companyId} className="flex justify-between gap-4 py-1">
+                      <dt className="text-muted">{p.label}</dt>
+                      <dd>{v?.value ? `${fmt(v.value, 1)}${outlier ? " (outlier)" : ""}` : result.includedPeers.includes(p.companyId) ? "no meaningful figure" : "not used"}</dd>
+                    </div>
+                  );
+                })}
+                {stats.median && (
+                  <div className="flex justify-between gap-4 py-1">
+                    <dt>Middle half of peers</dt>
+                    <dd>
+                      {fmt(stats.lowerQuartile, 1)} to {fmt(stats.upperQuartile, 1)}
+                    </dd>
+                  </div>
+                )}
+                {implied.mid && (
+                  <div className="flex justify-between gap-4 py-1">
+                    <dt>Worth a share</dt>
+                    <dd>
+                      {fmt(implied.low)} to {fmt(implied.high)}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </details>
       {(result.excludedPeers.length > 0 || inputs.unavailable.length > 0) && (
-        <ul aria-label="Peers not used" className="text-sm">
+        <ul aria-label="Peers not used" className="flex flex-col gap-1.5">
           {result.excludedPeers.map((e) => (
             <li key={e.companyId}>
               {labels.get(e.companyId)} not used: {EXCLUSION_TEXT[e.reason.kind]!(e.reason as unknown as Record<string, unknown>)}.
@@ -172,6 +209,9 @@ function Preview({ inputs, result }: { inputs: ComparablesInputs; result: Compar
           ))}
         </ul>
       )}
-    </div>
+      <p className="text-sm text-muted">
+        From the latest annual statements ({inputs.target.fiscalPeriod} for {inputs.target.label}) and last stored prices. It assumes the peers are fairly priced.
+      </p>
+    </>
   );
 }
