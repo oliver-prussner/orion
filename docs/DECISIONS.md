@@ -461,3 +461,9 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A trade appears after its email arrives and not at once, and corporate actions still come from the price provider.
 - **Looks again when:** CommSec offers its own read-only access, or the Consumer Data Right covers share holdings.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-067 Early warnings raised by a filing or news count as event alerts on the proof scorecard
+- **Decision:** Measure 3 of the proof scorecard (D-037) also counts alerts of the "Early warnings" automation (`risk_signals`) when a filing or a news item raised them: filing red flags such as a class action or a late report, insider selling, news released at a quiet time, and news at a linked company. Early warnings about reviews falling due, aged evidence, policy limits, results dates and short positions do not count. Code: `EVENT_RISK_SIGNALS` in src/core/research/proof-gate.ts.
+- **Why:** D-037 counts "alerts from event-driven automations (news events, announcements, broken theses)" and names the kinds that existed or were planned then. Early warnings came the same day and were never added, so the scorecard said Orion had raised no event alert after it had raised one from a filing.
+- **Trade-offs:** The measure is now measured, so by D-037's own rule it needs at least 10 ratings, half of them worth reading, before the gate opens. That makes the gate harder to pass, not easier.
+- **Date:** 2026-12-29. **Status:** Decided (applies D-037; editable by ollie).

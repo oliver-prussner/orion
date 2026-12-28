@@ -84,7 +84,7 @@ ollie's vision message of 2026-12-19 makes opportunity discovery the most import
 | --- | --- | --- | --- |
 | 1 | Buy and sell decisions with a recorded thesis | Every one (100%) | Decisions in the journal with a linked thesis |
 | 2 | Companies with published research, a valuation and a bear case | At least 5 | Published research version, at least one valuation version and a published bear case per company |
-| 3 | Event alerts worth reading | At least half of rated event alerts, from at least 10 ratings | ollie's rating on alerts from news, announcements and broken theses; not measured (and not holding the gate) until Orion raises one |
+| 3 | Event alerts worth reading | At least half of rated event alerts, from at least 10 ratings | ollie's rating on alerts from news, announcements, early warnings raised by a filing or news (D-067) and broken theses; not measured (and not holding the gate) until Orion raises one |
 | 4 | Decisions changed or stopped by something Orion surfaced | At least 1 | Marked by ollie on the decision |
 | 5 | Review time per company | Shorter than before Orion | ollie's own judgement at the end of the period |
 

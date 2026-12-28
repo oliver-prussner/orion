@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The proof scorecard counts early warnings that a filing or news item raised (class actions, insider selling and so on) as event alerts (D-067). It used to say Orion had raised none. No migration.
 - 2026-12-29 The daily price job stores prices for IVV (the S&P 500 in Australian dollars) as soon as there is a portfolio, so performance is compared with it without adding IVV to a watchlist.
 - 2026-12-29 The daily price job stops asking for a company a month after its takeover was recorded. It no longer trades, and each try used one of the 18 free calls a day while other companies waited.
 - 2026-12-29 The Claude connector no longer holds a server request open for 5 minutes per Claude session (201 timeouts in four days on Vercel): it now says its tool list does not change while running, so a request for live updates is answered and closed at once (`src/core/ai/tools/connector.ts`).
