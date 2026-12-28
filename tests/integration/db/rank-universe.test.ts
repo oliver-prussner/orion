@@ -103,6 +103,18 @@ describe("rank-universe", () => {
     expect(await handler()(ctx("2026-12-06"))).toMatchObject({ skipped: expect.stringContaining("first Saturday") });
   });
 
+  it("fails, so it is retried, when no pre-screened company has a ticker", async () => {
+    const real = universeRepository(db);
+    const noTickers = rankUniverseHandler({
+      universe: { figures: real.figures, companies: async () => (await real.companies()).map((c) => ({ ...c, ticker: null, exchange: null })) },
+      users: async () => [],
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+    });
+    await expect(noTickers(ctx("2026-12-05"))).rejects.toThrow("ticker list");
+  });
+
   it("leaves the inflection screen off by default (D-050 backtest)", async () => {
     let lookups = 0;
     const off = rankUniverseHandler({

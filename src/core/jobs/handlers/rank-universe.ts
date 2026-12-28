@@ -86,6 +86,10 @@ export function rankUniverseHandler(deps: {
       return c ? universeListing(c) !== null : false;
     };
     const listed = ranked.filter(isListed);
+    // Never report an empty search as done: it would hide missing tickers until next month's run.
+    if (ranked.length > 0 && listed.length === 0) {
+      throw new Error(`rank-universe: none of ${ranked.length} pre-screened companies has a NASDAQ or NYSE ticker stored; the ticker list (sync-universe) has not been read.`);
+    }
     let inflections = inflectionUniverse(figures, year, day).filter((r) => isListed(r.cik));
     const inflectionCandidates = deps.inflectionCandidates ?? INFLECTION_CANDIDATES;
     if (deps.insiderBuys && inflectionCandidates > 0 && inflections.length > 0) {

@@ -85,6 +85,45 @@ describe("sync-universe", () => {
     expect(figures.find((f) => f.concept === "NetIncomeLoss" && f.cik === "1")?.value.toString()).toBe("12");
   });
 
+  it("reads the ticker list on any day while none is stored, without the figures", async () => {
+    const repo = universeRepository(db);
+    // Figures loaded first from SEC's quarterly data sets: a name but no ticker.
+    await repo.ensureCompanies([{ cik: "1", name: "EXAMPLE WIDGETS INC" }], new Date("2026-12-24T00:00:00Z"));
+    expect(await repo.hasListings()).toBe(false);
+    expect(await run(source(VALUES), "2026-12-29")).toMatchObject({ status: "succeeded" });
+    expect(await repo.hasListings()).toBe(true);
+    expect((await repo.company("1"))?.ticker).toBe("EXW");
+    expect(await repo.figures(["CY2025"])).toEqual([]);
+    // From then on it waits for the first Saturday.
+    let calls = 0;
+    const counting: UniverseSource = { ...source(VALUES), listings: () => ((calls += 1), source(VALUES).listings()) };
+    await run(counting, "2026-12-30");
+    expect(calls).toBe(0);
+  });
+
+  it("carries on where it stopped when a run is cut off", async () => {
+    const jobs = jobsRepository(db);
+    const read: string[] = [];
+    let cutOff = true;
+    const base = source(VALUES);
+    const src: UniverseSource = {
+      ...base,
+      frame: async (concept, unit, period) => {
+        if (cutOff && read.length === 3) throw new Error("cut off");
+        read.push(`${concept} ${period}`);
+        return base.frame(concept, unit, period);
+      },
+    };
+    const handler = syncUniverseHandler({ source: () => src, universe: universeRepository(db), now: () => new Date("2026-12-05T00:00:00Z") });
+    await jobs.enqueue({ type: SYNC_UNIVERSE_JOB, idempotencyKey: "cut", payload: { day: "2026-12-05" } });
+    const at = (ms: number) => createJobRunner({ repo: jobs, handlers: { [SYNC_UNIVERSE_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + ms) });
+    expect(await at(1000).runOnce()).toMatchObject({ status: "retrying" });
+    cutOff = false;
+    expect(await at(3_600_000).runOnce()).toMatchObject({ status: "succeeded" });
+    // Nothing downloaded twice.
+    expect(new Set(read).size).toBe(read.length);
+  });
+
   it("reads what was known at a date", async () => {
     await run(source(VALUES));
     expect(await universeRepository(db).figures(["CY2025"], new Date("2026-12-01T00:00:00Z"))).toEqual([]);
