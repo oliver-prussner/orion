@@ -4,6 +4,7 @@ export * from "./ledger-events";
 export * from "./lookups";
 export * from "./snapshot";
 export * from "./performance";
+export * from "./change";
 export * from "./expected-returns";
 export * from "./policy-rules";
 export * from "./correlations";

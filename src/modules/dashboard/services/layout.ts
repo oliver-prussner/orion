@@ -1,18 +1,16 @@
 import { z } from "zod";
 
 /**
- * Dashboard layout (roadmap C8, issue #105): which widgets show and in what
- * order, stored per user (`users.dashboard_layout`). "Needs attention" is
- * always first and cannot be hidden, so problems are never out of sight.
+ * Today layout (roadmap C8, issue #105): which widgets show and in what
+ * order, stored per user (`users.dashboard_layout`). The portfolio
+ * value and "To do" always come first and cannot be hidden, so problems are
+ * never out of sight.
  */
 
 export const DASHBOARD_WIDGETS = [
-  { id: "portfolio", label: "Portfolio" },
+  { id: "changes", label: "What changed this week" },
+  { id: "buy-prices", label: "Closest to your buy price" },
   { id: "opportunities", label: "Orion's picks" },
-  { id: "watchlist-moves", label: "Watchlist moves" },
-  { id: "research", label: "Research" },
-  { id: "valuation-gaps", label: "Valuation gaps" },
-  { id: "portfolio-rules", label: "Portfolio rules" },
   { id: "coming-up", label: "Coming up" },
 ] as const;
 

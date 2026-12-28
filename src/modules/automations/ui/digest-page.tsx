@@ -13,7 +13,7 @@ export function DigestPage() {
     <section className="page">
       <p className="text-sm">
         <Link href="/" className="underline">
-          Dashboard
+          Today
         </Link>
       </p>
       <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Daily digest</h1>

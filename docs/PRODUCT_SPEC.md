@@ -127,6 +127,8 @@ Research workflow:
 
 ## 10. Dashboard
 
+The screen is called Today. It answers, in this order: what should I do, how is my portfolio going, what changed this week, which company is closest to its buy price, what does Orion suggest, and what is coming up. To do and the portfolio value cannot be hidden; the rest can be reordered or hidden.
+
 Eventually: portfolio value and performance, holding performance, allocation, sector and geographic exposure, concentration, important announcements, upcoming catalysts, research needing review, valuation opportunities, watchlist developments, material fundamental changes, portfolio risks, recent Orion activity. Configurable; shows what needs attention rather than everything.
 
 ## 11. Automations and proactive intelligence

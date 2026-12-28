@@ -1,14 +1,22 @@
+import type { DailyDigest } from "@/core/automations";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
-import { ruleText, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
+import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
+import { shortDate } from "@/lib/ui/dates";
 
 /** A close older than this many days (weekends and holidays included) is flagged as stale. */
 export const STALE_PRICE_DAYS = 5;
 
+/** What ollie is asked to do. "Check" rows are about Orion's own data and jobs. */
+export type AttentionTag = "Decide" | "Fix" | "Read" | "Update" | "Check";
+
 export interface AttentionItem {
-  kind: "ledger" | "thesis-broken" | "policy" | "missing-entry" | "no-price" | "stale-price" | "data-quality" | "review-due" | "digest" | "job-health";
-  /** Plain-language description of what needs attention. */
-  text: string;
+  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health";
+  tag: AttentionTag;
+  /** The thing itself, in a few plain words. */
+  title: string;
+  /** Why it is here and what to do about it. */
+  detail: string;
   href: string;
 }
 
@@ -27,7 +35,13 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
     if (!a.problem) continue;
     const t = a.problem.transaction;
     const what = t ? `the ${t.type}${t.securityId ? ` of ${label(snapshot.securities, t.securityId)}` : ""} on ${t.tradeDate}` : "a transaction";
-    items.push({ kind: "ledger", text: `${a.account.name}: holdings cannot be worked out because of ${what} (${a.problem.message}).`, href: "/portfolio" });
+    items.push({
+      kind: "ledger",
+      tag: "Fix",
+      title: `A trade in ${a.account.name} doesn't add up`,
+      detail: `Its holdings cannot be worked out because of ${what} (${a.problem.message}).`,
+      href: "/portfolio",
+    });
   }
 
   const missing = new Set<string>();
@@ -43,12 +57,20 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
     const list = tickers(missing);
     items.push({
       kind: "no-price",
-      text: `No price yet for ${list.join(", ")}, so ${list.length === 1 ? "it is" : "they are"} left out of the portfolio value. Prices arrive with the nightly price sync.`,
+      tag: "Check",
+      title: `No price yet for ${list.join(", ")}`,
+      detail: `Left out of your portfolio value until ${list.length === 1 ? "its price arrives" : "their prices arrive"} overnight.`,
       href: "/portfolio",
     });
   }
   for (const [id, date] of [...stale].sort((x, y) => label(snapshot.securities, x[0]).localeCompare(label(snapshot.securities, y[0])))) {
-    items.push({ kind: "stale-price", text: `${label(snapshot.securities, id)}: last price is from ${date}, ${daysBetween(date, snapshot.asOf)} days ago.`, href: "/portfolio" });
+    items.push({
+      kind: "stale-price",
+      tag: "Check",
+      title: `${label(snapshot.securities, id)}'s price has stopped updating`,
+      detail: `The last one is from ${shortDate(date, snapshot.asOf)}, ${daysBetween(date, snapshot.asOf)} days ago.`,
+      href: "/portfolio",
+    });
   }
   return items;
 }
@@ -59,10 +81,19 @@ export function brokenThesisItems(broken: readonly { securityId: string; ticker:
     .sort((a, b) => a.ticker.localeCompare(b.ticker))
     .map((b) => ({
       kind: "thesis-broken" as const,
-      text: `${b.ticker}: thesis pillar broken (${b.pillars.join("; ")}). Check the kill criteria and decide whether the thesis still holds.`,
-      href: `/research/security/${b.securityId}`,
+      tag: "Decide" as const,
+      title: `A reason for owning ${b.ticker} has failed`,
+      detail: `${b.pillars.join("; ")}. Decide whether the case still holds.`,
+      href: `/research/security/${b.securityId}#thesis`,
     }));
 }
+
+const OVER_LIMIT: Record<PortfolioRule["result"]["rule"], string> = {
+  max_position: "One holding is over your size limit",
+  max_moves_together: "Holdings that move together are over your size limit",
+  max_sector: "One sector is over your limit",
+  max_speculative: "Speculative holdings are over your limit",
+};
 
 /** One item per investment policy limit the portfolio is over (issue #236). */
 export function policyItems(rules: PortfolioRules): AttentionItem[] {
@@ -71,7 +102,9 @@ export function policyItems(rules: PortfolioRules): AttentionItem[] {
     .filter((r) => r.level === "over")
     .map((r) => ({
       kind: "policy" as const,
-      text: `${ruleText(r)}${rules.suggested ? " (Orion's suggested policy)" : ""}.`,
+      tag: "Decide" as const,
+      title: OVER_LIMIT[r.result.rule],
+      detail: `${ruleText(r)}${rules.suggested ? " (Orion's suggested policy)" : ""}.`,
       href: "/portfolio/policy",
     }));
 }
@@ -90,7 +123,13 @@ export function missingEntryItems(snapshot: PortfolioSnapshot, actions: readonly
     for (const m of missingLedgerEntries(currency(a.account.baseCurrency), a.events, actions, snapshot.asOf)) {
       const code = label(snapshot.securities, m.action.securityId);
       if (m.action.type === "dividend") dividends.set(code, (dividends.get(code) ?? 0) + 1);
-      else items.push({ kind: "missing-entry", text: `${a.account.name}: no split recorded for ${code} (ex-date ${m.action.exDate}). You held ${m.unitsHeld.toString()} units.`, href: "/portfolio" });
+      else items.push({
+          kind: "missing-entry",
+          tag: "Update",
+          title: `Record the ${code} share split`,
+          detail: `${a.account.name} held ${m.unitsHeld.toString()} units on ${shortDate(m.action.exDate, snapshot.asOf)}, and the split is not recorded.`,
+          href: "/portfolio",
+        });
     }
     // One line for them all: Income lists each one and records them with one button (D-061).
     if (dividends.size > 0) {
@@ -98,10 +137,61 @@ export function missingEntryItems(snapshot: PortfolioSnapshot, actions: readonly
       const which = [...dividends].sort(([x], [y]) => x.localeCompare(y)).map(([code, n]) => `${code} ${n}`);
       items.push({
         kind: "missing-entry",
-        text: `${a.account.name}: ${count} ${count === 1 ? "dividend" : "dividends"} paid on shares you held ${count === 1 ? "is" : "are"} not recorded (${which.join(", ")}). Check and record ${count === 1 ? "it" : "them"} on Income.`,
+        tag: "Update",
+        title: count === 1 ? "Record a dividend you were paid" : `Record ${count} dividends you were paid`,
+        detail: `${which.join(", ")} in ${a.account.name}. One button records ${count === 1 ? "it" : "them all"}.`,
         href: "/portfolio/income#missing-dividends",
       });
     }
+  }
+  return items;
+}
+
+/** Alerts that ask for ollie (D-041): one row for each to act on now, one for all those to read. */
+export function alertItems(digest: Pick<DailyDigest, "actNow" | "reviewToday">): AttentionItem[] {
+  const items: AttentionItem[] = digest.actNow.map((a) => ({ kind: "act-now", tag: "Decide", title: a.title, detail: a.reason, href: "/digest" }));
+  const [first, ...rest] = digest.reviewToday;
+  if (first) {
+    items.push(
+      rest.length === 0
+        ? { kind: "alerts", tag: "Read", title: first.title, detail: first.reason, href: "/digest" }
+        : { kind: "alerts", tag: "Read", title: `${rest.length + 1} alerts to read`, detail: `${digest.reviewToday.slice(0, 3).map((a) => a.title).join("; ")}${rest.length > 2 ? "; and more" : ""}.`, href: "/digest" },
+    );
+  }
+  return items;
+}
+
+/** Work Claude prepared that only counts once ollie accepts it. */
+export function draftItems(waiting: { readonly theses: readonly string[]; readonly scores: number; readonly research: readonly { readonly ticker: string; readonly versionId: string }[] }): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  if (waiting.theses.length > 0) {
+    items.push({
+      kind: "drafts",
+      tag: "Decide",
+      title: waiting.theses.length === 1 ? `Your reasons for ${waiting.theses[0]} are drafted` : `${waiting.theses.length} sets of reasons to own are drafted`,
+      detail: `${waiting.theses.length === 1 ? "" : `${waiting.theses.join(", ")}. `}Read and save ${waiting.theses.length === 1 ? "them" : "the ones you agree with"}, so Orion can warn you when one fails.`,
+      href: "/research#thesis-drafts",
+    });
+  }
+  if (waiting.scores > 0) {
+    items.push({
+      kind: "drafts",
+      tag: "Decide",
+      title: waiting.scores === 1 ? "One proposed score to accept" : `${waiting.scores} proposed scores to accept`,
+      detail: "Orion's picks only use scores you have saved.",
+      href: "/research#score-drafts",
+    });
+  }
+  const [first] = waiting.research;
+  if (first) {
+    const one = waiting.research.length === 1;
+    items.push({
+      kind: "drafts",
+      tag: "Read",
+      title: one ? `New research on ${first.ticker} to read and publish` : `${waiting.research.length} research reports to read and publish`,
+      detail: one ? "It is a draft until you publish it." : `${waiting.research.map((r) => r.ticker).join(", ")}. Drafts until you publish them.`,
+      href: one ? `/research/${first.versionId}` : "/research",
+    });
   }
   return items;
 }

@@ -8,9 +8,9 @@ export function grouped(value: Decimal, places: number): string {
   return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
 }
 
-/** A fraction as a signed percentage: 0.1234 -> "+12.3%". */
+/** A fraction as a signed percentage: 0.1234 -> "+12.3%", with a real minus sign. */
 export function percent(fraction: Decimal, places = 1): string {
-  const text = fraction.times(100).toFixed(places);
+  const text = fraction.times(100).toFixed(places).replace("-", "\u2212");
   return `${fraction.isPositive() && !fraction.isZero() ? "+" : ""}${text}%`;
 }
 

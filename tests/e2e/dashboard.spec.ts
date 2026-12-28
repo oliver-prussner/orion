@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up data only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
-test("dashboard summarises a new holding and shows pending states where prices are missing", async ({ page }) => {
+test("Today shows a new holding, and says so where prices are missing", async ({ page }) => {
   const name = `E2E dashboard ${Date.now()}`;
   await page.goto("/portfolio");
   await page.getByLabel("Account name").fill(name);
@@ -19,48 +19,48 @@ test("dashboard summarises a new holding and shows pending states where prices a
   await expect(account.getByRole("table", { name: "Holdings" })).toContainText("DSH");
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Dashboard");
-  const portfolio = page.getByRole("region", { name: "Portfolio" });
-  const largest = portfolio.getByRole("table", { name: "Largest holdings" });
-  await expect(largest.getByRole("row", { name: /DSH/ })).toContainText("Pending");
-  await expect(page.getByRole("region", { name: "Needs attention" })).toContainText(/No price yet for .*DSH/);
-  await expect(page.getByRole("region", { name: "Research" })).toContainText(/holdings? (has|have) no published research|No research yet/);
-  await expect(page.getByRole("region", { name: "Valuation gaps" })).toContainText(/No valuations saved yet|Margin of safety/);
-  await expect(page.getByRole("region", { name: "Portfolio rules" })).toContainText(/No accounts with working holdings yet|investment policy/);
-  await expect(page.getByRole("region", { name: "Watchlist moves" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText(/No company has an opportunity score yet|Picks need an opportunity score/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Today");
+  await expect(page.getByText(/things? to look at\.|Nothing needs you today\./)).toBeVisible();
+  await expect(page.getByRole("region", { name: "Your portfolio" })).toContainText(/Waiting for prices|holdings have a price/);
+  const todo = page.getByRole("region", { name: "To do" });
+  await expect(todo).toContainText(/No price yet for .*DSH/);
+  await expect(page.getByRole("region", { name: "What changed this week" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Closest to your buy price" })).toContainText(/No company has a buy price yet|yearly return you want/);
+  await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText(/No picks yet|Picks need an opportunity score/);
   await expect(page.getByRole("region", { name: "Coming up" })).toContainText(/Nothing in the next 30 days|RBA cash rate decision|S&P\/ASX/);
 });
 
-test("arrange the dashboard: move, hide, show and reset widgets", async ({ page }) => {
+test("arrange Today: move, hide, show and reset its parts", async ({ page }) => {
   await page.goto("/");
   const regions = () => page.locator("main section[aria-labelledby] h2").allTextContents();
+  const usual = ["Your portfolio", "To do", "What changed this week", "Closest to your buy price", "Orion's picks", "Coming up"];
+  const moved = ["Your portfolio", "To do", "What changed this week", "Orion's picks", "Closest to your buy price", "Coming up"];
   // The panel may stay open after a change; open it only when closed.
   const openArrange = async () => {
-    const panel = page.locator("details", { hasText: "Arrange dashboard" });
+    const panel = page.locator("details", { hasText: "Arrange this screen" });
     if ((await panel.getAttribute("open")) === null) await panel.locator("summary").click();
   };
-  // Start from the default layout, whatever an earlier run left.
+  // Start from the usual order, whatever an earlier run left.
   await openArrange();
-  await page.getByRole("button", { name: "Reset to the default layout" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Orion's picks", "Watchlist moves", "Research", "Valuation gaps", "Portfolio rules", "Coming up"]);
+  await page.getByRole("button", { name: "Reset to the usual order" }).click();
+  await expect.poll(regions).toEqual(usual);
   await openArrange();
-  await page.getByRole("button", { name: "Move Research up" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Orion's picks", "Research", "Watchlist moves", "Valuation gaps", "Portfolio rules", "Coming up"]);
+  await page.getByRole("button", { name: "Move Orion's picks up" }).click();
+  await expect.poll(regions).toEqual(moved);
 
   await openArrange();
-  await page.getByRole("button", { name: "Hide Valuation gaps" }).click();
-  await expect(page.getByRole("region", { name: "Valuation gaps" })).toHaveCount(0);
-  await expect(page.getByText("Arrange dashboard (1 hidden)")).toBeVisible();
+  await page.getByRole("button", { name: "Hide Coming up" }).click();
+  await expect(page.getByRole("region", { name: "Coming up" })).toHaveCount(0);
+  await expect(page.getByText("Arrange this screen (1 hidden)")).toBeVisible();
 
   await openArrange();
-  await page.getByRole("button", { name: "Show Valuation gaps" }).click();
-  await expect(page.getByRole("region", { name: "Valuation gaps" })).toBeVisible();
+  await page.getByRole("button", { name: "Show Coming up" }).click();
+  await expect(page.getByRole("region", { name: "Coming up" })).toBeVisible();
 
   // The layout is kept per user, then put back for other tests.
   await page.reload();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Orion's picks", "Research", "Watchlist moves", "Valuation gaps", "Portfolio rules", "Coming up"]);
+  await expect.poll(regions).toEqual(moved);
   await openArrange();
-  await page.getByRole("button", { name: "Reset to the default layout" }).click();
-  await expect.poll(regions).toEqual(["Needs attention", "Portfolio", "Orion's picks", "Watchlist moves", "Research", "Valuation gaps", "Portfolio rules", "Coming up"]);
+  await page.getByRole("button", { name: "Reset to the usual order" }).click();
+  await expect.poll(regions).toEqual(usual);
 });
