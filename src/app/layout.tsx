@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { ModuleNav } from "./_shell/module-nav";
+import { ScrollRegions } from "./_shell/scroll-regions";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
 
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Suspense>
         </aside>
         <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">{children}</main>
+        <ScrollRegions />
         <ServiceWorkerRegistration />
       </body>
     </html>
