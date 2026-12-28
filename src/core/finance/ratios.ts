@@ -32,6 +32,8 @@ export interface ReportedPeriod {
   readonly periodLength: PeriodLength;
   readonly currency: CurrencyCode;
   readonly lines: Readonly<Partial<Record<StandardLineCode, Decimal>>>;
+  /** True when operating income was worked out from other reported lines (D-065), not reported. */
+  readonly operatingIncomeWorkedOut?: boolean;
 }
 
 export class RatioInputError extends Error {
@@ -42,9 +44,23 @@ export class RatioInputError extends Error {
 }
 
 /**
+ * Operating income for a report that does not print it (common under IFRS):
+ * profit before tax + interest expense - interest income - gains outside
+ * operations (D-065). Null unless all four are reported; a company with no
+ * interest income or no such gains must say 0, so a missing line never passes
+ * for a small one.
+ */
+export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decimal | null {
+  const { pretax_income: pretax, interest_expense: expense, interest_income: income, investment_gains: gains } = lines;
+  if (!pretax || !expense || !income || !gains) return null;
+  return pretax.plus(expense).minus(income).minus(gains);
+}
+
+/**
  * Merges statements into one record per period (same period end and length),
  * oldest first. Share counts are not scaled by the unit. Fails loudly when the
- * statements of one period disagree on currency.
+ * statements of one period disagree on currency. Operating income is worked out
+ * where the report does not print it and the lines for it are there.
  */
 export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
   const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
@@ -60,7 +76,10 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
     }
     byKey.set(key, period);
   }
-  return [...byKey.values()].sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || a.periodLength.localeCompare(b.periodLength));
+  return [...byKey.values()].map((p): ReportedPeriod => {
+    const ebit = p.lines.operating_income ? null : workedOutOperatingIncome(p.lines);
+    return ebit ? { ...p, lines: { ...p.lines, operating_income: ebit }, operatingIncomeWorkedOut: true } : p;
+  }).sort((a, b) => a.periodEnd.localeCompare(b.periodEnd) || a.periodLength.localeCompare(b.periodLength));
 }
 
 export type RatioMeasure = "ratio" | "money" | "multiple";
@@ -98,6 +117,8 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   cost_of_revenue: "Cost of revenue",
   operating_income: "Operating income",
   interest_expense: "Interest expense",
+  interest_income: "Interest income",
+  investment_gains: "Gains and losses outside operations",
   pretax_income: "Profit before tax",
   income_tax: "Income tax",
   net_income: "Net income",
@@ -184,7 +205,7 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
   } },
   { code: "gross_margin", label: "Gross margin", measure: "ratio", definition: "(Revenue - cost of revenue) / revenue.", compute: ({ current: p }) =>
     divide(line(p, "revenue").minus(line(p, "cost_of_revenue")), line(p, "revenue"), "Revenue") },
-  { code: "operating_margin", label: "Operating (EBIT) margin", measure: "ratio", definition: "Operating income / revenue.", compute: ({ current: p }) =>
+  { code: "operating_margin", label: "Operating (EBIT) margin", measure: "ratio", definition: "Operating income / revenue. Where the report prints no operating income, it is profit before tax + interest expense - interest income - gains outside operations.", compute: ({ current: p }) =>
     divide(line(p, "operating_income"), line(p, "revenue"), "Revenue") },
   { code: "net_margin", label: "Net margin", measure: "ratio", definition: "Net income attributable to shareholders / revenue.", compute: ({ current: p }) =>
     divide(line(p, "net_income"), line(p, "revenue"), "Revenue") },

@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Operating income is worked out where an annual report prints none (D-065): profit before tax + interest expense - interest income - gains outside operations, only when all four are stored. New standard lines `interest_income` and `investment_gains`; the statements instructions ask for them, and for 0 where a company has no borrowings. Return on capital, interest cover, EBITDA and debt ratios then work for ASX companies. No migration.
 - 2026-12-29 An ASX director notice is no longer labelled "director buying" by its type alone: the same notice covers sales and share grants. Buying and selling are told apart by the notice reader (D-058).
 - 2026-12-29 Thesis proposals through the connector (D-064): `save_thesis_draft` stores a proposed thesis with pillars and kill criteria for a researched company (`thesis_drafts`, migration 0072). Research shows them in full with one "Save all as my theses" button; the company page has Save and Discard. `get_journal` also returns the waiting proposal.
 - 2026-12-29 Wide tables that scroll sideways can be reached and scrolled by keyboard, on phones and narrow windows (WCAG 2.1.1, `src/app/_shell/scroll-regions.tsx`). Checked at phone width on 17 pages. No migration.

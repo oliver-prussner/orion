@@ -28,6 +28,8 @@ export const STANDARD_LINES = [
   { code: "cost_of_revenue", statement: "income", label: "Cost of revenue", measure: "money", definition: "Direct cost of goods and services sold (positive)." },
   { code: "operating_income", statement: "income", label: "Operating income (EBIT)", measure: "money", definition: "Profit from operations before interest and tax." },
   { code: "interest_expense", statement: "income", label: "Interest expense", measure: "money", definition: "Interest on borrowings (positive)." },
+  { code: "interest_income", statement: "income", label: "Interest income", measure: "money", definition: "Interest earned on cash and deposits (positive); 0 when the report shows none." },
+  { code: "investment_gains", statement: "income", label: "Gains and losses outside operations", measure: "money", definition: "Gains (positive) and losses (negative) included in profit before tax that do not come from running the business: fair value changes and disposals of investments or businesses, and shares of associates' profits; 0 when the report shows none." },
   { code: "pretax_income", statement: "income", label: "Profit before tax", measure: "money", definition: "Profit from continuing operations before income tax." },
   { code: "income_tax", statement: "income", label: "Income tax expense", measure: "money", definition: "Income tax expense (positive), or a benefit (negative)." },
   { code: "net_income", statement: "income", label: "Net income attributable to shareholders", measure: "money", definition: "Profit attributable to the parent's ordinary shareholders." },

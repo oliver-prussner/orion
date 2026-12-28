@@ -112,3 +112,37 @@ describe("cagr", () => {
     expect(() => cagr(toDecimal(0), toDecimal(1), toDecimal(1))).toThrow(RatioInputError);
   });
 });
+
+describe("operating income worked out where the report prints none (D-065)", () => {
+  // Made-up: profit before tax 50 + interest expense 4 - interest income 6 - gain on an investment 18 = 30.
+  const income = { revenue: "120", pretax_income: "50", interest_expense: "4", interest_income: "6", investment_gains: "18", income_tax: "12.5" };
+  const merge = (lines: Record<string, string>) => mergeStatements([statement("income", "FY2026", "2026-06-30", lines)])[0]!;
+
+  it("adds back interest and takes out gains outside operations", () => {
+    const p = merge(income);
+    expect(p.lines.operating_income!.toFixed()).toBe("30000000");
+    expect(p.operatingIncomeWorkedOut).toBe(true);
+    // 30 / 120
+    expect(computeRatios([p]).find((r) => r.metric === "operating_margin")!.value!.toFixed()).toBe("0.25");
+  });
+
+  it("adds a loss outside operations back", () => {
+    // 50 + 4 - 6 + 10 = 58
+    expect(merge({ ...income, investment_gains: "-10" }).lines.operating_income!.toFixed()).toBe("58000000");
+  });
+
+  it("leaves it missing unless every line is there, so an unread note never passes for zero", () => {
+    for (const code of ["pretax_income", "interest_expense", "interest_income", "investment_gains"]) {
+      const lines: Record<string, string> = { ...income };
+      delete lines[code];
+      expect(merge(lines).lines.operating_income).toBeUndefined();
+    }
+    expect(merge({ ...income, investment_gains: "0" }).lines.operating_income!.toFixed()).toBe("48000000");
+  });
+
+  it("never replaces a reported operating income", () => {
+    const p = merge({ ...income, operating_income: "31" });
+    expect(p.lines.operating_income!.toFixed()).toBe("31000000");
+    expect(p.operatingIncomeWorkedOut).toBeUndefined();
+  });
+});
