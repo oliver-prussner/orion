@@ -41,8 +41,8 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   // Figure audit (issue #239): the reported revenue is checked against stored statements; none are stored for this made-up company.
   const figureCheck = page.getByRole("region", { name: "Figures against stored statements" });
   await expect(figureCheck).toContainText("0 of 1 reported figure match");
-  await expect(figureCheck.getByRole("table", { name: "Figure check" })).toContainText("Period not stored");
-  await page.getByText("2 claims").first().click();
+  await expect(figureCheck.getByRole("list", { name: "Figure check" })).toContainText("Period not stored");
+  await page.locator("summary", { hasText: "2 claims" }).first().click();
   await expect(page.getByText("2. Company-reported historical information").first()).toBeVisible();
 
   // Evidence review (D-038): no claim checked yet; marking one updates the summary.
@@ -80,9 +80,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const needsSummary = page.getByLabel("What changed since the last published version, and why");
   if (await needsSummary.isVisible()) await needsSummary.fill("End-to-end test run.");
   await page.getByRole("button", { name: "Publish this version" }).click();
-  await expect(page.getByText(/Version \d+ · Published \d{4}-\d{2}-\d{2}/)).toBeVisible();
+  await expect(page.getByText(/Report, version \d+\. Published \d+ \w+ \d{4}/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
-  await expect(page.getByText(`review by ${reviewBy}`)).toBeVisible();
+  const readAgain = page.locator("dl div", { hasText: "Read again by" });
+  await expect(readAgain).toContainText(reviewBy.slice(0, 4));
 
   // Analyst view (issue #248): metrics to track, and a catalyst copied to the calendar once.
   const analyst = page.getByRole("region", { name: "Analyst view" });

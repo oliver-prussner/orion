@@ -1,14 +1,15 @@
 import { companyHref } from "@/lib/company-links";
+import { LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { z } from "zod";
-import { evidenceChecksRepository, isForwardLooking, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
-import { ClaimOutcomeForm } from "./claim-outcome-form";
+import { evidenceChecksRepository, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict, type SourceCheckRow } from "@/core/db/repositories/evidence-checks";
+import { ClaimList } from "./claim-list";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { researchRepository, type ClaimView, type VersionView } from "@/core/db/repositories/research";
+import { researchRepository, type VersionView } from "@/core/db/repositories/research";
 import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, plainDate } from "@/core/finance";
 import { claimCheckSummary, evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
@@ -16,8 +17,8 @@ import { ASSESSMENT_DIMENSIONS, ResearchFigureSchema } from "@/core/research/rep
 import { auditFigures, type FigureAudit } from "@/core/research/figure-audit";
 import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
-import { checkSourcesAction, decideClaimCheckAction, reviewClaimAction } from "./evidence-actions";
-import { EvidenceLabel } from "./evidence-label";
+import { checkSourcesAction } from "./evidence-actions";
+import { Facts, fullDate, Jumps, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
 import { AnalystSection } from "./analyst-section";
@@ -34,7 +35,7 @@ const Assessment = z.object({
 export function ResearchVersionPage({ params }: { params: Promise<{ versionId: string }> }) {
   return (
     <section className="page">
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<ReadingSkeleton />}>
         <VersionContent params={params} />
       </Suspense>
     </section>
@@ -144,205 +145,167 @@ function VersionView({
   const isDraft = version.status === "draft";
 
   return (
-    <article className="flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <nav className="flex gap-3 text-sm text-muted">
-          <Link href="/research" className="underline">
-            Research library
-          </Link>
-          <Link href={companyHref(security.id, "thesis")} className="underline">
-            Your reasons, decisions and notes
-          </Link>
-        </nav>
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
-          {security.name} <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
-        </h1>
-        <p className="text-sm text-muted">
-          Version {version.versionNumber} · {isDraft ? "Draft, not yet reviewed" : `Published ${version.publishedAt!.toISOString().slice(0, 10)}`} · research as of {version.asOf} · written in{" "}
-          {version.producedBy} · {claimCount} claims, {sources.size} sources
-          {version.playbookId ? ` · ${findPlaybook(version.playbookId)?.title ?? version.playbookId} playbook, version ${version.playbookVersion}` : ""}
-          {version.reviewDueOn ? ` · review by ${version.reviewDueOn}` : ""}
-        </p>
+    <article className="flex flex-col gap-7">
+      <PageTitle
+        back={{ href: companyHref(security.id, "research"), label: security.ticker }}
+        title={
+          <>
+            {security.name} <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
+          </>
+        }
+      >
+        Report, version {version.versionNumber}. {isDraft ? "Draft, not yet reviewed" : `Published ${fullDate(version.publishedAt!.toISOString().slice(0, 10))}`}.
         {refreshes && (
-          <p className="text-sm">
-            Refreshes{" "}
+          <>
+            {" "}
+            It updates{" "}
             <Link href={`/research/${refreshes.id}`} className="underline">
               version {refreshes.versionNumber}
             </Link>{" "}
-            (research as of {refreshes.asOf}).
-          </p>
+            from {fullDate(refreshes.asOf)}.
+          </>
         )}
-        <p>{version.summary}</p>
+      </PageTitle>
+
+      {isDraft && (
+        <WaitingLink to="review">Claude wrote this and it has not been reviewed. Check the key figures against their sources, then publish.</WaitingLink>
+      )}
+
+      <div className="flex flex-col gap-3">
+        <p className="text-[1.0625rem] leading-relaxed">{version.summary}</p>
         {version.changeSummary && (
-          <p className="text-sm">
-            <span className="font-medium">What changed: </span>
+          <p>
+            <span className="font-semibold">What changed: </span>
             {version.changeSummary}
           </p>
         )}
-        {isDraft && (
-          <p className="rounded-xl bg-attention-surface px-4 py-3 text-sm text-attention-ink">
-            This research was written by Claude and has not been reviewed. Its claims are marked unverified: check the key figures against the linked sources before you publish or rely on it.
-          </p>
-        )}
-        <div className="flex flex-wrap items-center gap-3 text-sm" aria-label="Evidence status">
-          <span>
-            <span className="font-medium">Evidence: </span>
-            {evidence.summary}
-          </span>
-          {checkSummary.summary && <span>{checkSummary.summary}</span>}
-          {evidence.sources > 0 && (
-            <form action={checkSourcesAction}>
-              <input type="hidden" name="versionId" value={version.id} />
-              <button type="submit" className="rounded border border-border px-2 py-1 text-xs">
-                {evidence.sourcesChecked ? "Check sources again" : "Check sources"}
-              </button>
-            </form>
-          )}
-        </div>
-      </header>
+      </div>
 
-      {figureAudit.items.length > 0 && <FigureAuditSection audit={figureAudit} />}
+      <Facts
+        items={[
+          { label: "Researched on", value: fullDate(version.asOf) },
+          { label: "Claims checked", value: `${evidence.checked} of ${claimCount}` },
+          { label: "Sources", value: sources.size },
+          { label: "Read again by", value: version.reviewDueOn ? fullDate(version.reviewDueOn) : "Not set" },
+        ]}
+      />
+
+      <Jumps
+        links={[
+          ...sections.map((s) => ({ id: `s-${s.key}`, label: s.title })),
+          ...(AnalystFieldsSchema.safeParse(version.analyst).success ? [{ id: "analyst", label: "Analyst view" }] : []),
+          { id: "evidence", label: "Evidence" },
+          { id: "sources", label: "Sources" },
+        ]}
+      />
 
       {sections.map((section) => (
         <section key={section.id} aria-labelledby={`s-${section.key}`} className="flex flex-col gap-3">
-          <h2 id={`s-${section.key}`} className="text-lg font-semibold">
+          <h2 id={`s-${section.key}`} className="scroll-mt-4 text-xl font-semibold">
             {section.title}
           </h2>
-          <div className="flex flex-col gap-2 leading-relaxed">
+          <div className="flex max-w-prose flex-col gap-3 leading-relaxed">
             <ResearchText text={section.body} />
           </div>
-          {section.key === "assessment" && assessment.success && <AssessmentTable assessment={assessment.data} />}
+          {section.key === "assessment" && assessment.success && <AssessmentList assessment={assessment.data} />}
           <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} outcomes={outcomes} />
         </section>
       ))}
 
       <AnalystSection analyst={version.analyst} versionId={version.id} calendarTitles={calendarTitles} />
 
-      <section aria-labelledby="sources" className="flex flex-col gap-2">
-        <h2 id="sources" className="text-lg font-semibold">
-          Sources
-        </h2>
-        <ol className="list-decimal pl-5 text-sm">
+      <Section title="Evidence" id="evidence">
+        <div className="flex flex-col gap-3">
+          <div className="card flex flex-col items-start gap-3 p-4 text-[0.9375rem]" role="group" aria-label="Evidence status">
+            <div aria-hidden className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface">
+              <span className="bg-positive" style={{ width: share(evidence.checked, claimCount) }} />
+              <span className="bg-negative" style={{ width: share(evidence.outdated + evidence.conflicting, claimCount) }} />
+            </div>
+            <p>{evidence.summary}</p>
+            {checkSummary.summary && <p>{checkSummary.summary}</p>}
+            {evidence.sources > 0 && (
+              <form action={checkSourcesAction}>
+                <input type="hidden" name="versionId" value={version.id} />
+                <button type="submit" className="rounded border border-border px-3.5 py-1.5 text-sm">
+                  {evidence.sourcesChecked ? "Check sources again" : "Check sources"}
+                </button>
+              </form>
+            )}
+          </div>
+          {figureAudit.items.length > 0 && <FigureAuditSection audit={figureAudit} />}
+          <p className="text-[0.84375rem] text-muted">
+            Written in {version.producedBy}
+            {version.playbookId ? `, using the ${findPlaybook(version.playbookId)?.title ?? version.playbookId} playbook, version ${version.playbookVersion}` : ""}.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Sources" id="sources">
+        <ol className="card divide-y divide-border px-4 text-[0.9375rem]">
           {[...sources.values()].map((s) => (
-            <li key={s.id}>
-              <a href={s.url ?? "#"} className="underline" target="_blank" rel="noreferrer noopener">
+            <li key={s.id} className="py-3">
+              <a href={s.url ?? "#"} className="font-semibold underline" target="_blank" rel="noreferrer noopener">
                 {s.title}
-              </a>{" "}
-              <span className="text-muted">
+              </a>
+              <span className="mt-0.5 block text-[0.84375rem] text-muted">
                 {s.publisher}
                 {s.publishedOn ? `, published ${s.publishedOn}` : ""}
-                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, retrieved {s.retrievedAt.toISOString().slice(0, 10)}
+                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {s.retrievedAt.toISOString().slice(0, 10)}
               </span>
               <SourceCheckNote check={sourceChecks.get(s.id)} />
             </li>
           ))}
         </ol>
-      </section>
+      </Section>
 
       {isDraft && (
-        <section aria-labelledby="review" className="flex flex-col gap-4 card p-4">
-          <h2 id="review" className="text-lg font-semibold">
-            Review
-          </h2>
+        <WaitingCard id="review" title="Publish this report">
           <PublishForm versionId={version.id} needsChangeSummary={hasPublished} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />
-            <button type="submit" className="text-sm text-muted underline hover:text-negative">
+            <button type="submit" className="min-h-11 text-sm text-muted underline hover:text-negative">
               Delete this draft
             </button>
           </form>
-        </section>
+        </WaitingCard>
       )}
       {canRefresh && (
-        <section aria-labelledby="refresh" className="flex flex-col gap-3 card p-4">
+        <section aria-labelledby="refresh" className="card flex flex-col gap-3 p-4">
           <h2 id="refresh" className="text-lg font-semibold">
-            Refresh this research
+            Bring this report up to date
           </h2>
-          <p className="text-sm text-muted">
-            {version.reviewDueOn && version.reviewDueOn <= dateInTimeZone(new Date(), "Australia/Sydney") ? `This research was due for review on ${version.reviewDueOn}. ` : ""}
-            A refresh is written in a new Claude chat from these instructions, which include this version for checking. Importing the answer creates version {version.versionNumber + 1} as a draft
-            linked to this one. This version stays as it is.
+          <p className="text-[0.9375rem] text-muted">
+            {version.reviewDueOn && version.reviewDueOn <= dateInTimeZone(new Date(), "Australia/Sydney") ? `This was due to be read again on ${fullDate(version.reviewDueOn)}. ` : ""}
+            A new Claude chat writes the update from these instructions, which include this version. Importing its answer creates version {version.versionNumber + 1} as a draft; this version stays as it
+            is.
           </p>
           <RefreshForm versionId={version.id} />
         </section>
       )}
+      <List label="Next">
+        <LinkRow href={companyHref(security.id, "thesis")} title="Your reasons, decisions and notes" detail={`What you think of ${security.ticker} after reading this`} />
+      </List>
     </article>
   );
 }
 
+const share = (part: number, whole: number) => `${whole > 0 ? (part / whole) * 100 : 0}%`;
+
 const OUTCOME_STYLE: Record<SourceCheckRow["outcome"], string> = {
   reachable: "text-positive",
   not_found: "text-negative",
-  unreachable: "text-attention",
+  unreachable: "text-muted",
   refused: "text-muted",
-  wrong_type: "text-attention",
+  wrong_type: "text-muted",
 };
 
 function SourceCheckNote({ check }: { check: SourceCheckRow | undefined }) {
-  if (!check) return <span className="block text-xs text-muted">Not fetched yet.</span>;
+  if (!check) return <span className="mt-0.5 block text-[0.84375rem] text-muted">Not fetched yet.</span>;
   return (
-    <span className={`block text-xs ${OUTCOME_STYLE[check.outcome]}`}>
+    <span className={`mt-0.5 block text-[0.84375rem] ${OUTCOME_STYLE[check.outcome]}`}>
       {check.note} Checked {check.checkedAt.toISOString().slice(0, 10)}.
       {check.excerptsChecked > 0 ? ` ${check.excerptsFound} of ${check.excerptsChecked} quoted excerpts found on the page.` : ""}
     </span>
-  );
-}
-
-const VERDICTS: { value: ClaimVerdict; label: string }[] = [
-  { value: "checked", label: "Checked" },
-  { value: "outdated", label: "Outdated" },
-  { value: "conflicting", label: "Conflicting" },
-];
-
-const CHECK_WORDS: Record<ClaimCheckRow["verdict"], string> = { supported: "supported by the source", contradicted: "contradicted by the source", not_found: "not found in the source" };
-
-/** A check Claude saved through the connector (issue #238): accept to record it as ollie's review, or dismiss it. */
-function ClaimCheckNote({ check, versionId, label }: { check: ClaimCheckRow; versionId: string; label: string }) {
-  return (
-    <div className="flex flex-col gap-1 rounded border border-border px-2 py-1 text-xs" role="group" aria-label={`Claude's check of claim ${label}`}>
-      <p>
-        <span className="font-medium">Claude: {CHECK_WORDS[check.verdict]}</span> (read {check.sourceReadOn}
-        {check.status === "accepted" ? ", accepted" : ", draft"})
-        {check.excerpt ? ` · “${check.excerpt}”` : ""}
-        {check.note ? ` · ${check.note}` : ""}
-      </p>
-      {check.status === "pending" && (
-        <div className="flex gap-1">
-          {(["accept", "dismiss"] as const).map((decision) => (
-            <form key={decision} action={decideClaimCheckAction}>
-              <input type="hidden" name="versionId" value={versionId} />
-              <input type="hidden" name="checkId" value={check.id} />
-              <input type="hidden" name="decision" value={decision} />
-              <button type="submit" className="rounded border border-border px-1.5">
-                {decision === "accept" ? "Accept" : "Dismiss"}
-              </button>
-            </form>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-/** ollie's verdict on a claim after reading its source. */
-function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; versionId: string; verdict: ClaimVerdict | undefined; label: string }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1" role="group" aria-label={`Review claim ${label}`}>
-      {VERDICTS.map((v) => (
-        <form key={v.value} action={reviewClaimAction}>
-          <input type="hidden" name="versionId" value={versionId} />
-          <input type="hidden" name="claimId" value={claimId} />
-          <input type="hidden" name="verdict" value={v.value} />
-          <button
-            type="submit"
-            aria-pressed={verdict === v.value}
-            className={`rounded border px-1.5 text-xs ${verdict === v.value ? "border-foreground font-medium" : "border-border text-muted"}`}
-          >
-            {v.label}
-          </button>
-        </form>
-      ))}
-    </div>
   );
 }
 
@@ -359,10 +322,10 @@ function FigureAuditSection({ audit }: { audit: FigureAudit }) {
   const { counts } = audit;
   const caveats = counts.differs + counts.other_currency + counts.missing_period + counts.missing_line;
   return (
-    <section aria-labelledby="figure-check" className="flex flex-col gap-2 card p-4 text-sm">
-      <h2 id="figure-check" className="text-base font-semibold">
+    <section aria-labelledby="figure-check" className="card flex flex-col gap-1 p-4 text-[0.9375rem]">
+      <h3 id="figure-check" className="font-semibold">
         Figures against stored statements
-      </h2>
+      </h3>
       <p>
         {counts.matches} of {audit.items.length} reported figure{audit.items.length === 1 ? "" : "s"} match Orion&apos;s stored statements
         {counts.differs > 0 ? `; ${counts.differs} differ${counts.differs === 1 ? "s" : ""}` : ""}
@@ -370,142 +333,69 @@ function FigureAuditSection({ audit }: { audit: FigureAudit }) {
         {audit.noStatements && <span className="text-muted"> Orion holds no statements for this company yet, so nothing could be compared.</span>}
       </p>
       {caveats > 0 && (
-        <table className="w-full text-left" aria-label="Figure check">
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Claim</th>
-              <th className="py-1 pr-3 font-normal">Line and period</th>
-              <th className="py-1 pr-3 font-normal">Research says</th>
-              <th className="py-1 pr-3 font-normal">Stored</th>
-              <th className="py-1 font-normal">Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            {audit.items
-              .filter((i) => i.status !== "matches")
-              .map((i) => (
-                <tr key={i.ref} className="border-t border-border">
-                  <td className="py-1 pr-3">
-                    <a href={`#${i.ref}`} className="font-mono text-xs underline">
-                      {i.ref}
-                    </a>
-                  </td>
-                  <td className="py-1 pr-3">
-                    {i.lineLabel}, {i.period}
-                  </td>
-                  <td className="py-1 pr-3">{i.stated}</td>
-                  <td className="py-1 pr-3" title={i.storedFrom ?? undefined}>
-                    {i.stored ?? "–"}
-                  </td>
-                  <td className={`py-1 ${i.status === "differs" ? "font-medium text-negative" : "text-muted"}`}>{AUDIT_LABELS[i.status]}</td>
-                </tr>
-              ))}
-          </tbody>
-        </table>
+        <ul aria-label="Figure check" className="mt-2 divide-y divide-border border-t border-border">
+          {audit.items
+            .filter((i) => i.status !== "matches")
+            .map((i) => (
+              <li key={i.ref} className="flex items-start justify-between gap-4 py-2.5">
+                <span className="min-w-0">
+                  {i.lineLabel}, {i.period}{" "}
+                  <a href={`#${i.ref}`} className="figure text-[0.8125rem] underline">
+                    {i.ref}
+                  </a>
+                  <span className={`block text-[0.84375rem] ${i.status === "differs" ? "font-semibold text-negative" : "text-muted"}`}>{AUDIT_LABELS[i.status]}</span>
+                </span>
+                <span className="figure shrink-0 text-right tabular-nums">
+                  {i.stated}
+                  {i.stored && (
+                    <span className="block text-[0.84375rem] text-muted" title={i.storedFrom ?? undefined}>
+                      stored {i.stored}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+        </ul>
       )}
     </section>
   );
 }
 
-const OUTCOME_LABELS: Record<ClaimOutcomeRow["outcome"], string> = { right: "Came true", partly: "Partly came true", wrong: "Did not come true" };
+const VIEWS: Record<string, { label: string; style: string }> = {
+  strong: { label: "Strong", style: "text-positive" },
+  adequate: { label: "Adequate", style: "text-foreground" },
+  weak: { label: "Weak", style: "text-negative" },
+  insufficient_evidence: { label: "Not enough evidence", style: "text-muted" },
+};
 
-function OutcomeNote({ outcome }: { outcome: ClaimOutcomeRow }) {
-  return (
-    <p className="text-xs">
-      <span className="font-medium">{OUTCOME_LABELS[outcome.outcome]}</span>
-      <span className="text-muted">
-        {" "}
-        ({outcome.resolvedOn}): {outcome.evidence}
-      </span>
-    </p>
-  );
-}
-
-export function ClaimList({
-  claims,
-  verdicts,
-  versionId,
-  claimChecks,
-  outcomes,
-}: {
-  claims: ClaimView[];
-  verdicts?: ReadonlyMap<string, ClaimVerdict>;
-  versionId?: string;
-  claimChecks?: ReadonlyMap<string, ClaimCheckRow>;
-  outcomes?: ReadonlyMap<string, ClaimOutcomeRow>;
-}) {
-  return (
-    <details className="rounded border border-border px-3 py-2 text-sm">
-      <summary className="cursor-pointer text-muted">
-        {claims.length} claim{claims.length === 1 ? "" : "s"}
-      </summary>
-      <ul className="mt-2 flex flex-col gap-3">
-        {claims.map((c) => (
-          <li key={c.id} id={c.ref} className="flex flex-col gap-1 target:bg-surface">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs text-muted">{c.ref}</span>
-              <EvidenceLabel category={c.category} />
-              {verdicts?.get(c.id) ? (
-                <span className="text-xs font-medium">{verdicts.get(c.id)}</span>
-              ) : (
-                c.status !== "current" && <span className="text-xs text-muted">{c.status}</span>
-              )}
-              {c.period && <span className="text-xs text-muted">{c.period}</span>}
-            </div>
-            <p>{c.text}</p>
-            {c.source && (
-              <p className="text-xs text-muted">
-                Source:{" "}
-                <a href={c.source.url ?? "#"} className="underline" target="_blank" rel="noreferrer noopener">
-                  {c.source.title}
-                </a>
-                {c.page ? `, page ${c.page}` : ""}
-                {c.excerpt ? ` · “${c.excerpt}”` : ""}
-              </p>
-            )}
-            {versionId && claimChecks?.get(c.id) && <ClaimCheckNote check={claimChecks.get(c.id)!} versionId={versionId} label={c.ref} />}
-            {versionId && <ClaimReview claimId={c.id} versionId={versionId} verdict={verdicts?.get(c.id)} label={c.ref} />}
-            {outcomes?.get(c.id) && <OutcomeNote outcome={outcomes.get(c.id)!} />}
-            {versionId && isForwardLooking(c.category) && <ClaimOutcomeForm claimId={c.id} versionId={versionId} label={c.ref} />}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-
-const VIEW_LABELS: Record<string, string> = { strong: "Strong", adequate: "Adequate", weak: "Weak", insufficient_evidence: "Insufficient evidence" };
-
-function AssessmentTable({ assessment }: { assessment: z.infer<typeof Assessment> }) {
+/** Each part of the business rated, with why. The rating is always a word, never only a colour. */
+function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment> }) {
   const label = (id: string) => ASSESSMENT_DIMENSIONS.find((d) => d.id === id)?.label ?? id;
   return (
-    <div className="flex flex-col gap-3">
-      <table className="w-full text-left text-sm">
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Dimension</th>
-            <th className="py-1 pr-3 font-normal">View</th>
-            <th className="py-1 pr-3 font-normal">Uncertainty</th>
-            <th className="py-1 font-normal">Reasoning</th>
-          </tr>
-        </thead>
-        <tbody>
-          {assessment.ratings.map((r) => (
-            <tr key={r.dimension} className="border-t border-border align-top">
-              <td className="py-1 pr-3">{label(r.dimension)}</td>
-              <td className="py-1 pr-3">{VIEW_LABELS[r.view] ?? r.view}</td>
-              <td className="py-1 pr-3">{r.uncertainty}</td>
-              <td className="py-1">
-                <ResearchText text={r.reasoning} />
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div>
-        <h3 className="font-medium">Conclusion</h3>
-        <ResearchText text={assessment.conclusion} />
+    <>
+      <div className="card p-4">
+        <h3 className="font-semibold">Conclusion</h3>
+        <div className="mt-1 flex flex-col gap-2">
+          <ResearchText text={assessment.conclusion} />
+        </div>
       </div>
-    </div>
+      <ul aria-label="Ratings" className="card divide-y divide-border px-4 text-[0.9375rem]">
+        {assessment.ratings.map((r) => {
+          const view = VIEWS[r.view] ?? { label: r.view, style: "" };
+          return (
+            <li key={r.dimension} className="py-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="font-semibold">{label(r.dimension)}</h3>
+                <span className={`shrink-0 font-semibold ${view.style}`}>{view.label}</span>
+              </div>
+              <div className="mt-1 flex flex-col gap-2 text-muted">
+                <ResearchText text={r.reasoning} />
+              </div>
+              <p className="mt-1 text-[0.84375rem] text-muted">Uncertainty: {r.uncertainty}</p>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
