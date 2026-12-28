@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { BottomBar, SideMenu } from "./_shell/main-menu";
-import { applyLook } from "./_shell/look";
+import { Motion } from "./_shell/motion";
 import { ScrollRegions } from "./_shell/scroll-regions";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
@@ -47,6 +47,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <BottomBar />
         </Suspense>
         <ScrollRegions />
+        <Suspense fallback={null}>
+          <Motion />
+        </Suspense>
         <ServiceWorkerRegistration />
       </body>
     </html>

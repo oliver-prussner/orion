@@ -13,6 +13,8 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${PORT}`,
     trace: "off",
+    // Tests see each screen at rest. tests/e2e/motion.spec.ts turns movement back on.
+    contextOptions: { reducedMotion: "reduce" },
   },
   projects: [
     {
