@@ -249,7 +249,7 @@ function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelo
           </span>
         )}
         {health === "broken" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-negative">One of your reasons has stopped being true</span>}
-        {health === "watch" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-attention">One of your reasons needs watching</span>}
+        {health === "watch" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-foreground">One of your reasons needs watching</span>}
         {r.note && <span className="mt-1.5 block text-[0.84375rem] text-muted">{r.note}</span>}
         {(r.entryPrice || r.targetPrice) && (
           <span className="mt-1 block text-[0.84375rem] text-muted tabular-nums">
@@ -268,7 +268,7 @@ function AnnouncementList({ events }: { events: readonly WatchlistEventView[] })
         <li key={e.id} className="py-3 leading-snug">
           <span className="block text-[0.84375rem] text-muted">
             <span className="font-semibold text-foreground">{e.tickers.join(", ")}</span> · {shortDate(e.occurredOn)} · {e.source}
-            {e.materiality === "material" && <span className="font-semibold text-attention"> · Important</span>}
+            {e.materiality === "material" && <span className="font-semibold text-foreground"> · Important</span>}
           </span>
           {e.url ? (
             <a href={e.url} className="underline" rel="noreferrer" target="_blank">
