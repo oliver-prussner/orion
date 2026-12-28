@@ -1259,7 +1259,7 @@ const saveScoreDraft = defineTool({
   name: "save_score_draft",
   title: "Save proposed score judgements as a draft",
   description:
-    "Saves proposed quality or opportunity score judgements for one security as a draft (D-035). Orion checks them against the template (get_score_instructions) and returns any problem to fix. Nothing becomes a score: ollie opens the draft in the score form on the company page, changes what they want and saves it, or discards it.",
+    "Saves proposed quality or opportunity score judgements for one security as a draft (D-035). Orion checks them against the template (get_score_instructions) and returns any problem to fix. Nothing becomes a score: ollie opens the draft in the score form on the company page, changes what they want and saves it, or discards it. A newer proposal replaces one still waiting for the same company and kind, so include every judgement that should stay.",
   input: z.object({
     security: SecurityRef,
     kind: ScoreKindInput,
