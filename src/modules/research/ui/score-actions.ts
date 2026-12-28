@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -12,6 +11,7 @@ import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportu
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
 import { saveScoreDraft } from "../services/save-score-draft";
 
+import type { ApprovalResult } from "@/lib/ui/approval";
 import type { JournalState } from "./journal-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -72,23 +72,24 @@ export async function discardScoreDraftAction(form: FormData): Promise<void> {
  * score form computes it, with Orion's own measured factors. A draft that no
  * longer fits stays waiting; only the ids the page showed are saved.
  */
-export async function saveAllScoreDraftsAction(form: FormData): Promise<void> {
+export async function saveAllScoreDraftsAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
-  if (!ctx.ok) return;
+  if (!ctx.ok) return { status: "error", message: ctx.message };
   const { db, user } = ctx;
-  const ids = z.array(z.uuid()).max(100).safeParse(form.getAll("draftId"));
-  if (!ids.success) return;
+  const ids = z.array(z.uuid()).min(1).max(100).safeParse(form.getAll("draftId"));
+  if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   const shown = new Set(ids.data);
   const drafts = scoreDraftsRepository(db, user.id);
   const waiting = (await drafts.pending()).filter((d) => shown.has(d.id));
   const ordered = [...waiting.filter((d) => d.kind === "quality"), ...waiting.filter((d) => d.kind === "opportunity")];
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  for (const draft of ordered) await saveScoreDraft(db, user.id, draft, today);
-  revalidatePath("/research", "layout");
-  revalidatePath("/watchlists", "layout");
-  revalidatePath("/");
-  // To the list of saved scores: the button sat below a list that is now gone, so on a phone the result would be off the screen.
-  redirect(`/research?done=${Date.now()}#saved-scores`);
+  const problems: string[] = [];
+  for (const draft of ordered) {
+    const problem = await saveScoreDraft(db, user.id, draft, today);
+    if (problem) problems.push(problem);
+  }
+  if (problems.length > 0) return { status: "error", message: `${ordered.length - problems.length} saved. ${problems.length} still waiting: ${[...new Set(problems)].join(" ")}` };
+  return { status: "done", message: "Saved." };
 }
 
 /** Judgements and hand-entered figures from a score form; blank ones count as missing. */
