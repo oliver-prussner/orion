@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { EVENT_ALERT_KINDS } from "@/core/research/proof-gate";
+import { EVENT_ALERT_KINDS, EVENT_RISK_SIGNALS } from "@/core/research/proof-gate";
 import * as schema from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -19,7 +19,8 @@ export interface ProofGateCounts {
  * Counts for the proof-of-value gate (D-037) for one user. Decisions count by
  * the day they were made and alerts by when they were raised, both within the
  * period; research, valuations and bear cases count whenever they were made.
- * Only alerts from event-driven automations (EVENT_ALERT_KINDS) count.
+ * Only alerts from event-driven automations (EVENT_ALERT_KINDS)
+ * and early warnings raised by a filing or news item (EVENT_RISK_SIGNALS) count.
  */
 export function proofGateRepository(db: Database, userId: string) {
   return {
@@ -28,8 +29,13 @@ export function proofGateRepository(db: Database, userId: string) {
         EVENT_ALERT_KINDS.map((k) => sql`${k}`),
         sql`, `,
       );
+      const newsSignals = sql.join(
+        EVENT_RISK_SIGNALS.map((s) => sql`${s}`),
+        sql`, `,
+      );
       const inPeriod = sql`a.user_id = ${userId} and a.created_at >= ${period.start}::date and a.created_at < ${period.end}::date + 1
-              and exists (select 1 from automations au where au.id = a.automation_id and au.kind::text in (${eventKinds}))`;
+              and exists (select 1 from automations au where au.id = a.automation_id
+                and (au.kind::text in (${eventKinds}) or (au.kind = 'risk_signals' and a.figures->>'signal' in (${newsSignals}))))`;
       const result = await db.execute(sql`
         select
           (select count(*) from investment_decisions
