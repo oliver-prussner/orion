@@ -9,13 +9,13 @@ import { percent } from "../services/predictions";
 /** Source track record (spec §18): which publishers and commentators proved right. */
 export function SourcesPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Source track record</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Source track record</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Every publisher your research cites, with how its forward-looking claims (guidance, consensus, opinions, speculation) turned out and how its claims held up when you
         checked them against the source. Record an outcome with &quot;Did it come true?&quot; under a claim in a research version. Rates appear from {MIN_FOR_RATE} settled

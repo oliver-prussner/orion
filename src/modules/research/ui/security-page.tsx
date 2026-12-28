@@ -65,7 +65,7 @@ const ON_THIS_PAGE: readonly (readonly [string, string])[] = [
 
 export function ResearchSecurityPage({ params }: { params: Promise<{ securityId: string }> }) {
   return (
-    <section className="mx-auto max-w-4xl px-6 py-10">
+    <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <SecurityContent params={params} />
       </Suspense>
@@ -126,7 +126,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         <Link href="/research" className="text-sm text-muted underline">
           Research library
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
           {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
         </h1>
         <CoverageLine securityId={securityId} coverage={coverage} />
@@ -182,7 +182,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
           Thesis
         </h2>
         {current ? (
-          <div className="flex flex-col gap-1 rounded-lg border border-border p-4 text-sm">
+          <div className="flex flex-col gap-1 card p-4 text-sm">
             <p className="text-xs text-muted">
               Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)}
               {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
@@ -322,7 +322,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
               </div>
               <form action={deleteNoteAction}>
                 <input type="hidden" name="noteId" value={n.id} />
-                <button type="submit" className="text-xs text-muted underline hover:text-red-600">
+                <button type="submit" className="text-xs text-muted underline hover:text-negative">
                   Delete
                 </button>
               </form>

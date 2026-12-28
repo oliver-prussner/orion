@@ -25,8 +25,8 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function PortfolioPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{portfolioModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{portfolioModule.label}</h1>
       <p className="mt-2 text-muted">{portfolioModule.summary}</p>
       <p className="mt-2 text-sm">
         <Link href="/portfolio/stress-test" className="underline">
@@ -160,7 +160,7 @@ async function AccountSection({
       <div>
         <h3 className="mb-2 font-medium">Holdings</h3>
         {ledgerProblem && (
-          <p role="alert" className="mb-2 text-sm text-red-600 dark:text-red-400">
+          <p role="alert" className="mb-2 text-sm text-negative">
             Holdings cannot be worked out until this is fixed: {ledgerProblem}
           </p>
         )}
@@ -264,7 +264,7 @@ function HoldingsTable({
               <PriceCells value={values.get(h.securityId)} />
               <td className="py-1 pr-3">{h.firstAcquiredOn}</td>
               <td className="py-1">
-                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-red-600 dark:text-red-400 underline" : "underline"}>
+                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-negative underline" : "underline"}>
                   {thesisWords(theses, h.securityId)}
                 </Link>
               </td>
@@ -300,7 +300,7 @@ function PriceCells({ value }: { value: HoldingValue | undefined }) {
         {grouped(value.price.close, 3)} {value.price.currency}
       </td>
       <td className={cell}>{grouped(value.marketValue, 2)}</td>
-      <td className={`${cell} ${gain.isNegative() ? "text-red-600 dark:text-red-400" : ""}`}>{grouped(gain, 2)}</td>
+      <td className={`${cell} ${gain.isNegative() ? "text-negative" : ""}`}>{grouped(gain, 2)}</td>
     </>
   );
 }
@@ -361,7 +361,7 @@ function PerformanceSummary({
   return (
     <>
       {r.excluded.length > 0 && (
-        <div role="note" className="mb-2 rounded border border-amber-500 p-2 text-sm">
+        <div role="note" className="mb-2 rounded-xl bg-attention-surface p-3 text-sm">
           <p>Left out of these figures (value, flows and returns), so the rest can still be measured:</p>
           <ul className="list-disc pl-5">
             {r.excluded.map((e) => (
@@ -468,7 +468,7 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
               <td className="py-1">
                 <form action={deleteTransactionAction}>
                   <input type="hidden" name="id" value={t.id} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
+                  <button type="submit" className="text-xs text-muted underline hover:text-negative" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
                     Delete
                   </button>
                 </form>
@@ -482,7 +482,7 @@ function TransactionsTable({ transactions, securities }: { transactions: Transac
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 /** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */

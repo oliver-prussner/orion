@@ -28,7 +28,7 @@ export function InboxNoteForm({ documentId, label, accounts, readable }: { docum
         Dismiss
       </button>
       {state.message && (
-        <span role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "text-red-600" : "text-muted"}>
+        <span role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "text-negative" : "text-muted"}>
           {state.message}
         </span>
       )}

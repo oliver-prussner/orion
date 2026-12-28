@@ -29,7 +29,7 @@ export function CashFlowForm({ securityId, currency }: { securityId: string; cur
           Read figures
         </button>
         {read.message && (
-          <p role="status" className={read.status === "error" ? "w-full text-sm text-red-600" : "w-full text-sm"}>
+          <p role="status" className={read.status === "error" ? "w-full text-sm text-negative" : "w-full text-sm"}>
             {read.message}
           </p>
         )}
@@ -109,7 +109,7 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
         </button>
       </div>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}

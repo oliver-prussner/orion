@@ -15,13 +15,13 @@ const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value"
 /** Prediction scorecard (issue #196): how good ollie's probabilities and expected returns have been. */
 export function ScorecardPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Prediction scorecard</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Prediction scorecard</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Every valuation with a price and scenario probabilities is a prediction. Scenario odds are scored on the company&apos;s reported results for the forecast year, once you record
         them; returns are checked against the stored price, with splits and stored dividends counted. Nothing here can be edited afterwards.

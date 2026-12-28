@@ -1,7 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
-import { ModuleNav } from "./_shell/module-nav";
+import { BottomBar, SideMenu } from "./_shell/main-menu";
 import { ScrollRegions } from "./_shell/scroll-regions";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
@@ -14,7 +13,12 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  // Lets the bottom bar reach under the iPhone home bar; its padding keeps the buttons clear of it.
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f2f5f9" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a1322" },
+  ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -27,16 +31,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to main content
         </a>
-        <aside className="border-b border-border md:w-56 md:shrink-0 md:border-r md:border-b-0">
-          <Link href="/" className="block px-6 pt-4 text-lg font-semibold tracking-tight md:pt-6">
-            Orion
-          </Link>
-          {/* Routes with dynamic segments (e.g. /research/[versionId]) only know the path at request time. */}
-          <Suspense fallback={null}>
-            <ModuleNav />
-          </Suspense>
-        </aside>
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 focus:outline-none">{children}</main>
+        {/* Routes with dynamic segments (e.g. /research/[versionId]) only know the path at request time. */}
+        <Suspense fallback={<div className="hidden w-60 shrink-0 md:block" />}>
+          <SideMenu />
+        </Suspense>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-0">{children}</main>
+        <Suspense fallback={null}>
+          <BottomBar />
+        </Suspense>
         <ScrollRegions />
         <ServiceWorkerRegistration />
       </body>

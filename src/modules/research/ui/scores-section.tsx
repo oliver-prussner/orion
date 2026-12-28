@@ -47,7 +47,7 @@ function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | un
   const measured = run.kind === "opportunity" ? Object.entries(run.inputs).filter(([key, input]) => input.kind === "metric" && OPPORTUNITY_MEASURED_KEYS.has(key)) : [];
   const change = run.total && previous?.total ? run.total.minus(previous.total) : null;
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
+    <div className="flex flex-col gap-2 card p-4 text-sm">
       <p className="text-xs text-muted">
         {title} · {run.templateId} v{run.templateVersion} · as of {run.asOf}
       </p>
@@ -117,7 +117,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
   if (!draft) return null;
   const given = Object.keys(draft.judgements).length + Object.keys(draft.metrics).length;
   return (
-    <div role="note" aria-label="Proposed score" className="flex flex-col gap-1 rounded border border-border p-3 text-sm">
+    <div role="note" aria-label="Proposed score" className="flex flex-col gap-1 card p-3 text-sm">
       <p>
         <span className="font-medium">Proposed by {draft.source}</span> on {draft.createdAt.toISOString().slice(0, 10)}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
         what you disagree with and save the score as your own, or discard the proposal.

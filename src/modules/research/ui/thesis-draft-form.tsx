@@ -18,7 +18,7 @@ export function ThesisDraftDecision({ draftId }: { draftId: string }) {
         Discard
       </button>
       {state.message && (
-        <span role="status" className={state.status === "error" ? "text-red-600" : undefined}>
+        <span role="status" className={state.status === "error" ? "text-negative" : undefined}>
           {state.message}
         </span>
       )}

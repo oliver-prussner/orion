@@ -11,7 +11,7 @@ const button = "rounded border border-border px-3 py-1.5 text-sm disabled:opacit
 function Status({ state }: { state: JournalState }) {
   if (!state.message) return null;
   return (
-    <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+    <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
       {state.message}
     </p>
   );
@@ -86,7 +86,7 @@ export function ThesisForm({
           (ratios as percentages), or a check you record yourself. A failed indicator marks the pillar broken.
         </p>
         {pillars.map((p, pi) => (
-          <fieldset key={pi} className="mt-3 flex flex-col gap-2 rounded border border-border p-3">
+          <fieldset key={pi} className="mt-3 flex flex-col gap-2 card p-3">
             <legend className="px-1 text-sm font-medium">Pillar {pi + 1}</legend>
             <label className="flex flex-col gap-1 text-sm">
               Pillar {pi + 1} title

@@ -27,7 +27,7 @@ export function ClassificationForm({
         {button}
       </button>
       {state.message && (
-        <span role="status" className={state.status === "error" ? "text-red-600 dark:text-red-400" : "text-muted"}>
+        <span role="status" className={state.status === "error" ? "text-negative" : "text-muted"}>
           {state.message}
         </span>
       )}

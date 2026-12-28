@@ -11,7 +11,7 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/login">["
   const { error } = await searchParams;
   if (!error) return null;
   return (
-    <p role="alert" className="mb-4 text-sm text-red-600">
+    <p role="alert" className="mb-4 text-sm text-negative">
       {LINK_FAILED_MESSAGE}
     </p>
   );

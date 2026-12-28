@@ -46,7 +46,7 @@ export function PasskeySignIn({ next }: { next: string }) {
       </button>
       <p className="text-xs text-muted">Add a passkey in Settings after you first sign in with the email link.</p>
       {message && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {message}
         </p>
       )}

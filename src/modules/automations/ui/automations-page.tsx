@@ -39,8 +39,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function AutomationsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{automationsModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{automationsModule.label}</h1>
       <p className="mt-2 text-muted">{automationsModule.summary}</p>
       <p className="mt-1 text-sm text-muted">Automations only read Orion&apos;s data and raise alerts. They never place trades or move money.</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
@@ -51,7 +51,7 @@ export function AutomationsPage({ searchParams }: { searchParams: SearchParams }
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 const button = "rounded border border-border px-2 py-1 text-xs";
@@ -197,7 +197,7 @@ function EventsTable({ items, label }: { items: readonly OrionEvent[]; label: st
                 {e.manual && (
                   <form action={deleteEventAction}>
                     <input type="hidden" name="id" value={e.id} />
-                    <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
+                    <button type="submit" className={`${button} text-negative`} aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
                       Delete
                     </button>
                   </form>
@@ -299,7 +299,7 @@ function CatalystCalendar({ events, today }: { events: CatalystEvent[]; today: P
                   <td className="py-2">
                     <form action={deleteCatalystAction}>
                       <input type="hidden" name="id" value={e.id} />
-                      <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${e.ticker} ${e.title}`}>
+                      <button type="submit" className={`${button} text-negative`} aria-label={`Delete ${e.ticker} ${e.title}`}>
                         Delete
                       </button>
                     </form>
@@ -330,7 +330,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
       <td className="py-2 pr-4">
         {lastRun ? (
           <>
-            <span className={lastRun.status === "failed" ? "text-red-600 dark:text-red-400" : undefined}>{lastRun.status === "failed" ? "Failed" : lastRun.status === "running" ? "Running" : "OK"}</span>
+            <span className={lastRun.status === "failed" ? "text-negative" : undefined}>{lastRun.status === "failed" ? "Failed" : lastRun.status === "running" ? "Running" : "OK"}</span>
             <span className="text-muted"> · {sydneyTime(lastRun.startedAt)}</span>
             <div className="text-xs text-muted">{lastRun.error ?? lastRun.summary}</div>
           </>
@@ -358,7 +358,7 @@ function AutomationRowView({ automation: a, target, lastRun }: { automation: Aut
           </Link>
           <form action={deleteAutomationAction}>
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" className={`${button} text-red-600 dark:text-red-400`} aria-label={`Delete ${a.name}`}>
+            <button type="submit" className={`${button} text-negative`} aria-label={`Delete ${a.name}`}>
               Delete
             </button>
           </form>
@@ -391,7 +391,7 @@ function RunHistory({ automation, runs }: { automation: AutomationRow; runs: Aut
               <tr key={r.id} className="border-t border-border align-top">
                 <td className="py-2 pr-4">{sydneyTime(r.startedAt)}</td>
                 <td className="py-2 pr-4">{r.trigger === "schedule" ? "Scheduled" : "Run now"}</td>
-                <td className={`py-2 pr-4 ${r.status === "failed" ? "text-red-600 dark:text-red-400" : ""}`}>{r.status === "succeeded" ? "OK" : r.status === "failed" ? "Failed" : "Running"}</td>
+                <td className={`py-2 pr-4 ${r.status === "failed" ? "text-negative" : ""}`}>{r.status === "succeeded" ? "OK" : r.status === "failed" ? "Failed" : "Running"}</td>
                 <td className="py-2 pr-4">
                   {r.error ?? r.summary}
                   <TargetDetails results={r.results} />
@@ -420,13 +420,13 @@ function TargetDetails({ results }: { results: unknown }) {
 }
 
 const BADGE: Record<AlertRow["materiality"], string> = {
-  material: "border-red-600 text-red-600 dark:text-red-400 dark:border-red-400 dark:text-red-400",
-  notable: "border-amber-600 text-amber-700 dark:border-amber-400 dark:text-amber-300",
+  material: "border-negative text-negative",
+  notable: "border-attention text-attention",
   info: "border-border text-muted",
 };
 
 const LEVEL_BADGE: Record<AlertRow["level"], string> = {
-  act_now: "border-red-600 bg-red-50 text-red-700 dark:border-red-400 dark:bg-transparent dark:text-red-300",
+  act_now: "border-negative text-negative",
   review_today: "border-border text-foreground",
   for_record: "border-border text-muted",
 };

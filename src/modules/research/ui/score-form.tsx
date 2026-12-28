@@ -76,7 +76,7 @@ export function QualityScoreForm({
       </label>
       <p className="text-sm text-muted">Leave anything you have not checked blank: it counts as missing (scored 5 with a wide range), which lowers the confidence grade instead of guessing.</p>
       {pillars.map((pillar) => (
-        <fieldset key={pillar} className="flex flex-col gap-2 rounded-lg border border-border p-3">
+        <fieldset key={pillar} className="flex flex-col gap-2 card p-3">
           <legend className="px-1 text-sm font-medium">{pillar}</legend>
           {template.fields
             .filter((f) => f.pillar === pillar)
@@ -139,7 +139,7 @@ export function QualityScoreForm({
           {kind === "quality" ? "Save quality score" : "Save opportunity score"}
         </button>
         {state.message && (
-          <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+          <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
             {state.message}
           </p>
         )}

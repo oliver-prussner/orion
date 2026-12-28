@@ -19,7 +19,7 @@ export function GmailKeyForm({ endpoint }: { endpoint: string }) {
         </button>
       </form>
       {state.message && (
-        <p role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role={state.status === "error" ? "alert" : "status"} className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}

@@ -35,7 +35,7 @@ const TYPES: Record<string, string> = { stock: "Shares", etf: "ETFs" };
 export const typeName = (type: string) => TYPES[type] ?? type;
 
 export function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-2 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-2 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 /** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */

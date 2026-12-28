@@ -33,7 +33,7 @@ export function SideBySideTable({ companies, columns, today }: { companies: { se
       render: (c) =>
         c.valuationGap !== null && c.intrinsic ? (
           <>
-            <span className={c.valuationGap.isNegative() ? "font-medium text-red-600 dark:text-red-400" : "font-medium"}>
+            <span className={c.valuationGap.isNegative() ? "font-medium text-negative" : "font-medium"}>
               {c.valuationGap.isNegative() ? `${percent(c.valuationGap.negated())} above value` : `${percent(c.valuationGap)} below value`}
             </span>
             <span className="block text-xs text-muted">

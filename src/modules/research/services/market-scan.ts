@@ -3,6 +3,7 @@ import { universeRepository, type UniverseCompany } from "@/core/db/repositories
 import type * as schema from "@/core/db/schema";
 import { RATIO_DEFINITIONS, type PlainDate, type RatioDefinition } from "@/core/finance";
 import { runScreen, type ScreenCriterion, type ScreenResult, type ScreenRow, type ScreenValue } from "@/core/research/discovery";
+import { universeListing } from "@/core/research/universe-listing";
 import { latestCompleteYear, MARKET_SCAN_FIELDS, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -22,6 +23,8 @@ export interface MarketScan {
   readonly year: number;
   readonly lastRefreshed: Date | null;
   readonly companyCount: number;
+  /** Filers left out because they do not trade on NASDAQ or NYSE (loan trusts, private filers, OTC); null while no ticker is stored, when none can be told apart. */
+  readonly unlistedCount: number | null;
   /** Passing every criterion first, then by criteria passed. */
   readonly rows: readonly MarketScanRow[];
 }
@@ -40,7 +43,7 @@ function byCompany(figures: readonly UniverseFigure[]): Map<string, UniverseFigu
 }
 
 /**
- * Screens every US filer in the universe (issue #203, recommendations step 1):
+ * Screens every NASDAQ or NYSE company among the US filers in the universe (issue #203, recommendations step 1):
  * Orion's ratio library over SEC frames figures for the latest complete year,
  * with the criteria and every value shown, as on the Discover page.
  */
@@ -51,9 +54,20 @@ export async function loadMarketScan(db: Database, today: PlainDate, criteria: r
   const periods = universeStoredPeriods(Math.max(...years));
   const [figures, companies, lastRefreshed] = await Promise.all([repo.figures(periods), repo.companies(), repo.lastRetrievedAt()]);
   const grouped = byCompany(figures);
-  if (criteria.length === 0) return { year, lastRefreshed, companyCount: grouped.size, rows: [] };
-
   const names = new Map(companies.map((c) => [c.cik, c]));
+  // SEC filers include loan and securitisation trusts nobody can buy on an exchange.
+  let unlistedCount: number | null = null;
+  if (companies.some((c) => universeListing(c) !== null)) {
+    unlistedCount = 0;
+    for (const cik of [...grouped.keys()]) {
+      const company = names.get(cik);
+      if (company && universeListing(company) !== null) continue;
+      grouped.delete(cik);
+      unlistedCount += 1;
+    }
+  }
+  if (criteria.length === 0) return { year, lastRefreshed, companyCount: grouped.size, unlistedCount, rows: [] };
+
   const skipped = new Map<string, readonly string[]>();
   const rows: ScreenRow[] = [];
   for (const [cik, list] of grouped) {
@@ -73,6 +87,7 @@ export async function loadMarketScan(db: Database, today: PlainDate, criteria: r
     year,
     lastRefreshed,
     companyCount: grouped.size,
+    unlistedCount,
     rows: results.map((result) => ({
       company: names.get(result.securityId) ?? { cik: result.securityId, name: `CIK ${result.securityId}`, ticker: null, exchange: null },
       result,

@@ -21,11 +21,16 @@ export interface UniverseSource {
  * Monthly job (issue #203): every US filer's key figures for the last two
  * complete calendar years from SEC's free frames API, plus SEC's list of
  * tickers and exchanges. Feeds the whole-market screen on the Discover page.
- * One failed frame is reported and the rest still run.
+ * One failed frame is reported and the rest still run. Each download is its own
+ * step, so a run cut off by the hosting time limit carries on where it stopped.
+ *
+ * The figures can arrive first from SEC's quarterly data sets (#241), which
+ * carry no tickers. Without tickers no company counts as listed and discovery
+ * finds nobody, so while no listing is stored the list is read on any day.
  */
 export function syncUniverseHandler(deps: {
   source: () => UniverseSource;
-  universe: Pick<UniverseRepository, "saveCompanies" | "ensureCompanies" | "saveFigures">;
+  universe: Pick<UniverseRepository, "saveCompanies" | "ensureCompanies" | "saveFigures" | "hasListings">;
   /** Run on any day (tests and hand-run checks); otherwise on the first Saturday of the month. */
   anyDay?: boolean;
   now?: () => Date;
@@ -34,37 +39,43 @@ export function syncUniverseHandler(deps: {
     const payload = ctx.job.payload as { day?: unknown } | null;
     if (typeof payload?.day !== "string") throw new PermanentJobError("sync-universe payload needs a day (YYYY-MM-DD)");
     const day = plainDate(payload.day);
-    if (!deps.anyDay && !isFirstSaturday(day)) return { day, skipped: "Runs on the first Saturday of each month." };
+    const full = deps.anyDay || isFirstSaturday(day);
+    if (!full && (await deps.universe.hasListings())) return { day, skipped: "Runs on the first Saturday of each month." };
 
     const source = deps.source();
     const now = deps.now?.() ?? new Date();
+    const companies = await ctx.step("listings", async () => {
+      const listings = await source.listings();
+      return deps.universe.saveCompanies(
+        listings.data.map((l) => ({ cik: l.cik, name: l.name, ticker: l.ticker, exchange: l.exchange })),
+        now,
+      );
+    });
+    if (!full) return { day, companies, listingsOnly: "No tickers were stored yet, so SEC's list was read early. Figures follow on the first Saturday." };
+
     const year = latestCompleteYear(day);
     const years = [year - 1, year];
-    const listings = await source.listings();
-    const companies = await deps.universe.saveCompanies(
-      listings.data.map((l) => ({ cik: l.cik, name: l.name, ticker: l.ticker, exchange: l.exchange })),
-      now,
-    );
-
     const frames: Record<string, { rows: number; written: number } | { failed: string }> = {};
     for (const request of universeSyncRequests(year)) {
       const key = `${request.concept} ${request.period}`;
       try {
-        const { data } = await source.frame(request.concept, request.unit, request.period);
-        await deps.universe.ensureCompanies(data.rows.map((r) => ({ cik: r.cik, name: r.entityName })), now);
-        const written = await deps.universe.saveFigures(
-          data.rows.map((r) => ({
-            cik: r.cik,
-            metric: request.metric,
-            concept: request.concept,
-            period: request.period,
-            periodEnd: r.end,
-            value: r.value.toString(),
-            accession: r.accession,
-          })),
-          now,
-        );
-        frames[key] = { rows: data.rows.length, written };
+        frames[key] = await ctx.step(key, async () => {
+          const { data } = await source.frame(request.concept, request.unit, request.period);
+          await deps.universe.ensureCompanies(data.rows.map((r) => ({ cik: r.cik, name: r.entityName })), now);
+          const written = await deps.universe.saveFigures(
+            data.rows.map((r) => ({
+              cik: r.cik,
+              metric: request.metric,
+              concept: request.concept,
+              period: request.period,
+              periodEnd: r.end,
+              value: r.value.toString(),
+              accession: r.accession,
+            })),
+            now,
+          );
+          return { rows: data.rows.length, written };
+        });
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
         frames[key] = { failed: error.message };

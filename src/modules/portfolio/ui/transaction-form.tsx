@@ -162,7 +162,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         <p className="text-xs text-muted">You keep the shares you hold. The new shares take the stated % of their cost base and keep the original purchase dates (demerger roll-over). Without roll-over they count as bought on the implementation date.</p>
       )}
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}

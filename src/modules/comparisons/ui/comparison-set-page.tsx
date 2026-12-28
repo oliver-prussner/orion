@@ -24,7 +24,7 @@ const DIMENSION_LABELS: Record<Dimension, string> = {
 
 export function ComparisonSetPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/comparisons" className="underline">
           Comparisons
@@ -57,7 +57,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   return (
     <div className="mt-4 flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{view.set.name}</h1>
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{view.set.name}</h1>
         {view.set.purpose && <p className="mt-2 text-muted">{view.set.purpose}</p>}
       </div>
 
@@ -94,7 +94,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
 
 function ConclusionPanel({ conclusion, label }: { conclusion: Conclusion; label: Map<string, string> }) {
   return (
-    <section aria-labelledby="conclusion" className="rounded border border-border p-4">
+    <section aria-labelledby="conclusion" className="card p-4">
       <h2 id="conclusion" className="text-lg font-semibold">
         Conclusion <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-xs font-normal">Analytical inference</span>
       </h2>

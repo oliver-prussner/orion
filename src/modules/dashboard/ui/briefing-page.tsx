@@ -11,13 +11,13 @@ import { PicksTrackRecord } from "./picks-track-record";
 /** Weekly briefing (issue #200, free part): the last seven days for what ollie holds and watches, from stored data. */
 export function BriefingPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/" className="underline">
           Dashboard
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Weekly briefing</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Weekly briefing</h1>
       <p className="mt-2 text-muted">
         The last seven days for the companies you hold or watch: price moves, announcements and filings, theses that need attention, research reviews due and
         your idea pipeline. Built from Orion&rsquo;s stored data only. A weekly Claude session can read the same briefing through the Orion connector and draft
@@ -31,7 +31,7 @@ export function BriefingPage() {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="mt-8 rounded border border-border p-4 text-sm">{children}</p>;
+  return <p className="mt-8 card p-4 text-sm">{children}</p>;
 }
 
 async function Content() {
@@ -76,7 +76,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
                 <Link href={`/research/security/${t.securityId}`} className="font-medium underline">
                   {t.code}
                 </Link>{" "}
-                <span className={t.health === "broken" ? "text-red-600 dark:text-red-400" : undefined}>{t.health === "broken" ? "Broken" : "On watch"}</span>: {t.detail}
+                <span className={t.health === "broken" ? "text-negative" : undefined}>{t.health === "broken" ? "Broken" : "On watch"}</span>: {t.detail}
               </li>
             ))}
           </ul>

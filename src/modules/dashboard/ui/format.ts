@@ -17,5 +17,5 @@ export function percent(fraction: Decimal, places = 1): string {
 /** Text colour class for a gain or loss. */
 export function tone(value: Decimal): string {
   if (value.isZero()) return "";
-  return value.isNegative() ? "text-red-600 dark:text-red-400" : "text-emerald-700 dark:text-emerald-400";
+  return value.isNegative() ? "text-negative" : "text-positive";
 }

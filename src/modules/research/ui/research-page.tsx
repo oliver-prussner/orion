@@ -19,8 +19,8 @@ import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 
 export function ResearchPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{researchModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{researchModule.label}</h1>
       <p className="mt-2 text-muted">{researchModule.summary}</p>
       <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-sm">
@@ -174,7 +174,7 @@ function ReportTable({ reports, today }: { reports: ReportListItem[]; today: str
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 /** Held and watched companies whose work predates results, a big announcement or a 10% move. */
@@ -193,7 +193,7 @@ function StaleQueue({ items }: { items: readonly StaleItem[] }) {
       ) : (
         <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
           {items.map((s) => (
-            <li key={s.securityId} className="rounded-lg border border-border px-4 py-3">
+            <li key={s.securityId} className="card px-4 py-3">
               <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
                 {s.code}
               </Link>{" "}

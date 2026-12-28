@@ -13,13 +13,13 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  */
 export function ProofGatePage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Is Orion worth paying for?</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Is Orion worth paying for?</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Orion runs on free sources until it proves it helps your decisions. These are the targets for the proof period, set as editable defaults (decision D-037). Meeting measures 1
         to 4 only allows the first paid step to be proposed; each paid service still needs your approval. The alert measure counts only once Orion raises alerts from news
@@ -56,7 +56,7 @@ async function ProofGateContent() {
         {gate.measures.map((m) => (
           <Measure key={m.number} measure={m} />
         ))}
-        <li className="rounded-lg border border-border px-4 py-3">
+        <li className="card px-4 py-3">
           <p className="font-medium">5. Time spent reviewing</p>
           <p className="mt-1 text-sm text-muted">Your judgement at the end of the period: does Orion save or justify the time you spend on it? Orion does not measure this.</p>
         </li>
@@ -87,12 +87,12 @@ function Measure({ measure }: { measure: ProofMeasure }) {
   const met = measure.status === "met";
   const label = met ? "Met" : measure.status === "not_measured" ? "Not measured yet" : "Not yet";
   return (
-    <li className="rounded-lg border border-border px-4 py-3">
+    <li className="card px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">
           {measure.number}. {measure.title}
         </span>
-        <span className={`rounded border px-1.5 text-xs ${met ? "border-green-600 text-green-700 dark:text-green-400" : "border-border text-muted"}`}>{label}</span>
+        <span className={`rounded border px-1.5 text-xs ${met ? "border-positive text-positive" : "border-border text-muted"}`}>{label}</span>
       </div>
       <p className="mt-1 text-sm">{measure.progress}</p>
       <p className="text-xs text-muted">Target: {measure.target}</p>

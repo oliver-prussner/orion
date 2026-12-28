@@ -12,13 +12,13 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 /** Investment policy (Stage C decision quality, issue #189): ollie's goals and limits, checked against today's holdings. */
 export function PolicyPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Investment policy</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Investment policy</h1>
       <p className="mt-2 text-muted">
         Your goals and limits, written down once so every decision can be checked against them. Each change is kept as a new version.
       </p>
