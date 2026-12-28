@@ -45,7 +45,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -267,6 +267,8 @@ describe("Orion connector tools", () => {
     if (!after.ok) throw new Error("coverage failed");
     const stored = (after.result as { companies: { security: string; stored: unknown; next: string | null }[] }).companies.find((c) => c.security === "ASX:EGX");
     expect(stored).toEqual(expect.objectContaining({ stored: { providers: ["company-report"], years: 1, latestYearEnd: "2026-06-30" }, next: null }));
+    // Only revenue is stored, so the figures behind the score say which line they need.
+    expect((stored as { notMeasured?: unknown }).notMeasured).toEqual(expect.arrayContaining([{ figure: "Operating (EBIT) margin", reason: "Operating income not reported for FY2026." }]));
     expect(await call(BOB, "list_statement_coverage")).toMatchObject({ ok: true, result: { companies: [], total: 0 } });
   });
 

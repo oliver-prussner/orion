@@ -11,9 +11,11 @@ import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
+import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { saveAllScoreDraftsAction } from "./score-actions";
+import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 
 export function ResearchPage() {
   return (
@@ -56,7 +58,7 @@ export function ResearchPage() {
   );
 }
 
-/** How long the page keeps showing scores saved from proposals. */
+/** How long the page keeps showing scores and theses saved from proposals. */
 const SAVED_SHOWN_MS = 7 * 24 * 3600 * 1000;
 
 async function ResearchContent() {
@@ -66,20 +68,26 @@ async function ResearchContent() {
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const scoreDraftsRepo = scoreDraftsRepository(db, user.id);
-  const [reports, stale, scoreDrafts, savedDrafts] = await Promise.all([
+  const thesisDraftsRepo = thesisDraftsRepository(db, user.id);
+  const lately = new Date(new Date().getTime() - SAVED_SHOWN_MS);
+  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses] = await Promise.all([
     researchRepository(db, user.id).listReports(),
     loadStaleResearch(db, user.id, today),
     scoreDraftsRepo.pending(),
-    scoreDraftsRepo.usedSince(new Date(new Date().getTime() - SAVED_SHOWN_MS)),
+    scoreDraftsRepo.usedSince(lately),
+    thesisDraftsRepo.pending(),
+    thesisDraftsRepo.savedSince(lately),
   ]);
   const [draftLabels, scores] = await Promise.all([
-    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts].map((d) => d.securityId))]),
+    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses].map((d) => d.securityId))]),
     scoreRunsRepository(db, user.id).latestBySecurity([...new Set(savedDrafts.map((d) => d.securityId))]),
   ]);
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
     <div className="mt-8 flex flex-col gap-10">
+      <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />
+      <SavedTheses drafts={savedTheses} labels={labels} />
       <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />
       <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
       <StaleQueue items={stale} />

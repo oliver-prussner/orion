@@ -6,7 +6,8 @@ import { ManualCheckForm } from "./journal-forms";
 const HEALTH: Record<string, string> = { intact: "Intact", watch: "Watch", broken: "Broken" };
 const STATUS: Record<string, string> = { pass: "holds", fail: "fails", unknown: "not checked yet" };
 
-function rule(ind: Extract<ThesisIndicator, { kind: "metric" }>): string {
+/** An indicator's threshold in words. */
+export function indicatorRule(ind: Extract<ThesisIndicator, { kind: "metric" }>): string {
   const metric = thesisMetric(ind.metric);
   const t = metric?.measure === "ratio" ? `${toDecimal(ind.threshold).times(100).toString()}%` : metric?.measure === "percent" ? `${ind.threshold}%` : ind.threshold;
   return `${metric?.label ?? ind.metric} ${ind.comparator === "at_least" ? "at least" : "at most"} ${t}`;
@@ -51,7 +52,7 @@ export function ThesisStructure({ thesisId, state, sellConditions }: { thesisId:
                     {indicator.label}: {STATUS[status]}
                   </span>
                   <span className="text-muted">
-                    {indicator.kind === "metric" ? ` · ${rule(indicator)}` : " · your own check"}
+                    {indicator.kind === "metric" ? ` · ${indicatorRule(indicator)}` : " · your own check"}
                     {check ? ` · ${shown(indicator, check.value)}${check.period ? ` (${check.period})` : ""} checked ${check.checkedAt.toISOString().slice(0, 10)}` : ""}
                     {check?.note ? ` · ${check.note}` : ""}
                   </span>

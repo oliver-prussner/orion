@@ -15,6 +15,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_relationships` | A company's links (competitors, suppliers, customers, exposures, directors) with sources and dates, and related listed companies | No |
 | `get_daily_digest` | Unread alerts of the last seven days that ask for ollie: act now first, then review today, each with why it fired (D-041) | No |
 | `get_weekly_briefing` | The last seven days for holdings and watched companies: headlines, theses needing attention, events, price moves, reviews due, ideas (#200) | No |
+| `get_portfolio_review` | The last 1 to 12 months (3 by default): result against the index, each holding's part, trades with and without a recorded reason, policy limits, thesis health, and what needs a decision (#116) | No |
 | `get_what_changed` | One company's "What changed" timeline for the last year, each item labelled fact, guidance, estimate or speculation with its source, and what is new since ollie last marked it read | No |
 | `get_source_track_record` | Which publishers cited in research proved right: per publisher, forward-looking claims that came true, partly or not (hit rate from 3 settled), and how many claims held up when ollie checked them | No |
 | `list_signals` | The newest early signals with the range that usually follows, the study behind it and why it may be wrong, and how each kind of signal has turned out | No |
@@ -35,6 +36,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_valuation_draft` | Values proposed DCF inputs and saves them as a draft; ollie opens it in the valuation form and saves it as a version, or discards it (#249) | Draft only |
 | `get_score_instructions` | The quality and opportunity score templates: rubric levels to judge, metric units, and the factors Orion works out itself | Read only |
 | `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it | Draft only |
+| `save_thesis_draft` | Proposes a thesis for one researched company (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria); ollie saves or discards it (D-064) | Draft only |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |

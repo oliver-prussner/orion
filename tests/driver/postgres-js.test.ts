@@ -103,6 +103,7 @@ describe.skipIf(!serverUrl)("repositories through postgres.js on a real Postgres
     const between = await prices.closesBetween([securityId], "2026-12-18" as PlainDate, "2026-12-19" as PlainDate);
     expect(between.map((c) => c.date)).toEqual(["2026-12-17", "2026-12-18"]);
     expect(await prices.syncTargets("eodhd")).toEqual([]);
+    expect(await prices.syncTargets("eodhd", { exchangeCode: "ASX", ticker: "IVV" })).toEqual([]);
   });
 
   it("runs the other raw-SQL reads without driver errors", async () => {

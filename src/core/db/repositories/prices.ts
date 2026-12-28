@@ -111,8 +111,9 @@ export function pricesRepository(db: Database) {
      * Securities worth pricing, across all users (server job only): anything in
      * a portfolio transaction comes first, then anything on a watchlist; within
      * each, the longest without a stored close first. Delisted securities are left out.
+     * `comparison` is priced like a holding as soon as anyone has a transaction.
      */
-    async syncTargets(provider: ProviderId): Promise<PriceSyncTarget[]> {
+    async syncTargets(provider: ProviderId, comparison?: { exchangeCode: string; ticker: string }): Promise<PriceSyncTarget[]> {
       const result = await db.execute<SyncTargetRow>(sql`
         with used as (
           select security_id, true as held from transactions where security_id is not null
@@ -123,6 +124,9 @@ export function pricesRepository(db: Database) {
           union all select security_id, false from valuation_versions
           -- Account benchmarks need daily prices like holdings (risk figures).
           union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
+          -- The market every portfolio is compared with, once there is a portfolio.
+          ${comparison ? sql`union all select s.id, true from securities s join exchanges e on e.id = s.exchange_id
+            where e.code = ${comparison.exchangeCode} and s.ticker = ${comparison.ticker} and exists (select 1 from transactions)` : sql``}
           -- Recorded picks and their benchmarks are measured later (D-052).
           union all select security_id, false from pick_records
           union all select benchmark_security_id, false from pick_records where benchmark_security_id is not null
@@ -150,6 +154,8 @@ export function pricesRepository(db: Database) {
         join securities s on s.id = w.security_id
         join exchanges e on e.id = s.exchange_id
         where s.status = 'active'
+          -- A company taken over stops trading, so asking again every day only spends calls. A month covers late closes.
+          and not exists (select 1 from transactions t where t.type = 'takeover' and t.security_id = s.id and t.trade_date < current_date - 30)
         -- Spend calls by coverage tier (issue #253): held first, then covered companies (researched, valued or
         -- pinned covered by any user), then the stalest; companies pinned to "universe" by every user go last.
         order by w.held desc,

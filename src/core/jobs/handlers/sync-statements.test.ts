@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
+import { SEC_LINES_CHANGED_AT } from "@/core/marketdata";
 import { statementsDue } from "./sync-statements";
 
 const at = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -24,5 +25,13 @@ describe("statementsDue", () => {
     expect(statementsDue({ lastRetrievedAt: at("2026-06-01"), latestAnnualPeriodEnd: plainDate("2026-05-31") }, at("2026-11-28"))).toBe(true);
     expect(statementsDue({ lastRetrievedAt: at("2026-12-10"), latestAnnualPeriodEnd: null }, at("2026-12-18"))).toBe(false);
     expect(statementsDue({ lastRetrievedAt: at("2026-12-01"), latestAnnualPeriodEnd: null }, at("2026-12-18"))).toBe(true);
+  });
+
+  it("reads a company again once after Orion learns to read more lines", () => {
+    const changed = SEC_LINES_CHANGED_AT.getTime();
+    const hour = 60 * 60 * 1000;
+    const target = (ms: number) => ({ lastRetrievedAt: new Date(ms), latestAnnualPeriodEnd: plainDate("2026-09-30") });
+    expect(statementsDue(target(changed - hour), new Date(changed + hour))).toBe(true);
+    expect(statementsDue(target(changed + hour), new Date(changed + 2 * hour))).toBe(false);
   });
 });

@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { axeBuilder } from "./axe";
 import { securityCode } from "./codes";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up data only.
@@ -36,7 +37,27 @@ test.describe("phone width", () => {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
       expect(overflow).toBeLessThanOrEqual(1);
     });
+
+    test(`${path} can be scrolled by keyboard wherever it scrolls`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      // Boxes are marked shortly after the page settles, so ask again until they are.
+      await expect
+        .poll(async () => (await (await axeBuilder(page)).withRules(["scrollable-region-focusable"]).analyze()).violations.flatMap((v) => v.nodes.map((n) => n.target.join(" "))))
+        .toEqual([]);
+    });
   }
+
+  test("arrow keys scroll a wide table, which is a keyboard stop only while it overflows", async ({ page }) => {
+    await page.goto("/settings");
+    const table = page.getByRole("table", { name: "Data providers" });
+    await expect(table).toHaveAttribute("tabindex", "0");
+    await table.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(() => table.evaluate((t) => t.scrollLeft)).toBeGreaterThan(0);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await expect(table).not.toHaveAttribute("tabindex");
+  });
 });
 
 test("a company page has jump links to its sections and to its valuation", async ({ page }) => {

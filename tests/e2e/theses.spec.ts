@@ -60,3 +60,42 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   await page.goto("/");
   await expect(page.getByRole("link", { name: new RegExp(`${code}: thesis pillar broken \\(Main contract renewed\\)`) })).toBeVisible({ timeout: 20_000 });
 });
+
+test("theses proposed through the connector are saved with one button from Research", async ({ page }) => {
+  const code = securityCode("U");
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  let securityId: string;
+  try {
+    const [security] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${code}, 'Drafted Thesis Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`;
+    securityId = security!.id;
+    await sql`
+      insert into thesis_drafts (user_id, security_id, statement, would_change_my_mind, sell_conditions, pillars, proposer)
+      values (${process.env.ORION_E2E_USER_ID!}, ${securityId}, 'The made-up mine opens on time.', 'The permit is refused.', 'Sell if refused.',
+        ${sql.json([{ title: "Permit granted", killCriteria: "Not granted by June 2027.", indicators: [{ key: crypto.randomUUID(), kind: "manual", label: "Permit on track" }] }])},
+        'Claude via the Orion connector')`;
+  } finally {
+    await sql.end();
+  }
+
+  // The company page shows the proposal in full, not as ollie's thesis.
+  await page.goto(`/research/security/${securityId}`);
+  const proposed = page.getByRole("group", { name: "Proposed thesis" });
+  await expect(proposed).toContainText("It is not your thesis until you save it.");
+  await expect(page.getByText("No thesis yet.")).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/research");
+  const form = page.getByRole("form", { name: "Save all proposed theses" });
+  await expect(form.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
+  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="thesis-drafts"]').analyze();
+  expect(axe.violations).toEqual([]);
+  await form.getByRole("button", { name: /^Save (all \d+ as my theses|as my thesis)$/ }).click();
+  await expect(page.getByRole("heading", { name: "Theses you saved this week" })).toBeInViewport();
+  await expect(form).toHaveCount(0);
+
+  await page.goto(`/research/security/${securityId}`);
+  await expect(page.getByText("Thesis health: Watch")).toBeVisible();
+  await expect(page.getByRole("group", { name: "Proposed thesis" })).toHaveCount(0);
+});
