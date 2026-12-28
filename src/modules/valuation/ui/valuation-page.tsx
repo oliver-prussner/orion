@@ -34,10 +34,10 @@ export function ValuationPage({ searchParams }: { searchParams: SearchParams }) 
 function Waiting() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-      <span className="waiting h-8 w-40 rounded bg-surface" />
-      <span className="waiting mt-2 h-24 w-full rounded-lg bg-surface" />
-      <span className="waiting h-24 w-full rounded-lg bg-surface" />
-      <span className="waiting h-24 w-full rounded-lg bg-surface" />
+      <span className="waiting h-8 w-40" />
+      <span className="waiting mt-2 h-24 w-full" />
+      <span className="waiting h-24 w-full" />
+      <span className="waiting h-24 w-full" />
     </div>
   );
 }
@@ -127,7 +127,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
       <PageTitle title={valuationModule.label}>What each company is worth, and how far its price is from that.</PageTitle>
       {waiting.length > 0 && (
         <section aria-labelledby="waiting-heading" className="card p-4 pb-1 text-[0.9375rem]">
-          <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention">Waiting for you</span>
+          <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention-ink">Waiting for you</span>
           <h2 id="waiting-heading" className="mt-2 text-lg font-semibold">
             {waiting.length} proposed {waiting.length === 1 ? "valuation" : "valuations"} to check
           </h2>

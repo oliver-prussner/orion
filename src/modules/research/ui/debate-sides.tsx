@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ReactNode } from "react";
+import { Segments } from "@/lib/ui/segments";
 
 const SIDES = ["Bull rebuttal", "Bear reply"] as const;
 
@@ -22,17 +23,8 @@ export function DebateSides({ label, bull, bear }: { label: string; bull: ReactN
 
   return (
     <div>
-      <div role="group" aria-label={label} className="relative grid grid-cols-2 rounded-lg bg-surface p-0.5 md:hidden">
-        <span
-          aria-hidden
-          className="absolute inset-y-0.5 left-0.5 w-[calc(50%-2px)] rounded-md bg-card ring-1 ring-border transition-transform duration-150 ease-[cubic-bezier(.2,0,0,1)]"
-          style={{ transform: `translateX(${side * 100}%)` }}
-        />
-        {SIDES.map((name, i) => (
-          <button key={name} type="button" aria-pressed={side === i} onClick={() => show(i)} className={`relative min-h-11 text-[0.9375rem] font-semibold transition-colors duration-150 ${side === i ? "text-foreground" : "text-muted"}`}>
-            {name}
-          </button>
-        ))}
+      <div className="md:hidden">
+        <Segments label={label} options={SIDES.map((name, i) => ({ id: String(i), label: name }))} value={String(side)} onChange={(i) => show(Number(i))} />
       </div>
       <div
         ref={track}

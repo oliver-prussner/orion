@@ -7,12 +7,12 @@ import { shortDate } from "@/lib/ui/dates";
 export function ReadingSkeleton() {
   return (
     <div role="status" aria-label="Loading" className="flex flex-col gap-3">
-      <span className="waiting h-4 w-24 rounded bg-surface" />
-      <span className="waiting h-8 w-3/4 rounded bg-surface" />
-      <span className="waiting mt-2 h-20 w-full rounded-lg bg-surface" />
-      <span className="waiting mt-4 h-4 w-full rounded bg-surface" />
-      <span className="waiting h-4 w-11/12 rounded bg-surface" />
-      <span className="waiting h-4 w-4/5 rounded bg-surface" />
+      <span className="waiting h-4 w-24" />
+      <span className="waiting h-8 w-3/4" />
+      <span className="waiting mt-2 h-20 w-full" />
+      <span className="waiting mt-4 h-4 w-full" />
+      <span className="waiting h-4 w-11/12" />
+      <span className="waiting h-4 w-4/5" />
     </div>
   );
 }
@@ -29,7 +29,7 @@ export function Facts({ items }: { items: readonly Fact[] }) {
       {items.map((f) => (
         <div key={f.label} className="bg-card px-4 py-3">
           <dt className="text-[0.84375rem] text-muted">{f.label}</dt>
-          <dd className="figure mt-0.5 font-semibold tabular-nums">{f.value}</dd>
+          <dd className="mt-0.5 font-semibold tabular-nums">{f.value}</dd>
         </div>
       ))}
     </dl>
@@ -57,7 +57,7 @@ export function Jumps({ links }: { links: readonly { id: string; label: string }
 export function WaitingLink({ to, children }: { to: string; children: ReactNode }) {
   return (
     <a href={`#${to}`} className="card flex flex-col items-start gap-1.5 px-4 py-3 text-[0.9375rem] md:flex-row md:items-center md:gap-3">
-      <span className="shrink-0 rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention">Waiting for you</span>
+      <span className="shrink-0 rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention-ink">Waiting for you</span>
       <span>{children}</span>
     </a>
   );
@@ -67,7 +67,7 @@ export function WaitingLink({ to, children }: { to: string; children: ReactNode 
 export function WaitingCard({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="card flex scroll-mt-4 flex-col items-start gap-3 p-4">
-      <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention">Waiting for you</span>
+      <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention-ink">Waiting for you</span>
       <h2 id={id} className="text-lg font-semibold">
         {title}
       </h2>

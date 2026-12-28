@@ -1,16 +1,18 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireUserDb } from "@/core/auth/require-user-db";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
-import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
+import { companyHref } from "@/lib/company-links";
+import { shortDate } from "@/lib/ui/dates";
+import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
 import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
 import { statementsDataSource } from "../services/statements-data-source";
-import { SideBySideTable } from "./side-by-side-table";
 import { deleteComparisonAction } from "./actions";
-import { Notice } from "./notice";
-import { requireUserDb } from "@/core/auth/require-user-db";
+import { SideBySideTable } from "./side-by-side-table";
 
 const DIMENSION_LABELS: Record<Dimension, string> = {
   profitability: "Profitability",
@@ -24,16 +26,29 @@ const DIMENSION_LABELS: Record<Dimension, string> = {
 
 export function ComparisonSetPage({ params }: { params: Promise<{ id: string }> }) {
   return (
-    <section className="page">
-      <p className="text-sm">
-        <Link href="/comparisons" className="underline">
-          Comparisons
-        </Link>
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+    <div className="page">
+      <Suspense
+        fallback={
+          <div role="status" aria-label="Loading" className="flex flex-col gap-4">
+            <span className="waiting h-4 w-24" />
+            <span className="waiting h-8 w-56" />
+            <span className="waiting mt-2 h-28 w-full" />
+            <span className="waiting h-64 w-full" />
+          </div>
+        }
+      >
         <SetContent params={params} />
       </Suspense>
-    </section>
+    </div>
+  );
+}
+
+function Problem({ children }: { children: string }) {
+  return (
+    <>
+      <BackLink href="/comparisons" label="Comparisons" />
+      <Empty>{children}</Empty>
+    </>
   );
 }
 
@@ -41,12 +56,12 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   await connection();
   const { id } = await params;
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  if (!ctx.ok) return <Problem>{ctx.message}</Problem>;
   const { db, user } = ctx;
   const view = /^[0-9a-f-]{36}$/i.test(id) ? await comparisonsRepository(db, user.id).getSet(id) : null;
-  if (!view) return <Notice>That comparison does not exist.</Notice>;
+  if (!view) return <Problem>That comparison does not exist.</Problem>;
 
-  const companies = view.members.map((m) => ({ securityId: m.security.id, label: `${m.exchangeCode}:${m.security.ticker}` }));
+  const companies = view.members.map((m) => ({ securityId: m.security.id, label: `${m.exchangeCode}:${m.security.ticker}`, short: m.security.ticker, name: m.security.name }));
   // Figures: annual statements as reported (B6) and the finance library's ratios.
   const result = await buildComparison(companies, statementsDataSource(financialStatementsRepository(db)));
   const label = new Map(companies.map((c) => [c.securityId, c.label]));
@@ -55,71 +70,77 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   const columns = await loadSideBySide(db, user.id, shown.map((c) => c.securityId), today);
 
   return (
-    <div className="mt-4 flex flex-col gap-8">
-      <div>
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{view.set.name}</h1>
-        {view.set.purpose && <p className="mt-2 text-muted">{view.set.purpose}</p>}
-      </div>
-
-      <div>
-        <h2 className="mb-2 text-lg font-semibold">Companies</h2>
-        <ol aria-label="Companies" className="list-decimal pl-5 text-sm">
-          {view.members.map((m, i) => (
-            <li key={m.member.id}>
-              {m.exchangeCode}:{m.security.ticker} <span className="text-muted">{m.security.name}</span>
-              {i === 0 && <span className="text-muted"> (anchors the financial years)</span>}
-            </li>
+    <div className="flex flex-col gap-7">
+      <PageTitle title={view.set.name} back={{ href: "/comparisons", label: "Comparisons" }}>
+        {view.set.purpose}
+      </PageTitle>
+      <ConclusionCard conclusion={result.assessment.conclusion} names={new Map(companies.map((c) => [c.securityId, c.name]))} />
+      <Section title="Side by side">
+        <SideBySideTable companies={shown} columns={columns} today={today} />
+        {companies.length > SIDE_BY_SIDE_MAX && <p className="mt-2 text-sm text-muted">This table has the first {SIDE_BY_SIDE_MAX} companies; the reported figures below have all of them.</p>}
+      </Section>
+      {result.rows.length > 0 && <Metrics result={result} short={new Map(companies.map((c) => [c.securityId, c.short]))} />}
+      <Section title="Companies">
+        <List label="Companies">
+          {companies.map((c, i) => (
+            <LinkRow key={c.securityId} href={companyHref(c.securityId)} title={c.name} detail={`${c.label}${i === 0 ? ", sets the financial years" : ""}`} />
           ))}
-        </ol>
-      </div>
-
-      <SideBySideTable companies={shown} columns={columns} today={today} />
-      {companies.length > SIDE_BY_SIDE_MAX && (
-        <p className="-mt-6 text-xs text-muted">Side by side shows the first {SIDE_BY_SIDE_MAX} companies; the financial comparison below covers all of them.</p>
-      )}
-
-      <ConclusionPanel conclusion={result.assessment.conclusion} label={label} />
-      <PeriodsTable result={result} label={label} />
-      {result.rows.length > 0 && <MetricsTable result={result} />}
-
-      <form action={deleteComparisonAction}>
-        <input type="hidden" name="id" value={view.set.id} />
-        <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
-          Delete comparison
-        </button>
-      </form>
+        </List>
+      </Section>
+      <Fold summary="Financial years compared">
+        <Periods result={result} label={label} />
+      </Fold>
+      <Fold summary="Delete this comparison">
+        <p className="mb-3">The companies and everything stored about them stay in Orion.</p>
+        <form action={deleteComparisonAction}>
+          <input type="hidden" name="id" value={view.set.id} />
+          <button type="submit" className="min-h-11 rounded-lg border border-border-strong px-4 font-semibold text-negative">
+            Delete comparison
+          </button>
+        </form>
+      </Fold>
     </div>
   );
 }
 
-function ConclusionPanel({ conclusion, label }: { conclusion: Conclusion; label: Map<string, string> }) {
+function ConclusionCard({ conclusion: c, names }: { conclusion: Conclusion; names: Map<string, string> }) {
   return (
-    <section aria-labelledby="conclusion" className="card p-4">
-      <h2 id="conclusion" className="text-lg font-semibold">
-        Conclusion <span className="ml-2 rounded border border-border px-1.5 py-0.5 text-xs font-normal">Analytical inference</span>
-      </h2>
-      <div role="status" className="mt-2 text-sm">
-        {conclusion.kind === "strongest" && (
-          <p>
-            {label.get(conclusion.companyId)} is the strongest under these rules: it leads {conclusion.dimensionsLed} of the {conclusion.dimensionsCovered} areas with comparable data.
-          </p>
-        )}
-        {conclusion.kind === "no-clear-leader" && <p>No clear leader: no company leads a majority of the {conclusion.dimensionsCovered} areas with comparable data.</p>}
-        {conclusion.kind === "insufficient-evidence" && (
+    <section aria-label="Conclusion" className="card p-4 text-[0.9375rem]">
+      <div role="status">
+        {c.kind === "strongest" && (
           <>
-            <p>Not enough evidence to say which company is stronger.</p>
-            <ul className="mt-1 list-disc pl-5">
-              {conclusion.reasons.map((r) => (
-                <li key={r}>{r}</li>
-              ))}
-            </ul>
+            <p className="text-sm text-muted">The figures favour</p>
+            <p className="mt-0.5 text-[1.375rem] leading-snug font-semibold">{names.get(c.companyId)}</p>
+            <p className="mt-1">
+              It leads {c.dimensionsLed} of the {c.dimensionsCovered} areas that can be compared.
+            </p>
+          </>
+        )}
+        {c.kind === "no-clear-leader" && (
+          <>
+            <p className="text-[1.375rem] leading-snug font-semibold">No clear leader</p>
+            <p className="mt-1">No company leads most of the {c.dimensionsCovered} areas that can be compared.</p>
+          </>
+        )}
+        {c.kind === "insufficient-evidence" && (
+          <>
+            <p className="text-[1.375rem] leading-snug font-semibold">Not enough evidence yet</p>
+            {c.reasons.map((r) => (
+              <p key={r} className="mt-1">
+                {r}
+              </p>
+            ))}
           </>
         )}
       </div>
-      <p className="mt-3 text-xs text-muted">
-        Rules: the most recent aligned financial year; a metric counts only when every company has it; a company is named only when at least {DEFAULT_ASSESSMENT_RULES.minDimensions} areas and{" "}
-        {DEFAULT_ASSESSMENT_RULES.minMetrics} metrics are comparable and it leads more than half of the areas. Small differences count as ties. This is software applying fixed rules to reported figures, not advice.
-      </p>
+      <details className="mt-2">
+        <summary className="flex min-h-11 items-center font-semibold">How Orion decides</summary>
+        <p className="text-sm text-muted">
+          It uses the most recent year they share, and a metric counts only when every company has it. A company is named only when at least {DEFAULT_ASSESSMENT_RULES.minDimensions} areas and{" "}
+          {DEFAULT_ASSESSMENT_RULES.minMetrics} metrics can be compared and it leads more than half of the areas. Small differences count as ties. This is Orion applying fixed rules to
+          reported figures, not advice.
+        </p>
+      </details>
     </section>
   );
 }
@@ -137,45 +158,37 @@ function flagText(flag: AlignmentFlag, label: Map<string, string>): string {
   }
 }
 
-function PeriodsTable({ result, label }: { result: ComparisonResult; label: Map<string, string> }) {
+function Periods({ result, label }: { result: ComparisonResult; label: Map<string, string> }) {
+  if (result.rows.length === 0) return <p>No financial statements are stored for these companies yet, so there are no years to line up.</p>;
   return (
-    <div>
-      <h2 className="mb-2 text-lg font-semibold">Financial years compared</h2>
-      {result.rows.length === 0 ? (
-        <Notice>No financial statements are stored for these companies yet, so there are no years to line up.</Notice>
-      ) : (
-        <table aria-label="Financial years compared" className="w-full text-left text-sm">
-          <thead>
-            <tr>
-              {result.companies.map((c) => (
-                <th key={c.securityId} className="py-1 pr-4">
-                  {c.label}
-                </th>
-              ))}
-              <th className="py-1">Differences</th>
-            </tr>
-          </thead>
-          <tbody>
-            {result.rows.map((row) => (
-              <tr key={row.anchorEnd} className="border-t border-border align-top">
-                {result.companies.map((c) => {
-                  const p = row.periods.get(c.securityId);
-                  return (
-                    <td key={c.securityId} className="py-1 pr-4">
-                      {p ? `${p.label} (to ${p.periodEnd}, ${p.standard}, ${p.currency})` : "—"}
-                      {p?.source && <span className="block text-xs text-muted">Source: {p.source}</span>}
-                    </td>
-                  );
-                })}
-                <td className="py-1">
-                  {row.flags.length === 0 ? "None" : row.flags.map((f) => <p key={JSON.stringify(f)}>{flagText(f, label)}</p>)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-    </div>
+    <ol aria-label="Financial years compared" className="flex flex-col divide-y divide-border">
+      {result.rows.map((row) => (
+        <li key={row.anchorEnd} className="py-3 first:pt-0">
+          <dl className="flex flex-col gap-2">
+            {result.companies.map((c) => {
+              const p = row.periods.get(c.securityId);
+              return (
+                <div key={c.securityId}>
+                  <dt className="font-semibold">
+                    {c.label}: {p ? p.label : "no year stored"}
+                  </dt>
+                  {p && (
+                    <dd className="text-sm text-muted">
+                      To {shortDate(p.periodEnd)} {p.periodEnd.slice(0, 4)}, {p.standard}, {p.currency}.{p.source && ` From ${p.source}.`}
+                    </dd>
+                  )}
+                </div>
+              );
+            })}
+          </dl>
+          {row.flags.map((f) => (
+            <p key={JSON.stringify(f)} className="mt-2">
+              {flagText(f, label)}
+            </p>
+          ))}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -187,49 +200,52 @@ function formatMetric(key: string, value: Decimal): string {
   return MEASURES.get(key) === "multiple" ? `${value.toFixed(2)}x` : `${value.times(100).toFixed(1)}%`;
 }
 
-function MetricsTable({ result }: { result: ComparisonResult }) {
+function Metrics({ result, short }: { result: ComparisonResult; short: Map<string, string> }) {
   const byKey = new Map(result.assessment.dimensions.flatMap((d) => d.metrics.map((m) => [m.metric.key, m] as const)));
   return (
-    <div>
-      <h2 className="mb-2 text-lg font-semibold">Latest aligned year</h2>
-      <p className="mb-1 text-xs text-muted">Company-reported historical figures; ratios calculated by Orion using the definitions on hover.</p>
-      <p className="mb-2 text-xs text-muted">★ marks the leader on each metric; no star means the companies are within a small margin of each other or a figure is missing.</p>
-      <table aria-label="Metrics" className="w-full text-left text-sm">
-        <thead>
-          <tr>
-            <th className="py-1 pr-4">Area</th>
-            <th className="py-1 pr-4">Metric</th>
-            {result.companies.map((c) => (
-              <th key={c.securityId} className="py-1 pr-4">
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {COMPARISON_METRICS.map((m) => {
-            const cmp = byKey.get(m.key);
-            return (
-              <tr key={m.key} className="border-t border-border">
-                <td className="py-1 pr-4">{DIMENSION_LABELS[m.dimension]}</td>
-                <td className="py-1 pr-4" title={DEFINITIONS.get(m.key)}>
-                  {m.label} <span className="text-xs text-muted">({m.higherIsBetter ? "higher is better" : "lower is better"})</span>
-                </td>
-                {result.companies.map((c) => {
-                  const v = result.values.get(c.securityId)?.get(m.key);
-                  const leads = cmp?.leaders.includes(c.securityId);
-                  return (
-                    <td key={c.securityId} className={leads ? "py-1 pr-4 font-semibold" : "py-1 pr-4"} title={v && v.value === null ? v.reason : undefined}>
-                      {v && v.value !== null ? formatMetric(m.key, v.value) : "—"}
-                      {leads && <span aria-label="leads"> ★</span>}
-                    </td>
-                  );
-                })}
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Section title="Latest year they share">
+      <PhoneTable
+        label="Metrics"
+        columns={["Metric", ...result.companies.map((c) => short.get(c.securityId) ?? c.label)]}
+        rows={COMPARISON_METRICS.map((m) => {
+          const leaders = byKey.get(m.key)?.leaders ?? [];
+          const missing = result.companies.flatMap((c) => {
+            const v = result.values.get(c.securityId)?.get(m.key);
+            return v && v.value === null ? [`${short.get(c.securityId)}: ${v.reason}`] : [];
+          });
+          return {
+            id: m.key,
+            cells: [
+              m.label,
+              ...result.companies.map((c) => {
+                const v = result.values.get(c.securityId)?.get(m.key);
+                if (!v || v.value === null) return "none";
+                return leaders.includes(c.securityId) ? (
+                  <strong key={c.securityId} className="text-positive">
+                    {formatMetric(m.key, v.value)}
+                    <span className="sr-only"> leads</span>
+                  </strong>
+                ) : (
+                  formatMetric(m.key, v.value)
+                );
+              }),
+            ],
+            detail: (
+              <>
+                <p>
+                  {DIMENSION_LABELS[m.dimension]}; {m.higherIsBetter ? "higher is better" : "lower is better"}. {DEFINITIONS.get(m.key)}
+                </p>
+                {missing.map((line) => (
+                  <p key={line} className="mt-1 text-muted">
+                    {line}
+                  </p>
+                ))}
+              </>
+            ),
+          };
+        })}
+      />
+      <p className="mt-2.5 text-sm text-muted">Green leads on that metric. No green means they are too close to call, or a figure is missing. Tap a metric to see what it measures. Reported by the companies; ratios worked out by Orion.</p>
+    </Section>
   );
 }

@@ -19,7 +19,7 @@ function ClaimCheckNote({ check, versionId, label }: { check: ClaimCheckRow; ver
   const waiting = check.status === "pending";
   return (
     <div className="flex flex-col items-start gap-2 rounded-lg bg-surface p-3 text-[0.84375rem]" role="group" aria-label={`Claude's check of claim ${label}`}>
-      {waiting && <span className="rounded bg-attention-surface px-1.5 py-0.5 text-xs font-semibold text-attention">Waiting for you</span>}
+      {waiting && <span className="rounded bg-attention-surface px-1.5 py-0.5 text-xs font-semibold text-attention-ink">Waiting for you</span>}
       <p>
         <span className="font-semibold">Claude: {CHECK_WORDS[check.verdict]}</span>{" "}
         <span className="text-muted">

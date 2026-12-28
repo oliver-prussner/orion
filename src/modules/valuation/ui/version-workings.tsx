@@ -3,8 +3,8 @@ import type { DcfValuationVersion, ExplorerValuationVersion, ValuationVersion } 
 import { groupDigits, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { milestoneValue, type ExplorerMilestones } from "@/core/valuation/explorer-inputs";
 import { Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { SCENARIO_LABELS } from "../services/form-fields";
-import { FigureTable } from "./figure-table";
 import { amount, percent, shareText, unitName } from "./format";
 
 export interface HistoryPoint {
@@ -42,11 +42,18 @@ function Steps({ label, steps }: { label: string; steps: readonly { label: strin
             {s.label}
             {s.detail && <span className="block text-[0.84375rem] font-normal text-muted">{s.detail}</span>}
           </dt>
-          <dd className="shrink-0 tabular-nums">{s.value}</dd>
+          <dd className="figure shrink-0">{s.value}</dd>
         </div>
       ))}
     </dl>
   );
+}
+
+/** One value in the grid; the base case itself is boxed. */
+function sensitivityCell(cell: { value: string } | { error: string }, isBase: boolean): ReactNode {
+  if (!("value" in cell)) return "none";
+  const text = toDecimal(cell.value).toFixed(2);
+  return isBase ? <strong className="-mx-1.5 rounded bg-surface px-1.5 py-1 ring-1 ring-border-strong">{text}</strong> : text;
 }
 
 function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
@@ -62,10 +69,10 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
         <p className="mb-2.5 text-[0.9375rem] text-muted">
           Base case, in {v.currency} {unitName(v.inputs.unit)}.
         </p>
-        <FigureTable
-          caption="Base case forecast and discounting"
+        <PhoneTable
+          label="Base case forecast and discounting"
           columns={["Year", "Revenue", "EBIT", "Free cash", "Worth today"]}
-          rows={base.years.map((y) => ({ id: y.label, head: y.label, cells: [amount(y.revenue), amount(y.ebit), amount(y.freeCashFlow), amount(y.presentValue)] }))}
+          rows={base.years.map((y) => ({ id: y.label, cells: [y.label, amount(y.revenue), amount(y.ebit), amount(y.freeCashFlow), amount(y.presentValue)] }))}
         />
       </Section>
       <Section title="From the forecast to a share">
@@ -93,11 +100,10 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
       </Section>
       <Section title="If the big assumptions are wrong">
         <p className="mb-2.5 text-[0.9375rem] text-muted">Base value per share, by discount rate (down) and {growth ? "growth after the forecast" : "sale multiple"} (across).</p>
-        <FigureTable
-          caption={`Value per share by discount rate and ${growth ? "terminal growth" : "exit multiple"}`}
+        <PhoneTable
+          label={`Value per share by discount rate and ${growth ? "terminal growth" : "exit multiple"}`}
           columns={["Rate", ...o.sensitivity.columns.map((col) => (growth ? percent(col) : `${col}x`))]}
-          rows={o.sensitivity.cells.map((row, i) => ({ id: o.sensitivity.rows[i]!, head: percent(o.sensitivity.rows[i]), cells: row.map((cell) => ("value" in cell ? toDecimal(cell.value).toFixed(2) : "none")) }))}
-          highlight={at}
+          rows={o.sensitivity.cells.map((row, i) => ({ id: o.sensitivity.rows[i]!, cells: [percent(o.sensitivity.rows[i]), ...row.map((cell, j) => sensitivityCell(cell, i === at.row && j === at.cell))] }))}
         />
       </Section>
       <Section title="Every assumption">
@@ -107,10 +113,10 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
             return (
               <div key={s}>
                 <h3 className="mb-2 font-semibold">{SCENARIO_LABELS[s]} case</h3>
-                <FigureTable
-                  caption={`${SCENARIO_LABELS[s]} case assumptions by year`}
+                <PhoneTable
+                  label={`${SCENARIO_LABELS[s]} case assumptions by year`}
                   columns={["Year", "Growth", "EBIT margin", "Tax", "Capex"]}
-                  rows={c.years.map((y) => ({ id: y.label, head: y.label, cells: [percent(y.revenueGrowth), percent(y.ebitMargin), percent(y.taxRate), percent(y.capexToRevenue)] }))}
+                  rows={c.years.map((y) => ({ id: y.label, cells: [y.label, percent(y.revenueGrowth), percent(y.ebitMargin), percent(y.taxRate), percent(y.capexToRevenue)] }))}
                 />
               </div>
             );
@@ -130,18 +136,11 @@ function ExplorerWorkings({ version: v }: { version: ExplorerValuationVersion })
         <p className="mb-2.5 text-[0.9375rem] text-muted">
           In {v.currency} {unitName(i.unit)}. Each is valued as if developed, then weighted by the chance it is.
         </p>
-        <FigureTable
-          caption="Projects, value if developed and chance of development"
+        <PhoneTable
+          label="Projects, value if developed and chance of development"
           columns={["Project", "If developed", "Chance", "Weighted"]}
-          rows={i.assets.map((a) => ({ id: a.name, head: a.name, cells: [amount(a.unriskedValue), percent(a.probability, 0), amount(toDecimal(a.unriskedValue).times(a.probability))] }))}
+          rows={i.assets.map((a) => ({ id: a.name, cells: [a.name, amount(a.unriskedValue), percent(a.probability, 0), amount(toDecimal(a.unriskedValue).times(a.probability))], detail: a.rationale || "No basis given." }))}
         />
-        <ul className="mt-2.5 flex flex-col gap-1.5 text-[0.9375rem]">
-          {i.assets.map((a) => (
-            <li key={a.name}>
-              <span className="font-semibold">{a.name}:</span> <span className="text-muted">{a.rationale || "no basis given"}</span>
-            </li>
-          ))}
-        </ul>
       </Section>
       {i.assets.map((a) => (a.milestones ? <Milestones key={`m-${a.name}`} name={a.name} milestones={a.milestones} /> : null))}
       <Section title="From the projects to a share">
@@ -173,13 +172,12 @@ function Milestones({ name, milestones: m }: { name: string; milestones: Explore
   const v = milestoneValue(name, m, toDecimal(1));
   return (
     <Section title={`${name}, step by step`}>
-      <FigureTable
-        caption={`${name}: milestones at ${percent(m.discountRate)} a year`}
+      <PhoneTable
+        label={`${name}: milestones at ${percent(m.discountRate)} a year`}
         columns={["Phase", "Years", "Passes", "Reached", "Cost today", "Weighted cost"]}
         rows={m.phases.map((p, k) => ({
           id: p.name,
-          head: p.name,
-          cells: [p.yearsFromNow, percent(p.probability, 0), percent(v.phases[k]!.probabilityReached), amount(v.phases[k]!.presentCost), amount(v.phases[k]!.riskedCost)],
+          cells: [p.name, p.yearsFromNow, percent(p.probability, 0), percent(v.phases[k]!.probabilityReached), amount(v.phases[k]!.presentCost), amount(v.phases[k]!.riskedCost)],
         }))}
       />
       <p className="mt-2.5 text-[0.9375rem]">
@@ -196,16 +194,19 @@ function History({ history }: { history: readonly HistoryPoint[] }) {
   const metrics = [...new Set(history.map((h) => h.metric))];
   return (
     <Section title="What the company has reported">
-      <FigureTable
-        caption="Reported history"
+      <PhoneTable
+        label="Reported history"
         columns={["Measure", ...periods]}
         rows={metrics.map((m) => ({
           id: m,
-          head: RATIO_DEFINITIONS.find((d) => d.code === m)?.label ?? m,
-          cells: periods.map((p) => {
-            const value = history.find((h) => h.metric === m && h.fiscalPeriod === p)?.value;
-            return value == null ? "none" : `${value}%`;
-          }),
+          cells: [
+            RATIO_DEFINITIONS.find((d) => d.code === m)?.label ?? m,
+            ...periods.map((p) => {
+              const value = history.find((h) => h.metric === m && h.fiscalPeriod === p)?.value;
+              return value == null ? "none" : `${value}%`;
+            }),
+          ],
+          detail: RATIO_DEFINITIONS.find((d) => d.code === m)?.definition,
         }))}
       />
     </Section>

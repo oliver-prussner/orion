@@ -2,9 +2,9 @@ import { comparablesVersionsRepository, type ComparablesVersion } from "@/core/d
 import type { getDb } from "@/core/db/server";
 import { COMPARABLE_MULTIPLES, MULTIPLE_LABELS, toDecimal, ValuationError, type ComparablesResult } from "@/core/finance";
 import { Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { runComparables, type ComparablesInputs } from "@/core/valuation/comparables-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
-import { FigureTable } from "./figure-table";
 import { saveComparablesAction } from "./actions";
 import { shareText } from "./format";
 import { INPUT } from "./styles";
@@ -141,60 +141,24 @@ function Preview({ inputs, result }: { inputs: ComparablesInputs; result: Compar
           <p>Not enough comparable peers for any measure yet (each needs at least three).</p>
         )}
       </div>
-      <FigureTable
-        caption="Implied value by multiple"
+      <PhoneTable
+        label="Implied value by multiple"
         columns={["Measure", inputs.target.label, "Peers", "Worth"]}
         rows={rows.map(({ m, stats, implied }) => ({
           id: m,
-          head: (
-            <>
+          cells: [
+            <span key="name">
               {MULTIPLE_LABELS[m]}
               <span className="block font-normal whitespace-normal text-muted">
                 {implied.premiumToMedian ? `${pct(toDecimal(String(implied.premiumToMedian)).abs())} ${toDecimal(String(implied.premiumToMedian)).isNegative() ? "below" : "above"} peers` : implied.reason}
               </span>
-            </>
-          ),
-          cells: [implied.targetMultiple ? fmt(implied.targetMultiple, 1) : "none", stats.median ? fmt(stats.median, 1) : "too few", implied.mid ? fmt(implied.mid) : "none"],
+            </span>,
+            implied.targetMultiple ? fmt(implied.targetMultiple, 1) : "none", stats.median ? fmt(stats.median, 1) : "too few", implied.mid ? fmt(implied.mid) : "none",
+          ],
+          detail: <PeerFigures inputs={inputs} result={result} multiple={m} />,
         }))}
       />
-      <details className="card px-4">
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Each peer&apos;s figures</summary>
-        <div className="flex flex-col gap-3 pb-4">
-          {rows.map(({ m, stats, implied }) => (
-            <section key={m} aria-label={`${MULTIPLE_LABELS[m]}, peer by peer`} className="border-t border-border pt-3">
-              <h3 className="font-semibold">{MULTIPLE_LABELS[m]}</h3>
-              <dl className="mt-1 tabular-nums">
-                {inputs.peers.map((p) => {
-                  const v = stats.values.find((x) => x.companyId === p.companyId);
-                  const outlier = stats.outliers.some((o) => o.companyId === p.companyId);
-                  return (
-                    <div key={p.companyId} className="flex justify-between gap-4 py-1">
-                      <dt className="text-muted">{p.label}</dt>
-                      <dd>{v?.value ? `${fmt(v.value, 1)}${outlier ? " (outlier)" : ""}` : result.includedPeers.includes(p.companyId) ? "no meaningful figure" : "not used"}</dd>
-                    </div>
-                  );
-                })}
-                {stats.median && (
-                  <div className="flex justify-between gap-4 py-1">
-                    <dt>Middle half of peers</dt>
-                    <dd>
-                      {fmt(stats.lowerQuartile, 1)} to {fmt(stats.upperQuartile, 1)}
-                    </dd>
-                  </div>
-                )}
-                {implied.mid && (
-                  <div className="flex justify-between gap-4 py-1">
-                    <dt>Worth a share</dt>
-                    <dd>
-                      {fmt(implied.low)} to {fmt(implied.high)}
-                    </dd>
-                  </div>
-                )}
-              </dl>
-            </section>
-          ))}
-        </div>
-      </details>
+      <p className="text-sm text-muted">Tap a measure to see each peer.</p>
       {(result.excludedPeers.length > 0 || inputs.unavailable.length > 0) && (
         <ul aria-label="Peers not used" className="flex flex-col gap-1.5">
           {result.excludedPeers.map((e) => (
@@ -213,5 +177,28 @@ function Preview({ inputs, result }: { inputs: ComparablesInputs; result: Compar
         From the latest annual statements ({inputs.target.fiscalPeriod} for {inputs.target.label}) and last stored prices. It assumes the peers are fairly priced.
       </p>
     </>
+  );
+}
+
+/** One measure, peer by peer. */
+function PeerFigures({ inputs, result, multiple }: { inputs: ComparablesInputs; result: ComparablesResult; multiple: (typeof COMPARABLE_MULTIPLES)[number] }) {
+  const stats = result.statistics.find((s) => s.multiple === multiple)!;
+  const implied = result.implied.find((i) => i.multiple === multiple)!;
+  const lines: [string, string][] = inputs.peers.map((p) => {
+    const v = stats.values.find((x) => x.companyId === p.companyId);
+    const outlier = stats.outliers.some((o) => o.companyId === p.companyId);
+    return [p.label, v?.value ? `${fmt(v.value, 1)}${outlier ? " (outlier)" : ""}` : result.includedPeers.includes(p.companyId) ? "no meaningful figure" : "not used"];
+  });
+  if (stats.median) lines.push(["Middle half of peers", `${fmt(stats.lowerQuartile, 1)} to ${fmt(stats.upperQuartile, 1)}`]);
+  if (implied.mid) lines.push(["Worth a share", `${fmt(implied.low)} to ${fmt(implied.high)}`]);
+  return (
+    <dl>
+      {lines.map(([label, value]) => (
+        <div key={label} className="flex justify-between gap-4 py-1">
+          <dt className="text-muted">{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }

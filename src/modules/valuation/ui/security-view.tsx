@@ -17,6 +17,7 @@ import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valu
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { PageTitle, Section, TabBar } from "@/lib/ui/kit";
+import { SegmentLinks } from "@/lib/ui/segments";
 import { explorerInputsToForm } from "../services/explorer-form";
 import { explorerPrefillFromCashFlows } from "../services/explorer-prefill";
 import { inputsToForm, type FormValues } from "../services/form-inputs";
@@ -159,24 +160,15 @@ export async function SecurityView({
       )}
       {part === "new" && (
         <Section title={names.new} id="new-heading">
-          <nav aria-label="Valuation method" className="grid grid-cols-2 gap-0.5 rounded-lg bg-surface p-0.5 md:max-w-md">
-            {(
-              [
-                ["dcf", "Cash flows"],
-                ["risked_nav", "Explorer"],
-              ] as const
-            ).map(([m, label]) => (
-              <Link
-                key={m}
-                href={`/valuation?security=${securityId}&method=${m}`}
-                scroll={false}
-                aria-current={method === m ? "page" : undefined}
-                className={`flex min-h-11 items-center justify-center rounded-md text-[0.9375rem] font-semibold transition-colors duration-150 ${method === m ? "bg-card text-foreground ring-1 ring-border" : "text-muted"}`}
-              >
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <div className="md:max-w-md">
+            <SegmentLinks
+              label="Valuation method"
+              links={[
+                { href: `/valuation?security=${securityId}&method=dcf`, label: "Cash flows", current: method === "dcf" },
+                { href: `/valuation?security=${securityId}&method=risked_nav`, label: "Explorer", current: method === "risked_nav" },
+              ]}
+            />
+          </div>
           <p className="mt-3 mb-6 max-w-prose text-[0.9375rem] text-muted">
             {openDraft
               ? "Filled from the draft above. Check every assumption and its sources before you save; saving makes it your version."
@@ -222,7 +214,7 @@ function Versions({ versions, shownId }: { versions: readonly ValuationVersion[]
                   {v.changeSummary && `. ${v.changeSummary}`}
                 </span>
               </span>
-              <span className="shrink-0 font-semibold tabular-nums">{shareText(v.baseValuePerShare, v.currency)}</span>
+              <span className="figure shrink-0 font-semibold">{shareText(v.baseValuePerShare, v.currency)}</span>
             </Link>
           </li>
         ))}
@@ -235,7 +227,7 @@ function Versions({ versions, shownId }: { versions: readonly ValuationVersion[]
 function Drafts({ securityId, drafts, openDraftId }: { securityId: string; drafts: readonly ValuationDraft[]; openDraftId?: string }) {
   return (
     <section aria-labelledby="drafts-heading" className="card p-4 text-[0.9375rem]">
-      <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention">Waiting for you</span>
+      <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention-ink">Waiting for you</span>
       <h2 id="drafts-heading" className="mt-2 text-lg font-semibold">
         {drafts.length === 1 ? "A proposed valuation" : `${drafts.length} proposed valuations`}
       </h2>
@@ -249,7 +241,7 @@ function Drafts({ securityId, drafts, openDraftId }: { securityId: string; draft
                 {(["bear", "base", "bull"] as const).map((s) => (
                   <div key={s}>
                     <dt className="text-[0.84375rem] text-muted">{{ bear: "Bear", base: "Base", bull: "Bull" }[s]}</dt>
-                    <dd className="font-semibold">{shareText(outputs.scenarios[s].valuePerShare, outputs.currency)}</dd>
+                    <dd className="figure font-semibold">{shareText(outputs.scenarios[s].valuePerShare, outputs.currency)}</dd>
                   </div>
                 ))}
               </dl>
