@@ -1,20 +1,34 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { axeBuilder } from "./axe";
 import { securityCode } from "./codes";
+
+/** The form is folded away once there is a comparison. */
+async function openForm(page: Page) {
+  await page.goto("/comparisons");
+  const fold = page.getByText("New comparison", { exact: true });
+  await expect(page.getByLabel("Comparison name").or(fold).first()).toBeVisible();
+  if (await fold.isVisible()) await fold.click();
+}
+
+async function deleteIt(page: Page) {
+  await page.getByText("Delete this comparison").click();
+  await page.getByRole("button", { name: "Delete comparison" }).click();
+}
 
 // Needs the e2e database (scripts/e2e/setup-database.sh), which seeds the made-up ASX codes ZZA and ZZB.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("create a comparison, see why it cannot conclude yet, delete it", async ({ page }) => {
   const name = `E2E comparison ${Date.now()}`;
-  await page.goto("/comparisons");
+  await openForm(page);
 
   await page.getByLabel("Comparison name").fill(name);
   await page.getByLabel("Companies").fill("ZZA, NOPE");
   await page.getByRole("button", { name: "Create comparison" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Orion does not know" })).toContainText("ASX:NOPE");
 
+  if (!(await page.getByLabel("Companies").isVisible())) await page.getByText("New comparison", { exact: true }).click();
   await page.getByLabel("Companies").fill("ZZA, ZZB");
   await page.getByRole("button", { name: "Create comparison" }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
@@ -23,7 +37,7 @@ test("create a comparison, see why it cannot conclude yet, delete it", async ({ 
   await expect(conclusion).toContainText("Not enough evidence");
   await expect(conclusion).toContainText("No financial statements are stored yet for ASX:ZZA, ASX:ZZB.");
 
-  await page.getByRole("button", { name: "Delete comparison" }).click();
+  await deleteIt(page);
   await expect(page).toHaveURL(/\/comparisons$/);
   await expect(page.getByRole("link", { name })).toHaveCount(0);
 });
@@ -60,23 +74,28 @@ test("tick a held company, add another by code, and see them side by side", asyn
   }
 
   const name = `Side by side ${Date.now()}`;
-  await page.goto("/comparisons");
+  await openForm(page);
   await page.getByLabel("Comparison name").fill(name);
-  await page.getByRole("group", { name: "Your holdings and watchlists" }).getByLabel(new RegExp(`^${code}`)).check();
+  await page.getByRole("group", { name: "You hold" }).getByLabel(new RegExp(`^${code}`)).check();
   await page.getByLabel("Companies").fill("ZZA");
   await page.getByRole("button", { name: "Create comparison" }).click();
   await expect(page.getByRole("heading", { level: 1, name })).toBeVisible();
 
   const table = page.getByRole("table", { name: "Companies side by side" });
-  await expect(table.getByRole("columnheader", { name: `ASX:${code}` })).toBeVisible();
-  await expect(table.getByRole("columnheader", { name: "ASX:ZZA" })).toBeVisible();
-  await expect(table.getByRole("row", { name: /Dividends, last 12 months/ })).toContainText("Yield 2.50%, latest 70% franked");
-  await expect(table.getByRole("row", { name: /Valuation gap/ })).toContainText("No valuation yet");
-  await expect(table.getByRole("row", { name: /Quality score/ })).toContainText("Not scored");
+  await expect(table.getByRole("columnheader", { name: code })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "ZZA" })).toBeVisible();
+  await expect(table.getByRole("row", { name: /Dividend yield/ })).toContainText("2.50%");
+  // A row opens to say what is behind each company's figure.
+  await table.getByRole("button", { name: "Dividend yield" }).click();
+  await expect(table.getByText("0.200 AUD a share in the last 12 months, latest 70% franked.")).toBeVisible();
+  await table.getByRole("button", { name: "Last price" }).click();
+  await expect(table.getByText("No price stored.").first()).toBeVisible();
+  await expect(table.getByText("0.200 AUD a share")).toBeHidden();
+  await expect(page.getByText(/^Nothing to compare yet for quality score, opportunity score, price against value/)).toBeVisible();
 
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 
-  await page.getByRole("button", { name: "Delete comparison" }).click();
+  await deleteIt(page);
   await expect(page).toHaveURL(/\/comparisons$/);
 });
