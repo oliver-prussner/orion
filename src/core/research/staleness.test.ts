@@ -44,6 +44,23 @@ describe("stale research", () => {
     expect(item.triggers[0]).toMatchObject({ kind: "announcement", text: "Mine flooded" });
   });
 
+  it("leaves out news and price moves ollie agreed change nothing, but never results (D-068)", () => {
+    const input: StaleInput = {
+      security: security("1"),
+      done: { valuation: d("2026-09-01") },
+      events: [event("2026-10-05", "takeover", "material", "Small purchase")],
+      // 10.00 at the valuation, 12.00 when the news was read (+20%), 12.60 now (+5% since).
+      closes: [close("2026-09-01", "10"), close("2026-10-05", "12"), close("2026-12-18", "12.60")],
+      agreedThrough: d("2026-10-05"),
+    };
+    expect(staleResearch({ ...input, agreedThrough: null })!.triggers).toHaveLength(2);
+    expect(staleResearch(input)).toBeNull();
+    expect(staleResearch({ ...input, events: [...input.events, event("2026-10-06", "capital")] })!.triggers.map((t) => t.on)).toEqual(["2026-10-06"]);
+    expect(staleResearch({ ...input, events: [...input.events, event("2026-09-20", "results")] })!.triggers.map((t) => t.kind)).toEqual(["results"]);
+    // Work done after the agreement counts from its own date.
+    expect(staleResearch({ ...input, done: { valuation: d("2026-11-01") }, events: [event("2026-11-02", "capital")] })!.triggers).toHaveLength(1);
+  });
+
   it("flags a price move of 10% or more since the work, from the close on or just before its date", () => {
     const base = { security: security("1"), events: [], closes: [close("2026-09-30", "2.00"), close("2026-10-31", "2.10"), close("2026-12-18", "1.78")] };
     // From 2.00 (30 Sep, the close just before 2 Oct) to 1.78: -11%.

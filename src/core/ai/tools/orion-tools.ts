@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { figuresFromStatements } from "@/core/statements/figures";
 import { RATIO_DEFINITIONS } from "@/core/finance";
+import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
@@ -1439,6 +1440,37 @@ const saveThesisDraft = defineTool({
   },
 });
 
+const saveNewsCheck = defineTool({
+  name: "save_news_check",
+  title: "Say that news since the research changes nothing",
+  description:
+    "For a company on list_research_to_refresh whose news is too small or too routine to change its research or valuation: proposes clearing it from the queue. Read the news itself first (the trigger's link or another published source). The note says what happened and why it changes nothing, with its size against the company (for example the price paid against the market value), in one to three plain sentences. Covers announcements and price moves on the queue now; new results are never cleared this way. Do not use it when the news could matter or could not be read: update the valuation or research instead, or leave it. Nothing changes until ollie agrees; a newer note replaces one still waiting.",
+  input: z.object({
+    security: SecurityRef,
+    note: z.string().trim().min(20).max(1000),
+    sourceUrl: z.url({ protocol: /^https$/ }).max(2000),
+  }),
+  readOnly: false,
+  async run(ctx, { security, note, sourceUrl }) {
+    const sec = await resolveSecurity(ctx, security);
+    const item = (await loadStaleResearch(ctx.db, ctx.userId, today(ctx))).find((i) => i.securityId === sec.id);
+    if (!item) throw new ToolInputError(`Nothing was saved. ${label(sec)} is not on the re-research queue.`);
+    const covered = item.triggers.filter((t) => t.kind !== "results");
+    if (covered.length === 0) throw new ToolInputError(`Nothing was saved. ${label(sec)} has new results, which always need the work redone.`);
+    const coversThrough = covered.map((t) => t.on).reduce((a, b) => (a > b ? a : b));
+    const { replaced } = await newsChecksRepository(ctx.db, ctx.userId).create({ securityId: sec.id, note, sourceUrl, coversThrough }, "Claude via the Orion connector");
+    return {
+      saved: "draft",
+      security: label(sec),
+      covers: covered.map((t) => ({ on: t.on, text: t.text })),
+      resultsStillWaiting: item.triggers.some((t) => t.kind === "results"),
+      replacedWaitingNote: replaced,
+      nextStep: "ollie agrees, which clears these from the queue, or dismisses the note.",
+      reviewAt: `${ctx.origin}/research#needs-re-research`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   listSignals,
   listSignalsToReview,
@@ -1475,5 +1507,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveScoreDraft,
   saveLinkDrafts,
   saveThesisDraft,
+  saveNewsCheck,
 ] as unknown as readonly OrionTool[];
 

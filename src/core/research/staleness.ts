@@ -44,6 +44,8 @@ export interface StaleInput {
   /** When each piece of work was last done (published research, latest valuation version, latest score runs). */
   readonly done: Partial<Record<StaleArtefact, PlainDate>>;
   readonly events: readonly StaleEvent[];
+  /** ollie agreed that news and price moves up to this date change nothing (D-068). Results still count. */
+  readonly agreedThrough?: PlainDate | null;
   /** Stored closes, any order. */
   readonly closes: readonly { readonly date: PlainDate; readonly close: Decimal }[];
 }
@@ -98,13 +100,14 @@ export function staleResearch(input: StaleInput): StaleItem | null {
   let priceSince: PlainDate | null = null;
   for (const [what, doneOn] of Object.entries(input.done) as [StaleArtefact, PlainDate | undefined][]) {
     if (!doneOn) continue;
-    const after = events.filter((t) => t.on > doneOn);
-    const move = priceMove(input.closes, doneOn);
+    const readTo = input.agreedThrough && input.agreedThrough > doneOn ? input.agreedThrough : doneOn;
+    const after = events.filter((t) => t.on > (t.kind === "results" ? doneOn : readTo));
+    const move = priceMove(input.closes, readTo);
     const moved = move !== null && move.move.abs().greaterThanOrEqualTo(STALE_PRICE_MOVE);
     if (after.length === 0 && !moved) continue;
     stale.push({ what, doneOn });
     for (const t of after) triggers.set(`${t.kind}|${t.on}|${t.text}`, t);
-    if (moved && (priceSince === null || doneOn < priceSince)) priceSince = doneOn;
+    if (moved && (priceSince === null || readTo < priceSince)) priceSince = readTo;
   }
   if (stale.length === 0) return null;
   if (priceSince !== null) {

@@ -474,3 +474,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A component library (another dependency, and the pieces needed are few); a menu button (hides the main places behind a tap); keeping nine tabs in a scrolling bar.
 - **Trade-offs:** Comparisons, valuation, alerts and settings are one tap further away on a phone. The system font is used instead of a web font, because it is instant and looks at home on an iPhone.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; ollie asked for the redesign and saw the mock screens).
+
+## D-068 Claude can say that news changes nothing; ollie agrees with one button
+- **Decision:** The connector tool `save_news_check` proposes that the news on a company's "Needs re-research" entry does not change its research, with a note that gives the size of the news against the company and a link to where it was read. Once ollie presses "Agree, nothing changes", the queue ignores announcements and price moves up to the date of the newest one read (`news_checks.covers_through`). Later news, or a further 10% move, puts the company back. Results and periodic reports are never cleared this way.
+- **Why:** The queue goes by the type of an announcement, because its title does not say how big it is. A purchase worth 0.2% of the company looked the same as a takeover, and only saving a new valuation could clear it, so small news would pile up and hide the news that matters.
+- **Alternatives:** Raise the bar for what counts as big (would miss real news whose title says little); let Claude clear entries by itself (breaks D-035, drafts only); only a "hide" button for ollie (leaves the reading to them).
+- **Trade-offs:** A wrong note can take a company off the list. The note, source and decision are kept and audited, and the news stays on the company page.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
