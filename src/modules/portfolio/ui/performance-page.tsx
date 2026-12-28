@@ -1,13 +1,16 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { portfolioRepository, type AccountRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
-import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type PerformanceOutcome, type PlainDate } from "@/core/finance";
+import { addMonths, dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
 import { accountPerformanceReport, SP500_AUD, type PortfolioDatabase } from "@/core/portfolio";
+import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { accountState, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
@@ -91,13 +94,13 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
       {named && <h2 className="text-xl font-semibold">{account.name}</h2>}
       <Section title="Returns">
         <div className="card p-4">
-          <PerformanceSummary outcome={report.performance} securities={securities} currency={account.baseCurrency} benchmark={benchmark} />
+          <PerformanceSummary outcome={report.performance} securities={securities} currency={account.baseCurrency} benchmark={benchmark} today={today} />
         </div>
       </Section>
       {(report.attribution || report.attributionNote) && (
         <Section title="Where the return came from">
-          <div className="card p-4">
-            <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} />
+          <div>
+            <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} today={today} />
             {!comparesSp500 && <p className="mt-2 text-xs text-muted">The S&amp;P 500 comparison appears once its prices have been collected, usually within a day.</p>}
           </div>
         </Section>
@@ -109,9 +112,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
       </Section>
       {(state.realisedGains.length > 0 || state.income.length > 0) && (
         <Section title="By financial year">
-          <div className="card p-4">
-            <YearTable state={state} />
-          </div>
+          <YearTable state={state} />
         </Section>
       )}
     </article>
@@ -127,28 +128,28 @@ function PerformanceSummary({
   securities,
   currency,
   benchmark,
+  today,
 }: {
   outcome: PerformanceOutcome;
   securities: Map<string, SecurityRow>;
   currency: string;
   benchmark: string | null;
+  today: PlainDate;
 }) {
   if (outcome.status === "no_holdings") return <p className="text-sm text-muted">Nothing held yet.</p>;
   if (outcome.status === "missing_prices") {
     const codes = outcome.securityIds.map((id) => securities.get(id)?.ticker ?? "?").join(", ");
     return (
       <p className="text-sm text-muted">
-        Returns need a closing price for every holding on every day. Prices are missing from {outcome.firstMissingOn} for {codes}. They fill in
+        Returns need a closing price for every holding on every day. Prices are missing from {shortDate(outcome.firstMissingOn, today)} for {codes}. They fill in
         once the nightly price sync has loaded the history.
       </p>
     );
   }
   const r = outcome.result;
+  const fall = r.risk?.maxDrawdown;
   const rows: [string, string][] = [
-    [
-      "Period",
-      `${r.from} to ${r.to} (${r.days} days)${r.shortened ? ", from the earliest date with prices for every holding" : ", since the first trade"}`,
-    ],
+    ["Measured from", `${shortDate(r.from, today)}, ${r.shortened ? "the first day with a price for every holding" : "the day before your first trade"}`],
     [`Value now (${currency})`, grouped(r.endValue, 2)],
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
@@ -158,11 +159,11 @@ function PerformanceSummary({
     ["How much it swings in a year", r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available")],
     [
       "Biggest fall",
-      r.risk
-        ? r.risk.maxDrawdown.depth.isZero()
+      !fall
+        ? (r.notes.risk ?? "Not available")
+        : fall.depth.isZero()
           ? "None"
-          : `${percent(r.risk.maxDrawdown.depth)} (${r.risk.maxDrawdown.peakDate} to ${r.risk.maxDrawdown.troughDate}, ${r.risk.maxDrawdown.recoveryDate ? `recovered ${r.risk.maxDrawdown.recoveryDate}` : "not yet recovered"})`
-        : (r.notes.risk ?? "Not available"),
+          : `${percent(fall.depth)}, ${shortDate(fall.peakDate, today)} to ${shortDate(fall.troughDate, today)}, ${fall.recoveryDate ? `recovered by ${shortDate(fall.recoveryDate, today)}` : "not yet recovered"}`,
     ],
   ];
   if (benchmark) {
@@ -179,17 +180,18 @@ function PerformanceSummary({
           <ul className="list-disc pl-5">
             {r.excluded.map((e) => (
               <li key={e.securityId}>
-                {securities.get(e.securityId)?.ticker ?? "?"}: {e.detail}
+                {securities.get(e.securityId)?.ticker ?? "?"}: {plainDates(e.detail, today)}
               </li>
             ))}
           </ul>
         </div>
       )}
-      <dl className="divide-y divide-border text-[0.9375rem]">
+      <GrowthChart result={r} currency={currency} today={today} />
+      <dl className="mt-5 divide-y divide-border text-[0.9375rem]">
         {rows.map(([label, value]) => (
           <div key={label} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
             <dt className="text-muted">{label}</dt>
-            <dd className="max-w-[60%] text-right tabular-nums">{value}</dd>
+            <dd className="max-w-[60%] text-right tabular-nums text-pretty">{value}</dd>
           </div>
         ))}
       </dl>
@@ -200,47 +202,90 @@ function PerformanceSummary({
   );
 }
 
+const PERIODS = [
+  { months: 1, label: "1 month" },
+  { months: 3, label: "3 months" },
+  { months: 6, label: "6 months" },
+  { months: 12, label: "1 year" },
+] as const;
+
+/** More days than this and the line keeps one point a week: a phone can't show more. */
+const DAILY_POINTS = 550;
+
+/** The return so far as a line to drag along: what 100 put in at the start would be worth. */
+function GrowthChart({ result, currency, today }: { result: PerformanceResult; currency: string; today: PlainDate }) {
+  const last = result.growth.length - 1;
+  const weekday = (date: string) => new Date(`${date}T00:00:00Z`).getUTCDay();
+  const weekly = result.growth.length > DAILY_POINTS;
+  // Markets are shut at weekends, so those days only repeat Friday.
+  const points = result.growth.filter((p, i) => i === 0 || i === last || (weekly ? weekday(p.date) === 5 : weekday(p.date) % 6 !== 0));
+  if (points.length < 2) return null;
+
+  const end = points.at(-1)!;
+  const since = (id: string, label: string, from: number): ChartPeriod => {
+    const start = points[from]!.value;
+    const change = start.isZero() ? null : end.value.dividedBy(start).minus(1);
+    return { id, label, from, change: change ? signedPercent(change) : "–", tone: !change || change.isZero() ? undefined : change.isNegative() ? "down" : "up" };
+  };
+  const periods = PERIODS.flatMap(({ months, label }) => {
+    const from = points.findLastIndex((p) => p.date <= addMonths(result.to, -months));
+    return from > 0 ? [since(String(months), label, from)] : [];
+  });
+  // Four choices fit across a phone, five don't.
+  if (periods.length === PERIODS.length) periods.splice(2, 1);
+  periods.push(since("all", "So far", 0));
+  return (
+    <>
+      <p className="mb-3 text-sm text-muted">What 100 {currency} put in at the start would be worth</p>
+      <LineChart
+        label={`Growth of 100 ${currency}. Use the arrow keys to move along the line.`}
+        unit={currency}
+        points={points.map((p) => ({ day: shortDate(p.date, today), text: p.value.times(100).toFixed(2), plot: p.value.toNumber() }))}
+        periods={periods}
+        start="all"
+      />
+    </>
+  );
+}
+
+function signedPercent(value: Decimal): string {
+  const text = percent(value);
+  return value.isPositive() && !value.isZero() ? `+${text}` : text;
+}
+
+/** Dates inside a sentence from the calculations, written the way people say them. */
+function plainDates(text: string, today: PlainDate): string {
+  return text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => shortDate(d, today));
+}
+
 function YearTable({ state }: { state: AccountState }) {
   const years = summariseFinancialYears(state.realisedGains, state.income);
-  const cell = "py-1 pr-3 text-right tabular-nums";
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Realised gains and income by financial year</caption>
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Year to 30 June</th>
-            <th className="py-1 pr-3 text-right font-normal">Gains held 12+ months</th>
-            <th className="py-1 pr-3 text-right font-normal">Other gains</th>
-            <th className="py-1 pr-3 text-right font-normal">Losses</th>
-            <th className="py-1 pr-3 text-right font-normal">Net capital gain</th>
-            <th className="py-1 pr-3 text-right font-normal">Dividends</th>
-            <th className="py-1 pr-3 text-right font-normal">Franking credits</th>
-            <th className="py-1 text-right font-normal">Interest</th>
-          </tr>
-        </thead>
-        <tbody>
-          {years.map((y) => (
-            <tr key={y.financialYear}>
-              <td className="py-1 pr-3">FY{y.financialYear}</td>
-              <td className={cell}>{grouped(y.discountableGains, 2)}</td>
-              <td className={cell}>{grouped(y.otherGains, 2)}</td>
-              <td className={cell}>{grouped(y.losses, 2)}</td>
-              <td className={cell}>
-                {grouped(y.netCapitalGain, 2)}
-                {y.netCapitalLoss.isPositive() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
-              </td>
-              <td className={cell}>{grouped(y.dividends, 2)}</td>
-              <td className={cell}>{grouped(y.frankingCredits, 2)}</td>
-              <td className="py-1 text-right tabular-nums">{grouped(y.interest, 2)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <p className="mt-1 text-xs text-muted">
+    <>
+      <PhoneTable
+        label="Realised gains and income by financial year"
+        columns={["Year to 30 June", "Net capital gain", "Dividends", "Franking credits", "Gains held 12+ months", "Other gains", "Losses", "Interest"]}
+        rows={years.map((y) => ({
+          id: String(y.financialYear),
+          cells: [
+            `FY${y.financialYear}`,
+            <Fragment key="net">
+              {grouped(y.netCapitalGain, 2)}
+              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
+            </Fragment>,
+            grouped(y.dividends, 2),
+            grouped(y.frankingCredits, 2),
+            grouped(y.discountableGains, 2),
+            grouped(y.otherGains, 2),
+            grouped(y.losses, 2),
+            grouped(y.interest, 2),
+          ],
+        }))}
+      />
+      <p className="mt-2 text-xs text-muted">
         Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
         carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
       </p>
-    </div>
+    </>
   );
 }

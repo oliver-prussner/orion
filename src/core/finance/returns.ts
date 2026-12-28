@@ -75,6 +75,21 @@ export function timeWeightedReturn(valuations: readonly Valuation[], flows: read
     .minus(1);
 }
 
+/**
+ * The time-weighted return so far on each valuation day, as growth of 1: the
+ * first day is 1 and the last is `timeWeightedReturn` + 1. Days with no return
+ * yet (before the first purchase) stay level. For drawing the return as a line.
+ */
+export function growthSeries(valuations: readonly Valuation[], flows: readonly ExternalFlow[]): DatedReturn[] {
+  const returns = new Map(dailyReturns(valuations, flows).map((r) => [r.date as string, r.value]));
+  let growth = toDecimal(1);
+  return valuations.map((v) => {
+    const r = returns.get(v.date);
+    if (r) growth = growth.times(r.plus(1));
+    return { date: v.date, value: growth };
+  });
+}
+
 /** Converts a return over `days` to a yearly rate: (1 + r)^(365 / days) - 1. */
 export function annualise(periodReturn: Decimal, days: number): Decimal {
   if (days <= 0) throw new ReturnError("Days must be positive.");

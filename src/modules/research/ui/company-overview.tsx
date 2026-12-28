@@ -192,7 +192,7 @@ export async function CompanyOverview({
         {thesis ? (
           <div className="card p-4 text-[0.9375rem]">
             {thesis.health === "broken" && <p className="mb-1 font-semibold text-negative">One of these has stopped being true.</p>}
-            {thesis.health === "watch" && <p className="mb-1 font-semibold text-attention">One of these needs watching.</p>}
+            {thesis.health === "watch" && <p className="mb-1 font-semibold text-foreground">One of these needs watching.</p>}
             <p className="line-clamp-4 whitespace-pre-wrap">{thesis.statement}</p>
             <Link href={companyHref(securityId, "thesis")} className="mt-1 inline-flex min-h-11 items-center font-semibold text-accent">
               See or change them
