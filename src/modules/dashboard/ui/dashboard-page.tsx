@@ -156,7 +156,9 @@ function ToDo({ items }: { items: readonly AttentionItem[] }) {
       {items.length === 0 ? (
         <Empty>Nothing to do. Orion checks prices and news every day and puts anything that needs you here.</Empty>
       ) : (
-        <Folded items={items.map(row)} shown={TODO_SHOWN} label="To do" />
+        <div className="arrive">
+          <Folded items={items.map(row)} shown={TODO_SHOWN} label="To do" />
+        </div>
       )}
     </Section>
   );

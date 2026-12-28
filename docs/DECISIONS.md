@@ -474,3 +474,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A component library (another dependency, and the pieces needed are few); a menu button (hides the main places behind a tap); keeping nine tabs in a scrolling bar.
 - **Trade-offs:** Comparisons, valuation, alerts and settings are one tap further away on a phone. The system font is used instead of a web font, because it is instant and looks at home on an iPhone.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; ollie asked for the redesign and saw the mock screens).
+
+## D-070 Movement comes from GSAP and Lenis, loaded after the page
+- **Decision:** `gsap`, `@gsap/react` and `lenis` are dependencies. One component in the shell (`src/app/_shell/motion.tsx`) loads them once the page works, and never when the device asks for less motion. A screen opts in with `data-motion`; sections rise as they scroll into view. Simple cases stay in CSS. Figures never count up, because a figure on its way to the right one is a wrong figure. Lenis runs only with a mouse: a phone's own scrolling is already smooth. React Bits components are not copied.
+- **Why:** ollie asked for these libraries on 2026-12-29 so that Orion feels polished. Lenis is MIT. GSAP uses GreenSock's own no-charge licence: an ordinary dependency under D-043, its code is not copied into the repository. React Bits is MIT with the Commons Clause, which forbids passing its components on, and this repository is public, so any effect wanted from it is written here.
+- **Alternatives:** CSS only (smaller, and enough for most of it, but not what ollie asked for); ScrollTrigger (18 KB more, and an IntersectionObserver does what is needed).
+- **Trade-offs:** About 120 KB more JavaScript before compression, after the page works. GSAP's licence is not a standard open-source one: read it again before Orion is ever sold.
+- **Date:** 2026-12-29. **Status:** Decided (ollie's request; easy to remove, since every page is complete without it).

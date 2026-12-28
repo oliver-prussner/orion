@@ -137,7 +137,7 @@ const shade = (i: number) => SHADES[Math.min(i, SHADES.length - 1)]!;
 function Holdings({ o, broken, title }: { o: Owned; broken: ReadonlySet<string>; title: string }) {
   return (
     <Section title={title}>
-      <div aria-hidden className="mb-3 flex h-3 gap-0.5 overflow-hidden rounded-full">
+      <div aria-hidden data-motion="grow" className="mb-3 flex h-3 gap-0.5 overflow-hidden rounded-full">
         {o.holdings.map((h, i) => h.share && <span key={h.securityId} className={shade(i)} style={{ width: `${h.share.times(100).toFixed(2)}%` }} />)}
       </div>
       <List label={title}>
