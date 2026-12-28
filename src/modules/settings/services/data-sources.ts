@@ -98,6 +98,12 @@ export function providerName(id: string): string {
   return KNOWN_PROVIDERS.find((p) => p.id === id)?.name ?? id;
 }
 
+/** A job's id as words: "sync-prices" -> "Sync prices". */
+export function jobName(type: string): string {
+  const words = type.replaceAll("-", " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export type Freshness = "current" | "behind" | "empty";
 
 /**

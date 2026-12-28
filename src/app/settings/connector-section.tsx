@@ -1,10 +1,11 @@
 import { headers } from "next/headers";
 import { Suspense } from "react";
 import { appOrigin } from "@/core/auth/origin";
+import { Fold, List, Row, Section } from "@/lib/ui/kit";
 
 async function ConnectorAddress() {
   const origin = appOrigin(await headers());
-  return <code className="break-all rounded border border-border px-2 py-1 text-sm">{`${origin}/api/mcp`}</code>;
+  return <code className="mt-1 block rounded bg-surface px-2.5 py-2 text-sm break-all">{`${origin}/api/mcp`}</code>;
 }
 
 /**
@@ -13,27 +14,29 @@ async function ConnectorAddress() {
  */
 export function ConnectorSection() {
   return (
-    <section id="claude-connector" aria-labelledby="connector-heading" className="mx-auto max-w-3xl px-6 pb-10">
-      <h2 id="connector-heading" className="mb-2 text-lg font-semibold">
-        Claude connector
-      </h2>
-      <p className="mb-3 max-w-2xl text-sm">
-        Lets Claude in your own chats read your portfolio, research, valuations, theses and watchlists, and save research drafts for you to review. It cannot publish, change transactions or trade.
-      </p>
-      <ol className="mb-3 max-w-2xl list-decimal pl-5 text-sm">
-        <li>In Claude, open Settings, then Connectors, and add a custom connector.</li>
-        <li>
-          Paste this address:{" "}
-          <Suspense fallback={<code className="text-sm">…/api/mcp</code>}>
-            <ConnectorAddress />
-          </Suspense>
-        </li>
-        <li>
-          Under Advanced settings, paste the client ID of the &ldquo;Claude&rdquo; app from Supabase (Authentication, then OAuth Apps). Leave the secret empty.
-        </li>
-        <li>Claude opens Orion: sign in if asked, then choose Allow.</li>
-      </ol>
-      <p className="text-xs text-muted">Every approval is recorded in the audit log. Remove the connector in Claude to stop access.</p>
-    </section>
+    <div id="claude-connector" className="scroll-mt-4">
+      <Section title="Claude connector">
+        <List label="What Claude can do">
+          <Row title="It can" detail="Read your portfolio, research, valuations, theses and watchlists, and save drafts for you to review." />
+          <Row title="It cannot" detail="It cannot publish, change transactions or trade." />
+        </List>
+        <div className="mt-2.5">
+          <Fold summary="Connect Claude">
+            <ol className="flex list-decimal flex-col gap-3 pl-5">
+              <li>In Claude, open Settings, then Connectors, and add a custom connector.</li>
+              <li>
+                Paste this address:
+                <Suspense fallback={<code className="mt-1 block text-sm">…/api/mcp</code>}>
+                  <ConnectorAddress />
+                </Suspense>
+              </li>
+              <li>Under Advanced settings, paste the client ID of the &ldquo;Claude&rdquo; app from Supabase (Authentication, then OAuth Apps). Leave the secret empty.</li>
+              <li>Claude opens Orion: sign in if asked, then press Allow.</li>
+            </ol>
+          </Fold>
+        </div>
+        <p className="mt-2 px-1 text-[0.84375rem] text-muted">Each approval is kept in the activity log. To stop access, remove the connector in Claude.</p>
+      </Section>
+    </div>
   );
 }
