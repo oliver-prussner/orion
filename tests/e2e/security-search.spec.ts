@@ -9,7 +9,7 @@ test("find a security, add one Orion has not seen, then find it", async ({ page 
   const code = securityCode("K");
 
   await page.goto("/research");
-  await page.getByRole("search", { name: "Find a security" }).getByLabel("Find a security (ticker or name)").fill(code);
+  await page.getByRole("search", { name: "Find a security" }).getByLabel("Find a company by code or name").fill(code);
   await page.getByRole("search", { name: "Find a security" }).getByRole("button", { name: "Search" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Find a security" })).toBeVisible();
   await expect(page.getByText(`Nothing in Orion matches “${code}”.`)).toBeVisible();

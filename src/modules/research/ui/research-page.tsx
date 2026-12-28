@@ -3,10 +3,14 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
-import { dateInTimeZone } from "@/core/finance";
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
+import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
+import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
+import { shortDate } from "@/lib/ui/dates";
+import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import type { StaleItem } from "@/core/research/staleness";
-import { researchModule } from "../index";
 import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
@@ -21,40 +25,29 @@ import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 export function ResearchPage() {
   return (
     <section className="page">
-      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{researchModule.label}</h1>
-      <p className="mt-2 text-muted">{researchModule.summary}</p>
-      <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
-          Find a security (ticker or name)
-          <input name="q" type="search" maxLength={60} className="rounded border border-border bg-transparent px-2 py-1.5" />
+      <PageTitle title="Companies">Every company you have researched, best chance first.</PageTitle>
+      <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex items-end gap-3">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+          Find a company by code or name
+          <input name="q" type="search" maxLength={60} placeholder="e.g. BHP" className="w-full rounded border border-border bg-transparent px-2 py-1.5" />
         </label>
         <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
           Search
         </button>
       </form>
-      <p className="mt-3 text-sm">
-        <Link href="/research/scorecard" className="underline">
-          Prediction scorecard
-        </Link>{" "}
-        <span className="text-muted">shows how your valuations&apos; probabilities and expected returns have turned out.</span>{" "}
-        <Link href="/research/proof-gate" className="underline">
-          Proof of value
-        </Link>{" "}
-        <span className="text-muted">tracks whether Orion is earning its first paid step.</span>
-      </p>
-      <p className="mt-1 text-sm">
-        <Link href="/research/discover" className="underline">
-          Discover
-        </Link>{" "}
-        <span className="text-muted">shows every security by coverage and runs screens where every criterion is visible.</span>{" "}
-        <Link href="/research/sources" className="underline">
-          Source track record
-        </Link>{" "}
-        <span className="text-muted">shows which publishers proved right.</span>
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<p className="mt-6 text-sm text-muted">Loading…</p>}>
         <ResearchContent />
       </Suspense>
+      <div className="mt-6">
+        <Section title="More about companies">
+          <List label="More about companies">
+            <LinkRow href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
+            <LinkRow href="/research/scorecard" title="Prediction scorecard" detail="How your valuations have turned out" />
+            <LinkRow href="/research/sources" title="Source track record" detail="Which publishers proved right" />
+            <LinkRow href="/research/proof-gate" title="Proof of value" detail="Whether Orion is worth paying for yet" />
+          </List>
+        </Section>
+      </div>
     </section>
   );
 }
@@ -83,144 +76,144 @@ async function ResearchContent() {
     securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses].map((d) => d.securityId))]),
     scoreRunsRepository(db, user.id).latestBySecurity([...new Set(savedDrafts.map((d) => d.securityId))]),
   ]);
+  const ids = reports.map((r) => r.security.id);
+  const [closes, values, allScores] = await Promise.all([
+    pricesRepository(db).latestCloses(ids),
+    valuationsRepository(db, user.id).latestIntrinsicValues(ids),
+    scoreRunsRepository(db, user.id).latestBySecurity(ids),
+  ]);
+  const staleIds = new Set(stale.map((s) => s.securityId));
+  const companies = orderByOpportunity(reports, (r) => allScores.get(r.security.id)?.opportunity?.total ?? null);
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
+    <div className="mt-6 flex flex-col gap-6">
       <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />
-      <SavedTheses drafts={savedTheses} labels={labels} />
       <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />
+      <Section title="Your companies">
+        {companies.length === 0 ? (
+          <Empty>No research yet. Ask Claude to research a company and it appears here for you to read, or import a file below.</Empty>
+        ) : (
+          <List label="Your companies">
+            {companies.map((r) => (
+              <Company key={r.report.id} item={r} today={today} close={closes.get(r.security.id)} value={values.get(r.security.id)} scores={allScores.get(r.security.id)} stale={staleIds.has(r.security.id)} />
+            ))}
+          </List>
+        )}
+      </Section>
+      <SavedTheses drafts={savedTheses} labels={labels} />
       <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
-      <StaleQueue items={stale} />
-      <div>
-        <h2 className="mb-3 text-lg font-semibold">Research library</h2>
-        {reports.length === 0 ? <Notice>No research yet. Make the instructions below, run them in Claude, then import the file.</Notice> : <ReportTable reports={reports} today={today} />}
-      </div>
-      <div>
-        <h2 className="text-lg font-semibold">1. Make the research instructions</h2>
-        <p className="mb-3 mt-1 text-sm text-muted">
-          Research is written in your own Claude chats (no API costs) and imported here. The instructions set Orion&apos;s template and evidence rules, plus your research checklist below.
+      <StaleQueue items={stale} today={today} />
+      <Section title="Add research">
+        <div className="flex flex-col gap-3">
+          <Fold summary="Make instructions for Claude">
+            <p className="mb-3 text-sm text-muted">Paste these into a Claude chat to have a company researched, at no extra cost. They hold Orion&apos;s template and evidence rules, plus your own checklist.</p>
+            <TemplateForm />
+          </Fold>
+          <Fold summary="Import a research file">
+            <p className="mb-3 text-sm text-muted">Orion checks every section, claim and source. It stays a draft until you publish it.</p>
+            <ImportForm />
+          </Fold>
+          <Fold summary="Your research checklist">
+            <ChecklistSection db={db} userId={user.id} />
+          </Fold>
+        </div>
+        <p className="mt-3 px-1 text-sm text-muted">
+          No financial statements for an ASX company?{" "}
+          <Link href="/research/statements" className="underline">
+            Import them from its annual report
+          </Link>
+          .
         </p>
-        <TemplateForm />
-      </div>
-      <div>
-        <h2 className="text-lg font-semibold">2. Import the research file</h2>
-        <p className="mb-3 mt-1 text-sm text-muted">Orion checks every section, claim and source. Imported research stays a draft until you publish it.</p>
-        <ImportForm />
-      </div>
-      <p className="text-sm">
-        No financial statements for an ASX company?{" "}
-        <Link href="/research/statements" className="underline">
-          Import them from its annual report
-        </Link>
-        .
-      </p>
-      <ChecklistSection db={db} userId={user.id} />
+      </Section>
     </div>
   );
 }
 
-function statusOf(versions: ReportListItem["versions"], today: string): string {
+/** What still needs reading on a company, or nothing when the research is up to date. */
+function statusOf(versions: ReportListItem["versions"], today: string, stale: boolean): string | null {
   const published = versions.find((v) => v.status === "published");
-  const draft = versions.find((v) => v.status === "draft");
-  if (published?.reviewDueOn && published.reviewDueOn <= today) return "Review due";
-  if (published) return `Published ${published.publishedAt!.toISOString().slice(0, 10)}${draft ? ", newer draft" : ""}`;
-  return "Draft";
+  if (versions[0]?.status === "draft") return published ? "A newer report is waiting for you" : "The report is waiting for you to read";
+  if (published?.reviewDueOn && published.reviewDueOn <= today) return "Due for another look";
+  return stale ? "Changed since the research" : null;
 }
 
-function ReportTable({ reports, today }: { reports: ReportListItem[]; today: string }) {
+function Company({
+  item: { security, versions },
+  today,
+  close,
+  value,
+  scores,
+  stale,
+}: {
+  item: ReportListItem;
+  today: string;
+  close: StoredClose | undefined;
+  value: LatestIntrinsicValue | undefined;
+  scores: { quality?: ScoreRun; opportunity?: ScoreRun } | undefined;
+  stale: boolean;
+}) {
+  const price = close && toDecimal(close.close);
+  const status = statusOf(versions, today, stale);
+  const facts = [
+    security.ticker,
+    scores?.quality?.total && `quality ${scores.quality.total.toFixed(0)}`,
+    scores?.opportunity?.total && `opportunity ${scores.opportunity.total.toFixed(0)}`,
+    !scores?.quality && !scores?.opportunity && "not scored yet",
+  ].filter(Boolean);
+  const standing = price && value ? (value.currency === close.currency ? standingWords(price, { low: value.low, base: value.valuePerShare, high: value.high }) : `Valued in ${value.currency}`) : "Not valued yet";
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Security</th>
-            <th className="py-1 pr-3 font-normal">Status</th>
-            <th className="py-1 pr-3 font-normal">Summary</th>
-            <th className="py-1 font-normal">Versions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {reports.map(({ report, security, versions }) => (
-            <tr key={report.id} className="border-t border-border align-top">
-              <td className="py-2 pr-3">
-                <Link href={`/research/security/${security.id}`} className="font-medium underline">
-                  {security.ticker}
-                </Link>{" "}
-                <span className="text-muted">{security.exchange}</span>
-                <div className="text-xs text-muted">{security.name}</div>
-              </td>
-              <td className="py-2 pr-3 whitespace-nowrap">{statusOf(versions, today)}</td>
-              <td className="py-2 pr-3">{versions[0]?.summary}</td>
-              <td className="py-2">
-                <ul className="flex flex-col gap-1">
-                  {versions.map((v) => (
-                    <li key={v.id}>
-                      <Link href={`/research/${v.id}`} className="underline">
-                        v{v.versionNumber}
-                      </Link>{" "}
-                      <span className="text-xs text-muted">
-                        {v.status} · as of {v.asOf}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <LinkRow
+      href={companyHref(security.id)}
+      title={security.name}
+      detail={
+        <>
+          {facts.join(" · ")}
+          {status && <span className="block font-semibold text-attention">{status}</span>}
+        </>
+      }
+      right={price ? priceText(price, close.currency) : "No price yet"}
+      rightDetail={value ? standing : "Not valued yet"}
+    />
   );
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="card px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-6 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 /** Held and watched companies whose work predates results, a big announcement or a 10% move. */
-function StaleQueue({ items }: { items: readonly StaleItem[] }) {
+function StaleQueue({ items, today }: { items: readonly StaleItem[]; today: string }) {
+  if (items.length === 0) return null;
   return (
-    <div>
-      <h2 id="needs-re-research" className="text-lg font-semibold">
-        Needs re-research
-      </h2>
-      <p className="mb-3 mt-1 text-sm text-muted">
-        Held and watched companies whose published research, latest valuation or scores were done before new results, a big announcement (takeover, guidance, capital raise, or anything marked
-        material) or a price move of 10% or more. Claude can pick these up through the connector.
-      </p>
-      {items.length === 0 ? (
-        <Notice>Nothing to re-research: no held or watched company has news or a big price move since its research.</Notice>
-      ) : (
-        <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
-          {items.map((s) => (
-            <li key={s.securityId} className="card px-4 py-3">
-              <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
-                {s.code}
-              </Link>{" "}
-              <span>{s.name}</span> <span className="text-muted">{s.held ? "held" : "watched"}</span>
-              <p className="mt-1">{s.reason}.</p>
-              <ul className="mt-1 list-disc pl-5 text-muted">
-                {s.triggers.slice(0, 3).map((t) => (
-                  <li key={`${t.kind}:${t.on}:${t.text}`}>
-                    {t.on}: {t.url ? (
-                      <a className="underline" href={t.url} rel="noreferrer" target="_blank">
-                        {t.text}
-                      </a>
-                    ) : (
-                      t.text
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <Section title="Changed since the research" id="needs-re-research">
+      <p className="mb-2.5 text-sm text-muted">New results, big news or a price move of 10% or more. Claude redoes the work; nothing here needs you.</p>
+      <List label="Changed since the research">
+        {items.map((s) => {
+          const latest = s.triggers[0];
+          return (
+            <LinkRow
+              key={s.securityId}
+              href={companyHref(s.securityId)}
+              title={s.name}
+              detail={
+                <>
+                  {s.code} · {s.held ? "you own it" : "on your watchlist"}
+                  {latest && (
+                    <span className="block">
+                      {shortDate(latest.on, today)}: {latest.text}
+                      {s.triggers.length > 1 && `, and ${s.triggers.length - 1} more`}
+                    </span>
+                  )}
+                </>
+              }
+            />
+          );
+        })}
+      </List>
+    </Section>
   );
 }
-
 
 /** Score proposals Claude saved through the connector, with one button to save them all as ollie's own scores. */
 function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string> }) {
@@ -246,7 +239,7 @@ function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[];
             </li>
           ))}
         </ul>
-        <button type="submit" className="mt-2 rounded border border-border px-3 py-1.5">
+        <button type="submit" className="btn-primary mt-3">
           Save all {ordered.length} as my scores
         </button>
       </form>

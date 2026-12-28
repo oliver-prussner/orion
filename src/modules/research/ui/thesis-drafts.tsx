@@ -73,7 +73,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
             <input type="hidden" name="draftId" value={d.id} />
           </article>
         ))}
-        <button type="submit" className="w-fit rounded border border-border px-3 py-1.5 text-sm">
+        <button type="submit" className="btn-primary w-fit">
           {drafts.length === 1 ? "Save as my thesis" : `Save all ${drafts.length} as my theses`}
         </button>
       </form>

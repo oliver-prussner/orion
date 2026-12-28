@@ -9,7 +9,8 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.goto("/research");
 
   // Step 1: the instructions to paste into a Claude chat.
-  await page.getByLabel("Code").fill("egx");
+  await page.getByText("Make instructions for Claude").click();
+  await page.getByLabel("Code", { exact: true }).fill("egx");
   await page.getByLabel("Company name").fill("Example Graphite Ltd");
   await page.getByLabel("Company type").selectOption({ label: "Mineral explorer or developer" });
   await page.getByRole("button", { name: "Make instructions" }).click();
@@ -17,6 +18,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByLabel("Research instructions")).toHaveValue(/Company type playbook \(explorer, version 1\)/);
 
   // Step 2: an invalid file is refused with its problems listed.
+  await page.getByText("Import a research file").click();
   const file = exampleResearchFile();
   const broken = { ...file, sections: { ...file.sections, assessment: { ...file.sections.assessment, ratings: [] } } };
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
