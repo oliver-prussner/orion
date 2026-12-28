@@ -4,6 +4,7 @@ import { safeNextPath } from "@/core/auth/config";
 import { LINK_FAILED_MESSAGE } from "@/core/auth/magic-link-messages";
 import { LoginForm } from "./login-form";
 import { PasskeySignIn } from "./passkey-sign-in";
+import { StandAlone } from "@/app/_shell/stand-alone";
 
 export const metadata: Metadata = { title: "Sign in" };
 
@@ -11,42 +12,40 @@ async function LinkError({ searchParams }: { searchParams: PageProps<"/login">["
   const { error } = await searchParams;
   if (!error) return null;
   return (
-    <p role="alert" className="mb-4 text-sm text-negative">
+    <p role="alert" className="mb-5 rounded border border-negative px-3.5 py-3 text-[0.9375rem]">
       {LINK_FAILED_MESSAGE}
     </p>
   );
 }
 
-/** Both sign-in methods, returning to the connector consent page when that is where sign-in began. */
+/** Both sign-in methods, the quick one first, returning to the connector consent page when that is where sign-in began. */
 async function SignInForms({ searchParams }: { searchParams: PageProps<"/login">["searchParams"] }) {
   const { next } = await searchParams;
   const target = safeNextPath(typeof next === "string" ? next : null);
   return (
     <>
-      <LoginForm next={target} />
       <PasskeySignIn next={target} />
+      <LoginForm next={target} />
     </>
   );
 }
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <div className="px-6 py-8">
-      <h1 className="mb-2 text-2xl font-semibold">Sign in</h1>
-      <p className="mb-6 text-sm text-muted">Orion is private. Only invited people can sign in.</p>
+    <StandAlone title="Sign in" intro="Orion is private. Only invited people can sign in.">
       <Suspense>
         <LinkError searchParams={searchParams} />
       </Suspense>
       <Suspense
         fallback={
           <>
-            <LoginForm next="/" />
             <PasskeySignIn next="/" />
+            <LoginForm next="/" />
           </>
         }
       >
         <SignInForms searchParams={searchParams} />
       </Suspense>
-    </div>
+    </StandAlone>
   );
 }
