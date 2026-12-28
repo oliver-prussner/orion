@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The daily price job stops asking for a company a month after its takeover was recorded. It no longer trades, and each try used one of the 18 free calls a day while other companies waited.
 - 2026-12-29 The Claude connector no longer holds a server request open for 5 minutes per Claude session (201 timeouts in four days on Vercel): it now says its tool list does not change while running, so a request for live updates is answered and closed at once (`src/core/ai/tools/connector.ts`).
 - 2026-12-29 Direct CommSec link looked at and turned down (#111, D-066): the only free read-only service signs in with the CommSec password, which CommSec's terms forbid sharing. Trades keep arriving from the confirmation emails.
 - 2026-12-29 Periodic portfolio review (#116): `get_portfolio_review` in the connector (`src/core/briefing/portfolio-review.ts`) gives the last 1 to 12 months against the index, what each holding added, trades with and without a recorded reason, policy limits, thesis health and what needs a decision. A quarterly scheduled Claude task writes the review from it (`docs/scheduled-tasks.md`), on the subscription and not the paid API (D-018). No migration.

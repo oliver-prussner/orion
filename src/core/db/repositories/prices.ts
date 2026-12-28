@@ -150,6 +150,8 @@ export function pricesRepository(db: Database) {
         join securities s on s.id = w.security_id
         join exchanges e on e.id = s.exchange_id
         where s.status = 'active'
+          -- A company taken over stops trading, so asking again every day only spends calls. A month covers late closes.
+          and not exists (select 1 from transactions t where t.type = 'takeover' and t.security_id = s.id and t.trade_date < current_date - 30)
         -- Spend calls by coverage tier (issue #253): held first, then covered companies (researched, valued or
         -- pinned covered by any user), then the stalest; companies pinned to "universe" by every user go last.
         order by w.held desc,
