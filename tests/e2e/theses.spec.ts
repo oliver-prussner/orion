@@ -88,13 +88,16 @@ test("theses proposed through the connector are saved with one button from Resea
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research");
-  const form = page.getByRole("form", { name: "Save all proposed theses" });
-  await expect(form.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
-  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="thesis-drafts"]').analyze();
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  await expect(waiting.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
+  const axe = await (await axeBuilder(page)).include('#thesis-drafts').analyze();
   expect(axe.violations).toEqual([]);
-  await form.getByRole("button", { name: /^Save (all \d+ as my theses|as my thesis)$/ }).click();
-  await expect(page.getByRole("heading", { name: "Theses you saved this week" })).toBeInViewport();
-  await expect(form).toHaveCount(0);
+  await waiting.getByRole("button", { name: /^Save (all \d+ as my theses|as my thesis)$/ }).click();
+  // The card says it is done where it was pressed, then closes to one line.
+  await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion now tests news against them\.$/ }).last()).toBeInViewport();
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Theses you saved this week" })).toBeVisible();
+  await expect(waiting.getByRole("article", { name: new RegExp(code) })).toHaveCount(0);
 
   await page.goto(`/research/security/${securityId}?show=notes`);
   await expect(page.getByText("Thesis health: Watch")).toBeVisible();

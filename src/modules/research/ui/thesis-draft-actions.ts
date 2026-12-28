@@ -1,10 +1,10 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
+import type { ApprovalResult } from "@/lib/ui/approval";
 
 export type ThesisDraftState = { status: "idle" | "ok" | "error"; message: string };
 
@@ -35,14 +35,15 @@ export async function decideThesisDraftAction(_prev: ThesisDraftState, form: For
 }
 
 /** Saves every proposed thesis the page showed. One that ollie has since overtaken stays waiting. */
-export async function saveAllThesisDraftsAction(form: FormData): Promise<void> {
+export async function saveAllThesisDraftsAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
-  if (!ctx.ok) return;
-  const ids = z.array(z.uuid()).max(100).safeParse(form.getAll("draftId"));
-  if (!ids.success) return;
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const ids = z.array(z.uuid()).min(1).max(100).safeParse(form.getAll("draftId"));
+  if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   const repo = thesisDraftsRepository(ctx.db, ctx.user.id);
-  for (const id of ids.data) await repo.save(id);
-  refresh();
-  // To the list of saved theses: the button sat below text that is now gone, so on a phone the result would be off the screen.
-  redirect(`/research?done=${Date.now()}#saved-theses`);
+  let overtaken = 0;
+  // One decided before, in another tab or on an earlier press, needs nothing more.
+  for (const id of ids.data) if ((await repo.save(id)).status === "newer_thesis") overtaken++;
+  if (overtaken > 0) return { status: "error", message: `${ids.data.length - overtaken} saved. ${overtaken} not saved, because you wrote your own reasons after it was drafted. Open the company to compare them.` };
+  return { status: "done", message: "Saved." };
 }

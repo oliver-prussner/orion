@@ -82,12 +82,14 @@ test("score proposals from the connector can all be saved with one button from R
 
   await page.setViewportSize({ width: 390, height: 664 }); // a phone, where the result used to be off the screen
   await page.goto("/research");
-  const form = page.getByRole("form", { name: "Save all score proposals" });
-  await expect(form.getByRole("list", { name: "Score proposals" })).toContainText(`ASX:${code}: quality score (quality-standard), 1 judgements and 0 figures proposed`);
-  await form.getByRole("button", { name: /^Save all \d+ as my scores$/ }).click();
-  await expect(page.getByRole("form", { name: "Save all score proposals" })).toHaveCount(0);
+  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  const proposals = waiting.getByRole("list", { name: "Score proposals" });
+  await expect(proposals.getByRole("listitem").filter({ hasText: `ASX:${code}` })).toContainText("quality");
+  await waiting.getByRole("button", { name: /^Save (all \d+ as my scores|as my score)$/ }).click();
+  await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion's picks now use (it|them)\.$/ }).last()).toBeInViewport();
+  await page.reload();
+  await expect(proposals.getByRole("listitem").filter({ hasText: `ASX:${code}` })).toHaveCount(0);
   await expect(page.getByRole("list", { name: "Scores you saved this week" })).toContainText("quality");
-  await expect(page.getByRole("heading", { name: "Scores you saved this week" })).toBeInViewport();
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });
   try {
