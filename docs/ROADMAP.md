@@ -66,7 +66,7 @@ Deliberately not in the MVP: comparisons, comparables valuation, automations bey
 
 ### Stage D — Long-term platform
 
-- D1 Read-only broker integration (if a CommSec-compatible aggregator exists and is trustworthy).
+- D1 Read-only broker integration. Looked at 2026-12-29 and not built: it would mean sharing the CommSec password (D-066).
 - D2 Advanced analytics: risk, factor exposure, scenario stress tests (possibly a Python service).
 - D3 Proactive intelligence: periodic portfolio reviews, recurring company research, catalyst calendar.
 - D4 Multi-user: invitations, per-user settings, business data licences, legal review of advice obligations.
