@@ -8,6 +8,7 @@ const ctx = { job: {} as JobContext["job"], step: <T,>(_k: string, fn: () => Pro
 const listings = [
   { code: "AAA", name: "Alpha Ltd", type: "stock" as const, isin: null },
   { code: "BBB", name: "Beta Index ETF", type: "etf" as const, isin: null },
+  { code: "DDD", name: "DELTA SERIES 2026-1 TRUST", type: "stock" as const, isin: null },
   { code: "GGG", name: "Gamma Ltd", type: "stock" as const, isin: "AU0000000GGG" },
 ];
 
@@ -29,7 +30,7 @@ function handlerAt(now: string, calls: unknown[], anyDay?: boolean) {
 }
 
 describe("syncAsxListingsHandler", () => {
-  it("adds every listed share (not ETFs) on a Sydney Saturday", async () => {
+  it("adds every listed share (not ETFs or loan pools) on a Sydney Saturday", async () => {
     const calls: unknown[] = [];
     // 2026-12-25 22:00 UTC is Saturday 26 December in Sydney.
     expect(await handlerAt("2026-12-25T22:00:00Z", calls)(ctx)).toEqual({ day: "2026-12-26", listed: 2, added: 1 });

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
@@ -125,6 +126,11 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
             </li>
           ))}
         </ul>
+        {discovery.leftOut.size > 0 && (
+          <p className="mt-2 text-sm text-muted">
+            Left out because they are not companies: {[...discovery.leftOut].map(([kind, n]) => `${n.toLocaleString("en-AU")} ${NOT_A_COMPANY_LABELS[kind]}`).join("; ")}. Search still finds them.
+          </p>
+        )}
         {discovery.truncated && (
           <p role="status" className="mt-2 text-sm">
             Only the first {discovery.entries.length.toLocaleString("en-AU")} active listings (by ticker) are read; the rest are left out of these counts and screens.
