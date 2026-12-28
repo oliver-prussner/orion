@@ -439,3 +439,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Deleting or delisting the rows (they are real listings, and other records may point at them); a source with proper classifications (paid, or ASX's own file, whose terms forbid automated use).
 - **Trade-offs:** Names are all there is to go on. The rules are narrow, so a few note issuers with ordinary names (for example Dominion Income Trust 1) still show, and new loan programmes with unusual names will need adding. Listed property and investment trusts are kept.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-064 Claude can propose a thesis; only ollie makes it one
+- **Decision:** The connector tool `save_thesis_draft` stores a proposed thesis (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria) for a company with published research. One proposal waits per company and a newer one replaces it. ollie reads it in full on Research and saves it with one button, or discards it on the company page. Saving is refused if ollie wrote a thesis after the proposal was made. Conviction is never proposed.
+- **Why:** The daily event pass tests news against thesis pillars and kill criteria, and most companies have none because writing them takes time. The published research already holds the material.
+- **Alternatives:** Writing the thesis directly (against D-035: Claude saves drafts only); pre-filling the thesis form (one company at a time, and slow on a phone).
+- **Trade-offs:** A thesis ollie did not write is easier to accept without thinking, so the full text is shown next to the button and the page says who wrote it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
