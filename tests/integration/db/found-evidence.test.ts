@@ -3,7 +3,7 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { plainDate, toDecimal } from "@/core/finance";
 import { discoveryEvidenceLine } from "@/core/research/discovery-evidence";
-import { loadFoundEvidence } from "@/modules/research/services/found-evidence";
+import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up company.

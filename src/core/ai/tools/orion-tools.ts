@@ -43,6 +43,7 @@ import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS } from "@/core/research/signals";
+import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
@@ -954,6 +955,29 @@ const listResearchToRefresh = defineTool({
   },
 });
 
+const listNewCompanies = defineTool({
+  name: "list_new_companies",
+  title: "New companies to research",
+  description:
+    "Companies Orion found (or ollie noted) that ollie has not decided on: the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+  input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
+  readOnly: true,
+  async run(ctx, { limit }) {
+    const all = await loadNewCompanies(ctx.db, ctx.userId, ctx.now);
+    const item = ({ securityId, ...c }: (typeof all)[number]) => ({ ...c, link: `${ctx.origin}/research/security/${securityId}` });
+    // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
+    const forClaude = all.filter((c) => c.next.who === "claude");
+    const doNext = forClaude.find((c) => c.next.step !== "research") ?? forClaude[0];
+    return {
+      count: all.length,
+      waitingForOllie: all.filter((c) => c.next.who === "ollie").length,
+      doNext: doNext ? item(doNext) : null,
+      companies: all.slice(0, limit).map(item),
+      link: `${ctx.origin}/research/discover#found-by-orion`,
+    };
+  },
+});
+
 /** The version a security or id names: latest published, else latest draft. */
 async function chooseVersion(ctx: ToolContext, security: string | undefined, versionId: string | undefined): Promise<string> {
   if (versionId) return versionId;
@@ -1488,6 +1512,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getWhatChanged,
   getSourceTrackRecord,
   listResearchToRefresh,
+  listNewCompanies,
   listWatchlists,
   getResearchInstructions,
   saveResearchDraft,
