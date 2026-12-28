@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Capital gains in the new look (D-072): one tax year at a time with how the net gain adds up and the sales behind it, and what is worth holding until the 12-month discount, with the days to go.
 - 2026-12-29 Income in the new look (D-072): the next and last 12 months are a tap apart, a year of dividends is a column chart where a tap on a month shows who pays, and dividends to add wait in one card.
 - 2026-12-29 Stress test in the new look (D-072): every scenario is a button with its result on it, and a tap rolls the total and slides each holding's bar without loading a page (`stress-view.ts`). Your own moves, links and pairs are below.
 - 2026-12-29 Allocation in the new look (D-072): the largest holding first, then one list of bars you switch between holding, sector, market, currency and type. Only companies without a sector are asked for one; funds are not. Your own groups show how far each is from its target.
