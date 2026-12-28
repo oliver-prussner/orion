@@ -19,8 +19,9 @@ const HOLD_MS = 750;
  * holds long enough to read, then the card closes to one line. If saving fails the
  * card stays as it was and says why. It never says done before Orion has it.
  *
- * `action` must not redirect, and must not take this card away by itself: the
- * parent may drop it the next time the screen loads.
+ * `action` must not redirect or call revalidatePath: both draw the screen again
+ * without this card before "Done" can be read. Orion's screens are read fresh
+ * each time they open, so nothing goes out of date.
  */
 export function Approval({
   tag,
@@ -46,14 +47,15 @@ export function Approval({
   action: (previous: ApprovalResult, form: FormData) => Promise<ApprovalResult>;
   /** Only when it can really be taken back. */
   undo?: (previous: ApprovalResult, form: FormData) => Promise<ApprovalResult>;
-  /** Hidden fields sent with the form. */
-  fields?: Readonly<Record<string, string>>;
+  /** Hidden fields sent with the form; a list sends the same name once for each. */
+  fields?: Readonly<Record<string, string | readonly string[]>>;
   /** A second, quieter choice beside the button, such as a link or a Discard form. */
   other?: ReactNode;
 }) {
   const [result, send, sending] = useActionState(action, START);
   const [closed, setClosed] = useState(false);
   const line = useRef<HTMLParagraphElement>(null);
+  const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const [undone, takeBack, undoing] = useActionState(async (previous: ApprovalResult, form: FormData) => {
     const next = undo ? await undo(previous, form) : previous;
@@ -71,15 +73,18 @@ export function Approval({
     if (!done) return;
     const timer = setTimeout(() => {
       const focused = card.current?.contains(document.activeElement);
+      // A card taller than the screen is pressed at its foot; its one line must not close out of sight above.
+      const top = root.current?.getBoundingClientRect().top ?? 0;
+      if (top < 0) window.scrollBy({ top: top - 16, behavior: "instant" });
       setClosed(true);
       if (focused) line.current?.focus({ preventScroll: true });
     }, HOLD_MS);
     return () => clearTimeout(timer);
   }, [done]);
 
-  const hidden = Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />);
+  const hidden = Object.entries(fields).flatMap(([name, value]) => [value].flat().map((v) => <input key={`${name} ${v}`} type="hidden" name={name} value={v} />));
   return (
-    <div className="approval card" data-done={done || undefined}>
+    <div ref={root} className="approval card" data-done={done || undefined}>
       <div className="folds" data-open={!closed || undefined}>
         <div ref={card}>
           <div className="flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">

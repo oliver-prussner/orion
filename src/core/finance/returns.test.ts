@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "./dates";
 import { toDecimal } from "./decimal";
-import { annualise, ReturnError, timeWeightedReturn, xirr } from "./returns";
+import { annualise, growthSeries, ReturnError, timeWeightedReturn, xirr } from "./returns";
 
 const v = (date: string, value: string) => ({ date: plainDate(date), value: toDecimal(value) });
 const f = (date: string, amount: string) => ({ date: plainDate(date), amount: toDecimal(amount) });
@@ -28,6 +28,19 @@ describe("timeWeightedReturn", () => {
   it("rejects flows without a valuation that day and unsorted input", () => {
     expect(() => timeWeightedReturn([v("2025-01-01", "1"), v("2025-01-03", "1")], [f("2025-01-02", "1")])).toThrow(ReturnError);
     expect(() => timeWeightedReturn([v("2025-01-02", "1"), v("2025-01-01", "1")], [])).toThrow(/date order/);
+  });
+});
+
+describe("growthSeries", () => {
+  it("follows the return day by day and ends at the time-weighted return (hand-worked)", () => {
+    // Nothing held on day 1. Day 2: 1000 bought, no return yet. Day 3: 1100 / 1000 = 1.1.
+    // Day 4: 1100 added, close 2255: (2255 - 1100) / 1100 = 1.05, so 1.1 x 1.05 = 1.155.
+    const values = [v("2025-01-01", "0"), v("2025-01-02", "1000"), v("2025-01-03", "1100"), v("2025-01-04", "2255")];
+    const flows = [f("2025-01-02", "1000"), f("2025-01-04", "1100")];
+    const line = growthSeries(values, flows);
+    expect(line.map((p) => p.value.toFixed(6))).toEqual(["1.000000", "1.000000", "1.100000", "1.155000"]);
+    expect(line.map((p) => p.date)).toEqual(values.map((p) => p.date));
+    expect(line.at(-1)!.value.minus(1).toFixed(10)).toBe(timeWeightedReturn(values, flows).toFixed(10));
   });
 });
 
