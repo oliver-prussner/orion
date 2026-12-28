@@ -26,6 +26,7 @@ export interface StoredPrediction {
   readonly exchangeCode: string;
   readonly kind: PredictionKind;
   readonly valuationVersionId: string;
+  readonly valuationVersionNumber: number;
   readonly horizonYears: number;
   readonly madeOn: PlainDate;
   readonly knownAt: Date;
@@ -62,7 +63,7 @@ const snapshot = (row: object) => JSON.parse(JSON.stringify(row)) as Record<stri
 export function predictionsRepository(db: Database, userId: string) {
   const select = () =>
     db
-      .select({ p: predictions, r: predictionResolutions, ticker: securities.ticker, exchangeCode: exchanges.code, method: valuationVersions.method })
+      .select({ p: predictions, r: predictionResolutions, ticker: securities.ticker, exchangeCode: exchanges.code, method: valuationVersions.method, versionNumber: valuationVersions.versionNumber })
       .from(predictions)
       .innerJoin(valuationVersions, eq(predictions.valuationVersionId, valuationVersions.id))
       .innerJoin(securities, eq(predictions.securityId, securities.id))
@@ -70,13 +71,14 @@ export function predictionsRepository(db: Database, userId: string) {
       .leftJoin(predictionResolutions, eq(predictionResolutions.predictionId, predictions.id));
 
   type Row = Awaited<ReturnType<ReturnType<typeof select>["execute"]>>[number];
-  const toStored = ({ p, r, ticker, exchangeCode, method }: Row): StoredPrediction => ({
+  const toStored = ({ p, r, ticker, exchangeCode, method, versionNumber }: Row): StoredPrediction => ({
     id: p.id,
     securityId: p.securityId,
     ticker,
     exchangeCode,
     kind: p.kind,
     valuationVersionId: p.valuationVersionId,
+    valuationVersionNumber: versionNumber,
     horizonYears: p.horizonYears,
     madeOn: plainDate(p.madeOn),
     knownAt: p.knownAt,

@@ -3,6 +3,7 @@ import { predictionsRepository, type StoredPrediction } from "@/core/db/reposito
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { toDecimal, type Decimal } from "@/core/finance";
 import { buildScorecard, type FundamentalsPrediction, type ScenarioPrediction, type Scorecard, type ScorecardRow } from "@/core/predictions";
+import { correctedPredictions } from "@/core/predictions/load-track-record";
 
 /** Scorecard rows for the ledger: scenario events say which scenario came closest. */
 /** What a scenario prediction is scored on: reported results under method 2, else the price. */
@@ -39,10 +40,12 @@ export function scorecardRows(predictions: readonly StoredPrediction[], sectors:
   });
 }
 
-export async function loadScorecard(db: Db, userId: string): Promise<{ predictions: StoredPrediction[]; scorecard: Scorecard }> {
+export async function loadScorecard(db: Db, userId: string): Promise<{ predictions: StoredPrediction[]; corrected: Map<string, number>; scorecard: Scorecard }> {
   const predictions = await predictionsRepository(db, userId).list();
   const sectors = await sectorsRepository(db, userId).forSecurities([...new Set(predictions.map((p) => p.securityId))]);
-  return { predictions, scorecard: buildScorecard(scorecardRows(predictions, sectors)) };
+  const corrected = correctedPredictions(predictions);
+  const counted = predictions.filter((p) => !corrected.has(p.valuationVersionId));
+  return { predictions, corrected, scorecard: buildScorecard(scorecardRows(counted, sectors)) };
 }
 
 /** "12.3%" with one decimal place. */

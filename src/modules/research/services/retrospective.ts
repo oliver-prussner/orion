@@ -14,10 +14,13 @@ import {
   type OutcomeMetric,
   type PlainDate,
 } from "@/core/finance";
+import { correctedVersions } from "@/core/predictions";
 
 export interface VersionReview {
   readonly versionId: string;
   readonly versionNumber: number;
+  /** The version that corrected this one within days (D-062); such a version is shown but not counted. */
+  readonly correctedBy: number | null;
   readonly asOf: PlainDate;
   readonly currency: CurrencyCode;
   readonly comparisons: readonly ForecastComparison[];
@@ -41,9 +44,10 @@ export async function loadRetrospective(db: Db, userId: string, securityId: stri
     retro.listForSecurity(securityId),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
   ]);
+  const corrected = correctedVersions(forecasts.map((v) => ({ ...v, securityId })));
   const versions = forecasts.map((v) => {
     const comparisons = compareForecasts(v.forecasts, outcomes, v.currency);
-    return { versionId: v.versionId, versionNumber: v.versionNumber, asOf: v.asOf, currency: v.currency, comparisons, summary: summariseAccuracy(comparisons) };
+    return { versionId: v.versionId, versionNumber: v.versionNumber, correctedBy: corrected.get(v.versionId) ?? null, asOf: v.asOf, currency: v.currency, comparisons, summary: summariseAccuracy(comparisons) };
   });
   return { versions, outcomes, retrospectives, statementProviders: [...new Set(statements.map((s) => s.provider))].sort() };
 }
@@ -77,7 +81,7 @@ export interface ForecastAccuracyRow {
 }
 
 /**
- * Forecast figures of every valuation version against reported results, for
+ * Forecast figures of every valuation version not corrected within days (D-062) against reported results, for
  * the scorecard (issue #196): one summary per security and one over all.
  * Reads the existing forecasts and outcomes stores; nothing is copied.
  */
@@ -87,7 +91,7 @@ export async function loadForecastAccuracy(db: Db, userId: string): Promise<{ ro
   const rows: ForecastAccuracyRow[] = [];
   for (const v of latest) {
     const view = await loadRetrospective(db, userId, v.securityId);
-    const comparisons = view.versions.flatMap((x) => x.comparisons);
+    const comparisons = view.versions.filter((x) => x.correctedBy === null).flatMap((x) => x.comparisons);
     all.push(...comparisons);
     rows.push({ securityId: v.securityId, security: `${v.exchangeCode}:${v.ticker}`, summary: summariseAccuracy(comparisons) });
   }

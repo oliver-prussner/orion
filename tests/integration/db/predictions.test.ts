@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { outcomesRepository } from "@/core/db/repositories/outcomes";
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
+import { loadScorecard } from "@/modules/research/services/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
@@ -135,5 +136,23 @@ describe("predictions ledger", () => {
     // The base scenario (highest probability) came closest above.
     expect(all.scenarios).toMatchObject({ count: 1, hits: 1 });
     expect(record.some((g) => g.key === "dcf")).toBe(true);
+  });
+
+  it("leaves a valuation corrected within days out of the scorecard and the track record, but keeps it in the ledger", async () => {
+    await valuationsRepository(db, ALICE).saveVersion({
+      securityId,
+      asOf: plainDate("2026-12-16"),
+      inputs: exampleValuationInputs,
+      dataSnapshot: { source: "test" },
+      changeSummary: "Fixed the currency",
+    });
+    await predictionsRepository(db, ALICE).syncFromValuations();
+    const { predictions, corrected, scorecard } = await loadScorecard(db as never, ALICE);
+    expect(predictions).toHaveLength(10);
+    const first = predictions.find((p) => p.valuationVersionNumber === 1)!;
+    expect([...corrected]).toEqual([[first.valuationVersionId, 2]]);
+    // Version 1's resolved rows no longer count; version 2's five are open.
+    expect(scorecard).toMatchObject({ total: 5, resolved: 0, pending: 5 });
+    expect(await loadTrackRecord(db, ALICE)).toEqual([]);
   });
 });

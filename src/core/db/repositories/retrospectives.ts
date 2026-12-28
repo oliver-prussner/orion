@@ -34,6 +34,8 @@ export interface NewRetrospective {
 export interface VersionForecasts {
   readonly versionId: string;
   readonly versionNumber: number;
+  readonly savedAt: Date;
+  readonly method: string;
   readonly asOf: PlainDate;
   readonly currency: CurrencyCode;
   readonly forecasts: readonly ForecastPoint[];
@@ -109,9 +111,9 @@ export function retrospectivesRepository(db: Database, userId: string) {
         .innerJoin(valuationForecasts, eq(valuationForecasts.versionId, valuationVersions.id))
         .where(and(eq(valuationVersions.userId, userId), eq(valuationVersions.securityId, securityId)))
         .orderBy(desc(valuationVersions.versionNumber), asc(valuationForecasts.year), asc(valuationForecasts.metric));
-      const byVersion = new Map<string, { versionId: string; versionNumber: number; asOf: PlainDate; currency: CurrencyCode; forecasts: ForecastPoint[] }>();
+      const byVersion = new Map<string, { versionId: string; versionNumber: number; savedAt: Date; method: string; asOf: PlainDate; currency: CurrencyCode; forecasts: ForecastPoint[] }>();
       for (const { version, forecast } of rows) {
-        const v = byVersion.get(version.id) ?? { versionId: version.id, versionNumber: version.versionNumber, asOf: plainDate(version.asOf), currency: currency(version.currency), forecasts: [] };
+        const v = byVersion.get(version.id) ?? { versionId: version.id, versionNumber: version.versionNumber, savedAt: version.createdAt, method: version.method, asOf: plainDate(version.asOf), currency: currency(version.currency), forecasts: [] };
         v.forecasts.push({ fiscalPeriod: forecast.fiscalPeriod, metric: forecast.metric, scenario: forecast.scenario as ForecastScenario, value: toDecimal(forecast.value) });
         byVersion.set(version.id, v);
       }
