@@ -62,6 +62,21 @@ describe("score drafts", () => {
     expect(await repo.discard(draft.id)).toBe(false);
   });
 
+  it("replaces a proposal still waiting for the same company and kind, audited, and leaves the rest", async () => {
+    const repo = scoreDraftsRepository(db, ALICE);
+    const first = await repo.create({ securityId, ...proposal });
+    const elsewhere = await repo.create({ securityId: otherId, ...proposal });
+    const bobs = await scoreDraftsRepository(db, BOB).create({ securityId, ...proposal });
+    const second = await repo.create({ securityId, ...proposal });
+    expect((await repo.pending(securityId)).map((d) => d.id)).toEqual([second.id]);
+    expect(await repo.get(first.id)).toMatchObject({ status: "discarded", usedRunId: null });
+    expect(await repo.get(elsewhere.id)).toMatchObject({ status: "pending" });
+    expect(await scoreDraftsRepository(db, BOB).get(bobs.id)).toMatchObject({ status: "pending" });
+    const audit = await client.query<{ after: unknown }>("select after from audit_log where entity_type = 'score_drafts' and entity_id = $1 and action = 'update'", [first.id]);
+    expect(audit.rows).toEqual([{ after: { status: "discarded", replacedByNewer: true } }]);
+    for (const [user, d] of [[ALICE, elsewhere], [ALICE, second], [BOB, bobs]] as const) await scoreDraftsRepository(db, user).discard(d.id);
+  });
+
   it("never reads or decides another user's drafts", async () => {
     const draft = await scoreDraftsRepository(db, ALICE).create({ securityId, ...proposal });
     const bob = scoreDraftsRepository(db, BOB);

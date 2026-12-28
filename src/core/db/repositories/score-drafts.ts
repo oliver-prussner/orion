@@ -62,12 +62,23 @@ const toDraft = (row: typeof scoreDrafts.$inferSelect): ScoreDraft => ({
  */
 export function scoreDraftsRepository(db: Database, userId: string) {
   return {
-    /** Checks the proposal against its template (throws ScoreDraftError), then stores it. */
+    /**
+     * Checks the proposal against its template (throws ScoreDraftError), then
+     * stores it, replacing one still waiting for the same company and kind: two
+     * would both be saved by "Save all", and the older one could win.
+     */
     async create(input: NewScoreDraft): Promise<ScoreDraft> {
       const problems = scoreProposalProblems(input);
       if (problems.length > 0) throw new ScoreDraftError(problems);
       const metrics = Object.fromEntries(Object.entries(input.metrics).map(([k, m]) => [k, { ...m, value: m.value.trim() }]));
       return db.transaction(async (tx) => {
+        const replaced = await tx
+          .update(scoreDrafts)
+          .set({ status: "discarded", decidedAt: new Date() })
+          .where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.securityId, input.securityId), eq(scoreDrafts.kind, input.kind), eq(scoreDrafts.status, "pending")))
+          .returning({ id: scoreDrafts.id });
+        for (const r of replaced)
+          await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "score_drafts", entityId: r.id, before: { status: "pending" }, after: { status: "discarded", replacedByNewer: true } });
         const [row] = await tx
           .insert(scoreDrafts)
           .values({ userId, securityId: input.securityId, kind: input.kind, templateId: input.templateId, judgements: input.judgements, metrics, notes: input.notes ?? null, source: input.source })

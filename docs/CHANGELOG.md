@@ -3,6 +3,9 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A newer score draft now replaces one still waiting for the same company and kind, so "Save all as my scores" can no longer save an older proposal over a newer one.
+- 2026-12-29 Discover shows each new company whose research, valuation, bear case and scores are all drafted as one card, with "Accept it all as mine" and then Orion's verdict (D-071).
+- 2026-12-29 The connector lists the new companies Orion found with each one's next step (`list_new_companies`), so a scheduled Claude session can take a find from first look to a full case (research, valuation, bear case, scores) for ollie to decide on.
 - 2026-12-29 "Needs re-research" shows a note when Claude has read the news and it changes nothing, with "Agree, nothing changes" to take the company off the list (D-068, migration 0073, connector tool `save_news_check`). New results are never cleared this way.
 - 2026-12-29 The proof scorecard counts early warnings that a filing or news item raised (class actions, insider selling and so on) as event alerts (D-067). It used to say Orion had raised none. No migration.
 - 2026-12-29 New look, step 1 (D-069): five places in a bar at the bottom of a phone (Today, Portfolio, Companies, Watchlist, More), a side menu on a computer, a More screen, and one set of colours for light and dark. Fields and buttons are big enough to tap and iPhones no longer zoom in when a field is tapped. Shared pieces for the screens are in `src/lib/ui/kit.tsx`. No migration.
