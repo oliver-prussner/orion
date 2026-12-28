@@ -1,61 +1,51 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { automationsRepository } from "@/core/db/repositories/automations";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { eventsRepository } from "@/core/db/repositories/events";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { healthSummary } from "@/core/jobs/health";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { journalRepository } from "@/core/db/repositories/journal";
-import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
+import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
+import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import {
-  addDays,
-  australianFinancialYear,
-  combineValuationSummaries,
-  currency,
-  summariseFinancialYears,
-  plainDate,
-  type CurrencyCode,
-  type FinancialYearSummary,
-  type PlainDate,
-  type ValuationSummary,
-} from "@/core/finance";
-import { loadPortfolioRules, portfolioSnapshot, type PortfolioDatabase, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
+import { addDays, combineValuationSummaries, currency, type CurrencyCode, type PlainDate, type ValuationSummary } from "@/core/finance";
+import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioChange, type PortfolioDatabase, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
-import { loadDailyDigest } from "@/core/automations";
-import { attentionItems, brokenThesisItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
-import { loadOpportunityCards, type OpportunityCards } from "./opportunities";
+import { dailyDigest } from "@/core/automations";
+import { followedSecurities } from "@/core/briefing/load";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
+import { buyBelowFromExpected, loadOpportunityCards, type OpportunityCards } from "./opportunities";
 import { loadPicksTrackRecord, picksTrackRecordSummary, type PicksTrackRecordSummary } from "@/core/research/picks";
 import { loadCalendar } from "@/core/catalysts/load";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
-import { researchOverview, type ResearchOverview } from "./research-overview";
-import { valuationGaps, type ValuationGap } from "./valuation-gaps";
-import { watchlistMoves, type WatchlistMove } from "./watchlist-moves";
+import { researchOverview } from "./research-overview";
+import { buyPrices, WEEK_DAYS, weekChanges, type BuyPrice, type WeekChange } from "./today";
 
 export interface CurrencyTotals {
   currency: CurrencyCode;
   summary: ValuationSummary;
-  /** This financial year's realised gains and income; null when there are none yet. */
-  thisYear: FinancialYearSummary | null;
+  /** Change over the last week; null when it cannot be worked out for every holding. */
+  week: PortfolioChange | null;
 }
 
 export interface DashboardData {
   asOf: PlainDate;
-  financialYear: number;
   snapshot: PortfolioSnapshot;
   /** One entry per base currency across the accounts whose ledger works out (usually just AUD). */
   totals: CurrencyTotals[];
+  /** What asks for ollie, most serious first, then problems with Orion's own data and jobs. */
   attention: AttentionItem[];
-  watchlistCount: number;
-  moves: WatchlistMove[];
-  research: ResearchOverview;
-  /** Price against each saved intrinsic value; empty when no valuation is saved. */
-  gaps: ValuationGap[];
-  /** Investment policy limits against today's holdings (issue #236). */
-  rules: PortfolioRules;
+  /** How many companies are held or watched. */
+  followed: number;
+  changes: WeekChange[];
+  /** Companies with a buy price, the closest to it first. */
+  buyPrices: BuyPrice[];
   /** Top companies by opportunity score (D-041). */
   opportunities: OpportunityCards;
   /** Opportunity score proposals Claude saved that ollie has not decided on; picks can only come from saved scores. */
@@ -66,127 +56,114 @@ export interface DashboardData {
   upcoming: CalendarEntry[];
 }
 
-/** How far ahead the dashboard's "Coming up" looks. */
+/** How far ahead "Coming up" looks. */
 export const COMING_UP_DAYS = 30;
 
-/** Everything the dashboard shows, read-only, for one user. */
-export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<DashboardData> {
-  const watchlists = watchlistsRepository(db, userId);
-  const [snapshot, lists, reports, values] = await Promise.all([
+/** Everything the Today screen shows, read-only, for one user. */
+export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate, now: Date = new Date()): Promise<DashboardData> {
+  const securityMaster = securityMasterRepository(db);
+  const [snapshot, followed, reports, theses, thesisDrafts, scoreDrafts, alerts, policy, health] = await Promise.all([
     portfolioSnapshot(db, userId, asOf),
-    watchlists.listWatchlists(),
+    followedSecurities(db, userId, asOf),
     researchRepository(db, userId).listReports(),
-    valuationsRepository(db, userId).latestIntrinsicValues(),
+    currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }),
+    thesisDraftsRepository(db, userId).pending(),
+    scoreDraftsRepository(db, userId).pending(),
+    automationsRepository(db, userId).listAlerts({ limit: 300 }),
+    investmentPolicyRepository(db, userId).effective(),
+    loadJobHealth(db, DAILY_JOBS),
   ]);
-  const listItems = await Promise.all(lists.map(async (l) => ({ id: l.id, name: l.name, items: await watchlists.listItems(l.id) })));
-  const items = listItems.flatMap((l) => l.items);
-  const prices = pricesRepository(db);
-  const latestWatched = await prices.latestCloses([...new Set(items.map((v) => v.security.id))], asOf);
-  // One price lookup per distinct "added on" date, not per item.
-  const whenAdded = new Map<string, StoredClose>();
-  for (const date of new Set(items.map((v) => v.item.addedOn))) {
-    const group = items.filter((v) => v.item.addedOn === date);
-    const closes = await prices.latestCloses([...new Set(group.map((v) => v.security.id))], plainDate(date));
-    for (const v of group) {
-      const c = closes.get(v.security.id);
-      if (c) whenAdded.set(v.item.id, c);
-    }
-  }
+  const held = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
+  const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
+  const ids = followed.map((s) => s.id);
+  const brokenIds = [...theses].filter(([, t]) => t.state.health === "broken").map(([id]) => id);
+  const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
+  const weekAgo = addDays(asOf, -WEEK_DAYS);
 
-  const financialYear = australianFinancialYear(asOf);
+  const [weeks, actions, named, rules, dataProblems, closes, latest, events, expected, opportunities, trackRecord, upcoming] = await Promise.all([
+    portfolioChange(db, snapshot, WEEK_DAYS),
+    corporateActionsRepository(db).listForSecurities(traded),
+    securityMaster.findByIds([...new Set([...brokenIds, ...thesisDrafts.map((d) => d.securityId)])]),
+    loadPortfolioRules(db, userId, asOf, snapshot),
+    dataQualityRepository(db).openIssues(held),
+    ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(weekAgo, -7), asOf) : [],
+    pricesRepository(db).latestCloses(ids, asOf),
+    ids.length > 0 ? eventsRepository(db, userId).between(addDays(weekAgo, 1), asOf, ids) : [],
+    valuationsRepository(db, userId).latestExpectedReturns(ids),
+    loadOpportunityCards(db, userId, asOf, killCriteria),
+    loadPicksTrackRecord(db, userId, asOf),
+    loadCalendar(db, userId, asOf, asOf, addDays(asOf, COMING_UP_DAYS), { securityIds: ids, market: true }),
+  ]);
+
   const byCurrency = new Map<CurrencyCode, PortfolioSnapshot["accounts"]>();
   for (const a of snapshot.accounts) {
     if (!a.summary) continue;
     const c = currency(a.account.baseCurrency);
     byCurrency.set(c, [...(byCurrency.get(c) ?? []), a]);
   }
-  const totals = [...byCurrency].map(([c, accounts]): CurrencyTotals => {
-    const years = summariseFinancialYears(
-      accounts.flatMap((a) => a.ledger!.realisedGains),
-      accounts.flatMap((a) => a.ledger!.income),
-    );
-    return {
-      currency: c,
-      summary: combineValuationSummaries(
-        c,
-        accounts.map((a) => a.summary!),
-      ),
-      thisYear: years.find((y) => y.financialYear === financialYear) ?? null,
-    };
-  });
+  const totals = [...byCurrency].map(([c, accounts]): CurrencyTotals => ({
+    currency: c,
+    summary: combineValuationSummaries(
+      c,
+      accounts.map((a) => a.summary!),
+    ),
+    week: weeks.find((w) => w.currency === c) ?? null,
+  }));
 
-  const held = snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId));
+  const ticker = (id: string) => named.get(id)?.ticker ?? "Unknown";
+  const broken = brokenThesisItems(brokenIds.map((id) => ({ securityId: id, ticker: ticker(id), pillars: theses.get(id)!.state.pillars.filter((p) => p.health === "broken").map((p) => p.pillar.title) })));
   const research = researchOverview(reports, asOf, held);
-  const valuedIds = [...values.keys()];
-  const [valuedCloses, valuedSecurities] = await Promise.all([prices.latestCloses(valuedIds, asOf), securityMasterRepository(db).findByIds(valuedIds)]);
-  const gaps = valuationGaps(values, valuedCloses, valuedSecurities, new Set(held), new Set(items.map((v) => v.security.id)));
-
-  const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
-  const actions = await corporateActionsRepository(db).listForSecurities(traded);
-  const theses = await currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) });
-  const brokenIds = [...theses].filter(([, t]) => t.state.health === "broken").map(([id]) => id);
-  const brokenSecurities = await securityMasterRepository(db).findByIds(brokenIds);
-  const broken = brokenThesisItems(
-    brokenIds.map((id) => ({
-      securityId: id,
-      ticker: brokenSecurities.get(id)?.ticker ?? "Unknown",
-      pillars: theses.get(id)!.state.pillars.filter((p) => p.health === "broken").map((p) => p.pillar.title),
-    })),
-  );
-  const rules = await loadPortfolioRules(db, userId, asOf, snapshot);
-  // Ledger problems first, then broken theses and broken policy limits, then entries that look missing, then prices.
   const portfolioItems = attentionItems(snapshot);
-  const attention = [
+  // A trade that breaks the holdings comes first, then decisions, then reading and records, then Orion's own data and jobs.
+  const alertRows = alertItems(dailyDigest(alerts, now));
+  const attention: AttentionItem[] = [
     ...portfolioItems.filter((i) => i.kind === "ledger"),
+    ...alertRows.filter((i) => i.kind === "act-now"),
     ...broken,
     ...policyItems(rules),
+    ...draftItems({ theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.length, research: research.drafts }),
     ...missingEntryItems(snapshot, actions),
-    ...portfolioItems.filter((i) => i.kind !== "ledger"),
+    ...alertRows.filter((i) => i.kind !== "act-now"),
   ];
-  const dataProblems = await dataQualityRepository(db).openIssues([...new Set(held)]);
+  if (research.dueForReview.length > 0) {
+    attention.push({
+      kind: "review-due",
+      tag: "Read",
+      title: research.dueForReview.length === 1 ? `Research on ${research.dueForReview[0]!.ticker} is due for another look` : `${research.dueForReview.length} research reports are due for another look`,
+      detail: `${research.dueForReview.map((e) => e.ticker).join(", ")}. The review date has passed.`,
+      href: "/research",
+    });
+  }
+  attention.push(...portfolioItems.filter((i) => i.kind !== "ledger"));
   if (dataProblems.length > 0) {
-    const tickers = [...new Set(dataProblems.map((p) => p.ticker))].join(", ");
     attention.push({
       kind: "data-quality",
-      text: `${dataProblems.length} possible problem${dataProblems.length === 1 ? "" : "s"} in the stored market data for ${tickers}.`,
+      tag: "Check",
+      title: `Prices for ${[...new Set(dataProblems.map((p) => p.ticker))].join(", ")} look odd`,
+      detail: `${dataProblems.length} possible ${dataProblems.length === 1 ? "problem" : "problems"} in the stored data, so check before relying on ${dataProblems.length === 1 ? "it" : "them"}.`,
       href: "/settings#data-quality",
     });
   }
-  // Scheduled jobs failing or overdue and data gone stale: one line linking to Settings > Data sources.
-  const health = await loadJobHealth(db, DAILY_JOBS);
   const healthLine = healthSummary(health.problems);
-  if (healthLine) attention.push({ kind: "job-health", text: healthLine, href: "/settings#job-health" });
-  // Alerts that ask for ollie today (D-041): one line linking to the daily digest (job health has its own line above).
-  const digest = await loadDailyDigest(db, userId);
-  if (digest.actNow.length + digest.reviewToday.length > 0) {
-    attention.push({ kind: "digest", text: `Daily digest: ${digest.headline}`, href: "/digest" });
-  }
-  if (research.dueForReview.length > 0) {
-    const tickers = research.dueForReview.map((e) => e.ticker).join(", ");
-    attention.push({ kind: "review-due", text: `Research due for review: ${tickers}.`, href: "/research" });
-  }
+  if (healthLine) attention.push({ kind: "job-health", tag: "Check", title: "Some of Orion's data is late", detail: healthLine, href: "/settings#job-health" });
 
-  const killCriteria = new Map([...theses].map(([id, t]) => [id, t.state.pillars.map((p) => `${p.pillar.title}: ${p.pillar.killCriteria}`)]));
-  const opportunities = await loadOpportunityCards(db, userId, asOf, killCriteria);
-  const waitingScores = (await scoreDraftsRepository(db, userId).pending()).filter((d) => d.kind === "opportunity").length;
-  const picksTrackRecord = picksTrackRecordSummary(await loadPicksTrackRecord(db, userId, asOf));
-  const followed = [...new Set([...held, ...items.map((v) => v.security.id)])];
-  const upcoming = await loadCalendar(db, userId, asOf, asOf, addDays(asOf, COMING_UP_DAYS), { securityIds: followed, market: true });
-
+  const buyBelow = new Map(
+    [...expected].flatMap(([id, e]) => {
+      const b = buyBelowFromExpected(e, policy.requiredReturnPercent);
+      return b ? [[id, b] as const] : [];
+    }),
+  );
   return {
     asOf,
-    financialYear,
     snapshot,
     totals,
     attention,
-    watchlistCount: lists.length,
-    moves: watchlistMoves(listItems, latestWatched, whenAdded),
-    research,
-    gaps,
-    rules,
+    followed: followed.length,
+    changes: weekChanges(followed, closes, events, asOf),
+    buyPrices: buyPrices(followed, buyBelow, latest),
     opportunities,
-    waitingScores,
-    picksTrackRecord,
+    waitingScores: scoreDrafts.filter((d) => d.kind === "opportunity").length,
+    picksTrackRecord: picksTrackRecordSummary(trackRecord),
     upcoming,
   };
 }

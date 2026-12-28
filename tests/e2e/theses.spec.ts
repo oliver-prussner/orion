@@ -56,9 +56,9 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 
-  // The dashboard lists the broken thesis under what needs attention.
+  // Today asks about the failed reason. Rows past the fifth are folded.
   await page.goto("/");
-  await expect(page.getByRole("link", { name: new RegExp(`${code}: thesis pillar broken \\(Main contract renewed\\)`) })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("region", { name: "To do" })).toContainText(`A reason for owning ${code} has failed`, { timeout: 20_000 });
 });
 
 test("theses proposed through the connector are saved with one button from Research", async ({ page }) => {

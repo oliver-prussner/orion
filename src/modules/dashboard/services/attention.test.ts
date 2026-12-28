@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { brokenThesisItems, missingEntryItems, policyItems } from "./attention";
+import { alertItems, brokenThesisItems, draftItems, missingEntryItems, policyItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -29,10 +29,10 @@ describe("missingEntryItems", () => {
   it("puts an account's missing dividends on one line that links to Income, and names each split", () => {
     const later = { ...dividend, exDate: plainDate("2026-11-02"), payDate: plainDate("2026-11-20") };
     expect(missingEntryItems(snapshot(), [dividend, later, { securityId: "s1", type: "split", exDate: plainDate("2026-10-01") }])).toEqual([
-      { kind: "missing-entry", text: "Main: no split recorded for XYZ (ex-date 2026-10-01). You held 200 units.", href: "/portfolio" },
-      { kind: "missing-entry", text: "Main: 2 dividends paid on shares you held are not recorded (XYZ 2). Check and record them on Income.", href: "/portfolio/income#missing-dividends" },
+      { kind: "missing-entry", tag: "Update", title: "Record the XYZ share split", detail: "Main held 200 units on 1 Oct, and the split is not recorded.", href: "/portfolio" },
+      { kind: "missing-entry", tag: "Update", title: "Record 2 dividends you were paid", detail: "XYZ 2 in Main. One button records them all.", href: "/portfolio/income#missing-dividends" },
     ]);
-    expect(missingEntryItems(snapshot(), [dividend])[0]!.text).toBe("Main: 1 dividend paid on shares you held is not recorded (XYZ 1). Check and record it on Income.");
+    expect(missingEntryItems(snapshot(), [dividend])[0]!.title).toBe("Record a dividend you were paid");
   });
 
   it("leaves out accounts whose ledger fails", () => {
@@ -48,8 +48,8 @@ describe("brokenThesisItems", () => {
         { securityId: "s1", ticker: "AAA", pillars: ["Debt falls", "Volumes grow"] },
       ]),
     ).toEqual([
-      { kind: "thesis-broken", text: "AAA: thesis pillar broken (Debt falls; Volumes grow). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s1" },
-      { kind: "thesis-broken", text: "ZZZ: thesis pillar broken (Margins expand). Check the kill criteria and decide whether the thesis still holds.", href: "/research/security/s2" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning AAA has failed", detail: "Debt falls; Volumes grow. Decide whether the case still holds.", href: "/research/security/s1#thesis" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning ZZZ has failed", detail: "Margins expand. Decide whether the case still holds.", href: "/research/security/s2#thesis" },
     ]);
   });
 
@@ -60,9 +60,33 @@ describe("brokenThesisItems", () => {
     ]);
     const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, unpriced: [], skipped: [] };
     expect(policyItems(checked)).toEqual([
-      { kind: "policy", text: "Largest position: over the 20% limit at 30% (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
+      { kind: "policy", tag: "Decide", title: "One holding is over your size limit", detail: "Largest position: over the 20% limit at 30% (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
     ]);
-    expect(policyItems({ ...checked, suggested: false })[0]!.text).toBe("Largest position: over the 20% limit at 30% (ZZA).");
+    expect(policyItems({ ...checked, suggested: false })[0]!.detail).toBe("Largest position: over the 20% limit at 30% (ZZA).");
     expect(policyItems({ status: "no-accounts" })).toEqual([]);
+  });
+});
+
+describe("alertItems", () => {
+  const alert = (title: string) => ({ id: title, level: "review_today" as const, materiality: "notable" as const, title, reason: `${title} because.`, securityId: null, ticker: null, raisedAt: "2026-12-18T00:00:00Z", pushed: false });
+
+  it("lists each alert to act on now and gathers the ones to read", () => {
+    const items = alertItems({ actNow: [alert("A"), alert("B")], reviewToday: [alert("C"), alert("D"), alert("E"), alert("F")] });
+    expect(items.map((i) => [i.tag, i.title])).toEqual([["Decide", "A"], ["Decide", "B"], ["Read", "4 alerts to read"]]);
+    expect(items[2]!.detail).toBe("C; D; E; and more.");
+    expect(alertItems({ actNow: [], reviewToday: [alert("C")] })).toMatchObject([{ tag: "Read", title: "C", detail: "C because." }]);
+    expect(alertItems({ actNow: [], reviewToday: [] })).toEqual([]);
+  });
+});
+
+describe("draftItems", () => {
+  it("asks for each kind of waiting draft once", () => {
+    expect(draftItems({ theses: [], scores: 0, research: [] })).toEqual([]);
+    const one = draftItems({ theses: ["XYZ"], scores: 1, research: [{ ticker: "ABC", versionId: "v1" }] });
+    expect(one.map((i) => i.title)).toEqual(["Your reasons for XYZ are drafted", "One proposed score to accept", "New research on ABC to read and publish"]);
+    expect(one[2]!.href).toBe("/research/v1");
+    const many = draftItems({ theses: ["XYZ", "ABC"], scores: 3, research: [{ ticker: "ABC", versionId: "v1" }, { ticker: "DEF", versionId: "v2" }] });
+    expect(many.map((i) => i.title)).toEqual(["2 sets of reasons to own are drafted", "3 proposed scores to accept", "2 research reports to read and publish"]);
+    expect(many[2]!.href).toBe("/research");
   });
 });

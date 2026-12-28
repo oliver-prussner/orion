@@ -19,7 +19,7 @@ test("the daily digest lists act-now and review-today alerts and clears them whe
   }
 
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Daily digest: .*to act on now/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "To do" })).toContainText(`DG${tag}: a thesis pillar has broken`);
   await page.goto("/digest");
   const actNow = page.getByRole("list", { name: "Act now" });
   const review = page.getByRole("list", { name: "Review today" });

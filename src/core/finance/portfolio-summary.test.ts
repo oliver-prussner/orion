@@ -3,7 +3,7 @@ import { plainDate, type PlainDate } from "./dates";
 import { toDecimal } from "./decimal";
 import type { LedgerEvent } from "./ledger";
 import { money } from "./money";
-import { lastTwoTradingDates, PortfolioSummaryError, summarisePortfolioDay } from "./portfolio-summary";
+import { lastTwoTradingDates, PortfolioSummaryError, summarisePortfolioDay, summarisePortfolioPeriod } from "./portfolio-summary";
 import { dailyValues, type PricePoint } from "./valuation";
 
 // Made-up holdings and prices; expected values worked by hand.
@@ -66,5 +66,23 @@ describe("lastTwoTradingDates", () => {
     const dates = ["2026-12-11", "2026-12-14", "2026-12-11", "2026-12-16"].map(d);
     expect(lastTwoTradingDates(dates, d("2026-12-15"))).toEqual(["2026-12-11", "2026-12-14"]);
     expect(lastTwoTradingDates([d("2026-12-11")], d("2026-12-15"))).toBeNull();
+  });
+});
+
+describe("summarisePortfolioPeriod", () => {
+  it("leaves out money added or taken out on any day after the first", () => {
+    const flat = (_: string, date: PlainDate): PricePoint => ({ close: toDecimal(date < "2026-12-15" ? "2" : "3"), currency: "AUD", date });
+    const events = [buy("1", "2026-12-01", "AAA", "100", "200"), buy("2", "2026-12-12", "AAA", "50", "100"), buy("3", "2026-12-15", "AAA", "10", "30")];
+    const days = dailyValues("AUD", events, ["2026-12-10", "2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15"].map(d), flat, fx);
+    const s = summarisePortfolioPeriod("AUD", days);
+    // 10 Dec: 100 x 2 = 200. 15 Dec: 160 x 3 = 480. Added 100 + 30, so the change is 480 - 200 - 130 = 150 (75%).
+    expect(s.previousValue.toString()).toBe("200");
+    expect(s.value.toString()).toBe("480");
+    expect(s.change.toString()).toBe("150");
+    expect(s.changeFraction?.toString()).toBe("0.75");
+  });
+
+  it("needs two days", () => {
+    expect(() => summarisePortfolioPeriod("AUD", [])).toThrow(PortfolioSummaryError);
   });
 });
