@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
@@ -13,6 +12,7 @@ import { checkStatementsFile, importStatementsFile, MAX_STATEMENTS_FILE_BYTES, s
 
 import { preview, type PreviewRow } from "../services/statements-preview";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import type { ApprovalResult } from "@/lib/ui/approval";
 
 export type StatementsTemplateState = { status: "idle" | "error"; message: string; prompt?: string };
 
@@ -97,19 +97,19 @@ const DraftId = z.uuid();
 
 type Drafts = ReturnType<typeof statementDraftsRepository>;
 
-/** Imports one pending draft; false (draft left pending, page shows why) when it no longer passes the checks. */
+/** Imports one pending draft; false (it stays waiting, and the page says why) when it no longer passes the checks. */
 async function importDraft(db: ReturnType<typeof getDb>, userId: string, drafts: Drafts, id: string): Promise<boolean> {
   const draft = await drafts.get(id);
+  if (draft?.status === "imported") return true; // in another tab, or on an earlier press
   if (!draft || draft.status !== "pending") return false;
   try {
-    const result = await importStatementsFile(
+    await importStatementsFile(
       { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, userId) },
       userId,
       draft.body,
       `Orion connector draft ${draft.id}`,
     );
     await drafts.markImported(draft.id);
-    revalidatePath(`/research/security/${result.securityId}`);
     return true;
   } catch (error) {
     if (!(error instanceof StatementsImportError)) throw error;
@@ -118,42 +118,24 @@ async function importDraft(db: ReturnType<typeof getDb>, userId: string, drafts:
 }
 
 /**
- * Back to the top of the drafts, where the page says what was imported. The
- * buttons sit below a list that empties, so on a phone the message would
- * otherwise be off the screen. `done` only makes the address new each time.
+ * Imports the statements drafts whose card ollie pressed (T14, D-035): one, or
+ * all that pass, oldest first, so a later report's figures replace an earlier
+ * one's. Only the ids the page showed are imported; a draft saved since then
+ * waits for the next look. The card itself says it is done, so nothing here
+ * redraws the page.
  */
-function showImported(): never {
-  revalidatePath("/research/statements");
-  redirect(`/research/statements?done=${Date.now()}#drafts`);
-}
-
-/** Imports a statements draft saved through the connector (T14, D-035), after ollie compared it with the report. */
-export async function importStatementsDraftAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  const id = DraftId.safeParse(form.get("id"));
-  if (!user || !id.success) return;
-  const db = getDb();
-  if (await importDraft(db, user.id, statementDraftsRepository(db, user.id), id.data)) showImported();
-  revalidatePath("/research/statements");
-}
-
-/**
- * Imports every draft listed on the page when ollie pressed "Import all", oldest
- * first, so a later report's figures replace an earlier one's. Only the ids the
- * page showed are imported; a draft saved since then waits for the next look.
- */
-export async function importAllStatementsDraftsAction(form: FormData): Promise<void> {
-  const user = await signedInUser();
-  const ids = z.array(DraftId).max(100).safeParse(form.getAll("id"));
-  if (!user || !ids.success) return;
-  const db = getDb();
-  const drafts = statementDraftsRepository(db, user.id);
-  const shown = new Set(ids.data);
-  const oldestFirst = (await drafts.pending()).filter((d) => shown.has(d.id)).reverse();
+export async function importStatementsDraftsAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const ids = z.array(DraftId).min(1).max(100).safeParse(form.getAll("id"));
+  if (!ids.success) return { status: "error", message: "Reload the page and try again." };
+  const drafts = statementDraftsRepository(ctx.db, ctx.user.id);
   let imported = 0;
-  for (const draft of oldestFirst) if (await importDraft(db, user.id, drafts, draft.id)) imported += 1;
-  if (imported > 0) showImported();
-  revalidatePath("/research/statements");
+  // The page lists them oldest first.
+  for (const id of ids.data) if (await importDraft(ctx.db, ctx.user.id, drafts, id)) imported += 1;
+  if (imported === ids.data.length) return { status: "done", message: "Imported." };
+  if (ids.data.length === 1) return { status: "error", message: "Not imported: these accounts were discarded or no longer pass Orion's checks. Reload the page to see why." };
+  return { status: "error", message: `${imported} imported. ${ids.data.length - imported} not imported, because they were discarded or no longer pass Orion's checks. Reload the page to see them.` };
 }
 
 export async function discardStatementsDraftAction(form: FormData): Promise<void> {

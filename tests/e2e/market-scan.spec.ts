@@ -49,15 +49,17 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
 
-  await row.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
+  await row.getByRole("button", { name: new RegExp(`Strong Margins ${suffix}`) }).click();
+  await results.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
   await expect(page.getByRole("status")).toContainText(`Added NASDAQ:${ticker} to the idea pipeline`);
   await page.getByRole("link", { name: "See the pipeline" }).click();
   const board = page.getByRole("region", { name: "Idea pipeline" });
-  await expect(board.getByRole("link", { name: `NASDAQ:${ticker}` })).toBeVisible();
+  await expect(board.getByRole("link", { name: new RegExp(`NASDAQ:${ticker}`) })).toBeVisible();
   await expect(board).toContainText("Passed the US market scan");
 
   // Adding it again is refused with the reason.
   await page.goto("/research/discover/market?field=operating_margin&op=at_least&min=0.25");
-  await page.getByRole("row", { name: new RegExp(`Made-up Strong Margins ${suffix}`) }).getByRole("button", { name: `Add ${ticker} to ideas` }).click();
+  await page.getByRole("button", { name: new RegExp(`Strong Margins ${suffix}`) }).click();
+  await page.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
   await expect(page.getByRole("alert").first()).toContainText("already in the idea pipeline");
 });

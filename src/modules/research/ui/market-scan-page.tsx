@@ -1,37 +1,38 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireUserDb } from "@/core/auth/require-user-db";
 import { dateInTimeZone, type Decimal, type RatioDefinition } from "@/core/finance";
-import { MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CriterionResult, type ScreenCriterion, type ScreenValue } from "@/core/research/discovery";
+import type { CriterionResult, ScreenCriterion, ScreenValue } from "@/core/research/discovery";
 import { orionExchange } from "@/core/research/universe";
+import { shortDate } from "@/lib/ui/dates";
+import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { loadMarketScan, MARKET_SCAN_DEFINITIONS, type MarketScanRow } from "../services/market-scan";
 import { spotFromMarketScanAction } from "./market-scan-actions";
-import { requireUserDb } from "@/core/auth/require-user-db";
+import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 const FORM_ROWS = 4;
 const RESULT_LIMIT = 100;
 
 /** The US market scan (issue #203): Orion's screens over every US filer, from SEC's free figures. */
-export function MarketScanPage({ searchParams }: { searchParams: SearchParams }) {
+export function MarketScanPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
-    <section className="page">
-      <p className="text-sm">
-        <Link href="/research/discover" className="underline">
-          Discover
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">US market scan</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Screens over every company that files with the SEC, not only the ones Orion already follows. Figures come from SEC&apos;s free data for the last complete calendar year and the year
-        before, and Orion computes the ratios. A company passes when it meets every criterion. Passing a screen is a reason to research a company, not a reason to buy it: add the ones worth
-        a closer look to the idea pipeline.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+    <div className="page flex flex-col gap-6">
+      <PageTitle title="US market scan" back={{ href: "/research/discover", label: "Discover" }}>
+        Your own rules over every US company. Passing is a reason to research one, not a reason to buy it.
+      </PageTitle>
+      <Suspense
+        fallback={
+          <div role="status" aria-label="Loading" className="flex flex-col gap-4">
+            <span className="waiting h-5 w-3/4" />
+            <span className="waiting h-72 w-full" />
+          </div>
+        }
+      >
         <MarketScanContent searchParams={searchParams} />
       </Suspense>
-    </section>
+    </div>
   );
 }
 
@@ -56,29 +57,13 @@ function spotReason(year: number, results: readonly CriterionResult[]): string {
   return `Passed the US market scan on CY${year} figures. ${parts.join("; ")}.`;
 }
 
-async function MarketScanContent({ searchParams }: { searchParams: SearchParams }) {
+async function MarketScanContent({ searchParams }: { searchParams: Promise<Params> }) {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  if (!ctx.ok) return <Empty>{ctx.message}</Empty>;
   const { db } = ctx;
   const params = await searchParams;
-  const fields = all(params.field);
-  const operators = all(params.op);
-  const thresholds = all(params.min);
-  const criteria: ScreenCriterion[] = [];
-  const problems: string[] = [];
-  for (let i = 0; i < Math.min(fields.length, MAX_SCREEN_CRITERIA); i++) {
-    const field = fields[i]!;
-    const threshold = (thresholds[i] ?? "").trim();
-    if (!field || threshold === "") continue;
-    try {
-      const c = parseCriterion(`${field}:${operators[i] ?? "at_least"}:${threshold}`);
-      if (!fieldOf(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
-      criteria.push(c);
-    } catch (e) {
-      problems.push(e instanceof ScreenError ? e.message : "That criterion could not be read.");
-    }
-  }
+  const { criteria, problems } = readCriteria(params, (code) => fieldOf(code) !== undefined);
   const spotted = all(params.spotted)[0];
   const error = all(params.error)[0];
   const query = new URLSearchParams();
@@ -89,157 +74,94 @@ async function MarketScanContent({ searchParams }: { searchParams: SearchParams 
   }
   const back = `/research/discover/market${query.size ? `?${query}` : ""}`;
 
-  const scan = await loadMarketScan(db, dateInTimeZone(new Date(), "Australia/Sydney"), criteria);
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
+  const scan = await loadMarketScan(db, today, criteria);
   const passing = scan.rows.filter((r) => r.result.passedAll);
+  const refreshed = scan.lastRefreshed?.toISOString().slice(0, 10);
 
   return (
-    <div className="mt-8 flex flex-col gap-8">
-      <p className="text-sm">
-        {scan.companyCount === 0
-          ? "No SEC figures are stored yet. The monthly sync (first Saturday of each month) loads them."
-          : `${scan.companyCount} companies with figures for CY${scan.year - 1} and CY${scan.year}, last refreshed ${scan.lastRefreshed?.toISOString().slice(0, 10) ?? "never"}.`}
-        {scan.unlistedCount === null
-          ? scan.companyCount > 0 && " Their stock codes are not loaded yet, so the list includes loan trusts and other filers you cannot buy."
-          : scan.unlistedCount > 0 && ` Another ${scan.unlistedCount} filers that do not trade on NASDAQ or NYSE, such as loan trusts, are left out.`}
-      </p>
+    <>
       {spotted && (
-        <p role="status" className="text-sm">
-          Added {spotted} to the idea pipeline as spotted. <Link href="/research/discover" className="underline">See the pipeline</Link>.
+        <p role="status" className="card p-4 text-[0.9375rem]">
+          Added {spotted} to the idea pipeline as spotted.{" "}
+          <Link href="/research/discover?show=ideas" className="font-semibold underline">
+            See the pipeline
+          </Link>
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-negative">
+        <p role="alert" className="card p-4 text-[0.9375rem] text-negative">
           {error}
         </p>
       )}
-
-      <section aria-labelledby="scan-form">
-        <h2 id="scan-form" className="text-lg font-semibold">
-          Criteria
-        </h2>
-        <form action="/research/discover/market" className="mt-3 flex flex-col gap-3 text-sm">
-          {Array.from({ length: FORM_ROWS }, (_, i) => (
-            <fieldset key={i} className="flex flex-wrap items-end gap-2">
-              <legend className="sr-only">Criterion {i + 1}</legend>
-              <label className="flex flex-col gap-1">
-                Field {i + 1}
-                <select name="field" defaultValue={criteria[i]?.field ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5">
-                  <option value="">None</option>
-                  {MARKET_SCAN_DEFINITIONS.map((f) => (
-                    <option key={f.code} value={f.code}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Rule {i + 1}
-                <select name="op" defaultValue={criteria[i]?.operator ?? "at_least"} className="rounded border border-border bg-transparent px-2 py-1.5">
-                  <option value="at_least">at least</option>
-                  <option value="at_most">at most</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Threshold {i + 1}
-                <input name="min" inputMode="decimal" defaultValue={criteria[i]?.threshold.toString() ?? ""} maxLength={20} className="w-32 rounded border border-border bg-transparent px-2 py-1.5" />
-              </label>
-            </fieldset>
-          ))}
-          <p className="text-muted">Percentages as fractions: 0.15 means 15%. Money in US dollars: 100000000 means US$100m. Multiples as plain numbers.</p>
-          <div>
-            <button type="submit" className="rounded border border-border px-3 py-1.5">
-              Run scan
-            </button>
-          </div>
-        </form>
-        {problems.length > 0 && (
-          <ul role="alert" className="mt-3 text-sm text-negative">
-            {problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-        )}
-        {criteria.length > 0 && (
-          <dl className="mt-3 text-xs text-muted">
-            {criteria.map((c) => (
-              <div key={c.field + c.operator}>
-                <dt className="inline font-medium">{fieldOf(c.field)?.label}: </dt>
-                <dd className="inline">{fieldOf(c.field)?.definition}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
-
       {criteria.length > 0 && (
-        <section aria-labelledby="scan-results">
-          <h2 id="scan-results" className="text-lg font-semibold">
-            {passing.length} of {scan.rows.length} pass every criterion
-          </h2>
-          {passing.length === 0 ? (
-            <p className="mt-2 text-sm text-muted">No company passes every criterion. Loosen a threshold.</p>
-          ) : (
-            <ResultsTable rows={passing.slice(0, RESULT_LIMIT)} criteria={criteria} year={scan.year} back={back} />
-          )}
-          {passing.length > RESULT_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {RESULT_LIMIT}. Tighten a threshold to see fewer.</p>}
-        </section>
+        <Section title={`${passing.length} of ${scan.rows.length} pass every criterion`}>
+          {passing.length === 0 ? <Empty>No company passes every criterion. Loosen a threshold below.</Empty> : <Results rows={passing.slice(0, RESULT_LIMIT)} criteria={criteria} year={scan.year} back={back} />}
+          {passing.length > RESULT_LIMIT && <p className="mt-2.5 text-sm text-muted">Showing the first {RESULT_LIMIT}. Tighten a threshold to see fewer.</p>}
+        </Section>
       )}
-    </div>
+      <Section title="Criteria">
+        <ScreenForm
+          action="/research/discover/market"
+          rows={FORM_ROWS}
+          fields={MARKET_SCAN_DEFINITIONS}
+          criteria={criteria}
+          problems={problems}
+          hint="Percentages as fractions: 0.15 means 15%. Money in US dollars: 100000000 means US$100m. Multiples as plain numbers."
+          button="Run scan"
+        />
+      </Section>
+      <p className="text-sm text-muted">
+        {scan.companyCount === 0
+          ? "No SEC figures are stored yet. The monthly sync (first Saturday of each month) loads them."
+          : `${scan.companyCount.toLocaleString("en-AU")} companies with figures for ${scan.year - 1} and ${scan.year} from SEC's free data${refreshed ? `, last refreshed ${shortDate(refreshed, today)}` : ""}. Orion works out the ratios.`}
+        {scan.unlistedCount === null
+          ? scan.companyCount > 0 && " Their stock codes are not loaded yet, so the list includes loan trusts and other filers you cannot buy."
+          : scan.unlistedCount > 0 && ` Another ${scan.unlistedCount.toLocaleString("en-AU")} filers that do not trade on NASDAQ or NYSE, such as loan trusts, are left out.`}
+      </p>
+    </>
   );
 }
 
-function ResultsTable({ rows, criteria, year, back }: { rows: readonly MarketScanRow[]; criteria: readonly ScreenCriterion[]; year: number; back: string }) {
+function Results({ rows, criteria, year, back }: { rows: readonly MarketScanRow[]; criteria: readonly ScreenCriterion[]; year: number; back: string }) {
   return (
-    <div className="mt-2 overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="border-b border-border">
-            <th className="py-1 pr-3">Company</th>
-            {criteria.map((c) => (
-              <th key={c.field + c.operator} className="py-1 pr-3">
-                {ruleText(c)}
-              </th>
-            ))}
-            <th className="py-1 pr-3">Research next</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(({ company, result, skippedBalances }) => {
-            const listing = orionExchange(company.exchange);
-            return (
-              <tr key={company.cik} className="border-b border-border/50 align-top">
-                <td className="py-1 pr-3">
-                  {company.name}
-                  <span className="block text-xs text-muted">
-                    {company.ticker ? `${company.exchange ?? "No exchange"}: ${company.ticker}` : "No listing in SEC's list"}
-                    {skippedBalances.length > 0 ? `. Balances left out: ${skippedBalances.join(", ")}` : ""}
-                  </span>
-                </td>
-                {result.results.map((x) => (
-                  <td key={x.criterion.field + x.criterion.operator} className="py-1 pr-3">
-                    {show(x.value, fieldOf(x.criterion.field))}
-                    {x.value.value !== null && x.value.note ? <span className="block text-xs text-muted">{x.value.note}</span> : null}
-                  </td>
+    <>
+      <PhoneTable
+        label="Companies that pass"
+        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={`${c.operator === "at_least" ? "at least" : "at most"} ${format(c.threshold, fieldOf(c.field))}`} />)]}
+        rows={rows.map(({ company, result, skippedBalances }) => {
+          const listing = orionExchange(company.exchange);
+          const notes = result.results.flatMap((x) => (x.value.value !== null && x.value.note ? [`${fieldOf(x.criterion.field)?.label}: ${x.value.note}`] : []));
+          return {
+            id: company.cik,
+            cells: [company.name, ...result.results.map((x) => show(x.value, fieldOf(x.criterion.field)))],
+            detail: (
+              <div className="flex flex-col items-start gap-2">
+                <p className="text-muted">
+                  {company.ticker ? `${company.exchange ?? "No exchange"}: ${company.ticker}` : "No listing in SEC's list"}
+                  {skippedBalances.length > 0 ? `. Balances left out: ${skippedBalances.join(", ")}` : ""}
+                </p>
+                {notes.map((n) => (
+                  <p key={n}>{n}</p>
                 ))}
-                <td className="py-1 pr-3">
-                  {listing && company.ticker ? (
-                    <form action={spotFromMarketScanAction}>
-                      <input type="hidden" name="cik" value={company.cik} />
-                      <input type="hidden" name="reason" value={spotReason(year, result.results)} />
-                      <input type="hidden" name="back" value={back} />
-                      <button type="submit" className="rounded border border-border px-2 py-1 text-xs">
-                        Add {company.ticker} to ideas
-                      </button>
-                    </form>
-                  ) : (
-                    <span className="text-xs text-muted">Not on NASDAQ or NYSE</span>
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+                {listing && company.ticker ? (
+                  <form action={spotFromMarketScanAction}>
+                    <input type="hidden" name="cik" value={company.cik} />
+                    <input type="hidden" name="reason" value={spotReason(year, result.results)} />
+                    <input type="hidden" name="back" value={back} />
+                    <button type="submit" className="btn-primary">
+                      Add {company.ticker} to ideas
+                    </button>
+                  </form>
+                ) : (
+                  <p>Not on NASDAQ or NYSE, so Orion can&apos;t follow it.</p>
+                )}
+              </div>
+            ),
+          };
+        })}
+      />
+      <p className="mt-2.5 text-sm text-muted">Tap a company to add it to your ideas.</p>
+    </>
   );
 }
