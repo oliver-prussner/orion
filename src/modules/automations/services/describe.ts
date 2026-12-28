@@ -14,7 +14,7 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
     case "portfolio_summary":
       return "Portfolio value, change since the previous close and biggest movers";
     case "events":
-      return `${c.materialOnly === true || c.materialOnly === "true" ? "Material events" : "Events"} (announcements, filings) in the last ${c.lookbackDays} day${Number(c.lookbackDays) === 1 ? "" : "s"}`;
+      return `${c.materialOnly === true || c.materialOnly === "true" ? "Big news" : "News"} (announcements, filings) in the last ${c.lookbackDays} day${Number(c.lookbackDays) === 1 ? "" : "s"}`;
     case "thesis_broken":
       return "A thesis pillar breaks (an indicator fails)";
     case "catalyst_reminder":

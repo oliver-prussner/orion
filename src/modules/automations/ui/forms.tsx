@@ -4,8 +4,8 @@ import { useActionState, useState } from "react";
 import { createAutomationAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
-const input = "rounded border border-border bg-transparent px-2 py-1.5";
-const label = "flex flex-col gap-1 text-sm";
+const input = "min-h-11 w-full min-w-0 rounded border border-border px-3";
+const label = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 
 type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_summary" | "catalyst_reminder" | "thesis_broken" | "events" | "bias_review" | "risk_signals";
 type Target = "security" | "watchlist" | "account" | "all";
@@ -24,31 +24,31 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
   const [basis, setBasis] = useState("intrinsic_value");
 
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="New automation">
-      <div className="flex flex-wrap items-end gap-3">
+    <form action={action} className="flex flex-col gap-4" aria-label="Watch for something new">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         <label className={label}>
           Name
-          <input name="name" required maxLength={80} placeholder="e.g. BHP below $40" className={`${input} w-64`} />
+          <input name="name" required maxLength={80} placeholder="e.g. BHP below $40" className={input} />
         </label>
         <label className={label}>
           Watch for
           <select name="kind" value={kind} onChange={(e) => chooseKind(e.target.value as Kind)} className={input}>
-            <option value="price_threshold">Price crosses a level</option>
-            <option value="price_move">Large price move</option>
-            <option value="margin_of_safety">Margin of safety reached</option>
+            <option value="price_threshold">A price</option>
+            <option value="price_move">A big price move</option>
+            <option value="margin_of_safety">Cheap enough against its value</option>
             <option value="portfolio_summary" disabled={accounts.length === 0}>
               Daily portfolio summary
             </option>
-            <option value="catalyst_reminder">Upcoming catalyst dates</option>
-            <option value="thesis_broken">A thesis pillar breaks</option>
-            <option value="events">New announcements and filings</option>
-            <option value="bias_review">Bias checks on my decisions</option>
-            <option value="risk_signals">Risk signals before the price moves</option>
+            <option value="catalyst_reminder">Upcoming dates</option>
+            <option value="thesis_broken">A reason for owning fails</option>
+            <option value="events">News and filings</option>
+            <option value="bias_review">Bias in my decisions</option>
+            <option value="risk_signals">Early warning signs</option>
           </select>
         </label>
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         <label className={label}>
           On
           <select name="target" value={target} onChange={(e) => setTarget(e.target.value as Target)} className={input}>
@@ -56,12 +56,12 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               <option value="account">An account</option>
             ) : (
               <>
-                {kind === "catalyst_reminder" && <option value="all">Every event in the calendar</option>}
-                {kind === "thesis_broken" && <option value="all">Every thesis</option>}
-                {kind === "events" && <option value="all">Every event</option>}
-                {kind === "bias_review" && <option value="all">Every security with a thesis or decision</option>}
+                {kind === "catalyst_reminder" && <option value="all">Every date</option>}
+                {kind === "thesis_broken" && <option value="all">Every company with written reasons</option>}
+                {kind === "events" && <option value="all">Everything</option>}
+                {kind === "bias_review" && <option value="all">Every company with reasons or a decision</option>}
                 {kind === "risk_signals" && <option value="all">Everything I hold, research or follow</option>}
-                <option value="security">One security</option>
+                <option value="security">One company</option>
                 <option value="watchlist" disabled={watchlists.length === 0}>
                   A watchlist
                 </option>
@@ -83,7 +83,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
         ) : target === "all" ? null : target === "security" ? (
           <label className={label}>
             ASX code
-            <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} w-28 uppercase`} />
+            <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} uppercase`} />
           </label>
         ) : (
           <label className={label}>
@@ -99,7 +99,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         {kind === "price_threshold" && (
           <>
             <label className={label}>
@@ -111,7 +111,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             </label>
             <label className={label}>
               Price (AUD)
-              <input name="level" required inputMode="decimal" placeholder="e.g. 42.50" className={`${input} w-32`} />
+              <input name="level" required inputMode="decimal" placeholder="e.g. 42.50" className={input} />
             </label>
           </>
         )}
@@ -119,36 +119,36 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
           <>
             <label className={label}>
               Move of at least (%)
-              <input name="thresholdPercent" required inputMode="decimal" defaultValue="5" className={`${input} w-24`} />
+              <input name="thresholdPercent" required inputMode="decimal" defaultValue="5" className={input} />
             </label>
             <label className={label}>
               Over (days)
-              <input name="lookbackDays" required inputMode="numeric" defaultValue="1" className={`${input} w-24`} />
-              <span className="text-xs text-muted">1 = since the previous close</span>
+              <input name="lookbackDays" required inputMode="numeric" defaultValue="1" className={input} />
+              <span className="text-sm font-normal text-muted">1 = since the previous close</span>
             </label>
           </>
         )}
         {kind === "catalyst_reminder" && (
           <label className={label}>
             Remind this many days ahead
-            <input name="daysBefore" required inputMode="numeric" defaultValue="7" className={`${input} w-24`} />
-            <span className="text-xs text-muted">0 = on the day. Uses the catalyst calendar below.</span>
+            <input name="daysBefore" required inputMode="numeric" defaultValue="7" className={input} />
+            <span className="text-sm font-normal text-muted">0 = on the day. Uses the dates under Dates.</span>
           </label>
         )}
         {kind === "events" && (
           <>
             <label className={label}>
               Happened in the last (days)
-              <input name="lookbackDays" required inputMode="numeric" defaultValue="3" className={`${input} w-24`} />
+              <input name="lookbackDays" required inputMode="numeric" defaultValue="3" className={input} />
             </label>
-            <label className="flex items-center gap-2 text-sm">
+            <label className="flex min-h-11 items-center gap-3 text-[0.9375rem]">
               <input type="checkbox" name="materialOnly" />
-              Material only
+              Big news only
             </label>
           </>
         )}
         {kind === "thesis_broken" && (
-          <p className="text-sm text-muted">Alerts once when a pillar of your current thesis breaks: an indicator fails its threshold or you mark it failed.</p>
+          <p className="text-sm text-muted">Tells you once when a reason fails: a figure misses its limit, or you mark it failed.</p>
         )}
         {kind === "margin_of_safety" && (
           <>
@@ -161,8 +161,8 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             </label>
             <label className={label}>
               {basis === "buy_below" ? "Price at least this far below the buy-below price (%)" : "Price at least this far below intrinsic value (%)"}
-              <input key={basis} name="minMarginPercent" required inputMode="decimal" defaultValue={basis === "buy_below" ? "0" : "25"} className={`${input} w-24`} />
-              <span className="text-xs text-muted">
+              <input key={basis} name="minMarginPercent" required inputMode="decimal" defaultValue={basis === "buy_below" ? "0" : "25"} className={input} />
+              <span className="text-sm font-normal text-muted">
                 {basis === "buy_below"
                   ? "0% alerts once the price is at or below the buy-below price: the latest valuation's 3-year expected value at your required return plus 3%."
                   : "Uses the latest published valuation."}
@@ -172,7 +172,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
         )}
       </div>
 
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         <label className={label}>
           Runs
           <select name="schedule" value={schedule} onChange={(e) => setSchedule(e.target.value)} className={input}>
@@ -194,19 +194,19 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
           </label>
         )}
         <label className={label}>
-          Raise alerts that are
+          Tell me about
           <select name="minMateriality" key={kind === "portfolio_summary" ? "summary" : "rule"} defaultValue={kind === "portfolio_summary" ? "info" : "notable"} className={input}>
-            <option value="info">any level</option>
-            <option value="notable">notable or material</option>
-            <option value="material">material only</option>
+            <option value="info">everything</option>
+            <option value="notable">notable and big things</option>
+            <option value="material">big things only</option>
           </select>
         </label>
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
-          {pending ? "Adding…" : "Add automation"}
+        <button type="submit" disabled={pending} className="btn-primary">
+          {pending ? "Adding…" : "Start watching"}
         </button>
       </div>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-[0.9375rem] text-negative" : "text-[0.9375rem] font-medium text-positive"}>
           {state.message}
         </p>
       )}

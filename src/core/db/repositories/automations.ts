@@ -291,6 +291,21 @@ export function automationsRepository(db: Database, userId: string) {
       });
     },
 
+    /** Puts a read alert back among the new ones (the Undo beside "Done"). Dismissed alerts stay dismissed. */
+    async markUnread(id: string): Promise<boolean> {
+      return db.transaction(async (tx) => {
+        const [before] = await tx
+          .select({ readAt: alerts.readAt })
+          .from(alerts)
+          .where(and(eq(alerts.userId, userId), eq(alerts.id, id), isNull(alerts.dismissedAt)))
+          .for("update");
+        if (!before?.readAt) return false;
+        await tx.update(alerts).set({ readAt: null }).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "alerts", entityId: id, before: { readAt: before.readAt.toISOString() }, after: { readAt: null } });
+        return true;
+      });
+    },
+
     /** Records whether an alert was worth reading (D-033); rating again replaces the verdict. */
     async rateAlert(id: string, rating: "worth_reading" | "not_useful", at: Date = new Date()): Promise<boolean> {
       return db.transaction(async (tx) => {

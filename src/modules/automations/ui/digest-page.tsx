@@ -1,143 +1,118 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
-import { DIGEST_DAYS, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
-import { DAILY_JOBS, loadJobHealth } from "@/core/jobs";
-import { sydneyTime } from "../services/describe";
-import { markAlertReadAction } from "./actions";
+import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { DIGEST_DAYS, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
+import { companyHref } from "@/lib/company-links";
+import { Approval } from "@/lib/ui/approval";
+import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
+import { sydneyTime } from "../services/describe";
+import { alertDoneAction, alertNotDoneAction } from "./actions";
 
-/** Daily digest (D-041): the alerts that ask for ollie today, act-now first. */
+/**
+ * Daily digest (D-041): the alerts that ask for ollie, act-now first, each
+ * cleared with one press. Today's To do list says how many there are and opens
+ * this screen; problems with Orion's own data are shown only there.
+ */
 export function DigestPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/" className="underline">
-          Today
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Daily digest</h1>
-      <p className="mt-2 text-muted">
-        Unread alerts from the last {DIGEST_DAYS} days that ask for you: &ldquo;Act now&rdquo; first (these are also pushed to your phone, a few a week at most),
-        then &ldquo;Review today&rdquo;. Each one is a prompt to review, never an instruction to trade. Routine items wait for the weekly briefing.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Daily digest" back={{ href: "/", label: "Today" }} />
+      <Suspense fallback={<LoadingScreen lists={[2, 3]} />}>
         <Content />
       </Suspense>
     </section>
   );
 }
 
-function Notice({ children }: { children: ReactNode }) {
-  return <p className="mt-8 card p-4 text-sm">{children}</p>;
-}
-
 async function Content() {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
-  const { db, user } = ctx;
-  const health = await loadJobHealth(db, DAILY_JOBS);
-  return <Digest d={await loadDailyDigest(db, user.id, new Date(), health.problems)} />;
+  if (!ctx.ok) {
+    return (
+      <div className="mt-6">
+        <Empty>{ctx.message}</Empty>
+      </div>
+    );
+  }
+  return <Digest d={await loadDailyDigest(ctx.db, ctx.user.id, new Date())} />;
+}
+
+function headline(d: DailyDigest): string {
+  const waiting = d.actNow.length + d.reviewToday.length;
+  if (waiting === 0) return "You're all caught up.";
+  const count = `${waiting} ${waiting === 1 ? "alert is" : "alerts are"} waiting for you`;
+  return d.actNow.length === 0 ? `${count}. None is urgent.` : `${count}, ${d.actNow.length} to act on now.`;
 }
 
 function Digest({ d }: { d: DailyDigest }) {
   return (
-    <div className="mt-8 flex flex-col gap-8">
-      <p className="font-medium">{d.headline}</p>
-      <Group title="Act now" items={d.actNow} empty="Nothing to act on now." />
-      <Group title="Review today" items={d.reviewToday} empty="Nothing to review today." />
-      {d.dataHealth.length > 0 && (
-        <div>
-          <h2 id="data-and-jobs" className="mb-2 text-lg font-semibold">
-            Data and scheduled jobs
-          </h2>
-          <ul className="flex flex-col gap-2 text-sm" aria-labelledby="data-and-jobs">
-            {d.dataHealth.map((p) => (
-              <li key={`${p.kind}:${p.subject}`} className="card px-4 py-3">
-                {p.text}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-sm text-muted">
-            Figures built on stale data may be out of date.{" "}
-            <Link className="underline" href="/settings#job-health">
-              Job details
-            </Link>
-          </p>
-        </div>
-      )}
-      {d.needsReResearch.length > 0 && (
-        <div>
-          <h2 id="needs-re-research" className="mb-2 text-lg font-semibold">
-            Needs re-research
-          </h2>
-          <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
-            {d.needsReResearch.map((s) => (
-              <li key={s.securityId} className="card px-4 py-3">
-                <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
-                  {s.code}
-                </Link>{" "}
-                <span className="text-muted">{s.held ? "held" : "watched"}</span>
-                <p className="mt-1">{s.reason}.</p>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-sm text-muted">
-            <Link className="underline" href="/research#needs-re-research">
-              The full queue
-            </Link>
-          </p>
-        </div>
-      )}
-      <p className="text-sm text-muted">
-        {d.forTheRecord === 0 ? "No unread items for the record." : `${d.forTheRecord} unread ${d.forTheRecord === 1 ? "item" : "items"} for the record.`}{" "}
-        <Link className="underline" href="/automations">
-          All alerts
-        </Link>
-      </p>
-    </div>
+    <>
+      <p className="mt-3 text-lg leading-snug font-medium">{headline(d)}</p>
+      <div className="mt-6 flex flex-col gap-7">
+        {d.actNow.length > 0 && <Group title="Act now" items={d.actNow} />}
+        {d.reviewToday.length > 0 && <Group title="Review today" items={d.reviewToday} />}
+        {d.needsReResearch.length > 0 && (
+          <Section
+            title="Research that may be out of date"
+            action={
+              <Link className="font-semibold text-accent" href="/research#needs-re-research">
+                See the queue
+              </Link>
+            }
+          >
+            <List label="Research that may be out of date">
+              {d.needsReResearch.map((s) => (
+                <LinkRow key={s.securityId} href={companyHref(s.securityId)} title={s.code} detail={`${s.reason}.`} />
+              ))}
+            </List>
+          </Section>
+        )}
+        <p className="max-w-prose text-sm text-muted">
+          Unread alerts from the last {DIGEST_DAYS} days. Each is a reason to look, never an instruction to trade.
+          {d.forTheRecord > 0 && ` ${d.forTheRecord} routine ${d.forTheRecord === 1 ? "one is" : "ones are"} kept with the rest.`}{" "}
+          <Link className="font-semibold text-accent" href="/automations">
+            See all alerts
+          </Link>
+        </p>
+      </div>
+    </>
   );
 }
 
-function Group({ title, items, empty }: { title: string; items: DigestItem[]; empty: string }) {
-  const id = title.toLowerCase().replace(/\s+/g, "-");
+function Group({ title, items }: { title: string; items: readonly DigestItem[] }) {
   return (
-    <div>
-      <h2 id={id} className="mb-2 text-lg font-semibold">
-        {title}
-      </h2>
-      {items.length === 0 ? (
-        <p className="text-sm text-muted">{empty}</p>
-      ) : (
-        <ul className="flex flex-col gap-3" aria-labelledby={id}>
-          {items.map((i) => (
-            <li key={i.id} className="card px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-medium">{i.title}</span>
-                <span className="text-xs text-muted">
-                  {sydneyTime(new Date(i.raisedAt))}
-                  {i.pushed ? " · pushed" : ""}
-                </span>
-              </div>
-              <p className="mt-1 text-sm">{i.reason}</p>
-              <div className="mt-2 flex flex-wrap items-center gap-3 text-sm">
-                {i.securityId && (
-                  <Link className="underline" href={`/research/security/${i.securityId}`}>
-                    Review {i.ticker ?? "the company"}
+    <Section title={title}>
+      <ul className="flex flex-col gap-2.5" aria-label={title}>
+        {items.map((i) => (
+          <li key={i.id}>
+            <Approval
+              tag={title}
+              title={i.title}
+              label="Done"
+              doneLabel="Done"
+              doneText={i.title}
+              action={alertDoneAction}
+              undo={alertNotDoneAction}
+              fields={{ id: i.id }}
+              other={
+                i.securityId && (
+                  <Link className="inline-flex min-h-11 items-center px-1 font-semibold text-accent" href={companyHref(i.securityId)}>
+                    Open {i.ticker ?? "the company"}
                   </Link>
-                )}
-                <form action={markAlertReadAction}>
-                  <input type="hidden" name="id" value={i.id} />
-                  <button type="submit" className="rounded border border-border px-2 py-1 text-xs">
-                    Mark read
-                  </button>
-                </form>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                )
+              }
+            >
+              <p>{i.reason}</p>
+              <p className="text-sm text-muted">
+                {sydneyTime(new Date(i.raisedAt))}
+                {i.pushed && ", sent to your phone"}
+              </p>
+            </Approval>
+          </li>
+        ))}
+      </ul>
+    </Section>
   );
 }
