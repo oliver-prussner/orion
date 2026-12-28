@@ -111,7 +111,6 @@ describe("proof gate counts", () => {
 
     const counts = await proofGateRepository(db, ALICE).counts(PERIOD);
     // Price alerts do not count (D-037): only alerts from event-driven automations do.
-    // No event-driven automation kind exists on this schema yet, so the alert counts stay at zero.
     expect(counts).toEqual({
       tradeDecisions: 2,
       tradeDecisionsWithThesis: 1,
@@ -122,6 +121,17 @@ describe("proof gate counts", () => {
       decisionsChangedByOrion: 2,
     });
     expect((await proofGateRepository(db, BOB).counts(PERIOD)).tradeDecisions).toBe(0);
+  });
+
+  it("counts early warnings that come from a filing or news, not the housekeeping ones (D-067)", async () => {
+    const repo = automationsRepository(db, BOB);
+    const a = await repo.create({ name: "Early warnings", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    const run = await repo.startRun({ automationId: a.id, trigger: "manual", runDate: "2026-12-20" });
+    const raised = ["filing_red_flag", "insider_selling", "review_due", "policy_breach", "results_soon"].map((signal) => ({ ...alert(secs[0]!, signal), figures: { signal } }));
+    const { alerts } = await repo.finishRun(run!.id, { status: "succeeded", alerts: raised }, new Date("2026-12-20T00:00:00Z"));
+    await client.query("update alerts set created_at = '2026-12-20T00:00:00Z' where id = any($1::uuid[])", [alerts.map((x) => x.id)]);
+    for (const x of alerts) await repo.rateAlert(x.id, x.dedupeKey === "insider_selling" ? "not_useful" : "worth_reading");
+    expect(await proofGateRepository(db, BOB).counts(PERIOD)).toMatchObject({ eventAlerts: 2, alertsRatedWorthReading: 1, alertsRatedNotUseful: 1 });
   });
 
   it("rates an alert, marks it read, audits the change and refuses another user's alert", async () => {

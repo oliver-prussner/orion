@@ -7,6 +7,8 @@
  * hold the gate shut, because price alerts do not show what Orion adds.
  */
 
+import type { RiskSignal } from "@/core/automations/risk-signals";
+
 export const PROOF_GATE = {
   start: "2026-12-19",
   end: "2027-03-19",
@@ -23,6 +25,12 @@ export const PROOF_GATE = {
 
 /** Automation kinds that react to news or events rather than to prices; only their alerts count for measure 3. */
 export const EVENT_ALERT_KINDS = ["events", "announcements", "thesis_broken"] as const;
+
+/**
+ * Early warnings (`risk_signals`) mix news with housekeeping. Only the ones raised by a filing or a news item
+ * count for measure 3 (D-067), not reviews falling due, policy limits, results dates or short positions.
+ */
+export const EVENT_RISK_SIGNALS = ["filing_red_flag", "insider_selling", "quiet_release", "linked_news"] as const satisfies readonly RiskSignal[];
 
 export interface ProofGateInputs {
   /** Buy and sell decisions made in the period. */
