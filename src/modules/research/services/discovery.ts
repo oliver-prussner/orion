@@ -10,6 +10,7 @@ import type * as schema from "@/core/db/schema";
 import { RATIO_DEFINITIONS, type PlainDate, type RatioMeasure } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { coverageTier, runScreen, type Coverage, type ScreenCriterion, type ScreenResult, type ScreenRow, type ScreenValue } from "@/core/research/discovery";
+import { notACompany, type NotACompany } from "@/core/research/not-a-company";
 import { figuresFromStatements } from "@/core/statements/figures";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -46,6 +47,8 @@ export interface Discovery {
   readonly screen: readonly ScreenResult[] | null;
   /** True when the security master has more active listings than discovery reads. */
   readonly truncated: boolean;
+  /** Listings left out because they are not companies (D-063), by kind; one ollie holds, watches or has worked on is never left out. */
+  readonly leftOut: ReadonlyMap<NotACompany, number>;
 }
 
 /** Most active listings discovery reads at once (every ASX listing is about 2,000). */
@@ -55,13 +58,13 @@ const none = (reason: string): ScreenValue => ({ value: null, reason });
 
 /** Coverage tiers for every active security Orion knows, and a screen over them when criteria are given (issue #203). */
 export async function loadDiscovery(db: Database, userId: string, today: PlainDate, criteria: readonly ScreenCriterion[]): Promise<Discovery> {
-  const [universe, snapshot, watchlists] = await Promise.all([
+  const [listed, snapshot, watchlists] = await Promise.all([
     securityMasterRepository(db).listActive(DISCOVERY_LIMIT),
     portfolioSnapshot(db, userId, today),
     watchlistsRepository(db, userId).listWatchlists(),
   ]);
-  const ids = universe.map((s) => s.id);
-  const truncated = universe.length >= DISCOVERY_LIMIT;
+  const allIds = listed.map((s) => s.id);
+  const truncated = listed.length >= DISCOVERY_LIMIT;
   const held = new Set<string>();
   for (const a of snapshot.accounts) for (const h of a.valuation?.holdings ?? []) if (h.quantity.greaterThan(0)) held.add(h.securityId);
   const watched = new Set<string>();
@@ -69,11 +72,20 @@ export async function loadDiscovery(db: Database, userId: string, today: PlainDa
   for (const list of items) for (const i of list) watched.add(i.security.id);
 
   const [status, values, returns, sectors] = await Promise.all([
-    researchRepository(db, userId).statusBySecurity(ids, today),
+    researchRepository(db, userId).statusBySecurity(allIds, today),
     valuationsRepository(db, userId).latestIntrinsicValues(),
     valuationsRepository(db, userId).latestExpectedReturns(),
-    sectorsRepository(db, userId).forSecurities(ids),
+    sectorsRepository(db, userId).forSecurities(allIds),
   ]);
+
+  const leftOut = new Map<NotACompany, number>();
+  const universe = listed.filter((s) => {
+    const kind = notACompany(s.name);
+    if (!kind || held.has(s.id) || watched.has(s.id) || (status.get(s.id)?.status ?? "none") !== "none" || values.has(s.id)) return true;
+    leftOut.set(kind, (leftOut.get(kind) ?? 0) + 1);
+    return false;
+  });
+  const ids = universe.map((s) => s.id);
 
   const entries = universe.map((security): DiscoveryEntry => {
     const s = status.get(security.id)?.status;
@@ -86,7 +98,7 @@ export async function loadDiscovery(db: Database, userId: string, today: PlainDa
     return { security, coverage, held: held.has(security.id), watched: watched.has(security.id), sector: sectors.get(security.id) ?? null };
   });
   const heldSectors = new Set([...held].map((id) => sectors.get(id)).filter((s): s is Sector => s !== undefined));
-  if (criteria.length === 0) return { entries, heldSectors, screen: null, truncated };
+  if (criteria.length === 0) return { entries, heldSectors, screen: null, truncated, leftOut };
 
   const needsRatios = criteria.some((c) => !["valuation_gap", "expected_return_3y", "downside_to_upside"].includes(c.field));
   const statementsRepo = financialStatementsRepository(db);
@@ -123,5 +135,5 @@ export async function loadDiscovery(db: Database, userId: string, today: PlainDa
     map.set("downside_to_upside", r?.downsideToUpside ? { value: r.downsideToUpside, note: `valuation v${r.versionNumber}` } : none(r ? "Latest valuation has no price or upside" : "No valuation"));
     return { securityId: security.id, values: map };
   });
-  return { entries, heldSectors, screen: runScreen(rows, criteria, SCREEN_FIELD_CODES), truncated };
+  return { entries, heldSectors, screen: runScreen(rows, criteria, SCREEN_FIELD_CODES), truncated, leftOut };
 }

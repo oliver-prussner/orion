@@ -61,4 +61,19 @@ describe("loadDiscovery", () => {
     const row = d.screen!.find((r) => r.securityId === ids.DVA)!;
     expect(row.results[0]!.value).toEqual({ value: null, reason: "No valuation" });
   });
+
+  it("leaves out loan pools and funds, and says how many, unless ollie follows them", async () => {
+    for (const [code, name] of [["DVX", "MADE-UP SERIES 2026-1 TRUST"], ["DVY", "Made-up Index Etf"], ["DVZ", "MADE-UP PROPERTY TRUST"]] as const) {
+      const r = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $2, 'stock', 'AUD' from exchanges where code = 'ASX' returning id`, [code, name]);
+      ids[code] = r.rows[0]!.id;
+    }
+    const shown = async () => {
+      const d = await loadDiscovery(db, ALICE, today, []);
+      return { codes: d.entries.map((e) => e.security.ticker).filter((t) => /^DV[XYZ]$/.test(t)), leftOut: Object.fromEntries(d.leftOut) };
+    };
+    expect(await shown()).toEqual({ codes: ["DVZ"], leftOut: { loan_pool: 1, fund: 1 } });
+    const [list] = await watchlistsRepository(db, ALICE).listWatchlists();
+    await watchlistsRepository(db, ALICE).addItem({ watchlistId: list!.id, securityId: ids.DVY! });
+    expect(await shown()).toEqual({ codes: ["DVY", "DVZ"], leftOut: { loan_pool: 1 } });
+  });
 });

@@ -432,3 +432,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Counting only the latest version (a forecast going wrong could be dropped from the record by saving a new one); asking ollie to mark corrections by hand (easy to forget, and open to the same hindsight); deleting the earlier predictions (the ledger is immutable).
 - **Trade-offs:** 7 days is a judgement. The shortest prediction runs a year, so a week tells almost nothing about how it will turn out. A genuine change of mind within a week is treated as a correction.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change: `CORRECTION_DAYS`).
+
+## D-063 Discover leaves out listings that are not companies, told by name
+- **Decision:** Discover and its screen leave out ASX listings whose name shows they are a pool of loans sold as bonds, a government bond issuer, an exchange-traded fund, or a temporary line (rights, deferred settlement). The page says how many of each. The weekly listing job no longer adds new ones. Anything held, watched, researched or valued always stays. Nothing already stored is deleted, and search still finds it.
+- **Why:** The free listing source (EODHD) files these as shares, so well over 100 loan trusts and dozens of fund and settlement lines sat in the list of companies to research.
+- **Alternatives:** Deleting or delisting the rows (they are real listings, and other records may point at them); a source with proper classifications (paid, or ASX's own file, whose terms forbid automated use).
+- **Trade-offs:** Names are all there is to go on. The rules are narrow, so a few note issuers with ordinary names (for example Dominion Income Trust 1) still show, and new loan programmes with unusual names will need adding. Listed property and investment trusts are kept.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
