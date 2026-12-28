@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal } from "@/core/finance";
-import { opening, priceWords } from "./company-overview";
+import { opening, orderByOpportunity, priceWords, standingWords } from "./company-overview";
 
 const d = (v: string) => toDecimal(v);
 const cases = { low: d("6"), base: d("17"), high: d("27") };
@@ -24,5 +24,16 @@ describe("priceWords", () => {
 describe("opening", () => {
   it("keeps the first sentences and drops claim markers", () => {
     expect(opening("Mines gold in WA [C1]. Costs are $1.5 an ounce [C2][C3]. Debt is low.")).toBe("Mines gold in WA. Costs are $1.5 an ounce.");
+  });
+});
+
+describe("rows in the list of companies", () => {
+  it("says in a few words where the price stands", () => {
+    expect(["5", "12", "17", "25", "30"].map((p) => standingWords(d(p), cases))).toEqual(["Below the bad case", "Looks cheap", "Fairly priced", "Looks dear", "Above the good case"]);
+  });
+
+  it("puts the best opportunity first and unscored companies last, in their own order", () => {
+    const scores: Record<string, string | null> = { A: null, B: "43", C: "57", D: null };
+    expect(orderByOpportunity(["A", "B", "C", "D"], (k) => (scores[k] ? d(scores[k]) : null))).toEqual(["C", "B", "A", "D"]);
   });
 });

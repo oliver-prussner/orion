@@ -21,7 +21,7 @@ test("check a valuation's forecasts against a reported result and write a retros
 
   // Publish the hand-worked example valuation: FY2027 revenue bear 100m, base and bull 110m.
   await page.goto("/valuation");
-  await page.getByLabel("Code").fill(code);
+  await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Open valuation" }).click();
   const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
   for (const [name, value] of [["currency", "AUD"], ["baseRevenue", "100"], ["baseNetWorkingCapital", "10"], ["debt", "30"], ["cash", "10"], ["sharesOutstanding", "10000000"], ["years", "2"], ["firstYear", "FY2027"], ["price", "12"]]) {
@@ -68,6 +68,7 @@ test("check a valuation's forecasts against a reported result and write a retros
   // The lesson becomes a change to the research checklist, which new instructions then include.
   const item = `Check customer concentration ${code}`;
   await page.goto("/research");
+  await page.getByText("Your research checklist").click();
   const checklist = page.getByRole("form", { name: "Change the research checklist" });
   const existing = await checklist.getByLabel("Checklist, one item per line").inputValue();
   await checklist.getByLabel("Checklist, one item per line").fill(`${existing}\n${item}`.trim());
@@ -80,7 +81,8 @@ test("check a valuation's forecasts against a reported result and write a retros
   await page.getByText(/Checklist history/).click();
   await expect(page.getByRole("list", { name: "Checklist versions, newest first" }).getByRole("listitem").first()).toContainText(`From the lesson: ${code}, `);
 
-  await page.getByLabel("Code").fill("EGX");
+  await page.getByText("Make instructions for Claude").click();
+  await page.getByLabel("Code", { exact: true }).fill("EGX");
   await page.getByLabel("Company name").fill("Example Graphite Ltd");
   await page.getByRole("button", { name: "Make instructions" }).click();
   await expect(page.getByLabel("Research instructions")).toHaveValue(new RegExp(item));
