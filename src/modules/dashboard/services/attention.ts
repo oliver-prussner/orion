@@ -162,6 +162,31 @@ export function alertItems(digest: Pick<DailyDigest, "actNow" | "reviewToday">):
   return items;
 }
 
+/** New companies whose whole case is ready (D-071), and news Claude thinks changes nothing (D-068). Each needs one press. */
+export function readyItems(waiting: { readonly newCompanies: readonly string[]; readonly newsChecks: readonly string[] }): AttentionItem[] {
+  const items: AttentionItem[] = [];
+  const { newCompanies: companies, newsChecks: news } = waiting;
+  if (companies.length > 0) {
+    items.push({
+      kind: "drafts",
+      tag: "Decide",
+      title: companies.length === 1 ? `${companies[0]} is a new company ready for you` : `${companies.length} new companies are ready for you`,
+      detail: `${companies.length === 1 ? "" : `${companies.join(", ")}. `}Read the case for and against, then decide.`,
+      href: "/research/discover#ready-cases",
+    });
+  }
+  if (news.length > 0) {
+    items.push({
+      kind: "drafts",
+      tag: "Decide",
+      title: news.length === 1 ? `Does the news on ${news[0]} change anything?` : `Does the news on ${news.length} companies change anything?`,
+      detail: `${news.length === 1 ? "" : `${news.join(", ")}. `}Claude read it and thinks not. Agree, or have the research redone.`,
+      href: "/research#needs-re-research",
+    });
+  }
+  return items;
+}
+
 /** Trades and drafts that only count once ollie accepts them. */
 export function draftItems(waiting: { readonly trades: number; readonly theses: readonly string[]; readonly scores: number; readonly research: readonly { readonly ticker: string; readonly versionId: string }[] }): AttentionItem[] {
   const items: AttentionItem[] = [];

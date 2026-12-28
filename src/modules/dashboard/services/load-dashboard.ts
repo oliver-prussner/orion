@@ -8,6 +8,7 @@ import { healthSummary } from "@/core/jobs/health";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -20,8 +21,10 @@ import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioC
 import { currentThesisStates } from "@/core/theses/current";
 import { dailyDigest } from "@/core/automations";
 import { followedSecurities } from "@/core/briefing/load";
-import { alertItems, attentionItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, type AttentionItem } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, readyItems, type AttentionItem } from "./attention";
 import { buyBelowFromExpected, loadOpportunityCards, type OpportunityCards } from "./opportunities";
+import { loadNewCompanies } from "@/core/research/new-companies-load";
+import { loadStaleResearch } from "@/core/research/staleness-load";
 import { loadPicksTrackRecord, picksTrackRecordSummary, type PicksTrackRecordSummary } from "@/core/research/picks";
 import { loadCalendar } from "@/core/catalysts/load";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
@@ -63,7 +66,7 @@ export const COMING_UP_DAYS = 30;
 /** Everything the Today screen shows, read-only, for one user. */
 export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate, now: Date = new Date()): Promise<DashboardData> {
   const securityMaster = securityMasterRepository(db);
-  const [snapshot, followed, reports, theses, thesisDrafts, scoreDrafts, alerts, policy, health, inbox] = await Promise.all([
+  const [snapshot, followed, reports, theses, thesisDrafts, scoreDrafts, alerts, policy, health, inbox, newCompanies, newsChecks] = await Promise.all([
     portfolioSnapshot(db, userId, asOf),
     followedSecurities(db, userId, asOf),
     researchRepository(db, userId).listReports(),
@@ -74,6 +77,8 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     investmentPolicyRepository(db, userId).effective(),
     loadJobHealth(db, DAILY_JOBS),
     inboxRepository(db, userId).waiting(),
+    loadNewCompanies(db, userId, now),
+    newsChecksRepository(db, userId).pending(),
   ]);
   const held = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
   const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
@@ -85,7 +90,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   const [weeks, actions, named, rules, dataProblems, closes, latest, events, expected, opportunities, trackRecord, upcoming] = await Promise.all([
     portfolioChange(db, snapshot, WEEK_DAYS),
     corporateActionsRepository(db).listForSecurities(traded),
-    securityMaster.findByIds([...new Set([...brokenIds, ...thesisDrafts.map((d) => d.securityId)])]),
+    securityMaster.findByIds([...new Set([...brokenIds, ...thesisDrafts.map((d) => d.securityId), ...newsChecks.map((c) => c.securityId)])]),
     loadPortfolioRules(db, userId, asOf, snapshot),
     dataQualityRepository(db).openIssues(held),
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(weekAgo, -7), asOf) : [],
@@ -118,12 +123,18 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   const portfolioItems = attentionItems(snapshot);
   // A trade that breaks the holdings comes first, then decisions, then reading and records, then Orion's own data and jobs.
   const alertRows = alertItems(dailyDigest(alerts, now));
+  // A note only shows, and can only be agreed to, while its company is on the re-research list.
+  const staleIds = new Set(newsChecks.length > 0 ? (await loadStaleResearch(db, userId, asOf)).map((s) => s.securityId) : []);
+  // A new company's drafts are accepted together on Discover, so they are not asked for again one by one.
+  const ready = newCompanies.filter((c) => c.next.who === "ollie");
+  const readyIds = new Set(ready.map((c) => c.securityId));
   const attention: AttentionItem[] = [
     ...portfolioItems.filter((i) => i.kind === "ledger"),
     ...alertRows.filter((i) => i.kind === "act-now"),
     ...broken,
     ...policyItems(rules),
-    ...draftItems({ trades: inbox.length, theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.length, research: research.drafts }),
+    ...readyItems({ newCompanies: ready.map((c) => c.name), newsChecks: newsChecks.filter((c) => staleIds.has(c.securityId)).map((c) => ticker(c.securityId)) }),
+    ...draftItems({ trades: inbox.length, theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.filter((d) => !readyIds.has(d.securityId)).length, research: research.drafts.filter((d) => !readyIds.has(d.securityId)) }),
     ...missingEntryItems(snapshot, actions),
     ...alertRows.filter((i) => i.kind !== "act-now"),
   ];
