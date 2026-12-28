@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, brokenThesisItems, draftItems, missingEntryItems, policyItems } from "./attention";
+import { alertItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, readyItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -76,6 +76,20 @@ describe("alertItems", () => {
     expect(items[2]!.detail).toBe("C; D; E; and more.");
     expect(alertItems({ actNow: [], reviewToday: [alert("C")] })).toMatchObject([{ tag: "Read", title: "C", detail: "C because." }]);
     expect(alertItems({ actNow: [], reviewToday: [] })).toEqual([]);
+  });
+});
+
+describe("readyItems", () => {
+  it("asks once for new companies and once for news to agree on", () => {
+    expect(readyItems({ newCompanies: [], newsChecks: [] })).toEqual([]);
+    const one = readyItems({ newCompanies: ["Made-up Ltd"], newsChecks: ["XYZ"] });
+    expect(one.map((i) => [i.tag, i.title, i.href])).toEqual([
+      ["Decide", "Made-up Ltd is a new company ready for you", "/research/discover#ready-cases"],
+      ["Decide", "Does the news on XYZ change anything?", "/research#needs-re-research"],
+    ]);
+    const many = readyItems({ newCompanies: ["A Ltd", "B Ltd"], newsChecks: ["XYZ", "ABC"] });
+    expect(many.map((i) => i.title)).toEqual(["2 new companies are ready for you", "Does the news on 2 companies change anything?"]);
+    expect(many[0]!.detail).toContain("A Ltd, B Ltd.");
   });
 });
 

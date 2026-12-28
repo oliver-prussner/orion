@@ -35,6 +35,8 @@ test("agreeing that small news changes nothing takes the company off the re-rese
   }
 
   await page.setViewportSize({ width: 390, height: 664 });
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Does the news on/ })).toHaveAttribute("href", "/research#needs-re-research");
   await page.goto("/research");
   const item = page.getByRole("list", { name: "Changed since the research" }).getByRole("listitem").filter({ hasText: "News Test Ltd" }).filter({ hasText: code });
   await expect(item).toContainText("Buys a small made-up mine");
