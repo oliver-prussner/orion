@@ -56,20 +56,26 @@ export interface NextStep {
 /** An idea ollie has finished with needs nothing more. */
 export const isOpenIdea = (stage: IdeaStage | null): boolean => stage !== "decided" && stage !== "dropped";
 
+/** Whether ollie saved a score, even one with too little evidence for a total: asking for it again would not help. */
+export interface SavedScores {
+  readonly quality: boolean;
+  readonly opportunity: boolean;
+}
+
 /** The next thing a new company needs before ollie can decide on it. */
-export function nextResearchStep(e: DiscoveryEvidence, drafts: PendingDrafts): NextStep {
+export function nextResearchStep(e: DiscoveryEvidence, drafts: PendingDrafts, saved: SavedScores = { quality: e.qualityScore, opportunity: e.opportunityScore }): NextStep {
   if (e.research === "none") return { step: "research", who: "claude", what: "Research the company and save the research as a draft." };
   if (!e.hasPrice) return { step: "wait_for_data", who: "orion", what: "Orion collects its price, and its accounts if it is a US company, in the next morning run. Nothing to do until then." };
   if (!e.valuation && !drafts.valuation) return { step: "valuation", who: "claude", what: "Propose valuation inputs from the stored accounts and the research, and save them as a draft." };
   if (!e.bearCase && !drafts.bearCase) return { step: "bear_case", who: "claude", what: "Write the independent bear case in a session that has not read Orion's research on this company, and save it as a draft." };
-  if (!e.qualityScore && !drafts.qualityScore) return { step: "quality_score", who: "claude", what: "Propose the quality score judgements as a draft." };
-  if (!e.opportunityScore && !drafts.opportunityScore) return { step: "opportunity_score", who: "claude", what: "Propose the opportunity score judgements as a draft." };
+  if (!saved.quality && !drafts.qualityScore) return { step: "quality_score", who: "claude", what: "Propose the quality score judgements as a draft." };
+  if (!saved.opportunity && !drafts.opportunityScore) return { step: "opportunity_score", who: "claude", what: "Propose the opportunity score judgements as a draft." };
   const waiting = [
     e.research === "draft" && "research",
     !e.valuation && "valuation",
     !e.bearCase && "bear case",
-    !e.qualityScore && "quality score",
-    !e.opportunityScore && "opportunity score",
+    !saved.quality && "quality score",
+    !saved.opportunity && "opportunity score",
   ].filter((w): w is string => typeof w === "string");
   if (waiting.length > 0) return { step: "review_drafts", who: "ollie", what: `Drafts wait for ollie: ${waiting.join(", ")}.` };
   return { step: "decide", who: "ollie", what: "The evidence is in. ollie decides whether to watch it, buy it or pass." };

@@ -29,6 +29,12 @@ describe("nextResearchStep", () => {
   });
 });
 
+it("does not ask again for a score that was saved with too little evidence for a total", () => {
+  const e = { ...none, hasPrice: true, research: "published", valuation: true, bearCase: true } as const;
+  expect(nextResearchStep(e, noDrafts, { quality: true, opportunity: true })).toMatchObject({ step: "decide", who: "ollie" });
+  expect(nextResearchStep(e, noDrafts, { quality: false, opportunity: true })).toMatchObject({ step: "quality_score", who: "claude" });
+});
+
 describe("foundByOrion", () => {
   const signal = (securityId: string, reference: string, at: string, kind = "discovery_prescreen") => ({ securityId, reference, kind, createdAt: new Date(at) });
   it("keeps the latest US run in rank order, then ASX names from the last 90 days", () => {

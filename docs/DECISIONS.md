@@ -481,3 +481,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Raise the bar for what counts as big (would miss real news whose title says little); let Claude clear entries by itself (breaks D-035, drafts only); only a "hide" button for ollie (leaves the reading to them).
 - **Trade-offs:** A wrong note can take a company off the list. The note, source and decision are kept and audited, and the news stays on the company page.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-071 A new company's whole case can be accepted with one button
+- **Decision:** When Claude has drafted everything a new company needs (research, valuation, bear case, quality and opportunity scores), Discover shows it as one card under "New companies ready for you": the summary, the value per share in each case beside the last price, the case against it, and links to every part. "Accept it all as mine" publishes the research and bear case and saves the valuation and scores as ollie's own, in that order, with the newest stored price. Orion then shows its verdict, and ollie records what they decide. Only the drafts on the card are saved; an update to research already published still goes through its review page, because it must say what changed.
+- **Why:** Orion's monthly search opens up to 15 new companies. Each case has five drafts in four different places, so reviewing one took many screens. The score and thesis drafts already have a "Save all" button for the same reason (D-035, D-064).
+- **Alternatives:** Publish automatically (breaks D-035, drafts only); keep the five separate forms (cases would pile up unread).
+- **Trade-offs:** It is easier to accept a case without checking it. The card leads with the value, the price and the case against, the records say "accepted as proposed", and every part can be replaced by a newer version.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
