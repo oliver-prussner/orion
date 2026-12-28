@@ -447,7 +447,15 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A thesis ollie did not write is easier to accept without thinking, so the full text is shown next to the button and the page says who wrote it.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
-## D-066 Five places at the bottom of the phone, and one shared look
+## D-066 No direct link to CommSec: contract-note emails and CSV stay the way in
+- **Decision:** Orion does not connect to CommSec through an aggregator (issue #111). New trades keep coming from CommSec's trade confirmation emails (D-013), history from the Transactions CSV, and the Holdings CSV is the check.
+- **Why:** Checked 2026-12-29. SnapTrade lists CommSec as a read-only connection and has a free plan for up to 5 connections, but it signs in with the customer's CommSec login details. CommSec's share trading terms (Part 2, clauses 3 and 8b) forbid sharing those, give no general right to let software use the account (12e1), and make the customer liable for what it does (12e3). "Read-only" would describe SnapTrade's product, not the password handed over: that password can also trade, which D-028 rules out. The emails already bring in every trade for free.
+- **Alternatives:** Open banking (Consumer Data Right): Commonwealth Bank's policy lists accounts, transactions and payees and does not mention CommSec share holdings, so nothing there replaces the emails. A tracker such as Sharesight in between: another service to hold the data, and such trackers read the same emails (D-013).
+- **Trade-offs:** A trade appears after its email arrives and not at once, and corporate actions still come from the price provider.
+- **Looks again when:** CommSec offers its own read-only access, or the Consumer Data Right covers share holdings.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-069 Five places at the bottom of the phone, and one shared look
 - **Decision:** ollie moves around Orion through five places: Today, Portfolio, Companies, Watchlist and More (`src/app/_shell/navigation.ts`). They are a bar at the bottom of a phone and a side menu on a computer; More lists every other screen. The nine modules stay as they are in code and in their web addresses. Every screen uses the same colour roles (`bg-card`, `text-positive`, `text-attention` and so on in `globals.css`) and the same pieces (`src/lib/ui/kit.tsx`), with light and dark versions. Screens are written phone first and in plain words: "needs to fall 6.9%", not "margin of safety".
 - **Why:** ollie mostly uses an iPhone and said Orion did not feel usable. Nine tabs ran off the edge of the screen, wide tables were squeezed into narrow columns, and the home screen was about six phone screens of tables.
 - **Alternatives:** A component library (another dependency, and the pieces needed are few); a menu button (hides the main places behind a tap); keeping nine tabs in a scrolling bar.
@@ -459,12 +467,4 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** IFRS does not require an operating profit line, and Pro Medicus, Capricorn, NEXTDC and Aristocrat print none. Return on capital, interest cover, EBITDA and debt ratios were therefore missing for them, and their quality scores had too little evidence to give a total.
 - **Alternatives:** Profit before tax + interest expense only (Pro Medicus' FY26 profit before tax includes a large investment gain, so its margin would exceed 100%); the company's own "underlying EBIT" (each company defines it differently); asking Claude to calculate it (an LLM never does arithmetic that software can do).
 - **Trade-offs:** Impairments and restructuring costs stay in operating income. The two new lines sit in the notes of a report, so they need a careful read and a second import for the companies already stored.
-- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
-
-## D-066 No direct link to CommSec: contract-note emails and CSV stay the way in
-- **Decision:** Orion does not connect to CommSec through an aggregator (issue #111). New trades keep coming from CommSec's trade confirmation emails (D-013), history from the Transactions CSV, and the Holdings CSV is the check.
-- **Why:** Checked 2026-12-29. SnapTrade lists CommSec as a read-only connection and has a free plan for up to 5 connections, but it signs in with the customer's CommSec login details. CommSec's share trading terms (Part 2, clauses 3 and 8b) forbid sharing those, give no general right to let software use the account (12e1), and make the customer liable for what it does (12e3). "Read-only" would describe SnapTrade's product, not the password handed over: that password can also trade, which D-028 rules out. The emails already bring in every trade for free.
-- **Alternatives:** Open banking (Consumer Data Right): Commonwealth Bank's policy lists accounts, transactions and payees and does not mention CommSec share holdings, so nothing there replaces the emails. A tracker such as Sharesight in between: another service to hold the data, and such trackers read the same emails (D-013).
-- **Trade-offs:** A trade appears after its email arrives and not at once, and corporate actions still come from the price provider.
-- **Looks again when:** CommSec offers its own read-only access, or the Consumer Data Right covers share holdings.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

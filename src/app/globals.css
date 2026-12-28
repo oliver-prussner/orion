@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * Orion's look (D-066). Colours are roles, not hues: use bg-card, text-muted,
+ * Orion's look (D-069). Colours are roles, not hues: use bg-card, text-muted,
  * text-positive and so on, never a raw palette colour, so light and dark both work.
  */
 :root {

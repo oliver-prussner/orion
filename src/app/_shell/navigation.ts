@@ -1,7 +1,7 @@
 import { findActiveModule } from "./modules";
 
 /**
- * How the screens are reached (D-066). The nine modules are how Orion is built;
+ * How the screens are reached (D-069). The nine modules are how Orion is built;
  * these five places are how ollie moves around it: a bar at the bottom of a
  * phone, a side menu on a computer. Everything else is listed on More.
  */

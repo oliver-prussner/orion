@@ -2,7 +2,7 @@ import Link from "next/link";
 import { useId, type ReactNode } from "react";
 
 /**
- * The pieces every screen is made of (D-066). Server components, no client
+ * The pieces every screen is made of (D-069). Server components, no client
  * JavaScript. Pages use `page`, boxes use `card` (globals.css); rows are at
  * least 44 px tall so they are easy to tap.
  */

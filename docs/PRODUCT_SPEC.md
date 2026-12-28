@@ -26,7 +26,7 @@ Orion is not a screener, a statement summariser, a buy/sell signal service or an
 
 ## 2. Modules
 
-One application, nine modules. Each has its own screens; all share one database and the shared services in ARCHITECTURE §3. ollie reaches them through five places: Today, Portfolio, Companies, Watchlist and More (D-066).
+One application, nine modules. Each has its own screens; all share one database and the shared services in ARCHITECTURE §3. ollie reaches them through five places: Today, Portfolio, Companies, Watchlist and More (D-069).
 
 | Module | Responsibility | Owns | Reads from |
 | --- | --- | --- | --- |
