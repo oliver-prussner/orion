@@ -36,6 +36,7 @@ import { RetrospectiveSection } from "./retrospective-section";
 import { ScoresSection } from "./scores-section";
 import { TimelineSection } from "./timeline-section";
 import { COMPANY_PARTS, companyPartHref, parseCompanyPart, type CompanySection } from "@/lib/company-links";
+import { CompanyWaiting } from "@/lib/ui/company-glide";
 import { Fold, LinkRow, List, TabBar } from "@/lib/ui/kit";
 import { CompanyHeader, CompanyOverview } from "./company-overview";
 import { OpenPart } from "./open-part";
@@ -72,7 +73,14 @@ interface PageProps {
 export function ResearchSecurityPage(props: PageProps) {
   return (
     <section className="page">
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Suspense
+        fallback={
+          // The inner one is for the first page load, when the address is not known yet.
+          <Suspense fallback={<div aria-hidden className="waiting mt-8 h-8 w-44" />}>
+            <CompanyWaiting />
+          </Suspense>
+        }
+      >
         <SecurityContent {...props} />
       </Suspense>
     </section>

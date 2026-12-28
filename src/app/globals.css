@@ -324,6 +324,23 @@ input.uppercase::placeholder {
   }
 }
 
+/* A company's name and price slide from a list to the top of its screen (CompanyGlide). */
+::view-transition-group(.glide) {
+  animation-duration: var(--roll);
+  animation-timing-function: var(--ease-snap);
+}
+::view-transition-old(.glide),
+::view-transition-new(.glide) {
+  animation-duration: var(--press);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
 /* A chart line draws itself from the left, when the screen opens and when the period changes. */
 .draw {
   animation: draw var(--draw) var(--ease-snap);
