@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-29
+- 2026-12-29 The first live company search would have depended on a ticker list that was never read: SEC's quarterly data sets had filled the universe with figures but no tickers, so no company counted as listed. `sync-universe` now reads SEC's ticker list on any day while none is stored, and saves each download as its own step, so a run cut off by the hosting limit carries on. `rank-universe` fails and retries instead of reporting an empty search as done. The whole-market screen leaves out filers that do not trade on NASDAQ or NYSE (loan trusts, private filers) and says how many (`unlistedCount`).
+
 ## 2026-12-27
 - 2026-12-27 Dividends the ledger is missing can be recorded with one button (D-061). Income lists each one with units, cash and franking credit, worked out from EODHD's dividends and the units held (`loadMissingDividends`, `recordMissingDividends`), and says what was recorded. The dashboard shows them as one line that links there, instead of one line each with nowhere to act.
 
