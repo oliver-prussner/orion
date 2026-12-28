@@ -21,7 +21,7 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
   const stamp = String(Date.now()).slice(-4);
   const [big, small, unpriced] = [`A${stamp}`, `B${stamp}`, `C${stamp}`];
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -46,7 +46,8 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
     await sql.end();
   }
 
-  await page.getByRole("link", { name: "Allocation and concentration" }).click();
+  await page.goto("/portfolio");
+  await page.getByRole("main").getByRole("link", { name: "Where your money sits" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Allocation" })).toBeVisible();
   const section = page.getByRole("article", { name: new RegExp(name) });
   await expect(section).toContainText(`Left out because they have no recent price: ${unpriced}`);

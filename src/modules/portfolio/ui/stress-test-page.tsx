@@ -56,7 +56,7 @@ async function StressTestContent({ searchParams }: { searchParams: SearchParams 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const context = await loadStressContext(db, user.id, today);
   const snapshot = context.snapshot;
-  if (snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;
+  if (snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
 
   const ids = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).filter((h) => h.marketValue !== null).map((h) => h.securityId)))];
   const correlations = await holdingCorrelations(db, ids, today);
@@ -92,7 +92,7 @@ function AccountStress({
         <h2 id={headingId} className="text-xl font-semibold">
           {account.account.name}
         </h2>
-        <Notice>The holdings cannot be worked out until the ledger problem on the Portfolio page is fixed.</Notice>
+        <Notice>The holdings cannot be worked out until the trade that does not add up is fixed in Trades.</Notice>
       </article>
     );
   }

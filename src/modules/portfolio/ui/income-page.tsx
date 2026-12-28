@@ -52,7 +52,7 @@ async function IncomeContent() {
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const report = await loadIncome(db, user.id, today);
-  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;
+  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
   const ids = [...new Set(report.views.flatMap((v) => v.view.holdings.map((h) => h.securityId)))];
   const [securities, missing, recorded] = await Promise.all([
     securityMasterRepository(db).findByIds(ids),
@@ -64,7 +64,7 @@ async function IncomeContent() {
   return (
     <div className="mt-8 flex flex-col gap-12">
       {report.accountsWithProblems.length > 0 && (
-        <Notice>Left out until the ledger problem on the Portfolio page is fixed: {report.accountsWithProblems.join(", ")}.</Notice>
+        <Notice>Left out until the trade that does not add up is fixed in Trades: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
       {recorded.count > 0 && (
         <p id="recorded-dividends" role="status" className="rounded-xl border border-positive bg-card px-4 py-3 text-sm">

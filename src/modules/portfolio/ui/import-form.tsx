@@ -26,15 +26,15 @@ export function ImportForm({ accountId }: { accountId: string }) {
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input type="hidden" name="accountId" value={accountId} />
       <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex w-full min-w-0 flex-col gap-1 text-sm sm:w-auto">
           Document
-          <select name="kind" className="rounded border border-border bg-transparent px-2 py-1.5" defaultValue="statement">
+          <select name="kind" className="w-full min-w-0 sm:w-auto rounded border border-border bg-transparent px-2 py-1.5" defaultValue="statement">
             <option value="statement">Financial Year statement (PDF)</option>
             <option value="contract_note">Trade confirmation / contract note (PDF)</option>
             <option value="transactions_csv">Account transactions (CSV)</option>
           </select>
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex w-full min-w-0 flex-col gap-1 text-sm sm:w-auto">
           File
           <input name="file" type="file" accept="application/pdf,.pdf,text/csv,.csv" required className="text-sm" />
         </label>

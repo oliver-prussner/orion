@@ -11,7 +11,7 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   const code = securityCode("X");
 
   // 100 units bought at 10.00.
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const holdingsAccount = page.getByRole("article", { name: new RegExp(name) });
@@ -36,7 +36,8 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
     await sql.end();
   }
 
-  await page.getByRole("link", { name: "Stress test your holdings" }).click();
+  await page.goto("/portfolio");
+  await page.getByRole("main").getByRole("link", { name: "Stress test" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Stress test" })).toBeVisible();
   const account = page.getByRole("article", { name: new RegExp(name) });
   await expect(account.getByRole("table", { name: "By market" })).toContainText("Australia");

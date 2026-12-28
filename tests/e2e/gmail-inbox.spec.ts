@@ -11,7 +11,7 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
   const name = `Gmail ${stamp}`;
 
   // An account to import into.
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();
@@ -34,7 +34,7 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
   expect(sent.status()).toBe(200);
   expect(await sent.json()).toMatchObject({ created: true, readable: true });
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   const inbox = page.getByRole("region", { name: "Contract notes from Gmail" });
   await expect(inbox).toContainText(code);
   const form = inbox.getByRole("form", { name: new RegExp(code) });

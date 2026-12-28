@@ -21,6 +21,7 @@ export * from "./price-change";
 export * from "./comparison";
 export * from "./alert-rules";
 export * from "./portfolio-summary";
+export * from "./display";
 export * from "./outcomes";
 export * from "./calibration";
 export * from "./forecast-passes";

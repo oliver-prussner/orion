@@ -242,9 +242,9 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
       </p>
       {!scores.benchmark && (
         <p className="mt-2 text-sm">
-          No benchmark yet. Set one on an account on the{" "}
-          <Link href="/portfolio" className="underline">
-            portfolio page
+          No benchmark yet. Set one under{" "}
+          <Link href="/portfolio/performance" className="underline">
+            How you&apos;re doing
           </Link>
           .
         </p>

@@ -131,3 +131,37 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
     </div>
   );
 }
+
+export interface HeroFigure {
+  readonly label: string;
+  /** The figure, or words when it is not known. */
+  readonly text: string;
+  readonly detail?: string | null;
+  readonly tone?: "up" | "down" | "unknown";
+}
+
+const HERO_TONES = { up: "font-semibold text-hero-positive", down: "font-semibold text-hero-negative", unknown: "text-hero-muted" } as const;
+
+/** The one big number on a screen, with up to two figures under it. */
+export function HeroValue({ label, value, unit, figures, note }: { label: string; value: string; unit: string; figures: readonly HeroFigure[]; note?: string | null }) {
+  return (
+    <div className="mt-4 border-t border-hero-muted/30 pt-4 first:mt-0 first:border-0 first:pt-0">
+      <p className="text-sm text-hero-muted">{label}</p>
+      <p className="mt-1 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">
+        {value} <span className="text-base font-medium text-hero-muted">{unit}</span>
+      </p>
+      <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
+        {figures.map((f) => (
+          <div key={f.label}>
+            <dt className="text-sm text-hero-muted">{f.label}</dt>
+            <dd className={`mt-0.5 ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
+              {f.text}
+              {f.detail && <span className="block text-sm font-medium">{f.detail}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {note && <p className="mt-3 text-sm text-hero-muted">{note}</p>}
+    </div>
+  );
+}

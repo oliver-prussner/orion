@@ -23,11 +23,11 @@ const TYPES = [
 ] as const;
 type Kind = (typeof TYPES)[number][0];
 
-const input = "rounded border border-border bg-transparent px-2 py-1.5";
+const input = "w-full min-w-0 sm:w-auto rounded border border-border bg-transparent px-2 py-1.5";
 
 function Field({ label, name, hint, ...props }: { label: string; name: string; hint?: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return (
-    <label className="flex flex-col gap-1 text-sm">
+    <label className="flex min-w-0 flex-col gap-1 text-sm">
       {label}
       <input name={name} className={input} {...props} />
       {hint && <span className="text-xs text-muted">{hint}</span>}
@@ -39,13 +39,13 @@ const number = { inputMode: "decimal" as const, pattern: String.raw`\d+(\.\d+)?`
 
 export function TransactionForm({ accountId }: { accountId: string }) {
   const [state, action, pending] = useActionState(addTransactionAction, INITIAL);
-  const [kind, setKind] = useState<Kind>("dividend");
+  const [kind, setKind] = useState<Kind>("buy");
 
   return (
     <form action={action} className="flex flex-col gap-3">
       <input type="hidden" name="accountId" value={accountId} />
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1 text-sm">
+      <div className="grid grid-cols-2 items-start gap-3 sm:flex sm:flex-wrap sm:items-end">
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
           Type
           <select name="type" value={kind} onChange={(e) => setKind(e.target.value as Kind)} className={input}>
             {TYPES.map(([value, label]) => (
@@ -141,7 +141,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
           </>
         )}
         <Field label="Notes" name="notes" maxLength={500} />
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+        <button type="submit" disabled={pending} className="col-span-2 self-end rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
           {pending ? "Saving…" : "Add transaction"}
         </button>
       </div>

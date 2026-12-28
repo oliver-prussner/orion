@@ -10,7 +10,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 
 test("add an account, import a contract note and a statement, see holdings", async ({ page }) => {
   const name = `E2E ${Date.now()}`;
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -29,9 +29,15 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(holdings).toContainText("XYZ");
   await expect(holdings).toContainText("120");
   await expect(holdings).toContainText("1,000.00");
+
   // No prices are stored in the test database: values and returns say so instead of guessing.
-  await expect(holdings).toContainText("No price yet");
-  await expect(account.getByText(/Returns need a closing price for every holding/)).toBeVisible();
+  await page.goto("/portfolio");
+  await expect(page.getByRole("list", { name: "What you own" }).getByRole("listitem").filter({ hasText: "XYZ" })).toContainText("No price yet");
+  await expect(page.getByRole("region", { name: "Health check" })).toBeVisible();
+  await page.getByRole("link", { name: "How you're doing" }).click();
+  const returns = page.getByRole("article", { name });
+  await expect(returns.getByText(/Returns need a closing price for every holding/)).toBeVisible();
+  await page.goto("/portfolio/trades");
 
   // A statement whose sell has no earlier buy: imported as printed, and the page explains why holdings cannot be worked out.
   await account.getByLabel("Document").selectOption("statement");
@@ -41,7 +47,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByRole("button", { name: "Confirm import" }).click();
   await expect(account.getByRole("status")).toHaveText("Imported 3 trades.");
   await expect(account.getByRole("alert")).toContainText("Holdings cannot be worked out");
-  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(5);
+  await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(4);
 
   // Enter the earlier ABC buy by hand; the ledger then works out again.
   await account.getByLabel("Type").selectOption("buy");
@@ -51,30 +57,31 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByLabel("Price per unit").fill("0.40");
   await account.getByRole("button", { name: "Add transaction" }).click();
   await expect(account.getByRole("alert")).toHaveCount(0);
-  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(6);
+  await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(5);
 
   // Compare with a CommSec holdings download: XYZ matches (50 + 1,000 + 120); ABC was sold in Orion but is still listed at the "broker".
   await account.getByLabel("CommSec holdings CSV").setInputFiles({ name: "holdings.csv", mimeType: "text/csv", buffer: Buffer.from(syntheticHoldingsCsv()) });
   await account.getByRole("button", { name: "Check holdings" }).click();
-  await expect(account.getByRole("status").first()).toHaveText("1 holding differs from CommSec as of 2025-06-30.");
+  await expect(account.getByText("1 holding differs from CommSec as of 2025-06-30.")).toBeVisible();
   const compared = account.getByRole("table", { name: "Holdings compared with CommSec" });
   await expect(compared.getByRole("row", { name: /XYZ/ })).toContainText("Matches");
   await expect(compared.getByRole("row", { name: /ABC/ })).toContainText("Only at CommSec");
 
   // The ABC sell (bought 2024-08-01 at 0.40, sold 2025-01-15 for 5.00 less 4.99 brokerage) is a short-term loss in FY2025.
-  const years = account.getByRole("table", { name: "Realised gains and income by financial year" });
+  await page.goto("/portfolio/performance");
+  const years = returns.getByRole("table", { name: "Realised gains and income by financial year" });
   await expect(years.getByRole("row", { name: /FY2025/ })).toBeVisible();
 
   // Choose a benchmark for beta and tracking error; an unknown code needs its name.
   const code = securityCode("H");
-  await account.getByLabel("Benchmark code").fill(code);
-  await account.getByRole("button", { name: "Save benchmark" }).click();
-  await expect(account.getByText(/is not in Orion yet/)).toBeVisible();
+  await returns.getByLabel("Benchmark code").fill(code);
+  await returns.getByRole("button", { name: "Save benchmark" }).click();
+  await expect(returns.getByText(/is not in Orion yet/)).toBeVisible();
   // The form clears after each save, so enter the code again with the name.
-  await account.getByLabel("Benchmark code").fill(code);
-  await account.getByLabel("Benchmark name").fill("EXAMPLE 200 ETF");
-  await account.getByRole("button", { name: "Save benchmark" }).click();
-  await expect(account.getByText(`Benchmark set to ${code}.`)).toBeVisible();
+  await returns.getByLabel("Benchmark code").fill(code);
+  await returns.getByLabel("Benchmark name").fill("EXAMPLE 200 ETF");
+  await returns.getByRole("button", { name: "Save benchmark" }).click();
+  await expect(returns.getByText(`Benchmark set to ${code}.`)).toBeVisible();
 });
 
 test("weighted classifications: add one, set targets, remove it (issue #240)", async ({ page }) => {

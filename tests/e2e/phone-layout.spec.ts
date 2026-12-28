@@ -10,6 +10,8 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 const PAGES = [
   "/",
   "/portfolio",
+  "/portfolio/trades",
+  "/portfolio/performance",
   "/portfolio/opportunities",
   "/portfolio/stress-test",
   "/portfolio/fit",
