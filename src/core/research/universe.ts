@@ -30,7 +30,7 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
   { metric: "operating_income", concepts: ["OperatingIncomeLoss"], instant: false },
   { metric: "net_income", concepts: ["NetIncomeLoss"], instant: false },
   { metric: "operating_cash_flow", concepts: ["NetCashProvidedByUsedInOperatingActivities"], instant: false },
-  { metric: "capital_expenditure", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment"], instant: false },
+  { metric: "capital_expenditure", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"], instant: false },
   { metric: "cash", concepts: ["CashAndCashEquivalentsAtCarryingValue"], instant: true },
   { metric: "total_assets", concepts: ["Assets"], instant: true },
   { metric: "total_liabilities", concepts: ["Liabilities"], instant: true },
