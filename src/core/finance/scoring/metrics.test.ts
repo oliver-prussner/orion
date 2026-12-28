@@ -69,6 +69,15 @@ describe("qualityMetricInputs", () => {
     expect(() => computeScore(QUALITY_STANDARD_V1, inputs, plainDate("2026-07-01"))).toThrow(/look-ahead/);
   });
 
+  it("leaves money growth out when the first and last years are in different currencies, but keeps share count growth", () => {
+    const switched = periods.map((p, i) => (i === periods.length - 1 ? { ...p, currency: "USD" as const } : p));
+    const { inputs, gaps } = qualityMetricInputs(switched, source);
+    expect(inputs.revenue_cagr_5y).toBeUndefined();
+    expect(gaps.revenue_cagr_5y).toBe("Revenue growth is left out: FY2021 is reported in AUD and FY2026 in USD, so the change would include the exchange rate.");
+    expect(gaps.eps_cagr_5y).toContain("is left out");
+    expect(v(inputs.share_growth_3y)).toBe("0.0000");
+  });
+
   it("returns nothing for a company without annual statements", () => {
     expect(qualityMetricInputs([], source).gaps).toEqual({ all: "No annual statements stored." });
   });

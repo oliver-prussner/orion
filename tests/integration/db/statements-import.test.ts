@@ -55,6 +55,29 @@ describe("statements import", () => {
     expect(income.lineItems.find((l) => l.code === "revenue")?.value.toString()).toBe("41300");
   });
 
+  it("keeps a newer report's figures when an older report is imported later, and adds only the missing year", async () => {
+    // An older (2025) report: FY2025 as first reported, and FY2024. Orion already holds FY2026 and FY2025 from the 2026 report.
+    const file = exampleStatementsFile();
+    const fy2025 = file.periods[1]!;
+    fy2025.income.find((l) => l.code === "revenue")!.value = "1";
+    const fy2024 = { ...structuredClone(fy2025), fiscalPeriod: "FY2024", periodStart: "2023-07-01", periodEnd: "2024-06-30" };
+    file.periods = [fy2025, fy2024];
+    file.source = { ...file.source, title: "Example Ltd Annual Report 2025", url: "https://example.com/annual-report-2025.pdf", publishedOn: "2025-08-20" };
+    const checked = JSON.stringify(file);
+    const before = (await financialStatementsRepository(db).listForSecurity((await securityMasterRepository(db).findActive("ASX", ["ZZX"])).get("ZZX")!.id, { periodLength: "annual" }))
+      .find((s) => s.type === "income" && s.fiscalPeriod === "FY2025")!
+      .lineItems.find((l) => l.code === "revenue")!.value.toString();
+
+    const result = await importStatementsFile(deps(ALICE), ALICE, checked, "older.json");
+    expect(result.keptNewer).toEqual(["FY2025"]);
+    expect(result.statementsWritten).toBe(3);
+    expect(result.warnings.at(-1)).toBe("FY2025 kept the figures from the newer report already imported, which may have restated them. Only years Orion did not have were added.");
+    const stored = await financialStatementsRepository(db).listForSecurity(result.securityId, { periodLength: "annual" });
+    expect(stored).toHaveLength(9);
+    expect(stored.find((s) => s.type === "income" && s.fiscalPeriod === "FY2025")!.lineItems.find((l) => l.code === "revenue")!.value.toString()).toBe(before);
+    expect(stored.some((s) => s.fiscalPeriod === "FY2024")).toBe(true);
+  });
+
   it("stores nothing from a file with problems", async () => {
     const file = exampleStatementsFile();
     file.company.code = "ZZY";
