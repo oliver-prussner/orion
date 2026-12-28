@@ -38,8 +38,8 @@ function Loading() {
   return (
     <div className="mt-5 flex flex-col gap-5">
       <p className="sr-only">Loading…</p>
-      <div aria-hidden className="h-36 rounded-2xl bg-surface" />
-      <div aria-hidden className="h-64 rounded-2xl bg-surface" />
+      <div aria-hidden className="h-36 waiting" />
+      <div aria-hidden className="h-64 waiting" />
     </div>
   );
 }
@@ -110,7 +110,7 @@ function figure(amount: Decimal, fraction: Decimal | null): Pick<HeroFigure, "te
 
 function Hero({ owned, weeks, asOf }: { owned: Owned[]; weeks: PortfolioChange[]; asOf: PlainDate }) {
   return (
-    <section aria-label="Value" className="rounded-2xl bg-hero p-5 text-hero-foreground">
+    <section aria-label="Value" className="card p-[1.125rem]">
       {owned.map((o) => {
         const week = weeks.find((w) => w.currency === o.currency);
         const unpriced = o.holdings.filter((h) => h.value === null).map((h) => h.ticker);

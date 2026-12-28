@@ -26,7 +26,8 @@ test("find a security, add one Orion has not seen, then find it", async ({ page 
   await again.getByLabel("Company name").fill("SEARCH TEST LTD");
   await again.getByRole("button", { name: "Add and open" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("SEARCH TEST LTD");
-  await expect(page.getByRole("region", { name: "Key facts and price" })).toContainText("No closing prices stored yet");
+  await page.getByRole("navigation", { name: "Parts of this company" }).getByRole("link", { name: "Value" }).click();
+  await expect(page.getByRole("region", { name: "Price", exact: true })).toContainText("No closing prices stored yet");
 
   // Now found by name, linking to its page; no add form for an exact code match.
   await page.goto(`/research/search?q=${encodeURIComponent("search test")}`);

@@ -144,26 +144,46 @@
   }
 }
 
-/* Rows of the list inside arrive one after another, in reading order, when the screen opens. */
-@utility arrive {
-  & li {
-    animation: arrive 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+/* A grey block where something is still loading, with a slow gleam across it. */
+@utility waiting {
+  position: relative;
+  overflow: hidden;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--foreground) 6%, transparent), transparent);
+    transform: translateX(-100%);
+    animation: gleam 1.4s linear infinite;
   }
-  & li:nth-child(2) {
-    animation-delay: 50ms;
-  }
-  & li:nth-child(3) {
-    animation-delay: 100ms;
-  }
-  & li:nth-child(n + 4) {
-    animation-delay: 150ms;
+}
+@keyframes gleam {
+  to {
+    transform: translateX(100%);
   }
 }
 
+/* Rows of the list inside arrive one after another, in reading order, when the screen opens. */
+@utility arrive {
+  & li {
+    animation: arrive var(--move) var(--ease-snap) backwards;
+  }
+  & li:nth-child(2) {
+    animation-delay: 40ms;
+  }
+  & li:nth-child(3) {
+    animation-delay: 80ms;
+  }
+  & li:nth-child(n + 4) {
+    animation-delay: 120ms;
+  }
+}
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(8px);
   }
 }
 
@@ -181,11 +201,11 @@
   color: var(--accent-foreground);
   font-weight: 600;
   cursor: pointer;
-  transition: transform 0.12s ease-out;
+  transition: transform var(--press) ease-out;
   &:hover {
     filter: brightness(1.08);
   }
-  &:active {
+  &:active:not(:disabled) {
     transform: scale(0.97);
   }
   &:disabled {
@@ -301,6 +321,19 @@ input.uppercase::placeholder {
     animation-duration: 0.01ms !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* A chart line draws itself from the left, when the screen opens and when the period changes. */
+.draw {
+  animation: draw var(--draw) var(--ease-snap);
+}
+@keyframes draw {
+  from {
+    clip-path: inset(-10% 100% -10% -2%);
+  }
+  to {
+    clip-path: inset(-10% -2% -10% -2%);
   }
 }
 

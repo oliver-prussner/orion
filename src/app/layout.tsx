@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
+import { applyLook } from "./_shell/look";
 import { BottomBar, SideMenu } from "./_shell/main-menu";
 import { Motion } from "./_shell/motion";
 import { ScrollRegions } from "./_shell/scroll-regions";

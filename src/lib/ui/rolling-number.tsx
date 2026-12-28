@@ -27,7 +27,9 @@ export function RollingNumber({ text, still = false, className = "" }: { text: s
               </span>
             </span>
           ) : (
-            <span key={`c${place}`}>{c}</span>
+            <span key={`c${place}`} className={c === "," ? "-mx-[0.13em]" : undefined}>
+              {c}
+            </span>
           );
         })}
       </span>

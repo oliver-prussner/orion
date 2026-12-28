@@ -104,13 +104,14 @@ export function Row(props: RowText) {
 }
 
 /** A row that opens something. The arrow is left out when the right side holds a figure. */
-export function LinkRow({ href, ...text }: RowText & { href: string }) {
+export function LinkRow({ href, below, ...text }: RowText & { href: string; /** Something to press or read under the row, outside its link. */ below?: ReactNode }) {
   return (
     <li>
       <Link href={href} className={`${ROW} -mx-2 rounded-lg px-2 hover:bg-surface/60`}>
         <RowBody {...text} />
         {!text.right && <Chevron />}
       </Link>
+      {below}
     </li>
   );
 }
@@ -144,28 +145,41 @@ export interface HeroFigure {
   readonly tone?: "up" | "down" | "unknown";
 }
 
-const HERO_TONES = { up: "font-semibold text-hero-positive", down: "font-semibold text-hero-negative", unknown: "text-hero-muted" } as const;
+const HERO_TONES = { up: "font-semibold text-positive", down: "font-semibold text-negative", unknown: "font-sans text-muted" } as const;
+
+/** At a large size a comma as wide as a digit leaves a hole, so it is pulled in. */
+function BigFigure({ text }: { text: string }) {
+  return text.split(/(,)/).map((part, i) =>
+    part === "," ? (
+      <span key={i} className="-mx-[0.13em]">
+        ,
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
 
 /** The one big number on a screen, with up to two figures under it. */
 export function HeroValue({ label, value, unit, figures, note }: { label: string; value: string; unit: string; figures: readonly HeroFigure[]; note?: string | null }) {
   return (
-    <div className="mt-4 border-t border-hero-muted/30 pt-4 first:mt-0 first:border-0 first:pt-0">
-      <p className="text-sm text-hero-muted">{label}</p>
-      <p className="mt-1 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">
-        {value} <span className="text-base font-medium text-hero-muted">{unit}</span>
+    <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="figure mt-1 text-[2.375rem] leading-tight font-semibold tracking-[-0.065em]">
+        <BigFigure text={value} /> <span className="font-sans text-base font-medium tracking-normal text-muted">{unit}</span>
       </p>
       <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
         {figures.map((f) => (
           <div key={f.label}>
-            <dt className="text-sm text-hero-muted">{f.label}</dt>
-            <dd className={`mt-0.5 ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
+            <dt className="text-sm text-muted">{f.label}</dt>
+            <dd className={`mt-0.5 ${f.tone === "unknown" ? "" : "figure"} ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
               {f.text}
               {f.detail && <span className="block text-sm font-medium">{f.detail}</span>}
             </dd>
           </div>
         ))}
       </dl>
-      {note && <p className="mt-3 text-sm text-hero-muted">{note}</p>}
+      {note && <p className="mt-3 text-sm text-muted">{note}</p>}
     </div>
   );
 }

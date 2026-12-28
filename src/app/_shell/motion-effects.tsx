@@ -17,9 +17,9 @@ function play(el: HTMLElement) {
   switch (el.dataset.motion) {
     // A bar draws itself from the left.
     case "grow":
-      return gsap.from(el, { scaleX: 0, transformOrigin: "left center", duration: 0.7, ease: "power3.out", ...done });
+      return gsap.from(el, { scaleX: 0, transformOrigin: "left center", duration: 0.45, ease: "power3.out", ...done });
     default:
-      return gsap.from(el, { y: 14, opacity: 0.4, duration: 0.35, ease: "power2.out", ...done });
+      return gsap.from(el, { y: 8, opacity: 0.5, duration: 0.16, ease: "power3.out", ...done });
   }
 }
 

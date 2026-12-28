@@ -106,7 +106,7 @@ async function ResearchContent() {
       </Section>
       <SavedTheses drafts={savedTheses} labels={labels} />
       <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
-      <StaleQueue items={stale} today={today} />
+      <StaleQueue items={stale} today={today} checks={new Map(newsChecks.map((c) => [c.securityId, c]))} />
       <Section title="Add research">
         <div className="flex flex-col gap-3">
           <Fold summary="Make instructions for Claude">
@@ -134,11 +134,11 @@ async function ResearchContent() {
 }
 
 /** What still needs reading on a company, or nothing when the research is up to date. */
-function statusOf(versions: ReportListItem["versions"], today: string, stale: boolean): string | null {
+function statusOf(versions: ReportListItem["versions"], today: string, stale: boolean): { text: string; waiting: boolean } | null {
   const published = versions.find((v) => v.status === "published");
-  if (versions[0]?.status === "draft") return published ? "A newer report is waiting for you" : "The report is waiting for you to read";
-  if (published?.reviewDueOn && published.reviewDueOn <= today) return "Due for another look";
-  return stale ? "Changed since the research" : null;
+  if (versions[0]?.status === "draft") return { text: published ? "A newer report is waiting for you" : "The report is waiting for you to read", waiting: true };
+  if (published?.reviewDueOn && published.reviewDueOn <= today) return { text: "Due for another look", waiting: false };
+  return stale ? { text: "Changed since the research", waiting: false } : null;
 }
 
 function Company({
@@ -172,7 +172,7 @@ function Company({
       detail={
         <>
           {facts.join(" · ")}
-          {status && <span className="block font-semibold text-attention">{status}</span>}
+          {status && <span className={`block font-semibold ${status.waiting ? "text-attention" : "text-foreground"}`}>{status.text}</span>}
         </>
       }
       right={price ? priceText(price, close.currency) : "No price yet"}
@@ -190,11 +190,11 @@ function CheckedNews({ check: c, code }: { check: NewsCheck | undefined; code: s
 }
 
 /** Held and watched companies whose work predates results, a big announcement or a 10% move. */
-function StaleQueue({ items, today }: { items: readonly StaleItem[]; today: string }) {
+function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; today: string; checks: ReadonlyMap<string, NewsCheck> }) {
   if (items.length === 0) return null;
   return (
     <Section title="Changed since the research" id="needs-re-research">
-      <p className="mb-2.5 text-sm text-muted">New results, big news or a price move of 10% or more. Claude redoes the work; nothing here needs you.</p>
+      <p className="mb-2.5 text-sm text-muted">New results, big news or a price move of 10% or more. Claude redoes the work{items.some((s) => checks.has(s.securityId)) ? ", unless you agree below that the news changes nothing." : "; nothing here needs you."}</p>
       <List label="Changed since the research">
         {items.map((s) => {
           const latest = s.triggers[0];
@@ -203,6 +203,7 @@ function StaleQueue({ items, today }: { items: readonly StaleItem[]; today: stri
               key={s.securityId}
               href={companyHref(s.securityId)}
               title={s.name}
+              below={<CheckedNews check={checks.get(s.securityId)} code={s.code} />}
               detail={
                 <>
                   {s.code} · {s.held ? "you own it" : "on your watchlist"}
