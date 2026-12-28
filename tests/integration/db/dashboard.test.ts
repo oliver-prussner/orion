@@ -106,44 +106,26 @@ describe("portfolio snapshot", () => {
 });
 
 describe("dashboard data", () => {
-  it("totals the portfolio, flags what needs attention and ranks watchlist moves", async () => {
+  it("totals the portfolio and flags what needs attention", async () => {
     const lists = watchlistsRepository(db, ALICE);
     const list = await lists.createWatchlist({ name: "Ideas" });
     await lists.addItem({ watchlistId: list.id, securityId: s1, addedOn: "2026-12-14" });
     await lists.addItem({ watchlistId: list.id, securityId: s3 });
 
     const data = await loadDashboard(db, ALICE, AS_OF);
-    expect(data.financialYear).toBe(2027);
     expect(data.totals).toHaveLength(1);
     expect(data.totals[0]!.summary.pricedValue.toFixed(2)).toBe("1887.00");
-    expect(data.totals[0]!.thisYear!.netCapitalGain.toFixed(2)).toBe("50.00"); // DN3: 10 sold for 150, cost 100, held < 12 months
+    expect(data.totals[0]!.week).toBeNull(); // DN3 has no price, so a change would be partial
 
     // No policy saved, so Orion's suggested one (largest position 20%) is checked: the priced holdings break it.
     expect(data.attention.map((a) => a.kind)).toEqual(["policy", "no-price", "stale-price"]);
-    expect(data.attention[0]!.text).toMatch(/^Largest position: over the 20% limit at .* \(Orion's suggested policy\)\.$/);
-    expect(data.attention[1]!.text).toContain("DN3");
-    expect(data.attention[2]!.text).toContain("DS4: last price is from 2026-12-08, 8 days ago");
-    expect(data.rules).toMatchObject({ status: "checked", suggested: true, unpriced: ["DN3"] });
+    expect(data.attention[0]!.detail).toMatch(/^Largest position: over the 20% limit at .* \(Orion's suggested policy\)\.$/);
+    expect(data.attention[1]!.title).toContain("DN3");
+    expect(data.attention[2]!).toMatchObject({ title: "DS4's price has stopped updating", detail: "The last one is from 8 Dec, 8 days ago." });
 
-    expect(data.research.recent).toEqual([]);
-    expect(data.research.unresearchedHoldings).toHaveLength(4);
-
-    expect(data.gaps).toEqual([]);
-    // Two saved valuations of DA1 (latest wins) and one of DN3, which has no price.
-    await client.query(
-      `insert into valuation_versions (user_id, security_id, version_number, method, as_of, currency, base_value_per_share, low_value_per_share, high_value_per_share, inputs, outputs, data_snapshot, change_summary)
-       values ($1, $2, 1, 'dcf', '2026-11-01', 'AUD', '20', '15', '25', '{}', '{}', '{}', null),
-              ($1, $2, 2, 'dcf', '2026-12-01', 'AUD', '25', '20', '30', '{}', '{}', '{}', 'New guidance'),
-              ($1, $3, 1, 'dcf', '2026-12-01', 'AUD', '9', '8', '10', '{}', '{}', '{}', null)`,
-      [ALICE, s1, s3],
-    );
-    const valued = await loadDashboard(db, ALICE, AS_OF);
-    expect(valued.gaps.map((g) => [g.ticker, g.valuation.versionNumber, g.assessment?.marginOfSafety.toFixed(4) ?? g.pending])).toEqual([
-      ["DA1", 2, "0.5000"], // (25 - 12.50) / 25
-      ["DN3", 1, "No price loaded yet"],
-    ]);
-    expect(valued.gaps[0]).toMatchObject({ held: true, watched: true, withinRange: false });
-    expect((await loadDashboard(db, BOB, AS_OF)).gaps).toEqual([]); // never another user's valuations
+    // The buy price works back from the latest valuation's expected return; without probabilities there is none.
+    expect(data.followed).toBe(4);
+    expect(data.buyPrices).toEqual([]);
 
     expect(data.waitingScores).toBe(0);
     await client.query(
@@ -154,12 +136,22 @@ describe("dashboard data", () => {
     );
     expect((await loadDashboard(db, ALICE, AS_OF)).waitingScores).toBe(1); // pending opportunity proposals only
     expect((await loadDashboard(db, BOB, AS_OF)).waitingScores).toBe(0);
+  });
 
-    expect(data.watchlistCount).toBe(1);
-    expect(data.moves.map((m) => [m.ticker, m.sinceAdded?.toFixed(4) ?? m.pending])).toEqual([
-      ["DA1", "0.1364"], // 12.50 / 11 - 1
-      ["DN3", "No price loaded yet"],
-    ]);
+  it("measures the week's change without the money added, and shows the week's news", async () => {
+    const DAN = "00000000-0000-4000-8000-00000000000d";
+    await createUser(client, DAN, "dan@example.com");
+    await close(s4, "2026-12-15", "15");
+    const repo = portfolioRepository(db, DAN);
+    const a = await repo.createAccount({ name: "Dan", broker: "CommSec", baseCurrency: "AUD" });
+    const buy = (tradeDate: string, quantity: string, amount: string): NewTransaction => ({ accountId: a.id, type: "buy", tradeDate, currency: "AUD", fees: "0", securityId: s4, quantity, price: "12", amount });
+    await repo.addTransaction(buy("2026-07-01", "100", "1000"));
+    await repo.addTransaction(buy("2026-12-10", "10", "120"));
+    const data = await loadDashboard(db, DAN, AS_OF);
+    // 9 Dec: 100 x 12 = 1,200. 16 Dec: 110 x 15 = 1,650. 120 was added, so the change is 330 (27.5%).
+    expect(data.totals[0]!.week).toMatchObject({ from: "2026-12-09", currency: "AUD" });
+    expect([data.totals[0]!.week!.change.toString(), data.totals[0]!.week!.fraction!.toString()]).toEqual(["330", "0.275"]);
+    expect(data.changes.map((c) => [c.ticker, c.held, c.move?.toString(), c.news])).toEqual([["DS4", true, "0.25", null]]); // 12 to 15
   });
 
   it("shows nothing for a user with no accounts or watchlists", async () => {
@@ -169,6 +161,6 @@ describe("dashboard data", () => {
     expect(data.snapshot.accounts).toEqual([]);
     expect(data.totals).toEqual([]);
     expect(data.attention).toEqual([]);
-    expect(data.moves).toEqual([]);
+    expect(data.changes).toEqual([]);
   });
 });

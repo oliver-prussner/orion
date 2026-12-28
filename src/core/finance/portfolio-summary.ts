@@ -80,6 +80,18 @@ export function summarisePortfolioDay(baseCurrency: CurrencyCode, previous: Dail
   };
 }
 
+/**
+ * The same summary over a longer stretch: from the first day given to the last,
+ * leaving out money put in or taken out on the days after the first. `days`
+ * holds every calendar day between the two (dailyValues over calendarDays).
+ */
+export function summarisePortfolioPeriod(baseCurrency: CurrencyCode, days: readonly DailyValue[], maxMovers = 3): PortfolioDaySummary {
+  if (days.length < 2) throw new PortfolioSummaryError("A period needs at least two days");
+  const last = days.at(-1)!;
+  const flow = days.slice(1).reduce((sum, d) => sum.plus(d.flow), last.flow.minus(last.flow));
+  return summarisePortfolioDay(baseCurrency, days[0]!, { ...last, flow }, maxMovers);
+}
+
 /** Latest date with a close and the trading date before it, from the dates closes exist on. */
 export function lastTwoTradingDates(closeDates: Iterable<PlainDate>, onOrBefore: PlainDate): [PlainDate, PlainDate] | null {
   const dates = [...new Set(closeDates)].filter((d) => compareDates(d, onOrBefore) <= 0).sort(compareDates);
