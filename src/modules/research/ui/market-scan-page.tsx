@@ -98,6 +98,9 @@ async function MarketScanContent({ searchParams }: { searchParams: SearchParams 
         {scan.companyCount === 0
           ? "No SEC figures are stored yet. The monthly sync (first Saturday of each month) loads them."
           : `${scan.companyCount} companies with figures for CY${scan.year - 1} and CY${scan.year}, last refreshed ${scan.lastRefreshed?.toISOString().slice(0, 10) ?? "never"}.`}
+        {scan.unlistedCount === null
+          ? scan.companyCount > 0 && " Their stock codes are not loaded yet, so the list includes loan trusts and other filers you cannot buy."
+          : scan.unlistedCount > 0 && ` Another ${scan.unlistedCount} filers that do not trade on NASDAQ or NYSE, such as loan trusts, are left out.`}
       </p>
       {spotted && (
         <p role="status" className="text-sm">

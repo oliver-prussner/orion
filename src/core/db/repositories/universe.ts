@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
@@ -190,6 +190,16 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         )
         .orderBy(asc(universeCompanies.ticker), sql`${universeFigures.periodEnd} desc`, sql`${universeFigures.filedOn} desc nulls last`);
       return new Map(rows.map((r) => [r.ticker!, { periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }]));
+    },
+
+    /** Whether any company has a ticker and exchange yet (figures can arrive before SEC's ticker list). */
+    async hasListings(): Promise<boolean> {
+      const [row] = await db
+        .select({ id: universeCompanies.id })
+        .from(universeCompanies)
+        .where(and(eq(universeCompanies.provider, provider), isNotNull(universeCompanies.ticker), isNotNull(universeCompanies.exchange)))
+        .limit(1);
+      return row !== undefined;
     },
 
     async company(cik: string): Promise<UniverseCompany | null> {
