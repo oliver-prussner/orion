@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import {
@@ -13,41 +12,36 @@ import {
   concentration,
   dateInTimeZone,
   type AllocationRow,
+  type Decimal,
 } from "@/core/finance";
+import { Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { portfolioSnapshot, type AccountSnapshot } from "@/core/portfolio";
 import {
   allocationHoldings,
   type AllocationHolding,
 } from "../services/allocation";
 import { setSectorAction } from "./actions";
+import { ShareSwitch, type ShareView } from "./share-switch";
 import {
-  ExposureTable,
   grouped,
   marketName,
   Notice,
   typeName,
 } from "./exposure-table";
+import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
 import { classifiedAllocation } from "@/core/finance";
-import { ClassifiedTable } from "./classified-table";
+import { ClassifiedList } from "./classified-list";
 
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */
 export function AllocationPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/portfolio" className="underline">
-          Portfolio
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Allocation</h1>
-      <p className="mt-2 text-muted">
-        Where your money sits by holding, sector, market, currency and type, and
-        how concentrated it is. Based on the latest closing prices; holdings
-        without a price are left out.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Allocation" back={{ href: "/portfolio", label: "Portfolio" }}>
+        Where your money sits, and how much rides on one company.
+      </PageTitle>
+      <Suspense fallback={<PageLoading />}>
         <AllocationContent />
       </Suspense>
     </section>
@@ -93,7 +87,7 @@ async function AllocationContent() {
   const combined = healthy.length > 1 && bases.size === 1;
 
   return (
-    <div className="mt-8 flex flex-col gap-12">
+    <div className="mt-6 flex flex-col gap-12">
       {combined && (
         <AllocationSection
           id="all"
@@ -113,7 +107,7 @@ async function AllocationContent() {
           >
             <h2
               id={`alloc-${account.account.id}`}
-              className="text-xl font-semibold"
+              className="text-lg font-semibold"
             >
               {account.account.name}
             </h2>
@@ -169,189 +163,135 @@ function AllocationSection({
   const { holdings, unpriced } = allocationHoldings(accounts, securities);
   const byHolding = allocationBy(holdings, (h) => h.ticker);
   const c = concentration(byHolding.map((r) => r.value));
+  const names = new Map(holdings.map((h) => [h.ticker, h.name]));
+  const view = (viewId: string, label: string, rows: AllocationRow[], name?: (key: string) => string | undefined): ShareView => ({
+    id: viewId,
+    label,
+    caption: `By ${label.toLowerCase()}`,
+    rows: rows.map((r) => ({ key: r.key, name: name?.(r.key), share: r.weight.times(100).toNumber(), percent: percent(r.weight), value: `$${grouped(r.value, 0)}` })),
+  });
 
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-8">
-      <h2 id={headingId} className="text-xl font-semibold">
+    <article aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="text-lg font-semibold">
         {title} <span className="text-sm font-normal text-muted">{base}</span>
       </h2>
       {holdings.length === 0 || !c ? (
-        <Notice>
-          No priced holdings here yet, so there is nothing to show.
-        </Notice>
+        <Notice>No priced holdings here yet, so there is nothing to show.</Notice>
       ) : (
-        <>
-          {unpriced.length > 0 && (
-            <p className="text-sm text-muted">
-              Left out because they have no recent price: {unpriced.join(", ")}.
-            </p>
-          )}
+        <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-7">
+            <div className="card p-4">
+              <p className="text-sm text-muted">Largest holding</p>
+              <p className="mt-1 flex items-baseline gap-2 font-semibold">
+                <span className="font-mono text-[2rem] leading-tight tracking-tight tabular-nums">{percent(c.largest)}</span> <span className="text-base text-muted">in {byHolding[0]!.key}</span>
+              </p>
+              <div aria-hidden className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-sm">
+                {byHolding.map((r, i) => (
+                  <span key={r.key} className="bg-foreground" style={{ width: `${r.weight.times(100).toFixed(2)}%`, opacity: Math.max(1 - i * 0.2, 0.2) }} />
+                ))}
+              </div>
+              <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+                <Figure label="Five largest" value={percent(c.topFive)} note={c.holdings <= 5 ? "That is all of them." : `Of ${c.holdings} holdings.`} />
+                <Figure
+                  label="Spreads risk like"
+                  value={grouped(c.effectiveHoldings, 1)}
+                  note={`equal-sized ${c.effectiveHoldings.toFixed(1) === "1.0" ? "holding" : "holdings"}. You own ${c.holdings}.`}
+                />
+              </dl>
+              {unpriced.length > 0 && <p className="mt-4 text-sm text-muted">Left out because they have no recent price: {unpriced.join(", ")}.</p>}
+            </div>
 
-          <div>
-            <h3 className="mb-2 font-medium">Concentration</h3>
-            <dl className="grid gap-4 text-sm sm:grid-cols-3">
-              <Figure
-                label="Largest holding"
-                value={`${grouped(c.largest.times(100), 1)}%`}
-                note={byHolding[0]!.key}
-              />
-              <Figure
-                label="Five largest holdings"
-                value={`${grouped(c.topFive.times(100), 1)}%`}
-                note={
-                  c.holdings <= 5
-                    ? "That is all of them."
-                    : `Of ${c.holdings} holdings.`
-                }
-              />
-              <Figure
-                label="Effective number of holdings"
-                value={grouped(c.effectiveHoldings, 1)}
-                note={`Your ${c.holdings} holdings spread risk like ${grouped(c.effectiveHoldings, 1)} equal-sized ones.`}
-              />
-            </dl>
-          </div>
-
-          <ExposureTable
-            caption={`By holding (value in ${base})`}
-            rows={byHolding}
-            valueHeading={`Value (${base})`}
-          />
-
-          <div className="grid gap-6 sm:grid-cols-2">
-            <ExposureTable
-              caption="By sector"
-              rows={by(holdings, (h) => sectors.get(h.securityId) ?? NOT_SET)}
-            />
-            <ExposureTable
-              caption="By market"
-              rows={by(holdings, (h) => marketName(h.country))}
-            />
-            <ExposureTable
-              caption="By currency"
-              rows={by(holdings, (h) => h.currency)}
-            />
-            <ExposureTable
-              caption="By type"
-              rows={by(holdings, (h) => typeName(h.type))}
+            <ShareSwitch
+              label={`Group ${title} by`}
+              views={[
+                view("holding", "Holding", byHolding, (key) => names.get(key)),
+                view("sector", "Sector", allocationBy(holdings, (h) => sectors.get(h.securityId) ?? (h.type === "etf" ? FUNDS : NOT_SET))),
+                view("market", "Market", allocationBy(holdings, (h) => marketName(h.country))),
+                view("currency", "Currency", allocationBy(holdings, (h) => h.currency)),
+                view("type", "Type", allocationBy(holdings, (h) => typeName(h.type))),
+              ]}
             />
           </div>
 
-          <div className="flex flex-col gap-4">
+          <div className="flex min-w-0 flex-col gap-7">
+            {id !== "all" && <SectorForms holdings={holdings} sectors={sectors} />}
             {trees.map((tree) => (
-              <ClassifiedTable key={tree.id} caption={`By ${tree.name.toLowerCase()} (your classification)`} rows={classifiedAllocation(holdings, tree.splits, tree.categories)} />
+              <Section key={tree.id} title={`By ${tree.name.toLowerCase()}`}>
+                <ClassifiedList label={`By ${tree.name.toLowerCase()} (your own groups)`} rows={classifiedAllocation(holdings, tree.splits, tree.categories)} />
+              </Section>
             ))}
-            <p className="text-sm text-muted">
-              <Link href="/portfolio/classifications" className="underline">
-                Your classifications
-              </Link>{" "}
-              split holdings across your own categories, such as commodity or region, with targets.
-            </p>
+            <List label="Your own groups">
+              <LinkRow href="/portfolio/classifications" title="Your own groups" detail="Split holdings by commodity, region or anything else, and set targets" />
+            </List>
           </div>
-
-          {id !== "all" && (
-            <SectorForms
-              headingId={headingId}
-              holdings={holdings}
-              sectors={sectors}
-            />
-          )}
-        </>
+        </div>
       )}
     </article>
   );
 }
 
 const NOT_SET = "Sector not set";
+const FUNDS = "Funds (many sectors)";
+const percent = (fraction: Decimal) => `${grouped(fraction.times(100), 1)}%`;
 
-/** One small form per holding to set its sector. Sectors are per security, so they apply in every account. */
-function SectorForms({
-  headingId,
-  holdings,
-  sectors,
-}: {
-  headingId: string;
-  holdings: AllocationHolding[];
-  sectors: Map<string, Sector>;
-}) {
-  const unique = [
-    ...new Map(holdings.map((h) => [h.securityId, h])).values(),
-  ].sort((a, b) => a.ticker.localeCompare(b.ticker));
+/** Sectors are per company, so one set here counts in every account. Missing ones are asked for; the rest stay folded. */
+function SectorForms({ holdings, sectors }: { holdings: AllocationHolding[]; sectors: Map<string, Sector> }) {
+  const companies = [...new Map(holdings.map((h) => [h.securityId, h])).values()].sort((a, b) => a.ticker.localeCompare(b.ticker));
+  // A fund spans sectors, so it is never asked for one.
+  const missing = companies.filter((h) => !sectors.has(h.securityId) && h.type !== "etf");
+  const rest = companies.filter((h) => !missing.includes(h));
   return (
-    <details
-      className="card p-4"
-      open={unique.some((h) => !sectors.has(h.securityId))}
-    >
-      <summary
-        className="cursor-pointer font-medium"
-        id={`${headingId}-sectors`}
-      >
-        Sectors
-      </summary>
-      <p className="mt-2 text-sm text-muted">
-        No free data source gives sectors for ASX companies, so set them here,
-        or import a CommSec watchlist download that holds these companies on the
-        Watchlists page: its Sector column fills any sector not yet set. They
-        use the 11 GICS sector names and apply to the company in every account.
-      </p>
-      <ul className="mt-3 flex flex-col gap-2">
-        {unique.map((h) => (
-          <li key={h.securityId}>
-            <form
-              action={setSectorAction}
-              className="flex flex-wrap items-center gap-2 text-sm"
-            >
-              <input type="hidden" name="securityId" value={h.securityId} />
-              <span className="w-20 font-medium" aria-hidden="true">
-                {h.ticker}
-              </span>
-              <select
-                name="sector"
-                aria-label={`Sector of ${h.ticker}`}
-                defaultValue={sectors.get(h.securityId) ?? ""}
-                className="rounded border border-border bg-transparent px-2 py-1"
-              >
-                <option value="">Not set</option>
-                {SECTORS.map((s) => (
-                  <option key={s} value={s}>
-                    {s}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="submit"
-                className="rounded border border-border px-2 py-1"
-                aria-label={`Save sector of ${h.ticker}`}
-              >
-                Save
-              </button>
-            </form>
-          </li>
-        ))}
-      </ul>
-    </details>
+    <div className="flex flex-col gap-3">
+      {missing.length > 0 && (
+        <Section title={missing.length === 1 ? "1 company needs a sector" : `${missing.length} companies need a sector`}>
+          <p className="mb-3 text-sm text-muted">No free source gives sectors for ASX companies. Pick one each, or bring in a CommSec watchlist download, which has them.</p>
+          <SectorList companies={missing} sectors={sectors} />
+        </Section>
+      )}
+      {rest.length > 0 && (
+        <Fold summary="Change a sector">
+          <SectorList companies={rest} sectors={sectors} />
+        </Fold>
+      )}
+    </div>
   );
 }
 
-const by = (
-  holdings: AllocationHolding[],
-  key: (h: AllocationHolding) => string,
-): AllocationRow[] => allocationBy(holdings, key);
-
-function Figure({
-  label,
-  value,
-  note,
-}: {
-  label: string;
-  value: string;
-  note: string;
-}) {
+function SectorList({ companies, sectors }: { companies: AllocationHolding[]; sectors: Map<string, Sector> }) {
   return (
-    <div className="card p-4">
+    <ul className="flex flex-col gap-3">
+      {companies.map((h) => (
+        <li key={h.securityId}>
+          <form action={setSectorAction} className="grid grid-cols-[3.5rem_minmax(0,1fr)_auto] items-center gap-2 text-sm">
+            <input type="hidden" name="securityId" value={h.securityId} />
+            <span className="font-semibold" aria-hidden="true">
+              {h.ticker}
+            </span>
+            <select name="sector" aria-label={`Sector of ${h.ticker}`} defaultValue={sectors.get(h.securityId) ?? ""} className="w-full min-w-0 rounded border border-border bg-transparent px-2 py-1">
+              <option value="">Not set</option>
+              {SECTORS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="rounded border border-border px-3 py-1 font-semibold" aria-label={`Save sector of ${h.ticker}`}>
+              Save
+            </button>
+          </form>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+  return (
+    <div>
       <dt className="text-muted">{label}</dt>
-      <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
-      <dd className="mt-1 text-muted">{note}</dd>
+      <dd className="mt-0.5 font-mono text-xl font-medium tabular-nums">{value}</dd>
+      <dd className="text-muted">{note}</dd>
     </div>
   );
 }

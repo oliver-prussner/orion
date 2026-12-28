@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Allocation in the new look (D-072): the largest holding first, then one list of bars you switch between holding, sector, market, currency and type. Only companies without a sector are asked for one; funds are not. Your own groups show how far each is from its target.
 - 2026-12-29 The look ollie picked, dark and precise (D-072): new colours, fonts and timings on every screen, a marker that slides along the bottom bar, and "Always dark / Match my phone" on More. New shared pieces in `src/lib/ui`: `Approval`, `RollingNumber`, `Segments`, `ShareBar`, `PhoneTable` and `LineChart`, which a company's price now uses: drag a finger along it to read any day.
 - 2026-12-29 A newer score draft now replaces one still waiting for the same company and kind, so "Save all as my scores" can no longer save an older proposal over a newer one.
 - 2026-12-29 Discover shows each new company whose research, valuation, bear case and scores are all drafted as one card, with "Accept it all as mine" and then Orion's verdict (D-071).
