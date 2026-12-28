@@ -512,6 +512,13 @@
       "when": 1798494853945,
       "tag": "0072_thesis_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "7",
+      "when": 1798497503480,
+      "tag": "0073_news_checks",
+      "breakpoints": true
     }
   ]
 }

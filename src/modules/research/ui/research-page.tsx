@@ -15,6 +15,8 @@ import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { saveAllScoreDraftsAction } from "./score-actions";
+import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/news-checks";
+import { NewsCheckNote } from "./news-checks";
 import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 
 export function ResearchPage() {
@@ -70,13 +72,14 @@ async function ResearchContent() {
   const scoreDraftsRepo = scoreDraftsRepository(db, user.id);
   const thesisDraftsRepo = thesisDraftsRepository(db, user.id);
   const lately = new Date(new Date().getTime() - SAVED_SHOWN_MS);
-  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses] = await Promise.all([
+  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses, newsChecks] = await Promise.all([
     researchRepository(db, user.id).listReports(),
     loadStaleResearch(db, user.id, today),
     scoreDraftsRepo.pending(),
     scoreDraftsRepo.usedSince(lately),
     thesisDraftsRepo.pending(),
     thesisDraftsRepo.savedSince(lately),
+    newsChecksRepository(db, user.id).pending(),
   ]);
   const [draftLabels, scores] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses].map((d) => d.securityId))]),
@@ -90,7 +93,7 @@ async function ResearchContent() {
       <SavedTheses drafts={savedTheses} labels={labels} />
       <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />
       <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
-      <StaleQueue items={stale} />
+      <StaleQueue items={stale} checks={new Map(newsChecks.map((c) => [c.securityId, c]))} />
       <div>
         <h2 className="mb-3 text-lg font-semibold">Research library</h2>
         {reports.length === 0 ? <Notice>No research yet. Make the instructions below, run them in Claude, then import the file.</Notice> : <ReportTable reports={reports} today={today} />}
@@ -177,8 +180,12 @@ function Notice({ children }: { children: React.ReactNode }) {
   return <p className="card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
+function CheckedNews({ check: c, code }: { check: NewsCheck | undefined; code: string }) {
+  return c ? <NewsCheckNote key={c.id} id={c.id} code={code} note={c.note} sourceUrl={c.sourceUrl} coversThrough={c.coversThrough} /> : null;
+}
+
 /** Held and watched companies whose work predates results, a big announcement or a 10% move. */
-function StaleQueue({ items }: { items: readonly StaleItem[] }) {
+function StaleQueue({ items, checks }: { items: readonly StaleItem[]; checks: ReadonlyMap<string, NewsCheck> }) {
   return (
     <div>
       <h2 id="needs-re-research" className="text-lg font-semibold">
@@ -212,6 +219,7 @@ function StaleQueue({ items }: { items: readonly StaleItem[] }) {
                   </li>
                 ))}
               </ul>
+              <CheckedNews check={checks.get(s.securityId)} code={s.code} />
             </li>
           ))}
         </ul>

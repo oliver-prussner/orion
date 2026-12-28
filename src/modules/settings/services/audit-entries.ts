@@ -16,6 +16,7 @@ const ENTITY_LABELS: Record<string, string> = {
   valuation_drafts: "Valuation draft",
   link_drafts: "Link proposal",
   thesis_drafts: "Thesis proposal",
+  news_checks: "News check",
   theses: "Thesis",
   score_runs: "Score",
   valuation_versions: "Valuation",
@@ -26,7 +27,7 @@ const ENTITY_LABELS: Record<string, string> = {
 };
 
 /** Records only the Orion connector creates: Claude proposes them, ollie decides on them (D-035). */
-const CONNECTOR_DRAFTS = new Set(["statement_drafts", "score_drafts", "valuation_drafts", "link_drafts", "thesis_drafts"]);
+const CONNECTOR_DRAFTS = new Set(["statement_drafts", "score_drafts", "valuation_drafts", "link_drafts", "thesis_drafts", "news_checks"]);
 
 const ACTION_LABELS: Record<string, string> = {
   create: "Created",

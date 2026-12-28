@@ -38,4 +38,5 @@ export * from "./timeline";
 export * from "./weighted-classifications";
 export * from "./signal-outlooks";
 export * from "./signal-reviews";
+export * from "./news-checks";
 export * from "./thesis-drafts";
