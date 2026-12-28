@@ -1,6 +1,6 @@
 import { daysBetween, type PlainDate } from "./dates";
 import { Decimal } from "./decimal";
-import { annualise, ReturnError, timeWeightedReturn, xirr, type DatedCashFlow, type ExternalFlow, type Valuation } from "./returns";
+import { annualise, growthSeries, ReturnError, timeWeightedReturn, xirr, type DatedCashFlow, type DatedReturn, type ExternalFlow, type Valuation } from "./returns";
 import { MIN_RETURNS_FOR_RISK, riskSummary, RiskError, type RiskSummary } from "./risk";
 import type { DailyValue, HoldingValue } from "./valuation";
 
@@ -35,6 +35,8 @@ export interface PerformanceResult {
   readonly gain: Decimal;
   /** Time-weighted return for the whole period. */
   readonly timeWeighted: Decimal;
+  /** Growth of 1 on each day from `from` to `to`; the last day is 1 + `timeWeighted`. */
+  readonly growth: readonly DatedReturn[];
   /** Time-weighted return as a yearly rate; null for periods under a year. */
   readonly timeWeightedAnnualised: Decimal | null;
   /** Money-weighted yearly return; null for short periods or when no rate exists. */
@@ -219,6 +221,7 @@ export function measurePerformance(days: readonly DailyValue[], options: Measure
       netFlows,
       gain: endValue.minus(startValue).minus(netFlows),
       timeWeighted,
+      growth: growthSeries(valuations, flows),
       timeWeightedAnnualised: days_ >= MIN_DAYS_TO_ANNUALISE ? annualise(timeWeighted, days_) : null,
       moneyWeighted,
       risk,

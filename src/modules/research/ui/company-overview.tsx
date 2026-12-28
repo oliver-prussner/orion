@@ -1,3 +1,4 @@
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { ReportListItem } from "@/core/db/repositories/research";
@@ -53,7 +54,9 @@ export async function CompanyHeader({
       <BackLink href="/research" label="Companies" />
       <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{name}</h1>
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
+          <CompanyGlide id={security.id} part="name" text={name} />
+        </h1>
         <p className="mt-1 text-[0.9375rem] text-muted">
           {security.exchangeCode}: {security.ticker}
           {!units.isZero() && <span className="block">You own {groupDigits(units, units.decimalPlaces())} shares</span>}
@@ -61,7 +64,9 @@ export async function CompanyHeader({
       </div>
       {last && (
         <p className="shrink-0 text-right tabular-nums">
-          <span className="block text-xl font-bold">{priceText(last.close, last.currency)}</span>
+          <span className="block text-xl font-bold">
+            <CompanyGlide id={security.id} part="price" text={priceText(last.close, last.currency)} className="figure" />
+          </span>
           {move && <span className={`block text-sm font-medium ${move.isNegative() ? "text-negative" : move.isZero() ? "text-muted" : "text-positive"}`}>{signedPercent(move)} in a week</span>}
           <span className="block text-sm text-muted">{shortDate(last.date, today)} close</span>
         </p>
@@ -187,7 +192,7 @@ export async function CompanyOverview({
         {thesis ? (
           <div className="card p-4 text-[0.9375rem]">
             {thesis.health === "broken" && <p className="mb-1 font-semibold text-negative">One of these has stopped being true.</p>}
-            {thesis.health === "watch" && <p className="mb-1 font-semibold text-attention">One of these needs watching.</p>}
+            {thesis.health === "watch" && <p className="mb-1 font-semibold text-foreground">One of these needs watching.</p>}
             <p className="line-clamp-4 whitespace-pre-wrap">{thesis.statement}</p>
             <Link href={companyHref(securityId, "thesis")} className="mt-1 inline-flex min-h-11 items-center font-semibold text-accent">
               See or change them

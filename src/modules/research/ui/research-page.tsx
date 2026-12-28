@@ -7,6 +7,8 @@ import { pricesRepository, type StoredClose } from "@/core/db/repositories/price
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
+import { Approval } from "@/lib/ui/approval";
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -91,8 +93,14 @@ async function ResearchContent() {
 
   return (
     <div className="mt-6 flex flex-col gap-6">
-      <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />
-      <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />
+      {(thesisDrafts.length > 0 || scoreDrafts.length > 0) && (
+        <Section title="Waiting for you">
+          <div className="flex flex-col gap-3">
+            {thesisDrafts.length > 0 && <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />}
+            {scoreDrafts.length > 0 && <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />}
+          </div>
+        </Section>
+      )}
       <Section title="Your companies">
         {companies.length === 0 ? (
           <Empty>No research yet. Ask Claude to research a company and it appears here for you to read, or import a file below.</Empty>
@@ -168,14 +176,14 @@ function Company({
   return (
     <LinkRow
       href={companyHref(security.id)}
-      title={security.name}
+      title={<CompanyGlide id={security.id} part="name" text={security.name} />}
       detail={
         <>
           {facts.join(" · ")}
           {status && <span className={`block font-semibold ${status.waiting ? "text-attention" : "text-foreground"}`}>{status.text}</span>}
         </>
       }
-      right={price ? priceText(price, close.currency) : "No price yet"}
+      right={price ? <CompanyGlide id={security.id} part="price" text={priceText(price, close.currency)} className="figure" /> : "No price yet"}
       rightDetail={value ? standing : "Not valued yet"}
     />
   );
@@ -223,35 +231,34 @@ function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; tod
   );
 }
 
-/** Score proposals Claude saved through the connector, with one button to save them all as ollie's own scores. */
+/** Scores Claude proposed, by company, with one button to save them all as ollie's own. */
 function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string> }) {
-  if (drafts.length === 0) return null;
-  const ordered = [...drafts.filter((d) => d.kind === "quality"), ...drafts.filter((d) => d.kind === "opportunity")];
+  const n = drafts.length;
+  const companies = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", kinds: [...new Set(drafts.filter((d) => d.securityId === id).map((d) => d.kind))].sort().reverse() }));
   return (
-    <section aria-labelledby="score-drafts">
-      <h2 id="score-drafts" className="text-lg font-semibold">
-        Score proposals waiting for you
-      </h2>
-      <p className="mb-3 mt-1 text-sm text-muted">
-        Judgements Claude proposed through the Orion connector, each with its reasons. Open a company to check or change one in the score form, or save them all as proposed. Orion still measures its own factors from stored statements, valuations and prices.
-      </p>
-      <form action={saveAllScoreDraftsAction} aria-label="Save all score proposals" className="text-sm">
-        <ul className="list-disc pl-5" aria-label="Score proposals">
-          {ordered.map((d) => (
-            <li key={d.id}>
-              <Link href={companyHref(d.securityId, "scores")} className="underline">
-                {labels.get(d.securityId) ?? "Unknown security"}
+    <div id="score-drafts" className="scroll-mt-4">
+      <Approval
+        tag="Decide"
+        title={n === 1 ? "One proposed score" : `${n} proposed scores`}
+        label={n === 1 ? "Save as my score" : `Save all ${n} as my scores`}
+        doneLabel="Saved"
+        doneText={n === 1 ? "Score saved. Orion's picks now use it." : `${n} scores saved. Orion's picks now use them.`}
+        action={saveAllScoreDraftsAction}
+        fields={{ draftId: drafts.map((d) => d.id) }}
+      >
+        <p className="text-muted">Claude&apos;s judgements, each with its reasons. Open a company to check or change one. Orion measures the rest itself.</p>
+        <ul className="w-full divide-y divide-border border-y border-border" aria-label="Score proposals">
+          {companies.map((c) => (
+            <li key={c.id}>
+              <Link href={companyHref(c.id, "scores")} className="flex min-h-11 items-center justify-between gap-3">
+                <span className="font-semibold">{c.label}</span>
+                <span className="text-muted">{c.kinds.join(" and ")}</span>
               </Link>
-              : {d.kind} score ({d.templateId}), {Object.keys(d.judgements).length} judgements and {Object.keys(d.metrics).length} figures proposed
-              <input type="hidden" name="draftId" value={d.id} />
             </li>
           ))}
         </ul>
-        <button type="submit" className="btn-primary mt-3">
-          Save all {ordered.length} as my scores
-        </button>
-      </form>
-    </section>
+      </Approval>
+    </div>
   );
 }
 

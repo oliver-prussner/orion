@@ -43,7 +43,7 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   await page.getByRole("button", { name: "Publish bear case" }).click();
-  await expect(page.getByText(/^Published \d{4}-\d{2}-\d{2} · as of/)).toBeVisible();
+  await expect(page.getByText(/Published \d+ \w+ \d{4}, as of/)).toBeVisible();
 
   // The bear case now counts: a buy is refused only for the missing valuation.
   await page.goto(`/research/security/${securityId}?show=research`);

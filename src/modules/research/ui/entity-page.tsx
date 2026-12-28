@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -7,6 +7,7 @@ import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { databaseConfigured } from "@/core/db/server";
 import { ENTITY_KIND_LABELS } from "./relationship-choices";
 import { describeLink, LinkDetails, LinkEndLink } from "./relationships-section";
+import { ReadingSkeleton } from "./reading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
@@ -16,7 +17,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 export function EntityPage({ params }: { params: Promise<{ entityId: string }> }) {
   return (
     <section className="page">
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<ReadingSkeleton />}>
         <EntityContent params={params} />
       </Suspense>
     </section>
@@ -35,41 +36,41 @@ async function EntityContent({ params }: { params: Promise<{ entityId: string }>
   if (!entity) notFound();
   const links = await repo.forEntity(entityId);
 
+  const current = links.filter((r) => !r.validTo);
+  const ended = links.filter((r) => r.validTo);
+  const rows = (list: typeof links) => (
+    <ul className="card divide-y divide-border px-4">
+      {list.map((r) => {
+        const { words, other } = describeLink(r, entityId);
+        return (
+          <li key={r.id} className="py-3 text-[0.9375rem]">
+            <p>
+              <span className="text-muted">
+                {entity.name} {words}
+              </span>{" "}
+              <span className="font-semibold">
+                <LinkEndLink end={other} />
+              </span>
+            </p>
+            <p className="mt-1.5">
+              <LinkDetails r={r} />
+            </p>
+          </li>
+        );
+      })}
+    </ul>
+  );
+
   return (
     <article className="flex flex-col gap-6">
-      <header>
-        <p className="text-sm">
-          <Link href="/research" className="underline">
-            Research
-          </Link>
-        </p>
-        <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">
-          {entity.name} <span className="text-base font-normal text-muted">{ENTITY_KIND_LABELS[entity.kind]}</span>
-        </h1>
-        {entity.description && <p className="mt-2 text-muted">{entity.description}</p>}
-      </header>
-      <section aria-labelledby="entity-links" className="flex flex-col gap-3">
-        <h2 id="entity-links" className="text-lg font-semibold">
-          Linked companies
-        </h2>
-        {links.length === 0 ? (
-          <p className="text-sm text-muted">Nothing is linked to this yet. Add links from a company&apos;s research page.</p>
-        ) : (
-          <ul className="flex flex-col gap-2 text-sm">
-            {links.map((r) => {
-              const { words, other } = describeLink(r, entityId);
-              return (
-                <li key={r.id} className="flex flex-col border-t border-border pt-2">
-                  <span>
-                    {entity.name} {words} <LinkEndLink end={other} />
-                  </span>
-                  <LinkDetails r={r} />
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <PageTitle back={{ href: "/research/discover?show=themes", label: "Discover" }} title={entity.name}>
+        {ENTITY_KIND_LABELS[entity.kind]}
+        {entity.description ? `. ${entity.description}` : ""}
+      </PageTitle>
+      <Section title="Linked companies" action={current.length > 0 ? <span className="text-muted">{current.length}</span> : undefined}>
+        {current.length === 0 ? <Empty>Nothing is linked to this now. Add links from a company&apos;s Research tab.</Empty> : rows(current)}
+      </Section>
+      {ended.length > 0 && <Fold summary={`Ended links (${ended.length})`}>{rows(ended)}</Fold>}
     </article>
   );
 }

@@ -14,6 +14,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Empty, Fold, List, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
@@ -228,13 +229,15 @@ function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelo
       <Link href={companyHref(r.securityId)} className="-mx-2 block rounded-lg px-2 py-3 text-[0.9375rem] leading-snug hover:bg-surface/60">
         <span className="flex items-start justify-between gap-3">
           <span className="min-w-0">
-            <span className="block font-semibold">{r.name}</span>
+            <span className="block font-semibold">
+              <CompanyGlide id={r.securityId} part="name" text={r.name} />
+            </span>
             <span className="mt-0.5 block text-[0.84375rem] text-muted">
               {r.ticker} · {facts.join(" · ")}
             </span>
           </span>
           <span className="max-w-[9.5rem] shrink-0 text-right tabular-nums">
-            <span className="block font-semibold">{close ? priceText(close.price, close.currency) : "No price yet"}</span>
+            <span className="block font-semibold">{close ? <CompanyGlide id={r.securityId} part="price" text={priceText(close.price, close.currency)} className="figure" /> : "No price yet"}</span>
             <span className={`mt-0.5 block text-[0.84375rem] ${buyBelow?.status === "at_or_below" ? "font-semibold text-positive" : "text-muted"}`}>
               {buyBelow ? toBuyPrice(buyBelow, close?.currency ?? null) : r.sinceAdded ? `${signedPercent(r.sinceAdded.fraction)} since added` : ""}
             </span>
@@ -246,7 +249,7 @@ function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelo
           </span>
         )}
         {health === "broken" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-negative">One of your reasons has stopped being true</span>}
-        {health === "watch" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-attention">One of your reasons needs watching</span>}
+        {health === "watch" && <span className="mt-1.5 block text-[0.84375rem] font-semibold text-foreground">One of your reasons needs watching</span>}
         {r.note && <span className="mt-1.5 block text-[0.84375rem] text-muted">{r.note}</span>}
         {(r.entryPrice || r.targetPrice) && (
           <span className="mt-1 block text-[0.84375rem] text-muted tabular-nums">
@@ -265,7 +268,7 @@ function AnnouncementList({ events }: { events: readonly WatchlistEventView[] })
         <li key={e.id} className="py-3 leading-snug">
           <span className="block text-[0.84375rem] text-muted">
             <span className="font-semibold text-foreground">{e.tickers.join(", ")}</span> · {shortDate(e.occurredOn)} · {e.source}
-            {e.materiality === "material" && <span className="font-semibold text-attention"> · Important</span>}
+            {e.materiality === "material" && <span className="font-semibold text-foreground"> · Important</span>}
           </span>
           {e.url ? (
             <a href={e.url} className="underline" rel="noreferrer" target="_blank">
