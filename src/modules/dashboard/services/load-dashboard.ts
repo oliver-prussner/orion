@@ -2,6 +2,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { automationsRepository } from "@/core/db/repositories/automations";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { eventsRepository } from "@/core/db/repositories/events";
+import { inboxRepository } from "@/core/db/repositories/inbox";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { healthSummary } from "@/core/jobs/health";
 import { loadJobHealth } from "@/core/jobs/health-load";
@@ -62,7 +63,7 @@ export const COMING_UP_DAYS = 30;
 /** Everything the Today screen shows, read-only, for one user. */
 export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf: PlainDate, now: Date = new Date()): Promise<DashboardData> {
   const securityMaster = securityMasterRepository(db);
-  const [snapshot, followed, reports, theses, thesisDrafts, scoreDrafts, alerts, policy, health] = await Promise.all([
+  const [snapshot, followed, reports, theses, thesisDrafts, scoreDrafts, alerts, policy, health, inbox] = await Promise.all([
     portfolioSnapshot(db, userId, asOf),
     followedSecurities(db, userId, asOf),
     researchRepository(db, userId).listReports(),
@@ -72,6 +73,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     automationsRepository(db, userId).listAlerts({ limit: 300 }),
     investmentPolicyRepository(db, userId).effective(),
     loadJobHealth(db, DAILY_JOBS),
+    inboxRepository(db, userId).waiting(),
   ]);
   const held = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)))];
   const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
@@ -121,7 +123,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     ...alertRows.filter((i) => i.kind === "act-now"),
     ...broken,
     ...policyItems(rules),
-    ...draftItems({ theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.length, research: research.drafts }),
+    ...draftItems({ trades: inbox.length, theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.length, research: research.drafts }),
     ...missingEntryItems(snapshot, actions),
     ...alertRows.filter((i) => i.kind !== "act-now"),
   ];

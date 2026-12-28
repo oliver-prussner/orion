@@ -5,7 +5,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 
 test("Today shows a new holding, and says so where prices are missing", async ({ page }) => {
   const name = `E2E dashboard ${Date.now()}`;
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });

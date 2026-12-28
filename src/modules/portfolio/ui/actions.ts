@@ -56,7 +56,7 @@ export async function createAccountAction(_prev: FormState, form: FormData): Pro
     }
     throw error;
   }
-  revalidatePath("/portfolio");
+  revalidatePath("/portfolio", "layout");
   return { status: "ok", message: `Added ${parsed.data.name}.` };
 }
 
@@ -128,7 +128,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
   try {
     if (step === "commit") {
       const result = await commitCommsecImport(deps(input.userId), input.userId, input.accountId, input.file);
-      revalidatePath("/portfolio");
+      revalidatePath("/portfolio", "layout");
       const skipped = result.skippedReferences.length;
       return {
         status: "done",
@@ -184,7 +184,7 @@ export async function addTransactionAction(_prev: FormState, form: FormData): Pr
     console.error(error);
     return { status: "error", message: "The transaction could not be saved." };
   }
-  revalidatePath("/portfolio");
+  revalidatePath("/portfolio", "layout");
   return { status: "ok", message: "Saved." };
 }
 
@@ -193,7 +193,7 @@ export async function deleteTransactionAction(form: FormData): Promise<void> {
   const id = z.uuid().safeParse(form.get("id"));
   if (!user || !id.success) return;
   await portfolioRepository(getDb(), user.id).deleteTransaction(id.data);
-  revalidatePath("/portfolio");
+  revalidatePath("/portfolio", "layout");
 }
 
 export interface HoldingsCheckRowView {
@@ -263,7 +263,7 @@ export async function setBenchmarkAction(_prev: FormState, form: FormData): Prom
       user.id,
       parsed.data,
     );
-    revalidatePath("/portfolio");
+    revalidatePath("/portfolio", "layout");
     return { status: "ok", message };
   } catch (error) {
     if (error instanceof ManualEntryError) return { status: "error", message: error.message };
@@ -332,7 +332,7 @@ export async function inboxNoteAction(_prev: InboxNoteState, form: FormData): Pr
   const inbox = inboxRepository(db, user.id);
   if (parsed.data.step === "dismiss") {
     await inbox.close(parsed.data.documentId, "dismissed");
-    revalidatePath("/portfolio");
+    revalidatePath("/portfolio", "layout");
     return { status: "ok", message: "Dismissed." };
   }
   if (!parsed.data.accountId) return { status: "error", message: "Choose an account first." };
@@ -345,7 +345,7 @@ export async function inboxNoteAction(_prev: InboxNoteState, form: FormData): Pr
       bytes: document.content,
     });
     await inbox.close(document.summary.id, "imported");
-    revalidatePath("/portfolio");
+    revalidatePath("/portfolio", "layout");
     return {
       status: "ok",
       message: result.inserted.length > 0 ? "Imported." : "This trade was already in the account, so nothing was added.",
@@ -353,7 +353,7 @@ export async function inboxNoteAction(_prev: InboxNoteState, form: FormData): Pr
   } catch (error) {
     if (error instanceof ImportRefusedError && error.message === "This file has already been imported.") {
       await inbox.close(document.summary.id, "imported");
-      revalidatePath("/portfolio");
+      revalidatePath("/portfolio", "layout");
       return { status: "ok", message: "This note was already imported, so nothing was added." };
     }
     const problem = documentProblem(error);

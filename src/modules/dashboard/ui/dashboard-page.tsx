@@ -4,10 +4,10 @@ import { Suspense, type ReactNode } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured } from "@/core/db/server";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { longDate, shortDate } from "@/lib/ui/dates";
-import { Empty, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
+import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
@@ -92,7 +92,7 @@ function PortfolioHero({ data }: { data: DashboardData }) {
       <Section title="Your portfolio" id="portfolio">
         <Empty
           action={
-            <Link className="btn-primary" href="/portfolio">
+            <Link className="btn-primary" href="/portfolio/trades">
               Add your account
             </Link>
           }
@@ -126,40 +126,21 @@ function HeroTotals({ t, data }: { t: CurrencyTotals; data: DashboardData }) {
     );
   }
   return (
-    <div className="mt-4 border-t border-hero-muted/30 pt-4 first:mt-0 first:border-0 first:pt-0">
-      <p className="text-sm text-hero-muted">Your portfolio{dates.length > 0 && ` at the ${shortDate(dates.at(-1)!, data.asOf)} close`}</p>
-      <p className="mt-1 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">
-        ${grouped(s.pricedValue, 0)} <span className="text-base font-medium text-hero-muted">{t.currency}</span>
-      </p>
-      <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
-        <div>
-          <dt className="text-sm text-hero-muted">This week</dt>
-          <dd className="mt-0.5 font-semibold">{week ? <Gain amount={week.change} fraction={week.fraction} /> : <span className="font-normal text-hero-muted">Not known yet</span>}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-hero-muted">Since you bought</dt>
-          <dd className="mt-0.5 font-semibold">
-            <Gain amount={s.unrealisedGain} fraction={s.unrealisedReturn} />
-          </dd>
-        </div>
-      </dl>
-      {!s.complete && (
-        <p className="mt-3 text-sm text-hero-muted">
-          {s.priced} of {s.holdings} holdings have a price. The rest are left out.
-        </p>
-      )}
-    </div>
+    <HeroValue
+      label={`Your portfolio${dates.length > 0 ? ` at the ${shortDate(dates.at(-1)!, data.asOf)} close` : ""}`}
+      value={`$${grouped(s.pricedValue, 0)}`}
+      unit={t.currency}
+      figures={[
+        week ? { label: "This week", ...gain(week.change, week.fraction) } : { label: "This week", text: "Not known yet", tone: "unknown" },
+        { label: "Since you bought", ...gain(s.unrealisedGain, s.unrealisedReturn) },
+      ]}
+      note={s.complete ? null : `${s.priced} of ${s.holdings} holdings have a price. The rest are left out.`}
+    />
   );
 }
 
-function Gain({ amount, fraction }: { amount: CurrencyTotals["summary"]["unrealisedGain"]; fraction: CurrencyTotals["summary"]["unrealisedReturn"] }) {
-  const colour = amount.isZero() ? "" : amount.isNegative() ? "text-hero-negative" : "text-hero-positive";
-  return (
-    <span className={colour}>
-      {amount.isNegative() ? "−" : amount.isZero() ? "" : "+"}${grouped(amount.abs(), 0)}
-      {fraction && <span className="block text-sm font-medium">{percent(fraction)}</span>}
-    </span>
-  );
+function gain(amount: Decimal, fraction: Decimal | null): Pick<HeroFigure, "text" | "detail" | "tone"> {
+  return { text: signedDollars(amount), detail: fraction && percent(fraction), tone: amount.isZero() ? undefined : amount.isNegative() ? "down" : "up" };
 }
 
 const TAG_TONES = { Decide: "attention", Fix: "attention", Read: "info", Update: "plain", Check: "plain" } as const;

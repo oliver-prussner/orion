@@ -13,7 +13,7 @@ test("see where an account's return came from, by holding and by sector", async 
   const code = securityCode("AT");
 
   // 100 units bought at 10.00 five days ago, with no brokerage.
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -42,7 +42,7 @@ test("see where an account's return came from, by holding and by sector", async 
     await sql.end();
   }
 
-  await page.reload();
+  await page.goto("/portfolio/performance");
   const reloaded = page.getByRole("article", { name: new RegExp(name) });
   await expect(reloaded.getByRole("heading", { name: "Where the return came from" })).toBeVisible();
   const row = reloaded.getByRole("table", { name: "Return by holding" }).getByRole("row", { name: new RegExp(code) });

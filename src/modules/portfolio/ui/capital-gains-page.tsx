@@ -50,7 +50,7 @@ async function CapitalGainsContent() {
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const report = await loadCapitalGains(db, user.id, today);
-  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add an account on the Portfolio page first.</Notice>;
+  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
   const ids = [
     ...new Set(report.summaries.flatMap((s) => [...s.summary.years.flatMap((y) => y.disposals.map((d) => d.securityId)), ...s.summary.nearingDiscount.map((p) => p.securityId)])),
   ];
@@ -60,7 +60,7 @@ async function CapitalGainsContent() {
   return (
     <div className="mt-8 flex flex-col gap-12">
       {report.accountsWithProblems.length > 0 && (
-        <Notice>Left out until the ledger problem on the Portfolio page is fixed: {report.accountsWithProblems.join(", ")}.</Notice>
+        <Notice>Left out until the trade that does not add up is fixed in Trades: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
       {report.summaries.map((s) => (
         <Section key={s.baseCurrency} title={s.accountNames.join(", ")} currency={s.baseCurrency} summary={s.summary} ticker={ticker} />

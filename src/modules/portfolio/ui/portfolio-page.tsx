@@ -1,494 +1,258 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
-import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
+import { requireUserDb } from "@/core/auth/require-user-db";
+import { inboxRepository } from "@/core/db/repositories/inbox";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
-import { databaseConfigured, getDb } from "@/core/db/server";
-import { dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type HoldingValue, type PerformanceOutcome, type PlainDate } from "@/core/finance";
-import { accountPerformanceReport, portfolioSnapshot, SP500_AUD, type AccountSnapshot } from "@/core/portfolio";
+import { databaseConfigured } from "@/core/db/server";
+import { dateInTimeZone, signedDollars, signedPercent, toDecimal, type Decimal, type PlainDate, type PolicyRuleLevel } from "@/core/finance";
+import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioChange, portfolioSnapshot, type PortfolioChange, type PortfolioDatabase, type PortfolioRule, type PortfolioSnapshot } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
-import type { Health } from "@/core/finance";
+import { shortDate } from "@/lib/ui/dates";
+import { Empty, HeroValue, LinkRow, List, PageTitle, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
 import { portfolioModule } from "../index";
-import { accountState, type AccountState } from "../services/account-state";
-import { AccountForm } from "./account-form";
-import { AttributionSection } from "./attribution-section";
-import { BenchmarkForm } from "./benchmark-form";
-import { deleteTransactionAction } from "./actions";
-import { HoldingsCheckForm } from "./holdings-check-form";
-import { ImportForm } from "./import-form";
-import { InboxSection } from "./inbox-section";
-import { RiskSummary } from "./risk-summary";
-import { TransactionForm } from "./transaction-form";
-import { requireUserDb } from "@/core/auth/require-user-db";
+import { ownedHoldings, type Owned } from "../services/owned";
+import { grouped, Notice } from "./exposure-table";
 
+/** Portfolio: what it is worth, what is in it and whether it is healthy. Trades and returns have their own screens (D-069). */
 export function PortfolioPage() {
   return (
     <section className="page">
-      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{portfolioModule.label}</h1>
-      <p className="mt-2 text-muted">{portfolioModule.summary}</p>
-      <p className="mt-2 text-sm">
-        <Link href="/portfolio/stress-test" className="underline">
-          Stress test your holdings
-        </Link>
-        {" · "}
-        <Link href="/portfolio/allocation" className="underline">
-          Allocation and concentration
-        </Link>
-        {" · "}
-        <Link href="/portfolio/classifications" className="underline">
-          Your classifications
-        </Link>
-        {" · "}
-        <Link href="/portfolio/income" className="underline">
-          Dividend income
-        </Link>
-        {" · "}
-        <Link href="/portfolio/capital-gains" className="underline">
-          Capital gains by financial year
-        </Link>
-        {" · "}
-        <Link href="/portfolio/policy" className="underline">
-          Investment policy
-        </Link>
-        {" · "}
-        <Link href="/portfolio/fit" className="underline">
-          What if I add this?
-        </Link>
-        {" · "}
-        <Link href="/portfolio/opportunities" className="underline">
-          Opportunity cost
-        </Link>
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle
+        title={portfolioModule.label}
+        action={
+          <Link className="btn-primary" href="/portfolio/trades">
+            Add trades
+          </Link>
+        }
+      />
+      <Suspense fallback={<Loading />}>
         <PortfolioContent />
       </Suspense>
     </section>
   );
 }
 
+function Loading() {
+  return (
+    <div className="mt-5 flex flex-col gap-5">
+      <p className="sr-only">Loading…</p>
+      <div aria-hidden className="h-36 rounded-2xl bg-surface" />
+      <div aria-hidden className="h-64 rounded-2xl bg-surface" />
+    </div>
+  );
+}
+
 async function PortfolioContent() {
   // Per-user data: always render at request time, never at build.
   await connection();
-  if (!databaseConfigured()) {
-    return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
-  }
+  if (!databaseConfigured()) return <Notice>The database is not connected in this environment, so there is nothing to show yet.</Notice>;
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
 
-  const repo = portfolioRepository(db, user.id);
-  const accounts = await repo.listAccounts();
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const snapshot = accounts.length > 0 ? await portfolioSnapshot(db, user.id, today) : null;
+  const [snapshot, waiting] = await Promise.all([portfolioSnapshot(db, user.id, today), inboxRepository(db, user.id).waiting()]);
+  const owned = ownedHoldings(snapshot);
+  const [weeks, theses] = await Promise.all([
+    portfolioChange(db, snapshot, 7),
+    currentThesisStates({ journal: journalRepository(db, user.id), checks: thesisChecksRepository(db, user.id) }, [...new Set(owned.flatMap((o) => o.holdings.map((h) => h.securityId)))]),
+  ]);
+  const broken = new Set([...theses].filter(([, t]) => t.state.health === "broken").map(([id]) => id));
+  const failing = snapshot.accounts.filter((a) => a.problem).map((a) => a.account.name);
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
-      <InboxSection db={db} userId={user.id} accounts={accounts} />
-      {snapshot && (
-        <Suspense fallback={<p className="text-sm text-muted">Loading risk…</p>}>
-          <RiskSummary db={db} userId={user.id} today={today} snapshot={snapshot} />
-        </Suspense>
-      )}
-      {accounts.length === 0 && <Notice>No accounts yet. Add your CommSec account, then import its statements.</Notice>}
-      {accounts.map((account) => (
-        <AccountSection key={account.id} account={account} userId={user.id} today={today} snapshot={snapshot?.accounts.find((a) => a.account.id === account.id) ?? null} />
-      ))}
-      <div>
-        <h2 className="mb-3 text-lg font-semibold">Add an account</h2>
-        <AccountForm />
-      </div>
-    </div>
-  );
-}
-
-async function AccountSection({
-  account,
-  userId,
-  today,
-  snapshot,
-}: {
-  account: AccountRow;
-  userId: string;
-  today: PlainDate;
-  snapshot: AccountSnapshot | null;
-}) {
-  const db = getDb();
-  const repo = portfolioRepository(db, userId);
-  const transactions = await repo.listTransactions(account.id);
-  const securityIds = [
-    ...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null)),
-  ];
-  const master = securityMasterRepository(db);
-  const securities = await master.findByIds(securityIds);
-
-  let state: AccountState | null = null;
-  let ledgerProblem: string | null = null;
-  try {
-    state = await accountState(repo, account.id);
-  } catch (error) {
-    if (!(error instanceof LedgerError)) throw error;
-    const t = transactions.find((row) => row.id === error.eventId);
-    const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
-    ledgerProblem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
-  }
-  const sp500 = (await master.findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])).get(SP500_AUD.ticker);
-  const benchmarkTicker = account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null;
-  const report = state
-    ? await accountPerformanceReport(db, userId, account.id, today, {
-        benchmarkLabel: benchmarkTicker ? `benchmark (${benchmarkTicker})` : undefined,
-        extraBenchmarks: sp500 ? [{ label: SP500_AUD.label, securityId: sp500.id }] : [],
-      })
-    : null;
-  const performance = report?.performance ?? null;
-  const values = new Map((snapshot?.valuation?.holdings ?? []).map((h) => [h.securityId, h]));
-  const theses = state
-    ? await currentThesisStates(
-        { journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) },
-        state.holdings.map((h) => h.securityId),
-      )
-    : new Map();
-  const health = new Map([...theses].map(([id, t]) => [id, t.state.health as Health | null]));
-
-  return (
-    <article aria-labelledby={`account-${account.id}`} className="flex flex-col gap-6">
-      <h2 id={`account-${account.id}`} className="text-xl font-semibold">
-        {account.name} <span className="text-sm font-normal text-muted">{account.broker} · {account.baseCurrency}</span>
-      </h2>
-
-      <div>
-        <h3 className="mb-2 font-medium">Holdings</h3>
-        {ledgerProblem && (
-          <p role="alert" className="mb-2 text-sm text-negative">
-            Holdings cannot be worked out until this is fixed: {ledgerProblem}
-          </p>
-        )}
-        {state && <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} values={values} theses={health} />}
-      </div>
-
-      {performance && (
-        <div>
-          <h3 className="mb-2 font-medium">Performance</h3>
-          <PerformanceSummary
-            outcome={performance}
-            securities={securities}
-            currency={account.baseCurrency}
-            benchmark={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null}
-          />
-          {report && (report.attribution || report.attributionNote) && (
-            <div className="mt-4">
-              <h4 className="mb-2 font-medium">Where the return came from</h4>
-              <AttributionSection attribution={report.attribution} note={report.attributionNote} securities={securities} currency={account.baseCurrency} />
-              {!report.attribution?.benchmarks.some((b) => b.label === SP500_AUD.label && b.benchmarkReturn !== null) && <p className="mt-1 text-xs text-muted">To compare with the S&amp;P 500 in Australian dollars, add IVV to a watchlist so its prices are stored.</p>}
-            </div>
-          )}
-          <div className="mt-4">
-            <BenchmarkForm accountId={account.id} current={account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? null) : null} />
-          </div>
+    <div className="mt-5 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+      {(waiting.length > 0 || failing.length > 0) && (
+        <div className="lg:col-span-2">
+          <List label="To do in your portfolio">
+            {failing.length > 0 && <LinkRow href="/portfolio/trades" tag={<Tag tone="attention">Fix</Tag>} title={`A trade in ${failing.join(" and ")} doesn't add up`} detail="Left out of everything below until it is fixed." />}
+            {waiting.length > 0 && <LinkRow href="/portfolio/trades" tag={<Tag>Update</Tag>} title={waiting.length === 1 ? "A CommSec trade to add" : `${waiting.length} CommSec trades to add`} detail="They arrived from your Gmail." />}
+          </List>
         </div>
       )}
-
-      {state && (state.realisedGains.length > 0 || state.income.length > 0) && (
-        <div>
-          <h3 className="mb-2 font-medium">By financial year</h3>
-          <YearTable state={state} />
-        </div>
-      )}
-
-      <div>
-        <h3 className="mb-2 font-medium">Check against CommSec</h3>
-        <HoldingsCheckForm accountId={account.id} />
-      </div>
-
-      <div>
-        <h3 className="mb-2 font-medium">Import from CommSec</h3>
-        <ImportForm accountId={account.id} />
-      </div>
-
-      <div>
-        <h3 className="mb-2 font-medium">Add a transaction</h3>
-        <TransactionForm accountId={account.id} />
-      </div>
-
-      <div>
-        <h3 className="mb-2 font-medium">Transactions ({transactions.length})</h3>
-        {transactions.length > 0 && <TransactionsTable transactions={transactions} securities={securities} />}
-      </div>
-    </article>
-  );
-}
-
-function HoldingsTable({
-  state,
-  securities,
-  currency,
-  values,
-  theses,
-}: {
-  state: AccountState;
-  securities: Map<string, SecurityRow>;
-  currency: string;
-  values: Map<string, HoldingValue>;
-  /** Current thesis health per held security (#191); a missing entry means no thesis. */
-  theses: Map<string, Health | null>;
-}) {
-  if (state.holdings.length === 0) return <p className="text-sm text-muted">No open holdings.</p>;
-  return (
-    <table className="w-full text-left text-sm">
-      <caption className="sr-only">Holdings</caption>
-      <thead className="text-muted">
-        <tr>
-          <th className="py-1 pr-3 font-normal">Security</th>
-          <th className="py-1 pr-3 text-right font-normal">Units</th>
-          <th className="py-1 pr-3 text-right font-normal">Cost base ({currency})</th>
-          <th className="py-1 pr-3 text-right font-normal">Average cost</th>
-          <th className="py-1 pr-3 text-right font-normal">Last price</th>
-          <th className="py-1 pr-3 text-right font-normal">Value ({currency})</th>
-          <th className="py-1 pr-3 text-right font-normal">Unrealised gain</th>
-          <th className="py-1 pr-3 font-normal">Held since</th>
-          <th className="py-1 font-normal">Thesis</th>
-        </tr>
-      </thead>
-      <tbody>
-        {state.holdings.map((h) => {
-          const security = securities.get(h.securityId);
-          return (
-            <tr key={h.securityId}>
-              <td className="py-1 pr-3">
-                <span className="font-medium">{security?.ticker ?? "?"}</span> {security?.name}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.quantity, 0)}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase, 2)}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
-              <PriceCells value={values.get(h.securityId)} />
-              <td className="py-1 pr-3">{h.firstAcquiredOn}</td>
-              <td className="py-1">
-                <Link href={`/research/security/${h.securityId}`} className={theses.get(h.securityId) === "broken" ? "font-semibold text-negative underline" : "underline"}>
-                  {thesisWords(theses, h.securityId)}
-                </Link>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function thesisWords(theses: Map<string, Health | null>, securityId: string): string {
-  if (!theses.has(securityId)) return "None yet";
-  const health = theses.get(securityId);
-  return health === "broken" ? "Broken" : health === "watch" ? "On watch" : health === "intact" ? "Intact" : "Written";
-}
-
-function PriceCells({ value }: { value: HoldingValue | undefined }) {
-  const cell = "py-1 pr-3 text-right tabular-nums";
-  if (!value || value.marketValue === null || !value.price) {
-    return (
-      <>
-        <td className={`${cell} text-muted`} colSpan={3}>
-          No price yet
-        </td>
-      </>
-    );
-  }
-  const gain = value.unrealisedGain!;
-  return (
-    <>
-      <td className={cell} title={`Close on ${value.price.date}`}>
-        {grouped(value.price.close, 3)} {value.price.currency}
-      </td>
-      <td className={cell}>{grouped(value.marketValue, 2)}</td>
-      <td className={`${cell} ${gain.isNegative() ? "text-negative" : ""}`}>{grouped(gain, 2)}</td>
-    </>
-  );
-}
-
-function percent(value: Decimal): string {
-  return `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
-}
-
-function PerformanceSummary({
-  outcome,
-  securities,
-  currency,
-  benchmark,
-}: {
-  outcome: PerformanceOutcome;
-  securities: Map<string, SecurityRow>;
-  currency: string;
-  benchmark: string | null;
-}) {
-  if (outcome.status === "no_holdings") return <p className="text-sm text-muted">Nothing held yet.</p>;
-  if (outcome.status === "missing_prices") {
-    const codes = outcome.securityIds.map((id) => securities.get(id)?.ticker ?? "?").join(", ");
-    return (
-      <p className="text-sm text-muted">
-        Returns need a closing price for every holding on every day. Prices are missing from {outcome.firstMissingOn} for {codes}. They fill in
-        once the nightly price sync has loaded the history.
-      </p>
-    );
-  }
-  const r = outcome.result;
-  const rows: [string, string][] = [
-    [
-      "Period",
-      `${r.from} to ${r.to} (${r.days} days)${r.shortened ? ", from the earliest date with prices for every holding" : ", since the first trade"}`,
-    ],
-    [`Value now (${currency})`, grouped(r.endValue, 2)],
-    [`Net money in (${currency})`, grouped(r.netFlows, 2)],
-    [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
-    ["Time-weighted return", percent(r.timeWeighted)],
-    ["Time-weighted, per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : (r.notes.timeWeightedAnnualised ?? "Not available")],
-    ["Money-weighted (XIRR), per year", r.moneyWeighted ? percent(r.moneyWeighted) : (r.notes.moneyWeighted ?? "Not available")],
-    ["Volatility, per year", r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available")],
-    [
-      "Largest fall",
-      r.risk
-        ? r.risk.maxDrawdown.depth.isZero()
-          ? "None"
-          : `${percent(r.risk.maxDrawdown.depth)} (${r.risk.maxDrawdown.peakDate} to ${r.risk.maxDrawdown.troughDate}, ${r.risk.maxDrawdown.recoveryDate ? `recovered ${r.risk.maxDrawdown.recoveryDate}` : "not yet recovered"})`
-        : (r.notes.risk ?? "Not available"),
-    ],
-  ];
-  if (benchmark) {
-    const rel = r.risk?.relative;
-    const missing = r.notes.relative ?? "Not available";
-    rows.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
-    rows.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
-  }
-  return (
-    <>
-      {r.excluded.length > 0 && (
-        <div role="note" className="mb-2 rounded-xl bg-attention-surface p-3 text-sm">
-          <p>Left out of these figures (value, flows and returns), so the rest can still be measured:</p>
-          <ul className="list-disc pl-5">
-            {r.excluded.map((e) => (
-              <li key={e.securityId}>
-                {securities.get(e.securityId)?.ticker ?? "?"}: {e.detail}
-              </li>
+      {snapshot.accounts.length === 0 ? (
+        <Empty
+          action={
+            <Link className="btn-primary" href="/portfolio/trades">
+              Add your account
+            </Link>
+          }
+        >
+          Nothing here yet. Add your CommSec account and import your trades to see what your shares are worth.
+        </Empty>
+      ) : owned.length === 0 ? (
+        <Empty>You don&apos;t hold any shares right now.</Empty>
+      ) : (
+        <>
+          <div className="flex min-w-0 flex-col gap-7">
+            <Hero owned={owned} weeks={weeks} asOf={today} />
+            {owned.map((o) => (
+              <Holdings key={o.currency} o={o} broken={broken} title={owned.length > 1 ? `What you own (${o.currency})` : "What you own"} />
             ))}
-          </ul>
-        </div>
-      )}
-      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="tabular-nums">{value}</dd>
           </div>
+          <div className="flex min-w-0 flex-col gap-7">
+            <Suspense fallback={<p className="text-muted">Checking your portfolio…</p>}>
+              <HealthCheck db={db} userId={user.id} today={today} snapshot={snapshot} />
+            </Suspense>
+            <Tools />
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function figure(amount: Decimal, fraction: Decimal | null): Pick<HeroFigure, "text" | "detail" | "tone"> {
+  return { text: signedDollars(amount), detail: fraction && signedPercent(fraction), tone: amount.isZero() ? undefined : amount.isNegative() ? "down" : "up" };
+}
+
+function Hero({ owned, weeks, asOf }: { owned: Owned[]; weeks: PortfolioChange[]; asOf: PlainDate }) {
+  return (
+    <section aria-label="Value" className="rounded-2xl bg-hero p-5 text-hero-foreground">
+      {owned.map((o) => {
+        const week = weeks.find((w) => w.currency === o.currency);
+        const unpriced = o.holdings.filter((h) => h.value === null).map((h) => h.ticker);
+        if (unpriced.length === o.holdings.length) return <p key={o.currency}>Waiting for prices. They arrive overnight.</p>;
+        return (
+          <HeroValue
+            key={o.currency}
+            label={o.priceDate ? `Worth at the ${shortDate(o.priceDate, asOf)} close` : "Worth"}
+            value={`$${grouped(o.value, 0)}`}
+            unit={o.currency}
+            figures={[week ? { label: "This week", ...figure(week.change, week.fraction) } : { label: "This week", text: "Not known yet", tone: "unknown" }, { label: "Since you bought", ...figure(o.gain, o.gainFraction) }]}
+            note={unpriced.length > 0 ? `Left out until a price arrives: ${unpriced.join(", ")}.` : null}
+          />
+        );
+      })}
+    </section>
+  );
+}
+
+/** One hue, darkest for the largest, so the bar needs no key beyond the dot on each row. */
+const SHADES = ["bg-accent", "bg-accent/75", "bg-accent/55", "bg-accent/40", "bg-accent/25"] as const;
+const shade = (i: number) => SHADES[Math.min(i, SHADES.length - 1)]!;
+
+function Holdings({ o, broken, title }: { o: Owned; broken: ReadonlySet<string>; title: string }) {
+  return (
+    <Section title={title}>
+      <div aria-hidden className="mb-3 flex h-3 gap-0.5 overflow-hidden rounded-full">
+        {o.holdings.map((h, i) => h.share && <span key={h.securityId} className={shade(i)} style={{ width: `${h.share.times(100).toFixed(2)}%` }} />)}
+      </div>
+      <List label={title}>
+        {o.holdings.map((h, i) => (
+          <LinkRow
+            key={h.securityId}
+            href={`/research/security/${h.securityId}`}
+            title={
+              <span className="flex items-center gap-2">
+                {h.share && <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${shade(i)}`} />}
+                {h.ticker}
+              </span>
+            }
+            detail={
+              <>
+                {h.share && `${h.share.times(100).toFixed(0)}% of it · `}
+                {grouped(h.units, h.units.isInteger() ? 0 : 2)} shares
+                {broken.has(h.securityId) && <span className="block text-negative">A reason for owning it has failed</span>}
+              </>
+            }
+            right={h.value ? `$${grouped(h.value, 0)}` : <span className="font-normal text-muted">No price yet</span>}
+            rightDetail={
+              h.gain && (
+                <span className={h.gain.isZero() ? "" : h.gain.isNegative() ? "text-negative" : "text-positive"}>
+                  {signedDollars(h.gain)}
+                  {h.gainFraction && ` (${signedPercent(h.gainFraction, 0)})`}
+                </span>
+              )
+            }
+          />
         ))}
-      </dl>
-    </>
+      </List>
+    </Section>
   );
 }
 
-function YearTable({ state }: { state: AccountState }) {
-  const years = summariseFinancialYears(state.realisedGains, state.income);
-  const cell = "py-1 pr-3 text-right tabular-nums";
+const RULE_TITLES: Record<PortfolioRule["result"]["rule"], string> = {
+  max_position: "Biggest holding",
+  max_moves_together: "Holdings that move together",
+  max_sector: "Biggest sector",
+  max_speculative: "Speculative ideas",
+};
+const LEVELS: Record<PolicyRuleLevel, { word: string; tone: "attention" | "plain" | "info" }> = {
+  over: { word: "Over", tone: "attention" },
+  near: { word: "Close", tone: "attention" },
+  within: { word: "Fine", tone: "plain" },
+  unknown: { word: "Unsure", tone: "plain" },
+};
+
+/** Is it too much in one place, and what would hurt it most? */
+async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatabase; userId: string; today: PlainDate; snapshot: PortfolioSnapshot }) {
+  const [rules, context] = await Promise.all([loadPortfolioRules(db, userId, today, snapshot), loadStressContext(db, userId, today, snapshot)]);
+  const stress = await loadPortfolioStress(db, userId, today, context);
+  if (rules.status !== "checked" && !stress) return null;
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Realised gains and income by financial year</caption>
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Year to 30 June</th>
-            <th className="py-1 pr-3 text-right font-normal">Gains held 12+ months</th>
-            <th className="py-1 pr-3 text-right font-normal">Other gains</th>
-            <th className="py-1 pr-3 text-right font-normal">Losses</th>
-            <th className="py-1 pr-3 text-right font-normal">Net capital gain</th>
-            <th className="py-1 pr-3 text-right font-normal">Dividends</th>
-            <th className="py-1 pr-3 text-right font-normal">Franking credits</th>
-            <th className="py-1 text-right font-normal">Interest</th>
-          </tr>
-        </thead>
-        <tbody>
-          {years.map((y) => (
-            <tr key={y.financialYear}>
-              <td className="py-1 pr-3">FY{y.financialYear}</td>
-              <td className={cell}>{grouped(y.discountableGains, 2)}</td>
-              <td className={cell}>{grouped(y.otherGains, 2)}</td>
-              <td className={cell}>{grouped(y.losses, 2)}</td>
-              <td className={cell}>
-                {grouped(y.netCapitalGain, 2)}
-                {y.netCapitalLoss.isPositive() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
-              </td>
-              <td className={cell}>{grouped(y.dividends, 2)}</td>
-              <td className={cell}>{grouped(y.frankingCredits, 2)}</td>
-              <td className="py-1 text-right tabular-nums">{grouped(y.interest, 2)}</td>
-            </tr>
+    <Section
+      title="Health check"
+      action={
+        <Link className="font-semibold text-accent" href="/portfolio/policy">
+          Your limits
+        </Link>
+      }
+    >
+      <List label="Health check">
+        {rules.status === "checked" &&
+          rules.rules.map(({ result: r, level }) => (
+            <LinkRow
+              key={r.rule}
+              href={level === "unknown" ? "/portfolio/allocation" : "/portfolio/policy"}
+              tag={<Tag tone={LEVELS[level].tone}>{LEVELS[level].word}</Tag>}
+              title={RULE_TITLES[r.rule]}
+              detail={
+                level === "unknown"
+                  ? `${r.rule === "max_speculative" ? "No risk level" : "No sector"} recorded for ${r.offenders.join(", ")}`
+                  : r.rule === "max_moves_together" && r.offenders.length === 0 && level === "within"
+                    ? "No two of them move closely together"
+                    : `Your limit is ${r.limitPercent.toDecimalPlaces(1).toString()}%${r.offenders.length > 0 ? `. This is ${r.offenders.join(", ")}` : ""}`
+              }
+              right={level !== "unknown" && r.actualPercent && `${r.actualPercent.toFixed(0)}%`}
+            />
           ))}
-        </tbody>
-      </table>
-      <p className="mt-1 text-xs text-muted">
-        Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
-        carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
-      </p>
-    </div>
+        {stress?.worst && (
+          <LinkRow
+            href="/portfolio/stress-test"
+            tag={<Tag>Tested</Tag>}
+            title={`Worst case tried: ${stress.worst.name}`}
+            detail={stress.worst.drivers.length > 0 ? `Mostly from ${stress.worst.drivers.map((d) => d.code).join(", ")}` : undefined}
+            right={signedPercent(toDecimal(stress.worst.changePercent).dividedBy(100), 0)}
+          />
+        )}
+      </List>
+      {rules.status === "checked" && rules.suggested && <p className="mt-2 px-1 text-[0.84375rem] text-muted">These are Orion&apos;s suggested limits. Set your own under Your limits.</p>}
+    </Section>
   );
 }
 
-function TransactionsTable({ transactions, securities }: { transactions: TransactionRow[]; securities: Map<string, SecurityRow> }) {
+const TOOLS = [
+  { href: "/portfolio/performance", title: "How you're doing", detail: "Your return, and against an index fund" },
+  { href: "/portfolio/income", title: "Dividends", detail: "What you were paid and what is coming" },
+  { href: "/portfolio/allocation", title: "Where your money sits", detail: "By company, sector, market and currency" },
+  { href: "/portfolio/fit", title: "What if I buy this?", detail: "Try an amount before you commit" },
+  { href: "/portfolio/opportunities", title: "Best use of new money", detail: "What you hold against what you could hold" },
+  { href: "/portfolio/stress-test", title: "Stress test", detail: "What a crash, gold or the dollar would do" },
+  { href: "/portfolio/capital-gains", title: "Tax: capital gains", detail: "Gains and losses by financial year" },
+  { href: "/portfolio/classifications", title: "Your own groups", detail: "Split holdings your way and set targets" },
+] as const;
+
+function Tools() {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">Transactions, oldest first</caption>
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Date</th>
-            <th className="py-1 pr-3 font-normal">Type</th>
-            <th className="py-1 pr-3 font-normal">Security</th>
-            <th className="py-1 pr-3 text-right font-normal">Units</th>
-            <th className="py-1 pr-3 text-right font-normal">Price</th>
-            <th className="py-1 pr-3 text-right font-normal">Amount</th>
-            <th className="py-1 pr-3 text-right font-normal">Fees</th>
-            <th className="py-1 pr-3 font-normal">Reference</th>
-            <th className="py-1 font-normal">
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {transactions.map((t) => (
-            <tr key={t.id}>
-              <td className="py-1 pr-3 whitespace-nowrap">{t.tradeDate}</td>
-              <td className="py-1 pr-3 capitalize">{t.type.replace("_", " ")}</td>
-              <td className="py-1 pr-3">
-                {t.securityId ? securities.get(t.securityId)?.ticker : ""}
-                {(t.type === "takeover" || t.type === "demerger") && t.relatedSecurityId ? ` → ${t.relatedQuantity} ${securities.get(t.relatedSecurityId)?.ticker ?? ""}` : ""}
-                {t.type === "split" ? ` ${t.splitFrom} → ${t.splitTo}` : ""}
-                {t.type === "demerger" && t.costBasePercent ? ` (${t.costBasePercent}% of cost)` : ""}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">{t.quantity ?? ""}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{t.price ?? ""}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{t.amount ?? ""}</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{t.fees}</td>
-              <td className="py-1 pr-3 text-muted">{t.externalReference ?? ""}</td>
-              <td className="py-1">
-                <form action={deleteTransactionAction}>
-                  <input type="hidden" name="id" value={t.id} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-negative" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
-                    Delete
-                  </button>
-                </form>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Section title="Look closer">
+      <List label="Look closer">
+        {TOOLS.map((t) => (
+          <LinkRow key={t.href} {...t} />
+        ))}
+      </List>
+    </Section>
   );
-}
-
-function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
-}
-
-/** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */
-function grouped(value: Decimal, places: number): string {
-  const [whole, fraction] = value.toFixed(places).split(".");
-  const sign = whole!.startsWith("-") ? "-" : "";
-  const digits = whole!.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
 }

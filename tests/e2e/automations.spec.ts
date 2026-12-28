@@ -66,7 +66,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
 
 test("set up a daily portfolio summary for an account", async ({ page }) => {
   const name = `Summary ${Date.now()}`;
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();

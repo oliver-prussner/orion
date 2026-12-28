@@ -11,7 +11,7 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   const name = `CGT ${Date.now()}`;
   const code = securityCode("CG");
 
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -28,12 +28,13 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await trade("buy", "2024-01-10", "100", "10", "CAPITAL GAINS TEST LTD");
   await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);
   await trade("sell", "2025-03-03", "40", "12");
-  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(3);
+  await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(2);
   // 10 more bought 330 days ago: qualify for the discount in 36 days.
   await trade("buy", daysAgo(330), "10", "10");
-  await expect(account.getByRole("table", { name: "Transactions, oldest first" }).getByRole("row")).toHaveCount(4);
+  await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(3);
 
-  await page.getByRole("link", { name: "Capital gains by financial year" }).first().click();
+  await page.goto("/portfolio");
+  await page.getByRole("link", { name: "Tax: capital gains" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Capital gains" })).toBeVisible();
   await expect(page.getByRole("note")).toContainText("not tax advice");
   const sale = page.getByRole("table", { name: "Parcels sold in FY2025" }).getByRole("row", { name: new RegExp(code) });

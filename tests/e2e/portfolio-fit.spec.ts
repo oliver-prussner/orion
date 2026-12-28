@@ -8,7 +8,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 test("what if I add this: weights, exposures and policy before and after", async ({ page }) => {
   const name = `Fit ${Date.now()}`;
   const code = securityCode("F");
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -21,7 +21,8 @@ test("what if I add this: weights, exposures and policy before and after", async
   await account.getByRole("button", { name: "Add transaction" }).click();
   await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);
 
-  await page.getByRole("link", { name: "What if I add this?" }).click();
+  await page.goto("/portfolio");
+  await page.getByRole("main").getByRole("link", { name: "What if I buy this?" }).click();
   const form = page.getByRole("form", { name: "Try a purchase" });
   await form.getByLabel("Code").fill("ZZZZZZ");
   await form.getByLabel("Amount to add").fill("1000");
