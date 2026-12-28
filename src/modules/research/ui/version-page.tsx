@@ -18,7 +18,7 @@ import { auditFigures, type FigureAudit } from "@/core/research/figure-audit";
 import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
 import { checkSourcesAction } from "./evidence-actions";
-import { Facts, fullDate, Jumps, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
+import { Facts, fullDate, Jumps, PartsBar, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
 import { AnalystSection } from "./analyst-section";
@@ -217,10 +217,12 @@ function VersionView({
       <Section title="Evidence" id="evidence">
         <div className="flex flex-col gap-3">
           <div className="card flex flex-col items-start gap-3 p-4 text-[0.9375rem]" role="group" aria-label="Evidence status">
-            <div aria-hidden className="flex h-1.5 w-full overflow-hidden rounded-full bg-surface">
-              <span className="bg-positive" style={{ width: share(evidence.checked, claimCount) }} />
-              <span className="bg-negative" style={{ width: share(evidence.outdated + evidence.conflicting, claimCount) }} />
-            </div>
+            <PartsBar
+              parts={[
+                { share: claimCount ? evidence.checked / claimCount : 0, tone: "good" },
+                { share: claimCount ? (evidence.outdated + evidence.conflicting) / claimCount : 0, tone: "bad" },
+              ]}
+            />
             <p>{evidence.summary}</p>
             {checkSummary.summary && <p>{checkSummary.summary}</p>}
             {evidence.sources > 0 && (
@@ -288,8 +290,6 @@ function VersionView({
     </article>
   );
 }
-
-const share = (part: number, whole: number) => `${whole > 0 ? (part / whole) * 100 : 0}%`;
 
 const OUTCOME_STYLE: Record<SourceCheckRow["outcome"], string> = {
   reachable: "text-positive",

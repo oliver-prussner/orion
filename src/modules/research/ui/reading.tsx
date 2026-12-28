@@ -78,3 +78,13 @@ export function WaitingCard({ id, title, children }: { id: string; title: string
 
 /** "28 Dec 2026": a date in a document always carries its year. */
 export const fullDate = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
+
+/** A thin bar in parts, each a share of the whole. Decorative: the same figures are written beside it. */
+export function PartsBar({ parts }: { parts: readonly { share: number; tone: "good" | "bad" | "plain" }[] }) {
+  const fill = { good: "bg-positive", bad: "bg-negative", plain: "bg-border-strong" };
+  return (
+    <div aria-hidden className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface">
+      {parts.map((p, i) => p.share > 0 && <span key={i} className={fill[p.tone]} style={{ width: `${Math.min(1, p.share) * 100}%` }} />)}
+    </div>
+  );
+}

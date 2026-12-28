@@ -107,7 +107,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(c3.getByText("Partly came true")).toBeVisible();
   await page.goto("/research/sources");
   await expect(page.getByRole("heading", { name: "Source track record" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Publishers" })).toContainText(/\d+ \/ [1-9]\d* \/ \d+ \(\d+\)/);
+  await expect(page.getByRole("main")).toContainText(/\d+ right, [1-9]\d* partly, \d+ wrong/);
   await page.goto(publishedUrl);
 
   // Refresh: instructions carry this version for checking.
