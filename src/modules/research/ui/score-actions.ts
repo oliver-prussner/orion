@@ -7,8 +7,10 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { dateInTimeZone, OPPORTUNITY_V1, type ScoreTemplate } from "@/core/finance";
+import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
+import { saveScoreDraft } from "../services/save-score-draft";
 
 import type { JournalState } from "./journal-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -81,29 +83,7 @@ export async function saveAllScoreDraftsAction(form: FormData): Promise<void> {
   const waiting = (await drafts.pending()).filter((d) => shown.has(d.id));
   const ordered = [...waiting.filter((d) => d.kind === "quality"), ...waiting.filter((d) => d.kind === "opportunity")];
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const runs = scoreRunsRepository(db, user.id);
-  for (const draft of ordered) {
-    const judgements: Record<string, Judgement> = { ...draft.judgements };
-    const metrics: Record<string, ManualMetric> = { ...draft.metrics };
-    try {
-      if (draft.kind === "quality") {
-        const template = QUALITY_TEMPLATES.find((t) => t.id === draft.templateId);
-        if (!template) continue;
-        const statements = await financialStatementsRepository(db).listForSecurity(draft.securityId, { periodLength: "annual" });
-        const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
-        const run = await runs.record({ securityId: draft.securityId, result, inputs, trigger: "user" });
-        await drafts.markUsed(draft.id, run.id);
-      } else {
-        const { facts, gates } = await loadOpportunityFacts(db, user.id, draft.securityId, today);
-        const { result, inputs, verdict } = buildOpportunityScore({ facts, judgements, metrics, gates, today });
-        const run = await runs.record({ securityId: draft.securityId, result, inputs, verdict, trigger: "user" });
-        await drafts.markUsed(draft.id, run.id);
-      }
-    } catch (error) {
-      if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) continue;
-      throw error;
-    }
-  }
+  for (const draft of ordered) await saveScoreDraft(db, user.id, draft, today);
   revalidatePath("/research", "layout");
   revalidatePath("/watchlists", "layout");
   revalidatePath("/");
@@ -133,14 +113,6 @@ function formEntries(form: FormData, template: ScoreTemplate): { judgements: Rec
   return { judgements, metrics };
 }
 
-const VERDICT_WORDS = {
-  buy_candidate: "buy candidate",
-  wait_for_price: "good company, wait for a better price",
-  special_situation: "special situation",
-  not_now: "not now",
-  insufficient_evidence: "not enough evidence",
-} as const;
-
 /**
  * Scores whether buying now is likely to reward the risk (D-041): Orion works out
  * the measured factors from the valuation, prices and its forecast track record;
@@ -164,7 +136,7 @@ export async function scoreOpportunityAction(_prev: JournalState, form: FormData
     revalidatePath("/");
     return {
       status: "ok",
-      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${VERDICT_WORDS[verdict.action]}.`,
+      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${OPPORTUNITY_ACTION_WORDS[verdict.action]}.`,
     };
   } catch (error) {
     if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return { status: "error", message: error.message };

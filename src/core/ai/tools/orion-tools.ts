@@ -964,7 +964,7 @@ const listNewCompanies = defineTool({
   readOnly: true,
   async run(ctx, { limit }) {
     const all = await loadNewCompanies(ctx.db, ctx.userId, ctx.now);
-    const item = ({ securityId, ...c }: (typeof all)[number]) => ({ ...c, link: `${ctx.origin}/research/security/${securityId}` });
+    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, next, link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
     const doNext = forClaude.find((c) => c.next.step !== "research") ?? forClaude[0];
