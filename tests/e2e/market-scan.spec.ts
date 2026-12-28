@@ -51,7 +51,7 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
 
   await row.getByRole("button", { name: new RegExp(`Strong Margins ${suffix}`) }).click();
   await results.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
-  await expect(page.getByRole("status")).toContainText(`Added NASDAQ:${ticker} to the idea pipeline`);
+  await expect(page.getByRole("status").filter({ hasText: `Added NASDAQ:${ticker} to the idea pipeline` })).toBeVisible();
   await page.getByRole("link", { name: "See the pipeline" }).click();
   const board = page.getByRole("region", { name: "Idea pipeline" });
   await expect(board.getByRole("link", { name: new RegExp(`NASDAQ:${ticker}`) })).toBeVisible();
