@@ -6,7 +6,7 @@ import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type { getDb } from "@/core/db/server";
-import { addDays, groupDigits, priceChange, priceScale, signedPercent, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import type { TimelineKind } from "@/core/research/timeline";
@@ -22,8 +22,6 @@ type Db = ReturnType<typeof getDb>;
 const PRICE_DAYS = 14;
 const NEWS_SHOWN = 4;
 const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
-
-const dollars = (price: Decimal, currency: string) => `${currency === "AUD" ? "$" : `${currency} `}${groupDigits(price, 2)}`;
 
 async function recentCloses(db: Db, securityId: string, today: PlainDate) {
   const closes = await pricesRepository(db).closesBetween([securityId], addDays(today, -PRICE_DAYS), today);
@@ -63,7 +61,7 @@ export async function CompanyHeader({
       </div>
       {last && (
         <p className="shrink-0 text-right tabular-nums">
-          <span className="block text-xl font-bold">{dollars(last.close, last.currency)}</span>
+          <span className="block text-xl font-bold">{priceText(last.close, last.currency)}</span>
           {move && <span className={`block text-sm font-medium ${move.isNegative() ? "text-negative" : move.isZero() ? "text-muted" : "text-positive"}`}>{signedPercent(move)} in a week</span>}
           <span className="block text-sm text-muted">{shortDate(last.date, today)} close</span>
         </p>
@@ -265,7 +263,7 @@ async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: s
               amount && (
                 <div key={label}>
                   <dt className="text-sm text-muted">{label}</dt>
-                  <dd className="font-semibold">{dollars(amount, value.currency)}</dd>
+                  <dd className="font-semibold">{priceText(amount, value.currency)}</dd>
                 </div>
               ),
           )}

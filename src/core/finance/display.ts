@@ -21,3 +21,10 @@ export function signedDollars(amount: Decimal): string {
   const text = `$${groupDigits(amount.abs(), 0)}`;
   return text === "$0" ? text : `${amount.isNegative() ? "\u2212" : "+"}${text}`;
 }
+
+const SYMBOLS: Readonly<Record<string, string>> = { AUD: "$", USD: "US$" };
+
+/** A share price with its currency: "$15.94", "US$407.20", "GBP 3.10". */
+export function priceText(price: Decimal, currency: string): string {
+  return `${SYMBOLS[currency] ?? `${currency} `}${groupDigits(price, 2)}`;
+}

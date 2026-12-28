@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { WatchlistItemView } from "@/core/db/repositories/watchlists";
 import { toDecimal, type CurrencyCode, type PlainDate } from "@/core/finance";
 import type { WatchlistEntry } from "../import/watchlist-entry";
-import { addToWatchlist, AddItemInput, atOrBelowBuyBelow, buildRows, buyBelowView, orderRows, parseWatchlistSort, importEntries, previewImport, splitRoutine, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
+import { addToWatchlist, AddItemInput, buildRows, buyBelowView, groupByBuyPrice, orderRows, parseWatchlistSort, importEntries, previewImport, splitRoutine, toBuyPrice, watchlistEvents, WatchlistInputError, type WatchlistDeps } from "./watchlist-items";
 import type { OrionEvent } from "@/core/db/repositories/events";
 
 // Made-up codes and prices only.
@@ -251,6 +251,18 @@ describe("buyBelowView", () => {
   });
 });
 
+describe("toBuyPrice", () => {
+  const v = (status: "at_or_below" | "above" | "no_price", gap: string | null) => ({ price: toDecimal("8"), currency: "AUD", status, gap: gap === null ? null : toDecimal(gap) });
+  it("measures the fall from today's price", () => {
+    // Buy at 8, now 10: 25% above the buy price, a fall of 20%.
+    expect(toBuyPrice(v("above", "0.25"), "AUD")).toBe("Needs to fall 20%");
+    expect(toBuyPrice(v("above", "0.005"), "AUD")).toBe("Needs to fall less than 1%");
+    expect(toBuyPrice(v("at_or_below", "-0.1"), "AUD")).toBe("At your buy price");
+    expect(toBuyPrice(v("no_price", null), null)).toBe("Price arrives overnight");
+    expect(toBuyPrice(v("no_price", null), "USD")).toBe("Valued in AUD, priced in USD");
+  });
+});
+
 describe("orderRows", () => {
   const rows = buildRows([view("AAA"), view("BBB"), view("CCC"), view("DDD")], new Map(), new Map(), null);
   const b = (status: "at_or_below" | "above", gap: string) => ({ price: toDecimal("1"), currency: "AUD", status, gap: toDecimal(gap) });
@@ -273,8 +285,9 @@ describe("orderRows", () => {
     expect(tickers("buy-below")).toEqual(["BBB", "DDD", "AAA", "CCC"]);
   });
 
-  it("names the companies at or below their buy-below price and reads the sort from the address", () => {
-    expect(atOrBelowBuyBelow(rows, buyBelow)).toEqual(["BBB"]);
-    expect([parseWatchlistSort("opportunity"), parseWatchlistSort("nope"), parseWatchlistSort(undefined)]).toEqual(["opportunity", "added", "added"]);
+  it("groups by buy price and reads the sort from the address", () => {
+    const g = groupByBuyPrice(orderRows(rows, "buy-below", opportunity, buyBelow), buyBelow);
+    expect([g.ready, g.waiting, g.none].map((list) => list.map((r) => r.ticker))).toEqual([["BBB"], ["DDD", "AAA"], ["CCC"]]);
+    expect([parseWatchlistSort("opportunity"), parseWatchlistSort("nope"), parseWatchlistSort(undefined)]).toEqual(["opportunity", "buy-below", "buy-below"]);
   });
 });
