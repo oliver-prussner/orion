@@ -481,3 +481,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Raise the bar for what counts as big (would miss real news whose title says little); let Claude clear entries by itself (breaks D-035, drafts only); only a "hide" button for ollie (leaves the reading to them).
 - **Trade-offs:** A wrong note can take a company off the list. The note, source and decision are kept and audited, and the news stays on the company page.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-072 Orion looks dark and precise, and moves in under a quarter of a second
+- **Decision:** One look for every screen, picked by ollie from three playable ones: near-black, thin lines instead of shadows, square-ish corners, Geist for words and Geist Mono for figures. Ice blue means "waiting for you" and nothing else. Dark is the default; "Match my phone" on the More screen adds the daylight version. Taps answer in 90 ms, things move in 160 ms, digits roll in 220 ms and charts draw in 450 ms, with a fast start and no bounce. The values are in `globals.css`; the shared pieces are in `src/lib/ui`. Digits roll only when ollie changes a period or a scenario, never when a screen opens and never while a finger drags along a chart.
+- **Why:** Orion is mostly figures checked quickly on a phone. Rolling on a change shows that the figure moved, and which way; counting up on opening would show wrong amounts first.
+- **Alternatives:** A paper look with serif headlines and a stamp; a deep teal look with springs; following the phone's light or dark setting from the start (the dark look is what ollie picked).
+- **Trade-offs:** Two fonts to download (built into Orion, free under the Open Font License). Changes D-069 (it used the system font) and narrows D-070 (figures never moved at all). Websites on an iPhone cannot vibrate, so the press has to be seen, not felt.
+- **Date:** 2026-12-29. **Status:** Decided (ollie's pick, 2026-12-29).

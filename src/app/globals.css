@@ -1,52 +1,56 @@
 @import "tailwindcss";
 
 /*
- * Orion's look (D-069). Colours are roles, not hues: use bg-card, text-muted,
- * text-positive and so on, never a raw palette colour, so light and dark both work.
+ * Orion's look (D-072): dark and precise. Colours are roles, not hues: use bg-card,
+ * text-muted, text-positive and so on, never a raw palette colour. Ice blue is only
+ * for things that wait for ollie. Dark is the default; the daylight version shows
+ * when ollie chose "Match my phone" and the phone is in light mode.
  */
 :root {
-  --background: #f2f5f9;
-  --card: #ffffff;
-  --foreground: #0d1b2e;
-  --muted: #51607a;
-  --surface: #e6ecf4;
-  --border: #dde3ec;
-  --border-strong: #8391a7;
-  --accent: #1e4fc2;
-  --accent-foreground: #ffffff;
-  --hero: #0d1b2e;
-  --hero-foreground: #ffffff;
-  --hero-muted: #b5c3db;
-  --hero-positive: #7fdcb0;
-  --hero-negative: #ffb0a8;
-  --positive: #0b7446;
-  --negative: #b3261e;
-  --attention: #a43f0a;
-  --attention-surface: #fcebdd;
-  --info-surface: #e4ecfb;
-  --scale: #c3d0e6;
-  --scale-buy: #4e9c78;
+  color-scheme: dark;
+  --background: #0d0f11;
+  --card: #15181b;
+  --foreground: #edeff1;
+  --muted: #9ba3ac;
+  --surface: #1d2125;
+  --border: #2c3238;
+  --border-strong: #6e7780;
+  --accent: #edeff1;
+  --accent-foreground: #0d0f11;
+  --positive: #4fcb8d;
+  --negative: #ff8277;
+  --attention: #8fd6ff;
+  --attention-surface: #8fd6ff;
+  --attention-ink: #06222f;
+  --scale: #3a424a;
+  --scale-buy: #4fcb8d;
+
+  /* How long things take, and how they stop: fast start, hard stop, no bounce. */
+  --press: 90ms;
+  --move: 160ms;
+  --roll: 220ms;
+  --draw: 450ms;
+  --ease-snap: cubic-bezier(0.2, 0, 0, 1);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a1322;
-    --card: #121e32;
-    --foreground: #e6ecf6;
-    --muted: #a3b1c8;
-    --surface: #1b2940;
-    --border: #24344f;
-    --border-strong: #6a7e9f;
-    --accent: #8fb1ff;
-    --accent-foreground: #0a1322;
-    --hero: #16284a;
-    --positive: #6fd3a4;
-    --negative: #ff9c92;
-    --attention: #ffb27d;
-    --attention-surface: #3a2415;
-    --info-surface: #1a2e57;
-    --scale: #3a5078;
-    --scale-buy: #4e9c78;
+@media (prefers-color-scheme: light) {
+  :root[data-look="device"] {
+    color-scheme: light;
+    --background: #eceef0;
+    --card: #ffffff;
+    --foreground: #111417;
+    --muted: #565e67;
+    --surface: #f2f4f5;
+    --border: #d3d8dc;
+    --border-strong: #7d868f;
+    --accent: #111417;
+    --accent-foreground: #ffffff;
+    --positive: #0a7a48;
+    --negative: #bf2f24;
+    --attention: #00618f;
+    --attention-surface: #9adbff;
+    --scale: #bcc4cb;
+    --scale-buy: #0a7a48;
   }
 }
 
@@ -60,19 +64,18 @@
   --color-border-strong: var(--border-strong);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-hero: var(--hero);
-  --color-hero-foreground: var(--hero-foreground);
-  --color-hero-muted: var(--hero-muted);
-  --color-hero-positive: var(--hero-positive);
-  --color-hero-negative: var(--hero-negative);
   --color-positive: var(--positive);
   --color-negative: var(--negative);
   --color-attention: var(--attention);
   --color-attention-surface: var(--attention-surface);
-  --color-info-surface: var(--info-surface);
+  --color-attention-ink: var(--attention-ink);
   --color-scale: var(--scale);
   --color-scale-buy: var(--scale-buy);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-lg: 0.5rem;
+  --radius-xl: 0.5rem;
+  --radius-2xl: 0.5rem;
 }
 
 /* The width and margins every screen shares. */
@@ -90,7 +93,55 @@
 @utility card {
   background: var(--card);
   border: 1px solid var(--border);
-  border-radius: 0.875rem;
+  border-radius: 0.5rem;
+}
+
+/* Amounts, prices and percentages: every digit the same width, so columns line up and nothing jitters. */
+@utility figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+}
+
+/*
+ * A row of choices with a marker that slides to the chosen one. Set --count (how
+ * many) and --at (which, from 0) on it; the choices are its buttons or links.
+ */
+@utility segments {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  border-radius: 0.5rem;
+  background: var(--surface);
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 3px auto 3px 3px;
+    width: calc((100% - 6px) / var(--count));
+    border-radius: 0.375rem;
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--border-strong);
+    transform: translateX(calc(100% * var(--at)));
+    transition: transform var(--move) var(--ease-snap);
+  }
+  & > * {
+    display: flex;
+    min-height: 2.75rem;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    color: var(--muted);
+    transition: color var(--move);
+  }
+  & > [aria-pressed="true"],
+  & > [aria-current] {
+    color: var(--foreground);
+  }
 }
 
 /* The one main action on a screen or in a box. Other buttons stay bordered. */
@@ -101,7 +152,7 @@
   gap: 0.375rem;
   min-height: 2.75rem;
   padding: 0 1.125rem;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   border: 1px solid transparent;
   background: var(--accent);
   color: var(--accent-foreground);
@@ -144,6 +195,10 @@
   main summary {
     cursor: pointer;
   }
+  main td.tabular-nums {
+    font-family: var(--font-mono);
+    letter-spacing: -0.035em;
+  }
 }
 
 /*
@@ -154,18 +209,24 @@
 main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), select, textarea) {
   background-color: var(--card);
   border-color: var(--border-strong);
-  border-radius: 0.625rem;
+  border-radius: 0.5rem;
 }
 main :is(button, a, summary).border {
   background-color: var(--card);
   border-color: var(--border-strong);
-  border-radius: 0.625rem;
+  border-radius: 0.5rem;
 }
 main :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--accent);
 }
 main button:not(:disabled) {
   cursor: pointer;
+}
+main :is(button, a).border {
+  transition: transform var(--press) ease-out;
+}
+main :is(button, a).border:active {
+  transform: scale(0.97);
 }
 
 @media (max-width: 767px) {
@@ -214,4 +275,183 @@ input.uppercase::placeholder {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+
+/* One digit of a RollingNumber: a strip of 0 to 9 seen through a window one digit tall. */
+.digit {
+  display: inline-block;
+  height: 1lh;
+  overflow: hidden;
+}
+.digit > span {
+  display: flex;
+  flex-direction: column;
+  transform: translateY(calc(var(--digit) * -1lh));
+  transition: transform var(--roll) var(--ease-snap);
+}
+.digit > span > span {
+  height: 1lh;
+}
+[data-still] .digit > span {
+  transition: none;
+}
+
+/* Opens and closes to the height of what is inside it. The child holds the content. */
+.folds {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows var(--move) var(--ease-snap),
+    opacity var(--move),
+    visibility 0s var(--move);
+}
+.folds > * {
+  min-height: 0;
+  overflow: clip;
+}
+.folds[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition:
+    grid-template-rows var(--move) var(--ease-snap),
+    opacity var(--move);
+}
+
+/* The button on an Approval: fills from the left once Orion has saved it. */
+.approve {
+  position: relative;
+  min-width: 8.5rem;
+  overflow: hidden;
+}
+.approve::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--positive);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--move) var(--ease-snap);
+}
+.approve > span {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.approve svg {
+  width: 0;
+  height: 1.125rem;
+  stroke-dasharray: 22;
+  stroke-dashoffset: 22;
+  transition:
+    width var(--move) var(--ease-snap),
+    stroke-dashoffset var(--move) ease-out 60ms;
+}
+[data-done] .approve {
+  color: var(--background);
+  opacity: 1;
+}
+[data-done] .approve::before {
+  transform: none;
+}
+[data-done] .approve svg {
+  width: 1.625rem;
+  stroke-dashoffset: 0;
+}
+
+/* PhoneTable. The name column stays; the rest slides under it. */
+.phone-table {
+  position: relative;
+  overflow: clip;
+}
+.phone-table table {
+  display: table;
+  width: 100%;
+  max-width: none;
+  overflow: visible;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.9375rem;
+}
+.phone-table :is(th, td) {
+  height: 3.25rem;
+  padding: 0 0.875rem;
+  border-top: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+.phone-table td {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+}
+.phone-table thead th {
+  height: 2.5rem;
+  border-top: 0;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted);
+}
+.phone-table .name {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  max-width: 11rem;
+  background: var(--card);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.25;
+  transition: box-shadow var(--move);
+}
+.phone-table :is(tbody, tfoot) .name {
+  font-weight: 600;
+}
+.phone-table[data-moved] .name {
+  box-shadow: 1px 0 0 var(--border);
+}
+.phone-table .name button {
+  display: flex;
+  width: 100%;
+  min-height: 3.2rem;
+  align-items: center;
+  gap: 0.5rem;
+  text-align: left;
+  font-weight: 600;
+}
+.phone-table .name svg {
+  transition: transform var(--move) var(--ease-snap);
+}
+.phone-table [aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+.phone-table .detail > td {
+  height: auto;
+  padding: 0;
+  border: 0;
+  font-family: inherit;
+  letter-spacing: normal;
+  text-align: left;
+  white-space: normal;
+}
+.phone-table .seen {
+  position: sticky;
+  left: 0;
+  width: var(--seen, 100%);
+  padding: 0.25rem 1rem 1.125rem 2.25rem;
+}
+.phone-table::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  inset: 0 0 0 auto;
+  width: 2.5rem;
+  background: linear-gradient(90deg, transparent, var(--card));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+.phone-table[data-more]::after {
+  opacity: 1;
 }

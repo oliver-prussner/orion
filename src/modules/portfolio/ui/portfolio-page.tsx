@@ -361,7 +361,7 @@ function PerformanceSummary({
   return (
     <>
       {r.excluded.length > 0 && (
-        <div role="note" className="mb-2 rounded-xl bg-attention-surface p-3 text-sm">
+        <div role="note" className="mb-2 rounded-xl bg-attention-surface p-3 text-attention-ink text-sm">
           <p>Left out of these figures (value, flows and returns), so the rest can still be measured:</p>
           <ul className="list-disc pl-5">
             {r.excluded.map((e) => (

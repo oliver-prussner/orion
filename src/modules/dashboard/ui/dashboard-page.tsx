@@ -42,8 +42,8 @@ function Loading() {
   return (
     <div className="mt-4 flex flex-col gap-4">
       <p className="text-muted">Loading…</p>
-      <div aria-hidden className="h-36 rounded-2xl bg-surface" />
-      <div aria-hidden className="h-48 rounded-2xl bg-surface" />
+      <div aria-hidden className="waiting h-36" />
+      <div aria-hidden className="waiting h-48" />
     </div>
   );
 }
@@ -107,7 +107,7 @@ function PortfolioHero({ data }: { data: DashboardData }) {
       <h2 id="portfolio" className="sr-only">
         Your portfolio
       </h2>
-      <Link href="/portfolio" className="block rounded-2xl bg-hero p-5 text-hero-foreground">
+      <Link href="/portfolio" className="block card p-[1.125rem]">
         {data.totals.length === 0 ? <p>Your holdings can&apos;t be worked out yet. See the first thing to do.</p> : data.totals.map((t) => <HeroTotals key={t.currency} t={t} data={data} />)}
       </Link>
     </section>
@@ -119,32 +119,32 @@ function HeroTotals({ t, data }: { t: CurrencyTotals; data: DashboardData }) {
   const dates = [...new Set(data.snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).flatMap((h) => (h.price ? [h.price.date] : []))))].sort();
   if (s.priced === 0) {
     return (
-      <div className="border-t border-hero-muted/30 pt-4 first:border-0 first:pt-0">
-        <p className="text-sm text-hero-muted">Your portfolio</p>
+      <div className="border-t border-border pt-4 first:border-0 first:pt-0">
+        <p className="text-sm text-muted">Your portfolio</p>
         <p className="mt-1">{s.holdings === 0 ? "No shares held right now." : "Waiting for prices. They arrive overnight."}</p>
       </div>
     );
   }
   return (
-    <div className="mt-4 border-t border-hero-muted/30 pt-4 first:mt-0 first:border-0 first:pt-0">
-      <p className="text-sm text-hero-muted">Your portfolio{dates.length > 0 && ` at the ${shortDate(dates.at(-1)!, data.asOf)} close`}</p>
-      <p className="mt-1 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">
-        ${grouped(s.pricedValue, 0)} <span className="text-base font-medium text-hero-muted">{t.currency}</span>
+    <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
+      <p className="text-sm text-muted">Your portfolio{dates.length > 0 && ` at the ${shortDate(dates.at(-1)!, data.asOf)} close`}</p>
+      <p className="mt-1 figure text-[2.375rem] leading-tight font-semibold tracking-[-0.065em]">
+        ${grouped(s.pricedValue, 0)} <span className="font-sans text-base font-medium tracking-normal text-muted">{t.currency}</span>
       </p>
       <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
         <div>
-          <dt className="text-sm text-hero-muted">This week</dt>
-          <dd className="mt-0.5 font-semibold">{week ? <Gain amount={week.change} fraction={week.fraction} /> : <span className="font-normal text-hero-muted">Not known yet</span>}</dd>
+          <dt className="text-sm text-muted">This week</dt>
+          <dd className="mt-0.5 font-semibold">{week ? <Gain amount={week.change} fraction={week.fraction} /> : <span className="font-normal text-muted">Not known yet</span>}</dd>
         </div>
         <div>
-          <dt className="text-sm text-hero-muted">Since you bought</dt>
+          <dt className="text-sm text-muted">Since you bought</dt>
           <dd className="mt-0.5 font-semibold">
             <Gain amount={s.unrealisedGain} fraction={s.unrealisedReturn} />
           </dd>
         </div>
       </dl>
       {!s.complete && (
-        <p className="mt-3 text-sm text-hero-muted">
+        <p className="mt-3 text-sm text-muted">
           {s.priced} of {s.holdings} holdings have a price. The rest are left out.
         </p>
       )}
@@ -153,9 +153,9 @@ function HeroTotals({ t, data }: { t: CurrencyTotals; data: DashboardData }) {
 }
 
 function Gain({ amount, fraction }: { amount: CurrencyTotals["summary"]["unrealisedGain"]; fraction: CurrencyTotals["summary"]["unrealisedReturn"] }) {
-  const colour = amount.isZero() ? "" : amount.isNegative() ? "text-hero-negative" : "text-hero-positive";
+  const colour = amount.isZero() ? "" : amount.isNegative() ? "text-negative" : "text-positive";
   return (
-    <span className={colour}>
+    <span className={`figure ${colour}`}>
       {amount.isNegative() ? "−" : amount.isZero() ? "" : "+"}${grouped(amount.abs(), 0)}
       {fraction && <span className="block text-sm font-medium">{percent(fraction)}</span>}
     </span>
@@ -247,7 +247,7 @@ function Changes({ data }: { data: DashboardData }) {
                   "Price move, no big news"
                 )
               }
-              right={c.move && <span className={tone(c.move)}>{percent(c.move)}</span>}
+              right={c.move && <span className={`figure ${tone(c.move)}`}>{percent(c.move)}</span>}
             />
           ))}
         />

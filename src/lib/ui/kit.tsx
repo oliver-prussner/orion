@@ -73,7 +73,7 @@ function RowBody({ title, detail, right, rightDetail, tag }: RowText) {
       </span>
       {(right || rightDetail) && (
         <span className="shrink-0 text-right tabular-nums">
-          {right && <span className="block font-semibold">{right}</span>}
+          {right && <span className={`block font-semibold ${typeof right === "string" && /\d/.test(right) ? "figure" : ""}`}>{right}</span>}
           {rightDetail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{rightDetail}</span>}
         </span>
       )}
@@ -112,14 +112,14 @@ export function LinkRow({ href, ...text }: RowText & { href: string }) {
 }
 
 const TAGS = {
-  attention: "bg-attention-surface text-attention",
-  info: "bg-info-surface text-accent",
+  attention: "bg-attention-surface text-attention-ink",
+  info: "bg-surface text-foreground",
   plain: "bg-surface text-muted",
 } as const;
 
 /** One word that says what kind of thing a row is. */
 export function Tag({ tone = "plain", children }: { tone?: keyof typeof TAGS; children: ReactNode }) {
-  return <span className={`mt-px min-w-[3.875rem] shrink-0 self-start rounded-md px-1.5 py-0.5 text-center text-xs font-semibold ${TAGS[tone]}`}>{children}</span>;
+  return <span className={`mt-px min-w-[3.875rem] shrink-0 self-start rounded px-1.5 py-0.5 text-center text-xs font-semibold ${TAGS[tone]}`}>{children}</span>;
 }
 
 /** Nothing here yet: says why, and what to do about it. */

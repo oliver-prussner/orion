@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The look ollie picked, dark and precise (D-072): new colours, fonts and timings on every screen, a marker that slides along the bottom bar, and "Always dark / Match my phone" on More. New shared pieces in `src/lib/ui`: `Approval`, `RollingNumber`, `Segments`, `ShareBar` and `PhoneTable`.
 - 2026-12-29 "Needs re-research" shows a note when Claude has read the news and it changes nothing, with "Agree, nothing changes" to take the company off the list (D-068, migration 0073, connector tool `save_news_check`). New results are never cleared this way.
 - 2026-12-29 The proof scorecard counts early warnings that a filing or news item raised (class actions, insider selling and so on) as event alerts (D-067). It used to say Orion had raised none. No migration.
 - 2026-12-29 New look, step 1 (D-069): five places in a bar at the bottom of a phone (Today, Portfolio, Companies, Watchlist, More), a side menu on a computer, a More screen, and one set of colours for light and dark. Fields and buttons are big enough to tap and iPhones no longer zoom in when a field is tapped. Shared pieces for the screens are in `src/lib/ui/kit.tsx`. No migration.

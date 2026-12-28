@@ -1,9 +1,15 @@
 import type { Metadata, Viewport } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
 import { Suspense } from "react";
 import { BottomBar, SideMenu } from "./_shell/main-menu";
+import { applyLook } from "./_shell/look";
 import { ScrollRegions } from "./_shell/scroll-regions";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
+
+// Downloaded when the app is built and served by Orion itself, so no page asks Google for them.
+const sans = Geist({ subsets: ["latin"], variable: "--font-geist" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
 
 export const metadata: Metadata = {
   title: { default: "Orion", template: "%s · Orion" },
@@ -15,15 +21,16 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   // Lets the bottom bar reach under the iPhone home bar; its padding keeps the buttons clear of it.
   viewportFit: "cover",
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f2f5f9" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a1322" },
-  ],
+  themeColor: "#0d0f11",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-AU" className="h-full antialiased">
+    <html lang="en-AU" className={`${sans.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        {/* Before the first paint, so the screen never flashes the other version. */}
+        <script dangerouslySetInnerHTML={{ __html: applyLook }} />
+      </head>
       <body className="flex min-h-full flex-col md:flex-row">
         <a
           href="#main"
