@@ -21,7 +21,7 @@ Last updated: 2026-12-25. This is a short status page: where Orion is, what is n
 
 ## Waiting on ollie
 
-- Check and import the 14 drafted ASX annual accounts at `/research/statements#drafts`, so the quality scores of the seven ASX companies can be measured.
+- Read the drafted theses for NXT, CMM and PME on Research and press "Save all" (or discard one on its company page), so the daily event pass can test news against them.
 
 ## Known problems and risks
 
