@@ -19,59 +19,64 @@ export interface PolicyFormValues {
   otherRules: string;
 }
 
-function Limit({ label, name, value, hint }: { label: string; name: string; value: string; hint: string }) {
+/** A setting on one line: what it is on the left, its number on the right. */
+function Limit({ label, name, value, unit = "%", hint }: { label: string; name: string; value: string; unit?: string; hint: string }) {
+  const id = `policy-${name}`;
   return (
-    <label className="flex flex-col gap-1 text-sm">
-      {label}
-      <input name={name} defaultValue={value} inputMode="decimal" className={field} />
-      <span className="text-xs text-muted">{hint}</span>
-    </label>
+    <div className="flex items-center justify-between gap-4 py-3">
+      <span className="min-w-0">
+        <label htmlFor={id} className="block text-[0.9375rem] font-semibold">
+          {label}
+        </label>
+        <span id={`${id}-hint`} className="block text-[0.84375rem] text-muted">
+          {hint}
+        </span>
+      </span>
+      <span className="flex shrink-0 items-center gap-2 text-sm text-muted">
+        <input id={id} name={name} aria-describedby={`${id}-hint`} defaultValue={value} inputMode="decimal" className={`${field} figure w-18 text-right text-foreground`} />
+        <span className="w-9">{unit}</span>
+      </span>
+    </div>
   );
 }
 
 /** Edits the investment policy; every save is a new version. */
-export function PolicyForm({ current }: { current: PolicyFormValues }) {
+export function PolicyForm({ current, suggested }: { current: PolicyFormValues; suggested: boolean }) {
   const [state, action, pending] = useActionState(savePolicyAction, INITIAL);
   return (
-    <form action={action} aria-label="Change the investment policy" className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm">
-        Goals
-        <textarea name="goals" required rows={3} maxLength={2000} defaultValue={current.goals} className={field} />
-        <span className="text-xs text-muted">What the money is for and what success looks like.</span>
-      </label>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <Limit label="Horizon (years)" name="horizonYears" value={current.horizonYears} hint="Whole years, or blank." />
-        <Limit label="Largest position %" name="maxPositionPercent" value={current.maxPositionPercent} hint="Of the portfolio. Blank: no limit." />
-        <Limit label="Largest sector %" name="maxSectorPercent" value={current.maxSectorPercent} hint="Of the portfolio. Blank: no limit." />
-        <Limit label="Speculative ideas %" name="maxSpeculativePercent" value={current.maxSpeculativePercent} hint="Combined share. Blank: no limit." />
-        <Limit label="Required return % a year" name="requiredReturnPercent" value={current.requiredReturnPercent} hint="What a new idea must be expected to beat." />
-        <Limit label="Bear case age for a buy, days" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} hint="How fresh the bear case must be. Blank: 180 days." />
-        <Limit label="Averaging-down flag at a fall of %" name="averagingDownFallPercent" value={current.averagingDownFallPercent} hint="Buying again this far below the last buy, with nothing new, is flagged. Blank: 10%." />
-        <Limit
-          label="Your marginal tax rate %"
-          name="marginalTaxRatePercent"
-          value={current.marginalTaxRatePercent}
-          hint="Optional. Used only to show sell decisions after capital gains tax, with the 50% discount for shares held over 12 months. A calculation, not tax advice. Blank: tax not counted."
-        />
+    <form action={action} aria-label="Your rules" className="card px-4 pb-4">
+      <div className="divide-y divide-border">
+        <Limit label="Most in one company" name="maxPositionPercent" value={current.maxPositionPercent} hint="Of everything you own. Empty: no limit." />
+        <Limit label="Most in one sector" name="maxSectorPercent" value={current.maxSectorPercent} hint="Of everything you own. Empty: no limit." />
+        <Limit label="Most in speculative ideas" name="maxSpeculativePercent" value={current.maxSpeculativePercent} hint="All of them together. Empty: no limit." />
+        <Limit label="Return a new idea must beat" name="requiredReturnPercent" value={current.requiredReturnPercent} hint="A year, from its valuation." />
+        <Limit label="How long you are investing for" name="horizonYears" value={current.horizonYears} unit="years" hint="Whole years, or empty." />
+        <Limit label="Oldest bear case for a buy" name="bearCaseMaxAgeDays" value={current.bearCaseMaxAgeDays} unit="days" hint="Older than this needs a fresh one. Empty: 180." />
+        <Limit label="Flag buying more after a fall of" name="averagingDownFallPercent" value={current.averagingDownFallPercent} hint="Since your last buy, with nothing new. Empty: 10%." />
+        <Limit label="Your marginal tax rate" name="marginalTaxRatePercent" value={current.marginalTaxRatePercent} hint="Only to show a sale after tax. A calculation, not tax advice. Empty: tax not counted." />
       </div>
-      <label className="flex flex-col gap-1 text-sm">
-        Other rules, one per line
-        <textarea name="otherRules" rows={3} maxLength={4000} defaultValue={current.otherRules} className={field} />
-      </label>
-      <label className="flex flex-col gap-1 text-sm">
-        What changed and why
-        <input name="changeSummary" required maxLength={2000} className={field} />
-      </label>
-      <div>
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
-          {pending ? "Saving…" : "Save as new policy version"}
+      <div className="flex flex-col gap-4 border-t border-border pt-4">
+        <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+          What the money is for
+          <textarea name="goals" required rows={4} maxLength={2000} defaultValue={current.goals} className={`${field} font-normal`} />
+        </label>
+        <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+          Other rules, one per line
+          <textarea name="otherRules" rows={3} maxLength={4000} defaultValue={current.otherRules} className={`${field} font-normal`} />
+        </label>
+        <label className="flex flex-col gap-1 text-[0.9375rem] font-semibold">
+          What changed and why
+          <input name="changeSummary" required maxLength={2000} defaultValue={suggested ? "Started from Orion's suggested rules" : ""} className={`${field} font-normal`} />
+        </label>
+        <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto sm:self-start">
+          {pending ? "Saving…" : "Save your rules"}
         </button>
+        {state.message && (
+          <p role="status" className={`text-sm ${state.status === "error" ? "text-negative" : "text-positive"}`}>
+            {state.message}
+          </p>
+        )}
       </div>
-      {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
-          {state.message}
-        </p>
-      )}
     </form>
   );
 }
