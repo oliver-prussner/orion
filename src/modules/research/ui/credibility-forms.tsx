@@ -9,7 +9,7 @@ const label = "flex flex-col gap-1 text-sm";
 
 function Status({ state }: { state: PromiseState }) {
   return (
-    <p role="status" className={`text-sm ${state.status === "error" ? "text-red-600 dark:text-red-400" : "text-muted"}`}>
+    <p role="status" className={`text-sm ${state.status === "error" ? "text-negative" : "text-muted"}`}>
       {state.message}
     </p>
   );

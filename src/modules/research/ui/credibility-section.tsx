@@ -36,7 +36,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
       {pending.length > 0 && (
         <ul className="flex flex-col gap-3" aria-label="Open promises">
           {pending.map((p) => (
-            <li key={p.id} className="rounded-lg border border-border px-4 py-3 text-sm">
+            <li key={p.id} className="card px-4 py-3 text-sm">
               <p>
                 <span className="font-medium">{p.statement}</span> <span className="text-muted">({p.kind === "guidance" ? "guidance" : "milestone"}, said {p.madeOn}, due {p.dueBy}{compareDates(p.dueBy, today) < 0 ? ", past due" : ""})</span>
               </p>

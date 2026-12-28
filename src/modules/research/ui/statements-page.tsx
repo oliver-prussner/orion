@@ -17,13 +17,13 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  */
 export function StatementsPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Financial statements from annual reports</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Financial statements from annual reports</h1>
       <p className="mt-2 max-w-3xl text-muted">
         For companies Orion has no statements source for, such as ASX listings. Claude copies the income statement, balance sheet and cash flow from the company&apos;s annual report;
         Orion checks them and stores them as company-reported figures, which ratios, valuations, comparisons and forecast checks then use. US companies get theirs from the SEC
@@ -65,7 +65,7 @@ function Imported({ drafts, waitingScores }: { drafts: readonly StatementDraftRo
   const batch = gap === -1 ? drafts : drafts.slice(0, gap);
   const names = (rows: readonly StatementDraftRow[]) => [...new Set(rows.map((d) => d.code))].sort().join(", ");
   return (
-    <div role="status" className="mb-4 rounded-lg border border-emerald-600 bg-surface px-4 py-3 text-sm">
+    <div role="status" className="mb-4 rounded-xl border border-positive bg-card px-4 py-3 text-sm">
       <p className="text-base font-semibold">
         Done: {batch.length} {batch.length === 1 ? "file" : "files"} of accounts imported
       </p>
@@ -116,7 +116,7 @@ async function Drafts() {
       </p>
       <Imported drafts={imported} waitingScores={scores.length} />
       {importable.length > 1 && (
-        <form action={importAllStatementsDraftsAction} aria-label="Import all statements drafts" className="mb-4 rounded-lg border border-border px-4 py-3 text-sm">
+        <form action={importAllStatementsDraftsAction} aria-label="Import all statements drafts" className="mb-4 card px-4 py-3 text-sm">
           <p className="font-medium">Import all {importable.length} drafts that pass Orion&apos;s checks, oldest first:</p>
           <ul className="mt-1 list-disc pl-5">
             {importable.map((d) => (
@@ -163,7 +163,7 @@ function Draft({ draft }: { draft: StatementDraftRow }) {
   }
   const button = "rounded border border-border px-3 py-1.5 text-sm";
   return (
-    <li className="rounded-lg border border-border px-4 py-3">
+    <li className="card px-4 py-3">
       <p className="font-medium">
         {draft.companyName} ({draft.exchange}: {draft.code}): {draft.periods.join(", ")}
       </p>
@@ -181,14 +181,14 @@ function Draft({ draft }: { draft: StatementDraftRow }) {
       </p>
       {checked && <PreviewTable rows={preview(checked.statements)} unitNote={`${checked.file.currency}, in ${checked.file.unit}`} />}
       {checked && checked.warnings.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-amber-700 dark:text-amber-300">
+        <ul className="mt-2 list-disc pl-5 text-sm text-attention">
           {checked.warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}
         </ul>
       )}
       {problems.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-red-600">
+        <ul className="mt-2 list-disc pl-5 text-sm text-negative">
           {problems.map((p) => (
             <li key={p}>{p}</li>
           ))}

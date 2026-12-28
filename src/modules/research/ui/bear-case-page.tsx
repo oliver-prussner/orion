@@ -19,7 +19,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 /** One independent bear case (issue #195): its arguments, claims and verdict. */
 export function BearCasePage({ params }: { params: Promise<{ bearCaseId: string }> }) {
   return (
-    <section className="mx-auto max-w-4xl px-6 py-10">
+    <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <BearCaseContent params={params} />
       </Suspense>
@@ -50,7 +50,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
         <Link href={`/research/security/${b.securityId}#bear-case`} className="text-sm text-muted underline">
           {security ? `${security.name} (${security.exchangeCode}: ${security.ticker})` : "Back"}
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">Bear case {b.versionNumber}</h1>
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">Bear case {b.versionNumber}</h1>
         <p className="text-sm text-muted">
           {b.status === "published" ? `Published ${b.publishedAt!.toISOString().slice(0, 10)}` : "Draft: check every argument against its sources, then publish"} · as of {b.asOf} ·{" "}
           {b.producedBy}
@@ -118,7 +118,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
           <form action={deleteBearCaseDraftAction}>
             <input type="hidden" name="bearCaseId" value={b.id} />
             <input type="hidden" name="securityId" value={b.securityId} />
-            <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm text-red-600">
+            <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm text-negative">
               Delete draft
             </button>
           </form>

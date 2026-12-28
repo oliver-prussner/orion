@@ -28,13 +28,13 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 /** Portfolio stress tests (roadmap D2, issue #114, D-029): hypothetical moves applied to current holdings. */
 export function StressTestPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Stress test</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Stress test</h1>
       <p className="mt-2 text-muted">
         What your holdings would be worth if markets, the Australian dollar, gold or interest rates moved sharply, which holdings would cause most of the fall, and which
         holdings tend to rise and fall together. These are hypothetical &ldquo;what if&rdquo; moves applied to today&rsquo;s values, not forecasts.
@@ -246,13 +246,13 @@ function AccountStress({
             </div>
           )}
 
-          <form method="get" className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby={`${headingId}-custom`}>
+          <form method="get" className="flex flex-col gap-3 card p-4" aria-labelledby={`${headingId}-custom`}>
             <h3 id={`${headingId}-custom`} className="font-medium">
               Try your own moves
             </h3>
             <p className="text-sm text-muted">Percentages, e.g. -20 for a 20% fall. Leave a box empty for no move.</p>
             {customError && (
-              <p role="alert" className="text-sm text-red-600">
+              <p role="alert" className="text-sm text-negative">
                 {customError}
               </p>
             )}

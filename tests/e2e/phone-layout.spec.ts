@@ -25,6 +25,7 @@ const PAGES = [
   "/settings/audit-log",
   "/valuation",
   "/comparisons",
+  "/more",
 ];
 
 test.describe("phone width", () => {

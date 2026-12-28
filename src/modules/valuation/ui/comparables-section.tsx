@@ -45,7 +45,7 @@ export async function ComparablesSection({ db, userId, securityId, asOf, error }
       </h3>
       {latest && <SavedSummary version={latest} />}
       {error && (
-        <p role="alert" className="text-sm text-red-600">
+        <p role="alert" className="text-sm text-negative">
           {error}
         </p>
       )}

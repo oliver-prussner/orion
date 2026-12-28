@@ -10,7 +10,7 @@ function percent(value: Decimal | null): string {
 }
 
 function signed(value: Decimal): string {
-  return value.isNegative() ? "text-red-600 dark:text-red-400" : "";
+  return value.isNegative() ? "text-negative" : "";
 }
 
 /**

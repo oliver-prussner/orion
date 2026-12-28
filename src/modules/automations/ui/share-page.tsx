@@ -11,8 +11,8 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 /** Where links shared from other apps land (PWA share target, issue #199). */
 export function SharePage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-2xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">Save a shared link</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">Save a shared link</h1>
       <p className="mt-2 text-muted">
         Link an article or announcement to the company it is about. It is kept with its source and date, and event automations alert on it. Shown under{" "}
         <Link href="/automations" className="underline">

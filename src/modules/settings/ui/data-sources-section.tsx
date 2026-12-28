@@ -119,7 +119,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
           succeeded for two days, and so is stored data more than five days old.
         </p>
         {health.problems.length > 0 && (
-          <ul className="mb-3 flex flex-col gap-1 text-sm text-red-600 dark:text-red-400" aria-label="Job and data problems">
+          <ul className="mb-3 flex flex-col gap-1 text-sm text-negative" aria-label="Job and data problems">
             {health.problems.map((p) => (
               <li key={`${p.kind}:${p.subject}`}>{p.text}</li>
             ))}
@@ -141,14 +141,14 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
               {health.jobs.map((j) => (
                 <tr key={j.type} className="border-t border-border align-top">
                   <th scope="row" className={`${td} font-normal`}>{j.type}</th>
-                  <td className={`${td} ${j.state === "ok" || j.state === "waiting" ? "" : "text-red-600 dark:text-red-400"}`}>
+                  <td className={`${td} ${j.state === "ok" || j.state === "waiting" ? "" : "text-negative"}`}>
                     {JOB_STATE_TEXT[j.state]}
                     {j.failuresInARow > 0 && <div className="text-xs">Failed {j.failuresInARow} in a row</div>}
                   </td>
                   <td className={td}>{formatTime(j.lastSuccessAt, timeZone)}</td>
                   <td className={td}>
                     {formatTime(j.lastFailureAt, timeZone)}
-                    {j.lastError && <div className="text-xs text-red-600 dark:text-red-400">{j.lastError}</div>}
+                    {j.lastError && <div className="text-xs text-negative">{j.lastError}</div>}
                   </td>
                 </tr>
               ))}
@@ -172,7 +172,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         <ul className="flex flex-col gap-1 text-sm" aria-label="Server settings">
           {configurationStatus(process.env).map((c) => (
             <li key={c.name}>
-              <span className={c.present ? "" : c.required ? "text-red-600 dark:text-red-400" : "text-muted"}>{c.present ? "Set" : "Not set"}</span>
+              <span className={c.present ? "" : c.required ? "text-negative" : "text-muted"}>{c.present ? "Set" : "Not set"}</span>
               {": "}
               {c.name} <span className="text-muted">({c.purpose})</span>
             </li>
@@ -225,7 +225,7 @@ function StoreTable({
                   <td className={td}>{r.series}</td>
                   <td className={td}>{r.rows}</td>
                   <td className={td}>{r.latestDate ?? "None"}</td>
-                  <td className={`${td} ${state === "behind" ? "text-red-600 dark:text-red-400" : ""}`}>{FRESHNESS_TEXT[state]}</td>
+                  <td className={`${td} ${state === "behind" ? "text-negative" : ""}`}>{FRESHNESS_TEXT[state]}</td>
                   <td className={td}>{formatTime(r.lastRetrievedAt, timeZone)}</td>
                 </tr>
               );

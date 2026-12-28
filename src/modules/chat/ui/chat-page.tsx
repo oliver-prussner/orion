@@ -7,10 +7,10 @@ import { chatModule } from "../index";
  */
 export function ChatPage() {
   return (
-    <section className="mx-auto max-w-3xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{chatModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{chatModule.label}</h1>
       <p className="mt-2 text-muted">{chatModule.summary}</p>
-      <div className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm">
+      <div className="mt-8 card px-4 py-3 text-sm">
         <p>
           Chat with Orion in your own Claude chats: add the Orion connector in Claude, then ask about your portfolio,
           research, valuations, theses and watchlists there. Claude reads Orion&rsquo;s stored data and can save

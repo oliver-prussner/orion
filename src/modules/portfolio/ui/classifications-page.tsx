@@ -18,7 +18,7 @@ const pct = (d: Decimal | null | undefined) => (d ? d.times(100).toDecimalPlaces
 /** Weighted classifications (issue #240): ollie's own categories, targets and how each holding splits across them. */
 export function ClassificationsPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
@@ -28,7 +28,7 @@ export function ClassificationsPage() {
           Allocation
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Your classifications</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Your classifications</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Group your holdings your own way, such as by commodity or region, split a holding across categories by weight (a miner 60% gold and 40% copper, an ETF by region),
         and set a target share for each category to see how far you are from it. Whatever is not split counts as not classified.
@@ -81,7 +81,7 @@ function TreeSection({ tree, holdings, held }: { tree: ClassificationTree; holdi
   const headingId = `tree-${tree.id}`;
   const rows = classifiedAllocation(holdings, tree.splits, tree.categories);
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-4 rounded-lg border border-border p-4">
+    <section aria-labelledby={headingId} className="flex flex-col gap-4 card p-4">
       <h2 id={headingId} className="text-lg font-semibold">
         {tree.name}
       </h2>

@@ -13,7 +13,7 @@ export function ResearchText({ text }: { text: string }) {
           {p.split(/(\[C\d{1,4}\])/).map((piece, j) => {
             const ref = /^\[(C\d{1,4})\]$/.exec(piece)?.[1];
             return ref ? (
-              <a key={j} href={`#${ref}`} className="align-super text-xs text-sky-700 underline dark:text-sky-300">
+              <a key={j} href={`#${ref}`} className="align-super text-xs text-accent underline">
                 {ref}
               </a>
             ) : (

@@ -10,7 +10,7 @@ const field = "rounded border border-border bg-transparent px-2 py-1.5";
 function Status({ state }: { state: RelationshipState }) {
   if (!state.message) return null;
   return (
-    <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+    <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
       {state.message}
     </p>
   );
@@ -113,7 +113,7 @@ export function EndRelationshipForm({ securityId, relationshipId, today }: { sec
       <button type="submit" disabled={pending} className="underline disabled:opacity-60">
         End
       </button>
-      {state.status === "error" && <span className="text-red-600">{state.message}</span>}
+      {state.status === "error" && <span className="text-negative">{state.message}</span>}
     </form>
   );
 }
@@ -131,7 +131,7 @@ export function LinkDraftDecision({ securityId, draftId }: { securityId: string;
       <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
         Discard
       </button>
-      {state.status === "error" && <span className="text-red-600">{state.message}</span>}
+      {state.status === "error" && <span className="text-negative">{state.message}</span>}
     </form>
   );
 }

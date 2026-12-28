@@ -35,13 +35,13 @@ import { ClassifiedTable } from "./classified-table";
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */
 export function AllocationPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Allocation</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Allocation</h1>
       <p className="mt-2 text-muted">
         Where your money sits by holding, sector, market, currency and type, and
         how concentrated it is. Based on the latest closing prices; holdings
@@ -279,7 +279,7 @@ function SectorForms({
   ].sort((a, b) => a.ticker.localeCompare(b.ticker));
   return (
     <details
-      className="rounded-lg border border-border p-4"
+      className="card p-4"
       open={unique.some((h) => !sectors.has(h.securityId))}
     >
       <summary
@@ -348,7 +348,7 @@ function Figure({
   note: string;
 }) {
   return (
-    <div className="rounded-lg border border-border p-4">
+    <div className="card p-4">
       <dt className="text-muted">{label}</dt>
       <dd className="mt-1 text-xl font-semibold tabular-nums">{value}</dd>
       <dd className="mt-1 text-muted">{note}</dd>

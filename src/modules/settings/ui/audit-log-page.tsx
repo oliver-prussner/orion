@@ -15,13 +15,13 @@ function first(value: string | string[] | undefined): string | undefined {
 
 export function AuditLogPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/settings" className="text-muted underline">
           Settings
         </Link>
       </p>
-      <h1 className="mt-1 text-2xl font-semibold tracking-tight">Audit log</h1>
+      <h1 className="mt-1 text-[1.6875rem] leading-tight font-bold tracking-tight">Audit log</h1>
       <p className="mt-2 text-muted">Every change to your data, newest first. Entries cannot be edited or deleted.</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <AuditLogContent searchParams={searchParams} />
@@ -150,5 +150,5 @@ function FieldRow({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="card px-4 py-3 text-sm text-muted">{children}</p>;
 }

@@ -20,9 +20,9 @@ import { ClaimList } from "./version-page";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 const OUTCOME_STYLE: Record<DebateOutcome, string> = {
-  answered: "text-green-700",
-  partly_answered: "text-amber-700",
-  unanswered: "text-red-700",
+  answered: "text-positive",
+  partly_answered: "text-attention",
+  unanswered: "text-negative",
 };
 
 /** One-line summary of a debate's outcomes, e.g. "1 unanswered, 1 partly answered, 0 answered". */
@@ -40,7 +40,7 @@ export function DebatePage({
   params: Promise<{ debateId: string }>;
 }) {
   return (
-    <section className="mx-auto max-w-4xl px-6 py-10">
+    <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <DebateContent params={params} />
       </Suspense>
@@ -83,7 +83,7 @@ async function DebateContent({
         >
           {bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back"}
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
           Debate {d.versionNumber}
         </h1>
         <p className="text-sm text-muted">
@@ -153,7 +153,7 @@ async function DebateContent({
             <input type="hidden" name="debateId" value={d.id} />
             <button
               type="submit"
-              className="rounded border border-border px-3 py-1.5 text-sm text-red-600"
+              className="rounded border border-border px-3 py-1.5 text-sm text-negative"
             >
               Delete draft
             </button>

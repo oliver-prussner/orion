@@ -28,13 +28,13 @@ const pct = (v: Decimal) => `${grouped(v.times(100), 1)}%`;
 /** Opportunity cost (Stage C decision quality, issue #194): holdings and watched securities ranked on expected return. */
 export function OpportunitiesPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Opportunity cost</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Opportunity cost</h1>
       <p className="mt-2 text-muted">
         Your holdings and watched securities ranked on their opportunity score where one has been run, then on their probability-weighted expected return over{" "}
         {RANKING_YEARS} years at the latest stored price. A holding
@@ -145,7 +145,7 @@ function Tables({ view, required }: { view: OpportunityView; required: Decimal |
                   <td className={cell}>{e.riskTier ? TIERS[e.riskTier] : "Not set"}</td>
                   <td className={cell}>{row.thesis === undefined ? "None" : row.thesis === null ? "Written" : HEALTH[row.thesis]}</td>
                   {required !== null && <td className={cell}>{r.meetsRequired ? "Yes" : "No"}</td>}
-                  <td className={`py-1 ${r.betterAlternatives.length > 0 ? "text-red-600 dark:text-red-400" : ""}`}>{r.held ? r.betterAlternatives.join(", ") || "None" : ""}</td>
+                  <td className={`py-1 ${r.betterAlternatives.length > 0 ? "text-negative" : ""}`}>{r.held ? r.betterAlternatives.join(", ") || "None" : ""}</td>
                 </tr>
               );
             })}

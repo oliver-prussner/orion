@@ -28,7 +28,7 @@ export async function InboxSection({ db, userId, accounts }: { db: Db; userId: s
   );
 
   return (
-    <section aria-labelledby="inbox-heading" className="rounded-lg border border-border p-4">
+    <section aria-labelledby="inbox-heading" className="card p-4">
       <h2 id="inbox-heading" className="text-lg font-semibold">
         Contract notes from Gmail
       </h2>
@@ -48,7 +48,7 @@ export async function InboxSection({ db, userId, accounts }: { db: Db; userId: s
                 )}
               </p>
               {doc.status === "unreadable" && (
-                <p className="text-sm text-red-600">
+                <p className="text-sm text-negative">
                   Orion could not read this note ({doc.problem}). CommSec may have changed the format; add the trade by hand and dismiss this.
                 </p>
               )}

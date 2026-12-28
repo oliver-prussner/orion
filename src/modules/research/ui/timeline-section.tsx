@@ -37,7 +37,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
         fact, guidance, estimate or speculation, with its source.
       </p>
 
-      <div className="rounded-lg border border-border px-4 py-3 text-sm" aria-label="Since you last looked">
+      <div className="card px-4 py-3 text-sm" aria-label="Since you last looked">
         <p className="font-medium">Since you last looked{t.seenAt ? ` (${t.seenAt.toISOString().slice(0, 10)})` : ""}</p>
         {summary.total === 0 ? (
           <p className="mt-1">Nothing new.</p>

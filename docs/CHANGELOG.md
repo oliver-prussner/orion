@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 New look, step 1 (D-066): five places in a bar at the bottom of a phone (Today, Portfolio, Companies, Watchlist, More), a side menu on a computer, a More screen, and one set of colours for light and dark. Fields and buttons are big enough to tap and iPhones no longer zoom in when a field is tapped. Shared pieces for the screens are in `src/lib/ui/kit.tsx`. No migration.
 - 2026-12-29 An ASX director notice is no longer labelled "director buying" by its type alone: the same notice covers sales and share grants. Buying and selling are told apart by the notice reader (D-058).
 - 2026-12-29 Thesis proposals through the connector (D-064): `save_thesis_draft` stores a proposed thesis with pillars and kill criteria for a researched company (`thesis_drafts`, migration 0072). Research shows them in full with one "Save all as my theses" button; the company page has Save and Discard. `get_journal` also returns the waiting proposal.
 - 2026-12-29 Wide tables that scroll sideways can be reached and scrolled by keyboard, on phones and narrow windows (WCAG 2.1.1, `src/app/_shell/scroll-regions.tsx`). Checked at phone width on 17 pages. No migration.

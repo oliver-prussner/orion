@@ -16,8 +16,8 @@ import { PicksTrackRecord } from "./picks-track-record";
 
 export function DashboardPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{dashboardModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{dashboardModule.label}</h1>
       <p className="mt-2 text-muted">{dashboardModule.summary}</p>
       <p className="mt-2 text-sm">
         <Link className="underline" href="/briefing">
@@ -112,7 +112,7 @@ function ArrangeDashboard({ layout }: { layout: WidgetSetting[] }) {
   const label = (id: WidgetId) => DASHBOARD_WIDGETS.find((w) => w.id === id)!.label;
   const hidden = layout.filter((w) => !w.visible).length;
   return (
-    <details className="rounded-lg border border-border p-4 text-sm md:col-span-2">
+    <details className="card p-4 text-sm md:col-span-2">
       <summary className="cursor-pointer text-muted">
         Arrange dashboard{hidden > 0 ? ` (${hidden} hidden)` : ""}
       </summary>
@@ -164,7 +164,7 @@ function Attention({ data }: { data: DashboardData }) {
         <ul className="flex flex-col gap-2 text-sm">
           {data.attention.map((item, i) => (
             <li key={i} className="flex gap-2">
-              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || item.kind === "policy" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-red-600 dark:text-red-400" : "text-amber-600"}>
+              <span aria-hidden className={item.kind === "ledger" || item.kind === "thesis-broken" || item.kind === "policy" || (item.kind === "digest" && item.text.includes("act on now")) ? "text-negative" : "text-attention"}>
                 ●
               </span>
               <Link className="hover:underline" href={item.href}>
@@ -350,7 +350,7 @@ function Research({ data }: { data: DashboardData }) {
             <ul className="flex flex-col gap-1">
               {dueForReview.map((e) => (
                 <li key={e.versionId}>
-                  {link(e)} <span className="text-amber-700 dark:text-amber-400">review due {e.reviewDueOn}</span>
+                  {link(e)} <span className="text-attention">review due {e.reviewDueOn}</span>
                 </li>
               ))}
             </ul>
@@ -701,10 +701,10 @@ function WatchlistMoves({ data }: { data: DashboardData }) {
 
 const LEVEL_TEXT: Record<PolicyRuleLevel, string> = { over: "Over", unknown: "Unknown", near: "Close", within: "OK" };
 const LEVEL_CLASS: Record<PolicyRuleLevel, string> = {
-  over: "text-red-600 dark:text-red-400",
+  over: "text-negative",
   unknown: "text-muted",
-  near: "text-amber-600",
-  within: "text-green-700 dark:text-green-400",
+  near: "text-attention",
+  within: "text-positive",
 };
 
 /** Investment policy limits against today's holdings, worst first (issue #236). */
@@ -754,7 +754,7 @@ function PortfolioRulesCard({ data }: { data: DashboardData }) {
 
 function Card({ title, headingId, wide = false, children }: { title: string; headingId: string; wide?: boolean; children: ReactNode }) {
   return (
-    <section aria-labelledby={headingId} className={`rounded-lg border border-border p-4 ${wide ? "md:col-span-2" : ""}`}>
+    <section aria-labelledby={headingId} className={`card p-4 ${wide ? "md:col-span-2" : ""}`}>
       <h2 id={headingId} className="mb-3 text-lg font-semibold">
         {title}
       </h2>
@@ -777,5 +777,5 @@ function Pending({ children }: { children: ReactNode }) {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }

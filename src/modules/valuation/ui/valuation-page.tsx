@@ -34,8 +34,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function ValuationPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{valuationModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{valuationModule.label}</h1>
       <p className="mt-2 text-muted">{valuationModule.summary}</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <ValuationContent searchParams={searchParams} />
@@ -109,7 +109,7 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
   return (
     <div className="mt-8 flex flex-col gap-10">
       {waiting.length > 0 && (
-        <section aria-labelledby="waiting-heading" className="rounded-lg border border-border p-4">
+        <section aria-labelledby="waiting-heading" className="card p-4">
           <h2 id="waiting-heading" className="mb-2 font-medium">
             Waiting for you: {waiting.length} proposed {waiting.length === 1 ? "valuation" : "valuations"}
           </h2>
@@ -381,7 +381,7 @@ async function SecurityView({
 /** Connector drafts waiting for ollie (issue #249): open one in the form, or discard it. */
 function DraftsSection({ securityId, drafts, openDraftId }: { securityId: string; drafts: ValuationDraft[]; openDraftId?: string }) {
   return (
-    <section aria-labelledby="drafts-heading" className="rounded-lg border border-border p-4">
+    <section aria-labelledby="drafts-heading" className="card p-4">
       <h3 id="drafts-heading" className="mb-1 font-medium">
         Waiting for you: proposed valuations
       </h3>
@@ -447,7 +447,7 @@ function PeersSection({ securityId, exchangeCode, peerSet, error }: { securityId
       )}
       {peerSet?.set.notes && <p className="mb-3 text-sm">{peerSet.set.notes}</p>}
       {error && (
-        <p role="alert" className="mb-3 text-sm text-red-600">
+        <p role="alert" className="mb-3 text-sm text-negative">
           {error}
         </p>
       )}
@@ -558,18 +558,18 @@ function VersionDetail({
 
       <dl className="grid gap-3 sm:grid-cols-4">
         {SCENARIO_NAMES.map((s) => (
-          <div key={s} className="rounded-lg border border-border p-3">
+          <div key={s} className="card p-3">
             <dt className="text-sm text-muted">{SCENARIO_LABELS[s]} value per share</dt>
             <dd className="text-lg font-semibold">{perShare(o.scenarios[s].valuePerShare, c)}</dd>
           </div>
         ))}
-        <div className="rounded-lg border border-border p-3">
+        <div className="card p-3">
           <dt className="text-sm text-muted">Probability-weighted</dt>
           <dd className="text-lg font-semibold">{o.weightedValuePerShare ? perShare(o.weightedValuePerShare, c) : "No weights given"}</dd>
         </div>
       </dl>
       {v.inputs.weightPasses && <PassesNote passes={v.inputs.weightPasses} />}
-      {!o.ordered && <p className="text-sm text-red-600">The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.</p>}
+      {!o.ordered && <p className="text-sm text-negative">The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.</p>}
       {toDecimal(base.terminalShareOfEnterpriseValue).greaterThan("0.75") && (
         <p className="text-sm">
           {percent(base.terminalShareOfEnterpriseValue, 0)} of the base-case value comes from the terminal value, so the result depends heavily on the long-run
@@ -846,5 +846,5 @@ function ReverseLine({ label, output }: { label: string; output: ReverseOutput }
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }

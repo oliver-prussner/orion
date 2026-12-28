@@ -9,7 +9,7 @@ const input = "rounded border border-border bg-transparent px-2 py-1.5";
 function Status({ state }: { state: FormState }) {
   if (!state.message) return null;
   return (
-    <p role="status" className={state.status === "error" ? "w-full text-sm text-red-600" : "w-full text-sm"}>
+    <p role="status" className={state.status === "error" ? "w-full text-sm text-negative" : "w-full text-sm"}>
       {state.message}
     </p>
   );
@@ -162,7 +162,7 @@ export function ImportForm({ watchlistId }: { watchlistId: string }) {
       </button>
 
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}
@@ -191,7 +191,7 @@ export function ImportForm({ watchlistId }: { watchlistId: string }) {
                     <td className="py-1 pr-3">{r.addedOn ?? "today"}</td>
                     <td className="py-1 pr-3 text-right tabular-nums">{r.entryPrice ?? ""}</td>
                     <td className="py-1 pr-3 text-right tabular-nums">{r.targetPrice ?? ""}</td>
-                    <td className={r.status === "needs_name" ? "py-1 text-red-600" : "py-1"}>{STATUS_LABEL[r.status]}</td>
+                    <td className={r.status === "needs_name" ? "py-1 text-negative" : "py-1"}>{STATUS_LABEL[r.status]}</td>
                   </tr>
                 ))}
               </tbody>

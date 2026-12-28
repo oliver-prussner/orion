@@ -28,7 +28,7 @@ export function HoldingsCheckForm({ accountId }: { accountId: string }) {
         </button>
       </form>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}
@@ -48,7 +48,7 @@ export function HoldingsCheckForm({ accountId }: { accountId: string }) {
             </thead>
             <tbody>
               {state.rows.map((r) => (
-                <tr key={r.code} className={r.status === "match" ? undefined : "text-red-600"}>
+                <tr key={r.code} className={r.status === "match" ? undefined : "text-negative"}>
                   <td className="py-1 pr-3 font-medium">{r.code}</td>
                   <td className="py-1 pr-3 text-right tabular-nums">{r.brokerUnits ?? "–"}</td>
                   <td className="py-1 pr-3 text-right tabular-nums">{r.orionUnits ?? "–"}</td>

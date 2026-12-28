@@ -26,8 +26,8 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function WatchlistsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{watchlistsModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{watchlistsModule.label}</h1>
       <p className="mt-2 text-muted">{watchlistsModule.summary}</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <WatchlistsContent searchParams={searchParams} />
@@ -317,7 +317,7 @@ function ItemsTable({ rows, scores, news, buyBelow, noBuyBelow }: { rows: Watchl
                   {r.thesis ? (
                     <>
                       <span title={`Thesis version ${r.thesis.versionNumber}`}>{r.thesis.statement}</span>
-                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-red-600 dark:text-red-400" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
+                      {r.thesis.health && <span className={r.thesis.health === "broken" ? "ml-1 font-semibold text-negative" : "ml-1 text-muted"}>({HEALTH_WORDS[r.thesis.health]})</span>}
                     </>
                   ) : (
                     <span className="text-muted">No thesis yet</span>
@@ -360,7 +360,7 @@ function ItemsTable({ rows, scores, news, buyBelow, noBuyBelow }: { rows: Watchl
               <td className="py-1.5">
                 <form action={removeItemAction}>
                   <input type="hidden" name="id" value={r.itemId} />
-                  <button type="submit" className="text-xs text-muted underline hover:text-red-600 dark:text-red-400" aria-label={`Remove ${r.ticker}`}>
+                  <button type="submit" className="text-xs text-muted underline hover:text-negative" aria-label={`Remove ${r.ticker}`}>
                     Remove
                   </button>
                 </form>
@@ -423,7 +423,7 @@ function DeleteWatchlist({ list }: { list: WatchlistRow }) {
         <label className="flex items-center gap-2">
           <input type="checkbox" name="confirm" value="yes" required /> Yes, delete {list.name} and its securities (your holdings are not affected)
         </label>
-        <button type="submit" className="rounded border border-border px-3 py-1.5 text-red-600 dark:text-red-400">
+        <button type="submit" className="rounded border border-border px-3 py-1.5 text-negative">
           Delete watchlist
         </button>
       </form>
@@ -437,7 +437,7 @@ function percent(fraction: Decimal): string {
 }
 
 function Notice({ children }: { children: React.ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
 const BUY_BELOW_STATUS = { at_or_below: "at or below: a price to act at", above: "above: wait", no_price: "no price to compare yet" } as const;
