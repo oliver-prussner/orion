@@ -170,7 +170,7 @@ describe("Orion connector tools", () => {
     const one = await call(ALICE, "get_scores", { security: "EGX" });
     expect(one).toMatchObject({ ok: true, result: { security: "ASX:EGX", quality: { runId: qRun.id, grade: quality.grade, range: { low: quality.low.toString() } }, opportunity: { verdict: { action: verdict.action } } } });
     const all = await call(ALICE, "get_scores");
-    expect(all).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGX", link: `https://orion.example/research/security/${egx.id}#scores` }] } });
+    expect(all).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGX", link: `https://orion.example/research/security/${egx.id}?show=scores#scores` }] } });
     expect(await call(BOB, "get_scores")).toMatchObject({ ok: true, result: { companies: [] } });
 
     const explained = await call(ALICE, "explain_score", { security: "EGX" });

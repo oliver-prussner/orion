@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
@@ -56,7 +57,7 @@ export async function ChecklistSection({ db, userId }: { db: Db; userId: string 
                   {lesson && (
                     <p className="text-muted">
                       From the lesson:{" "}
-                      <Link href={`/research/security/${lesson.securityId}#lessons`} className="underline">
+                      <Link href={companyHref(lesson.securityId, "lessons")} className="underline">
                         {lessonLabel(lesson.id)}
                       </Link>
                     </p>

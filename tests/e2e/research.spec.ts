@@ -112,32 +112,36 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByLabel("Refresh instructions")).toHaveValue(/Orion already holds version \d+ of this research/);
 
   // Thesis, decision and note on the security's page.
-  await page.getByRole("link", { name: "Thesis, decisions and notes" }).click();
-  await expect(page.getByRole("heading", { name: "Thesis" })).toBeVisible();
+  await page.getByRole("link", { name: "Your reasons, decisions and notes" }).click();
+  await expect(page.getByRole("heading", { name: "Your reasons for owning it" })).toBeVisible();
   const thesis = `Funded to a feasibility study ${Date.now()}.`;
+  await page.getByText("Write your reasons").click();
   await page.getByRole("textbox", { name: "Thesis", exact: true }).fill(thesis);
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
   await page.getByRole("combobox", { name: "Conviction" }).selectOption("4");
   await page.getByRole("button", { name: "Save as new thesis version" }).click();
-  // The thesis also shows on the "What changed" timeline, so look in the Thesis section.
-  const thesisSection = page.getByRole("region", { name: "Thesis", exact: true });
+  const thesisSection = page.getByRole("region", { name: "Your reasons for owning it" });
   await expect(thesisSection.getByText(thesis)).toBeVisible();
   await expect(thesisSection.getByText(/conviction 4 of 5/)).toBeVisible();
-  await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
+  await page.getByText("Record a decision").click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
-  await page.getByLabel("Reasons").fill("Looks cheap.");
+  await page.getByRole("textbox", { name: "Reasons" }).fill("Looks cheap.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByText(/Not recorded\. Value the company first/)).toBeVisible();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("watch");
-  await page.getByLabel("Reasons").fill("Wait for the study.");
+  await page.getByRole("textbox", { name: "Reasons" }).fill("Wait for the study.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByRole("table", { name: "Decisions, newest first" })).toContainText("Wait for the study.");
   await page.getByRole("textbox", { name: "Note", exact: true }).fill("Check offtake terms.");
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.getByText("Check offtake terms.")).toBeVisible();
 
-  await page.getByRole("link", { name: "Research library" }).click();
+  const parts = page.getByRole("navigation", { name: "Parts of this company" });
+  await parts.getByRole("link", { name: "Research" }).click();
+  await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
+
+  await page.getByRole("main").getByRole("link", { name: "Companies", exact: true }).click();
   await expect(page.getByRole("cell", { name: /EGX/ })).toBeVisible();
 
   // Importing the refreshed file makes a new draft linked to the published version; tidy it away.

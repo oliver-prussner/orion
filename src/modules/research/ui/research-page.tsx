@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -237,7 +238,7 @@ function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[];
         <ul className="list-disc pl-5" aria-label="Score proposals">
           {ordered.map((d) => (
             <li key={d.id}>
-              <Link href={`/research/security/${d.securityId}#scores`} className="underline">
+              <Link href={companyHref(d.securityId, "scores")} className="underline">
                 {labels.get(d.securityId) ?? "Unknown security"}
               </Link>
               : {d.kind} score ({d.templateId}), {Object.keys(d.judgements).length} judgements and {Object.keys(d.metrics).length} figures proposed
@@ -267,7 +268,7 @@ function SavedScores({ drafts, labels, scores }: { drafts: readonly ScoreDraft[]
       <ul className="list-disc pl-5 text-sm" aria-labelledby="saved-scores">
         {rows.map((r) => (
           <li key={r.id}>
-            <Link href={`/research/security/${r.id}#scores`} className="underline">
+            <Link href={companyHref(r.id, "scores")} className="underline">
               {r.label}
             </Link>
             : quality {text(r.quality)}, opportunity {text(r.opportunity)}

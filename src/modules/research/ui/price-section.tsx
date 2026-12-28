@@ -31,22 +31,13 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
   return (
     <section aria-labelledby="price" className="flex flex-col gap-4">
       <h2 id="price" className="text-lg font-semibold">
-        Key facts and price
+        Price
       </h2>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-        <Fact label="Exchange" value={security.exchangeCode} />
-        <Fact label="Type" value={TYPES[security.type] ?? security.type} />
-        <Fact label="Trading currency" value={security.currency} />
-        <Fact label="Sector" value={sectors.get(security.id) ?? "Not set (set it on Portfolio > Allocation)"} />
-        <Fact label="ISIN" value={security.isin ?? "Not recorded"} />
-        <Fact label="Status" value={security.status === "active" ? "Listed" : "Delisted"} />
-      </dl>
-
       {!summary ? (
-        <p className="text-sm text-muted">No closing prices stored yet. The nightly price sync fills these in, starting with what you hold.</p>
+        <p className="text-sm text-muted">No closing prices stored yet. The price check each night fills these in, starting with what you own.</p>
       ) : (
         <>
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
             <Fact label={`Last close (${summary.latest.date})`} value={`${summary.latest.close.toFixed(2)} ${cur}`} />
             <Fact label={`Range since ${summary.first.date}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
             {summary.changes.map((p) => (
@@ -57,6 +48,14 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
           <p className="text-xs text-muted">Closing prices as reported, not adjusted for splits or dividends. Changes are price moves, not total returns.</p>
         </>
       )}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+        <Fact label="Exchange" value={security.exchangeCode} />
+        <Fact label="Type" value={TYPES[security.type] ?? security.type} />
+        <Fact label="Trading currency" value={security.currency} />
+        <Fact label="Sector" value={sectors.get(security.id) ?? "Not set. Set it under Portfolio, Where your money sits"} />
+        <Fact label="ISIN" value={security.isin ?? "Not recorded"} />
+        <Fact label="Status" value={security.status === "active" ? "Listed" : "Delisted"} />
+      </dl>
     </section>
   );
 }

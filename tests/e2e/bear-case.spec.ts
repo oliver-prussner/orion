@@ -20,8 +20,9 @@ test("make bear case instructions, import, publish, and see it count for a buy",
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}`);
-  const section = page.getByRole("region", { name: "Independent bear case" });
+  await page.goto(`/research/security/${securityId}?show=research`);
+  const section = page.getByRole("region", { name: "The case against" });
+  await section.getByText("Get a case against").click();
   await section.getByRole("button", { name: "Make bear case instructions" }).click();
   await expect(section.getByRole("textbox", { name: "Bear case instructions" })).toHaveValue(new RegExp(`ASX: ${code}`));
 
@@ -45,10 +46,12 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await expect(page.getByText(/^Published \d{4}-\d{2}-\d{2} · as of/)).toBeVisible();
 
   // The bear case now counts: a buy is refused only for the missing valuation.
-  await page.goto(`/research/security/${securityId}`);
-  await expect(page.getByRole("region", { name: "Independent bear case" })).toContainText(/published .* Moderate case against/);
+  await page.goto(`/research/security/${securityId}?show=research`);
+  await expect(page.getByRole("region", { name: "The case against" })).toContainText(/published .* Moderate case against/);
+  await page.goto(`/research/security/${securityId}?show=notes`);
+  await page.getByText("Record a decision").click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
-  await page.getByLabel("Reasons").fill("Testing the gate.");
+  await page.getByRole("textbox", { name: "Reasons" }).fill("Testing the gate.");
   await page.getByRole("button", { name: "Record decision" }).click();
   const refusal = page.getByText(/^Not recorded\./);
   await expect(refusal).toContainText("Value the company first");
@@ -57,7 +60,7 @@ test("make bear case instructions, import, publish, and see it count for a buy",
 
   // An override with a reason records the buy, keeps the reason with it and shows it (issue #252).
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
-  await page.getByLabel("Reasons").fill("Testing the override.");
+  await page.getByRole("textbox", { name: "Reasons" }).fill("Testing the override.");
   await page.getByLabel(/^Buy anyway/).fill("Small top-up of an index-like holding.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByText("Decision recorded with the buy checks overridden.")).toBeVisible();

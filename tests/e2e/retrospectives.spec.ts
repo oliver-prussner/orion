@@ -35,7 +35,8 @@ test("check a valuation's forecasts against a reported result and write a retros
   await page.getByRole("button", { name: "Value and save version" }).click();
   await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=value`);
+  await page.getByText("Every year of the forecast").click();
   const forecasts = page.getByRole("table", { name: "Valuation v1 forecasts against reported results" });
   await expect(forecasts.getByRole("row", { name: /FY2027 Revenue/ })).toContainText("Not reported yet.");
 
@@ -55,6 +56,7 @@ test("check a valuation's forecasts against a reported result and write a retros
   await expect(page.getByRole("table", { name: "Reported results, oldest year first" })).toContainText("FY2027 annual report, page 12");
 
   const retro = page.getByRole("form", { name: "Write a retrospective" });
+  await page.getByText("Look back at a decision").click();
   await retro.getByLabel("What went right").fill("Revenue held up near the base case");
   await retro.getByLabel("Lessons").fill("The bear case was too gloomy");
   await retro.getByRole("button", { name: "Save retrospective" }).click();

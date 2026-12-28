@@ -1,3 +1,4 @@
+import { Fold } from "@/lib/ui/kit";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
@@ -165,7 +166,9 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
           </ul>
         </div>
       )}
-      <AddRelationshipForm securityId={securityId} label={label} />
+      <Fold summary="Add a link">
+        <AddRelationshipForm securityId={securityId} label={label} />
+      </Fold>
     </section>
   );
 }

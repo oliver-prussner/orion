@@ -19,8 +19,9 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=notes`);
   const form = page.getByRole("form", { name: "New thesis version" });
+  await page.getByText("Write your reasons").click();
   await form.getByLabel("Thesis", { exact: true }).fill("Contract wins drive margin growth.");
   await form.getByLabel("What would change my mind").fill("Losing the main contract.");
   await form.getByLabel("When I would sell").fill("Sell if the main contract is lost.");
@@ -80,10 +81,10 @@ test("theses proposed through the connector are saved with one button from Resea
   }
 
   // The company page shows the proposal in full, not as ollie's thesis.
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=notes`);
   const proposed = page.getByRole("group", { name: "Proposed thesis" });
   await expect(proposed).toContainText("It is not your thesis until you save it.");
-  await expect(page.getByText("No thesis yet.")).toBeVisible();
+  await expect(page.getByText(/^Not written yet\./)).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research");
@@ -95,7 +96,7 @@ test("theses proposed through the connector are saved with one button from Resea
   await expect(page.getByRole("heading", { name: "Theses you saved this week" })).toBeInViewport();
   await expect(form).toHaveCount(0);
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=notes`);
   await expect(page.getByText("Thesis health: Watch")).toBeVisible();
   await expect(page.getByRole("group", { name: "Proposed thesis" })).toHaveCount(0);
 });

@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import type { DailyDigest } from "@/core/automations";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
@@ -84,7 +85,7 @@ export function brokenThesisItems(broken: readonly { securityId: string; ticker:
       tag: "Decide" as const,
       title: `A reason for owning ${b.ticker} has failed`,
       detail: `${b.pillars.join("; ")}. Decide whether the case still holds.`,
-      href: `/research/security/${b.securityId}#thesis`,
+      href: companyHref(b.securityId, "thesis"),
     }));
 }
 

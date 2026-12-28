@@ -1,5 +1,6 @@
 "use server";
 
+import { companyHref } from "@/lib/company-links";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -111,5 +112,5 @@ export async function deleteBearCaseDraftAction(form: FormData): Promise<void> {
   if (!user || !id.success) return;
   await bearCasesRepository(getDb(), user.id).deleteDraft(id.data);
   revalidatePath("/research", "layout");
-  if (securityId.success) redirect(`/research/security/${securityId.data}#bear-case`);
+  if (securityId.success) redirect(companyHref(securityId.data, "bear-case"));
 }

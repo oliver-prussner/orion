@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { ThesisDraft } from "@/core/db/repositories/thesis-drafts";
 import { saveAllThesisDraftsAction } from "./thesis-draft-actions";
@@ -64,7 +65,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
         {drafts.map((d) => (
           <article key={d.id} aria-label={labels.get(d.securityId) ?? "Unknown security"} className="card p-4">
             <h3 className="mb-2 font-medium">
-              <Link href={`/research/security/${d.securityId}#thesis`} className="underline">
+              <Link href={companyHref(d.securityId, "thesis")} className="underline">
                 {labels.get(d.securityId) ?? "Unknown security"}
               </Link>
             </h3>
@@ -93,7 +94,7 @@ export function SavedTheses({ drafts, labels }: { drafts: readonly ThesisDraft[]
         {drafts.map((d, i) => (
           <span key={d.id}>
             {i > 0 && ", "}
-            <Link href={`/research/security/${d.securityId}#thesis`} className="underline">
+            <Link href={companyHref(d.securityId, "thesis")} className="underline">
               {labels.get(d.securityId) ?? "Unknown security"}
             </Link>
           </span>
