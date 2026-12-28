@@ -41,7 +41,8 @@ test("make statements instructions, check a file, import it and open the company
   await expect(page.getByRole("status")).toContainText("Imported 6 statements for Example Ltd (ASX: ZZX)");
   await page.getByRole("link", { name: "Open the company" }).click();
   await expect(page).toHaveURL(/\/research\/security\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("ZZX");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Example Ltd");
+  await expect(page.getByRole("main").getByText("ASX: ZZX", { exact: true })).toBeVisible();
 });
 
 test("statements Claude saved through the connector wait as drafts until imported or discarded", async ({ page }) => {

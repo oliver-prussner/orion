@@ -23,7 +23,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const broken = { ...file, sections: { ...file.sections, assessment: { ...file.sections.assessment, ratings: [] } } };
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
   await page.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("The research file has problems");
+  await expect(page.getByRole("status").filter({ hasText: "The research file has problems" })).toBeVisible();
   await expect(page.getByText("The assessment must rate")).toBeVisible();
 
   // A valid file (unique per run) is checked, then imported as a draft.
@@ -144,9 +144,10 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
 
   await page.getByRole("main").getByRole("link", { name: "Companies", exact: true }).click();
-  await expect(page.getByRole("cell", { name: /EGX/ })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Your companies" }).getByRole("listitem").filter({ hasText: "EGX" })).toBeVisible();
 
   // Importing the refreshed file makes a new draft linked to the published version; tidy it away.
+  await page.getByText("Import a research file").click();
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify({ ...file, summary: `Refreshed ${summary}` }));
   await page.getByRole("button", { name: "Check", exact: true }).click();
   await page.getByRole("button", { name: "Import as draft" }).click();
