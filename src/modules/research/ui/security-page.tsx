@@ -17,11 +17,13 @@ import { VERDICT_LABELS } from "@/core/research/bear-case-file";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "@/core/research/buy-checks";
 import { BearCaseImportForm, BearCaseInstructionsForm } from "./bear-case-forms";
 import { deleteNoteAction } from "./journal-actions";
+import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { thesisState } from "@/core/theses/health";
 import { THESIS_METRICS } from "@/core/theses/structure";
 import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
+import { ProposedThesis } from "./thesis-drafts";
 import { ThesisStructure } from "./thesis-structure";
 import { CashFlowSection } from "./cash-flow-section";
 import { CredibilitySection } from "./credibility-section";
@@ -107,6 +109,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   const current = theses[0] ?? null;
   const checks = current ? (await thesisChecksRepository(db, user.id).latest([current.id])).get(current.id) : undefined;
   const structure = current ? thesisState(current.pillars, checks) : null;
+  const [proposedThesis] = await thesisDraftsRepository(db, user.id).pending(securityId);
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const versionLabel = (id: string | null) => {
     const v = versions.find((x) => x.id === id);
@@ -194,6 +197,7 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
         ) : (
           <p className="text-sm text-muted">No thesis yet.</p>
         )}
+        {proposedThesis && <ProposedThesis draft={proposedThesis} />}
         {theses.length > 1 && (
           <details className="text-sm">
             <summary className="cursor-pointer text-muted">Earlier versions ({theses.length - 1})</summary>

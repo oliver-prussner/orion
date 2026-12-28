@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
+import { THESIS_METRICS } from "@/core/theses/structure";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { MIN_FOR_RATE, sourceTrackRecord } from "@/core/research/source-track-record";
 import { loadDailyDigest } from "@/core/automations/digest-load";
@@ -257,14 +259,15 @@ const getValuations = defineTool({
 const getJournal = defineTool({
   name: "get_journal",
   title: "Thesis, decisions and notes",
-  description: "For one security: every thesis version (with what would change ollie's mind), the investment decisions log and working notes.",
+  description: "For one security: every thesis version (with what would change ollie's mind), a proposed thesis still waiting for ollie (not a thesis yet), the investment decisions log and working notes.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
     const sec = await resolveSecurity(ctx, security);
     const repo = journalRepository(ctx.db, ctx.userId);
     const [theses, decisions, notes] = await Promise.all([repo.thesisHistory(sec.id), repo.decisions(sec.id), repo.notes(sec.id)]);
-    return { security: label(sec), name: sec.name, theses, decisions, notes, link: `${ctx.origin}/research/security/${sec.id}` };
+    const proposedTheses = await thesisDraftsRepository(ctx.db, ctx.userId).pending(sec.id);
+    return { security: label(sec), name: sec.name, theses, proposedTheses, decisions, notes, link: `${ctx.origin}/research/security/${sec.id}` };
   },
 });
 
@@ -1354,6 +1357,58 @@ const saveLinkDrafts = defineTool({
   },
 });
 
+const PillarInput = z.object({
+  title: z.string().trim().min(1).max(200).describe("One reason the thesis works, short."),
+  killCriteria: z.string().trim().min(1).max(2000).describe("What would make ollie give this pillar up: something that can be seen to have happened, with a number or date where there is one."),
+  indicators: z
+    .array(
+      z.discriminatedUnion("kind", [
+        z.object({
+          kind: z.literal("metric"),
+          label: z.string().trim().min(1).max(200),
+          metric: z.enum(THESIS_METRICS.map((m) => m.code) as [string, ...string[]]).describe("Orion checks these itself from stored statements, prices and short positions."),
+          comparator: z.enum(["at_least", "at_most"]),
+          threshold: z.string().regex(/^-?\d+(\.\d+)?$/).describe("Ratios as fractions (0.15 is 15%); short_interest and management_hit_rate as percentages (12.5 is 12.5%)."),
+        }),
+        z.object({ kind: z.literal("manual"), label: z.string().trim().min(1).max(200).describe("A check ollie records, when no metric fits.") }),
+      ]),
+    )
+    .max(DRAFT_INDICATORS),
+});
+
+const saveThesisDraft = defineTool({
+  name: "save_thesis_draft",
+  title: "Propose a thesis for a company",
+  description:
+    "Proposes a thesis for one company as a draft: why to own it or not, what would change ollie's mind, when to sell, and 1 to 3 pillars with kill criteria the daily event pass can test news against. Read get_research, get_valuations and get_journal first: use only facts and figures found there, and say which are guidance or judgement. Leave conviction to ollie. The company needs published research. Nothing becomes a thesis until ollie saves it; a newer proposal replaces one still waiting.",
+  input: z.object({
+    security: SecurityRef,
+    statement: z.string().trim().min(1).max(4000),
+    wouldChangeMyMind: z.string().trim().min(1).max(4000),
+    sellConditions: z.string().trim().min(1).max(4000).optional(),
+    pillars: z.array(PillarInput).min(1).max(DRAFT_PILLARS),
+  }),
+  readOnly: false,
+  async run(ctx, { security, ...input }) {
+    const sec = await resolveSecurity(ctx, security);
+    let result;
+    try {
+      result = await thesisDraftsRepository(ctx.db, ctx.userId).create({ securityId: sec.id, ...input }, "Claude via the Orion connector", today(ctx));
+    } catch (error) {
+      if (error instanceof ThesisDraftError) throw new ToolInputError(`Nothing was saved. ${error.message}`);
+      throw error;
+    }
+    return {
+      saved: "draft",
+      security: label(sec),
+      draftId: result.draft.id,
+      replacedWaitingDraft: result.replaced,
+      nextStep: "ollie reads it and saves it as their thesis, or discards it. Until then it is not a thesis.",
+      reviewAt: `${ctx.origin}/research#thesis-drafts`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   listSignals,
   listSignalsToReview,
@@ -1388,5 +1443,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getScoreInstructions,
   saveScoreDraft,
   saveLinkDrafts,
+  saveThesisDraft,
 ] as unknown as readonly OrionTool[];
 

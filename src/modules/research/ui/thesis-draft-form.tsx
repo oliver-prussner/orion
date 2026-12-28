@@ -1,0 +1,27 @@
+"use client";
+
+import { useActionState } from "react";
+import { decideThesisDraftAction, type ThesisDraftState } from "./thesis-draft-actions";
+
+const INITIAL: ThesisDraftState = { status: "idle", message: "" };
+
+/** Save or discard one proposed thesis. */
+export function ThesisDraftDecision({ draftId }: { draftId: string }) {
+  const [state, action, pending] = useActionState(decideThesisDraftAction, INITIAL);
+  return (
+    <form action={action} aria-label="Decide on this proposed thesis" className="flex flex-wrap items-center gap-3 text-sm">
+      <input type="hidden" name="draftId" value={draftId} />
+      <button type="submit" name="decision" value="save" disabled={pending} className="rounded border border-border px-3 py-1.5 disabled:opacity-60">
+        Save as my thesis
+      </button>
+      <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
+        Discard
+      </button>
+      {state.message && (
+        <span role="status" className={state.status === "error" ? "text-red-600" : undefined}>
+          {state.message}
+        </span>
+      )}
+    </form>
+  );
+}
