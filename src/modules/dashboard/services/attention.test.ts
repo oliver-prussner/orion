@@ -29,7 +29,7 @@ describe("missingEntryItems", () => {
   it("puts an account's missing dividends on one line that links to Income, and names each split", () => {
     const later = { ...dividend, exDate: plainDate("2026-11-02"), payDate: plainDate("2026-11-20") };
     expect(missingEntryItems(snapshot(), [dividend, later, { securityId: "s1", type: "split", exDate: plainDate("2026-10-01") }])).toEqual([
-      { kind: "missing-entry", tag: "Update", title: "Record the XYZ share split", detail: "Main held 200 units on 1 Oct, and the split is not recorded.", href: "/portfolio" },
+      { kind: "missing-entry", tag: "Update", title: "Record the XYZ share split", detail: "Main held 200 units on 1 Oct, and the split is not recorded.", href: "/portfolio/trades" },
       { kind: "missing-entry", tag: "Update", title: "Record 2 dividends you were paid", detail: "XYZ 2 in Main. One button records them all.", href: "/portfolio/income#missing-dividends" },
     ]);
     expect(missingEntryItems(snapshot(), [dividend])[0]!.title).toBe("Record a dividend you were paid");
@@ -48,8 +48,8 @@ describe("brokenThesisItems", () => {
         { securityId: "s1", ticker: "AAA", pillars: ["Debt falls", "Volumes grow"] },
       ]),
     ).toEqual([
-      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning AAA has failed", detail: "Debt falls; Volumes grow. Decide whether the case still holds.", href: "/research/security/s1#thesis" },
-      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning ZZZ has failed", detail: "Margins expand. Decide whether the case still holds.", href: "/research/security/s2#thesis" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning AAA has failed", detail: "Debt falls; Volumes grow. Decide whether the case still holds.", href: "/research/security/s1?show=notes#thesis" },
+      { kind: "thesis-broken", tag: "Decide", title: "A reason for owning ZZZ has failed", detail: "Margins expand. Decide whether the case still holds.", href: "/research/security/s2?show=notes#thesis" },
     ]);
   });
 
@@ -81,11 +81,12 @@ describe("alertItems", () => {
 
 describe("draftItems", () => {
   it("asks for each kind of waiting draft once", () => {
-    expect(draftItems({ theses: [], scores: 0, research: [] })).toEqual([]);
-    const one = draftItems({ theses: ["XYZ"], scores: 1, research: [{ ticker: "ABC", versionId: "v1" }] });
+    expect(draftItems({ trades: 0, theses: [], scores: 0, research: [] })).toEqual([]);
+    expect(draftItems({ trades: 2, theses: [], scores: 0, research: [] })).toMatchObject([{ tag: "Update", title: "2 CommSec trades to add", href: "/portfolio/trades" }]);
+    const one = draftItems({ trades: 0, theses: ["XYZ"], scores: 1, research: [{ ticker: "ABC", versionId: "v1" }] });
     expect(one.map((i) => i.title)).toEqual(["Your reasons for XYZ are drafted", "One proposed score to accept", "New research on ABC to read and publish"]);
     expect(one[2]!.href).toBe("/research/v1");
-    const many = draftItems({ theses: ["XYZ", "ABC"], scores: 3, research: [{ ticker: "ABC", versionId: "v1" }, { ticker: "DEF", versionId: "v2" }] });
+    const many = draftItems({ trades: 0, theses: ["XYZ", "ABC"], scores: 3, research: [{ ticker: "ABC", versionId: "v1" }, { ticker: "DEF", versionId: "v2" }] });
     expect(many.map((i) => i.title)).toEqual(["2 sets of reasons to own are drafted", "3 proposed scores to accept", "2 research reports to read and publish"]);
     expect(many[2]!.href).toBe("/research");
   });

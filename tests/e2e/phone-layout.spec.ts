@@ -10,6 +10,8 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 const PAGES = [
   "/",
   "/portfolio",
+  "/portfolio/trades",
+  "/portfolio/performance",
   "/portfolio/opportunities",
   "/portfolio/stress-test",
   "/portfolio/fit",
@@ -74,12 +76,19 @@ test("a company page has jump links to its sections and to its valuation", async
     await sql.end();
   }
   await page.goto(`/research/security/${id}`);
-  const nav = page.getByRole("navigation", { name: "On this page" });
-  await nav.getByRole("link", { name: "Bear case" }).click();
+  const parts = page.getByRole("navigation", { name: "Parts of this company" });
+  await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("there is no valuation");
+  await parts.getByRole("link", { name: "Research" }).click();
+  await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Case against" }).click();
   await expect(page).toHaveURL(/#bear-case$/);
-  await expect(page.getByRole("heading", { name: "Independent bear case" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "The case against" })).toBeInViewport();
   await expect(page.getByText("No research yet.").getByRole("link", { name: "Research page" })).toHaveAttribute("href", "/research");
-  await nav.getByRole("link", { name: "Valuation" }).click();
+  // An address from before the screen was split still opens at its section.
+  await page.goto(`/research/security/${id}#notes`);
+  await expect(parts.getByRole("link", { name: "My notes" })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeInViewport();
+  await parts.getByRole("link", { name: "Value" }).click();
+  await page.getByRole("list", { name: "Valuation" }).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/valuation\\?security=${id}$`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

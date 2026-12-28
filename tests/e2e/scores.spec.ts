@@ -18,7 +18,7 @@ test("a quality score is saved from judgements and shown with its grade (D-041)"
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=scores`);
   const section = page.getByRole("region", { name: "Scores" });
   await expect(section).toContainText("No scores yet.");
   await section.getByText("Score quality", { exact: true }).click();
@@ -47,7 +47,7 @@ test("an opportunity score says what Orion cannot measure yet and saves the judg
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=scores`);
   const section = page.getByRole("region", { name: "Scores" });
   await section.getByText("Score opportunity", { exact: true }).click();
   // No valuation or prices: each measured factor says why it is missing.

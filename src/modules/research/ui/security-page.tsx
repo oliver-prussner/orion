@@ -35,6 +35,10 @@ import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
 import { ScoresSection } from "./scores-section";
 import { TimelineSection } from "./timeline-section";
+import { COMPANY_PARTS, companyPartHref, parseCompanyPart, type CompanySection } from "@/lib/company-links";
+import { Fold, LinkRow, List, TabBar } from "@/lib/ui/kit";
+import { CompanyHeader, CompanyOverview } from "./company-overview";
+import { OpenPart } from "./open-part";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
@@ -43,31 +47,33 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  * Holdings and watchlist items link here by security id.
  */
 
-/** Jump links to the page's sections (each section's heading id). */
-const ON_THIS_PAGE: readonly (readonly [string, string])[] = [
-  ["price", "Price"],
-  ["scores", "Scores"],
-  ["research", "Research"],
-  ["thesis", "Thesis"],
-  ["bear-case", "Bear case"],
-  ["runway", "Cash runway"],
-  ["credibility", "Credibility"],
-  ["decisions", "Decisions"],
+const RESEARCH_SECTIONS = [
+  ["research", "Reports"],
+  ["bear-case", "Case against"],
+  ["what-changed", "What changed"],
+  ["runway", "Cash"],
+  ["credibility", "Management"],
   ["relationships", "Links"],
-  ["forecasts-vs-results", "Forecasts"],
-  ["reported-results", "Results"],
-  ["lessons", "Lessons"],
+] as const;
+
+const NOTES_SECTIONS = [
+  ["thesis", "Why I own it"],
+  ["decisions", "Decisions"],
+  ["notes", "Notes"],
   ["idea-pipeline", "Idea"],
   ["bias-checks", "Bias checks"],
-  ["predictions", "Predictions"],
-  ["notes", "Notes"],
-];
+] as const;
 
-export function ResearchSecurityPage({ params }: { params: Promise<{ securityId: string }> }) {
+interface PageProps {
+  params: Promise<{ securityId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}
+
+export function ResearchSecurityPage(props: PageProps) {
   return (
     <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
-        <SecurityContent params={params} />
+        <SecurityContent {...props} />
       </Suspense>
     </section>
   );
@@ -75,9 +81,10 @@ export function ResearchSecurityPage({ params }: { params: Promise<{ securityId:
 
 const ACTION_LABELS = { buy: "Buy", sell: "Sell", hold: "Hold", watch: "Watch", pass: "Pass" } as const;
 
-async function SecurityContent({ params }: { params: Promise<{ securityId: string }> }) {
+async function SecurityContent({ params, searchParams }: PageProps) {
   await connection();
   const { securityId } = await params;
+  const part = parseCompanyPart((await searchParams).show);
   if (!databaseConfigured() || !z.uuid().safeParse(securityId).success) notFound();
   const ctx = await requireUserDb();
   if (!ctx.ok) return <p className="text-sm text-muted">{ctx.message}</p>;
@@ -121,216 +128,256 @@ async function SecurityContent({ params }: { params: Promise<{ securityId: strin
   };
 
   return (
-    <article className="flex flex-col gap-8">
-      <header className="flex flex-col gap-2">
-        <Link href="/research" className="text-sm text-muted underline">
-          Research library
-        </Link>
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
-          {report?.security.name ?? security.name} <span className="text-base font-normal text-muted">{report?.security.exchange ? `${report.security.exchange}: ` : ""}{security.ticker}</span>
-        </h1>
-        <CoverageLine securityId={securityId} coverage={coverage} />
-        <nav aria-label="On this page" className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
-          {ON_THIS_PAGE.map(([id, label]) => (
-            <a key={id} href={`#${id}`} className="text-muted underline hover:text-foreground">
-              {label}
-            </a>
-          ))}
-          <Link href={`/valuation?security=${securityId}`} className="text-muted underline hover:text-foreground">
-            Valuation
-          </Link>
-        </nav>
-      </header>
+    <article className="flex flex-col gap-6">
+      <OpenPart securityId={securityId} part={part} />
+      <CompanyHeader db={db} userId={user.id} security={security} name={report?.security.name ?? security.name} today={today} />
+      <TabBar label="Parts of this company" tabs={COMPANY_PARTS.map((p) => ({ href: companyPartHref(securityId, p.id), label: p.label, current: p.id === part }))} />
 
-      <PriceSection db={db} userId={user.id} security={security} today={today} />
-
-      <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
-
-      <ScoresSection db={db} userId={user.id} securityId={securityId} />
-
-      <section aria-labelledby="research" className="flex flex-col gap-2">
-        <h2 id="research" className="text-lg font-semibold">
-          Research
-        </h2>
-        {versions.length === 0 ? (
-          <p className="text-sm text-muted">
-            No research yet. Make instructions and import a file on the{" "}
-            <Link href="/research" className="underline">
-              Research page
-            </Link>
-            .
-          </p>
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {versions.map((v) => (
-              <li key={v.id}>
-                <Link href={`/research/${v.id}`} className="underline">
-                  Version {v.versionNumber}
-                </Link>{" "}
-                <span className="text-muted">
-                  {v.status === "published" ? `published ${v.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {v.asOf}
-                  {v.reviewDueOn ? ` · review by ${v.reviewDueOn}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="thesis" className="flex flex-col gap-3">
-        <h2 id="thesis" className="text-lg font-semibold">
-          Thesis
-        </h2>
-        {current ? (
-          <div className="flex flex-col gap-1 card p-4 text-sm">
-            <p className="text-xs text-muted">
-              Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)}
-              {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
-            </p>
-            <p className="whitespace-pre-wrap">{current.statement}</p>
-            <p className="whitespace-pre-wrap">
-              <span className="font-medium">Would change my mind: </span>
-              {current.wouldChangeMyMind}
-            </p>
-            {structure && <ThesisStructure thesisId={current.id} state={structure} sellConditions={current.sellConditions} />}
-          </div>
-        ) : (
-          <p className="text-sm text-muted">No thesis yet.</p>
-        )}
-        {proposedThesis && <ProposedThesis draft={proposedThesis} />}
-        {theses.length > 1 && (
-          <details className="text-sm">
-            <summary className="cursor-pointer text-muted">Earlier versions ({theses.length - 1})</summary>
-            <ol className="mt-2 flex flex-col gap-2">
-              {theses.slice(1).map((t) => (
-                <li key={t.id}>
-                  <span className="text-xs text-muted">
-                    Version {t.versionNumber} · {t.createdAt.toISOString().slice(0, 10)}
-                  </span>
-                  <p className="whitespace-pre-wrap">{t.statement}</p>
-                  <p className="whitespace-pre-wrap text-muted">Would change my mind: {t.wouldChangeMyMind}</p>
-                </li>
-              ))}
-            </ol>
-          </details>
-        )}
-        <ThesisForm
-          links={links}
-          pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
-          metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
-          sellConditions={current?.sellConditions ?? ""}
-          conviction={current?.conviction ? String(current.conviction) : ""}
+      {part === "overview" && (
+        <CompanyOverview
+          db={db}
+          userId={user.id}
+          securityId={securityId}
+          today={today}
+          published={published}
+          draftVersionId={versions[0]?.status === "draft" ? versions[0].id : null}
+          thesis={current && { statement: current.statement, health: structure?.health ?? null }}
+          thesisProposed={proposedThesis !== undefined}
         />
-      </section>
+      )}
 
-      <section aria-labelledby="bear-case" className="flex flex-col gap-3">
-        <h2 id="bear-case" className="text-lg font-semibold">
-          Independent bear case
-        </h2>
-        <p className="text-sm text-muted">
-          The strongest case against owning this stock, written in a separate Claude chat that has not seen your research. A buy needs a published bear case from the last{" "}
-          {bearCaseMaxAge} days{policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
-        </p>
-        {bearCases.length > 0 && (
-          <ul className="flex flex-col gap-1 text-sm">
-            {bearCases.map((b) => (
-              <li key={b.id}>
-                <Link href={`/research/bear-case/${b.id}`} className="underline">
-                  Bear case {b.versionNumber}
-                </Link>{" "}
-                <span className="text-muted">
-                  {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
-                  {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <BearCaseInstructionsForm securityId={securityId} />
-        <BearCaseImportForm securityId={securityId} />
-      </section>
+      {part === "research" && (
+        <>
+          <OnThisPage sections={RESEARCH_SECTIONS} />
+            <section aria-labelledby="research" className="flex flex-col gap-2">
+              <h2 id="research" className="text-lg font-semibold">
+                Research
+              </h2>
+              {versions.length === 0 ? (
+                <p className="text-sm text-muted">
+                  No research yet. Make instructions and import a file on the{" "}
+                  <Link href="/research" className="underline">
+                    Research page
+                  </Link>
+                  .
+                </p>
+              ) : (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {versions.map((v) => (
+                    <li key={v.id}>
+                      <Link href={`/research/${v.id}`} className="underline">
+                        Version {v.versionNumber}
+                      </Link>{" "}
+                      <span className="text-muted">
+                        {v.status === "published" ? `published ${v.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {v.asOf}
+                        {v.reviewDueOn ? ` · review by ${v.reviewDueOn}` : ""}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
 
-      <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
+            <section aria-labelledby="bear-case" className="flex flex-col gap-3">
+              <h2 id="bear-case" className="text-lg font-semibold">
+                The case against
+              </h2>
+              <p className="text-sm text-muted">
+                The strongest case against owning this stock, written in a separate Claude chat that has not seen your research. A buy needs a published bear case from the last{" "}
+                {bearCaseMaxAge} days{policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
+              </p>
+              {bearCases.length > 0 && (
+                <ul className="flex flex-col gap-1 text-sm">
+                  {bearCases.map((b) => (
+                    <li key={b.id}>
+                      <Link href={`/research/bear-case/${b.id}`} className="underline">
+                        Bear case {b.versionNumber}
+                      </Link>{" "}
+                      <span className="text-muted">
+                        {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
+                        {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <Fold summary={bearCases.length === 0 ? "Get a case against" : "Get a new case against"}>
+              <BearCaseInstructionsForm securityId={securityId} />
+                <BearCaseImportForm securityId={securityId} />
+            </Fold>
+            </section>
 
-      <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
+            <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
+            <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
+            <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
+            <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
+            <section aria-labelledby="coverage" className="flex flex-col gap-2">
+              <h2 id="coverage" className="text-lg font-semibold">
+                How closely Orion follows it
+              </h2>
+              <CoverageLine securityId={securityId} coverage={coverage} />
+            </section>
+        </>
+      )}
 
-      <section aria-labelledby="decisions" className="flex flex-col gap-3">
-        <h2 id="decisions" className="text-lg font-semibold">
-          Decisions
-        </h2>
-        {decisions.length === 0 ? (
-          <p className="text-sm text-muted">No decisions recorded.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Decisions, newest first</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3 font-normal">Date</th>
-                <th className="py-1 pr-3 font-normal">Decision</th>
-                <th className="py-1 pr-3 font-normal">Reasons</th>
-                <th className="py-1 font-normal">Relied on</th>
-              </tr>
-            </thead>
-            <tbody>
-              {decisions.map((d) => (
-                <tr key={d.id} className="border-t border-border align-top">
-                  <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
-                  <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
-                  <td className="py-1 pr-3 whitespace-pre-wrap">
-                    {d.reasons}
-                    {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
-                    {d.gateOverrideReason && <span className="mt-1 block text-xs text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
-                  </td>
-                  <td className="py-1 text-muted">
-                    {versionLabel(d.researchVersionId)}
-                    {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-        <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
-      </section>
+      {part === "value" && (
+        <>
+          <ValuationLink securityId={securityId} />
+          <PriceSection db={db} userId={user.id} security={security} today={today} />
+            <RetrospectiveSection
+              db={db}
+              userId={user.id}
+              securityId={securityId}
+              currency={security.currency}
+              today={today}
+              decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
+            />
+          <PredictionsSection db={db} userId={user.id} securityId={securityId} />
+        </>
+      )}
 
-      <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
+      {part === "scores" && <ScoresSection db={db} userId={user.id} securityId={securityId} />}
 
-      <RetrospectiveSection
-        db={db}
-        userId={user.id}
-        securityId={securityId}
-        currency={security.currency}
-        today={today}
-        decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
-      />
+      {part === "notes" && (
+        <>
+          <OnThisPage sections={NOTES_SECTIONS} />
+            <section aria-labelledby="thesis" className="flex flex-col gap-3">
+              <h2 id="thesis" className="text-lg font-semibold">
+                Your reasons for owning it
+              </h2>
+              {current ? (
+                <div className="flex flex-col gap-1 card p-4 text-sm">
+                  <p className="text-xs text-muted">
+                    Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)}
+                    {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
+                  </p>
+                  <p className="whitespace-pre-wrap">{current.statement}</p>
+                  <p className="whitespace-pre-wrap">
+                    <span className="font-medium">Would change my mind: </span>
+                    {current.wouldChangeMyMind}
+                  </p>
+                  {structure && <ThesisStructure thesisId={current.id} state={structure} sellConditions={current.sellConditions} />}
+                </div>
+              ) : (
+                <p className="text-sm text-muted">Not written yet. Say why you own it and what would change your mind, before the price does it for you.</p>
+              )}
+              {proposedThesis && <ProposedThesis draft={proposedThesis} />}
+              {theses.length > 1 && (
+                <details className="text-sm">
+                  <summary className="cursor-pointer text-muted">Earlier versions ({theses.length - 1})</summary>
+                  <ol className="mt-2 flex flex-col gap-2">
+                    {theses.slice(1).map((t) => (
+                      <li key={t.id}>
+                        <span className="text-xs text-muted">
+                          Version {t.versionNumber} · {t.createdAt.toISOString().slice(0, 10)}
+                        </span>
+                        <p className="whitespace-pre-wrap">{t.statement}</p>
+                        <p className="whitespace-pre-wrap text-muted">Would change my mind: {t.wouldChangeMyMind}</p>
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
+              <Fold summary={current ? "Change your reasons" : "Write your reasons"}>
+            <ThesisForm
+                links={links}
+                pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
+                metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
+                sellConditions={current?.sellConditions ?? ""}
+                conviction={current?.conviction ? String(current.conviction) : ""}
+              />
+            </Fold>
+            </section>
 
-      <IdeaSection db={db} userId={user.id} securityId={securityId} today={today} />
-      <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
+            <section aria-labelledby="decisions" className="flex flex-col gap-3">
+              <h2 id="decisions" className="text-lg font-semibold">
+                Decisions
+              </h2>
+              {decisions.length === 0 ? (
+                <p className="text-sm text-muted">No decisions recorded.</p>
+              ) : (
+                <table className="w-full text-left text-sm">
+                  <caption className="sr-only">Decisions, newest first</caption>
+                  <thead className="text-muted">
+                    <tr>
+                      <th className="py-1 pr-3 font-normal">Date</th>
+                      <th className="py-1 pr-3 font-normal">Decision</th>
+                      <th className="py-1 pr-3 font-normal">Reasons</th>
+                      <th className="py-1 font-normal">Relied on</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {decisions.map((d) => (
+                      <tr key={d.id} className="border-t border-border align-top">
+                        <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
+                        <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
+                        <td className="py-1 pr-3 whitespace-pre-wrap">
+                          {d.reasons}
+                          {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
+                          {d.gateOverrideReason && <span className="mt-1 block text-xs text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
+                        </td>
+                        <td className="py-1 text-muted">
+                          {versionLabel(d.researchVersionId)}
+                          {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              <Fold summary="Record a decision">
+              <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
+            </Fold>
+            </section>
 
-      <PredictionsSection db={db} userId={user.id} securityId={securityId} />
+            <section aria-labelledby="notes" className="flex flex-col gap-3">
+              <h2 id="notes" className="text-lg font-semibold">
+                Notes
+              </h2>
+              <ul className="flex flex-col gap-2 text-sm">
+                {notes.map((n) => (
+                  <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
+                    <div>
+                      <span className="text-xs text-muted">{n.createdAt.toISOString().slice(0, 10)}</span>
+                      <p className="whitespace-pre-wrap">{n.body}</p>
+                    </div>
+                    <form action={deleteNoteAction}>
+                      <input type="hidden" name="noteId" value={n.id} />
+                      <button type="submit" className="text-xs text-muted underline hover:text-negative">
+                        Delete
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+              <NoteForm securityId={securityId} />
+            </section>
 
-      <section aria-labelledby="notes" className="flex flex-col gap-3">
-        <h2 id="notes" className="text-lg font-semibold">
-          Notes
-        </h2>
-        <ul className="flex flex-col gap-2 text-sm">
-          {notes.map((n) => (
-            <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
-              <div>
-                <span className="text-xs text-muted">{n.createdAt.toISOString().slice(0, 10)}</span>
-                <p className="whitespace-pre-wrap">{n.body}</p>
-              </div>
-              <form action={deleteNoteAction}>
-                <input type="hidden" name="noteId" value={n.id} />
-                <button type="submit" className="text-xs text-muted underline hover:text-negative">
-                  Delete
-                </button>
-              </form>
-            </li>
-          ))}
-        </ul>
-        <NoteForm securityId={securityId} />
-      </section>
+          <IdeaSection db={db} userId={user.id} securityId={securityId} today={today} />
+          <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
+        </>
+      )}
     </article>
+  );
+}
+
+/** Jump links to the sections of a long part (each section's heading id). */
+function OnThisPage({ sections }: { sections: readonly (readonly [CompanySection, string])[] }) {
+  return (
+    <nav aria-label="On this page" className="flex flex-wrap gap-x-4 text-sm">
+      {sections.map(([id, label]) => (
+        <a key={id} href={`#${id}`} className="inline-flex min-h-8 items-center font-semibold text-accent">
+          {label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
+function ValuationLink({ securityId }: { securityId: string }) {
+  return (
+    <List label="Valuation">
+      <LinkRow href={`/valuation?security=${securityId}`} title="Valuation" detail="What Orion thinks it is worth, and why" />
+    </List>
   );
 }

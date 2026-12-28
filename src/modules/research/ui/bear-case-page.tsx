@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
@@ -47,7 +48,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
   return (
     <article className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <Link href={`/research/security/${b.securityId}#bear-case`} className="text-sm text-muted underline">
+        <Link href={companyHref(b.securityId, "bear-case")} className="text-sm text-muted underline">
           {security ? `${security.name} (${security.exchangeCode}: ${security.ticker})` : "Back"}
         </Link>
         <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">Bear case {b.versionNumber}</h1>

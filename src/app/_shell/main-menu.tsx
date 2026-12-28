@@ -36,13 +36,19 @@ export function BottomBar() {
   if (hidesMenu(pathname)) return null;
   const active = activePlace(pathname);
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card px-1.5 pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/85 px-1.5 backdrop-blur-lg pb-[env(safe-area-inset-bottom)] md:hidden">
+      {/* The marker slides to the place you tapped. */}
+      <span
+        aria-hidden
+        className="absolute top-1 left-1.5 -z-10 h-12 rounded-lg bg-surface transition-transform duration-(--move) ease-(--ease-snap)"
+        style={{ width: `calc((100% - 0.75rem) / ${PLACES.length})`, transform: `translateX(${100 * PLACES.findIndex((p) => p.id === active)}%)` }}
+      />
       {PLACES.map((p) => (
         <Link
           key={p.id}
           href={p.href}
           aria-current={p.id === active ? "page" : undefined}
-          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${p.id === active ? "font-semibold text-accent" : "font-medium text-muted"}`}
+          className={`flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] ${p.id === active ? "font-semibold text-foreground" : "font-medium text-muted"}`}
         >
           <Icon id={p.id} />
           {p.label}
@@ -57,7 +63,7 @@ export function SideMenu() {
   const pathname = usePathname();
   if (hidesMenu(pathname)) return null;
   const active = activePlace(pathname);
-  const item = (on: boolean) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? "bg-info-surface font-semibold text-accent" : "font-medium text-muted hover:bg-surface hover:text-foreground"}`;
+  const item = (on: boolean) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? "bg-surface font-semibold text-foreground" : "font-medium text-muted hover:bg-surface hover:text-foreground"}`;
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-border bg-card px-3 py-6 md:block">
       <Link href="/" className="block px-3 pb-5 text-lg font-bold tracking-tight">

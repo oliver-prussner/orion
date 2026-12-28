@@ -482,9 +482,23 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A wrong note can take a company off the list. The note, source and decision are kept and audited, and the news stays on the company page.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
+## D-070 Movement comes from GSAP and Lenis, loaded after the page
+- **Decision:** `gsap`, `@gsap/react` and `lenis` are dependencies. One component in the shell (`src/app/_shell/motion.tsx`) loads them once the page works, and never when the device asks for less motion. A screen opts in with `data-motion`; sections rise as they scroll into view. Simple cases stay in CSS. Figures never count up, because a figure on its way to the right one is a wrong figure. Lenis runs only with a mouse: a phone's own scrolling is already smooth. React Bits components are not copied.
+- **Why:** ollie asked for these libraries on 2026-12-29 so that Orion feels polished. Lenis is MIT. GSAP uses GreenSock's own no-charge licence: an ordinary dependency under D-043, its code is not copied into the repository. React Bits is MIT with the Commons Clause, which forbids passing its components on, and this repository is public, so any effect wanted from it is written here.
+- **Alternatives:** CSS only (smaller, and enough for most of it, but not what ollie asked for); ScrollTrigger (18 KB more, and an IntersectionObserver does what is needed).
+- **Trade-offs:** About 120 KB more JavaScript before compression, after the page works. GSAP's licence is not a standard open-source one: read it again before Orion is ever sold.
+- **Date:** 2026-12-29. **Status:** Decided (ollie's request; easy to remove, since every page is complete without it).
+
 ## D-071 A new company's whole case can be accepted with one button
 - **Decision:** When Claude has drafted everything a new company needs (research, valuation, bear case, quality and opportunity scores), Discover shows it as one card under "New companies ready for you": the summary, the value per share in each case beside the last price, the case against it, and links to every part. "Accept it all as mine" publishes the research and bear case and saves the valuation and scores as ollie's own, in that order, with the newest stored price. Orion then shows its verdict, and ollie records what they decide. Only the drafts on the card are saved; an update to research already published still goes through its review page, because it must say what changed.
 - **Why:** Orion's monthly search opens up to 15 new companies. Each case has five drafts in four different places, so reviewing one took many screens. The score and thesis drafts already have a "Save all" button for the same reason (D-035, D-064).
 - **Alternatives:** Publish automatically (breaks D-035, drafts only); keep the five separate forms (cases would pile up unread).
 - **Trade-offs:** It is easier to accept a case without checking it. The card leads with the value, the price and the case against, the records say "accepted as proposed", and every part can be replaced by a newer version.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-072 Orion looks dark and precise, and moves in under a quarter of a second
+- **Decision:** One look for every screen, picked by ollie from three playable ones: near-black, thin lines instead of shadows, square-ish corners, Geist for words and Geist Mono for figures. Ice blue means "waiting for you" and nothing else. Dark is the default; "Match my phone" on the More screen adds the daylight version. Taps answer in 90 ms, things move in 160 ms, digits roll in 220 ms and charts draw in 450 ms, with a fast start and no bounce. The values are in `globals.css`; the shared pieces are in `src/lib/ui`. Digits roll only when ollie changes a period or a scenario, never when a screen opens and never while a finger drags along a chart.
+- **Why:** Orion is mostly figures checked quickly on a phone. Rolling on a change shows that the figure moved, and which way; counting up on opening would show wrong amounts first.
+- **Alternatives:** A paper look with serif headlines and a stamp; a deep teal look with springs; following the phone's light or dark setting from the start (the dark look is what ollie picked).
+- **Trade-offs:** Two fonts to download (built into Orion, free under the Open Font License). Changes D-069 (it used the system font) and narrows D-070 (figures never moved at all). Websites on an iPhone cannot vibrate, so the press has to be seen, not felt.
+- **Date:** 2026-12-29. **Status:** Decided (ollie's pick, 2026-12-29).

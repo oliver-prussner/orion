@@ -1,13 +1,14 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured } from "@/core/db/server";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { longDate, shortDate } from "@/lib/ui/dates";
-import { Empty, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
+import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
@@ -42,8 +43,8 @@ function Loading() {
   return (
     <div className="mt-4 flex flex-col gap-4">
       <p className="text-muted">Loading…</p>
-      <div aria-hidden className="h-36 rounded-2xl bg-surface" />
-      <div aria-hidden className="h-48 rounded-2xl bg-surface" />
+      <div aria-hidden className="waiting h-36" />
+      <div aria-hidden className="waiting h-48" />
     </div>
   );
 }
@@ -92,7 +93,7 @@ function PortfolioHero({ data }: { data: DashboardData }) {
       <Section title="Your portfolio" id="portfolio">
         <Empty
           action={
-            <Link className="btn-primary" href="/portfolio">
+            <Link className="btn-primary" href="/portfolio/trades">
               Add your account
             </Link>
           }
@@ -107,7 +108,7 @@ function PortfolioHero({ data }: { data: DashboardData }) {
       <h2 id="portfolio" className="sr-only">
         Your portfolio
       </h2>
-      <Link href="/portfolio" className="block rounded-2xl bg-hero p-5 text-hero-foreground">
+      <Link href="/portfolio" className="block card p-[1.125rem]">
         {data.totals.length === 0 ? <p>Your holdings can&apos;t be worked out yet. See the first thing to do.</p> : data.totals.map((t) => <HeroTotals key={t.currency} t={t} data={data} />)}
       </Link>
     </section>
@@ -119,47 +120,28 @@ function HeroTotals({ t, data }: { t: CurrencyTotals; data: DashboardData }) {
   const dates = [...new Set(data.snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).flatMap((h) => (h.price ? [h.price.date] : []))))].sort();
   if (s.priced === 0) {
     return (
-      <div className="border-t border-hero-muted/30 pt-4 first:border-0 first:pt-0">
-        <p className="text-sm text-hero-muted">Your portfolio</p>
+      <div className="border-t border-border pt-4 first:border-0 first:pt-0">
+        <p className="text-sm text-muted">Your portfolio</p>
         <p className="mt-1">{s.holdings === 0 ? "No shares held right now." : "Waiting for prices. They arrive overnight."}</p>
       </div>
     );
   }
   return (
-    <div className="mt-4 border-t border-hero-muted/30 pt-4 first:mt-0 first:border-0 first:pt-0">
-      <p className="text-sm text-hero-muted">Your portfolio{dates.length > 0 && ` at the ${shortDate(dates.at(-1)!, data.asOf)} close`}</p>
-      <p className="mt-1 text-[2rem] leading-tight font-bold tracking-tight tabular-nums">
-        ${grouped(s.pricedValue, 0)} <span className="text-base font-medium text-hero-muted">{t.currency}</span>
-      </p>
-      <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
-        <div>
-          <dt className="text-sm text-hero-muted">This week</dt>
-          <dd className="mt-0.5 font-semibold">{week ? <Gain amount={week.change} fraction={week.fraction} /> : <span className="font-normal text-hero-muted">Not known yet</span>}</dd>
-        </div>
-        <div>
-          <dt className="text-sm text-hero-muted">Since you bought</dt>
-          <dd className="mt-0.5 font-semibold">
-            <Gain amount={s.unrealisedGain} fraction={s.unrealisedReturn} />
-          </dd>
-        </div>
-      </dl>
-      {!s.complete && (
-        <p className="mt-3 text-sm text-hero-muted">
-          {s.priced} of {s.holdings} holdings have a price. The rest are left out.
-        </p>
-      )}
-    </div>
+    <HeroValue
+      label={`Your portfolio${dates.length > 0 ? ` at the ${shortDate(dates.at(-1)!, data.asOf)} close` : ""}`}
+      value={`$${grouped(s.pricedValue, 0)}`}
+      unit={t.currency}
+      figures={[
+        week ? { label: "This week", ...gain(week.change, week.fraction) } : { label: "This week", text: "Not known yet", tone: "unknown" },
+        { label: "Since you bought", ...gain(s.unrealisedGain, s.unrealisedReturn) },
+      ]}
+      note={s.complete ? null : `${s.priced} of ${s.holdings} holdings have a price. The rest are left out.`}
+    />
   );
 }
 
-function Gain({ amount, fraction }: { amount: CurrencyTotals["summary"]["unrealisedGain"]; fraction: CurrencyTotals["summary"]["unrealisedReturn"] }) {
-  const colour = amount.isZero() ? "" : amount.isNegative() ? "text-hero-negative" : "text-hero-positive";
-  return (
-    <span className={colour}>
-      {amount.isNegative() ? "−" : amount.isZero() ? "" : "+"}${grouped(amount.abs(), 0)}
-      {fraction && <span className="block text-sm font-medium">{percent(fraction)}</span>}
-    </span>
-  );
+function gain(amount: Decimal, fraction: Decimal | null): Pick<HeroFigure, "text" | "detail" | "tone"> {
+  return { text: signedDollars(amount), detail: fraction && percent(fraction), tone: amount.isZero() ? undefined : amount.isNegative() ? "down" : "up" };
 }
 
 const TAG_TONES = { Decide: "attention", Fix: "attention", Read: "info", Update: "plain", Check: "plain" } as const;
@@ -175,7 +157,9 @@ function ToDo({ items }: { items: readonly AttentionItem[] }) {
       {items.length === 0 ? (
         <Empty>Nothing to do. Orion checks prices and news every day and puts anything that needs you here.</Empty>
       ) : (
-        <Folded items={items.map(row)} shown={TODO_SHOWN} label="To do" />
+        <div className="arrive">
+          <Folded items={items.map(row)} shown={TODO_SHOWN} label="To do" />
+        </div>
       )}
     </Section>
   );
@@ -247,7 +231,7 @@ function Changes({ data }: { data: DashboardData }) {
                   "Price move, no big news"
                 )
               }
-              right={c.move && <span className={tone(c.move)}>{percent(c.move)}</span>}
+              right={c.move && <span className={`figure ${tone(c.move)}`}>{percent(c.move)}</span>}
             />
           ))}
         />
@@ -372,7 +356,7 @@ function Picks({ data }: { data: DashboardData }) {
               <ul aria-label="Other scored companies" className="mt-1 flex flex-col text-sm">
                 {others.map((c) => (
                   <li key={c.securityId}>
-                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={`/research/security/${c.securityId}#scores`}>
+                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
                       <span>
                         <span className="font-medium">{c.ticker}</span>
                         {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
@@ -404,7 +388,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <Link className="font-semibold text-accent" href={`/research/security/${c.securityId}#scores`}>
+        <Link className="font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
           Open {c.ticker}
         </Link>
         <span className="text-xs text-muted">{FOLLOWED_WORDS[c.followed]}</span>

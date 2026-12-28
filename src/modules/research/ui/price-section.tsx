@@ -1,7 +1,9 @@
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import type { getDb } from "@/core/db/server";
-import { addDays, addMonths, summarisePriceHistory, type Decimal, type DatedClose, type PlainDate } from "@/core/finance";
+import { addDays, addMonths, priceChange, summarisePriceHistory, type DatedClose, type Decimal, type PlainDate, type PriceHistorySummary } from "@/core/finance";
+import { shortDate } from "@/lib/ui/dates";
+import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -31,32 +33,27 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
   return (
     <section aria-labelledby="price" className="flex flex-col gap-4">
       <h2 id="price" className="text-lg font-semibold">
-        Key facts and price
+        Price
       </h2>
-      <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-        <Fact label="Exchange" value={security.exchangeCode} />
-        <Fact label="Type" value={TYPES[security.type] ?? security.type} />
-        <Fact label="Trading currency" value={security.currency} />
-        <Fact label="Sector" value={sectors.get(security.id) ?? "Not set (set it on Portfolio > Allocation)"} />
-        <Fact label="ISIN" value={security.isin ?? "Not recorded"} />
-        <Fact label="Status" value={security.status === "active" ? "Listed" : "Delisted"} />
-      </dl>
-
       {!summary ? (
-        <p className="text-sm text-muted">No closing prices stored yet. The nightly price sync fills these in, starting with what you hold.</p>
+        <p className="text-sm text-muted">No closing prices stored yet. The price check each night fills these in, starting with what you own.</p>
       ) : (
         <>
-          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <Fact label={`Last close (${summary.latest.date})`} value={`${summary.latest.close.toFixed(2)} ${cur}`} />
-            <Fact label={`Range since ${summary.first.date}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
-            {summary.changes.map((p) => (
-              <Fact key={p.months} label={`${p.months === 12 ? "1 year" : `${p.months} month${p.months === 1 ? "" : "s"}`} change`} value={signedPercent(p.change.fraction)} />
-            ))}
+          <PriceChart closes={history} summary={summary} currency={cur} ticker={security.ticker} today={today} />
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+            <Fact label={`Range since ${shortDate(summary.first.date, today)}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
           </dl>
-          <PriceChart closes={history} currency={cur} ticker={security.ticker} />
           <p className="text-xs text-muted">Closing prices as reported, not adjusted for splits or dividends. Changes are price moves, not total returns.</p>
         </>
       )}
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+        <Fact label="Exchange" value={security.exchangeCode} />
+        <Fact label="Type" value={TYPES[security.type] ?? security.type} />
+        <Fact label="Trading currency" value={security.currency} />
+        <Fact label="Sector" value={sectors.get(security.id) ?? "Not set. Set it under Portfolio, Where your money sits"} />
+        <Fact label="ISIN" value={security.isin ?? "Not recorded"} />
+        <Fact label="Status" value={security.status === "active" ? "Listed" : "Delisted"} />
+      </dl>
     </section>
   );
 }
@@ -75,37 +72,36 @@ function signedPercent(fraction: Decimal): string {
   return text === "0.0" || text === "-0.0" ? "0.0%" : fraction.isNegative() ? `${text}%` : `+${text}%`;
 }
 
-const WIDTH = 640;
-const HEIGHT = 200;
-const PAD = 4;
+const PERIODS: Record<number, string> = { 1: "1 month", 3: "3 months", 6: "6 months", 12: "1 year" };
 
-/** A server-rendered line of daily closes; no client JavaScript. */
-function PriceChart({ closes, currency, ticker }: { closes: readonly DatedClose[]; currency: string; ticker: string }) {
+/** The closes as a line to drag along. Everything shown is worked out here, in decimals. */
+function PriceChart({ closes, summary, currency, ticker, today }: { closes: readonly DatedClose[]; summary: PriceHistorySummary; currency: string; ticker: string; today: PlainDate }) {
   if (closes.length < 2) return null;
   const sorted = [...closes].sort((a, b) => (a.date < b.date ? -1 : 1));
-  // Pixel positions only: plotting needs floating point; no money is calculated here.
-  const values = sorted.map((c) => c.close.toNumber());
-  const min = Math.min(...values);
-  const max = Math.max(...values);
-  const span = max - min || 1;
-  const x = (i: number) => PAD + (i / (sorted.length - 1)) * (WIDTH - 2 * PAD);
-  const y = (v: number) => PAD + (1 - (v - min) / span) * (HEIGHT - 2 * PAD);
-  const points = values.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-  const first = sorted[0]!;
-  const last = sorted[sorted.length - 1]!;
-  const label = `${ticker} daily closes from ${first.date} (${first.close.toFixed(2)} ${currency}) to ${last.date} (${last.close.toFixed(2)} ${currency}), between ${min.toFixed(2)} and ${max.toFixed(2)}.`;
+  const { first, latest } = summary;
+  const periods: ChartPeriod[] = summary.changes.map((c) => ({
+    id: String(c.months),
+    label: PERIODS[c.months] ?? `${c.months} months`,
+    from: sorted.findIndex((p) => p.date === c.from.date),
+    change: signedPercent(c.change.fraction),
+    tone: toneOf(c.change.fraction),
+  }));
+  // Too new for a whole month: one period from the first price.
+  if (periods.length === 0) {
+    const fraction = first.close.isZero() ? null : priceChange(first.close, latest.close).fraction;
+    periods.push({ id: "all", label: `since ${shortDate(first.date, today)}`, from: 0, change: fraction ? signedPercent(fraction) : "–", tone: fraction ? toneOf(fraction) : undefined });
+  }
   return (
-    <figure className="flex flex-col gap-1">
-      <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={label} className="h-48 w-full text-foreground" preserveAspectRatio="none">
-        <polyline points={points} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <figcaption className="flex justify-between text-xs text-muted">
-        <span>{first.date}</span>
-        <span>
-          {min.toFixed(2)} to {max.toFixed(2)} {currency}
-        </span>
-        <span>{last.date}</span>
-      </figcaption>
-    </figure>
+    <LineChart
+      label={`${ticker} daily closes. Use the arrow keys to move along the line.`}
+      unit={currency}
+      points={sorted.map((c) => ({ day: shortDate(c.date, today), text: c.close.toFixed(2), plot: c.close.toNumber() }))}
+      periods={periods}
+      start={periods[periods.length - 1]!.id}
+    />
   );
+}
+
+function toneOf(fraction: Decimal): "up" | "down" | undefined {
+  return fraction.isZero() ? undefined : fraction.isNegative() ? "down" : "up";
 }

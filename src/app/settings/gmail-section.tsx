@@ -50,7 +50,7 @@ export function GmailSection() {
         Contract notes from Gmail
       </h2>
       <p className="mb-3 max-w-2xl text-sm">
-        A small script in your own Google account sends each new CommSec contract note to Orion every hour. Notes wait on the Portfolio page until you import them; nothing is added to an account on its own.
+        A small script in your own Google account sends each new CommSec contract note to Orion every hour. Notes wait on the Trades screen until you import them; nothing is added to an account on its own.
       </p>
       <ol className="mb-3 max-w-2xl list-decimal pl-5 text-sm">
         <li>Create a key below and copy the script.</li>

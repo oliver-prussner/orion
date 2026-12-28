@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { LookChoice } from "@/app/_shell/look-choice";
 import { MORE } from "@/app/_shell/navigation";
 import { LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 
@@ -18,6 +19,9 @@ export default function Page() {
             </List>
           </Section>
         ))}
+        <Section title="Light or dark">
+          <LookChoice />
+        </Section>
       </div>
     </div>
   );

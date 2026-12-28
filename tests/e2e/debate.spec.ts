@@ -28,13 +28,14 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   const today = new Date().toISOString().slice(0, 10);
 
   // A published bear case to argue about.
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=research`);
   const bear = exampleBearCaseFile();
   bear.security = { exchange: "ASX", code, name };
   bear.asOf = today;
   bear.sources[0]!.retrievedOn = today;
   bear.summary = `Made-up bear case ${Date.now()}.`;
-  const bearSection = page.getByRole("region", { name: "Independent bear case" });
+  const bearSection = page.getByRole("region", { name: "The case against" });
+  await bearSection.getByText("Get a case against").click();
   await bearSection.getByLabel("Or paste the bear case").fill(JSON.stringify(bear));
   await bearSection.getByRole("button", { name: "Import bear case as draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Bear case 1" })).toBeVisible();
@@ -74,7 +75,8 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   await expect(point).toContainText("In the current thesis as a kill criterion.");
   await expect(page.getByRole("region", { name: /Funding gap means heavy dilution/ }).getByRole("button", { name: "Add to thesis as a kill criterion" })).toBeVisible();
 
-  await page.goto(`/research/security/${securityId}`);
-  await expect(page.getByRole("region", { name: "Independent bear case" })).toContainText("debate: 1 unanswered, 1 partly answered");
+  await page.goto(`/research/security/${securityId}?show=research`);
+  await expect(page.getByRole("region", { name: "The case against" })).toContainText("debate: 1 unanswered, 1 partly answered");
+  await page.goto(`/research/security/${securityId}?show=notes`);
   await expect(page.getByText("Contract prices below the study's deck for two consecutive quarters.").first()).toBeVisible();
 });

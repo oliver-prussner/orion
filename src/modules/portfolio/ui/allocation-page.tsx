@@ -72,7 +72,7 @@ async function AllocationContent() {
   if (snapshot.accounts.length === 0)
     return (
       <Notice>
-        No accounts yet. Add an account on the Portfolio page first.
+        No accounts yet. Add your account in Trades first.
       </Notice>
     );
 
@@ -118,8 +118,8 @@ async function AllocationContent() {
               {account.account.name}
             </h2>
             <Notice>
-              The holdings cannot be worked out until the ledger problem on the
-              Portfolio page is fixed.
+              The holdings cannot be worked out until the trade
+              that does not add up is fixed in Trades.
             </Notice>
           </article>
         ) : (

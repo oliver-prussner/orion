@@ -1,5 +1,6 @@
 import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
+import { openNewList } from "./watchlist-form";
 import postgres from "postgres";
 import { securityCode } from "./codes";
 
@@ -12,10 +13,12 @@ test("value a security with three scenarios, then save a second version", async 
   // The security joins Orion through a watchlist.
   await page.goto("/watchlists");
   const listName = `Valuation E2E ${Date.now()}`;
+  await openNewList(page);
   await page.getByLabel("Watchlist name").fill(listName);
   await page.getByRole("button", { name: "Create watchlist" }).click();
   const list = page.getByRole("article", { name: listName });
   await expect(list).toBeVisible();
+  await list.getByText("Add one Orion doesn't know").click();
   await list.getByLabel("Code", { exact: true }).fill(code);
   await list.getByLabel("Company name").fill("Example Valuation Ltd");
   await list.getByRole("button", { name: "Add to watchlist" }).click();
@@ -99,10 +102,12 @@ test("choose a company's peers with reasons", async ({ page }) => {
 
   await page.goto("/watchlists");
   const listName = `Peers E2E ${Date.now()}`;
+  await openNewList(page);
   await page.getByLabel("Watchlist name").fill(listName);
   await page.getByRole("button", { name: "Create watchlist" }).click();
   const list = page.getByRole("article", { name: listName });
   await expect(list).toBeVisible();
+  await list.getByText("Add one Orion doesn't know").click();
   for (const code of [subject, peerA, peerB]) {
     await list.getByLabel("Code", { exact: true }).fill(code);
     await list.getByLabel("Company name").fill(`Example ${code} Ltd`);
@@ -258,9 +263,11 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   const code = securityCode("XN");
   await page.goto("/watchlists");
   const listName = `Explorer E2E ${Date.now()}`;
+  await openNewList(page);
   await page.getByLabel("Watchlist name").fill(listName);
   await page.getByRole("button", { name: "Create watchlist" }).click();
   const list = page.getByRole("article", { name: listName });
+  await list.getByText("Add one Orion doesn't know").click();
   await list.getByLabel("Code", { exact: true }).fill(code);
   await list.getByLabel("Company name").fill("Example Explorer Ltd");
   await list.getByRole("button", { name: "Add to watchlist" }).click();

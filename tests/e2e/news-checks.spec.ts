@@ -36,15 +36,15 @@ test("agreeing that small news changes nothing takes the company off the re-rese
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research");
-  const item = page.getByRole("list", { name: "Needs re-research" }).getByRole("listitem").filter({ hasText: "News Test Ltd" }).filter({ hasText: code });
+  const item = page.getByRole("list", { name: "Changed since the research" }).getByRole("listitem").filter({ hasText: "News Test Ltd" }).filter({ hasText: code });
   await expect(item).toContainText("Buys a small made-up mine");
   const form = page.getByRole("form", { name: new RegExp(`Decide on the news check for .*${code}`) });
   await expect(item).toContainText("thinks nothing changes. The mine costs about 0.2% of the company.");
-  const axe = await (await axeBuilder(page)).include('ul[aria-labelledby="needs-re-research"]').analyze();
+  const axe = await (await axeBuilder(page)).include('ul[aria-label="Changed since the research"]').analyze();
   expect(axe.violations).toEqual([]);
   await form.getByRole("button", { name: "Agree, nothing changes" }).click();
   await expect(item).toHaveCount(0);
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Needs re-research" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Your companies" })).toBeVisible();
   await expect(item).toHaveCount(0);
 });

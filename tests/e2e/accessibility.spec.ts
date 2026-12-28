@@ -38,7 +38,7 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("portfolio with an account and an import preview has no violations", async ({ page }) => {
   test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
   const name = `A11y ${Date.now()}`;
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });

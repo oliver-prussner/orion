@@ -8,7 +8,7 @@ test("enter a capital return and a demerger by hand and see the cost base move",
   const suffix = String(Date.now() % 1000).padStart(3, "0");
   const parent = `P${suffix}`;
   const child = `K${suffix}`;
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -43,5 +43,5 @@ test("enter a capital return and a demerger by hand and see the cost base move",
   const holdings = account.getByRole("table", { name: "Holdings" });
   await expect(holdings.getByRole("row", { name: new RegExp(parent) })).toContainText("2,700.00");
   await expect(holdings.getByRole("row", { name: new RegExp(child) })).toContainText("900.00");
-  await expect(account.getByRole("table", { name: "Transactions, oldest first" })).toContainText(/capital return/i);
+  await expect(account.getByRole("list", { name: "Trades, newest first" })).toContainText(/capital return/i);
 });

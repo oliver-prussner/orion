@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -161,7 +162,7 @@ async function ScorecardContent() {
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {forecasts.rows.map((r) => (
               <li key={r.securityId}>
-                <Link href={`/research/security/${r.securityId}#forecasts-vs-results`} className="underline">
+                <Link href={companyHref(r.securityId, "forecasts-vs-results")} className="underline">
                   {r.security}
                 </Link>
                 : {describeAccuracy(r.summary)}
@@ -242,9 +243,9 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
       </p>
       {!scores.benchmark && (
         <p className="mt-2 text-sm">
-          No benchmark yet. Set one on an account on the{" "}
-          <Link href="/portfolio" className="underline">
-            portfolio page
+          No benchmark yet. Set one under{" "}
+          <Link href="/portfolio/performance" className="underline">
+            How you&apos;re doing
           </Link>
           .
         </p>
@@ -286,7 +287,7 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
                 <tr key={r.decision.id} className="border-t border-border">
                   <td className="py-1 pr-3 whitespace-nowrap">{r.decision.decidedOn}</td>
                   <td className="py-1 pr-3">
-                    <Link href={`/research/security/${r.decision.securityId}#decisions`} className="underline">
+                    <Link href={companyHref(r.decision.securityId, "decisions")} className="underline">
                       {r.security}
                     </Link>
                   </td>

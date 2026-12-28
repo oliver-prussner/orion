@@ -21,7 +21,7 @@ test("check a valuation's forecasts against a reported result and write a retros
 
   // Publish the hand-worked example valuation: FY2027 revenue bear 100m, base and bull 110m.
   await page.goto("/valuation");
-  await page.getByLabel("Code").fill(code);
+  await page.getByLabel("Code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Open valuation" }).click();
   const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
   for (const [name, value] of [["currency", "AUD"], ["baseRevenue", "100"], ["baseNetWorkingCapital", "10"], ["debt", "30"], ["cash", "10"], ["sharesOutstanding", "10000000"], ["years", "2"], ["firstYear", "FY2027"], ["price", "12"]]) {
@@ -35,7 +35,8 @@ test("check a valuation's forecasts against a reported result and write a retros
   await page.getByRole("button", { name: "Value and save version" }).click();
   await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
 
-  await page.goto(`/research/security/${securityId}`);
+  await page.goto(`/research/security/${securityId}?show=value`);
+  await page.getByText("Every year of the forecast").click();
   const forecasts = page.getByRole("table", { name: "Valuation v1 forecasts against reported results" });
   await expect(forecasts.getByRole("row", { name: /FY2027 Revenue/ })).toContainText("Not reported yet.");
 
@@ -55,6 +56,7 @@ test("check a valuation's forecasts against a reported result and write a retros
   await expect(page.getByRole("table", { name: "Reported results, oldest year first" })).toContainText("FY2027 annual report, page 12");
 
   const retro = page.getByRole("form", { name: "Write a retrospective" });
+  await page.getByText("Look back at a decision").click();
   await retro.getByLabel("What went right").fill("Revenue held up near the base case");
   await retro.getByLabel("Lessons").fill("The bear case was too gloomy");
   await retro.getByRole("button", { name: "Save retrospective" }).click();
@@ -66,6 +68,7 @@ test("check a valuation's forecasts against a reported result and write a retros
   // The lesson becomes a change to the research checklist, which new instructions then include.
   const item = `Check customer concentration ${code}`;
   await page.goto("/research");
+  await page.getByText("Your research checklist").click();
   const checklist = page.getByRole("form", { name: "Change the research checklist" });
   const existing = await checklist.getByLabel("Checklist, one item per line").inputValue();
   await checklist.getByLabel("Checklist, one item per line").fill(`${existing}\n${item}`.trim());
@@ -78,7 +81,8 @@ test("check a valuation's forecasts against a reported result and write a retros
   await page.getByText(/Checklist history/).click();
   await expect(page.getByRole("list", { name: "Checklist versions, newest first" }).getByRole("listitem").first()).toContainText(`From the lesson: ${code}, `);
 
-  await page.getByLabel("Code").fill("EGX");
+  await page.getByText("Make instructions for Claude").click();
+  await page.getByLabel("Code", { exact: true }).fill("EGX");
   await page.getByLabel("Company name").fill("Example Graphite Ltd");
   await page.getByRole("button", { name: "Make instructions" }).click();
   await expect(page.getByLabel("Research instructions")).toHaveValue(new RegExp(item));

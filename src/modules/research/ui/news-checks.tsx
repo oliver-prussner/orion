@@ -9,7 +9,7 @@ const INITIAL: NewsCheckState = { status: "idle", message: "" };
 export function NewsCheckNote({ id, code, note, sourceUrl, coversThrough }: { id: string; code: string; note: string; sourceUrl: string; coversThrough: string }) {
   const [state, action, pending] = useActionState(decideNewsCheckAction, INITIAL);
   return (
-    <div className="mt-3 border-t border-border pt-3">
+    <div className="pb-3.5 text-[0.9375rem]">
       <p>
         <span className="font-medium">Claude read the news up to {coversThrough} and thinks nothing changes.</span> {note}{" "}
         <a className="underline" href={sourceUrl} rel="noreferrer" target="_blank">

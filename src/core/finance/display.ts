@@ -1,0 +1,30 @@
+import type { Decimal } from "./decimal";
+
+/** Figures as text for the screen. Exact decimals in, no float conversion. */
+
+/** 12345.6 -> "12,345.60". */
+export function groupDigits(value: Decimal, places: number): string {
+  const [whole, fraction] = value.toFixed(places).split(".");
+  const sign = whole!.startsWith("-") ? "-" : "";
+  const digits = whole!.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
+}
+
+/** A fraction as a signed percentage with a real minus sign: 0.1234 -> "+12.3%". */
+export function signedPercent(fraction: Decimal, places = 1): string {
+  const text = fraction.times(100).toFixed(places).replace("-", "\u2212");
+  return `${fraction.isPositive() && !fraction.isZero() ? "+" : ""}${text}%`;
+}
+
+/** A gain or loss in whole dollars: "+$6,404", "\u2212$467", "$0". */
+export function signedDollars(amount: Decimal): string {
+  const text = `$${groupDigits(amount.abs(), 0)}`;
+  return text === "$0" ? text : `${amount.isNegative() ? "\u2212" : "+"}${text}`;
+}
+
+const SYMBOLS: Readonly<Record<string, string>> = { AUD: "$", USD: "US$" };
+
+/** A share price with its currency: "$15.94", "US$407.20", "GBP 3.10". */
+export function priceText(price: Decimal, currency: string): string {
+  return `${SYMBOLS[currency] ?? `${currency} `}${groupDigits(price, 2)}`;
+}

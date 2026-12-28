@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import type { DailyDigest } from "@/core/automations";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
@@ -40,7 +41,7 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
       tag: "Fix",
       title: `A trade in ${a.account.name} doesn't add up`,
       detail: `Its holdings cannot be worked out because of ${what} (${a.problem.message}).`,
-      href: "/portfolio",
+      href: "/portfolio/trades",
     });
   }
 
@@ -84,7 +85,7 @@ export function brokenThesisItems(broken: readonly { securityId: string; ticker:
       tag: "Decide" as const,
       title: `A reason for owning ${b.ticker} has failed`,
       detail: `${b.pillars.join("; ")}. Decide whether the case still holds.`,
-      href: `/research/security/${b.securityId}#thesis`,
+      href: companyHref(b.securityId, "thesis"),
     }));
 }
 
@@ -128,7 +129,7 @@ export function missingEntryItems(snapshot: PortfolioSnapshot, actions: readonly
           tag: "Update",
           title: `Record the ${code} share split`,
           detail: `${a.account.name} held ${m.unitsHeld.toString()} units on ${shortDate(m.action.exDate, snapshot.asOf)}, and the split is not recorded.`,
-          href: "/portfolio",
+          href: "/portfolio/trades",
         });
     }
     // One line for them all: Income lists each one and records them with one button (D-061).
@@ -161,9 +162,18 @@ export function alertItems(digest: Pick<DailyDigest, "actNow" | "reviewToday">):
   return items;
 }
 
-/** Work Claude prepared that only counts once ollie accepts it. */
-export function draftItems(waiting: { readonly theses: readonly string[]; readonly scores: number; readonly research: readonly { readonly ticker: string; readonly versionId: string }[] }): AttentionItem[] {
+/** Trades and drafts that only count once ollie accepts them. */
+export function draftItems(waiting: { readonly trades: number; readonly theses: readonly string[]; readonly scores: number; readonly research: readonly { readonly ticker: string; readonly versionId: string }[] }): AttentionItem[] {
   const items: AttentionItem[] = [];
+  if (waiting.trades > 0) {
+    items.push({
+      kind: "drafts",
+      tag: "Update",
+      title: waiting.trades === 1 ? "A CommSec trade to add" : `${waiting.trades} CommSec trades to add`,
+      detail: "Orion read them from your Gmail. Add them so your portfolio is right.",
+      href: "/portfolio/trades",
+    });
+  }
   if (waiting.theses.length > 0) {
     items.push({
       kind: "drafts",

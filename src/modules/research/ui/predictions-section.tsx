@@ -1,3 +1,5 @@
+import { Fold } from "@/lib/ui/kit";
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
@@ -22,7 +24,9 @@ export async function PredictionsSection({ db, userId, securityId }: { db: Db; u
       {predictions.length === 0 ? (
         <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and probabilities for bear, base and bull.</p>
       ) : (
-        <PredictionTable predictions={predictions} />
+        <Fold summary={predictions.length === 1 ? "See the prediction" : `See all ${predictions.length} predictions`}>
+          <PredictionTable predictions={predictions} />
+        </Fold>
       )}
     </section>
   );
@@ -48,7 +52,7 @@ export function PredictionTable({ predictions, showSecurity = false }: { predict
             <tr key={p.id} className="border-t border-border align-top">
               {showSecurity && (
                 <td className="py-1 pr-3">
-                  <Link href={`/research/security/${p.securityId}#predictions`} className="underline">
+                  <Link href={companyHref(p.securityId, "predictions")} className="underline">
                     {p.exchangeCode}:{p.ticker}
                   </Link>
                 </td>

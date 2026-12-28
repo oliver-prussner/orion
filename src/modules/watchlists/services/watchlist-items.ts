@@ -336,11 +336,11 @@ export function buyBelowView(buyBelow: { price: Decimal; currency: string } | nu
   return { price: buyBelow.price, currency: buyBelow.currency, status: gap.greaterThan(0) ? "above" : "at_or_below", gap };
 }
 
-export const WATCHLIST_SORTS = ["added", "opportunity", "buy-below"] as const;
+export const WATCHLIST_SORTS = ["buy-below", "opportunity", "added"] as const;
 export type WatchlistSort = (typeof WATCHLIST_SORTS)[number];
 
 export function parseWatchlistSort(value: string | undefined): WatchlistSort {
-  return (WATCHLIST_SORTS as readonly string[]).includes(value ?? "") ? (value as WatchlistSort) : "added";
+  return (WATCHLIST_SORTS as readonly string[]).includes(value ?? "") ? (value as WatchlistSort) : "buy-below";
 }
 
 /**
@@ -366,7 +366,21 @@ export function orderRows(
     .map((x) => x.r);
 }
 
-/** Companies on the list whose last close is at or below their buy-below price, in list order. */
-export function atOrBelowBuyBelow(rows: readonly WatchlistRowView[], buyBelow: ReadonlyMap<string, BuyBelowView>): string[] {
-  return rows.filter((r) => buyBelow.get(r.securityId)?.status === "at_or_below").map((r) => r.ticker);
+/** The three groups of a list ordered by buy price: at it, waiting for it, and without one. Keeps the order given. */
+export function groupByBuyPrice(rows: readonly WatchlistRowView[], buyBelow: ReadonlyMap<string, BuyBelowView>): { ready: WatchlistRowView[]; waiting: WatchlistRowView[]; none: WatchlistRowView[] } {
+  const status = (r: WatchlistRowView) => buyBelow.get(r.securityId)?.status ?? null;
+  return {
+    ready: rows.filter((r) => status(r) === "at_or_below"),
+    waiting: rows.filter((r) => status(r) === "above" || status(r) === "no_price"),
+    none: rows.filter((r) => status(r) === null),
+  };
+}
+
+/** The line at the right of a row: what the price has to do to reach the buy price. */
+export function toBuyPrice(view: BuyBelowView, priceCurrency: string | null): string {
+  if (view.gap === null) return priceCurrency === null || priceCurrency === view.currency ? "Price arrives overnight" : `Valued in ${view.currency}, priced in ${priceCurrency}`;
+  if (view.status === "at_or_below") return "At your buy price";
+  // The gap is measured from the buy price; the fall is measured from today's price: 1 - 1 / (1 + gap).
+  const fall = view.gap.dividedBy(view.gap.plus(1)).times(100);
+  return fall.lessThan(1) ? "Needs to fall less than 1%" : `Needs to fall ${fall.toFixed(0)}%`;
 }

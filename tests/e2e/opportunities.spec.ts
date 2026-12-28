@@ -20,8 +20,9 @@ test("opportunity cost lists a watched security without a valuation as not ranke
     await sql.end();
   }
 
+  await page.goto("/portfolio/trades");
   await page.goto("/portfolio");
-  await page.getByRole("link", { name: "Opportunity cost" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Best use of new money" }).click();
   await expect(page.getByRole("heading", { name: "Opportunity cost", level: 1 })).toBeVisible();
   await expect(page.getByRole("listitem").filter({ hasText: `${code} (watched): No valuation saved yet.` })).toBeVisible();
 

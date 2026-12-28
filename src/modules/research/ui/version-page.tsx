@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
 import { notFound } from "next/navigation";
@@ -149,8 +150,8 @@ function VersionView({
           <Link href="/research" className="underline">
             Research library
           </Link>
-          <Link href={`/research/security/${security.id}`} className="underline">
-            Thesis, decisions and notes
+          <Link href={companyHref(security.id, "thesis")} className="underline">
+            Your reasons, decisions and notes
           </Link>
         </nav>
         <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
@@ -179,7 +180,7 @@ function VersionView({
           </p>
         )}
         {isDraft && (
-          <p className="rounded-xl bg-attention-surface px-4 py-3 text-sm text-attention">
+          <p className="rounded-xl bg-attention-surface px-4 py-3 text-sm text-attention-ink">
             This research was written by Claude and has not been reviewed. Its claims are marked unverified: check the key figures against the linked sources before you publish or rely on it.
           </p>
         )}
@@ -440,7 +441,7 @@ export function ClaimList({
       </summary>
       <ul className="mt-2 flex flex-col gap-3">
         {claims.map((c) => (
-          <li key={c.id} id={c.ref} className="flex flex-col gap-1 target:bg-attention-surface">
+          <li key={c.id} id={c.ref} className="flex flex-col gap-1 target:bg-surface">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-muted">{c.ref}</span>
               <EvidenceLabel category={c.category} />

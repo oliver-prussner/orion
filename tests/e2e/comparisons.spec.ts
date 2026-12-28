@@ -33,7 +33,7 @@ test("tick a held company, add another by code, and see them side by side", asyn
   const account = `Compare ${Date.now()}`;
 
   // Hold 10 of a made-up company so it can be ticked.
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(account);
   await page.getByRole("button", { name: "Add account" }).click();
   const article = page.getByRole("article", { name: new RegExp(account) });

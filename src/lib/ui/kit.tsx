@@ -8,17 +8,21 @@ import { useId, type ReactNode } from "react";
  */
 
 /** The screen's name, with where it sits above it and its main action beside it. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link href={href} className="-ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
+      <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M15 5l-7 7 7 7" />
+      </svg>
+      {label}
+    </Link>
+  );
+}
+
 export function PageTitle({ title, back, action, children }: { title: ReactNode; back?: { href: string; label: string }; action?: ReactNode; children?: ReactNode }) {
   return (
     <header>
-      {back && (
-        <Link href={back.href} className="-ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
-          <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M15 5l-7 7 7 7" />
-          </svg>
-          {back.label}
-        </Link>
-      )}
+      {back && <BackLink {...back} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{title}</h1>
         {action}
@@ -73,7 +77,7 @@ function RowBody({ title, detail, right, rightDetail, tag }: RowText) {
       </span>
       {(right || rightDetail) && (
         <span className="shrink-0 text-right tabular-nums">
-          {right && <span className="block font-semibold">{right}</span>}
+          {right && <span className={`block font-semibold ${typeof right === "string" && /\d/.test(right) ? "figure" : ""}`}>{right}</span>}
           {rightDetail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{rightDetail}</span>}
         </span>
       )}
@@ -100,26 +104,27 @@ export function Row(props: RowText) {
 }
 
 /** A row that opens something. The arrow is left out when the right side holds a figure. */
-export function LinkRow({ href, ...text }: RowText & { href: string }) {
+export function LinkRow({ href, below, ...text }: RowText & { href: string; /** Something to press or read under the row, outside its link. */ below?: ReactNode }) {
   return (
     <li>
       <Link href={href} className={`${ROW} -mx-2 rounded-lg px-2 hover:bg-surface/60`}>
         <RowBody {...text} />
         {!text.right && <Chevron />}
       </Link>
+      {below}
     </li>
   );
 }
 
 const TAGS = {
-  attention: "bg-attention-surface text-attention",
-  info: "bg-info-surface text-accent",
+  attention: "bg-attention-surface text-attention-ink",
+  info: "bg-surface text-foreground",
   plain: "bg-surface text-muted",
 } as const;
 
 /** One word that says what kind of thing a row is. */
 export function Tag({ tone = "plain", children }: { tone?: keyof typeof TAGS; children: ReactNode }) {
-  return <span className={`mt-px min-w-[3.875rem] shrink-0 self-start rounded-md px-1.5 py-0.5 text-center text-xs font-semibold ${TAGS[tone]}`}>{children}</span>;
+  return <span className={`mt-px min-w-[3.875rem] shrink-0 self-start rounded px-1.5 py-0.5 text-center text-xs font-semibold ${TAGS[tone]}`}>{children}</span>;
 }
 
 /** Nothing here yet: says why, and what to do about it. */
@@ -129,5 +134,113 @@ export function Empty({ children, action }: { children: ReactNode; action?: Reac
       <p>{children}</p>
       {action}
     </div>
+  );
+}
+
+export interface HeroFigure {
+  readonly label: string;
+  /** The figure, or words when it is not known. */
+  readonly text: string;
+  readonly detail?: string | null;
+  readonly tone?: "up" | "down" | "unknown";
+}
+
+const HERO_TONES = { up: "font-semibold text-positive", down: "font-semibold text-negative", unknown: "font-sans text-muted" } as const;
+
+/** At a large size a comma as wide as a digit leaves a hole, so it is pulled in. */
+function BigFigure({ text }: { text: string }) {
+  return text.split(/(,)/).map((part, i) =>
+    part === "," ? (
+      <span key={i} className="-mx-[0.13em]">
+        ,
+      </span>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** The one big number on a screen, with up to two figures under it. */
+export function HeroValue({ label, value, unit, figures, note }: { label: string; value: string; unit: string; figures: readonly HeroFigure[]; note?: string | null }) {
+  return (
+    <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
+      <p className="text-sm text-muted">{label}</p>
+      <p className="figure mt-1 text-[2.375rem] leading-tight font-semibold tracking-[-0.065em]">
+        <BigFigure text={value} /> <span className="font-sans text-base font-medium tracking-normal text-muted">{unit}</span>
+      </p>
+      <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
+        {figures.map((f) => (
+          <div key={f.label}>
+            <dt className="text-sm text-muted">{f.label}</dt>
+            <dd className={`mt-0.5 ${f.tone === "unknown" ? "" : "figure"} ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
+              {f.text}
+              {f.detail && <span className="block text-sm font-medium">{f.detail}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {note && <p className="mt-3 text-sm text-muted">{note}</p>}
+    </div>
+  );
+}
+
+export interface TabLink {
+  readonly href: string;
+  readonly label: string;
+  readonly current: boolean;
+}
+
+/** The parts of a big screen, one shown at a time. Plain links, so each part has its own address. */
+export function TabBar({ label, tabs }: { label: string; tabs: readonly TabLink[] }) {
+  return (
+    <nav aria-label={label} className="-mx-4 overflow-x-auto border-b border-border px-4 md:mx-0 md:px-0">
+      <ul className="flex min-w-max gap-5">
+        {tabs.map((t) => (
+          <li key={t.href}>
+            <Link
+              href={t.href}
+              scroll={false}
+              aria-current={t.current ? "page" : undefined}
+              className={`inline-flex min-h-11 items-center border-b-2 text-[0.9375rem] ${t.current ? "border-accent font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+            >
+              {t.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** Positions along a price scale, 0 to 100 (see priceScale in core/finance). */
+export interface ScaleMarks {
+  readonly low: number;
+  readonly high: number;
+  readonly price: number;
+  readonly buyBelow: number | null;
+}
+
+/**
+ * Where today's price sits between the bad and good cases. Decorative: the same
+ * facts are always written next to it. Green runs up to the buy price.
+ */
+export function PriceScale({ marks, small = false }: { marks: ScaleMarks; small?: boolean }) {
+  const { low, high, price, buyBelow } = marks;
+  return (
+    <div aria-hidden className={`relative rounded-full bg-surface ${small ? "h-1.5" : "h-2.5"}`}>
+      <span className="absolute inset-y-0 rounded-full bg-accent/25" style={{ left: `${low}%`, width: `${high - low}%` }} />
+      {buyBelow !== null && buyBelow > low && <span data-motion="grow" className="absolute inset-y-0 rounded-full bg-positive/70" style={{ left: `${low}%`, width: `${buyBelow - low}%` }} />}
+      <span className={`absolute rounded-full bg-foreground ring-2 ring-card ${small ? "-inset-y-1 w-1 -ml-0.5" : "-inset-y-1.5 w-1.5 -ml-[3px]"}`} style={{ left: `${price}%` }} />
+    </div>
+  );
+}
+
+/** A form or a long list that stays folded until it is wanted. No client JavaScript. */
+export function Fold({ summary, children }: { summary: string; children: ReactNode }) {
+  return (
+    <details className="card px-4 text-[0.9375rem]">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{summary}</summary>
+      <div className="pt-1 pb-4">{children}</div>
+    </details>
   );
 }

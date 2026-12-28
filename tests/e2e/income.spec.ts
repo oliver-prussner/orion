@@ -13,7 +13,7 @@ test("see dividends expected over the next 12 months, with franking and yields",
   const code = securityCode("IN");
 
   // 100 units bought at 10.00.
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });
@@ -41,7 +41,8 @@ test("see dividends expected over the next 12 months, with franking and yields",
     await sql.end();
   }
 
-  await page.getByRole("link", { name: "Dividend income" }).click();
+  await page.goto("/portfolio");
+  await page.getByRole("main").getByRole("link", { name: "Dividends" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Income" })).toBeVisible();
   const payment = page.getByRole("table", { name: "Expected dividend payments" }).getByRole("row", { name: new RegExp(code) });
   await expect(payment).toContainText("50.00");
@@ -62,7 +63,7 @@ test("record dividends the ledger is missing with one button", async ({ page }) 
   const name = `Missing ${Date.now()}`;
   const code = securityCode("MD");
   await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto("/portfolio");
+  await page.goto("/portfolio/trades");
   await page.getByLabel("Account name").fill(name);
   await page.getByRole("button", { name: "Add account" }).click();
   const account = page.getByRole("article", { name: new RegExp(name) });

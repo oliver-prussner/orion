@@ -1,3 +1,4 @@
+import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -89,7 +90,7 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
         {cases.map(({ company: c, ...v }) => (
           <li key={c.securityId} id={`case-${c.securityId}`} className="card p-4">
             <h3 className="font-semibold">
-              <Link href={`/research/security/${c.securityId}`} className="underline">
+              <Link href={companyHref(c.securityId)} className="underline">
                 {c.security}
               </Link>{" "}
               <span className="font-normal text-muted">{c.name}</span>
@@ -126,7 +127,7 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
                   Read the bear case
                 </Link>
               )}
-              <Link href={`/research/security/${c.securityId}#scores`} className="underline">
+              <Link href={companyHref(c.securityId, "scores")} className="underline">
                 See the scores
               </Link>
             </p>
@@ -135,7 +136,7 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
             ) : (
               <p className="mt-3">
                 Accepted.{" "}
-                <Link href={`/research/security/${c.securityId}#idea-pipeline`} className="underline">
+                <Link href={companyHref(c.securityId, "idea-pipeline")} className="underline">
                   Record what you decide
                 </Link>{" "}
                 to take it off this list.

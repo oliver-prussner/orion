@@ -1,4 +1,4 @@
-import type { AllocationRow, Decimal } from "@/core/finance";
+import { groupDigits as grouped, type AllocationRow } from "@/core/finance";
 
 /** A share-of-value table: one row per key with its weight in percent. */
 export function ExposureTable({ caption, rows, valueHeading }: { caption: string; rows: readonly AllocationRow[]; valueHeading?: string }) {
@@ -38,10 +38,4 @@ export function Notice({ children }: { children: React.ReactNode }) {
   return <p className="mt-2 card px-4 py-3 text-sm text-muted">{children}</p>;
 }
 
-/** Fixed decimal places with thousands separators, from the exact decimal (no float conversion). */
-export function grouped(value: Decimal, places: number): string {
-  const [whole, fraction] = value.toFixed(places).split(".");
-  const sign = whole!.startsWith("-") ? "-" : "";
-  const digits = whole!.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
-}
+export { grouped };

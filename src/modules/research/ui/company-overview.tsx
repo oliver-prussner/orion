@@ -1,0 +1,277 @@
+import Link from "next/link";
+import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import type { ReportListItem } from "@/core/db/repositories/research";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import type { getDb } from "@/core/db/server";
+import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { portfolioSnapshot } from "@/core/portfolio";
+import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
+import type { TimelineKind } from "@/core/research/timeline";
+import { loadCompanyTimeline } from "@/core/research/timeline-load";
+import { companyHref } from "@/lib/company-links";
+import { shortDate } from "@/lib/ui/dates";
+import { BackLink, Empty, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
+import { opening, priceWords } from "../services/company-overview";
+
+type Db = ReturnType<typeof getDb>;
+
+/** A close older than this is not shown as today's price. */
+const PRICE_DAYS = 14;
+const NEWS_SHOWN = 4;
+const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
+
+async function recentCloses(db: Db, securityId: string, today: PlainDate) {
+  const closes = await pricesRepository(db).closesBetween([securityId], addDays(today, -PRICE_DAYS), today);
+  return [...closes].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Which company, what one share costs and how many ollie owns. */
+export async function CompanyHeader({
+  db,
+  userId,
+  security,
+  name,
+  today,
+}: {
+  db: Db;
+  userId: string;
+  security: { id: string; ticker: string; exchangeCode: string };
+  name: string;
+  today: PlainDate;
+}) {
+  const [closes, snapshot] = await Promise.all([recentCloses(db, security.id, today), portfolioSnapshot(db, userId, today)]);
+  const last = closes.at(-1);
+  // The close a week before the last one, or the nearest earlier one.
+  const weekAgo = last && closes.findLast((c) => c.date <= addDays(last.date, -7) && c.currency === last.currency);
+  const units = snapshot.accounts.flatMap((a) => a.valuation?.holdings ?? []).reduce((sum, h) => (h.securityId === security.id ? sum.plus(h.quantity) : sum), toDecimal(0));
+  const move = last && weekAgo ? priceChange(weekAgo.close, last.close).fraction : null;
+  return (
+    <header>
+      <BackLink href="/research" label="Companies" />
+      <div className="flex items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{name}</h1>
+        <p className="mt-1 text-[0.9375rem] text-muted">
+          {security.exchangeCode}: {security.ticker}
+          {!units.isZero() && <span className="block">You own {groupDigits(units, units.decimalPlaces())} shares</span>}
+        </p>
+      </div>
+      {last && (
+        <p className="shrink-0 text-right tabular-nums">
+          <span className="block text-xl font-bold">{priceText(last.close, last.currency)}</span>
+          {move && <span className={`block text-sm font-medium ${move.isNegative() ? "text-negative" : move.isZero() ? "text-muted" : "text-positive"}`}>{signedPercent(move)} in a week</span>}
+          <span className="block text-sm text-muted">{shortDate(last.date, today)} close</span>
+        </p>
+      )}
+      </div>
+    </header>
+  );
+}
+
+/** The first thing ollie sees about a company: is the price right, what is it, what happened, and why own it. */
+export async function CompanyOverview({
+  db,
+  userId,
+  securityId,
+  today,
+  published,
+  draftVersionId,
+  thesis,
+  thesisProposed,
+}: {
+  db: Db;
+  userId: string;
+  securityId: string;
+  today: PlainDate;
+  published: ReportListItem["versions"][number] | null;
+  draftVersionId: string | null;
+  thesis: { statement: string; health: string | null } | null;
+  thesisProposed: boolean;
+}) {
+  const runs = scoreRunsRepository(db, userId);
+  const [drafts, quality, opportunity, timeline] = await Promise.all([
+    scoreDraftsRepository(db, userId).pending(securityId),
+    runs.history(securityId, "quality", 1),
+    runs.history(securityId, "opportunity", 1),
+    loadCompanyTimeline(db, userId, securityId, today),
+  ]);
+  // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
+  const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind));
+  const scores = [
+    ["Quality", quality[0]],
+    ["Opportunity", opportunity[0]],
+  ] as const;
+
+  return (
+    <>
+      {(draftVersionId || drafts.length > 0 || thesisProposed) && (
+        <Section title="Waiting for you">
+          <List label="Waiting for you">
+            {draftVersionId && <LinkRow href={`/research/${draftVersionId}`} title="Read the new report" detail="Publish it if you are happy with it" />}
+            {drafts.length > 0 && <LinkRow href={companyHref(securityId, "scores")} title={drafts.length === 1 ? "Check a proposed score" : `Check ${drafts.length} proposed scores`} detail="Claude filled them in for you to approve" />}
+            {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
+          </List>
+        </Section>
+      )}
+
+      <PriceRight db={db} userId={userId} securityId={securityId} today={today} />
+
+      <Section title="In short">
+        {published ? (
+          <div className="card p-4 text-[0.9375rem]">
+            <p>{opening(published.summary)}</p>
+            <Link href={`/research/${published.id}`} className="mt-1 inline-flex min-h-11 items-center font-semibold text-accent">
+              Read the full report
+            </Link>
+          </div>
+        ) : (
+          <Empty>No published research on this company yet. Ask Claude to research it, and the report arrives here for you to check.</Empty>
+        )}
+        {(quality[0] || opportunity[0]) && (
+          <div className="mt-3">
+            <List label="Scores">
+              {scores.map(
+                ([label, run]) =>
+                  run && (
+                    <LinkRow
+                      key={label}
+                      href={companyHref(securityId, "scores")}
+                      title={label}
+                      detail={run.total ? (label === "Quality" ? "How good the business is" : "Whether now is a good time to buy") : "Not enough evidence for a score yet"}
+                      right={run.total ? `${run.total.toFixed(0)} of 100` : undefined}
+                    />
+                  ),
+              )}
+            </List>
+          </div>
+        )}
+      </Section>
+
+      <Section
+        title="Latest news"
+        action={
+          news.length > NEWS_SHOWN && (
+            <Link href={companyHref(securityId, "what-changed")} className="font-semibold text-accent">
+              See all
+            </Link>
+          )
+        }
+      >
+        {news.length === 0 ? (
+          <Empty>Nothing recorded yet. Orion checks for announcements and big price moves every day.</Empty>
+        ) : (
+          <List label="Latest news">
+            {news.slice(0, NEWS_SHOWN).map((i) => (
+              <Row
+                key={i.id}
+                title={
+                  i.url ? (
+                    <a href={i.url} target="_blank" rel="noreferrer" className="hover:underline">
+                      {i.title}
+                    </a>
+                  ) : (
+                    i.title
+                  )
+                }
+                detail={`${shortDate(i.date, today)} · ${i.source}`}
+              />
+            ))}
+          </List>
+        )}
+      </Section>
+
+      <Section title="Your reasons for owning it">
+        {thesis ? (
+          <div className="card p-4 text-[0.9375rem]">
+            {thesis.health === "broken" && <p className="mb-1 font-semibold text-negative">One of these has stopped being true.</p>}
+            {thesis.health === "watch" && <p className="mb-1 font-semibold text-attention">One of these needs watching.</p>}
+            <p className="line-clamp-4 whitespace-pre-wrap">{thesis.statement}</p>
+            <Link href={companyHref(securityId, "thesis")} className="mt-1 inline-flex min-h-11 items-center font-semibold text-accent">
+              See or change them
+            </Link>
+          </div>
+        ) : (
+          <Empty
+            action={
+              <Link href={companyHref(securityId, "thesis")} className="btn-primary">
+                {thesisProposed ? "Check the draft" : "Write my reasons"}
+              </Link>
+            }
+          >
+            You haven&apos;t saved these yet. Once you do, Orion can warn you when one stops being true.
+          </Empty>
+        )}
+      </Section>
+    </>
+  );
+}
+
+async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: string; securityId: string; today: PlainDate }) {
+  const valuations = valuationsRepository(db, userId);
+  const [closes, values, expected, policy] = await Promise.all([
+    recentCloses(db, securityId, today),
+    valuations.latestIntrinsicValues([securityId]),
+    valuations.latestExpectedReturns([securityId]),
+    investmentPolicyRepository(db, userId).effective(),
+  ]);
+  const last = closes.at(-1);
+  const value = values.get(securityId);
+  const worth = expected.get(securityId);
+  const buy = worth ? buyBelowFromExpected(worth, policy.requiredReturnPercent) : null;
+  const href = `/valuation?security=${securityId}`;
+
+  if (!value) {
+    return (
+      <Section title="Is the price right?">
+        <Empty
+          action={
+            <Link href={href} className="font-semibold text-accent">
+              Value this company
+            </Link>
+          }
+        >
+          Orion can&apos;t say yet: there is no valuation of this company.
+        </Empty>
+      </Section>
+    );
+  }
+  const cases = { low: value.low, base: value.valuePerShare, high: value.high };
+  const buyBelow = buy && buy.currency === value.currency && buy.price.isPositive() ? buy.price : null;
+  const price = last && last.currency === value.currency ? last.close : null;
+  const marks = price && priceScale(price, cases, buyBelow);
+  const figures: readonly (readonly [string, Decimal | null])[] = [
+    ["If it goes badly", cases.low],
+    ["Buy below", buyBelow],
+    ["Most likely worth", cases.base],
+    ["If it goes well", cases.high],
+  ];
+  return (
+    <Section title="Is the price right?">
+      <div className="card p-4 text-[0.9375rem]">
+        <p className="font-semibold">{price ? priceWords(price, cases, buyBelow) : last ? "The price and the valuation are in different currencies, so they can't be compared." : "No recent price to compare with."}</p>
+        {marks && (
+          <div className="mt-5 mb-1">
+            <PriceScale marks={marks} />
+          </div>
+        )}
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums sm:grid-cols-4">
+          {figures.map(
+            ([label, amount]) =>
+              amount && (
+                <div key={label}>
+                  <dt className="text-sm text-muted">{label}</dt>
+                  <dd className="font-semibold">{priceText(amount, value.currency)}</dd>
+                </div>
+              ),
+          )}
+        </dl>
+        <Link href={href} className="mt-2 inline-flex min-h-11 items-center font-semibold text-accent">
+          Valued on {shortDate(value.asOf, today)}. See how
+        </Link>
+      </div>
+    </Section>
+  );
+}
