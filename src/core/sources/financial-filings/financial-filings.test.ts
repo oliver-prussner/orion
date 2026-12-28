@@ -55,7 +55,7 @@ describe("announcement kinds and selection", () => {
   it("covers the provider's 30 codes once each, and keeps unknown codes as low importance", () => {
     expect(ANNOUNCEMENT_KINDS).toHaveLength(30);
     expect(new Set(ANNOUNCEMENT_KINDS.map((k) => k.code)).size).toBe(30);
-    expect(announcementKind("DIRS", "x")).toMatchObject({ importance: "high", signals: ["director_buying_cluster"] });
+    expect(announcementKind("DIRS", "x")).toMatchObject({ importance: "high", signals: [] });
     expect(announcementKind("NEW", "Something new")).toEqual({ code: "NEW", category: "other", label: "Something new", importance: "low", signals: [] });
   });
 

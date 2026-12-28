@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 An ASX director notice is no longer labelled "director buying" by its type alone: the same notice covers sales and share grants. Buying and selling are told apart by the notice reader (D-058).
+- 2026-12-29 Thesis proposals through the connector (D-064): `save_thesis_draft` stores a proposed thesis with pillars and kill criteria for a researched company (`thesis_drafts`, migration 0072). Research shows them in full with one "Save all as my theses" button; the company page has Save and Discard. `get_journal` also returns the waiting proposal.
 - 2026-12-29 Wide tables that scroll sideways can be reached and scrolled by keyboard, on phones and narrow windows (WCAG 2.1.1, `src/app/_shell/scroll-regions.tsx`). Checked at phone width on 17 pages. No migration.
 - 2026-12-29 Discover leaves out loan trusts, exchange-traded funds and temporary lines that the free ASX list files as shares, and says how many (D-063, `src/core/research/not-a-company.ts`). The weekly listing job no longer adds them. No migration.
 - 2026-12-29 The prediction scorecard, track record and forecast accuracy no longer count a valuation that was corrected within 7 days (D-062, `src/core/predictions/corrections.ts`). WTC, CSL and BXB each counted twice. Corrected ones stay in the list, marked. No migration.

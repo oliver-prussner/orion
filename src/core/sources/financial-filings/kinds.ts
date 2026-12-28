@@ -13,7 +13,8 @@ export const ANNOUNCEMENT_KINDS: readonly AnnouncementKind[] = [
   { code: "TAR", category: "takeover", label: "Takeover or merger", importance: "high", signals: [] },
   { code: "CAP", category: "capital", label: "Capital raising or financing", importance: "high", signals: [] },
   { code: "SHA", category: "capital", label: "Share issue or capital change", importance: "medium", signals: [] },
-  { code: "DIRS", category: "ownership", label: "Director's dealing", importance: "high", signals: ["director_buying_cluster"] },
+  // No signal by type alone: the same notice covers sales and share grants. The 3Y reader tells them apart (D-058).
+  { code: "DIRS", category: "ownership", label: "Director's dealing", importance: "high", signals: [] },
   { code: "MRQ", category: "ownership", label: "Substantial holder change", importance: "medium", signals: ["new_substantial_holder"] },
   { code: "MANG", category: "governance", label: "Board or management change", importance: "medium", signals: [] },
   { code: "LTR", category: "other", label: "Legal proceedings", importance: "high", signals: [] },
