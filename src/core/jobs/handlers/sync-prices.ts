@@ -1,6 +1,7 @@
 import { addDays, dateParts, isBefore, plainDate, type PlainDate } from "@/core/finance";
 import type { PricesRepository, PriceSyncTarget } from "@/core/db/repositories/prices";
 import { ProviderError, type PriceProvider } from "@/core/marketdata";
+import { SP500_AUD } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SYNC_PRICES_JOB = "sync-prices";
@@ -72,7 +73,7 @@ export function syncPricesHandler(deps: {
       throw error;
     }
 
-    const targets = await deps.prices.syncTargets(deps.providerId);
+    const targets = await deps.prices.syncTargets(deps.providerId, SP500_AUD);
     const due = targets.filter((t) => t.latestDate === null || isBefore(t.latestDate, newest));
     const budget = deps.callsPerRun ?? (isSunday(day) ? PRICE_CALLS_ON_SUNDAY : PRICE_CALLS_PER_RUN);
     const results: Record<string, Outcome> = {};

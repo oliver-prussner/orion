@@ -95,6 +95,30 @@ describe("sync-prices job", () => {
     expect(latest.get(ids.get("HLD")!)?.close.toString()).toBe("56.1");
   });
 
+  it("stops asking for a company a month after it was taken over", async () => {
+    const [account] = await portfolioRepository(db, ALICE).listAccounts();
+    const takeover = (tradeDate: string) =>
+      portfolioRepository(db, ALICE).addTransaction({ accountId: account!.id, type: "takeover", tradeDate, currency: "AUD", fees: "0", securityId: ids.get("HLD")!, relatedSecurityId: ids.get("WAT")!, quantity: "1", relatedQuantity: "2" });
+    const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const tickers = async () => (await pricesRepository(db).syncTargets("eodhd")).map((t) => t.ticker);
+    await takeover(day(5));
+    expect(await tickers()).toContain("HLD");
+    await client.query("update transactions set trade_date = $1 where type = 'takeover'", [day(40)]);
+    // The company that took it over is now held, so it is still priced, first.
+    expect(await tickers()).toEqual(["WAT", "BRK.B"]);
+  });
+
+  it("prices the S&P 500 fund once there is a portfolio, so performance can be compared with it", async () => {
+    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'IVV', 'Test index fund', 'etf', currency from exchanges where code = 'ASX' on conflict do nothing`);
+    const t = runner();
+    await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls.slice(0, 2)).toEqual(["/api/eod/HLD.AU", "/api/eod/IVV.AU"]);
+    await client.query("delete from transactions");
+    const tickers = (await pricesRepository(db).syncTargets("eodhd", { exchangeCode: "ASX", ticker: "IVV" })).map((x) => x.ticker);
+    expect(tickers).not.toContain("IVV");
+  });
+
   it("stays within the call budget and skips securities already up to date", async () => {
     const first = runner(1);
     await first.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
