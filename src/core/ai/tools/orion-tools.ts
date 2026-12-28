@@ -9,6 +9,7 @@ import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
+import { loadPortfolioReview } from "@/core/briefing/portfolio-review";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -923,6 +924,18 @@ const getWeeklyBriefing = defineTool({
   },
 });
 
+const getPortfolioReview = defineTool({
+  name: "get_portfolio_review",
+  title: "Portfolio review",
+  description:
+    "How ollie's portfolio did over the last 1 to 12 months (3 unless said) and what needs a decision: each account's gain and return after money in and out, split into price, currency, dividends and brokerage, against its index; each holding's part of it, best first; every buy and sell and whether a reason was recorded around it; ollie's own limits (or Orion's suggested ones) and which are broken; each holding's thesis health, expected yearly return and out-of-date research; and toDecide, the plain list of what needs ollie. Returns are fractions (0.05 = 5%). The index return is its price only, without dividends, so say so when comparing. A period that cannot be measured says why. Start a quarterly review here; what you write is a draft for ollie, not advice.",
+  input: z.object({ months: z.number().int().min(1).max(12).default(3) }),
+  readOnly: true,
+  async run(ctx, { months }) {
+    return { ...(await loadPortfolioReview(ctx.db, ctx.userId, today(ctx), months)), link: `${ctx.origin}/portfolio` };
+  },
+});
+
 const listResearchToRefresh = defineTool({
   name: "list_research_to_refresh",
   title: "Research that needs redoing",
@@ -1439,6 +1452,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getRelationships,
   getDailyDigest,
   getWeeklyBriefing,
+  getPortfolioReview,
   getWhatChanged,
   getSourceTrackRecord,
   listResearchToRefresh,

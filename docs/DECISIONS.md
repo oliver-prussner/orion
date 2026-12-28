@@ -460,3 +460,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Profit before tax + interest expense only (Pro Medicus' FY26 profit before tax includes a large investment gain, so its margin would exceed 100%); the company's own "underlying EBIT" (each company defines it differently); asking Claude to calculate it (an LLM never does arithmetic that software can do).
 - **Trade-offs:** Impairments and restructuring costs stay in operating income. The two new lines sit in the notes of a report, so they need a careful read and a second import for the companies already stored.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-066 No direct link to CommSec: contract-note emails and CSV stay the way in
+- **Decision:** Orion does not connect to CommSec through an aggregator (issue #111). New trades keep coming from CommSec's trade confirmation emails (D-013), history from the Transactions CSV, and the Holdings CSV is the check.
+- **Why:** Checked 2026-12-29. SnapTrade lists CommSec as a read-only connection and has a free plan for up to 5 connections, but it signs in with the customer's CommSec login details. CommSec's share trading terms (Part 2, clauses 3 and 8b) forbid sharing those, give no general right to let software use the account (12e1), and make the customer liable for what it does (12e3). "Read-only" would describe SnapTrade's product, not the password handed over: that password can also trade, which D-028 rules out. The emails already bring in every trade for free.
+- **Alternatives:** Open banking (Consumer Data Right): Commonwealth Bank's policy lists accounts, transactions and payees and does not mention CommSec share holdings, so nothing there replaces the emails. A tracker such as Sharesight in between: another service to hold the data, and such trackers read the same emails (D-013).
+- **Trade-offs:** A trade appears after its email arrives and not at once, and corporate actions still come from the price provider.
+- **Looks again when:** CommSec offers its own read-only access, or the Consumer Data Right covers share holdings.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
