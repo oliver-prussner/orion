@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Returns screen redesigned (D-072): the return so far is a line to drag along (what 100 put in at the start would be worth, `growthSeries` in `core/finance/returns.ts`), dates read as "11 Jan", and the holding, sector and yearly tables fit a phone, with each gain's make-up opening under its row.
 - 2026-12-29 Tap a company on Companies or the watchlist and its name and price slide to the top of its screen, which opens at once with them while the rest loads (`CompanyGlide`, D-072).
 - 2026-12-29 Companies: reasons and scores Claude drafted sit under "Waiting for you" on one card each. One press saves them; the button turns green when Orion has them, then the card closes to one line. If one cannot be saved the card stays and says why.
 - 2026-12-29 Today asks about two more things that need ollie: new companies whose case is ready (D-071) and news that Claude thinks changes nothing (D-068). A new company's separate drafts are no longer listed as well.
