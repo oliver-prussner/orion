@@ -447,6 +447,13 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A thesis ollie did not write is easier to accept without thinking, so the full text is shown next to the button and the page says who wrote it.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
+## D-065 Operating income is worked out where the report prints none
+- **Decision:** When stored annual statements have no operating income, Orion works it out as profit before tax + interest expense - interest income - gains and losses outside operations. All four lines must be stored; a report with none of an item is recorded as 0. A printed operating income always wins. Two standard lines are added for this (`interest_income`, `investment_gains`), and a company with no borrowings records them as 0. Several gains in one report are added up by Orion, and each printed line is kept.
+- **Why:** IFRS does not require an operating profit line, and Pro Medicus, Capricorn, NEXTDC and Aristocrat print none. Return on capital, interest cover, EBITDA and debt ratios were therefore missing for them, and their quality scores had too little evidence to give a total.
+- **Alternatives:** Profit before tax + interest expense only (Pro Medicus' FY26 profit before tax includes a large investment gain, so its margin would exceed 100%); the company's own "underlying EBIT" (each company defines it differently); asking Claude to calculate it (an LLM never does arithmetic that software can do).
+- **Trade-offs:** Impairments and restructuring costs stay in operating income. The two new lines sit in the notes of a report, so they need a careful read and a second import for the companies already stored.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
 ## D-066 No direct link to CommSec: contract-note emails and CSV stay the way in
 - **Decision:** Orion does not connect to CommSec through an aggregator (issue #111). New trades keep coming from CommSec's trade confirmation emails (D-013), history from the Transactions CSV, and the Holdings CSV is the check.
 - **Why:** Checked 2026-12-29. SnapTrade lists CommSec as a read-only connection and has a free plan for up to 5 connections, but it signs in with the customer's CommSec login details. CommSec's share trading terms (Part 2, clauses 3 and 8b) forbid sharing those, give no general right to let software use the account (12e1), and make the customer liable for what it does (12e3). "Read-only" would describe SnapTrade's product, not the password handed over: that password can also trade, which D-028 rules out. The emails already bring in every trade for free.
@@ -461,10 +468,3 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A component library (another dependency, and the pieces needed are few); a menu button (hides the main places behind a tap); keeping nine tabs in a scrolling bar.
 - **Trade-offs:** Comparisons, valuation, alerts and settings are one tap further away on a phone. The system font is used instead of a web font, because it is instant and looks at home on an iPhone.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; ollie asked for the redesign and saw the mock screens).
-
-## D-065 Operating income is worked out where the report prints none
-- **Decision:** When stored annual statements have no operating income, Orion works it out as profit before tax + interest expense - interest income - gains and losses outside operations. All four lines must be stored; a report with none of an item is recorded as 0. A printed operating income always wins. Two standard lines are added for this (`interest_income`, `investment_gains`), and a company with no borrowings records them as 0. Several gains in one report are added up by Orion, and each printed line is kept.
-- **Why:** IFRS does not require an operating profit line, and Pro Medicus, Capricorn, NEXTDC and Aristocrat print none. Return on capital, interest cover, EBITDA and debt ratios were therefore missing for them, and their quality scores had too little evidence to give a total.
-- **Alternatives:** Profit before tax + interest expense only (Pro Medicus' FY26 profit before tax includes a large investment gain, so its margin would exceed 100%); the company's own "underlying EBIT" (each company defines it differently); asking Claude to calculate it (an LLM never does arithmetic that software can do).
-- **Trade-offs:** Impairments and restructuring costs stay in operating income. The two new lines sit in the notes of a report, so they need a careful read and a second import for the companies already stored.
-- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
