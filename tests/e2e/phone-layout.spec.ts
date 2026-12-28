@@ -49,8 +49,8 @@ test.describe("phone width", () => {
   }
 
   test("arrow keys scroll a wide table, which is a keyboard stop only while it overflows", async ({ page }) => {
-    await page.goto("/research/discover");
-    const table = page.getByRole("region", { name: /^Securities/ }).locator("table");
+    await page.goto("/settings");
+    const table = page.getByRole("table", { name: "Data providers" });
     await expect(table).toHaveAttribute("tabindex", "0");
     await table.focus();
     await page.keyboard.press("ArrowRight");
