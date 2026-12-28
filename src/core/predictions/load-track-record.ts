@@ -2,6 +2,7 @@ import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { predictionsRepository, type StoredPrediction } from "@/core/db/repositories/predictions";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import type * as schema from "@/core/db/schema";
+import { correctedVersions } from "./corrections";
 import type { FundamentalsPrediction, ScenarioPrediction } from "./from-valuation";
 import { buildTrackRecord, type TrackRecordGroup, type TrackRecordRow } from "./track-record";
 
@@ -29,10 +30,19 @@ export function trackRecordRows(predictions: readonly StoredPrediction[], sector
   });
 }
 
+/** Predictions of versions that were corrected within days, by version id (D-062): shown in the ledger, never scored. */
+export function correctedPredictions(predictions: readonly StoredPrediction[]): Map<string, number> {
+  return correctedVersions(
+    predictions.map((p) => ({ versionId: p.valuationVersionId, securityId: p.securityId, method: p.valuationMethod, versionNumber: p.valuationVersionNumber, savedAt: p.knownAt })),
+  );
+}
+
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 export async function loadTrackRecord(db: Database, userId: string): Promise<TrackRecordGroup[]> {
-  const predictions = await predictionsRepository(db, userId).list();
+  const all = await predictionsRepository(db, userId).list();
+  const corrected = correctedPredictions(all);
+  const predictions = all.filter((p) => !corrected.has(p.valuationVersionId));
   const sectors = await sectorsRepository(db, userId).forSecurities([...new Set(predictions.map((p) => p.securityId))]);
   return buildTrackRecord(trackRecordRows(predictions, sectors));
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
+import { correctedPredictions } from "@/core/predictions/load-track-record";
 import { predictionMeasure, predictionResult } from "../services/predictions";
 
 /** The predictions ledger for one security (issue #196). */
@@ -28,6 +29,7 @@ export async function PredictionsSection({ db, userId, securityId }: { db: Db; u
 }
 
 export function PredictionTable({ predictions, showSecurity = false }: { predictions: Awaited<ReturnType<ReturnType<typeof predictionsRepository>["list"]>>; showSecurity?: boolean }) {
+  const corrected = correctedPredictions(predictions);
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-left text-sm">
@@ -54,7 +56,13 @@ export function PredictionTable({ predictions, showSecurity = false }: { predict
               <td className="py-1 pr-3 whitespace-nowrap">{p.madeOn}</td>
               <td className="py-1 pr-3">{predictionMeasure(p)}</td>
               <td className="py-1 pr-3">{p.statement}</td>
-              <td className="py-1">{predictionResult(p)}</td>
+              <td className="py-1">
+                {corrected.has(p.valuationVersionId) ? (
+                  <span className="text-muted">Not counted: corrected by valuation version {corrected.get(p.valuationVersionId)}</span>
+                ) : (
+                  predictionResult(p)
+                )}
+              </td>
             </tr>
           ))}
         </tbody>

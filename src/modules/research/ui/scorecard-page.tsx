@@ -2,7 +2,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { dateInTimeZone, type Decimal } from "@/core/finance";
-import { CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type TrackRecordGroup } from "@/core/predictions";
+import { CORRECTION_DAYS, CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type TrackRecordGroup } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
@@ -40,12 +40,13 @@ async function ScorecardContent() {
   const ctx = await requireUserDb();
   if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
   const { db, user } = ctx;
-  const [{ predictions, scorecard }, decisions, forecasts] = await Promise.all([
+  const [{ predictions, corrected, scorecard }, decisions, forecasts] = await Promise.all([
     loadScorecard(db, user.id),
     loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
     loadForecastAccuracy(db, user.id),
   ]);
   const record = await loadTrackRecord(db, user.id);
+  const notCounted = predictions.filter((p) => corrected.has(p.valuationVersionId)).length;
 
   return (
     <div className="mt-8 flex flex-col gap-10">
@@ -55,6 +56,12 @@ async function ScorecardContent() {
         </h2>
         <p className="mt-2 text-sm">
           {scorecard.total} predictions: {scorecard.resolved} scored, {scorecard.pending} still open.
+          {notCounted > 0 && (
+            <span className="text-muted">
+              {" "}
+              {notCounted} more came from valuations corrected within {CORRECTION_DAYS} days. They stay in the list below, but only the corrected valuation counts.
+            </span>
+          )}
         </p>
         <p className="mt-1 text-sm">
           Average Brier score for scenario probabilities, scored on reported results: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over{" "}
@@ -148,7 +155,7 @@ async function ScorecardContent() {
         <h2 id="forecast-figures" className="text-lg font-semibold">
           Forecast figures against reported results
         </h2>
-        <p className="mt-1 text-sm text-muted">Revenue, EBIT and free cash flow forecasts from every valuation version, against what the companies later reported.</p>
+        <p className="mt-1 text-sm text-muted">Revenue, EBIT and free cash flow forecasts from every valuation, against what the companies later reported.</p>
         <p className="mt-2 text-sm">{describeAccuracy(forecasts.overall) ?? "No forecast year has a reported result yet."}</p>
         {forecasts.rows.length > 0 && (
           <ul className="mt-2 flex flex-col gap-1 text-sm">

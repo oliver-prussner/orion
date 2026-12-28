@@ -425,3 +425,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Adding them automatically (the ledger would change without ollie, and a reinvested dividend would be wrong); typing them in from statements (still possible, and best for tax).
 - **Trade-offs:** The amount can differ from the statement when tax was withheld or a fund corrected its figure later. Franking credits assume the 30% company tax rate. Dividends in another currency are not offered, because the exchange rate and tax withheld are not known.
 - **Date:** 2026-12-27. **Status:** Decided (free and easy to change).
+
+## D-062 A valuation corrected within 7 days is not scored
+- **Decision:** When a valuation version is followed by another of the same method for the same security within 7 days, the earlier one was a correction. Its predictions stay in the ledger, marked "Not counted: corrected by valuation version N", and are left out of the prediction scorecard, the track record that adjusts new forecasts, and the forecast accuracy figures. A version replaced after more than 7 days keeps counting next to the new one.
+- **Why:** Versions are immutable, so fixing a mistake makes a second version. WTC, CSL and BXB were valued in US dollars and converted to Australian dollars minutes later, and both versions counted, so one opinion would have been scored twice (and once in the wrong currency).
+- **Alternatives:** Counting only the latest version (a forecast going wrong could be dropped from the record by saving a new one); asking ollie to mark corrections by hand (easy to forget, and open to the same hindsight); deleting the earlier predictions (the ledger is immutable).
+- **Trade-offs:** 7 days is a judgement. The shortest prediction runs a year, so a week tells almost nothing about how it will turn out. A genuine change of mind within a week is treated as a correction.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change: `CORRECTION_DAYS`).
