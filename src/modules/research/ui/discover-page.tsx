@@ -9,11 +9,14 @@ import { dateInTimeZone, type Decimal } from "@/core/finance";
 import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
+import { foundByOrion } from "@/core/research/new-companies";
+import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { themeMembers, type ThemeSummary } from "@/core/research/themes";
 import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
-import { loadFoundEvidence } from "../services/found-evidence";
+import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { ReadyCases } from "./ready-cases";
 import { SignalBacktest, SignalRecord, SignalReviews } from "./signal-outlook";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -92,14 +95,16 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const relationships = relationshipsRepository(db, user.id);
   const ideasRepo = ideasRepository(db, user.id);
-  const [discovery, ideas, themeRows, signals, signalRecord] = await Promise.all([
+  const now = new Date();
+  const [discovery, ideas, themeRows, signals, signalRecord, newCompanies] = await Promise.all([
     loadDiscovery(db, user.id, today, criteria),
     ideasRepo.pipeline(),
     relationships.listEntities("theme"),
     ideasRepo.signals(),
     loadSignalTrackRecord(db, user.id, today),
+    loadNewCompanies(db, user.id, now),
   ]);
-  const found = foundByOrion(signals);
+  const found = foundByOrion(signals, now);
   const [foundSecurities, foundEvidence] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(found.map((s) => s.securityId)),
     loadFoundEvidence(db, user.id, found.map((s) => s.securityId), today),
@@ -115,6 +120,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
 
   return (
     <div className="mt-8 flex flex-col gap-10">
+      <ReadyCases db={db} userId={user.id} companies={newCompanies} now={now} />
       <section aria-labelledby="tiers">
         <h2 id="tiers" className="text-lg font-semibold">
           Coverage
@@ -374,28 +380,6 @@ function Themes({ themes }: { themes: readonly ({ id: string; name: string; desc
       )}
     </section>
   );
-}
-
-/** How long ASX pre-screens stay in "Found by Orion" (the ASX follow-up runs monthly, a few names at a time). */
-const ASX_FOUND_DAYS = 90;
-
-/** The latest run of one reference family (e.g. "prescreen:"), in the order the job recorded it (best first). */
-function latestRun(signals: readonly IdeaSignal[], prefix: string): IdeaSignal[] {
-  const mine = signals.filter((s) => s.reference.startsWith(prefix));
-  const latest = mine.reduce<string | null>((ref, s) => (ref === null || s.reference > ref ? s.reference : ref), null);
-  return mine.filter((s) => s.reference === latest).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-}
-
-/**
- * Discovery candidates: the latest US pre-screen in rank order, the latest
- * inflection screen (companies turning up), then the ASX follow-ups of the
- * last 90 days, newest first.
- */
-function foundByOrion(signals: readonly IdeaSignal[]): IdeaSignal[] {
-  const prescreens = signals.filter((s) => s.kind === "discovery_prescreen");
-  const since = Date.now() - ASX_FOUND_DAYS * 24 * 3600 * 1000;
-  const asx = prescreens.filter((s) => s.reference.startsWith("prescreen-asx:") && s.createdAt.getTime() >= since).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  return [...latestRun(prescreens, "prescreen:"), ...latestRun(signals.filter((s) => s.kind === "discovery_inflection"), "inflection:"), ...asx];
 }
 
 function FoundByOrion({

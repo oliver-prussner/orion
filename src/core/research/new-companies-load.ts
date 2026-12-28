@@ -1,0 +1,92 @@
+import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { researchRepository } from "@/core/db/repositories/research";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
+import type * as schema from "@/core/db/schema";
+import { dateInTimeZone } from "@/core/finance";
+import type { DiscoveryEvidence } from "./discovery-evidence";
+import { loadFoundEvidence } from "./found-evidence";
+import type { IdeaStage } from "./ideas";
+import { foundByOrion, isOpenIdea, nextResearchStep, type NextStep } from "./new-companies";
+
+type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
+
+export interface NewCompany {
+  readonly securityId: string;
+  readonly security: string;
+  readonly name: string;
+  readonly stage: IdeaStage | null;
+  readonly why: string;
+  readonly foundOn: string;
+  readonly evidence: DiscoveryEvidence;
+  readonly next: NextStep;
+  /** The newest draft of each kind waiting for ollie, by id. */
+  readonly draftIds: CaseDrafts;
+}
+
+export interface CaseDrafts {
+  readonly research: string | null;
+  readonly valuation: string | null;
+  readonly bearCase: string | null;
+  readonly qualityScore: string | null;
+  readonly opportunityScore: string | null;
+}
+
+/**
+ * Companies Orion found or ollie noted as ideas that are not decided yet: the
+ * discovery candidates in rank order, then the other open ideas, newest first.
+ */
+export async function loadNewCompanies(db: Database, userId: string, now: Date): Promise<NewCompany[]> {
+  const ideas = ideasRepository(db, userId);
+  const [signals, pipeline] = await Promise.all([ideas.signals(), ideas.pipeline()]);
+  const steps = new Map(pipeline.map((s) => [s.securityId, s]));
+  const open = new Map<string, { why: string; foundOn: Date }>();
+  const add = (id: string, why: string, foundOn: Date) => {
+    if (!open.has(id) && isOpenIdea(steps.get(id)?.stage ?? null)) open.set(id, { why, foundOn });
+  };
+  for (const s of foundByOrion(signals, now)) add(s.securityId, s.summary, s.createdAt);
+  for (const s of pipeline) add(s.securityId, s.reason, s.createdAt);
+  const ids = [...open.keys()];
+  if (ids.length === 0) return [];
+
+  const bearCases = bearCasesRepository(db, userId);
+  const today = dateInTimeZone(now, "Australia/Sydney");
+  const [securities, evidence, research, valuations, scores, runs, bears] = await Promise.all([
+    securityMasterRepository(db).findByIdsWithExchange(ids),
+    loadFoundEvidence(db, userId, ids, today),
+    researchRepository(db, userId).statusBySecurity(ids, today),
+    valuationDraftsRepository(db, userId).pending(),
+    scoreDraftsRepository(db, userId).pending(),
+    scoreRunsRepository(db, userId).latestBySecurity(ids),
+    Promise.all(ids.map(async (id) => [id, (await bearCases.list(id)).find((b) => b.status === "draft")?.id ?? null] as const)),
+  ]);
+  // Pending drafts come newest first.
+  const valuationOf = (id: string) => valuations.find((d) => d.securityId === id)?.id ?? null;
+  const scoreOf = (id: string, kind: "quality" | "opportunity") => scores.find((d) => d.securityId === id && d.kind === kind)?.id ?? null;
+  const bearOf = new Map(bears);
+  return ids.flatMap((id) => {
+    const sec = securities.get(id);
+    const e = evidence.get(id);
+    if (!sec || !e) return [];
+    const { why, foundOn } = open.get(id)!;
+    const status = research.get(id);
+    const draftIds: CaseDrafts = {
+      research: status?.status === "draft" ? status.versionId : null,
+      valuation: valuationOf(id),
+      bearCase: bearOf.get(id) ?? null,
+      qualityScore: scoreOf(id, "quality"),
+      opportunityScore: scoreOf(id, "opportunity"),
+    };
+    const next = nextResearchStep(e, {
+      valuation: draftIds.valuation !== null,
+      bearCase: draftIds.bearCase !== null,
+      qualityScore: draftIds.qualityScore !== null,
+      opportunityScore: draftIds.opportunityScore !== null,
+    }, { quality: Boolean(runs.get(id)?.quality), opportunity: Boolean(runs.get(id)?.opportunity) });
+    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage: steps.get(id)?.stage ?? null, why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next, draftIds }];
+  });
+}

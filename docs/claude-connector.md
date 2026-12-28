@@ -22,6 +22,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_signals_to_review` | Signals whose result has been measured and that need a post-mortem, with the causes to choose from | No |
 | `save_signal_review` | Why one measured signal turned out right or wrong: main cause, explanation, dated sources. Never changes an estimate; ollie can drop it on Discover | A review |
 | `list_research_to_refresh` | The "Needs re-research" queue: held and watched companies whose research, valuation or scores predate results, a big announcement or a 10% price move, holdings first, with what happened since | No |
+| `list_new_companies` | New companies Orion found or ollie noted and has not decided on: why each surfaced, which evidence is in, and the next step and who does it (Claude, Orion or ollie) | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
 | `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
@@ -35,7 +36,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `run_dcf` | What-if on a saved DCF version: changed discount rate, terminal growth or exit multiple, revenue growth, EBIT margin or price, next to the saved figures; saves nothing (#249) | No |
 | `save_valuation_draft` | Values proposed DCF inputs and saves them as a draft; ollie opens it in the valuation form and saves it as a version, or discards it (#249) | Draft only |
 | `get_score_instructions` | The quality and opportunity score templates: rubric levels to judge, metric units, and the factors Orion works out itself | Read only |
-| `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it | Draft only |
+| `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it. A newer proposal replaces one still waiting for the same company and kind | Draft only |
 | `save_thesis_draft` | Proposes a thesis for one researched company (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria); ollie saves or discards it (D-064) | Draft only |
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |

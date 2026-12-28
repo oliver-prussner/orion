@@ -4,6 +4,9 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 The look ollie picked, dark and precise (D-072): new colours, fonts and timings on every screen, a marker that slides along the bottom bar, and "Always dark / Match my phone" on More. New shared pieces in `src/lib/ui`: `Approval`, `RollingNumber`, `Segments`, `ShareBar`, `PhoneTable` and `LineChart`, which a company's price now uses: drag a finger along it to read any day.
+- 2026-12-29 A newer score draft now replaces one still waiting for the same company and kind, so "Save all as my scores" can no longer save an older proposal over a newer one.
+- 2026-12-29 Discover shows each new company whose research, valuation, bear case and scores are all drafted as one card, with "Accept it all as mine" and then Orion's verdict (D-071).
+- 2026-12-29 The connector lists the new companies Orion found with each one's next step (`list_new_companies`), so a scheduled Claude session can take a find from first look to a full case (research, valuation, bear case, scores) for ollie to decide on.
 - 2026-12-29 "Needs re-research" shows a note when Claude has read the news and it changes nothing, with "Agree, nothing changes" to take the company off the list (D-068, migration 0073, connector tool `save_news_check`). New results are never cleared this way.
 - 2026-12-29 The proof scorecard counts early warnings that a filing or news item raised (class actions, insider selling and so on) as event alerts (D-067). It used to say Orion had raised none. No migration.
 - 2026-12-29 New look, step 7 (D-069): Research is now Companies. What waits for a yes comes first, then every researched company with its price, whether it looks cheap or dear, its scores and what still needs reading, best opportunity first. Making instructions, importing and the checklist are folded.
