@@ -267,6 +267,8 @@ describe("Orion connector tools", () => {
     if (!after.ok) throw new Error("coverage failed");
     const stored = (after.result as { companies: { security: string; stored: unknown; next: string | null }[] }).companies.find((c) => c.security === "ASX:EGX");
     expect(stored).toEqual(expect.objectContaining({ stored: { providers: ["company-report"], years: 1, latestYearEnd: "2026-06-30" }, next: null }));
+    // Only revenue is stored, so the figures behind the score say which line they need.
+    expect((stored as { notMeasured?: unknown }).notMeasured).toEqual(expect.arrayContaining([{ figure: "Operating (EBIT) margin", reason: "Operating income not reported for FY2026." }]));
     expect(await call(BOB, "list_statement_coverage")).toMatchObject({ ok: true, result: { companies: [], total: 0 } });
   });
 

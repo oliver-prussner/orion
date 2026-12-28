@@ -32,6 +32,13 @@ describe("outcomesFromStatements", () => {
     expect(out[2]).toMatchObject({ fiscalPeriod: "FY2026", periodEnd: "2026-06-30", currency: "AUD", lines: { operating_cash_flow: "18000000", capital_expenditure: "5500000" } });
   });
 
+  it("shows the lines behind an EBIT that Orion worked out", () => {
+    const [ebit] = outcomesFromStatements([statement("income", "FY2026", "2026-06-30", { pretax_income: "50", interest_expense: "4", interest_income: "6", investment_gains: "18" })]);
+    // 50 + 4 - 6 - 18 = 30
+    expect(ebit).toMatchObject({ metric: "ebit", lines: { pretax_income: "50000000", interest_expense: "4000000", interest_income: "6000000", investment_gains: "18000000" } });
+    expect(ebit!.value.toString()).toBe("30000000");
+  });
+
   it("leaves out free cash flow when capex is negative, the same rule as the ratios (one sign convention)", () => {
     const out = outcomesFromStatements([statement("cash_flow", "FY2026", "2026-06-30", { operating_cash_flow: "18", capital_expenditure: "-5.5" })]);
     expect(out).toEqual([]);

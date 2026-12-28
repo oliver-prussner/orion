@@ -72,6 +72,32 @@ describe("parseSecCompanyFacts", () => {
     ]);
   });
 
+  it("reads capital spending and depreciation under the tags NVIDIA, Visa and Microsoft use", () => {
+    // Real 10-K facts, from the company facts Orion stored on 24 December 2026.
+    const facts = (entityName: string, start: string, end: string, fy: number, tags: Record<string, number>) =>
+      JSON.stringify({
+        cik: 1,
+        entityName,
+        facts: {
+          "us-gaap": Object.fromEntries(
+            Object.entries(tags).map(([tag, val]) => [tag, { units: { USD: [{ start, end, val, accn: "a", fy, fp: "FY", form: "10-K", filed: "2026-11-01" }] } }]),
+          ),
+        },
+      });
+    const cashFlow = (body: string) => values(parseSecCompanyFacts({ body }).find((s) => s.type === "cash_flow"));
+
+    // NVIDIA has a total as well as the parts: the total is used, never both.
+    const nvidia = { DepreciationDepletionAndAmortization: 2_843_000_000, Depreciation: 2_400_000_000, AmortizationOfIntangibleAssets: 488_000_000, PaymentsToAcquireProductiveAssets: 6_042_000_000 };
+    expect(cashFlow(facts("NVIDIA CORP", "2025-01-27", "2026-01-25", 2025, nvidia))).toEqual({ depreciation_amortization: "2843000000", capital_expenditure: "6042000000" });
+
+    const visa = { DepreciationAndAmortization: 1_403_000_000, PaymentsToAcquireProductiveAssets: 1_671_000_000 };
+    expect(cashFlow(facts("VISA INC.", "2025-10-01", "2026-09-30", 2026, visa))).toEqual({ depreciation_amortization: "1403000000", capital_expenditure: "1671000000" });
+
+    // 34,300 + 4,700 ($ millions).
+    const microsoft = { Depreciation: 34_300_000_000, AmortizationOfIntangibleAssets: 4_700_000_000, PaymentsToAcquirePropertyPlantAndEquipment: 115_948_000_000 };
+    expect(cashFlow(facts("MICROSOFT CORP", "2025-07-01", "2026-06-30", 2026, microsoft))).toEqual({ depreciation_amortization: "39000000000", capital_expenditure: "115948000000" });
+  });
+
   it("rejects a response of the wrong shape", () => {
     expect(() => parseSecCompanyFacts({ body: '{"message":"Not found"}' })).toThrow(ProviderError);
   });

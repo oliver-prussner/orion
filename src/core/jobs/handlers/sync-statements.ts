@@ -1,6 +1,6 @@
 import { addDays, addMonths, dateInTimeZone } from "@/core/finance";
 import type { FinancialStatementsRepository, StatementSyncTarget } from "@/core/db/repositories/financial-statements";
-import { paddedCik, ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, secTicker, type SecEdgarProvider } from "@/core/marketdata";
+import { paddedCik, ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, secTicker, type SecEdgarProvider } from "@/core/marketdata";
 import type { JobHandler } from "../runner";
 
 export const SYNC_STATEMENTS_JOB = "sync-statements";
@@ -23,10 +23,12 @@ type Outcome = { status: "stored"; cik: string; statements: number } | { status:
  * megabytes and is kept in the raw store, so statements are read when a new
  * annual report is due (ARCHITECTURE §6: fundamentals refreshed after results),
  * not every day: never stored; a new year's 10-K is due (60 days after the
- * next year end) and not looked for in the last 14 days; or 180 days since.
+ * next year end) and not looked for in the last 14 days; Orion has learnt to
+ * read more lines since; or 180 days since.
  */
 export function statementsDue(target: Pick<StatementSyncTarget, "lastRetrievedAt" | "latestAnnualPeriodEnd">, now: Date): boolean {
   if (target.lastRetrievedAt === null) return true;
+  if (target.lastRetrievedAt < SEC_LINES_CHANGED_AT && now >= SEC_LINES_CHANGED_AT) return true;
   const daysSince = (now.getTime() - target.lastRetrievedAt.getTime()) / (24 * 60 * 60 * 1000);
   if (daysSince >= BACKSTOP_DAYS) return true;
   if (target.latestAnnualPeriodEnd === null) return daysSince >= RECHECK_DAYS;
