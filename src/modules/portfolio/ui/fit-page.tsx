@@ -20,13 +20,13 @@ const input = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 /** Portfolio fit (Stage C decision quality, issue #190): what the portfolio would look like after a purchase. */
 export function FitPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">What if I add this?</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">What if I add this?</h1>
       <p className="mt-2 text-muted">
         How a purchase would change your weights, exposures, concentration and investment policy limits, using today&apos;s values. A great company can still be a poor
         addition if it piles onto what you already own.
@@ -187,7 +187,7 @@ function FitTables({ fit, code, amount, suggestedPolicy }: { fit: FitResult; cod
               const before = fit.policyBefore.find((b) => b.rule === r.rule);
               const newly = fit.newlyBroken.includes(r.rule);
               return (
-                <li key={r.rule} className={newly ? "text-red-600 dark:text-red-400" : undefined}>
+                <li key={r.rule} className={newly ? "text-negative" : undefined}>
                   {RULE_LABELS[r.rule]} (limit {pct(r.limitPercent)}):{" "}
                   {r.status === "holds" ? "within the limit after this purchase" : r.status === "breaks" ? `${newly ? "this purchase would break it" : "already over the limit"} (${r.offenders.join(", ")})` : `unknown (${r.offenders.join(", ")} not classified)`}
                   {before && before.status === "breaks" && r.status === "holds" ? ", and back within it" : ""}

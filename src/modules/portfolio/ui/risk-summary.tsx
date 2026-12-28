@@ -9,7 +9,7 @@ export async function RiskSummary({ db, userId, today, snapshot }: { db: Portfol
   const stress = await loadPortfolioStress(db, userId, today, context);
   if (!stress) return null;
   return (
-    <section aria-labelledby="risk-summary" className="rounded-lg border border-border p-4">
+    <section aria-labelledby="risk-summary" className="card p-4">
       <h2 id="risk-summary" className="text-lg font-semibold">
         Risk at a glance
       </h2>

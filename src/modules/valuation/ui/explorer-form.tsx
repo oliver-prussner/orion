@@ -75,7 +75,7 @@ export function ExplorerForm(props: { securityId: string; defaults: FormValues; 
         </p>
         <div className="flex flex-col gap-3">
           {Array.from({ length: MAX_EXPLORER_PROJECTS }, (_, i) => i + 1).map((n) => (
-            <div key={n} className="flex flex-wrap items-end gap-3 rounded-lg border border-border p-3">
+            <div key={n} className="flex flex-wrap items-end gap-3 card p-3">
               <Field name={`project.${n}.name`} label={`Project ${n}`} values={values} />
               <Field name={`project.${n}.value`} label="Value if developed" values={values} />
               <Field name={`project.${n}.chance`} label="Chance developed %" values={values} />
@@ -165,7 +165,7 @@ export function ExplorerForm(props: { securityId: string; defaults: FormValues; 
         <span className="text-xs text-muted">Saved versions cannot be changed; a correction is a new version.</span>
       </div>
       {state.message && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {state.message}
         </p>
       )}

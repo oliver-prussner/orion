@@ -97,7 +97,7 @@ export function PasskeysSection() {
       ) : (
         <>
           {passkeys && passkeys.length > 0 && (
-            <ul className="mt-4 divide-y divide-border rounded border border-border">
+            <ul className="mt-4 card divide-y divide-border">
               {passkeys.map((p) => (
                 <li key={p.id} className="flex items-center justify-between gap-4 px-3 py-2 text-sm">
                   <span>
@@ -106,7 +106,7 @@ export function PasskeysSection() {
                       added {formatDate(p.createdAt)}, last used {formatDate(p.lastUsedAt)}
                     </span>
                   </span>
-                  <button type="button" onClick={() => remove(p.id)} disabled={pending} className="text-red-600 disabled:opacity-60">
+                  <button type="button" onClick={() => remove(p.id)} disabled={pending} className="text-negative disabled:opacity-60">
                     Remove
                   </button>
                 </li>

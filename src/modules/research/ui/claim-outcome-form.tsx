@@ -34,7 +34,7 @@ export function ClaimOutcomeForm({ claimId, versionId, label }: { claimId: strin
         <button type="submit" disabled={pending} className="rounded border border-border px-2 py-1">
           Record
         </button>
-        <p role="status" className={state.status === "error" ? "text-red-600 dark:text-red-400" : "text-muted"}>
+        <p role="status" className={state.status === "error" ? "text-negative" : "text-muted"}>
           {state.message}
         </p>
       </form>

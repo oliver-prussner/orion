@@ -49,7 +49,7 @@ export function CreateComparisonForm({ choices = [] }: { choices?: CompanyChoice
         </button>
       </div>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}

@@ -25,7 +25,7 @@ export function BearCaseInstructionsForm({ securityId }: { securityId: string })
         </button>
       </form>
       {state.status === "error" && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {state.message}
         </p>
       )}
@@ -79,12 +79,12 @@ export function BearCaseImportForm({ securityId }: { securityId: string }) {
         </button>
       </div>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}
       {state.status === "error" && state.problems.length > 0 && (
-        <ul className="list-disc pl-5 text-sm text-red-600">
+        <ul className="list-disc pl-5 text-sm text-negative">
           {state.problems.map((p) => (
             <li key={p}>{p}</li>
           ))}
@@ -110,7 +110,7 @@ export function PublishBearCaseForm({ bearCaseId }: { bearCaseId: string }) {
         {pending ? "Publishing…" : "Publish bear case"}
       </button>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-red-600" : "text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
           {state.message}
         </p>
       )}

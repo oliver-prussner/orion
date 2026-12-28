@@ -11,13 +11,13 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 /** Security search (roadmap B1, issue #23): Orion's security master, with a way to add a listing it has not seen. */
 export function SecuritySearchPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Find a security</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Find a security</h1>
       <p className="mt-2 text-muted">Search every ASX and US listing Orion knows, by code or company name, and open its page.</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <SearchContent searchParams={searchParams} />
@@ -94,7 +94,7 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
       )}
 
       {(error || (query && !exact && looksLikeCode)) && (
-        <form action={addSecurityAction} className="flex flex-col gap-3 rounded-lg border border-border p-4" aria-labelledby="add-security">
+        <form action={addSecurityAction} className="flex flex-col gap-3 card p-4" aria-labelledby="add-security">
           <h2 id="add-security" className="text-lg font-semibold">
             Add a listing Orion has not seen
           </h2>
@@ -102,7 +102,7 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
             No free data source lists every ASX company, so type the company name as it appears on the exchange. Prices start loading in the nightly sync.
           </p>
           {error && (
-            <p role="alert" className="text-sm text-red-600">
+            <p role="alert" className="text-sm text-negative">
               {error}
             </p>
           )}

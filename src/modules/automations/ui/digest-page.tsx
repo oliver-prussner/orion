@@ -10,13 +10,13 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 /** Daily digest (D-041): the alerts that ask for ollie today, act-now first. */
 export function DigestPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/" className="underline">
           Dashboard
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Daily digest</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Daily digest</h1>
       <p className="mt-2 text-muted">
         Unread alerts from the last {DIGEST_DAYS} days that ask for you: &ldquo;Act now&rdquo; first (these are also pushed to your phone, a few a week at most),
         then &ldquo;Review today&rdquo;. Each one is a prompt to review, never an instruction to trade. Routine items wait for the weekly briefing.
@@ -29,7 +29,7 @@ export function DigestPage() {
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="mt-8 rounded border border-border p-4 text-sm">{children}</p>;
+  return <p className="mt-8 card p-4 text-sm">{children}</p>;
 }
 
 async function Content() {
@@ -54,7 +54,7 @@ function Digest({ d }: { d: DailyDigest }) {
           </h2>
           <ul className="flex flex-col gap-2 text-sm" aria-labelledby="data-and-jobs">
             {d.dataHealth.map((p) => (
-              <li key={`${p.kind}:${p.subject}`} className="rounded-lg border border-border px-4 py-3">
+              <li key={`${p.kind}:${p.subject}`} className="card px-4 py-3">
                 {p.text}
               </li>
             ))}
@@ -74,7 +74,7 @@ function Digest({ d }: { d: DailyDigest }) {
           </h2>
           <ul className="flex flex-col gap-2 text-sm" aria-labelledby="needs-re-research">
             {d.needsReResearch.map((s) => (
-              <li key={s.securityId} className="rounded-lg border border-border px-4 py-3">
+              <li key={s.securityId} className="card px-4 py-3">
                 <Link className="font-medium underline" href={`/research/security/${s.securityId}`}>
                   {s.code}
                 </Link>{" "}
@@ -112,7 +112,7 @@ function Group({ title, items, empty }: { title: string; items: DigestItem[]; em
       ) : (
         <ul className="flex flex-col gap-3" aria-labelledby={id}>
           {items.map((i) => (
-            <li key={i.id} className="rounded-lg border border-border px-4 py-3">
+            <li key={i.id} className="card px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{i.title}</span>
                 <span className="text-xs text-muted">

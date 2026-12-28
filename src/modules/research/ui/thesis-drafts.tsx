@@ -39,7 +39,7 @@ function DraftText({ draft }: { draft: ThesisDraft }) {
 /** On the company page: the thesis proposed for it, with Save and Discard. */
 export function ProposedThesis({ draft }: { draft: ThesisDraft }) {
   return (
-    <div role="group" aria-label="Proposed thesis" className="flex flex-col gap-3 rounded-lg border border-border p-4">
+    <div role="group" aria-label="Proposed thesis" className="flex flex-col gap-3 card p-4">
       <p className="text-xs text-muted">
         Proposed by {draft.proposer} on {draft.createdAt.toISOString().slice(0, 10)} from your published research. It is not your thesis until you save it.
       </p>
@@ -62,7 +62,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
       </p>
       <form action={saveAllThesisDraftsAction} aria-label="Save all proposed theses" className="flex flex-col gap-4">
         {drafts.map((d) => (
-          <article key={d.id} aria-label={labels.get(d.securityId) ?? "Unknown security"} className="rounded-lg border border-border p-4">
+          <article key={d.id} aria-label={labels.get(d.securityId) ?? "Unknown security"} className="card p-4">
             <h3 className="mb-2 font-medium">
               <Link href={`/research/security/${d.securityId}#thesis`} className="underline">
                 {labels.get(d.securityId) ?? "Unknown security"}

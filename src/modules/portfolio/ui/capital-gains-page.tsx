@@ -12,24 +12,24 @@ const cell = "py-1 pr-3 text-right tabular-nums";
 const head = "py-1 pr-3 text-right font-normal";
 
 function money(value: Decimal, negativeClass = true): React.ReactNode {
-  return <span className={negativeClass && value.isNegative() ? "text-red-600 dark:text-red-400" : undefined}>{grouped(value, 2)}</span>;
+  return <span className={negativeClass && value.isNegative() ? "text-negative" : undefined}>{grouped(value, 2)}</span>;
 }
 
 /** Capital gains by Australian financial year from the FIFO ledger. A calculation, not tax advice. */
 export function CapitalGainsPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Capital gains</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Capital gains</h1>
       <p className="mt-2 text-muted">
         Realised gains and losses by financial year (1 July to 30 June), which sales qualify for the 12-month discount, losses carried forward,
         and holdings that will soon qualify.
       </p>
-      <p role="note" className="mt-2 rounded-lg border border-border px-4 py-3 text-sm">
+      <p role="note" className="mt-2 card px-4 py-3 text-sm">
         This is a calculation to check with your accountant, not tax advice. It uses first-in, first-out parcels in each account, the 50%
         discount for individuals, and applies losses to gains without the discount first. It does not know about losses from before your first
         transaction in Orion, other assets, or exemptions.

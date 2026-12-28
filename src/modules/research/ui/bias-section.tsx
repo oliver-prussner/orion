@@ -22,7 +22,7 @@ export async function BiasSection({ db, userId, securityId, today }: { db: Db; u
       ) : (
         <ul className="flex flex-col gap-2 text-sm">
           {flags.map((f) => (
-            <li key={`${f.kind}-${f.records.join("-")}`} className="border-l-2 border-amber-500 pl-3">
+            <li key={`${f.kind}-${f.records.join("-")}`} className="border-l-2 border-attention pl-3">
               <strong>{BIAS_LABELS[f.kind]}</strong> <span className="text-muted">({f.on})</span>
               <p>{f.message}</p>
             </li>

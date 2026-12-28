@@ -32,7 +32,7 @@ const Assessment = z.object({
 
 export function ResearchVersionPage({ params }: { params: Promise<{ versionId: string }> }) {
   return (
-    <section className="mx-auto max-w-4xl px-6 py-10">
+    <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <VersionContent params={params} />
       </Suspense>
@@ -153,7 +153,7 @@ function VersionView({
             Thesis, decisions and notes
           </Link>
         </nav>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
           {security.name} <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
         </h1>
         <p className="text-sm text-muted">
@@ -179,7 +179,7 @@ function VersionView({
           </p>
         )}
         {isDraft && (
-          <p className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          <p className="rounded-xl bg-attention-surface px-4 py-3 text-sm text-attention">
             This research was written by Claude and has not been reviewed. Its claims are marked unverified: check the key figures against the linked sources before you publish or rely on it.
           </p>
         )}
@@ -239,21 +239,21 @@ function VersionView({
       </section>
 
       {isDraft && (
-        <section aria-labelledby="review" className="flex flex-col gap-4 rounded-lg border border-border p-4">
+        <section aria-labelledby="review" className="flex flex-col gap-4 card p-4">
           <h2 id="review" className="text-lg font-semibold">
             Review
           </h2>
           <PublishForm versionId={version.id} needsChangeSummary={hasPublished} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />
-            <button type="submit" className="text-sm text-muted underline hover:text-red-600">
+            <button type="submit" className="text-sm text-muted underline hover:text-negative">
               Delete this draft
             </button>
           </form>
         </section>
       )}
       {canRefresh && (
-        <section aria-labelledby="refresh" className="flex flex-col gap-3 rounded-lg border border-border p-4">
+        <section aria-labelledby="refresh" className="flex flex-col gap-3 card p-4">
           <h2 id="refresh" className="text-lg font-semibold">
             Refresh this research
           </h2>
@@ -270,11 +270,11 @@ function VersionView({
 }
 
 const OUTCOME_STYLE: Record<SourceCheckRow["outcome"], string> = {
-  reachable: "text-green-700 dark:text-green-400",
-  not_found: "text-red-600",
-  unreachable: "text-amber-700 dark:text-amber-300",
+  reachable: "text-positive",
+  not_found: "text-negative",
+  unreachable: "text-attention",
   refused: "text-muted",
-  wrong_type: "text-amber-700 dark:text-amber-300",
+  wrong_type: "text-attention",
 };
 
 function SourceCheckNote({ check }: { check: SourceCheckRow | undefined }) {
@@ -358,7 +358,7 @@ function FigureAuditSection({ audit }: { audit: FigureAudit }) {
   const { counts } = audit;
   const caveats = counts.differs + counts.other_currency + counts.missing_period + counts.missing_line;
   return (
-    <section aria-labelledby="figure-check" className="flex flex-col gap-2 rounded-lg border border-border p-4 text-sm">
+    <section aria-labelledby="figure-check" className="flex flex-col gap-2 card p-4 text-sm">
       <h2 id="figure-check" className="text-base font-semibold">
         Figures against stored statements
       </h2>
@@ -396,7 +396,7 @@ function FigureAuditSection({ audit }: { audit: FigureAudit }) {
                   <td className="py-1 pr-3" title={i.storedFrom ?? undefined}>
                     {i.stored ?? "–"}
                   </td>
-                  <td className={`py-1 ${i.status === "differs" ? "font-medium text-red-700 dark:text-red-400" : "text-muted"}`}>{AUDIT_LABELS[i.status]}</td>
+                  <td className={`py-1 ${i.status === "differs" ? "font-medium text-negative" : "text-muted"}`}>{AUDIT_LABELS[i.status]}</td>
                 </tr>
               ))}
           </tbody>
@@ -440,7 +440,7 @@ export function ClaimList({
       </summary>
       <ul className="mt-2 flex flex-col gap-3">
         {claims.map((c) => (
-          <li key={c.id} id={c.ref} className="flex flex-col gap-1 target:bg-amber-50 dark:target:bg-amber-950">
+          <li key={c.id} id={c.ref} className="flex flex-col gap-1 target:bg-attention-surface">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-mono text-xs text-muted">{c.ref}</span>
               <EvidenceLabel category={c.category} />

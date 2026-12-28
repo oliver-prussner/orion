@@ -22,7 +22,7 @@ export function AccountForm() {
         {pending ? "Adding…" : "Add account"}
       </button>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "w-full text-sm text-red-600" : "w-full text-sm"}>
+        <p role="status" className={state.status === "error" ? "w-full text-sm text-negative" : "w-full text-sm"}>
           {state.message}
         </p>
       )}

@@ -24,13 +24,13 @@ const LIST_LIMIT = 200;
 /** Discovery (issue #203): coverage tiers and transparent screens over the securities Orion knows. */
 export function DiscoverPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research" className="underline">
           Research
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Discover</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Discover</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Every security Orion knows, by how closely you follow it, and screens where every criterion and every value is shown. There is no hidden score: a company passes when it meets every
         criterion you set. Ratios come from stored annual statements, so companies without them show why.
@@ -200,7 +200,7 @@ async function DiscoverContent({ searchParams }: { searchParams: SearchParams })
           </div>
         </form>
         {problems.length > 0 && (
-          <div role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+          <div role="alert" className="mt-3 text-sm text-negative">
             <ul>
               {problems.map((p) => (
                 <li key={p}>{p}</li>

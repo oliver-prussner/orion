@@ -16,7 +16,7 @@ const SCOPE_WORDS: Record<string, string> = {
 
 function Problem({ text }: { text: string }) {
   return (
-    <p role="alert" className="text-sm text-red-600">
+    <p role="alert" className="text-sm text-negative">
       {text}
     </p>
   );

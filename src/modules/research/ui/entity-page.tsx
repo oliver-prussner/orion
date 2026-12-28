@@ -15,7 +15,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  */
 export function EntityPage({ params }: { params: Promise<{ entityId: string }> }) {
   return (
-    <section className="mx-auto max-w-4xl px-6 py-10">
+    <section className="page">
       <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
         <EntityContent params={params} />
       </Suspense>
@@ -43,7 +43,7 @@ async function EntityContent({ params }: { params: Promise<{ entityId: string }>
             Research
           </Link>
         </p>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+        <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">
           {entity.name} <span className="text-base font-normal text-muted">{ENTITY_KIND_LABELS[entity.kind]}</span>
         </h1>
         {entity.description && <p className="mt-2 text-muted">{entity.description}</p>}

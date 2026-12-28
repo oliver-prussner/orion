@@ -81,7 +81,7 @@ export function ValuationForm(props: {
         </p>
         <div className="grid gap-6 md:grid-cols-3">
           {SCENARIOS.map((s) => (
-            <div key={s} className="flex flex-col gap-3 rounded-lg border border-border p-4">
+            <div key={s} className="flex flex-col gap-3 card p-4">
               <h3 className="font-medium">{SCENARIO_LABELS[s]} case</h3>
               {YEARLY_FIELDS.map((f) => (
                 <Field key={f.key} name={`${s}.${f.key}`} label={f.label} values={values} wide />
@@ -149,7 +149,7 @@ export function ValuationForm(props: {
         <span className="text-xs text-muted">Saved versions cannot be changed; a correction is a new version.</span>
       </div>
       {state.message && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {state.message}
         </p>
       )}

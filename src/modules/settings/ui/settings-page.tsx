@@ -11,8 +11,8 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 
 export function SettingsPage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
-      <h1 className="text-2xl font-semibold tracking-tight">{settingsModule.label}</h1>
+    <section className="page">
+      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{settingsModule.label}</h1>
       <p className="mt-2 text-muted">{settingsModule.summary}</p>
       <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
         <SettingsContent />
@@ -102,5 +102,5 @@ function Section({ id, title, children }: { id: string; title: string; children:
 }
 
 function Notice({ children }: { children: ReactNode }) {
-  return <p className="mt-8 rounded-lg border border-border bg-surface px-4 py-3 text-sm text-muted">{children}</p>;
+  return <p className="mt-8 card px-4 py-3 text-sm text-muted">{children}</p>;
 }

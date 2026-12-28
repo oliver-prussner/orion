@@ -51,7 +51,7 @@ export function TemplateForm() {
         </button>
       </form>
       {state.status === "error" && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {state.message}
         </p>
       )}

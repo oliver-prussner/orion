@@ -124,7 +124,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
         ) : (
           <ol aria-label="Retrospectives, newest first" className="flex flex-col gap-3 text-sm">
             {view.retrospectives.map((r) => (
-              <li key={r.id} className="flex flex-col gap-1 rounded-lg border border-border p-4">
+              <li key={r.id} className="flex flex-col gap-1 card p-4">
                 <p className="text-xs text-muted">
                   {r.writtenOn} · {decisionLabel(r.decisionId) ?? "The company overall"}
                   {valuationLabel(r.valuationVersionId) ? ` · ${valuationLabel(r.valuationVersionId)}` : ""}

@@ -42,7 +42,7 @@ export function PublishForm({
       </div>
       <p className="text-xs text-muted">Once published, this version can no longer be changed or deleted. Corrections become a new version.</p>
       {state.status === "error" && (
-        <p role="status" className="text-sm text-red-600">
+        <p role="status" className="text-sm text-negative">
           {state.message}
         </p>
       )}

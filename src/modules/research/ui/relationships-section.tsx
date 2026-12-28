@@ -83,7 +83,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
                   <form action={removeRelationshipAction}>
                     <input type="hidden" name="securityId" value={securityId} />
                     <input type="hidden" name="relationshipId" value={r.id} />
-                    <button type="submit" className="text-xs text-muted underline hover:text-red-600">
+                    <button type="submit" className="text-xs text-muted underline hover:text-negative">
                       Delete (entered by mistake)
                     </button>
                   </form>
@@ -127,7 +127,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
         </div>
       )}
       {proposed.length > 0 && (
-        <div className="flex flex-col gap-2 rounded border border-border p-3 text-sm">
+        <div className="flex flex-col gap-2 card p-3 text-sm">
           <p className="font-medium">Proposed links ({proposed.length})</p>
           <p className="text-xs text-muted">Proposed by Claude through the Orion connector. Nothing is recorded until you accept a proposal.</p>
           <ul aria-label="Proposed links" className="flex flex-col gap-2">

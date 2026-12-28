@@ -29,12 +29,12 @@ export function ExplorerDetail({ version: v, riskAndReward }: { version: Explore
 
       <dl className="grid gap-3 sm:grid-cols-4">
         {SCENARIO_NAMES.map((s) => (
-          <div key={s} className="rounded-lg border border-border p-3">
+          <div key={s} className="card p-3">
             <dt className="text-sm text-muted">{SCENARIO_LABELS[s]} value per share</dt>
             <dd className="text-lg font-semibold">{perShare(o.scenarios[s].valuePerShare, c)}</dd>
           </div>
         ))}
-        <div className="rounded-lg border border-border p-3">
+        <div className="card p-3">
           <dt className="text-sm text-muted">Probability-weighted</dt>
           <dd className="text-lg font-semibold">{o.weightedValuePerShare ? perShare(o.weightedValuePerShare, c) : "No weights given"}</dd>
         </div>

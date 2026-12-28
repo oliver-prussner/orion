@@ -6,7 +6,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 
 test("open the weekly briefing from the dashboard", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("link", { name: "Weekly briefing" }).click();
+  await page.getByRole("main").getByRole("link", { name: "Weekly briefing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Weekly briefing" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Headlines" }).getByRole("listitem").first()).toBeVisible();
   for (const section of ["Orion’s picks", "Picks track record", "Theses that need attention", "Announcements and filings", "Price moves", "Coming up next week", "Research reviews due", "Idea pipeline"]) {

@@ -16,13 +16,13 @@ const RESULT_LIMIT = 100;
 /** The US market scan (issue #203): Orion's screens over every US filer, from SEC's free figures. */
 export function MarketScanPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="mx-auto max-w-6xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/research/discover" className="underline">
           Discover
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">US market scan</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">US market scan</h1>
       <p className="mt-2 max-w-3xl text-muted">
         Screens over every company that files with the SEC, not only the ones Orion already follows. Figures come from SEC&apos;s free data for the last complete calendar year and the year
         before, and Orion computes the ratios. A company passes when it meets every criterion. Passing a screen is a reason to research a company, not a reason to buy it: add the ones worth
@@ -108,7 +108,7 @@ async function MarketScanContent({ searchParams }: { searchParams: SearchParams 
         </p>
       )}
       {error && (
-        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+        <p role="alert" className="text-sm text-negative">
           {error}
         </p>
       )}
@@ -153,7 +153,7 @@ async function MarketScanContent({ searchParams }: { searchParams: SearchParams 
           </div>
         </form>
         {problems.length > 0 && (
-          <ul role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">
+          <ul role="alert" className="mt-3 text-sm text-negative">
             {problems.map((p) => (
               <li key={p}>{p}</li>
             ))}

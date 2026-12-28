@@ -25,13 +25,13 @@ function monthName(month: string): string {
 /** Dividend income: received, expected, franking, yields and a 12-month calendar. */
 export function IncomePage() {
   return (
-    <section className="mx-auto max-w-5xl px-6 py-10">
+    <section className="page">
       <p className="text-sm">
         <Link href="/portfolio" className="underline">
           Portfolio
         </Link>
       </p>
-      <h1 className="mt-2 text-2xl font-semibold tracking-tight">Income</h1>
+      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Income</h1>
       <p className="mt-2 text-muted">
         Dividends received over the last 12 months and expected over the next 12, with franking credits, grossed-up yield and yield on cost.
         Expected payments are either declared by the company or estimated from last year&apos;s dividends, and each one says which.
@@ -67,7 +67,7 @@ async function IncomeContent() {
         <Notice>Left out until the ledger problem on the Portfolio page is fixed: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
       {recorded.count > 0 && (
-        <p id="recorded-dividends" role="status" className="rounded-lg border border-emerald-600 bg-surface px-4 py-3 text-sm">
+        <p id="recorded-dividends" role="status" className="rounded-xl border border-positive bg-card px-4 py-3 text-sm">
           <strong className="text-base">
             Done: {recorded.count} {recorded.count === 1 ? "dividend" : "dividends"} recorded this week
           </strong>

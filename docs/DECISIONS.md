@@ -461,3 +461,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A trade appears after its email arrives and not at once, and corporate actions still come from the price provider.
 - **Looks again when:** CommSec offers its own read-only access, or the Consumer Data Right covers share holdings.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-069 Five places at the bottom of the phone, and one shared look
+- **Decision:** ollie moves around Orion through five places: Today, Portfolio, Companies, Watchlist and More (`src/app/_shell/navigation.ts`). They are a bar at the bottom of a phone and a side menu on a computer; More lists every other screen. The nine modules stay as they are in code and in their web addresses. Every screen uses the same colour roles (`bg-card`, `text-positive`, `text-attention` and so on in `globals.css`) and the same pieces (`src/lib/ui/kit.tsx`), with light and dark versions. Screens are written phone first and in plain words: "needs to fall 6.9%", not "margin of safety".
+- **Why:** ollie mostly uses an iPhone and said Orion did not feel usable. Nine tabs ran off the edge of the screen, wide tables were squeezed into narrow columns, and the home screen was about six phone screens of tables.
+- **Alternatives:** A component library (another dependency, and the pieces needed are few); a menu button (hides the main places behind a tap); keeping nine tabs in a scrolling bar.
+- **Trade-offs:** Comparisons, valuation, alerts and settings are one tap further away on a phone. The system font is used instead of a web font, because it is instant and looks at home on an iPhone.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; ollie asked for the redesign and saw the mock screens).
