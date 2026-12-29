@@ -1,5 +1,5 @@
 import type { OrionEvent } from "@/core/db/repositories/events";
-import type { Materiality } from "@/core/finance";
+import { toDecimal, type Materiality } from "@/core/finance";
 import { normaliseCompanyName } from "@/core/research/company-match";
 
 /**
@@ -86,13 +86,26 @@ function withoutOwnName(title: string, securities: Repeatable["securities"]): st
   return (own && title.slice(colon + 1).trim()) || title;
 }
 
-/** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...", and the company's own name is left off, since every list names the company beside it. */
+/** "US$3,915,375" is "US$3.9 million": how much an insider sold matters to the nearest hundred thousand. */
+const inMillions = (text: string) => text.replace(/US\$(\d{1,3}(?:,\d{3}){2,})\b/g, (_, n: string) => `US$${toDecimal(n.replaceAll(",", "")).dividedBy(1_000_000).toFixed(1).replace(/\.0$/, "")} million`);
+
+/** What an insider did, from an insider form's title without its number. */
+function readableInsider(what: string, form: string): string {
+  const said = what
+    .replace(/ \(amended\)$/, "")
+    .replace(/^insider trade by a director, officer or 10% holder$/, "A director, officer or 10% holder reported a change in their shares")
+    .replace(/grant, option exercise or tax withholding only$/, "had a share award, option exercise or tax withholding, with nothing traded")
+    .replace(/ under a 10b5-1 plan$/, " under a plan set in advance");
+  return `${inMillions(said)}${form.endsWith("/A") ? " (corrected form)" : ""}`;
+}
+
+/** The headline as people read it: "4: SMITH ANNA J sold..." is "Smith Anna J sold...", and the company's own name is left off, since every list names the company beside it. */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial<Pick<OrionEvent, "securities">>): string {
   if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
   const form = typeof e.details.form === "string" ? e.details.form : null;
   const title = readableWording(readableOwner(e.title, e.details));
   // Insider forms are known by their number: 3, 4 and 5.
-  if (form && title.startsWith(`${form}:`)) return /^\d(\/A)?$/.test(form) ? `Form ${title}` : readableFiling(title, form);
+  if (form && title.startsWith(`${form}:`)) return /^\d(\/A)?$/.test(form) ? readableInsider(title.slice(form.length + 1).trim(), form) : readableFiling(title, form);
   // Several companies in one headline: the name says which.
   return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }

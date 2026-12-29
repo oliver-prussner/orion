@@ -1,6 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { followedSecurities } from "@/core/briefing/load";
-import { withoutRepeats } from "@/core/events/routine";
+import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import { coverageRepository } from "@/core/db/repositories/coverage";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
@@ -79,7 +79,7 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
     .map((s) => ({
       security: s,
       done: done.get(s.id)!,
-      events: withoutRepeats(events.filter((e) => e.securities.some((x) => x.id === s.id))),
+      events: withoutRepeats(events.filter((e) => e.securities.some((x) => x.id === s.id))).map((e) => ({ ...e, title: readableTitle(e) })),
       closes: closes.filter((c) => c.securityId === s.id),
       agreedThrough: agreed.get(s.id) ?? null,
     }));

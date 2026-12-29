@@ -1,7 +1,9 @@
+import { toDecimal } from "@/core/finance";
 import { PRESCREEN_TEMPLATE } from "./prescreen";
 
 const PILLARS = new Map(PRESCREEN_TEMPLATE.pillars.map((p) => [p.key, p.label.toLowerCase()]));
 const pillar = (key: string) => PILLARS.get(key) ?? key.replaceAll("_", " ");
+const REPORTS: Record<string, string> = { "10-K": "annual report", "20-F": "annual report", "10-Q": "quarterly report" };
 const grouped = (n: string) => n.replace(/\B(?=(\d{3})+$)/g, ",");
 
 /**
@@ -18,6 +20,9 @@ export function readableSignal(summary: string): string {
     )
     .replace(/Strongest: (\w+); weakest: (\w+)\./, (_, best: string, worst: string) => `Strongest on ${pillar(best)}, weakest on ${pillar(worst)}.`)
     .replace(/ \("(NT 10-[KQ]|NT 20-F)[^"]*"\)/, " (form $1)")
+    .replace(/^NT (10-[KQ]|20-F): late filing notice: the \1 will be late \(([^)]*)\)/, (_, form: string, when: string) => `Its ${REPORTS[form]} will be late (NT ${form}). Announced ${when.replace(", released ", ", ")}`)
+    .replace(/^The (10-[KQ]|20-F) filed /, (_, form: string) => `The ${REPORTS[form]} (${form}) filed `)
+    .replace(/uses ([\d.]+) cautious words per 10,000, against ([\d.]+) a year/, (_, after: string, before: string) => `uses ${toDecimal(after).toFixed(0)} cautious words in every 10,000, against ${toDecimal(before).toFixed(0)} a year`)
     .replace(/US\$ (?=\d)/g, "US$")
     .replace(/(^|[\s(])-(?=\d[\d.]*%)/g, "$1\u2212");
 }

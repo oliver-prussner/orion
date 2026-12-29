@@ -1,3 +1,4 @@
+import { readableSignal } from "@/core/research/signal-text";
 import { exactPriceText, toDecimal } from "@/core/finance";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -125,7 +126,7 @@ function AlertCard({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
           fields={{ id: a.id }}
           other={open}
         >
-          <p>{datesInWords(a.reason, automationsToday())}</p>
+          <p>{datesInWords(readableSignal(a.reason), automationsToday())}</p>
           <p className="text-sm text-muted">{sydneyTime(a.createdAt)}</p>
           <More alert={a} ticker={ticker} />
         </Approval>
@@ -135,7 +136,7 @@ function AlertCard({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
   return (
     <li className="card px-4 pt-4 pb-1 text-[0.9375rem]">
       <h3 className="font-semibold text-muted">{a.title}</h3>
-      <p className="mt-1 text-muted">{datesInWords(a.reason, automationsToday())}</p>
+      <p className="mt-1 text-muted">{datesInWords(readableSignal(a.reason), automationsToday())}</p>
       <p className="mt-1 text-sm text-muted">{sydneyTime(a.createdAt)}</p>
       <More alert={a} ticker={ticker} />
       {open}

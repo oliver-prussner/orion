@@ -80,7 +80,7 @@ function NewsRow({ event: e, today }: { event: OrionEvent; today: string }) {
         e.manual && (
           <form action={deleteEventAction}>
             <input type="hidden" name="id" value={e.id} />
-            <DeleteButton what={`${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`} />
+            <DeleteButton what={`${e.securities.map((s) => s.ticker).join(" ")} ${readableTitle(e)}`} />
           </form>
         )
       }

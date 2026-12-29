@@ -210,7 +210,7 @@ describe("watchlistEvents", () => {
     expect(latestBySecurity.get("b")?.id).toBe("r2");
     const { main, routine: folded } = splitRoutine(recent);
     expect(main.map((e) => e.id)).toEqual(["e1"]);
-    expect(folded.map((e) => e.title)).toEqual(["Form 4: Smith Jo (director) grant", "Event r2"]);
+    expect(folded.map((e) => e.title)).toEqual(["Smith Jo (director) grant", "Event r2"]);
   });
 
   it("keeps events about the list, newest per security, and names only listed tickers", () => {

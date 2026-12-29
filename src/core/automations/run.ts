@@ -585,7 +585,7 @@ async function linkedEvents(deps: AutomationRunDeps, runDate: PlainDate, scoped:
       const named = new Set(e.securities.map((s) => s.id));
       for (const l of links) {
         if (!named.has(l.relatedId) || named.has(l.securityId)) continue;
-        out.push({ eventId: e.id, securityId: l.securityId, relatedLabel: l.relatedLabel, via: l.via, title: e.title, occurredOn: e.occurredOn, source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details), url: e.url });
+        out.push({ eventId: e.id, securityId: l.securityId, relatedLabel: l.relatedLabel, via: l.via, title: readableTitle(e), occurredOn: e.occurredOn, source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details), url: e.url });
       }
     }
     return out;

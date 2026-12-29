@@ -104,7 +104,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
     inputs.price_to_200d = {
       kind: "metric",
       value: latestClose.close.dividedBy(average),
-      evidence: { asOf: latestClose.date, category: 1, source: `Close ${latestClose.close.toString()} on ${latestClose.date} against the 200-day average of ${average.toFixed(4)} (stored prices)` },
+      evidence: { asOf: latestClose.date, category: 1, source: `Closed at ${exactPriceText(latestClose.close, latestClose.currency)} on ${latestClose.date} against the 200-day average of ${money(average, latestClose.currency)}` },
     };
   }
 
@@ -119,7 +119,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
       evidence: {
         asOf: claims.lookedOn ?? claims.publishedOn,
         category: 7,
-        source: `${claims.confirmed + claims.awaiting} of ${claims.sourced} sourced claims hold up against their source: ${claims.confirmed} confirmed by you, ${claims.awaiting} read by Claude and waiting for you (research published ${claims.publishedOn})`,
+        source: `${claims.confirmed + claims.awaiting} of ${claims.sourced} sourced claims hold up against their source: ${claims.confirmed} confirmed by you, ${claims.awaiting} read by Claude and waiting for you (research accepted ${claims.publishedOn})`,
       },
     };
   }
@@ -133,7 +133,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
     inputs.liquidity_multiple = {
       kind: "metric",
       value: daily.dividedBy(trading.position.value),
-      evidence: { asOf: month[0]!.date, category: 1, source: `About ${trading.currency} ${daily.toFixed(0)} traded a day over the last ${LIQUIDITY_DAYS} trading days, against ${trading.position.how}` },
+      evidence: { asOf: month[0]!.date, category: 1, source: `About ${priceText(daily, trading.currency ?? "", 0).trim()} traded a day over the last ${LIQUIDITY_DAYS} trading days, against ${trading.position.how}` },
     };
   }
 

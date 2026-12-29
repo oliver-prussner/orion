@@ -18,6 +18,14 @@ describe("readableSignal", () => {
     ['Said a financial report will be late ("NT 10-Q: late filing notice: the 10-Q will be late")', "Said a financial report will be late (form NT 10-Q)"],
     ["2 directors bought shares (US$ 100,000 in total)", "2 directors bought shares (US$100,000 in total)"],
     ["sales fell 18.7% on a year earlier, after -13.6% in Q2", "sales fell 18.7% on a year earlier, after \u221213.6% in Q2"],
+    [
+      "NT 10-Q: late filing notice: the 10-Q will be late (2026-12-04, released after the close on a Friday). Check the reason.",
+      "Its quarterly report will be late (NT 10-Q). Announced 2026-12-04, after the close on a Friday. Check the reason.",
+    ],
+    [
+      'The 10-Q filed 2026-12-09 newly says "material weakness", and uses 54.13 cautious words per 10,000, against 39.97 a year earlier.',
+      'The quarterly report (10-Q) filed 2026-12-09 newly says "material weakness", and uses 54 cautious words in every 10,000, against 40 a year earlier.',
+    ],
     ['Announced a class action ("Example Limited: Class Action")', 'Announced a class action ("Example Limited: Class Action")'],
   ])("puts %s in the screens' words", (stored, shown) => expect(readableSignal(stored)).toBe(shown));
 });

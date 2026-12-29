@@ -195,7 +195,7 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       securityId: l.securityId,
       materiality: "notable",
       title: `${t(l.securityId)}: material news at ${l.relatedLabel}`,
-      reason: `${l.relatedLabel}: ${l.title} (${l.occurredOn}). Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ${l.source}.`,
+      reason: `${l.relatedLabel}: ${l.title}. Announced ${l.occurredOn}. Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ${l.source}.`,
       figures: { signal: "linked_news", eventId: l.eventId, related: l.relatedLabel, via: l.via },
       evidence: [{ source: l.source, url: l.url }],
     });
@@ -234,7 +234,7 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
           securityId,
           materiality: "material",
           title: `${t(securityId)}: ${FILING_FLAG_LABELS[f.flag]}`,
-          reason: `${f.title} (${f.occurredOn}${f.timing ? `, released ${TIMING_LABELS[f.timing]}` : ""}). ${FLAG_ADVICE[f.flag]} Source: ${source}.`,
+          reason: `${f.title}. Announced ${f.occurredOn}${f.timing ? `, ${TIMING_LABELS[f.timing]}` : ""}. ${FLAG_ADVICE[f.flag]} Source: ${source}.`,
           figures: { signal: "filing_red_flag", flag: f.flag, timing: f.timing, eventId: f.eventId },
           evidence: [{ source, url: f.url }],
         });
@@ -245,7 +245,7 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
           securityId,
           materiality: "notable",
           title: `${t(securityId)}: news released ${TIMING_LABELS[f.timing]}`,
-          reason: `${f.title} (${f.occurredOn}) was released ${TIMING_LABELS[f.timing]}, when fewest people are watching. Companies sometimes time bad news this way; read it before the next session. Source: ${source}.`,
+          reason: `${f.title}. Announced ${f.occurredOn}, ${TIMING_LABELS[f.timing]}, when fewest people are watching. Companies sometimes time bad news this way; read it before the next session. Source: ${source}.`,
           figures: { signal: "quiet_release", timing: f.timing, eventId: f.eventId },
           evidence: [{ source, url: f.url }],
         });
