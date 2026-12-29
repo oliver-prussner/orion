@@ -27,7 +27,7 @@ const text = (label: string, max: number) => z.string().trim().min(1, `${label} 
 
 const ThesisInput = z.object({
   securityId: z.uuid(),
-  statement: text("The thesis", 4000),
+  statement: text("Your reasons", 4000),
   wouldChangeMyMind: text("What would change your mind", 4000),
   researchVersionId: optionalId,
   sellConditions: z
@@ -76,7 +76,7 @@ async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: strin
     await save(user.id, parsed.data);
   } catch (error) {
     console.error(error);
-    return { status: "error", message: "That could not be saved. Theses and decisions can only rely on research about this company that you have accepted." };
+    return { status: "error", message: "That could not be saved. Reasons and decisions can only rely on research about this company that you have accepted." };
   }
   revalidatePath("/research", "layout");
   return { status: "ok", message: done };

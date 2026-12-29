@@ -9,7 +9,7 @@ import { compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/fi
 export type BiasKind = "thesis_after_fall" | "averaging_down" | "holding_without_revaluing" | "concentration_creep" | "conviction_without_evidence";
 
 export const BIAS_LABELS: Record<BiasKind, string> = {
-  thesis_after_fall: "Thesis rewritten after a price fall",
+  thesis_after_fall: "Reasons rewritten after a price fall",
   averaging_down: "Averaging down without new information",
   holding_without_revaluing: "Holding a fall without valuing again",
   concentration_creep: "Position above the policy limit",
@@ -83,7 +83,7 @@ export function biasChecks(input: BiasInputs, thresholds: { thesisFall?: string;
     flags.push({
       kind: "thesis_after_fall",
       on: next.createdOn,
-      message: `Thesis v${next.versionNumber} was written after the price fell ${pct(f)} (${p0.toString()} to ${p1.toString()}) since v${prev.versionNumber}, with no new research, bear case or valuation in between.`,
+      message: `Version ${next.versionNumber} of your reasons was written after the price fell ${pct(f)} (${p0.toString()} to ${p1.toString()}) since v${prev.versionNumber}, with no new research, bear case or valuation in between.`,
       records: [prev.id, next.id],
     });
   }

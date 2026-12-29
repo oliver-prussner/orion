@@ -155,7 +155,9 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(thesisSection.getByText(/conviction 4 of 5/)).toBeVisible();
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
   await page.getByText("Record a decision").click();
+  await expect(page.getByLabel(/^Buy anyway/)).toBeHidden();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");
+  await expect(page.getByLabel(/^Buy anyway/)).toBeVisible();
   await page.getByRole("textbox", { name: "Reasons" }).fill("Looks cheap.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByText(/Not recorded\. Value the company first/)).toBeVisible();
@@ -172,7 +174,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
 
   const parts = page.getByRole("navigation", { name: "Parts of this company" });
   await parts.getByRole("link", { name: "Research" }).click();
-  await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
+  await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Your reasons, version 1, conviction 4 of 5");
 
   await page.getByRole("main").getByRole("link", { name: "Companies", exact: true }).click();
   await expect(page.getByRole("list", { name: "Not on your watchlist" }).getByRole("listitem").filter({ hasText: "EGX" })).toBeVisible();

@@ -69,7 +69,7 @@ async function ProofGateContent() {
 
       <Fold summary="How each measure is counted">
         <ul className="flex max-w-prose list-disc flex-col gap-2 pl-5 text-muted">
-          <li>Buys and sells come from the decisions you record on a company&apos;s My notes tab. One counts as having a thesis when it was recorded against one.</li>
+          <li>Buys and sells come from the decisions you record on a company&apos;s My notes tab. One counts as having reasons when you had written yours before it.</li>
           <li>Companies count once they have accepted research, a valuation and an accepted bear case.</li>
           <li>
             Rate alerts on the{" "}

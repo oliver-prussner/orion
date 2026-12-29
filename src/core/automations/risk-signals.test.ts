@@ -120,7 +120,7 @@ describe("riskSignals", () => {
     });
     expect(out.map((a) => [a.signal, a.key, a.materiality, a.title])).toEqual([["linked_news", "linked:e9:s1", "notable", "AAA: material news at ASX:ZZZ"]]);
     expect(out[0]!.reason).toBe(
-      "ASX:ZZZ: Wins a large contract (2027-02-08). Your links say AAA competes with ASX:ZZZ, so this can matter for AAA too, before its own news shows it. Check whether it touches your thesis. Source: ASX announcement.",
+      "ASX:ZZZ: Wins a large contract (2027-02-08). Your links say AAA competes with ASX:ZZZ, so this can matter for AAA too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ASX announcement.",
     );
     expect(linkPhrase("AAA", "linked through Lithium", "ASX:ZZZ")).toBe("AAA and ASX:ZZZ are linked through Lithium");
   });

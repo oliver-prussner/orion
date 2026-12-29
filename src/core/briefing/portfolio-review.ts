@@ -128,9 +128,9 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
 
   const toDecide = [
     ...snapshot.accounts.filter((a) => a.problem).map((a) => `${a.account.name}: a transaction needs fixing before this account can be reviewed (${a.problem!.message})`),
-    ...holdings.flatMap((h) => (h.thesis?.broken ?? []).map((b) => `${h.security}: a pillar of your thesis is broken. ${b}`)),
+    ...holdings.flatMap((h) => (h.thesis?.broken ?? []).map((b) => `${h.security}: one of your reasons no longer holds. ${b}`)),
     ...(limits.checked ? limits.rules.filter((r) => r.level === "over").map((r) => r.text) : []),
-    ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no thesis, so nothing says when to sell.`),
+    ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no written reasons, so nothing says when to sell.`),
     ...trades.filter((t) => t.reason === null).map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`),
     ...holdings.flatMap((h) => (h.outOfDate ? [`${h.security}: ${h.outOfDate}`] : [])),
   ];

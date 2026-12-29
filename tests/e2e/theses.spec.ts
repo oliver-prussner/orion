@@ -90,8 +90,8 @@ test("theses proposed through the connector are saved with one button from Resea
 
   // The company page shows the proposal in full, not as ollie's thesis.
   await page.goto(`/research/security/${securityId}?show=notes`);
-  const proposed = page.getByRole("group", { name: "Proposed thesis" });
-  await expect(proposed).toContainText("It is not your thesis until you save it.");
+  const proposed = page.getByRole("group", { name: "Proposed reasons" });
+  await expect(proposed).toContainText("They are not yours until you save them.");
   await expect(page.getByText(/^Not written yet\./)).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 664 });
@@ -100,7 +100,7 @@ test("theses proposed through the connector are saved with one button from Resea
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
   const axe = await (await axeBuilder(page)).include('#thesis-drafts').analyze();
   expect(axe.violations).toEqual([]);
-  await waiting.getByRole("button", { name: /^Save (all \d+ as my theses|as my thesis)$/ }).click();
+  await waiting.getByRole("button", { name: /^Save (all \d+ as my reasons|as my reasons)$/ }).click();
   // The card says it is done where it was pressed, then closes to one line.
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion now tests news against them\.$/ }).last()).toBeInViewport();
   await page.goto("/research");
@@ -111,5 +111,5 @@ test("theses proposed through the connector are saved with one button from Resea
 
   await page.goto(`/research/security/${securityId}?show=notes`);
   await expect(page.getByText("Do they still hold? Watch")).toBeVisible();
-  await expect(page.getByRole("group", { name: "Proposed thesis" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Proposed reasons" })).toHaveCount(0);
 });
