@@ -40,7 +40,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
                 </p>
               )}
               {urgent.map((i) => (
-                <p key={i.id} className="text-attention-ink">
+                <p key={i.id} className="text-attention">
                   Needs attention: {i.title}
                 </p>
               ))}

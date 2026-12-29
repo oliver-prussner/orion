@@ -263,6 +263,15 @@ export function Fold({ summary, children }: { summary: string; children: ReactNo
   );
 }
 
+/** The arrow of a summary: down while folded, up while open. The summary's `details` carries `group/topic`. */
+export function Unfolds() {
+  return (
+    <span className="shrink-0 rotate-90 transition-transform duration-(--move) ease-(--ease-snap) group-open/topic:-rotate-90">
+      <Chevron />
+    </span>
+  );
+}
+
 /** A card of topics under one heading: each says its answer in a line and opens to the detail. */
 export function Topics({ children }: { children: ReactNode }) {
   return <div className="card divide-y divide-border px-4">{children}</div>;
@@ -282,11 +291,9 @@ export function Topic({ id, title, answer, waits = false, children }: { id: stri
             <h3 id={id} className="scroll-mt-4 font-semibold">
               {title}
             </h3>
-            <span className={`mt-0.5 block text-[0.84375rem] ${waits ? "text-attention-ink" : "text-muted"}`}>{answer}</span>
+            <span className={`mt-0.5 block text-[0.84375rem] ${waits ? "text-attention" : "text-muted"}`}>{answer}</span>
           </span>
-          <span className="shrink-0 transition-transform duration-(--move) ease-(--ease-snap) group-open/topic:rotate-90">
-            <Chevron />
-          </span>
+          <Unfolds />
         </summary>
         <div className="flex flex-col gap-3 pb-4">{children}</div>
       </details>

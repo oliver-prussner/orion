@@ -1,5 +1,5 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
-import { Empty, Fold, Section } from "@/lib/ui/kit";
+import { Empty, Fold, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -101,14 +101,29 @@ function lowerFirst(text: string): string {
 
 function Pillar({ pillar: p, run }: { pillar: ScoreRun["pillars"][number]; run: ScoreRun }) {
   const points = Number(p.points);
+  const share = (points / Number(p.weight)) * 100;
   const unknown = p.subFactors.filter((f) => f.status === "missing").length;
   return (
     <li>
-      <details>
-        <summary className="py-3">
-          <ShareBar label={<span className="font-semibold">{p.label}</span>} value={`${points.toFixed(1)} of ${p.weight}`} share={(points / Number(p.weight)) * 100} />
-          <span className="mt-1.5 block text-[0.84375rem] text-muted">
-            {unknown === 0 ? `All ${p.subFactors.length} facts known` : `${p.subFactors.length - unknown} of ${p.subFactors.length} facts known`}
+      <details className="group/topic">
+        <summary className="block py-3">
+          <ShareBar label={<span className="font-semibold">{p.label}</span>} 
+            value={
+              <>
+                {points.toFixed(1)} <span className="font-sans text-muted">of {p.weight}</span>
+              </>
+            }
+            // Nothing known: a pale bar, because the points are only the middle Orion assumes.
+            share={unknown === p.subFactors.length ? 0 : share}
+            was={unknown === p.subFactors.length ? share : undefined}
+          />
+          <span className="mt-1 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
+            {unknown === 0
+              ? `All ${p.subFactors.length} facts known`
+              : unknown === p.subFactors.length
+                ? "Nothing known yet, so counted as average"
+                : `${p.subFactors.length - unknown} of ${p.subFactors.length} facts known`}
+            <Unfolds />
           </span>
         </summary>
         <ul className="flex flex-col gap-3 pb-4 text-sm">

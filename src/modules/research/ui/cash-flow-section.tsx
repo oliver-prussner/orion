@@ -35,7 +35,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
         waiting
           ? "A newer quarterly report is ready to read"
           : !view
-            ? "Only for companies still burning cash. Nothing entered"
+            ? "Nothing entered yet"
             : view.runway.quarters === null
               ? "Not burning cash"
               : `Cash for ${view.runway.quarters.toFixed(1)} more quarters`

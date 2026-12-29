@@ -332,6 +332,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               <h2 id="notes" className="text-lg font-semibold">
                 Notes
               </h2>
+              {notes.length > 0 && (
               <ul className="flex flex-col gap-2 text-sm">
                 {notes.map((n) => (
                   <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
@@ -346,6 +347,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                   </li>
                 ))}
               </ul>
+              )}
               {notes.length === 0 && <p className="text-sm text-muted">No notes yet.</p>}
               <Fold summary="Add a note">
                 <NoteForm securityId={securityId} />

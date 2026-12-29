@@ -57,7 +57,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           return i === 0 ? (
             <div key={v.versionId} className="flex flex-col gap-2">
               <p className="text-sm">
-                Valuation v{v.versionNumber} (as of {fullDate(v.asOf)}), {v.currency}. {summary ?? "No results reported yet for its forecast years."}
+                From valuation v{v.versionNumber}, as of {fullDate(v.asOf)}, in {v.currency}.
               </p>
               <Fold summary="Every year of the forecast">{table}</Fold>
             </div>
