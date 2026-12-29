@@ -53,7 +53,7 @@ import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sy
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
 import { REFRESH_SCORES_JOB, refreshScoresHandler } from "./handlers/refresh-scores";
-import { refreshOpportunityScores } from "@/core/research/opportunity-refresh";
+import { refreshScores } from "@/core/research/opportunity-refresh";
 import { RECORD_SIGNAL_OUTLOOKS_JOB, recordSignalOutlooksHandler } from "./handlers/record-signal-outlooks";
 import { recordSignalOutlooks } from "@/core/research/signal-outlooks";
 import { recordWeeklyPicks } from "@/core/research/picks";
@@ -292,7 +292,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       events: sharedEventsRepository(db),
       credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
-    [REFRESH_SCORES_JOB]: refreshScoresHandler({ users: () => allUserIds(db), refresh: (userId, day) => refreshOpportunityScores(db, userId, day) }),
+    [REFRESH_SCORES_JOB]: refreshScoresHandler({ users: () => allUserIds(db), refresh: (userId, day) => refreshScores(db, userId, day) }),
     [RECORD_PICKS_JOB]: recordPicksHandler({ users: () => allUserIds(db), record: (userId, day) => recordWeeklyPicks(db, userId, day) }),
     [RECORD_SIGNAL_OUTLOOKS_JOB]: recordSignalOutlooksHandler({ users: () => allUserIds(db), record: (userId, day) => recordSignalOutlooks(db, userId, day) }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({

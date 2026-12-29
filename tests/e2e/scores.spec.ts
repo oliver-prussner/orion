@@ -30,6 +30,12 @@ test("a quality score is saved from judgements and shown with its grade (D-041)"
   await expect(form.getByRole("status")).toHaveText("Saved. Not enough evidence for a total yet (grade D).");
   await expect(section).toContainText("Not enough evidence for a score yet");
   await expect(section).toContainText("confidence D on a scale of A to D");
+  // What it lacks, who can fill it, and what each fact is worth (D-084).
+  const missing = section.getByRole("region", { name: "What's missing" });
+  await expect(missing).toContainText("5% of the quality score is backed by evidence. A score needs 50%.");
+  await missing.getByText("For Claude to research").click();
+  await expect(missing).toContainText("Governance");
+  await expect(missing).not.toContainText("Competitive advantage");
   const axe = await (await axeBuilder(page)).include("#scores").analyze();
   expect(axe.violations).toEqual([]);
 });

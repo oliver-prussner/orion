@@ -1,22 +1,26 @@
 import { cache } from "react";
 import type { PortfolioDatabase } from "@/core/portfolio";
+import { portfolioSnapshot } from "@/core/portfolio/snapshot";
+import { fxLookupFromRates } from "@/core/portfolio/lookups";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { addDays, mergeStatements, opportunityVerdict, plainDate, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
+import { addDays, currency, dateInTimeZone, mergeStatements, opportunityVerdict, plainDate, toDecimal, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { companyStatements } from "@/core/statements/figures";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
-import { MOVING_AVERAGE_DAYS, opportunityFacts, type OpportunityFacts, type OpportunityFactsInput } from "./opportunity-inputs";
+import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type OpportunityFacts, type OpportunityFactsInput, type TradingRead } from "./opportunity-inputs";
 
 /**
  * What the opportunity score (D-041) reads from Orion's records: the measured
@@ -64,10 +68,54 @@ export interface OpportunityReading {
   readonly factsAt: (price: Decimal) => OpportunityFacts;
 }
 
+/** How much of the latest published research was held against its sources; null without published research. */
+async function readClaims(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<ClaimsRead | null> {
+  const research = researchRepository(db, userId);
+  const status = (await research.statusBySecurity([securityId], today)).get(securityId);
+  if (status?.status !== "published" && status?.status !== "review_due") return null;
+  const view = await research.getVersion(status.versionId);
+  const ids = [...new Set((view?.sections ?? []).flatMap((s) => s.claims).filter((c) => c.source !== null).map((c) => c.id))];
+  const checks = evidenceChecksRepository(db, userId);
+  const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(ids), checks.latestClaimChecks(ids)]);
+  let confirmed = 0;
+  let awaiting = 0;
+  const days: PlainDate[] = [];
+  for (const id of ids) {
+    const review = reviews.get(id);
+    const check = earlier.get(id);
+    if (review) {
+      if (review.verdict === "checked") confirmed += 1;
+      days.push(dateInTimeZone(review.reviewedAt, "Australia/Sydney"));
+    } else if (check) {
+      if (check.verdict === "supported") awaiting += 1;
+      days.push(plainDate(check.sourceReadOn));
+    }
+  }
+  return { publishedOn: dateInTimeZone(status.publishedAt, "Australia/Sydney"), sourced: ids.length, confirmed, awaiting, looked: days.length, lookedOn: days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : null };
+}
+
+/** The most the policy lets ollie hold in one company today, in the share's currency; or why that is not known. */
+async function largestPosition(db: PortfolioDatabase, userId: string, today: PlainDate, shareCurrency: string | null, limitPercent: Decimal | null): Promise<TradingRead["position"]> {
+  if (!limitPercent) return { gap: "Set a limit for one holding in your investment policy." };
+  const snapshot = await portfolioSnapshot(db, userId, today);
+  const to = shareCurrency ? currency(shareCurrency) : null;
+  if (!to) return { gap: "No stored price yet." };
+  const rate = fxLookupFromRates(snapshot.fxRates);
+  let total = toDecimal(0);
+  for (const { summary } of snapshot.accounts) {
+    if (!summary || summary.pricedValue.isZero()) continue;
+    const fx = summary.baseCurrency === to ? toDecimal(1) : rate(summary.baseCurrency, to, today);
+    if (!fx) return { gap: `No recent exchange rate from ${summary.baseCurrency} to ${to}.` };
+    total = total.plus(summary.pricedValue.times(fx));
+  }
+  if (!total.greaterThan(0)) return { gap: "Orion has no priced holdings to size a position against." };
+  return { value: total.times(limitPercent).dividedBy(100), how: `the most your ${limitPercent.toString()}% limit for one holding allows today` };
+}
+
 /** Loads everything the measured half and the hard rules need for one security, once per screen. */
 export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => {
   const prices = pricesRepository(db);
-  const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements] = await Promise.all([
+  const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements, claims] = await Promise.all([
     valuationsRepository(db, userId).listVersions(securityId),
     investmentPolicyRepository(db, userId).effective(),
     prices.closesBetween([securityId], addDays(today, -CLOSE_WINDOW_DAYS), today),
@@ -78,6 +126,7 @@ export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: 
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, [securityId]),
     scoreRunsRepository(db, userId).history(securityId, "quality", 1),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
+    readClaims(db, userId, securityId, today),
   ]);
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
@@ -102,6 +151,12 @@ export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: 
       : null,
     closes: closes.filter((c) => !latest || c.currency === latest.currency).slice(-MOVING_AVERAGE_DAYS * 2),
     requiredReturnPercent: policy?.requiredReturnPercent ?? null,
+    claims,
+    trading: {
+      days: closes.flatMap((c) => (c.volume && c.currency === close?.currency ? [{ date: c.date, close: c.close, volume: c.volume }] : [])),
+      currency: close?.currency ?? null,
+      position: await largestPosition(db, userId, today, close?.currency ?? null, policy?.maxPositionPercent ?? null),
+    },
     adjustment: latest ? returnAdjustment(trackRecord, latest.method, sectors.get(securityId) ?? null) : null,
   };
   const now = priceAt(latestClose);

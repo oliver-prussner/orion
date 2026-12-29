@@ -1,8 +1,10 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_CURRENT, plainDate, restoreInput, toDecimal, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, plainDate, restoreInput, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
 import { loadOpportunityFacts, verdictFor } from "./opportunity-facts";
 import { OPPORTUNITY_MEASURED_KEYS } from "./opportunity-inputs";
+import { refreshQualityScore } from "./quality-refresh";
+import { REFRESH_MIN_MOVE, SCORE_REFRESH_TRIGGER } from "./score-refresh-rules";
 
 /**
  * Keeps opportunity scores up to date (D-073). A score saved by ollie measures
@@ -10,11 +12,7 @@ import { OPPORTUNITY_MEASURED_KEYS } from "./opportunity-inputs";
  * company again with today's, keeping ollie's own judgements and their dates.
  */
 
-/** Who made a run that the refresh added. */
-export const SCORE_REFRESH_TRIGGER = "job:score-refresh";
-
-/** A move in the total smaller than this is noise and adds no run. */
-export const REFRESH_MIN_MOVE = toDecimal(1);
+export { REFRESH_MIN_MOVE, SCORE_REFRESH_TRIGGER };
 
 /** What the current template asks for; a run made with an older version can hold figures it no longer uses. */
 const CURRENT_KEYS: ReadonlySet<string> = new Set(OPPORTUNITY_CURRENT.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
@@ -55,10 +53,17 @@ export async function refreshOpportunityScore(db: PortfolioDatabase, userId: str
   return runs.record({ securityId, result, inputs, verdict, trigger: SCORE_REFRESH_TRIGGER });
 }
 
-/** Refreshes every company the user has an opportunity score for; returns how many got a new run. */
-export async function refreshOpportunityScores(db: PortfolioDatabase, userId: string, today: PlainDate): Promise<{ checked: number; updated: number }> {
-  const scored = [...(await scoreRunsRepository(db, userId).latestAll())].filter(([, s]) => s.opportunity).map(([id]) => id);
+/** Both scores of one company, quality first because the opportunity verdict reads it; returns how many new runs were added. */
+export async function refreshCompanyScores(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<number> {
+  const quality = await refreshQualityScore(db, userId, securityId, today);
+  const opportunity = await refreshOpportunityScore(db, userId, securityId, today);
+  return (quality ? 1 : 0) + (opportunity ? 1 : 0);
+}
+
+/** Refreshes every company the user has scored; returns how many scores got a new run. */
+export async function refreshScores(db: PortfolioDatabase, userId: string, today: PlainDate): Promise<{ checked: number; updated: number }> {
+  const scored = [...(await scoreRunsRepository(db, userId).latestAll()).keys()];
   let updated = 0;
-  for (const id of scored) if (await refreshOpportunityScore(db, userId, id, today)) updated += 1;
+  for (const id of scored) updated += await refreshCompanyScores(db, userId, id, today);
   return { checked: scored.length, updated };
 }

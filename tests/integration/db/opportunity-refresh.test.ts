@@ -8,7 +8,7 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { addDays, computeScore, OPPORTUNITY_V1, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
 import { loadPickPrice, loadWaitFor } from "@/core/research/pick-price";
 import { loadNewPicks } from "@/core/research/picks";
-import { judgedInputs, judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
+import { judgedInputs, judgedOn, refreshOpportunityScore, refreshScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
@@ -45,7 +45,7 @@ beforeEach(async () => {
   const score = buildOpportunityScore({
     facts,
     judgements: { catalyst_strength: { score: 5, reason: "Results in February (made-up)." }, portfolio_fit: { score: 7.5, reason: "Fits (made-up)." } },
-    metrics: { liquidity_multiple: { value: "30", source: "Made-up turnover", category: 1 } },
+    metrics: {},
     gates,
     today: scoredOn,
   });
@@ -54,8 +54,8 @@ beforeEach(async () => {
 
 describe("refreshing opportunity scores (D-073)", () => {
   it("adds nothing when nothing moved, or for someone with no score", async () => {
-    expect(await refreshOpportunityScores(db, ALICE, scoredOn)).toEqual({ checked: 1, updated: 0 });
-    expect(await refreshOpportunityScores(db, BOB, scoredOn)).toEqual({ checked: 0, updated: 0 });
+    expect(await refreshScores(db, ALICE, scoredOn)).toEqual({ checked: 1, updated: 0 });
+    expect(await refreshScores(db, BOB, scoredOn)).toEqual({ checked: 0, updated: 0 });
     expect(await runs().history(securityId, "opportunity")).toHaveLength(1);
   });
 
@@ -81,7 +81,7 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(now!.asOf).toBe(later);
     expect(now!.rawTotal.greaterThan(before!.rawTotal)).toBe(true);
     expect(now!.inputs.bear_loss?.asOf).toBe(later);
-    for (const key of ["catalyst_strength", "portfolio_fit", "liquidity_multiple"]) expect(now!.inputs[key]).toEqual(before!.inputs[key]);
+    for (const key of ["catalyst_strength", "portfolio_fit"]) expect(now!.inputs[key]).toEqual(before!.inputs[key]);
     expect(judgedOn(now!)).toBe(scoredOn);
     expect(await refreshOpportunityScore(db, ALICE, securityId, later)).toBeNull();
     const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'score_runs' and entity_id = $1", [now!.id]);
@@ -139,7 +139,7 @@ describe("refreshing opportunity scores (D-073)", () => {
     await lists.addItem({ watchlistId: list.id, securityId });
     const later = addDays(scoredOn, 10);
     await close(later, "6");
-    expect((await refreshOpportunityScores(db, ALICE, later)).updated).toBeGreaterThan(0);
+    expect((await refreshScores(db, ALICE, later)).updated).toBeGreaterThan(0);
     const [item] = await loadStaleResearch(db, ALICE, later);
     expect(item?.stale).toContainEqual({ what: "opportunity_score", doneOn: scoredOn });
   });
