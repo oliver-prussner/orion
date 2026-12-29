@@ -263,6 +263,16 @@ export function Fold({ summary, children }: { summary: string; children: ReactNo
   );
 }
 
+/** Small print about how figures are worked out: one line until it is wanted. */
+export function SmallPrint({ summary = "How this is worked out", children }: { summary?: string; children: ReactNode }) {
+  return (
+    <details className="text-sm text-muted">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">{summary}</summary>
+      <div className="max-w-prose pb-2">{children}</div>
+    </details>
+  );
+}
+
 /** The arrow of a summary: down while folded, up while open. The summary's `details` carries `group/topic`. */
 export function Unfolds() {
   return (

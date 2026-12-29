@@ -2,6 +2,7 @@ import { Fragment, type ReactNode } from "react";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { Attribution, Decimal, PlainDate } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
+import { SmallPrint } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { grouped } from "./exposure-table";
 
@@ -87,12 +88,12 @@ export function AttributionSection({
         }))}
       />
 
-      <p className="text-xs text-muted">
+      <SmallPrint>
         Tap a row to see what its gain is made of. Contribution is a holding&apos;s gain over the average money invested in all holdings, so contributions add up to the return above.
         Selection is the contribution less what the same money would have made in the benchmark; selections add up to the difference from the
         benchmark. Currency is what exchange-rate moves added to foreign holdings. Benchmark returns are price only (no dividends), so they
         understate the market by roughly its dividend yield. Sectors come from Allocation; set any missing ones there.
-      </p>
+      </SmallPrint>
     </div>
   );
 }
