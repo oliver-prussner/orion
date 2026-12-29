@@ -32,5 +32,6 @@ test("a link shared from another app is saved as an event for a company", async 
   const row = page.getByRole("list", { name: "News", exact: true }).getByRole("listitem").filter({ hasText: code });
   await expect(row).toContainText("Shared link (news.example.com)");
   await row.getByRole("button", { name: `Delete ${code} Share Test wins contract` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${code} Share Test wins contract` }).click();
   await expect(row).toHaveCount(0);
 });

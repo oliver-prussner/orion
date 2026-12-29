@@ -85,6 +85,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await on.click();
   await expect(on).toHaveAttribute("aria-checked", "false");
   await row.getByRole("button", { name: `Delete ${code} above 10` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${code} above 10` }).click();
   await expect(row).toHaveCount(0);
 });
 
@@ -108,6 +109,7 @@ test("set up a daily portfolio summary for an account", async ({ page }) => {
   await row.getByRole("button", { name: `Check now: ${name}` }).click();
   await expect(row).toContainText(`${name}: no holdings on`);
   await row.getByRole("button", { name: `Delete ${name}` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${name}` }).click();
   await expect(row).toHaveCount(0);
 });
 
@@ -166,6 +168,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
   );
   row = await openRule(page, `${code} margin`);
   await row.getByRole("button", { name: `Delete ${code} margin` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${code} margin` }).click();
   await expect(row).toHaveCount(0);
 });
 
@@ -216,9 +219,11 @@ test("add a catalyst date and get a reminder for it", async ({ page }) => {
   await expect(alert).toContainText("Source: Notice of meeting");
 
   await (await openRule(page, name)).getByRole("button", { name: `Delete ${name}` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${name}` }).click();
   await expect(row).toHaveCount(0);
   await page.goto("/automations?show=dates");
   await entry.getByRole("button", { name: `Delete ${code} Annual general meeting` }).click();
+  await entry.getByRole("button", { name: `Yes, delete ${code} Annual general meeting` }).click();
   await expect(entry).toHaveCount(0);
 });
 
@@ -256,6 +261,9 @@ test("record an ASX announcement as an event and get an alert for it", async ({ 
   await form.getByLabel("ASX code").fill(code);
   await form.getByRole("button", { name: "Start watching" }).click();
   await expect(form.getByRole("status")).toContainText("Now watching");
+  // Every choice goes back to where it started, so what shows is what the next save sends.
+  await expect(form.locator("select[name=kind]")).toHaveValue("price_threshold");
+  await expect(form.getByLabel("Price (AUD)")).toBeVisible();
 
   const row = await openRule(page, name);
   await row.getByRole("button", { name: `Check now: ${name}` }).click();
@@ -265,8 +273,10 @@ test("record an ASX announcement as an event and get an alert for it", async ({ 
   await expect(alert).toContainText("material");
 
   await (await openRule(page, name)).getByRole("button", { name: `Delete ${name}` }).click();
+  await row.getByRole("button", { name: `Yes, delete ${name}` }).click();
   await expect(row).toHaveCount(0);
   await page.goto("/automations?show=news");
   await entry.getByRole("button", { name: `Delete ${code} Placement to raise funds` }).click();
+  await entry.getByRole("button", { name: `Yes, delete ${code} Placement to raise funds` }).click();
   await expect(entry).toHaveCount(0);
 });

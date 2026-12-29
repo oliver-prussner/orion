@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { appOrigin } from "@/core/auth/origin";
 import { inboxRepository } from "@/core/db/repositories/inbox";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, Fold, List, Row, Section } from "@/lib/ui/kit";
 import { LoadingRows } from "@/lib/ui/states";
 import { GmailKeyForm } from "@/modules/settings/ui/later-forms";
@@ -30,9 +31,7 @@ async function GmailContent() {
               right={
                 <form action={revokeInboxKeyAction}>
                   <input type="hidden" name="keyId" value={k.id} />
-                  <button type="submit" className="min-h-11 px-1 text-sm font-semibold text-negative" aria-label={`Turn off ${k.label}`}>
-                    Turn off
-                  </button>
+                  <DeleteButton word="Turn off" what={k.label} />
                 </form>
               }
             />
