@@ -48,6 +48,8 @@ describe("fieldChanges", () => {
       { field: "weight", before: null, after: "0.5981" },
       { field: "held", before: null, after: "Yes" },
     ]);
+    expect(fieldChanges(null, { method: "dcf" })[0]?.after).toBe("Cash flows");
+    expect(fieldChanges(null, { method: "risked_nav" })[0]?.after).toBe("Explorer");
     expect(fieldChanges({ fills: [{ units: 1 }] }, { fills: [{ units: 2 }] })).toEqual([{ field: "fills", before: "1 item", after: "1 item (changed)" }]);
     expect([contextText(null), contextText("connector"), contextText("publish"), contextText(`comparison set ${id} deleted`)]).toEqual(["", "", "accepted", "comparison set deleted"]);
   });
