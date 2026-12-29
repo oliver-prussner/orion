@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T20:35:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T22:15:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -95,6 +95,8 @@ export const SEC_LINES: readonly LineDefinition[] = [
     label: "Shareholders' equity",
     concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   },
+  // Filled below: the tags for it add up (D-150).
+  { statement: "balance_sheet", code: "other_equity_claims", label: "Minority interests and redeemable preferred shares", concepts: [] },
   { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] },
   {
     statement: "cash_flow",
@@ -113,6 +115,9 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "cash_flow", code: "other_capital_expenditure", label: "Capitalized software and other intangible assets", concepts: [] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
+
+/** The company filed the count in thousands or millions, tagged as whole shares (D-149). */
+const SHARES_CORRECTED_LABEL = "Diluted shares (filed in thousands or millions, corrected from earnings per share)";
 
 const PROPERTY_TAG = "PaymentsToAcquirePropertyPlantAndEquipment";
 /** Tags for the same line, spending on software; the first one a company uses is read. */
@@ -359,6 +364,26 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!value || value.isNegative() || cash.plus(value).greaterThan(current)) continue;
     const code = "short_term_investments";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value });
+  }
+
+  // What outside owners and preferred holders have, between liabilities and the parent's equity (D-150).
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const at = (tag: string) => filed(tag, "balance_sheet", end);
+    const minority = filed("StockholdersEquity", "balance_sheet", end) ? at("MinorityInterest") : undefined;
+    const held = [minority, at("RedeemableNoncontrollingInterestEquityCarryingAmount"), at("TemporaryEquityCarryingAmountAttributableToParent") ?? at("TemporaryEquityCarryingAmount")].filter((v): v is Decimal => v !== undefined && !v.isZero());
+    if (held.length) period.items.set("other_equity_claims", { label: SEC_LINES.find((l) => l.code === "other_equity_claims")!.label, code: "other_equity_claims", value: held.reduce((a, b) => a.plus(b)) });
+  }
+
+  // Some reports give the share count in thousands but tag it as whole shares (D-149). Profit over earnings per share shows it.
+  for (const [end, period] of periods.get("income") ?? []) {
+    const shares = period.items.get("diluted_shares");
+    const profit = period.items.get("net_income")?.value;
+    const eps = (gaap.EarningsPerShareDiluted?.units["USD/shares"] ?? []).filter((f) => f.end === end && isAnnual(f, false)).reduce<Fact | undefined>((a, b) => (a && a.filed >= b.filed ? a : b), undefined);
+    if (!shares || !profit || !eps?.val || !shares.value.greaterThan(0)) continue;
+    const times = profit.dividedBy(String(eps.val)).dividedBy(shares.value);
+    // Rounded earnings per share and preferred dividends move this a little, never by hundreds of times.
+    const scale = [1_000, 1_000_000].find((x) => times.greaterThan(x / 2) && times.lessThan(x * 2));
+    if (scale) period.items.set("diluted_shares", { ...shares, label: SHARES_CORRECTED_LABEL, value: shares.value.times(scale) });
   }
 
   // A foreign company's count is of ordinary shares, which its US-listed share may not equal (foreign-shares.ts).

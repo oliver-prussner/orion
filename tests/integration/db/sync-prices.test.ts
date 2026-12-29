@@ -9,7 +9,7 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { CORPORATE_ACTION_CALLS_PER_RUN } from "@/core/jobs/handlers/sync-corporate-actions";
 import { PRICE_CALLS_ON_SUNDAY } from "@/core/jobs/handlers/sync-prices";
 import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, syncPricesHandler } from "@/core/jobs";
-import { EodhdProvider } from "@/core/marketdata";
+import { EodhdProvider, TiingoProvider } from "@/core/marketdata";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Recorded EODHD response (BHP.AU, 1-12 Dec 2026, public market data); every
@@ -45,7 +45,7 @@ beforeEach(async () => {
   for (const t of ["WAT", "BRK.B", "HLD", "OLD"]) await lists.addItem({ watchlistId: list.id, securityId: ids.get(t)! });
 });
 
-function runner(callsPerRun?: number) {
+function runner(callsPerRun?: number, tiingo?: { status: number }) {
   const store = providerResponsesRepository(db);
   const handler = syncPricesHandler({
     provider: () =>
@@ -60,6 +60,18 @@ function runner(callsPerRun?: number) {
     prices: pricesRepository(db),
     providerId: "eodhd",
     callsPerRun,
+    usProvider: () =>
+      tiingo
+        ? new TiingoProvider({
+            apiKey: "test-key",
+            store,
+            fetchImpl: async (url) => {
+              calls.push(new URL(url).pathname);
+              const rows = [{ date: "2026-12-11T00:00:00.000Z", open: 10, high: 12, low: 9, close: 11.25, adjClose: 11.25, volume: 500, divCash: 0, splitFactor: 1 }];
+              return new Response(tiingo.status === 200 ? JSON.stringify(rows) : "no", { status: tiingo.status });
+            },
+          })
+        : null,
   });
   const jobs = jobsRepository(db);
   return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_PRICES_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
@@ -165,6 +177,27 @@ describe("sync-prices job", () => {
     expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
     expect(calls).toEqual(["/api/eod/BRK-B.US"]);
     expect((await t.jobs.get(job.id))?.result).toMatchObject({ upToDate: 2, fetched: 1, newestExpected: { ASX: "2026-12-24", NYSE: "2026-12-28" } });
+  });
+
+  it("prices US shares from their own source, so they take none of the ASX calls (D-151)", async () => {
+    const t = runner(2, { status: 200 });
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-14" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls.sort()).toEqual(["/api/eod/HLD.AU", "/api/eod/WAT.AU", "/tiingo/daily/BRK-B/prices"]);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ fetched: 3, waiting: 0, usCalls: 1, usStopped: false });
+    const { rows } = await client.query(`select date::text, close, currency, provider from prices_daily where security_id = $1`, [ids.get("BRK.B")!]);
+    expect(rows).toEqual([{ date: "2026-12-11", close: "11.25", currency: "USD", provider: "tiingo" }]);
+  });
+
+  it("asks the first source for US shares again once the second refuses the key", async () => {
+    await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'AAA', 'Test AAA', 'stock', 'USD' from exchanges where code = 'NYSE'`);
+    await client.query(`insert into watchlist_items (watchlist_id, security_id, user_id) select w.id, s.id, w.user_id from watchlists w, securities s where s.ticker = 'AAA'`);
+    const t = runner(5, { status: 401 });
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-14" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls.filter((c) => c.startsWith("/tiingo"))).toHaveLength(1);
+    expect(calls.filter((c) => c.endsWith(".US"))).toHaveLength(1);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ usCalls: 1, usStopped: true, rateLimited: false });
   });
 
   it("stops at the provider's daily limit without failing", async () => {

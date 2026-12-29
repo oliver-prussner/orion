@@ -16,6 +16,8 @@ export interface DailyJob {
   readonly earliestHour?: number;
   /** Queue once an hour instead of once a day (the key includes the local hour). */
   readonly hourly?: boolean;
+  /** Queue once ever for this value, not once a day: work a new version of Orion needs doing soon after it goes live. */
+  readonly onceFor?: string;
   readonly payload?: (day: string) => unknown;
 }
 
@@ -31,7 +33,7 @@ export function isDue(job: DailyJob, now: Date): boolean {
 
 export function dailyJobRequest(job: DailyJob, now: Date): EnqueueJob {
   const day = dateInTimeZone(now, job.timeZone);
-  const key = job.hourly ? `${job.type}:${day}T${String(hourInTimeZone(now, job.timeZone)).padStart(2, "0")}` : `${job.type}:${day}`;
+  const key = job.onceFor ? `${job.type}:once:${job.onceFor}` : job.hourly ? `${job.type}:${day}T${String(hourInTimeZone(now, job.timeZone)).padStart(2, "0")}` : `${job.type}:${day}`;
   return { type: job.type, idempotencyKey: key, payload: job.payload?.(day) ?? { day } };
 }
 

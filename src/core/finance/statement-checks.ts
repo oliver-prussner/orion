@@ -81,7 +81,7 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
     const equity = get("shareholders_equity");
     if (!assets) errors.push(`${where}: total assets are missing.`);
     if (assets && liabilities && equity) {
-      const gap = assets.minus(liabilities).minus(equity);
+      const gap = assets.minus(liabilities).minus(equity).minus(get("other_equity_claims") ?? 0);
       if (!gap.isZero()) {
         const large = assets.isZero() || gap.abs().greaterThan(assets.abs().times(BALANCE_TOLERANCE));
         const message = `${where}: total assets (${assets.toString()}) differ from liabilities plus shareholders' equity by ${gap.toString()}`;
