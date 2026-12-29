@@ -7,7 +7,7 @@ import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
-import { withoutRepeats } from "@/core/events/routine";
+import { readableTitle, withoutRepeats } from "@/core/events/routine";
 import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
 import type { PortfolioStressSummary } from "@/core/portfolio/stress";
@@ -137,7 +137,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
       id: e.id,
       occurredOn: e.occurredOn,
       codes: e.securities.map((s) => byId.get(s.id)?.code ?? s.ticker).join(", ") || "Market",
-      title: e.title,
+      title: readableTitle(e),
       material: e.materiality === "material",
       touchesThesis: e.securities.some((s) => (input.theses.get(s.id)?.state.pillars.length ?? 0) > 0),
       url: e.url,

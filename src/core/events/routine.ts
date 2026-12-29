@@ -26,10 +26,19 @@ export function readMateriality(source: string, title: string, stored: Materiali
   return stored;
 }
 
-/** The headline without a bare form number in front: "4: Smith sold..." reads "Form 4: Smith sold...". */
+/** SEC gives insiders in capitals, surname first: "SMITH ANNA J" reads "Smith Anna J". */
+function readableOwner(title: string, details: OrionEvent["details"]): string {
+  const insider = details.insider;
+  const owner = typeof insider === "object" && insider !== null && "owner" in insider ? insider.owner : null;
+  if (typeof owner !== "string" || /[a-z]/.test(owner)) return title;
+  return title.replace(owner, () => owner.replace(/[A-Z]+/g, (w) => `${w[0]}${w.slice(1).toLowerCase()}`));
+}
+
+/** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...". */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details">): string {
   const form = typeof e.details.form === "string" ? e.details.form : null;
-  return form && /^\d/.test(form) && e.title.startsWith(`${form}:`) ? `Form ${e.title}` : e.title;
+  const title = readableOwner(e.title, e.details);
+  return form && /^\d/.test(form) && title.startsWith(`${form}:`) ? `Form ${title}` : title;
 }
 
 type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities">;

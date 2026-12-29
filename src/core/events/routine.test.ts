@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
-import { readMateriality, withoutRepeats } from "./routine";
+import { readableTitle, readMateriality, withoutRepeats } from "./routine";
 
 const FF = "financial-filings";
 const sec = { id: "s1", ticker: "MUM", name: "MADE-UP MINING LIMITED", exchangeCode: "ASX" };
@@ -22,6 +22,15 @@ describe("readMateriality", () => {
     expect(readMateriality(FF, "Notification of buy-back - MUM", "notable")).toBe("notable");
     expect(readMateriality(FF, "Acquisition of Example Project", "material")).toBe("material");
     expect(readMateriality("manual", "Cleansing Notice", "material")).toBe("material");
+  });
+});
+
+describe("readableTitle", () => {
+  it("names the form and writes an insider's name normally", () => {
+    const e = { title: "4: MADEUP ANNA J (director) bought 1,000 shares", details: { form: "4", insider: { owner: "MADEUP ANNA J" } } };
+    expect(readableTitle(e)).toBe("Form 4: Madeup Anna J (director) bought 1,000 shares");
+    expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("Form 4: McMade Anna (CEO) sold");
+    expect(readableTitle({ title: "CSL enters an agreement", details: {} })).toBe("CSL enters an agreement");
   });
 });
 
