@@ -25,6 +25,7 @@ import { pillarsToFields } from "../services/thesis-form";
 import { DecisionForm, NoteForm, ThesisForm } from "./journal-forms";
 import { ProposedThesis } from "./thesis-drafts";
 import { ThesisStructure } from "./thesis-structure";
+import { QuartersSection } from "./quarters-section";
 import { CashFlowSection } from "./cash-flow-section";
 import { CredibilitySection } from "./credibility-section";
 import { BiasSection } from "./bias-section";
@@ -205,6 +206,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           <>
           <Section title="About the business">
             <Topics>
+              <QuartersSection db={db} securityId={securityId} />
               <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
               <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
               <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
