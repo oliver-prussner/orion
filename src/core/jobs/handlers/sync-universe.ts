@@ -1,7 +1,7 @@
 import { dateParts, plainDate, type PlainDate } from "@/core/finance";
 import type { UniverseRepository } from "@/core/db/repositories/universe";
 import { ProviderError, secFrameKey, type ProviderResult, type SecFrame, type SecListing } from "@/core/marketdata";
-import { latestCompleteYear, universeSyncRequests } from "@/core/research/universe";
+import { latestCompleteYear, mainListings, universeSyncRequests } from "@/core/research/universe";
 import { PermanentJobError, type JobHandler } from "../runner";
 
 export const SYNC_UNIVERSE_JOB = "sync-universe";
@@ -54,7 +54,7 @@ export function syncUniverseHandler(deps: {
       ? await ctx.step("listings", async () => {
           const listings = await source.listings();
           return deps.universe.saveCompanies(
-            listings.data.map((l) => ({ cik: l.cik, name: l.name, ticker: l.ticker, exchange: l.exchange })),
+            mainListings(listings.data.map((l) => ({ cik: l.cik, name: l.name, ticker: l.ticker, exchange: l.exchange }))),
             now,
           );
         })

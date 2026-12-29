@@ -178,3 +178,27 @@ export function orionExchange(secExchange: string | null): "NASDAQ" | "NYSE" | n
 
 /** SEC ticker -> Orion ticker (BRK-B -> BRK.B), the reverse of the SEC adapter's secTicker. */
 export const orionTicker = (secTicker: string) => secTicker.toUpperCase().replace(/-/g, ".");
+
+/**
+ * True for a preferred share, warrant, unit or right as SEC writes tickers: a
+ * dash and its letters (CHMI-PB, ACME-WT), or NASDAQ's fifth letter M, N, O or
+ * P. L is left out, because GOOGL is an ordinary share.
+ */
+export const isSideListing = (secTicker: string) => /-(P[A-Z]?|W[A-Z]?|U|UN|R|RT|RI)$|^[A-Z]{4}[MNOP]$/.test(secTicker.toUpperCase());
+
+/**
+ * One listing a company from SEC's list, which has a row per ticker: its first
+ * ordinary share on NASDAQ or NYSE, else its first ordinary share anywhere. A
+ * company with only preferred shares or the like keeps its name and loses its
+ * ticker: its owners' shares cannot be bought, and a preferred share's price
+ * against the whole company's profit makes it look far too cheap.
+ */
+export function mainListings<T extends { cik: string; ticker: string | null; exchange: string | null }>(listings: readonly T[]): T[] {
+  const best = new Map<string, { listing: T; rank: number }>();
+  for (const l of listings) {
+    const rank = !l.ticker || isSideListing(l.ticker) ? 0 : orionExchange(l.exchange) ? 2 : 1;
+    const held = best.get(l.cik);
+    if (!held || rank > held.rank) best.set(l.cik, { listing: rank === 0 ? { ...l, ticker: null, exchange: null } : l, rank });
+  }
+  return [...best.values()].map((b) => b.listing);
+}
