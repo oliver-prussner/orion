@@ -63,8 +63,6 @@ export interface TimelineItem {
 }
 
 const KIND_NAMES: Record<string, string> = {
-  announcement: "Announcement",
-  filing: "Filing",
   insider_trade: "Insider trade",
   short_position: "Short position",
   macro_release: "Release",
@@ -79,10 +77,11 @@ const VERDICT_WORDS: Record<string, string> = { checked: "checked and current", 
 const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const dateOf = (d: Date) => d.toISOString().slice(0, 10);
 
-/** "Insider trade: Form 4: ...", and a title that already opens with its kind is not given it twice. */
+/** "Insider trade: Form 4: ...". Announcements and filings go by their headline alone, since the source beside it says what they are. A title that already opens with its kind is not given it twice. */
 function eventTitle(e: OrionEvent): string {
-  const kind = KIND_NAMES[e.kind] ?? "Event";
   const title = readableTitle(e);
+  if (e.kind === "announcement" || e.kind === "filing") return title;
+  const kind = KIND_NAMES[e.kind] ?? "Event";
   return title.toLowerCase().startsWith(kind.toLowerCase()) ? title : `${kind}: ${title}`;
 }
 

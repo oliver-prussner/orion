@@ -69,10 +69,10 @@ describe("buildTimeline", () => {
     const items = buildTimeline(events, rows, [S]);
     expect(items.map((i) => [i.date, i.title, i.label, i.source])).toEqual([
       ["2026-11-03", "Quality score 62.0 (was 55.0)", "estimate", "Orion score run"],
-      ["2026-11-02", "Announcement: Quarterly report", "fact", "ASX announcement (via FinancialFilings)"],
+      ["2026-11-02", "Quarterly report", "fact", "ASX, via FinancialFilings"],
       ["2026-11-01", "Valuation v2: AUD 1.20 a share (base case), was 1.05", "estimate", "Valuation version 2 (discounted cash flow)"],
       ["2026-10-30", "Shared link: Broker note", "speculation", "Example newsletter"],
-      ["2026-10-29", "Announcement: FY27 guidance", "guidance", "ASX announcement (via FinancialFilings)"],
+      ["2026-10-29", "FY27 guidance", "guidance", "ASX, via FinancialFilings"],
       ["2026-10-28", "Insider trade: Director sold", "fact", "SEC EDGAR 4"],
     ]);
     expect(items.find((i) => i.title.includes("Quarterly"))!.important).toBe(true);

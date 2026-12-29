@@ -267,12 +267,18 @@ function Company({ r, buyBelow, unclear, score }: { r: WatchlistRowView; buyBelo
         {r.note && <span className="mt-1.5 block text-[0.84375rem] text-muted">{r.note}</span>}
         {(r.entryPrice || r.targetPrice) && (
           <span className="mt-1 block text-[0.84375rem] text-muted tabular-nums">
-            {[r.entryPrice && `Your entry ${r.entryPrice}`, r.targetPrice && `${r.entryPrice ? "" : "Your "}target ${r.targetPrice}`].filter(Boolean).join(", ")}
+            {[r.entryPrice && `Your entry ${ownPrice(r.entryPrice, r.priceCurrency)}`, r.targetPrice && `${r.entryPrice ? "" : "Your "}target ${ownPrice(r.targetPrice, r.priceCurrency)}`].filter(Boolean).join(", ")}
           </span>
         )}
       </Link>
     </li>
   );
+}
+
+/** A price ollie typed, with its currency; a penny stock keeps its extra places. */
+function ownPrice(price: string, currency: string | null): string {
+  if (!currency) return price;
+  return toDecimal(price).decimalPlaces() > 2 ? `${currency} ${price}` : priceText(toDecimal(price), currency);
 }
 
 function AnnouncementList({ events }: { events: readonly WatchlistEventView[] }) {
