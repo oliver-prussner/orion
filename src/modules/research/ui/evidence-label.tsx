@@ -16,7 +16,7 @@ const COLOURS: Record<EvidenceCategory, string> = {
 export function EvidenceLabel({ category }: { category: EvidenceCategory }) {
   const c = evidenceCategory(category);
   return (
-    <span className={`inline-block whitespace-nowrap rounded bg-surface px-1.5 py-0.5 text-xs ${COLOURS[category]}`} title={`Evidence category ${c.number}`}>
+    <span className={`inline-block rounded bg-surface px-1.5 py-0.5 text-xs ${COLOURS[category]}`} title={`Evidence category ${c.number}`}>
       {c.number}. {c.label}
     </span>
   );
