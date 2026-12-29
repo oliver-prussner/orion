@@ -1,8 +1,12 @@
 import { fullDate } from "@/lib/ui/dates";
 import { Fold, Topic } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import type { Db } from "@/core/db/client";
 import { describeAccuracy, loadRetrospective, metricLabel, millions, signedPercent } from "../services/retrospective";
 import { OutcomeForm, RecordFromStatements, RetrospectiveForm, type Choice } from "./retrospective-forms";
+
+/** Words in a table of figures: they wrap, and read from the left. */
+const WORDS = "block min-w-44 text-left font-sans whitespace-normal";
 
 /**
  * Forecasts against reported results and the lessons log for one security
@@ -26,33 +30,22 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
         {view.versions.map((v, i) => {
           const summary = describeAccuracy(v.summary);
           const table = (
-            <table className="w-full text-left text-sm">
-              <caption className="sr-only">{`Valuation v${v.versionNumber} forecasts against reported results`}</caption>
-              <thead className="text-muted">
-                <tr>
-                  <th className="py-1 pr-3 font-normal">Year</th>
-                  <th className="py-1 pr-3 font-normal">Metric</th>
-                  <th className="py-1 pr-3 text-right font-normal">Bear to bull</th>
-                  <th className="py-1 pr-3 text-right font-normal">Base</th>
-                  <th className="py-1 pr-3 text-right font-normal">Reported</th>
-                  <th className="py-1 font-normal">Result</th>
-                </tr>
-              </thead>
-              <tbody>
-                {v.comparisons.map((c) => (
-                  <tr key={`${c.fiscalPeriod}-${c.metric}`} className="border-t border-border">
-                    <td className="py-1 pr-3">{c.fiscalPeriod}</td>
-                    <td className="py-1 pr-3">{metricLabel(c.metric)}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums">{c.low && c.high ? `${millions(c.low)} to ${millions(c.high)}` : "—"}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums">{c.base ? millions(c.base) : "—"}</td>
-                    <td className="py-1 pr-3 text-right tabular-nums">{c.actual ? millions(c.actual) : "—"}</td>
-                    <td className="py-1 text-muted">
-                      {c.reason ?? `${c.percentError ? `${signedPercent(c.percentError)} against base` : "Reported zero"}, ${c.withinRange ? "within range" : "outside range"}`}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <PhoneTable
+              label={`Valuation v${v.versionNumber} forecasts against reported results`}
+              columns={["Forecast", "Base", "Bear to bull", "Reported", "Result"]}
+              rows={v.comparisons.map((c) => ({
+                id: `${c.fiscalPeriod}-${c.metric}`,
+                cells: [
+                  <YearAndFigure key="name" year={c.fiscalPeriod} figure={metricLabel(c.metric)} />,
+                  c.base ? millions(c.base) : "—",
+                  c.low && c.high ? `${millions(c.low)} to ${millions(c.high)}` : "—",
+                  c.actual ? millions(c.actual) : "—",
+                  <span key="result" className={WORDS}>
+                    {c.reason ?? `${c.percentError ? `${signedPercent(c.percentError)} against base` : "Reported zero"}, ${c.withinRange ? "within range" : "outside range"}`}
+                  </span>,
+                ],
+              }))}
+            />
           );
           return i === 0 ? (
             <div key={v.versionId} className="flex flex-col gap-2">
@@ -79,32 +72,21 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
         {view.outcomes.length === 0 ? (
           <p className="text-sm text-muted">No results recorded yet.</p>
         ) : (
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Reported results, oldest year first</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3 font-normal">Year</th>
-                <th className="py-1 pr-3 font-normal">Metric</th>
-                <th className="py-1 pr-3 text-right font-normal">Reported</th>
-                <th className="py-1 font-normal">Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.outcomes.map((o) => (
-                <tr key={o.id} className="border-t border-border align-top">
-                  <td className="py-1 pr-3">{o.fiscalPeriod}</td>
-                  <td className="py-1 pr-3">{metricLabel(o.metric)}</td>
-                  <td className="py-1 pr-3 text-right tabular-nums">
-                    {o.currency} {millions(o.value)}
-                  </td>
-                  <td className="py-1 text-muted">
-                    {o.source.kind === "statement" ? `Stored statements (${o.source.provider})` : o.source.url ? <a href={o.source.url} className="underline">{o.source.description}</a> : o.source.description}
-                    {o.correctionReason ? ` · corrected: ${o.correctionReason}` : ""}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PhoneTable
+            label="Reported results, oldest year first"
+            columns={["Result", "Reported", "Source"]}
+            rows={view.outcomes.map((o) => ({
+              id: o.id,
+              cells: [
+                <YearAndFigure key="name" year={o.fiscalPeriod} figure={metricLabel(o.metric)} />,
+                `${o.currency} ${millions(o.value)}`,
+                <span key="source" className={WORDS}>
+                  {o.source.kind === "statement" ? `Stored statements (${o.source.provider})` : o.source.url ? <a href={o.source.url} className="underline">{o.source.description}</a> : o.source.description}
+                  {o.correctionReason ? ` · corrected: ${o.correctionReason}` : ""}
+                </span>,
+              ],
+            }))}
+          />
         )}
         {view.statementProviders.length > 0 && <RecordFromStatements securityId={securityId} providers={view.statementProviders} />}
         <Fold summary="Type a result from a report">
@@ -135,6 +117,15 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           <RetrospectiveForm securityId={securityId} today={today} decisions={decisions} valuations={valuations} />
         </Fold>
       </Topic>
+    </>
+  );
+}
+
+/** The figure on one line with its year above it, so a row stays two lines on a phone. */
+function YearAndFigure({ year, figure }: { year: string; figure: string }) {
+  return (
+    <>
+      <span className="block text-xs font-normal text-muted">{year}</span> <span className="block whitespace-nowrap">{figure}</span>
     </>
   );
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import type { PicksTrackRecordSummary } from "@/core/research/picks";
 
 /**
@@ -22,31 +23,22 @@ export function PicksTrackRecord({ record, heading: Heading = "h3" }: { record: 
             {record.picks} picks recorded since {record.firstWeek}. Total return (price and dividends) from the close each was picked at, against an index fund on
             the same market over the same dates. A hit beat its benchmark.
           </p>
-          <table aria-label="Picks track record" className="mt-2 w-full text-sm tabular-nums">
-            <thead>
-              <tr className="text-left text-xs text-muted">
-                <th scope="col" className="font-normal">After</th>
-                <th scope="col" className="font-normal">Hit rate</th>
-                <th scope="col" className="font-normal">Average return</th>
-                <th scope="col" className="font-normal">Benchmark</th>
-                <th scope="col" className="font-normal">Waiting</th>
-              </tr>
-            </thead>
-            <tbody>
-              {record.horizons.map((h) => (
-                <tr key={h.months}>
-                  <th scope="row" className="font-normal">{h.months} months</th>
-                  <td>{h.hitRate === null ? "–" : `${h.hitRate} (${h.hits} of ${h.compared})`}</td>
-                  <td>{h.averageReturn ?? "–"}</td>
-                  <td>{h.averageBenchmarkReturn ?? "–"}</td>
-                  <td>
-                    {h.pending}
-                    {h.missingPrice > 0 && <span className="text-muted"> + {h.missingPrice} without a price</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <div className="mt-2">
+            <PhoneTable
+              label="Picks track record"
+              columns={["After", "Hit rate", "Average return", "Benchmark", "Waiting"]}
+              rows={record.horizons.map((h) => ({
+                id: String(h.months),
+                cells: [
+                  `${h.months} months`,
+                  h.hitRate === null ? "–" : `${h.hitRate} (${h.hits} of ${h.compared})`,
+                  h.averageReturn ?? "–",
+                  h.averageBenchmarkReturn ?? "–",
+                  h.missingPrice > 0 ? `${h.pending} + ${h.missingPrice} without a price` : String(h.pending),
+                ],
+              }))}
+            />
+          </div>
           {record.misses.length > 0 && (
             <>
               <Sub className="mt-3 text-sm font-medium">Misses</Sub>

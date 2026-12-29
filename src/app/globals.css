@@ -378,6 +378,11 @@ main :is(button, a).border:active {
     max-width: 100%;
     overflow-x: auto;
   }
+  /* Its box already scrolls, so the table itself can fill the box. */
+  main .overflow-x-auto > table {
+    display: table;
+    max-width: none;
+  }
 }
 
 /* Screen-reader-only text (position: absolute) inside a scrolling box must not widen the page. */

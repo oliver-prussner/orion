@@ -70,8 +70,8 @@ export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst
                     <form action={addAnalystCatalystAction}>
                       <input type="hidden" name="versionId" value={versionId} />
                       <input type="hidden" name="index" value={i} />
-                      <button type="submit" className="rounded border border-border px-3 py-1 text-sm" aria-label={`Add to catalyst calendar: ${c.description}`}>
-                        Add to calendar
+                      <button type="submit" className="rounded border border-border px-3 py-1 text-sm">
+                        Add to calendar<span className="sr-only"> {c.description}</span>
                       </button>
                     </form>
                   )}

@@ -209,8 +209,8 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
                   <ItemEditForm id={r.itemId} ticker={r.ticker} note={r.note} entryPrice={r.entryPrice} targetPrice={r.targetPrice} />
                   <form action={removeItemAction}>
                     <input type="hidden" name="id" value={r.itemId} />
-                    <button type="submit" className="text-sm text-muted underline hover:text-negative" aria-label={`Remove ${r.ticker}`}>
-                      Remove from this list
+                    <button type="submit" className="text-sm text-muted underline hover:text-negative">
+                      Remove <span className="sr-only">{r.ticker} </span>from this list
                     </button>
                   </form>
                 </li>

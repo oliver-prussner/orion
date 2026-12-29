@@ -6,7 +6,7 @@ type Figure = string | { toString(): string };
 export function shareText(value: Figure, currency: string): string {
   const d = toDecimal(String(value));
   if (d.isZero() || d.abs().greaterThanOrEqualTo(1)) return priceText(d, currency);
-  return priceText(toDecimal(0), currency).replace("0.00", d.toFixed(3));
+  return `${d.isNegative() ? "\u2212" : ""}${priceText(toDecimal(0), currency).replace("0.00", d.abs().toFixed(3))}`;
 }
 
 /** A fraction as a percentage: "0.105" -> "10.5%". */

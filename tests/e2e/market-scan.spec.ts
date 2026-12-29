@@ -37,7 +37,7 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   await expect(page.getByRole("heading", { level: 1, name: "US market scan" })).toBeVisible();
   const form = page.getByRole("region", { name: "Criteria" });
   await form.getByLabel("Field 1").selectOption({ label: "Operating (EBIT) margin" });
-  await form.getByLabel("Threshold 1").fill("0.25");
+  await form.getByLabel("Threshold 1").fill("25");
   await form.getByRole("button", { name: "Run scan" }).click();
 
   const results = page.getByRole("region", { name: /pass every criterion/ });

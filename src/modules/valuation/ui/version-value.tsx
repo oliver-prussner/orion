@@ -118,6 +118,8 @@ function Cautions({ version: v }: { version: ValuationVersion }) {
   const lines: ReactNode[] = [];
   if (v.method === "dcf") {
     if (!v.outputs.ordered) lines.push("The bear case is worth more than the base case or the base more than the bull. Check the scenario labels.");
+    const under = SCENARIO_NAMES.filter((s) => toDecimal(v.outputs.scenarios[s].valuePerShare).isNegative());
+    if (under.length > 0) lines.push(`${under.map((s) => SCENARIO_LABELS[s]).join(" and ")}: below zero because the company would owe more than the business is worth. The shares could end up worth nothing, but you can't lose more than you paid.`);
     const share = v.outputs.scenarios.base.terminalShareOfEnterpriseValue;
     if (toDecimal(share).greaterThan("0.75")) lines.push(`${percent(share, 0)} of the base value comes from after the forecast ends, so it depends heavily on the long-run assumptions.`);
   } else if (SCENARIO_NAMES.some((s) => toDecimal(v.outputs.scenarios[s].navPerShare).isNegative())) {

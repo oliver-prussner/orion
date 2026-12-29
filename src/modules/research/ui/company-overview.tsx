@@ -277,6 +277,7 @@ async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: s
               ),
           )}
         </dl>
+        {cases.low.isNegative() && <p className="mt-3 text-sm text-muted">Below zero means it would owe more than the business is worth, so the shares could end up worth nothing.</p>}
         <Link href={href} className="mt-1 -mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
           Valued on {shortDate(value.asOf, today)}. See how
         </Link>
