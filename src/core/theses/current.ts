@@ -32,6 +32,6 @@ export function brokenSummary(state: ThesisState): string[] {
       const failed = p.indicators
         .filter((i) => i.status === "fail")
         .map((i) => (i.check?.value ? `${i.indicator.label} (${i.check.value}${i.check.period ? `, ${i.check.period}` : ""})` : i.indicator.label));
-      return `${p.pillar.title}: ${failed.join(", ")} failed. Kill criteria: ${p.pillar.killCriteria}`;
+      return `${p.pillar.title}: ${failed.join(", ")} failed. You said give it up if: ${p.pillar.killCriteria}`;
     });
 }

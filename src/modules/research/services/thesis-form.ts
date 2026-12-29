@@ -39,17 +39,17 @@ export function pillarsFromForm(form: ReadonlyMap<string, string>, newId: () => 
     const title = get(form, `p${p}_title`);
     const killCriteria = get(form, `p${p}_kill`);
     if (!title) {
-      if (killCriteria) return { error: `Pillar ${p} has kill criteria but no title.` };
+      if (killCriteria) return { error: `Reason ${p} says when to give it up, but not what the reason is.` };
       continue;
     }
-    if (!killCriteria) return { error: `Pillar ${p}: say what would make you give it up (kill criteria).` };
+    if (!killCriteria) return { error: `Reason ${p}: say what would make you give it up.` };
     const indicators: ThesisPillar["indicators"] = [];
     for (let i = 1; i <= FORM_INDICATORS; i++) {
       const k = `p${p}i${i}`;
       const kind = get(form, `${k}_kind`);
       if (!kind) continue;
       const label = get(form, `${k}_label`);
-      if (!label) return { error: `Pillar ${p}, indicator ${i}: give it a short name.` };
+      if (!label) return { error: `Reason ${p}: give what Orion should watch a short name.` };
       const given = get(form, `${k}_id`);
       const key = INDICATOR_ID.test(given) ? given : newId();
       if (kind === "manual") {
@@ -57,18 +57,18 @@ export function pillarsFromForm(form: ReadonlyMap<string, string>, newId: () => 
         continue;
       }
       const metric = thesisMetric(kind);
-      if (!metric) return { error: `Pillar ${p}, indicator ${i}: choose a metric from the list.` };
+      if (!metric) return { error: `Reason ${p}: choose what to watch from the list.` };
       const comparator = get(form, `${k}_cmp`);
-      if (comparator !== "at_least" && comparator !== "at_most") return { error: `Pillar ${p}, indicator ${i}: choose at least or at most.` };
+      if (comparator !== "at_least" && comparator !== "at_most") return { error: `Reason ${p}: choose at least or at most.` };
       const raw = get(form, `${k}_threshold`);
-      if (!PLAIN.test(raw)) return { error: `Pillar ${p}, indicator ${i}: the threshold must be a plain number${metric.measure === "ratio" ? " (a percentage)" : ""}.` };
+      if (!PLAIN.test(raw)) return { error: `Reason ${p}: the figure to watch must be a plain number${metric.measure === "ratio" ? " (a percentage)" : ""}.` };
       const threshold = metric.measure === "ratio" ? toDecimal(raw).dividedBy(100).toString() : toDecimal(raw).toString();
       indicators.push({ key, kind: "metric", label, metric: metric.code, comparator, threshold });
     }
     pillars.push({ title, killCriteria, indicators });
   }
   const checked = PillarsSchema.safeParse(pillars);
-  if (!checked.success) return { error: checked.error.issues.some((i) => i.message.includes("own id")) ? "Two indicators have the same id; reload the page and try again." : "Keep titles under 200 characters and kill criteria under 2,000." };
+  if (!checked.success) return { error: checked.error.issues.some((i) => i.message.includes("own id")) ? "Two things to watch have the same id; reload the page and try again." : "Keep each reason under 200 characters, and when to give it up under 2,000." };
   return { pillars: checked.data };
 }
 

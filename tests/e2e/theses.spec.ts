@@ -20,26 +20,32 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   }
 
   await page.goto(`/research/security/${securityId}?show=notes`);
-  const form = page.getByRole("form", { name: "New thesis version" });
+  const form = page.getByRole("form", { name: "My reasons for owning it" });
   await page.getByText("Write your reasons").click();
-  await form.getByLabel("Thesis", { exact: true }).fill("Contract wins drive margin growth.");
+  await form.getByLabel("Why own it").fill("Contract wins drive margin growth.");
   await form.getByLabel("What would change my mind").fill("Losing the main contract.");
   await form.getByLabel("When I would sell").fill("Sell if the main contract is lost.");
-  await form.getByText("Pillars, indicators and kill criteria").click();
-  await form.getByLabel("Pillar 1 title").fill("Main contract renewed");
-  await form.getByLabel("Pillar 1 kill criteria").fill("Contract not renewed");
-  await form.getByLabel("Pillar 1 indicator 1", { exact: true }).fill("Renewal confirmed");
-  await form.getByLabel("Pillar 1 indicator 1 watches").selectOption("manual");
-  await form.getByLabel("Pillar 2 title").fill("Margins expand");
-  await form.getByLabel("Pillar 2 kill criteria").fill("Operating margin below 15%");
-  await form.getByLabel("Pillar 2 indicator 1", { exact: true }).fill("Operating margin");
-  await form.getByLabel("Pillar 2 indicator 1 watches").selectOption("operating_margin");
-  await form.getByLabel("Pillar 2 indicator 1 threshold").fill("15");
-  await form.getByRole("button", { name: "Save as new thesis version" }).click();
-  await expect(form.getByRole("status")).toHaveText("Thesis saved.");
+  // Each reason is folded, and asks only for what its choices need.
+  const reason = (n: number) => form.getByRole("group", { name: `Reason ${n}`, exact: true });
+  const watch = (n: number) => reason(n).getByRole("group", { name: "Thing to watch 1" });
+  await form.locator("summary", { hasText: "Reason 1" }).click();
+  await expect(watch(1).getByLabel("Call it")).toBeHidden();
+  await reason(1).getByLabel("The reason").fill("Main contract renewed");
+  await reason(1).getByLabel("I would give it up if").fill("Contract not renewed");
+  await watch(1).getByLabel("Orion should watch").selectOption("manual");
+  await expect(watch(1).getByLabel("This figure")).toBeHidden();
+  await watch(1).getByLabel("Call it").fill("Renewal confirmed");
+  await form.locator("summary", { hasText: "Reason 2" }).click();
+  await reason(2).getByLabel("The reason").fill("Margins expand");
+  await reason(2).getByLabel("I would give it up if").fill("Operating margin below 15%");
+  await watch(2).getByLabel("Orion should watch").selectOption("operating_margin");
+  await watch(2).getByLabel("Call it").fill("Operating margin");
+  await watch(2).getByLabel("This figure").fill("15");
+  await form.getByRole("button", { name: "Save my reasons" }).click();
+  await expect(form.getByRole("status")).toHaveText("Your reasons are saved.");
 
   // No statements are stored for this company, so the margin is unknown and the thesis needs watching.
-  await expect(page.getByText("Thesis health: Watch")).toBeVisible();
+  await expect(page.getByText("Do they still hold? Watch")).toBeVisible();
   await expect(page.getByText("Operating margin: not checked yet")).toBeVisible();
   await expect(page.getByText("When I would sell: Sell if the main contract is lost.")).toBeVisible();
 
@@ -48,11 +54,13 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
   await check.getByLabel("Holds?").selectOption("fail");
   await check.getByLabel("Note").fill("Tender lost to a competitor");
   await check.getByRole("button", { name: "Record check" }).click();
-  await expect(page.getByText("Thesis health: Broken")).toBeVisible();
+  await expect(page.getByText("Do they still hold? Failed")).toBeVisible();
   await expect(page.getByText(/Renewal confirmed: fails/)).toBeVisible();
 
-  // The next version starts from the current pillars.
-  await expect(form.getByLabel("Pillar 2 indicator 1 threshold")).toHaveValue("15");
+  // The next version starts from the current one.
+  await expect(form.getByLabel("Why own it")).toHaveValue("Contract wins drive margin growth.");
+  await expect(form.getByText("Reason 2: Margins expand")).toBeVisible();
+  await expect(watch(2).getByLabel("This figure")).toHaveValue("15");
 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
@@ -102,6 +110,6 @@ test("theses proposed through the connector are saved with one button from Resea
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toHaveCount(0);
 
   await page.goto(`/research/security/${securityId}?show=notes`);
-  await expect(page.getByText("Thesis health: Watch")).toBeVisible();
+  await expect(page.getByText("Do they still hold? Watch")).toBeVisible();
   await expect(page.getByRole("group", { name: "Proposed thesis" })).toHaveCount(0);
 });

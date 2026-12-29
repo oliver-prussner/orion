@@ -289,6 +289,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                 links={links}
                 pillars={pillarsToFields(structure?.pillars.map((p) => p.pillar) ?? [])}
                 metrics={THESIS_METRICS.map((m) => ({ code: m.code, label: m.label, measure: m.measure }))}
+                statement={current?.statement ?? ""}
+                wouldChangeMyMind={current?.wouldChangeMyMind ?? ""}
                 sellConditions={current?.sellConditions ?? ""}
                 conviction={current?.conviction ? String(current.conviction) : ""}
               />

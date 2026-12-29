@@ -41,11 +41,11 @@ describe("thesis form pillars (#191)", () => {
   });
 
   it("gives plain messages for incomplete pillars and indicators", () => {
-    expect(pillarsFromForm(form({ p1_title: "A" }))).toEqual({ error: "Pillar 1: say what would make you give it up (kill criteria)." });
-    expect(pillarsFromForm(form({ p2_kill: "x" }))).toEqual({ error: "Pillar 2 has kill criteria but no title." });
+    expect(pillarsFromForm(form({ p1_title: "A" }))).toEqual({ error: "Reason 1: say what would make you give it up." });
+    expect(pillarsFromForm(form({ p2_kill: "x" }))).toEqual({ error: "Reason 2 says when to give it up, but not what the reason is." });
     expect(pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_kind: "manual" }))).toMatchObject({ error: /short name/ });
     expect(pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_kind: "roic", p1i1_label: "R", p1i1_cmp: "at_least", p1i1_threshold: "10%" }))).toMatchObject({ error: /percentage/ });
-    expect(pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_kind: "made_up", p1i1_label: "R" }))).toMatchObject({ error: /choose a metric/ });
+    expect(pillarsFromForm(form({ p1_title: "A", p1_kill: "k", p1i1_kind: "made_up", p1i1_label: "R" }))).toMatchObject({ error: /choose what to watch/ });
     expect(pillarsFromForm(form({}))).toEqual({ pillars: [] });
   });
 

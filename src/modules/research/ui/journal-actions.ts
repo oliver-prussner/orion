@@ -86,7 +86,7 @@ export async function addThesisAction(_prev: JournalState, form: FormData): Prom
   const fields = new Map([...form.entries()].map(([k, v]) => [k, String(v)]));
   const structure = pillarsFromForm(fields);
   if ("error" in structure) return { status: "error", message: structure.error };
-  return run(ThesisInput, form, (userId, input) => journalRepository(getDb(), userId).addThesis({ ...input, pillars: structure.pillars }), "Thesis saved.");
+  return run(ThesisInput, form, (userId, input) => journalRepository(getDb(), userId).addThesis({ ...input, pillars: structure.pillars }), "Your reasons are saved.");
 }
 
 const ManualCheckInput = z.object({

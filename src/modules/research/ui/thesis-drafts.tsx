@@ -23,7 +23,7 @@ function DraftText({ draft }: { draft: ThesisDraft }) {
           {draft.sellConditions}
         </p>
       )}
-      <ul className="list-disc pl-5" aria-label="Pillars">
+      <ul className="list-disc pl-5" aria-label="Reasons">
         {draft.pillars.map((p) => (
           <li key={p.title}>
             <span className="font-medium">{p.title}.</span> Give it up if: {p.killCriteria}
