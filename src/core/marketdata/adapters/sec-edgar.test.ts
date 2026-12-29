@@ -104,6 +104,20 @@ describe("parseSecCompanyFacts", () => {
     expect(cashFlow(facts("LUMPED INC", "2025-07-01", "2026-06-30", 2026, { PaymentsToAcquireProductiveAssets: 50, PaymentsToDevelopSoftware: 40 }))).toEqual({ capital_expenditure: "50" });
   });
 
+  it("reads short-term investments, from the next quarterly report when no annual report has them", () => {
+    // Made-up company.
+    const at = (end: string, val: number, form = "10-K", fp = "FY", filed = "2026-02-20") => ({ end, val, accn: `${form}${end}`, fy: 2025, fp, form, filed });
+    const read = (tags: Record<string, unknown[]>) =>
+      values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "SAVER INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ CashAndCashEquivalentsAtCarryingValue: [at("2025-12-31", 10)], AssetsCurrent: [at("2025-12-31", 100)], ...tags }).map(([tag, USD]) => [tag, { units: { USD } }])) } }) }).find((s) => s.type === "balance_sheet")).short_term_investments;
+    expect(read({ MarketableSecuritiesCurrent: [at("2025-12-31", 60)], AvailableForSaleSecuritiesCurrent: [at("2025-12-31", 55)] })).toBe("60");
+    expect(read({ DebtSecuritiesCurrent: [at("2025-12-31", 40, "10-Q", "Q1", "2026-05-20"), at("2026-03-31", 45, "10-Q", "Q1", "2026-05-20")] })).toBe("40");
+    // An annual report's figure wins over a quarterly one, whichever tag it is under.
+    expect(read({ ShortTermInvestments: [at("2025-12-31", 40, "10-Q", "Q1", "2026-05-20")], MarketableSecuritiesCurrent: [at("2025-12-31", 60)] })).toBe("60");
+    // 10 + 95 is more than all current assets.
+    expect(read({ ShortTermInvestments: [at("2025-12-31", 95)] })).toBeUndefined();
+    expect(read({})).toBeUndefined();
+  });
+
   it("takes the revenue tag that is the company's total", () => {
     // A made-up company that rents out equipment: contract revenue leaves the rent out.
     const fact = (start: string, end: string, val: number) => ({ start, end, val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" });

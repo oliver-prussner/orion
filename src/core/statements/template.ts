@@ -36,6 +36,7 @@ export const STATEMENTS_INSTRUCTIONS = `You are copying a listed company's finan
 - \`diluted_shares\` is in the file's unit too: 104,652,290 shares in a file in thousands is "104652.29". Take care when the report prints whole shares beside money in thousands or millions.
 - Interest expense here includes interest on leases. When finance costs are printed as one line that is mostly interest, use that line.
 - Mark every payment for software, other intangible assets, capitalised development, mine properties or capitalised exploration with \`other_capital_expenditure\`; Orion adds them up. Never mark businesses bought, or exploration the report charges to profit.
+- Mark term deposits and short-term investments inside current assets with \`short_term_investments\`; Orion adds them up and counts them with cash. Leave the code off money the report says is restricted, and off shares in other companies.
 - When the company has no borrowings, write \`current_debt\` and \`long_term_debt\` with the value "0" and the label "None reported". Lease liabilities are not borrowings.
 - \`shareholders_equity\` is equity attributable to the parent's shareholders, not total equity including non-controlling interests.
 - \`periodStart\` and \`periodEnd\` are the first and last days of the financial year, e.g. 2025-07-01 and 2026-06-30. A balance sheet uses its year's dates too.

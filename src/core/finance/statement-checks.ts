@@ -94,6 +94,11 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
     notAbove("current_liabilities", "total_liabilities", "total current liabilities", "total liabilities");
     notAbove("current_debt", "current_liabilities", "current borrowings", "total current liabilities");
     notNegative("cash", "cash");
+    notNegative("short_term_investments", "term deposits and short-term investments");
+    const deposits = get("short_term_investments");
+    const held = get("cash");
+    const current = get("current_assets");
+    if (deposits && held && current && held.plus(deposits).greaterThan(current)) errors.push(`${where}: cash plus term deposits and short-term investments (${held.plus(deposits).toString()}) is above total current assets (${current.toString()}).`);
   }
 
   if (statement.type === "income") {

@@ -64,8 +64,8 @@ export function companyStatements<T extends Sourced>(statements: readonly T[]): 
   const others = statements.filter((s) => s.provider !== provider && have.has(yearOf(s))).sort((a, b) => b.retrievedAt.getTime() - a.retrievedAt.getTime());
   const filled = others.flatMap((s) => {
     const known = have.get(yearOf(s))!;
-    // Some US filers print one capital expenditure line that already includes software, so another provider's software line could count it twice.
-    const lineItems = s.lineItems.filter((l) => l.code !== null && !known.has(l.code) && !(l.code === "other_capital_expenditure" && known.has("capital_expenditure")));
+    // Some US filers print one capital expenditure line that already includes software, so another provider's software line could count it twice. The same goes for a cash line that already includes deposits.
+    const lineItems = s.lineItems.filter((l) => l.code !== null && !known.has(l.code) && !(l.code === "other_capital_expenditure" && known.has("capital_expenditure")) && !(l.code === "short_term_investments" && known.has("cash")));
     if (lineItems.length === 0) return [];
     const extra = { ...s, lineItems };
     note(extra);
