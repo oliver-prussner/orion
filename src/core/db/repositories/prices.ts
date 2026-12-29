@@ -109,8 +109,8 @@ export function pricesRepository(db: Database) {
      */
     /**
      * Securities worth pricing, across all users (server job only): anything in
-     * a portfolio transaction comes first, then anything on a watchlist; within
-     * each, the longest without a stored close first. Delisted securities are left out.
+     * a portfolio transaction comes first, then everything else in turn, the
+     * longest without a stored close first (D-117). Delisted securities are left out.
      * `comparison` is priced like a holding as soon as anyone has a transaction.
      */
     async syncTargets(provider: ProviderId, comparison?: { exchangeCode: string; ticker: string }): Promise<PriceSyncTarget[]> {
@@ -161,15 +161,18 @@ export function pricesRepository(db: Database) {
         where s.status = 'active'
           -- A company taken over stops trading, so asking again every day only spends calls. A month covers late closes.
           and not exists (select 1 from transactions t where t.type = 'takeover' and t.security_id = s.id and t.trade_date < current_date - 30)
-        -- Spend calls by coverage tier (issue #253): held first, then covered companies (researched, valued or
-        -- pinned covered by any user), then the stalest; companies pinned to "universe" by every user go last.
+        -- Held first, every day. The rest take turns (D-117): a company with no price yet, which one call fills for a
+        -- year, then the longest without a new one, so no company waits for good when there are more than a day's calls
+        -- cover. Covered companies (researched, valued or pinned covered by any user) go first among equals; companies
+        -- pinned to "universe" by every user go last.
         order by w.held desc,
+          (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier <> 'universe')
+            or not exists (select 1 from coverage_tiers c where c.security_id = s.id)) desc,
+          latest_date asc nulls first,
           (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier = 'covered')
             or exists (select 1 from research_reports r where r.security_id = s.id)
             or exists (select 1 from valuation_versions v where v.security_id = s.id)) desc,
-          (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier <> 'universe')
-            or not exists (select 1 from coverage_tiers c where c.security_id = s.id)) desc,
-          latest_date asc nulls first, s.ticker`);
+          s.ticker`);
       return rowsOf<SyncTargetRow>(result).map((r) => ({
         securityId: r.security_id,
         ticker: r.ticker,
