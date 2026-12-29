@@ -827,3 +827,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read splits for every company (more calls from a free plan that has none to spare); correct the values for a guessed split (a wrong guess is worse than waiting).
 - **Trade-offs:** Splits smaller than about four for three are not noticed, and a real jump on quiet trading waits for a new valuation. In the prices stored on 29 December, no move of 25% or more would have been held back.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-115 to D-117).
+
+## D-119 Look for a split when a price jumps with nothing to explain it
+- **Decision:** The daily data check flags a move of 25% or more between two closes (it was 40%) unless a split is recorded or trading was at least twice the usual in shares and in money (it was three times). On Sundays, after the companies ollie has traded, Orion asks its price source for the splits of every flagged company. A recorded split clears the flag.
+- **Why:** Splits were read only for shares ollie has traded. Picks, signals and forecasts on any other company would have measured a two for one split as a 50% loss, and the proof period rests on those records. The old limit also missed three for two splits.
+- **Alternatives:** Read splits for every followed company every week (two calls each from the 20 a day the free plan gives).
+- **Trade-offs:** A split can stay unknown for up to a week. A flag that turns out not to be a split costs two of Sunday's spare calls each week it stays open.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-118).

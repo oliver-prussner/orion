@@ -15,8 +15,10 @@ export interface CorporateActionSyncTarget {
   readonly exchangeCode: string;
   /** The provider's own symbol from security_identifiers, if mapped. */
   readonly symbol: string | null;
-  /** First trade in the security, by anyone: actions before it do not matter. */
+  /** First trade in the security, by anyone: actions before it do not matter. For an untraded one, a week before its unexplained price jump. */
   readonly firstTradeDate: PlainDate;
+  /** False when it is read only to explain a price jump (D-119). */
+  readonly traded: boolean;
   readonly checkedAt: Date | null;
   readonly checkedTo: PlainDate | null;
 }
@@ -27,6 +29,7 @@ type TargetRow = {
   exchange_code: string;
   symbol: string | null;
   first_trade: string;
+  traded: boolean;
   checked_at: string | Date | null;
   checked_to: string | null;
 };
@@ -97,15 +100,24 @@ export function corporateActionsRepository(db: Database) {
 
     /**
      * Securities anyone has traded (server job only), active ones only, least
-     * recently checked first. Only held or once-held securities matter: the
-     * actions are used to check the ledger.
+     * recently checked first: the actions are used to check the ledger. After
+     * them, securities whose price jumped with nothing to explain it (D-119),
+     * because a split Orion does not know of would spoil every comparison
+     * with an older price.
      */
     async syncTargets(provider: ProviderId): Promise<CorporateActionSyncTarget[]> {
       const result = await db.execute(sql`
         with traded as (
-          select security_id, min(trade_date) as first_trade from transactions where security_id is not null group by security_id
+          -- Shares received in a takeover or demerger are held from that day, though never bought.
+          select h.security_id, min(h.trade_date) as first_trade, true as traded from (
+            select security_id, trade_date from transactions union all select related_security_id, trade_date from transactions) h
+          where h.security_id is not null group by h.security_id
+          union all
+          select q.security_id, min(q.subject_date) - 7, false from data_quality_issues q
+          where q."check" = 'price_jump' and q.resolved_at is null and not exists (select 1 from transactions x where q.security_id in (x.security_id, x.related_security_id))
+          group by q.security_id
         )
-        select s.id as security_id, s.ticker, e.code as exchange_code, t.first_trade::text as first_trade,
+        select s.id as security_id, s.ticker, e.code as exchange_code, t.first_trade::text as first_trade, t.traded,
           (select si.symbol from security_identifiers si
             where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
             order by si.valid_from desc limit 1) as symbol,
@@ -115,13 +127,14 @@ export function corporateActionsRepository(db: Database) {
         join exchanges e on e.id = s.exchange_id
         left join corporate_action_syncs c on c.security_id = s.id and c.provider = ${provider}
         where s.status = 'active'
-        order by c.checked_at asc nulls first, s.ticker`);
+        order by t.traded desc, c.checked_at asc nulls first, s.ticker`);
       return rowsOf<TargetRow>(result).map((r) => ({
         securityId: r.security_id,
         ticker: r.ticker,
         exchangeCode: r.exchange_code,
         symbol: r.symbol,
         firstTradeDate: plainDate(r.first_trade),
+        traded: r.traded,
         checkedAt: r.checked_at === null ? null : new Date(r.checked_at),
         checkedTo: r.checked_to === null ? null : plainDate(r.checked_to),
       }));

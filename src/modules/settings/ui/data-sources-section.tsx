@@ -87,7 +87,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
             </List>
           )}
           <Note>
-            Checked each morning: price moves over 40% with nothing to explain them, more than a week without a price, and balance sheets that do not add up. Orion never corrects these itself, so take care with figures built on them.
+            Checked each morning: price moves of 25% or more with nothing to explain them, more than a week without a price, and balance sheets that do not add up. Orion never corrects these itself, so take care with figures built on them.
           </Note>
         </Section>
       </Anchor>

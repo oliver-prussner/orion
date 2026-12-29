@@ -17,8 +17,10 @@ export interface QualityFinding {
   readonly detail: string;
 }
 
-/** A close-to-close move larger than this (40%) needs a reason. */
-export const PRICE_JUMP_THRESHOLD = toDecimal("0.4");
+/** A close-to-close move of this much (25%) needs a reason (D-119). A three for two split moves the price by a third. */
+export const PRICE_JUMP_THRESHOLD = toDecimal("0.25");
+/** Real news at least doubles both the shares and the money traded. A split leaves the money as it was. */
+export const EXPLAINED_TURNOVER = 2;
 /** A split within this many days explains a jump. */
 export const SPLIT_WINDOW_DAYS = 3;
 /** Trading at least this many times the usual on a jump day, in shares and in money, means the market really moved. */
@@ -80,7 +82,7 @@ export function checkPrices(
     }
     if (prev.close.isZero()) continue;
     const move = cur.close.div(prev.close).minus(1);
-    if (move.abs().greaterThan(PRICE_JUMP_THRESHOLD) && !splitExDates.some((d) => Math.abs(daysBetween(d, cur.date)) <= SPLIT_WINDOW_DAYS) && !tradedLikeNews(closes, i)) {
+    if (move.abs().greaterThanOrEqualTo(PRICE_JUMP_THRESHOLD) && !splitExDates.some((d) => Math.abs(daysBetween(d, cur.date)) <= SPLIT_WINDOW_DAYS) && !tradedLikeNews(closes, i, EXPLAINED_TURNOVER)) {
       findings.push({
         securityId,
         check: "price_jump",

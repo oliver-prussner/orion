@@ -6,15 +6,15 @@ const day = plainDate;
 const closes = (rows: [string, string][]) => rows.map(([date, close]) => ({ date: day(date), close: d(close) }));
 
 describe("checkPrices", () => {
-  it("flags a move over 40% with no split, and leaves 40% exactly alone", () => {
+  it("flags a move of 25% or more with no split", () => {
     const series = closes([
       ["2026-12-01", "10.00"],
-      ["2026-12-02", "14.00"], // +40%: not over
-      ["2026-12-03", "7.00"], // -50%: flagged
+      ["2026-12-02", "12.40"], // +24%: not enough
+      ["2026-12-03", "6.20"], // -50%: flagged
     ]);
     const findings = checkPrices("s1", series);
     expect(findings.map((f) => [f.check, f.subjectDate])).toEqual([["price_jump", "2026-12-03"]]);
-    expect(findings[0]!.detail).toBe("Close moved -50% (14 on 2026-12-02 to 7) with no split recorded. Check for a split, consolidation or bad price.");
+    expect(findings[0]!.detail).toBe("Close moved -50% (12.4 on 2026-12-02 to 6.2) with no split recorded. Check for a split, consolidation or bad price.");
   });
 
   it("accepts a jump within three days of a split", () => {
@@ -43,7 +43,7 @@ describe("checkPrices", () => {
     it("still flags an unrecorded split, a mistyped price, ordinary trading and unknown volume", () => {
       expect(checkPrices("s1", withJump("1", "10000"))).toHaveLength(1); // 10-for-1: 10x the shares, same money
       expect(checkPrices("s1", withJump("100", "1000"))).toHaveLength(1); // same shares, 10x the money
-      expect(checkPrices("s1", withJump("5", "5900"))).toHaveLength(1); // 2.95x the money
+      expect(checkPrices("s1", withJump("5", "3900"))).toHaveLength(1); // 1.95x the money
       expect(checkPrices("s1", withJump("5", null))).toHaveLength(1);
     });
 
