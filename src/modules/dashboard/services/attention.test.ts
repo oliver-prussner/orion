@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, policyItems, readyItems } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, newPickItems, policyItems, readyItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -107,6 +107,17 @@ describe("readyItems", () => {
     const many = readyItems({ newCompanies: ["A Ltd", "B Ltd"], newsChecks: ["XYZ", "ABC"] });
     expect(many.map((i) => i.title)).toEqual(["2 new companies are ready for you", "Does the news on 2 companies change anything?"]);
     expect(many[0]!.detail).toContain("A Ltd, B Ltd.");
+  });
+});
+
+describe("newPickItems", () => {
+  it("points at a company for a week after it becomes a pick", () => {
+    const pick = (since: string | null) => ({ securityId: "s1", name: "Made-up Ltd", score: d("67.4"), since });
+    const [item] = newPickItems([pick("2026-12-28")], plainDate("2027-01-04"));
+    expect(item).toMatchObject({ tag: "Decide", title: "Made-up Ltd is now one of Orion's picks" });
+    expect(item!.detail).toContain("67 out of 100");
+    expect(newPickItems([pick("2026-12-28")], plainDate("2027-01-05"))).toEqual([]);
+    expect(newPickItems([pick(null)], plainDate("2027-01-05"))).toEqual([]);
   });
 });
 

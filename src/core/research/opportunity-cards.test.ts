@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { LatestExpectedReturn } from "@/core/db/repositories/valuations";
-import { buyBelowFromExpected, fitWarnings, pickSummaries, weeklyPicks, type OpportunityCard } from "./opportunity-cards";
+import { buyBelowFromExpected, fitWarnings, pickSince, pickSummaries, weeklyPicks, type OpportunityCard } from "./opportunity-cards";
 
 const D = toDecimal;
 const card = (ticker: string, score: number, action: OpportunityCard["action"], over: Partial<OpportunityCard> = {}): OpportunityCard => ({
@@ -106,5 +106,21 @@ describe("pick summaries", () => {
       }),
     ]);
     expect([s!.buyBelow, s!.price, s!.atOrBelowBuyBelow, s!.provenWrongIf]).toEqual(["9.22 AUD", "9.00 AUD (2026-12-18)", true, "Margins: below 20% two years running"]);
+  });
+});
+
+describe("pickSince", () => {
+  const run = (asOf: string, action: "buy_candidate" | "wait_for_price", score = "70") => ({ asOf, verdict: { score, capped: false, action, reasons: [] } });
+
+  it("gives the first day of the current stretch that clears the bar", () => {
+    expect(pickSince([run("2026-12-29", "buy_candidate"), run("2026-12-27", "buy_candidate"), run("2026-12-20", "wait_for_price", "60"), run("2026-12-10", "buy_candidate")], true)).toBe("2026-12-27");
+    expect(pickSince([run("2026-12-29", "buy_candidate")], true)).toBe("2026-12-29");
+  });
+
+  it("is null when it is not a pick now, or has been one for longer than the runs show", () => {
+    expect(pickSince([run("2026-12-29", "wait_for_price"), run("2026-12-27", "buy_candidate")], true)).toBeNull();
+    expect(pickSince([run("2026-12-29", "buy_candidate", "64.9")], true)).toBeNull();
+    expect(pickSince([run("2026-12-29", "buy_candidate"), run("2026-12-27", "buy_candidate")], false)).toBeNull();
+    expect(pickSince([], true)).toBeNull();
   });
 });

@@ -21,8 +21,8 @@ import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioC
 import { currentThesisStates } from "@/core/theses/current";
 import { dailyDigest } from "@/core/automations";
 import { followedSecurities } from "@/core/briefing/load";
-import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, policyItems, readyItems, type AttentionItem } from "./attention";
-import { buyBelowFromExpected, loadOpportunityCards, type OpportunityCards } from "./opportunities";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, newPickItems, policyItems, readyItems, type AttentionItem } from "./attention";
+import { buyBelowFromExpected, loadOpportunityCards, loadPickDays, weeklyPicks, type OpportunityCards } from "./opportunities";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { loadPicksTrackRecord, picksTrackRecordSummary, type PicksTrackRecordSummary } from "@/core/research/picks";
@@ -128,11 +128,14 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
   // A new company's drafts are accepted together on Discover, so they are not asked for again one by one.
   const ready = newCompanies.filter((c) => c.next.who === "ollie");
   const readyIds = new Set(ready.map((c) => c.securityId));
+  const { picks } = weeklyPicks(opportunities.cards);
+  const pickDays = await loadPickDays(db, userId, picks);
   const attention: AttentionItem[] = [
     ...portfolioItems.filter((i) => i.kind === "ledger"),
     ...alertRows.filter((i) => i.kind === "act-now"),
     ...broken,
     ...policyItems(rules),
+    ...newPickItems(picks.map((p) => ({ securityId: p.securityId, name: p.name, score: p.score, since: pickDays.get(p.securityId) ?? null })), asOf),
     ...readyItems({ newCompanies: ready.map((c) => c.name), newsChecks: newsChecks.filter((c) => staleIds.has(c.securityId)).map((c) => ticker(c.securityId)) }),
     ...foundItems(newCompanies, asOf),
     ...draftItems({ trades: inbox.length, theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.filter((d) => !readyIds.has(d.securityId)).length, research: research.drafts.filter((d) => !readyIds.has(d.securityId)) }),

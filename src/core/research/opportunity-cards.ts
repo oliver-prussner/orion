@@ -1,7 +1,7 @@
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
@@ -151,6 +151,35 @@ export function opportunityCards(inputs: OpportunityCardInputs, limit = OPPORTUN
 export function riskWords(risk: PriceRisk): string {
   const words = { 1: "very low", 2: "low", 3: "medium", 4: "high", 5: "very high" } as const;
   return `${risk.rating.rating}/5 (${words[risk.rating.rating]}) from price swings and the largest fall since ${risk.from}`;
+}
+
+/**
+ * The day a company became good enough for Orion's picks: the first run of its current unbroken stretch of runs that
+ * clear the bar. `runs` are its opportunity scores, newest first. Null when the newest does not clear it, or when the
+ * stretch goes back past the runs given.
+ */
+export function pickSince(runs: readonly Pick<ScoreRun, "asOf" | "verdict">[], complete: boolean): string | null {
+  const clears = (r: Pick<ScoreRun, "verdict">) => r.verdict !== null && clearsPicksBar({ score: r.verdict.score === null ? null : toDecimal(r.verdict.score), action: r.verdict.action });
+  const end = runs.findIndex((r) => !clears(r));
+  if (end === 0 || runs.length === 0) return null;
+  if (end === -1) return complete ? runs.at(-1)!.asOf : null;
+  return runs[end - 1]!.asOf;
+}
+
+/** Runs read per pick to find when it became one. */
+const PICK_HISTORY = 30;
+
+/** For each pick, the day it became one; null when it has been one for longer than its last runs show. */
+export async function loadPickDays(db: Database, userId: string, picks: readonly OpportunityCard[]): Promise<Map<string, string | null>> {
+  const runs = scoreRunsRepository(db, userId);
+  return new Map(
+    await Promise.all(
+      picks.map(async (p) => {
+        const history = await runs.history(p.securityId, "opportunity", PICK_HISTORY);
+        return [p.securityId, pickSince(history, history.length < PICK_HISTORY)] as const;
+      }),
+    ),
+  );
 }
 
 /** At most this many picks a week. */
