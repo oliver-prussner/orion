@@ -92,7 +92,7 @@ export function syncMacroReleasesHandler(deps: {
         result = await deps.fetchCashRate();
       } catch (error) {
         if (!(error instanceof ProviderError)) throw error;
-        return { status: "failed", reason: error.kind, source: RBA_F1_URL };
+        return { status: "failed", reason: error.kind, detail: error.message, source: RBA_F1_URL };
       }
       const items = cashRateEvents(result.data, since);
       const added = await deps.events.record(RBA_CASH_RATE_PROVIDER_ID, items);
@@ -108,7 +108,7 @@ export function syncMacroReleasesHandler(deps: {
           return { status: "stored", period: result.data[0]?.period ?? null, added };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
-          return { status: "failed", reason: error.kind };
+          return { status: "failed", reason: error.kind, detail: error.message };
         }
       });
     }

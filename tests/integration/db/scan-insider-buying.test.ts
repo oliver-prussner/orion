@@ -40,7 +40,7 @@ const filed: Record<string, [string, string, Form4Summary]> = {
 };
 const entry = (id: string): SecIndexEntry => ({ form: "4", cik: filed[id]![0], filedOn: plainDate(filed[id]![1]), accessionNumber: id, url: id });
 
-function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; closed?: string[] } = {}) {
+function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; closed?: string[]; noTickers?: boolean } = {}) {
   return scanInsiderBuyingHandler({
     fetchIndex: async (day) => {
       if (options.closed?.includes(day)) return null;
@@ -57,7 +57,7 @@ function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; clo
       return [...late, ...Object.entries(filed).filter(([, f]) => f[0] === cik).map(([id, f]): SecFiling => ({ accessionNumber: id, form: "4", filingDate: plainDate(f[1]), reportDate: null, acceptedAt: null, items: [], description: null, url: `https://www.sec.gov/${id}` }))];
     },
     fetchForm4: async (id) => filed[id]![2],
-    universe: universeRepository(db),
+    universe: options.noTickers ? { companies: async () => (await universeRepository(db).companies()).map((c) => ({ ...c, ticker: null })) } : universeRepository(db),
     securities: securityMasterRepository(db),
     events: sharedEventsRepository(db),
     users: async () => [ALICE],
@@ -84,7 +84,7 @@ beforeAll(async () => {
 describe("scan-insider-buying", () => {
   it("opens an idea for a company nobody follows when three insiders bought, with the filings as evidence", async () => {
     const read: string[] = [];
-    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, lateFilers: 0, signals: 1, opened: 1 });
+    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ status: "read", filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, lateFilers: 0, signals: 1, opened: 1 });
     expect(read.sort()).toEqual(["a1", "b1"]);
     const security = (await securityMasterRepository(db).findActive("NASDAQ", ["CLST"])).get("CLST")!;
     const [signal] = await ideasRepository(db, ALICE).signals(security.id);
@@ -122,6 +122,8 @@ describe("scan-insider-buying", () => {
 
   it("says why it did nothing when SEC has published nothing lately, or at a weekend", async () => {
     expect(await handler({ index: null })(ctx("2026-12-23"))).toMatchObject({ skipped: expect.stringContaining("no index") });
+    // Without tickers nothing can match, which must not read as a quiet day (D-123).
+    expect(await handler({ noTickers: true })(ctx("2026-12-23"))).toEqual({ status: "failed", reason: "no_companies" });
     expect(await handler()(ctx("2026-12-21"))).toMatchObject({ filed: "2026-12-20", skipped: "weekend in the US" });
   });
 });

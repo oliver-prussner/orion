@@ -5,6 +5,23 @@ import { fxRatesDaily, jobs, pricesDaily, providerResponses } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** Part names for all per-company steps of a job together, and for a job that reports on itself. */
+export const EVERY_COMPANY = "every-company";
+export const WHOLE_JOB = "whole-job";
+
+/** One source inside a job that has failed every time since it last worked. */
+export interface FailingPart {
+  readonly type: string;
+  /** The step's name, `EVERY_COMPANY` or `WHOLE_JOB`. */
+  readonly part: string;
+  readonly failures: number;
+  readonly firstFailureAt: Date;
+  readonly lastFailureAt: Date;
+  /** Null when it has not worked in the history read. */
+  readonly lastOkAt: Date | null;
+  readonly reason: string | null;
+}
+
 /** What one provider has put in a reference store. Dates are plain dates; times are UTC. */
 export interface StoreStatus {
   provider: string;
@@ -137,6 +154,45 @@ export function dataStatusRepository(db: Database) {
         .groupBy(jobs.type)
         .orderBy(jobs.type);
       return rows.map((r) => ({ type: r.type, lastSuccessAt: r.lastSuccessAt ?? null, lastFailureAt: r.lastFailureAt ?? null }));
+    },
+
+    /**
+     * Parts of system jobs that answered "failed" every time since they last
+     * worked. A job counts as succeeded when one of its sources is down, so its
+     * steps say more than its status. Steps with a stable name ("abs:cpi") are
+     * their own part; per-company steps count together, failing only when all do.
+     */
+    async failingParts(since: Date): Promise<FailingPart[]> {
+      const result = await db.execute<{ type: string; part: string; failures: number; first_failure: string | Date; last_failure: string | Date; last_ok: string | Date | null; reason: string | null }>(sql`
+        with answers as (
+          select j.type, j.created_at, case when st.step_key ~ '^[a-z-]+(:[a-z-]+)?$' then st.step_key else ${EVERY_COMPANY} end as part, st.result
+          from job_steps st join jobs j on j.id = st.job_id
+          where j.user_id is null and j.created_at >= ${since.toISOString()}::timestamptz and jsonb_typeof(st.result) = 'object'
+          union all
+          select type, created_at, ${WHOLE_JOB}, result from jobs
+          where user_id is null and created_at >= ${since.toISOString()}::timestamptz and jsonb_typeof(result) = 'object'
+        ), marked as (
+          select type, part, created_at, result->>'reason' as reason, result->>'status' = 'failed' as failed
+          from answers where result->>'status' is not null and result->>'status' <> 'skipped'
+        ), ok as (
+          select type, part, max(created_at) filter (where not failed) as last_ok from marked group by type, part
+        )
+        select m.type, m.part, count(*)::int as failures, min(m.created_at) as first_failure, max(m.created_at) as last_failure, ok.last_ok,
+          (array_agg(m.reason order by m.created_at desc))[1] as reason
+        from marked m join ok on ok.type = m.type and ok.part = m.part
+        where m.failed and (ok.last_ok is null or m.created_at > ok.last_ok)
+        group by m.type, m.part, ok.last_ok
+        order by m.type, m.part`);
+      const rows = (Array.isArray(result) ? result : (result as { rows: unknown[] }).rows) as { type: string; part: string; failures: number; first_failure: string | Date; last_failure: string | Date; last_ok: string | Date | null; reason: string | null }[];
+      return rows.map((r) => ({
+        type: r.type,
+        part: r.part,
+        failures: Number(r.failures),
+        firstFailureAt: new Date(r.first_failure),
+        lastFailureAt: new Date(r.last_failure),
+        lastOkAt: r.last_ok === null ? null : new Date(r.last_ok),
+        reason: r.reason,
+      }));
     },
   };
 }

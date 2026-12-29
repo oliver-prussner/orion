@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Orion says when one source keeps failing inside a job that otherwise works, such as the ABS, which has not answered since 23 December (D-123). AusTender days without a contract no longer count as a failure, and after a real outage the missed days are read again. The US insider scan says when it has no tickers to match, instead of reporting zero.
 - 2026-12-29 The "Update - Notification of buy-back" form that a company buying back its shares files most days is routine: it no longer asks for a valuation to be redone or holds a pick back. The first notice of a buy-back still counts (`readMateriality`).
 - 2026-12-29 Alerts > News sends only the newest 60 routine notices with the screen; 1,500 of them made it 2.7 MB. The count stays the true one, and each company's page still has all of its own.
 - 2026-12-29 Today and Companies open faster when thousands of checked claims wait: the database picks them and sends only what the list shows (`waitingClaimChecks`).
@@ -12,6 +13,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 - 2026-12-29 On "Waiting for you", long lists of checked claims show five rows and fold the rest, and claims whose source says otherwise come first. "Accept all" takes more than 1,000 claims, and claims made only in a report or bear case that a newer one replaced no longer wait.
 - 2026-12-29 Accepting a newer report no longer starts from an empty box: "What changed" is filled in with the report's own words when its summary says what it replaces, and can be edited (`proposedChange`).
 - 2026-12-29 "Waiting for you" loads about 30% faster with a slow database: the new companies' cases are read beside the rest, and only a report's summary is read instead of the whole report (`loadCases`, `versionSummary`).
+- 2026-12-29 Picks, signals and decisions count dividends against the index only when Orion has read them for both sides, so neither side gets a head start (D-122).
 - 2026-12-29 Comparing your returns with an index fund counts the fund's dividends once Orion has read them, and says "before dividends" until then (D-121).
 - 2026-12-29 Dividends and splits are also read for every company with a forecast, pick or decision to measure, so Orion's track record counts them (D-120).
 - 2026-12-29 Dividends and splits are also read for shares received in a takeover or demerger, not only for shares bought.

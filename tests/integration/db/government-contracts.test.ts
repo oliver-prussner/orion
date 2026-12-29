@@ -83,13 +83,14 @@ describe("government contracts", () => {
 
   it("reads AusTender past the first 500 contracts, up to its limit", async () => {
     const pages: string[] = [];
-    const deps = (last: number) =>
+    const deps = (last: number, downSince: string | null = null) =>
       syncGovernmentContractsHandler({
         austender: async (url) => {
           pages.push(url);
           const next = pages.length < last ? `https://api.tenders.gov.au/page/${pages.length + 1}` : null;
           return { contracts: [], next, hasMore: next !== null };
         },
+        austenderDownSince: async () => (downSince ? new Date(downSince) : null),
         usaspending: async () => ({ contracts: [], next: null, hasMore: false }),
         securities: securityMasterRepository(db),
         universe: universeRepository(db),
@@ -104,6 +105,15 @@ describe("government contracts", () => {
     pages.length = 0;
     expect(await deps(1000)(ctx)).toMatchObject({ australia: { complete: false } });
     expect(pages).toHaveLength(30);
+    // Three days back normally; after an outage from three days before it began, but never more than 14 days.
+    const readFrom = async (down: string | null) => {
+      pages.length = 0;
+      await deps(1, down)(ctx);
+      return pages[0]!.split("/contractPublished/")[1]!.slice(0, 10);
+    };
+    expect(await readFrom(null)).toBe("2026-12-17");
+    expect(await readFrom("2026-12-18T22:00:00Z")).toBe("2026-12-15");
+    expect(await readFrom("2026-11-20T22:00:00Z")).toBe("2026-12-06");
   });
 
   it("adds nothing the second time, and one source failing does not stop the other", async () => {
