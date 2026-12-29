@@ -25,15 +25,17 @@ const percent = (d: Decimal) => `${d.times(100).toFixed(0)}%`;
 const worth = (gaps: readonly EvidenceGap[]) => gaps.reduce((sum, g) => sum + g.points.toNumber(), 0).toFixed(0);
 
 /** How far the evidence goes, and how far it will once what waits is saved. */
-function standing(e: ScoreEvidence): string {
+function standing(e: ScoreEvidence, drafted: Decimal | undefined): string {
   const name = e.kind === "quality" ? "quality score" : "opportunity score";
-  const after = e.next.greaterThan(e.now) ? ` That becomes ${percent(e.next)} once everything ready is saved.` : "";
+  // The drafts themselves say best what accepting them gives; `next` counts only what is ready without them.
+  const next = drafted?.greaterThan(e.next) ? drafted : e.next;
+  const after = next.greaterThan(e.now) ? ` That becomes ${percent(next)} once everything ready is saved.` : "";
   const enough = e.now.greaterThanOrEqualTo(ENOUGH_EVIDENCE) ? "" : ` A score needs ${percent(ENOUGH_EVIDENCE)}.`;
   return `${percent(e.now)} of the ${name} is backed by evidence.${enough}${after}`;
 }
 
 /** What each score still lacks and who fills it (D-084). Nothing when every fact is known. */
-export function EvidenceGaps({ securityId, scores }: { securityId: string; scores: readonly (ScoreEvidence | null)[] }) {
+export function EvidenceGaps({ securityId, scores, drafted }: { securityId: string; scores: readonly (ScoreEvidence | null)[]; drafted?: Partial<Record<ScoreEvidence["kind"], Decimal>> }) {
   const open = scores.filter((s): s is ScoreEvidence => s !== null && s.gaps.length > 0);
   if (open.length === 0) return null;
   return (
@@ -41,7 +43,7 @@ export function EvidenceGaps({ securityId, scores }: { securityId: string; score
       <div className="flex flex-col gap-5">
         {open.map((e) => (
           <div key={e.kind} className="flex flex-col gap-2.5">
-            <p className="text-[0.9375rem] text-muted">{standing(e)}</p>
+            <p className="text-[0.9375rem] text-muted">{standing(e, drafted?.[e.kind])}</p>
             <Topics>
               {GROUPS.map(({ filler, title }) => ({ filler, title, gaps: e.gaps.filter((g) => g.filler === filler) }))
                 .filter(({ gaps }) => gaps.length > 0)

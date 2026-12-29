@@ -64,6 +64,39 @@ function toRun(r: typeof scoreRuns.$inferSelect): ScoreRun {
 
 const oneDp = (d: Decimal) => d.toDecimalPlaces(1).toString();
 
+interface Scored {
+  readonly result: ScoreResult;
+  readonly inputs: ScoreInputs;
+  readonly verdict?: OpportunityVerdict;
+}
+
+/** What a run stores of a score, rounded as it is shown. */
+function storedScore({ result, inputs, verdict }: Scored) {
+  return {
+    kind: result.kind,
+    templateId: result.templateId,
+    templateVersion: result.templateVersion,
+    asOf: result.asOf,
+    total: result.total === null ? null : oneDp(result.total),
+    rawTotal: oneDp(result.rawTotal),
+    low: oneDp(result.low),
+    high: oneDp(result.high),
+    grade: result.grade,
+    coverage: result.coverage.toDecimalPlaces(4).toString(),
+    strongest: result.strongest,
+    weakest: result.weakest,
+    inputs: storeInputs(inputs),
+    pillars: storePillars(result),
+    missing: [...result.missing],
+    verdict: verdict ? storeVerdict(verdict) : null,
+  };
+}
+
+/** A score as a run would hold it, with nothing saved: for showing what a draft would give (D-096). */
+export function unsavedRun(securityId: string, scored: Scored): ScoreRun {
+  return toRun({ ...storedScore(scored), id: "", userId: "", securityId, trigger: "draft", createdAt: new Date(0) });
+}
+
 /**
  * Score runs (D-041). Append-only: `record` adds a run and the newest run per
  * company and kind is current. Every query filters by the user.
@@ -81,22 +114,7 @@ export function scoreRunsRepository(db: Database, userId: string) {
           .values({
             userId,
             securityId,
-            kind: result.kind,
-            templateId: result.templateId,
-            templateVersion: result.templateVersion,
-            asOf: result.asOf,
-            total: result.total === null ? null : oneDp(result.total),
-            rawTotal: oneDp(result.rawTotal),
-            low: oneDp(result.low),
-            high: oneDp(result.high),
-            grade: result.grade,
-            coverage: result.coverage.toDecimalPlaces(4).toString(),
-            strongest: result.strongest,
-            weakest: result.weakest,
-            inputs: storeInputs(inputs),
-            pillars: storePillars(result),
-            missing: [...result.missing],
-            verdict: verdict ? storeVerdict(verdict) : null,
+            ...storedScore({ result, inputs, verdict }),
             trigger,
           })
           .returning();

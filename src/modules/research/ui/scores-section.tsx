@@ -1,7 +1,9 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
 import { Empty, Fold, Halves, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
+import Link from "next/link";
 import type { Db } from "@/core/db/client";
+import { loadProposedScores } from "@/core/research/proposed-scores";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
@@ -50,7 +52,8 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
 }
 
 /** One score: the number, what it means, then a bar for each part it is made of. A part opens to the factors behind it. */
-function ScoreCard({ title, id, asks, run, previous, pick }: { title: string; id: string; asks: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null }) {
+function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: string; id: string; asks: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null; draft: ScoreRun | null }) {
+  if (!run && draft) return <DraftCard title={title} id={id} asks={asks} draft={draft} />;
   if (!run)
     return (
       <Section title={title} id={id}>
@@ -77,6 +80,11 @@ function ScoreCard({ title, id, asks, run, previous, pick }: { title: string; id
             {run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence
             {change && !change.isZero() ? `. ${change.greaterThan(0) ? "Up" : "Down"} ${change.abs().toFixed(1)} since ${fullDate(previous!.asOf)}` : ""}.
           </p>
+          {draft?.total && (
+            <p className="text-sm text-muted">
+              The draft waiting for you would make it <span className="figure text-foreground">{draft.total.toFixed(1)}</span>.
+            </p>
+          )}
           {pick && run.total && (
             <div className="border-t border-border pt-3">
               <PickPriceLine pick={pick} />
@@ -97,11 +105,43 @@ function ScoreCard({ title, id, asks, run, previous, pick }: { title: string; id
   );
 }
 
+/** What Claude's draft would score, laid out like a saved score, before ollie has saved any. */
+function DraftCard({ title, id, asks, draft }: { title: string; id: string; asks: string; draft: ScoreRun }) {
+  return (
+    <Section title={title} id={id}>
+      <div className="flex flex-col gap-3">
+        <div className="card flex flex-col gap-2 p-4 text-[0.9375rem]">
+          <p className="text-sm text-muted">{asks}</p>
+          {draft.total ? (
+            <p className="figure-lg text-[2.375rem] leading-tight font-semibold">
+              {draft.total.toFixed(1)} <span className="unit">of 100</span>
+            </p>
+          ) : (
+            <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
+          )}
+          <p className="font-semibold">Draft. It counts once you accept it.</p>
+          <p className="text-sm text-muted">
+            {draft.total ? "Could be anywhere from" : "Somewhere from"} {draft.low.toFixed(0)} to {draft.high.toFixed(0)}, with {draft.coverage.times(100).toFixed(0)}% of it backed by evidence.
+          </p>
+          <Link href="/research/waiting" className="-mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
+            Check what Claude prepared
+          </Link>
+        </div>
+        <ul aria-label={`${title}, part by part`} className="card divide-y divide-border px-4">
+          {draft.pillars.map((p) => (
+            <Pillar key={p.key} pillar={p} run={draft} drafted />
+          ))}
+        </ul>
+      </div>
+    </Section>
+  );
+}
+
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
 
-function Pillar({ pillar: p, run }: { pillar: ScoreRun["pillars"][number]; run: ScoreRun }) {
+function Pillar({ pillar: p, run, drafted = false }: { pillar: ScoreRun["pillars"][number]; run: ScoreRun; drafted?: boolean }) {
   const points = Number(p.points);
   const share = (points / Number(p.weight)) * 100;
   const unknown = p.subFactors.filter((f) => f.status === "missing").length;
@@ -121,7 +161,9 @@ function Pillar({ pillar: p, run }: { pillar: ScoreRun["pillars"][number]; run: 
           />
           <span className="mt-1 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
             {unknown === 0
-              ? `All ${p.subFactors.length} facts known`
+              ? p.subFactors.length === 1
+                ? "The one fact is known"
+                : `All ${p.subFactors.length} facts known`
               : unknown === p.subFactors.length
                 ? "Nothing known yet, so counted as average"
                 : `${p.subFactors.length - unknown} of ${p.subFactors.length} facts known`}
@@ -139,7 +181,7 @@ function Pillar({ pillar: p, run }: { pillar: ScoreRun["pillars"][number]; run: 
                 </span>
                 {f.status !== "missing" && (
                   <span className="mt-0.5 block text-muted">
-                    {STATUS_LABELS[f.status] ?? f.status}
+                    {drafted && f.status === "judged" ? "Claude's judgement" : (STATUS_LABELS[f.status] ?? f.status)}
                     {input?.kind === "rubric" ? `: ${input.reason}` : input ? `: ${toFixedText(input.value)}. ${input.source}` : ""}
                   </span>
                 )}
@@ -187,7 +229,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [quality, opportunity, drafts, sectors, statements, { facts }, evidence] = await Promise.all([
+  const [quality, opportunity, drafts, sectors, statements, { facts }, evidence, proposed] = await Promise.all([
     repo.history(securityId, "quality", 10),
     repo.history(securityId, "opportunity", 2),
     scoreDraftsRepository(db, userId).pending(securityId),
@@ -195,6 +237,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
     loadOpportunityFacts(db, userId, securityId, today),
     loadCompanyEvidence(db, userId, securityId, today),
+    loadProposedScores(db, userId, securityId, today),
   ]);
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
@@ -216,10 +259,11 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
         asks="How good the business is."
         run={quality[0]}
         previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)}
+        draft={proposed.runs.quality}
       />
-      <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} />
+      <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} draft={proposed.runs.opportunity} />
       </Halves>
-      <EvidenceGaps securityId={securityId} scores={[evidence.quality, evidence.opportunity]} />
+      <EvidenceGaps securityId={securityId} scores={[evidence.quality, evidence.opportunity]} drafted={{ quality: proposed.runs.quality?.coverage, opportunity: proposed.runs.opportunity?.coverage }} />
       <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>

@@ -71,7 +71,7 @@ describe("loadUnfollowed", () => {
     const scores = (userId: string) => runTool(ORION_TOOLS.find((t) => t.name === "get_scores")!, { db, userId, origin: "https://orion.example", now: NOW }, {});
     expect(await scores(ALICE)).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGF", quality: null, opportunity: null, ifDraftsAccepted: { opportunity: { total: proposed.opportunity!.total!.toString() } } }] } });
     expect(await scores(BOB)).toMatchObject({ ok: true, result: { companies: [] } });
-    expect(await loadProposedScores(db, BOB, found, TODAY)).toEqual({ quality: null, opportunity: null });
+    expect(await loadProposedScores(db, BOB, found, TODAY)).toEqual({ quality: null, opportunity: null, runs: { quality: null, opportunity: null } });
 
     const w = await loadWaiting(db, ALICE, NOW);
     const work = w.work.find((x) => x.securityId === found)!;
@@ -80,6 +80,8 @@ describe("loadUnfollowed", () => {
     const run = (await scoreRunsRepository(db, ALICE).latestBySecurity([found])).get(found)!;
     expect(run.opportunity!.rawTotal.toFixed(4)).toBe(proposed.opportunity!.rawTotal.toFixed(4));
     expect(run.opportunity!.grade).toBe(proposed.opportunity!.grade);
+    // What the Scores tab showed for the draft is what is then saved, down to the verdict.
+    expect(run.opportunity).toMatchObject({ pillars: proposed.runs.opportunity!.pillars, verdict: proposed.runs.opportunity!.verdict });
     expect(run.quality!.rawTotal.toFixed(4)).toBe(proposed.quality!.rawTotal.toFixed(4));
     expect((await list())[0]!.score).toEqual({ total: run.opportunity!.total, draft: false });
   });
