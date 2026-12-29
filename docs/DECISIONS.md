@@ -974,3 +974,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read the companies' own investor pages daily. Tested on eight on 29 December: three listed dated announcements in a form Orion can read (CSL, Aristocrat, Capricorn Metals), and Capricorn's stopped on 4 December. The others build the list with scripts, take it from the ASX (whose terms forbid robots), show no dates or only results, or turn servers away.
 - **Trade-offs:** A month's catch-up is estimated at about 100 of the 500 credits, from 13 pages for the three days to 25 December, spread over two or three days of hourly runs.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-140 Dismissing drafts stops the asking and deletes nothing
+- **Decision:** On Waiting for you, one press on a company's card dismisses everything waiting for it. The drafts are recorded in `set_aside_drafts` and the screen, with the rows that lead to it, stops asking about them. The drafts stay where they are and can still be opened and accepted from the company's page. Undo is on the card until the page is left. A newer draft has a new id, so it is asked about as usual. The closed card shows what a decision needs (worth against price, case against, draft score), so accepting or dismissing does not need it opened. Extends D-131.
+- **Why:** On 29 December 2026 about 90 drafts waited across 18 companies. The card had no way to say no: a report or a case against could only be deleted, from its own page.
+- **Alternatives:** Discard each draft through its own table (reports and cases against have no such status, so one press would have deleted them for good); hide for a set time (they would come back unasked).
+- **Trade-offs:** A dismissed draft still counts in the draft score shown on Companies. Accepting without opening makes it easier to accept unread, so the card names the case against and the worst case beside the button.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
