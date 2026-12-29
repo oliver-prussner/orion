@@ -1,11 +1,14 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { followedSecurities } from "@/core/briefing/load";
 import { withoutRepeats } from "@/core/events/routine";
+import { coverageRepository } from "@/core/db/repositories/coverage";
 import { eventsRepository } from "@/core/db/repositories/events";
+import { ideasRepository } from "@/core/db/repositories/ideas";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type * as schema from "@/core/db/schema";
 import { addDays, dateInTimeZone, type PlainDate } from "@/core/finance";
@@ -18,14 +21,30 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export const STALE_LOOKBACK_DAYS = 400;
 
 /**
- * The "Needs re-research" queue for one user: held and watched companies whose
+ * Every company whose work could be out of date: held, watched, and those only
+ * researched, valued or scored (D-112), because Orion's picks rest on their
+ * work too. A company ollie turned down and does not follow is left out.
+ */
+async function companiesWithWork(db: Database, userId: string, today: PlainDate): Promise<StaleInput["security"][]> {
+  const [followed, covered, pipeline] = await Promise.all([
+    followedSecurities(db, userId, today),
+    coverageRepository(db, userId).all(),
+    ideasRepository(db, userId).pipeline(),
+  ]);
+  const skip = new Set([...followed.map((s) => s.id), ...pipeline.filter((s) => s.stage === "dropped").map((s) => s.securityId)]);
+  const others = await securityMasterRepository(db).findByIds([...covered.keys()].filter((id) => !skip.has(id)));
+  return [...followed, ...[...others.values()].map((s) => ({ id: s.id, code: s.ticker, name: s.name, held: false, watched: false }))];
+}
+
+/**
+ * The "Needs re-research" queue for one user: the companies whose
  * published research, latest valuation or latest scores were done before
  * results, a big announcement or a 10% price move. Reads only. Shared by the
  * Research page, the daily digest and the Orion connector.
  */
 export async function loadStaleResearch(db: Database, userId: string, today: PlainDate): Promise<StaleItem[]> {
-  const followed = await followedSecurities(db, userId, today);
-  const ids = followed.map((s) => s.id);
+  const companies = await companiesWithWork(db, userId, today);
+  const ids = companies.map((s) => s.id);
   if (ids.length === 0) return [];
   const [research, valuations, scores] = await Promise.all([
     researchRepository(db, userId).statusBySecurity(ids, today),
@@ -55,7 +74,7 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
     pricesRepository(db).closesBetween(withWork, addDays(from, -10), today),
     newsChecksRepository(db, userId).agreedThrough(withWork),
   ]);
-  const inputs: StaleInput[] = followed
+  const inputs: StaleInput[] = companies
     .filter((s) => done.has(s.id))
     .map((s) => ({
       security: s,

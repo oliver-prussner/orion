@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
+import type { SignalKind } from "@/core/research/signals";
 import { linkPhrase, riskSignals, type RiskSignalInputs } from "./risk-signals";
 
 const base: RiskSignalInputs = {
@@ -22,6 +23,14 @@ describe("riskSignals", () => {
     expect(rest).toEqual([]);
     expect(alert).toMatchObject({ signal: "new_pick", key: "pick:s1:2027-02-10", securityId: "s1", materiality: "material", title: "AAA: now one of Orion's picks" });
     expect(alert!.reason).toContain("68 out of 100 at a price of 12.34 AUD on 2027-02-09");
+  });
+
+  it("passes on the daily scan's warnings that have no alert of their own, with why they may not matter", () => {
+    const warning = (signalId: string, kind: SignalKind) => ({ signalId, securityId: "s1", kind, summary: "Made-up: sales growth slowed." });
+    const out = riskSignals({ ...base, warnings: [warning("w1", "quarter_turned_down"), warning("w2", "director_selling"), warning("w3", "late_report"), warning("w4", "short_interest_rising")] });
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ signal: "warning_signal", key: "warning:w1", materiality: "notable", title: "AAA: latest quarter turning down" });
+    expect(out[0]!.reason).toMatch(/^Made-up: sales growth slowed\. Why it may not matter: The results came out weeks/);
   });
 
   it("flags research whose review date has come, not before", () => {

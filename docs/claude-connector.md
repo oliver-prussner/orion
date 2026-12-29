@@ -21,7 +21,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_signals` | The newest early signals with the range that usually follows, the study behind it and why it may be wrong, and how each kind of signal has turned out | No |
 | `list_signals_to_review` | Signals whose result has been measured and that need a post-mortem, with the causes to choose from | No |
 | `save_signal_review` | Why one measured signal turned out right or wrong: main cause, explanation, dated sources. Never changes an estimate; ollie can drop it on Discover | A review |
-| `list_research_to_refresh` | The "Needs re-research" queue: held and watched companies whose research, valuation or scores predate results, a big announcement or a 10% price move, holdings first, with what happened since | No |
+| `list_research_to_refresh` | The "Needs re-research" queue: companies (held, watched, or only researched or scored) whose research, valuation or scores predate results, a big announcement or a 10% price move, holdings first, with what happened since | No |
 | `list_new_companies` | New companies Orion found or ollie noted and has not decided on: why each surfaced, which evidence is in, and the next step and who does it (Claude, Orion or ollie) | No |
 | `get_company_figures` | One company's stored annual accounts, ratios, last close, how dear it is, and the base-year part of a DCF ready for `save_valuation_draft`, with what is still missing | No |
 | `list_watchlists` | Watchlists with items and last closes | No |

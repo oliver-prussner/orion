@@ -1,8 +1,8 @@
 import { addDays, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 
 /**
- * Research that needs redoing (stale-research refresh): a held or watched
- * company's published research, valuation or scores were done before
+ * Research that needs redoing (stale-research refresh): a company's
+ * published research, valuation or scores were done before
  * something that could change them: results or a periodic report, a big
  * announcement (takeover, guidance, capital raise, or anything marked material)
  * or a share price move of 10% or more since. Worked out on read from stored
@@ -77,6 +77,18 @@ function trigger(e: StaleEvent): StaleTrigger | null {
   if (NOT_A_REASON(e)) return null;
   if (BIG_CATEGORIES.has(e.category) || e.materiality === "material") return { kind: "announcement", on: e.occurredOn, text: e.title, url: e.url };
   return null;
+}
+
+/**
+ * The newest results or big announcement after a waiting draft was written, or
+ * null. A price move does not count: a draft's values do not depend on the
+ * price, and it is accepted at the newest one.
+ */
+export function newsSinceDraft(draftedOn: PlainDate, events: readonly StaleEvent[]): StaleTrigger | null {
+  return events
+    .map(trigger)
+    .filter((t): t is StaleTrigger => t !== null && t.on > draftedOn)
+    .reduce<StaleTrigger | null>((newest, t) => (newest === null || t.on > newest.on ? t : newest), null);
 }
 
 const pct = (d: Decimal) => `${d.isNegative() ? "" : "+"}${d.times(100).toFixed(1)}%`;

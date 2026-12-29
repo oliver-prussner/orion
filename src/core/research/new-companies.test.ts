@@ -29,6 +29,16 @@ describe("nextResearchStep", () => {
   });
 });
 
+it("sends a waiting case back to Claude when news came out after its valuation was drafted (D-113)", () => {
+  const e = { research: "draft", hasPrice: true } as const;
+  const ready = { valuation: true, bearCase: true, qualityScore: true, opportunityScore: true };
+  const newsSince = { on: "2027-02-20", text: "Half year results (made-up)" };
+  expect(step(e, { ...ready, newsSince })).toMatchObject({ step: "valuation", who: "claude", what: expect.stringContaining("2027-02-20: Half year results (made-up)") });
+  expect(step(e, { ...ready, newsSince: null })).toMatchObject({ step: "review_drafts", who: "ollie" });
+  // Once accepted, the re-research queue covers it.
+  expect(step({ ...e, valuation: true }, { ...ready, newsSince })).toMatchObject({ who: "ollie" });
+});
+
 it("does not ask again for a score that was saved with too little evidence for a total", () => {
   const e = { ...none, hasPrice: true, research: "published", valuation: true, bearCase: true } as const;
   expect(nextResearchStep(e, noDrafts, { quality: true, opportunity: true })).toMatchObject({ step: "decide", who: "ollie" });
