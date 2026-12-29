@@ -9,8 +9,8 @@ import type { PortfolioDatabase } from "@/core/portfolio";
 import { readOpportunity, type ProposedEvidence } from "@/core/research/opportunity-facts";
 import { newestDraft } from "@/core/research/waiting";
 import { runValuation } from "@/core/valuation/inputs";
-import { buildOpportunityScore } from "./opportunity-score";
-import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError } from "./quality-score";
+import { buildOpportunityScore } from "@/core/research/opportunity-score";
+import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError } from "@/core/research/quality-score";
 
 /** What a company would score if ollie accepted everything Claude drafted for it. Null where no score is proposed. */
 export interface ProposedScores {

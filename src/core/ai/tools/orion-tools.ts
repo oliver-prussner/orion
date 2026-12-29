@@ -28,6 +28,7 @@ import { ReviewEvidenceSchema, signalReviewsRepository } from "@/core/db/reposit
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { loadProposedScores } from "@/core/research/proposed-scores";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository, ScoreDraftError, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { LinkDraftError, linkDraftsRepository, type NewLinkDraft } from "@/core/db/repositories/link-drafts";
@@ -887,6 +888,17 @@ const scoreSummary = (run: ScoreRun) => ({
   ...(run.verdict ? { verdict: { action: run.verdict.action, capped: run.verdict.capped, reasons: run.verdict.reasons } } : {}),
 });
 
+/** A score worked out from drafts, not saved: what it would be if ollie accepted them (D-096). */
+const proposedSummary = (s: ScoreResult | null) =>
+  s && { template: `${s.templateId} v${s.templateVersion}`, total: s.total?.toString() ?? null, range: { low: s.low.toString(), high: s.high.toString() }, grade: s.grade, evidenceCoverage: s.coverage.toString(), strongest: s.strongest, weakest: s.weakest };
+
+async function proposedFor(ctx: ToolContext, securityId: string) {
+  const { quality, opportunity } = await loadProposedScores(ctx.db, ctx.userId, securityId, today(ctx));
+  return quality || opportunity ? { quality: proposedSummary(quality), opportunity: proposedSummary(opportunity) } : null;
+}
+
+const PROPOSED_NOTE = "ifDraftsAccepted is what the scores would be if ollie accepted the drafts waiting now. It is not saved and does not count yet: always call it a draft score.";
+
 const SCORE_NOTE =
   "Scores are out of 100 with a range and a confidence grade (A best, D = not enough evidence, so no total). evidenceCoverage is the share of points backed by current evidence. A score is a screening aid, never a reason to buy on its own.";
 
@@ -902,7 +914,7 @@ const getScores = defineTool({
   name: "get_scores",
   title: "Quality and opportunity scores",
   description:
-    "ollie's stored quality and opportunity scores (D-041). With a security: the current scores plus recent history of each. Without: the current scores of every scored company. Use explain_score for the pillars, inputs and evidence behind one score.",
+    "ollie's stored quality and opportunity scores (D-041). With a security: the current scores plus recent history of each. Without: the current scores of every scored company. A company with score drafts waiting also gets ifDraftsAccepted, the scores those drafts would give, which are not saved. Use explain_score for the pillars, inputs and evidence behind one score.",
   input: z.object({ security: SecurityRef.optional() }),
   readOnly: true,
   async run(ctx, { security }) {
@@ -919,20 +931,24 @@ const getScores = defineTool({
           quality: quality.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade })),
           opportunity: opportunity.map((r) => ({ asOf: r.asOf, total: r.total?.toString() ?? null, grade: r.grade, action: r.verdict?.action ?? null })),
         },
-        note: SCORE_NOTE,
+        ifDraftsAccepted: await proposedFor(ctx, sec.id),
+        note: `${SCORE_NOTE} ${PROPOSED_NOTE}`,
         link: `${ctx.origin}${companyHref(sec.id, "scores")}`,
       };
     }
-    const latest = await repo.latestAll();
-    const name = await scoredLabels(ctx, [...latest.keys()]);
+    const [latest, drafts] = await Promise.all([repo.latestAll(), scoreDraftsRepository(ctx.db, ctx.userId).pending()]);
+    const drafted = [...new Set(drafts.map((d) => d.securityId))];
+    const ids = [...new Set([...latest.keys(), ...drafted])];
+    const [name, proposed] = await Promise.all([scoredLabels(ctx, ids), Promise.all(drafted.map(async (id) => [id, await proposedFor(ctx, id)] as const)).then((all) => new Map(all))]);
     return {
-      companies: [...latest.entries()].map(([id, runs]) => ({
+      companies: ids.map((id) => ({
         ...name(id),
-        quality: runs.quality ? scoreSummary(runs.quality) : null,
-        opportunity: runs.opportunity ? scoreSummary(runs.opportunity) : null,
+        quality: latest.get(id)?.quality ? scoreSummary(latest.get(id)!.quality!) : null,
+        opportunity: latest.get(id)?.opportunity ? scoreSummary(latest.get(id)!.opportunity!) : null,
+        ifDraftsAccepted: proposed.get(id) ?? undefined,
         link: `${ctx.origin}${companyHref(id, "scores")}`,
       })),
-      note: SCORE_NOTE,
+      note: `${SCORE_NOTE} ${PROPOSED_NOTE}`,
     };
   },
 });
