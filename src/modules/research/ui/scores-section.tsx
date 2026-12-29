@@ -15,6 +15,7 @@ import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualit
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { factorValue } from "@/core/research/factor-value";
 import { verdictTitle } from "@/core/research/opportunity-words";
 import { proposalFormValues } from "@/core/research/score-templates";
 import { discardScoreDraftAction } from "./score-actions";
@@ -183,7 +184,7 @@ function Pillar({ pillar: p, run, drafted = false }: { pillar: ScoreRun["pillars
                 {f.status !== "missing" && (
                   <span className="mt-0.5 block text-muted">
                     {drafted && f.status === "judged" ? "Claude's judgement" : (STATUS_LABELS[f.status] ?? f.status)}
-                    {input?.kind === "rubric" ? `: ${input.reason}` : input ? `: ${toFixedText(input.value)}. ${input.source}` : ""}
+                    {input?.kind === "rubric" ? `: ${datesInWords(input.reason, run.asOf)}` : input ? `: ${factorValue(f.key, input.value)}. ${datesInWords(input.source, run.asOf)}` : ""}
                   </span>
                 )}
               </li>
@@ -193,12 +194,6 @@ function Pillar({ pillar: p, run, drafted = false }: { pillar: ScoreRun["pillars
       </details>
     </li>
   );
-}
-
-/** A stored decimal string to four places at most, for the factor list. */
-function toFixedText(value: string): string {
-  const n = Number(value);
-  return Number.isFinite(n) ? String(Math.round(n * 10_000) / 10_000) : value;
 }
 
 /** Form values with a connector draft's proposals in place of its template's last run. */
@@ -296,7 +291,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
             <ul aria-label="Factors Orion cannot measure yet" className="list-disc pl-5 text-xs text-muted">
               {gaps.map(([key, why]) => (
                 <li key={key}>
-                  {fieldLabel.get(key) ?? key}: {why}
+                  {fieldLabel.get(key) ?? key}: {datesInWords(why, today)}
                 </li>
               ))}
             </ul>

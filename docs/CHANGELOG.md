@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Each measured factor of a score reads in its own unit: "28.2% a year" and "13.6 times", not "0.2817" and "13.6186" (`factorValue`). Dates in their explanations are in words.
+- 2026-12-29 Trades no longer show Orion's own record key as the number of a dividend it recorded, and the notes about a missing index price write dates in words.
 - 2026-12-29 Only the newest draft waits for ollie (D-129): a newer valuation or accounts draft sets the waiting one aside, as scores and theses already did, and older valuation drafts are hidden. New connector tool `withdraw_draft` lets Claude take back its own draft with a reason.
 - 2026-12-29 The monthly search passes over US companies that told SEC in the past year that a report would be late or that past figures are withdrawn (D-128, `filing-trust.ts`). Found companies' SEC filings are read daily, those notices up to a year back, and `get_research_instructions` hands them to whoever writes the report.
 - 2026-12-29 A new warning in a US report leads its headline: "10-Q now mentions "material weakness", which the one a year earlier did not". Reports worded much as last year's count as routine. The note that a big price move may be a split shows only from 20%.

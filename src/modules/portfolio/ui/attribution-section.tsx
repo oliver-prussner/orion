@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from "react";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import type { Attribution, Decimal, PlainDate } from "@/core/finance";
-import { shortDate } from "@/lib/ui/dates";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { SmallPrint } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { grouped } from "./exposure-table";
@@ -35,7 +35,7 @@ export function AttributionSection({
   currency: string;
   today: PlainDate;
 }) {
-  if (!attribution) return note ? <p className="text-sm text-muted">Where the return came from cannot be worked out: {note}</p> : null;
+  if (!attribution) return note ? <p className="text-sm text-muted">Where the return came from cannot be worked out: {datesInWords(note, today)}</p> : null;
   const a = attribution;
   const compared = a.benchmarks.filter((b) => b.benchmarkReturn !== null);
   const name = (id: string) => securities.get(id)?.ticker ?? "?";
@@ -58,7 +58,7 @@ export function AttributionSection({
           <li key={b.label}>
             {b.benchmarkReturn === null ? (
               <span className="text-muted">
-                {b.label}: {b.note}
+                {b.label}: {b.note && datesInWords(b.note, today)}
               </span>
             ) : (
               <>

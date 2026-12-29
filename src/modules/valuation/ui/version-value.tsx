@@ -5,7 +5,7 @@ import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, downsideToUps
 import { adjustedReturn, type ReturnAdjustment } from "@/core/predictions";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import type { MarketImplied } from "@/core/valuation/market-implied";
-import { shortDate } from "@/lib/ui/dates";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Halves, List, PriceScale, Row, Section, SmallPrint } from "@/lib/ui/kit";
 import { RISK_TIER_OPTIONS, SCENARIO_LABELS } from "../services/form-fields";
 import { CaseSwitch, type CaseView } from "./case-switch";
@@ -252,7 +252,7 @@ function PriceAssumes({ version: v, marketImplied }: { version: DcfValuationVers
           <SmallPrint summary="Against its own record, at the latest price">
           {marketImplied.sentences.map((line) => (
             <p key={line} className="mb-2 text-foreground">
-              {line}
+              {datesInWords(line, marketImplied.priceDate)}
             </p>
           ))}
           <p>Every other base-case input is unchanged; history is from stored annual statements. This feeds the opportunity score&apos;s expectation gap.</p>

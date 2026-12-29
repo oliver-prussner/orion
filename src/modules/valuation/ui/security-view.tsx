@@ -16,7 +16,7 @@ import { companyStatements } from "@/core/statements/figures";
 import { runValuation } from "@/core/valuation/inputs";
 import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { companyHref } from "@/lib/company-links";
-import { shortDate, savedDay } from "@/lib/ui/dates";
+import { datesInWords, shortDate, savedDay } from "@/lib/ui/dates";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { PageTitle, Section, TabBar } from "@/lib/ui/kit";
 import { SegmentLinks } from "@/lib/ui/segments";
@@ -141,7 +141,7 @@ export async function SecurityView({
             Company page
           </Link>
         </p>
-        {shown?.changeSummary && <p className="mt-1">Changed: {shown.changeSummary}</p>}
+        {shown?.changeSummary && <p className="mt-1">Changed: {datesInWords(shown.changeSummary, shown.asOf)}</p>}
       </PageTitle>
       <TabBar label="Valuation" tabs={PARTS.filter((p) => !first || p === "peers" || p === "new").map((p) => ({ href: `${address}&show=${p}`, label: names[p], current: p === part }))} />
 
@@ -213,7 +213,7 @@ function Versions({ versions, shownId }: { versions: readonly ValuationVersion[]
                 {v.id === shownId && <span className="text-muted"> (shown)</span>}
                 <span className="mt-0.5 block text-[0.84375rem] text-muted">
                   {dated(v.asOf)}
-                  {v.changeSummary && `. ${v.changeSummary}`}
+                  {v.changeSummary && `. ${datesInWords(v.changeSummary, v.asOf)}`}
                 </span>
               </span>
               <span className="figure shrink-0 font-semibold">{shareText(v.baseValuePerShare, v.currency)}</span>

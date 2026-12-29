@@ -6,7 +6,7 @@ import { portfolioRepository, type AccountRow, type TransactionRow } from "@/cor
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { LedgerError, toDecimal } from "@/core/finance";
-import type { PortfolioDatabase } from "@/core/portfolio";
+import { RECORDED_DIVIDEND_PREFIX, type PortfolioDatabase } from "@/core/portfolio";
 import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, Fold, Halves, PageTitle, Section, Topic, Topics } from "@/lib/ui/kit";
@@ -175,7 +175,7 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
       t.type === "split" && `${t.splitFrom} → ${t.splitTo}`,
       t.type === "demerger" && t.costBasePercent && `${t.costBasePercent}% of cost`,
       !toDecimal(t.fees).isZero() && `fees ${t.fees}`,
-      t.externalReference && `no. ${t.externalReference}`,
+      t.externalReference && !t.externalReference.startsWith(RECORDED_DIVIDEND_PREFIX) && `no. ${t.externalReference.replace(/^manual:/, "")}`,
     ].filter(Boolean);
     return (
       <li key={t.id} className="flex min-h-11 items-start gap-3 py-3 text-[0.9375rem] leading-snug">
