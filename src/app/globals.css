@@ -269,6 +269,22 @@ main :is(button, a, summary).border {
 main :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--accent);
 }
+main input[type="file"] {
+  max-width: 100%;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+main input[type="file"]::file-selector-button {
+  min-height: 2.75rem;
+  margin-right: 0.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background-color: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  cursor: pointer;
+}
 main button:not(:disabled) {
   cursor: pointer;
 }
