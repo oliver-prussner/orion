@@ -50,7 +50,7 @@ jobs:
           [ -n "$DEV_URL" ] && [ -n "$PROD_URL" ] || { echo "::error::SUPABASE_DEV_DATABASE_URL and SUPABASE_PROD_DATABASE_URL must both be set."; exit 1; }
       - uses: actions/checkout@v5
         if: github.event_name == 'workflow_dispatch'
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: github.event_name == 'workflow_dispatch'
         with:
           node-version-file: .nvmrc

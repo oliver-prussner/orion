@@ -85,7 +85,7 @@ jobs:
           fi
           [ "$SOURCE" = "self-test" ] || echo "::add-mask::$passphrase"
           printf '%s' "$passphrase" > "$RUNNER_TEMP/passphrase"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Encode the password if needed
@@ -173,7 +173,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Record
