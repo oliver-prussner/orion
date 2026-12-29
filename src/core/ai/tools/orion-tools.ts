@@ -64,7 +64,8 @@ import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/re
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
-import { FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
+import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
+import { laterCloses } from "@/core/research/first-looks-load";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -2004,21 +2005,26 @@ const listFirstLooks = defineTool({
   name: "list_first_looks",
   title: "Companies already looked at",
   description:
-    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. A session writing an independent bear case must not read it.",
+    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. `lookAgainNow` names those whose price has since come down to the one worth another look: take these first, find today's price yourself (the later close is up to six weeks old for US companies), and record what you find as a new look. A session writing an independent bear case must not read it.",
   input: z.object({ securities: z.array(Listing).min(1).max(60).optional(), verdict: z.enum(FIRST_LOOK_VERDICTS).optional(), limit: z.number().int().min(1).max(200).default(50) }),
   readOnly: true,
   async run(ctx, { securities, verdict, limit }) {
     const all = await firstLooksRepository(ctx.db, ctx.userId).all();
     const newest = [...newestLooks(all).values()];
     const counts = Object.fromEntries(FIRST_LOOK_VERDICTS.map((v) => [v, newest.filter((l) => l.verdict === v).length]));
+    const closes = await laterCloses(ctx.db, newest);
+    const lookAgainNow = newest.flatMap((l) => {
+      const later = closes.get(listingKey(l));
+      return later && cameDown(l, later) ? [{ security: listingKey(l), lookAgainBelow: l.lookAgainBelow!.toString(), laterClose: later.close.toString(), laterCloseOn: later.on }] : [];
+    });
     if (securities) {
       const wanted = new Set(securities);
       const looks = all.filter((l) => wanted.has(listingKey(l)));
       const seen = new Set(looks.map(listingKey));
-      return { counts, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
+      return { counts, lookAgainNow, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
     }
     const shown = newest.filter((l) => !verdict || l.verdict === verdict);
-    return { counts, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
+    return { counts, lookAgainNow, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
   },
 });
 

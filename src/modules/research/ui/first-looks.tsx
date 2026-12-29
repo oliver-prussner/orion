@@ -3,7 +3,8 @@ import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type { getDb } from "@/core/db/server";
 import type { Decimal, PlainDate } from "@/core/finance";
-import { FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook, type FirstLookVerdict } from "@/core/research/first-looks";
+import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook, type FirstLookVerdict, type LaterClose } from "@/core/research/first-looks";
+import { laterCloses } from "@/core/research/first-looks-load";
 import { companyHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Empty, Section, SmallPrint } from "@/lib/ui/kit";
@@ -14,7 +15,8 @@ type Database = ReturnType<typeof getDb>;
 /** Rows shown under one heading; the search box finds the rest. */
 const ROWS = 40;
 
-const GROUPS: Readonly<Record<FirstLookVerdict, { title: string; about: string }>> = {
+const GROUPS: Readonly<Record<FirstLookVerdict | "again", { title: string; about: string }>> = {
+  again: { title: "Down to the price to look again", about: "Passed over before, and the price has since come down to the one Claude named. Claude looks at these again first." },
   full_case: { title: "Worth a full case", about: "Cheap enough against a rough value to be researched in full." },
   on_hold: { title: "On hold", about: "Good, but not at the price then, or not until something happens." },
   set_aside: { title: "Set aside", about: "Not worth more work now." },
@@ -33,6 +35,9 @@ export function lookValueLine(look: FirstLook, today: PlainDate): string {
   const against = pct.isZero() ? "level with" : `${pct.abs().toString()}% ${pct.isNegative() ? "below" : "above"}`;
   return `Rough value ${money(look.values.bear, look.currency)} to ${money(look.values.bull, look.currency)}, middle ${money(look.values.base, look.currency)}: ${against} its price of ${price}.`;
 }
+
+/** What happened to the price since, when it came down far enough. */
+export const cameDownLine = (later: LaterClose, currency: string, today: PlainDate) => `It has since come down to ${money(later.close, currency)}, on ${shortDate(later.on, today)}.`;
 
 /** When it is worth another look, in one sentence; null when nothing was said. */
 export function lookAgainLine(look: FirstLook): string | null {
@@ -64,8 +69,10 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
   if (all.length === 0) return <Empty>No first looks yet. Each company Claude values roughly while searching is listed here, with the reason it was passed on or passed over.</Empty>;
   const wanted = query.trim().toUpperCase();
   const matches = wanted ? all.filter((l) => l.ticker.includes(wanted) || l.companyName.toUpperCase().includes(wanted)) : all;
-  const groups = FIRST_LOOK_VERDICTS.map((verdict) => {
-    const here = matches.filter((l) => l.verdict === verdict).sort(widestGapFirst);
+  const closes = await laterCloses(db, all);
+  const groupOf = (l: FirstLook) => (cameDown(l, closes.get(listingKey(l))) ? "again" : l.verdict);
+  const groups = (["again", ...FIRST_LOOK_VERDICTS] as const).map((verdict) => {
+    const here = matches.filter((l) => groupOf(l) === verdict).sort(widestGapFirst);
     return { verdict, count: here.length, shown: here.slice(0, ROWS) };
   }).filter((g) => g.count > 0);
   const shown = groups.flatMap((g) => g.shown);
@@ -110,6 +117,7 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
                     {listingKey(l)}, looked at {shortDate(l.lookedOn, today)}
                   </span>
                   <p className="mt-1.5 tabular-nums">{lookValueLine(l, today)}</p>
+                  {verdict === "again" && <p className="mt-1.5 font-semibold">{cameDownLine(closes.get(listingKey(l))!, l.currency, today)}</p>}
                   <p className="mt-1.5">{datesInWords(l.reason, today)}</p>
                   {again && <p className="mt-1.5 text-muted">{datesInWords(again, today)}</p>}
                 </li>
@@ -124,7 +132,7 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
         </Section>
       ))}
       <SmallPrint>
-        <p>The three values are what a share would be worth if things go badly, as expected, or well, from Claude&apos;s own quick reading of the accounts and news. A company is looked at again after about six months, or sooner when its price or the event named here comes.</p>
+        <p>The three values are what a share would be worth if things go badly, as expected, or well, from Claude&apos;s own quick reading of the accounts and news. A company is looked at again after about six months, or sooner when its price or the event named here comes. Orion sees the prices of US companies nobody follows two to six weeks late, and has none for ASX companies nobody follows.</p>
       </SmallPrint>
     </div>
   );

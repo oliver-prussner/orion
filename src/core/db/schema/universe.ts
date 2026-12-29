@@ -25,6 +25,9 @@ export const universeCompanies = pgTable(
     /** Ticker and exchange from SEC's company list; null when SEC lists none. */
     ticker: text("ticker"),
     exchange: text("exchange"),
+    /** Newest close in US dollars from SEC's fails-to-deliver files (D-156), as traded and two to six weeks old; null when none was read. */
+    close: numeric("close"),
+    closeOn: date("close_on"),
     retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
     ...timestamps(),
   },

@@ -7,6 +7,8 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate } from "@/core/finance";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
+import { syncRoughPricesHandler } from "@/core/jobs/handlers/sync-rough-prices";
+import type { JobContext } from "@/core/jobs/runner";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up companies.
@@ -71,5 +73,37 @@ describe("first looks (D-155)", () => {
   it("opens empty on a database without the table yet", async () => {
     await client.query("drop table first_looks");
     expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
+  });
+});
+
+describe("a company passed over that comes down in price (D-156)", () => {
+  it("reads SEC's newest file once and brings the company back to the research list", async () => {
+    const universe = universeRepository(db);
+    await universe.saveCompanies([{ cik: "77", name: "Fallen Example Inc", ticker: "FAL-B", exchange: "Nasdaq" }], NOW);
+    await call("save_first_looks", { looks: [{ ...look, security: "NASDAQ:FAL.B" }, { ...look, security: "NASDAQ:SPLT", name: "Split Example Inc" }] });
+    await universe.saveCompanies([{ cik: "78", name: "Split Example Inc", ticker: "SPLT", exchange: "Nasdaq" }], NOW);
+    const sec = await securityMasterRepository(db).ensure({ exchangeCode: "NASDAQ", ticker: "FAL.B", name: "Fallen Example Inc", type: "stock", currency: "USD" }, ALICE, "test");
+    await ideasRepository(db, ALICE).addStep(sec.id, { stage: "spotted", reason: "Made-up", source: "test", occurredOn: plainDate("2027-01-10") }, "system");
+    const stepNow = async () => (await loadNewCompanies(db, ALICE, new Date("2027-02-20T01:00:00Z"))).find((c) => c.security === "NASDAQ:FAL.B")?.next.step;
+    expect(await stepNow()).toBe("looked_at");
+
+    const asked: string[] = [];
+    const handler = syncRoughPricesHandler({
+      universe,
+      fetchCloses: async (half) => {
+        asked.push(half);
+        // At the price named; and a price cut to a fifth, as a share split does.
+        return half === "202701b" ? new Map([["FALB", { close: "6.5000", on: plainDate("2027-01-29") }], ["SPLT", { close: "2.0000", on: plainDate("2027-01-29") }], ["NOBODY", { close: "1.0000", on: plainDate("2027-01-29") }]]) : null;
+      },
+    });
+    const run = (day: string) => handler({ job: { payload: { day } } } as unknown as JobContext);
+    expect(await run("2027-02-20")).toEqual({ file: "202701b", prices: 3, companies: 2 });
+    expect(asked).toEqual(["202702b", "202702a", "202701b"]);
+    expect(await run("2027-02-21")).toMatchObject({ readTo: "2027-01-29", skipped: expect.any(String) });
+
+    expect(await stepNow()).toBe("research");
+    expect(await call("list_first_looks", {})).toMatchObject({ result: { lookAgainNow: [{ security: "NASDAQ:FAL.B", laterClose: "6.5", laterCloseOn: "2027-01-29" }] } });
+    // An older close never replaces a newer one.
+    expect(await universe.saveCloses(new Map([["FALB", { close: "9", on: "2027-01-05" }]]))).toBe(0);
   });
 });

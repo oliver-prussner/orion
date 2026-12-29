@@ -12,7 +12,8 @@ import { valuationDraftsRepository } from "@/core/db/repositories/valuation-draf
 import type * as schema from "@/core/db/schema";
 import { addDays, dateInTimeZone } from "@/core/finance";
 import type { DiscoveryEvidence } from "./discovery-evidence";
-import { afterFirstLook, newestLooks, type FirstLook } from "./first-looks";
+import { afterFirstLook, listingKey, newestLooks, type FirstLook } from "./first-looks";
+import { laterCloses } from "./first-looks-load";
 import { loadFoundEvidence } from "./found-evidence";
 import type { IdeaStage } from "./ideas";
 import { foundByOrion, isOpenIdea, nextResearchStep, type NextStep } from "./new-companies";
@@ -79,6 +80,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     statementDraftsRepository(db, userId).pending(),
     firstLooksRepository(db, userId).all().then(newestLooks),
   ]);
+  const closes = await laterCloses(db, [...securities.values()].flatMap((s) => looks.get(`${s.exchangeCode}:${s.ticker}`) ?? []));
   // Pending drafts come newest first.
   const drafted = new Map([...valuations].reverse().filter((d) => evidence.get(d.securityId)?.valuation === false).map((d) => [d.securityId, dateInTimeZone(d.createdAt, "Australia/Sydney")]));
   const firstDrafted = [...drafted.values()].reduce((a, b) => (a < b ? a : b), today);
@@ -112,6 +114,6 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
       opportunityScore: draftIds.opportunityScore !== null,
       newsSince: newsOf(id),
     }, { quality: Boolean(runs.get(id)?.quality), opportunity: Boolean(runs.get(id)?.opportunity) });
-    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next: afterFirstLook(step, look, stage, today), firstLook: look ?? null, draftIds }];
+    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next: afterFirstLook(step, look, stage, today, look && closes.get(listingKey(look))), firstLook: look ?? null, draftIds }];
   });
 }
