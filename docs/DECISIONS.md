@@ -912,3 +912,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Adjust the old counts by a guessed ratio (a wrong guess is worse than a shorter history, as in D-118); read splits from the price source (they are read only for traded or flagged companies).
 - **Trade-offs:** Growth is measured over fewer years after a split. Splits smaller than three for two are not seen. The results of earlier backtests were measured without this rule. Saved scores keep the figures they were made with.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-131 One press accepts everything waiting for a company
+- **Decision:** On Waiting for you, each company has one card with everything prepared for it: accounts, report, valuation, case against and scores. One press accepts them in the order they build on each other (`acceptCase`, as for new companies in D-071), then its saved scores are worked out again. A company where only accounts or only scores wait stays in that list, which has one press for all. Accounts that fail Orion's checks stay apart. Reasons for owning, checked claims, links and news notes keep their own press.
+- **Why:** A company's scores and accounts sat in separate lists below its report and valuation, so deciding on one company took up to three places. The scores read the valuation and the accounts, so saving the scores first gave a figure without them.
+- **Alternatives:** One press for every company at once (too much accepted unread); include reasons for owning (those are ollie's own words to approve, one at a time).
+- **Trade-offs:** To accept only part of a company's work, open that part from its link and save it there. When a newer report waits too, the draft score shown leaves it out, and the card says so.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

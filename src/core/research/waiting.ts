@@ -97,6 +97,35 @@ export async function loadWaiting(
   };
 }
 
+/** Everything waiting for one company, accepted with one press. Accounts oldest first, so a later report's figures replace an earlier one's. */
+export interface CompanyWaiting extends CompanyWork {
+  readonly statements: readonly StatementDraftRow[];
+  readonly quality: ScoreDraft | null;
+  readonly opportunity: ScoreDraft | null;
+}
+
+/**
+ * One card a company (D-131): its report, valuation and case against, with the
+ * accounts and scores that wait for it too. Scores read the accounts and the
+ * valuation, so they are accepted together and in that order. A company where
+ * only accounts or only scores wait stays in its own list, which has one press
+ * for all of them. `codes` are the names as "ASX:CMM"; `importable` are the
+ * accounts that pass Orion's checks.
+ */
+export function byCompany(w: Pick<Waiting, "work" | "scores" | "statements">, codes: ReadonlyMap<string, string>, importable: ReadonlySet<string>): { companies: CompanyWaiting[]; scores: ScoreDraft[]; statements: StatementDraftRow[] } {
+  const work = new Map(w.work.map((c) => [c.securityId, c]));
+  const ids = [...new Set([...work.keys(), ...w.scores.map((s) => s.securityId)])];
+  const companies = ids.flatMap((securityId): CompanyWaiting[] => {
+    const own = w.scores.filter((s) => s.securityId === securityId);
+    const statements = w.statements.filter((s) => importable.has(s.id) && `${s.exchange}:${s.code}` === codes.get(securityId)).reverse();
+    if (!work.has(securityId) && statements.length === 0) return [];
+    const score = (kind: ScoreDraft["kind"]) => own.find((s) => s.kind === kind) ?? null;
+    return [{ ...(work.get(securityId) ?? { securityId, report: null, valuation: null, bearCase: null }), statements, quality: score("quality"), opportunity: score("opportunity") }];
+  });
+  const taken = new Set(companies.flatMap((c) => [...c.statements.map((s) => s.id), c.quality?.id, c.opportunity?.id]));
+  return { companies, scores: w.scores.filter((s) => !taken.has(s.id)), statements: w.statements.filter((s) => !taken.has(s.id)) };
+}
+
 const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `1 ${one}` : `${n.toLocaleString("en-AU")} ${many}`);
 
 /** "2 reports", "1 valuation"…: what waits, in the order the screen shows it. Empty when nothing does. */

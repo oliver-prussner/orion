@@ -7,23 +7,24 @@ import { RelationshipError } from "@/core/db/repositories/relationships";
 import { dateInTimeZone } from "@/core/finance";
 import type { ApprovalResult } from "@/lib/ui/approval";
 import { acceptCase } from "../services/accept-case";
-import { refreshAfterQuality } from "../services/save-score-draft";
+import { refreshAfterQuality, refreshAfterStatements } from "../services/save-score-draft";
 
 const RELOAD: ApprovalResult = { status: "error", message: "Reload the page and try again." };
 const draftId = z.uuid().optional().transform((v) => v ?? null);
-const WorkInput = z.object({ securityId: z.uuid(), research: draftId, valuation: draftId, bearCase: draftId });
+const WorkInput = z.object({ securityId: z.uuid(), statements: z.array(z.uuid()).max(50), research: draftId, valuation: draftId, bearCase: draftId, qualityScore: draftId, opportunityScore: draftId });
 
-/** Accepts the report, valuation and case against that one card showed for a company, then scores it again with them. */
+/** Accepts everything one card showed for a company, then works its saved scores out again with it. */
 export async function acceptWorkAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
   if (!ctx.ok) return { status: "error", message: ctx.message };
-  const parsed = WorkInput.safeParse(Object.fromEntries(form));
+  const parsed = WorkInput.safeParse({ ...Object.fromEntries(form), statements: form.getAll("statements") });
   if (!parsed.success) return RELOAD;
   const { securityId, ...ids } = parsed.data;
   const now = new Date();
-  const asked = Object.values(ids).filter(Boolean).length;
-  const { saved, problem } = await acceptCase(ctx.db, ctx.user.id, securityId, { statements: [], qualityScore: null, opportunityScore: null, ...ids }, now);
-  if (saved > 0) await refreshAfterQuality(ctx.db, ctx.user.id, securityId, dateInTimeZone(now, "Australia/Sydney"));
+  const asked = Object.values(ids).flat().filter(Boolean).length;
+  const { saved, problem } = await acceptCase(ctx.db, ctx.user.id, securityId, ids, now);
+  const today = dateInTimeZone(now, "Australia/Sydney");
+  if (saved > 0) await (ids.statements.length > 0 ? refreshAfterStatements(ctx.db, ctx.user.id, [securityId], today) : refreshAfterQuality(ctx.db, ctx.user.id, securityId, today));
   if (problem) return { status: "error", message: problem };
   if (asked === 0 || saved < asked) return { status: "error", message: `${saved} of ${asked} saved. The rest was already decided or a newer version has arrived. Reload the page to see what is left.` };
   return { status: "done", message: "Saved." };

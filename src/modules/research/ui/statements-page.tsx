@@ -70,7 +70,7 @@ function Imported({ drafts, waitingScores }: { drafts: readonly StatementDraftRo
       {waitingScores > 0 && (
         <p className="mt-1.5">
           Next:{" "}
-          <Link href="/research/waiting#score-drafts" className="tap underline">
+          <Link href="/research/waiting" className="tap underline">
             save the {waitingScores} score {waitingScores === 1 ? "proposal" : "proposals"} waiting for you
           </Link>
           .

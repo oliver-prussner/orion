@@ -62,9 +62,9 @@ export function AccountsWaiting({ drafts, folded = false }: { drafts: readonly S
   );
 }
 
-type CheckedFile = ReturnType<typeof checkStatementsFile>;
+export type CheckedFile = ReturnType<typeof checkStatementsFile>;
 
-function checkDraft(body: string): { file: CheckedFile | null; problems: readonly string[] } {
+export function checkDraft(body: string): { file: CheckedFile | null; problems: readonly string[] } {
   try {
     return { file: checkStatementsFile(body), problems: [] };
   } catch (error) {
@@ -85,8 +85,7 @@ function Discard({ draft }: { draft: StatementDraftRow }) {
 }
 
 /** Among several, each one's figures stay folded so the list can be read at a glance. */
-function ReadyDraft({ draft, file: { file, statements, warnings }, folded }: { draft: StatementDraftRow; file: CheckedFile; folded: boolean }) {
-  const figures = <PreviewTable code={draft.code} rows={preview(statements)} unitNote={`${file.currency}, in ${file.unit}`} />;
+function ReadyDraft({ draft, file, folded }: { draft: StatementDraftRow; file: CheckedFile; folded: boolean }) {
   return (
     <Approval
       tag="Import"
@@ -98,6 +97,16 @@ function ReadyDraft({ draft, file: { file, statements, warnings }, folded }: { d
       fields={{ id: draft.id }}
       other={<Discard draft={draft} />}
     >
+      <AccountsToCheck draft={draft} file={file} folded={folded} />
+    </Approval>
+  );
+}
+
+/** Where copied accounts came from, their figures, and what looks odd in them. */
+export function AccountsToCheck({ draft, file: { file, statements, warnings }, folded }: { draft: StatementDraftRow; file: CheckedFile; folded: boolean }) {
+  const figures = <PreviewTable code={draft.code} rows={preview(statements)} unitNote={`${file.currency}, in ${file.unit}`} />;
+  return (
+    <>
       <p className="text-sm text-muted">
         From {draft.source}, {sydneyTime(draft.createdAt)}. Source: {file.source.title}
         {file.source.url && (
@@ -127,7 +136,7 @@ function ReadyDraft({ draft, file: { file, statements, warnings }, folded }: { d
           </ul>
         </div>
       )}
-    </Approval>
+    </>
   );
 }
 

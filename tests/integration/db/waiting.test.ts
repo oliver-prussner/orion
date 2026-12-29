@@ -10,9 +10,10 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { addDays, dateInTimeZone, plainDate, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
-import { loadWaiting, waitingNames, waitingParts } from "@/core/research/waiting";
+import { byCompany, loadWaiting, waitingNames, waitingParts } from "@/core/research/waiting";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
+import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up companies and figures.
@@ -64,6 +65,17 @@ describe("loadWaiting", () => {
     expect(w.work).toMatchObject([{ securityId: known, report: { first: true } }]);
     expect((await waitingNames(db, w)).get(known)).toEqual({ code: "ASX:EGX", name: "Example EGX" });
     expect(waitingParts(await waiting(BOB))).toEqual([]);
+    // One card holds all of it, accounts too once they pass the checks; what waits alone stays in its own list (D-131).
+    await save("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: { exchange: "ASX", code: "EGX", name: "Example EGX" } }) });
+    await save("save_score_draft", { security: "ASX:EGN", kind: "quality", templateId: "quality-standard", judgements: [{ key: "pricing_power", score: 7.5, reason: "Made-up." }] });
+    const all = await waiting();
+    const codes = new Map([[known, "ASX:EGX"], [fresh, "ASX:EGN"]]);
+    const accounts = all.statements.map((s) => s.id);
+    const grouped = byCompany(all, codes, new Set(accounts));
+    expect(grouped.companies).toMatchObject([{ securityId: known, report: { first: true }, quality: { kind: "quality" }, opportunity: null, statements: [{ id: accounts[0] }] }]);
+    expect(grouped.scores.map((s) => s.securityId)).toEqual([fresh]);
+    expect(grouped.statements).toEqual([]);
+    expect(byCompany(all, codes, new Set()).statements.map((s) => s.id)).toEqual(accounts);
     expect(await bearCasesRepository(db, BOB).drafts()).toEqual(new Map());
   });
 
