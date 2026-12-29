@@ -1,7 +1,7 @@
 /**
  * A US company without borrowings usually says nothing about them: no line, no
  * zero. Its return on capital then went missing, which hid the companies with
- * the cleanest balance sheets (D-144). Silence counts as "none" only when
+ * the cleanest balance sheets (D-145). Silence counts as "none" only when
  * nothing else in the year's accounts points to debt.
  */
 import { toDecimal, type Decimal } from "@/core/finance";

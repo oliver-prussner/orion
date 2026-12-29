@@ -1003,14 +1003,14 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A dismissed draft still counts in the draft score shown on Companies. Accepting without opening makes it easier to accept unread, so the card names the case against and the worst case beside the button.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
-## D-144 A US company that says nothing about borrowings has none, unless something in its accounts points to debt
+## D-145 A US company that says nothing about borrowings has none, unless something in its accounts points to debt
 - **Decision:** When a US company's annual accounts give no borrowings line, Orion stores current and long-term borrowings as zero, labelled "None reported (nothing in the accounts points to borrowings)". It does so only if the year shows no balance under any other debt tag, no debt drawn or repaid above 1% of total assets, and no interest above 0.1% of total assets. Banks and insurers are left out. Otherwise the figure stays missing.
 - **Why:** Companies without debt mostly leave the line out instead of writing zero. Orion then had no return on capital, net debt or interest cover for them, and a missing factor counts as average, so the companies with the cleanest balance sheets lost the points they had earned. Of 2,386 US companies with sales of US$100m or more, 381 give no debt line.
 - **Alternatives:** Read more debt tags: 16 tried, and together they reach only 55 more companies, often with a zero or one part of the debt. Leave it missing.
 - **Trade-offs:** Measured on 29 December 2026: of 250 companies without a debt line, 163 are now read as debt-free. Of 250 companies that owe more than 1% of their assets, with their debt lines taken out, none was. A company that names its debt only in words of its own and pays almost no interest would still be misread.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081 and D-102).
 
-## D-145 The quality score counts a year's return on capital on at least a tenth of sales, and as no more than 50%
+## D-146 The quality score counts a year's return on capital on at least a tenth of sales, and as no more than 50%
 - **Decision:** For the two return-on-capital factors of the quality score, a year's invested capital counts as at least 10% of its sales, and its return as between -50% and 50%. The ratio shown on the company page is unchanged. When either limit was used, the factor's source says so.
 - **Why:** Some of the best businesses need almost no capital, or run on money customers pay in advance. Their invested capital is near or below zero, so the return was missing (3 of the 15 companies in the 29 December search rehearsal) or swung by hundreds of points from small changes in cash, which scored as unstable.
 - **Alternatives:** Give full marks whenever capital is below zero (rewards a company that lost its capital and now barely breaks even). Leave it missing (counts as average).

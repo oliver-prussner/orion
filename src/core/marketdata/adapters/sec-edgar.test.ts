@@ -156,7 +156,7 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermLineOfCredit: 300, Liabilities: 400, LiabilitiesCurrent: 150 }).long_term_debt).toBeUndefined();
   });
 
-  it("counts silence about borrowings as none only when nothing points to debt (D-144)", () => {
+  it("counts silence about borrowings as none only when nothing points to debt (D-145)", () => {
     const balance = (tags: Record<string, number>, over: Record<string, number> = {}) => {
       const fact = (val: number, start?: string) => [{ ...(start ? { start } : {}), end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
       const facts = [

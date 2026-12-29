@@ -353,9 +353,9 @@ export function computeRatios(periods: readonly ReportedPeriod[]): RatioValue[] 
   return values;
 }
 
-/** Invested capital counts as at least this share of the year's revenue in a score: below it, a small change in capital moves the return without limit (D-145). */
+/** Invested capital counts as at least this share of the year's revenue in a score: below it, a small change in capital moves the return without limit (D-146). */
 export const LEAST_CAPITAL_TO_REVENUE = "0.1";
-/** A year's return counts in a score as no more than this, up or down: far past every anchor already (D-145). */
+/** A year's return counts in a score as no more than this, up or down: far past every anchor already (D-146). */
 export const RETURN_ON_CAPITAL_BOUND = "0.5";
 
 /**

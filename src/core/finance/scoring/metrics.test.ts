@@ -36,7 +36,7 @@ const source = { knownAt: (end: PlainDate) => plainDate(`${end.slice(0, 4)}-08-3
 const v = (x: { kind: string; value?: { toFixed(n: number): string } } | undefined) => (x && x.kind === "metric" ? x.value!.toFixed(4) : undefined);
 
 describe("qualityMetricInputs", () => {
-  it("scores the return of a business that needs almost no capital (D-145, hand-worked)", () => {
+  it("scores the return of a business that needs almost no capital (D-146, hand-worked)", () => {
     // Equity 20, no debt, cash 50: capital is -30, so a tenth of the 100 of sales, 10, counts instead.
     const light = (year: number, profit: string, tax: string): ReportedPeriod => {
       const p = period(year, "100", "10", "100");
