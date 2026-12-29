@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { toDecimal, type Decimal, type OpportunityVerdict } from "@/core/finance";
-import { findPickPrice } from "./pick-price";
+import { plainDate, toDecimal, type Decimal, type OpportunityVerdict } from "@/core/finance";
+import { findPickPrice, pickPriceSentence } from "./pick-price";
 
 const verdict = (score: Decimal, action: OpportunityVerdict["action"], reasons: string[] = []): OpportunityVerdict => ({ score, capped: false, action, reasons });
 /** Made up: scores 50 at a price of 100 and one point more for every 1 the price falls, so 65 is reached at 85. */
@@ -42,5 +42,15 @@ describe("findPickPrice", () => {
   it("has no best score when there is not enough evidence to score", () => {
     const none: OpportunityVerdict = { score: null, capped: false, action: "insufficient_evidence", reasons: ["Not enough evidence to score this opportunity."] };
     expect(findPickPrice(toDecimal(100), () => none)).toEqual({ kind: "not_by_price", bestScore: null, reasons: none.reasons });
+  });
+});
+
+describe("pickPriceSentence", () => {
+  const at = { price: toDecimal(20), priceDate: plainDate("2026-12-28"), currency: "AUD" };
+  it("says the price, or why price is not the answer", () => {
+    expect(pickPriceSentence({ ...at, result: { kind: "at", price: toDecimal(17), fall: toDecimal("0.15") } })).toBe("Becomes one of Orion's picks at about 17.00 AUD, 15% below the price of 20.00 on 2026-12-28, if nothing else changes.");
+    expect(pickPriceSentence({ ...at, result: { kind: "now" } })).toContain("Good enough");
+    expect(pickPriceSentence({ ...at, result: { kind: "not_by_price", bestScore: null, reasons: ["No bear case."] } })).toContain("No bear case.");
+    expect(pickPriceSentence(null)).toContain("Not known");
   });
 });
