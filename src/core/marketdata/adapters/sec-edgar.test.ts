@@ -126,6 +126,14 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermDebt: 30, LongTermDebtCurrent: 40 }).long_term_debt).toBeUndefined();
   });
 
+  it("reads newer companies, whose CIK is text, and foreign annual reports", () => {
+    const body = (cik: number | string, form: string) =>
+      JSON.stringify({ cik, entityName: "EXAMPLE INC", facts: { "us-gaap": { NetIncomeLoss: { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val: 7, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-02-20" }] } } } } });
+    for (const [cik, form] of [["0002000001", "10-K"], [1, "20-F"], [1, "40-F"]] as const) expect(parseSecCompanyFacts({ body: body(cik, form) })).toHaveLength(1);
+    // A foreign company's half-year report is not an annual one.
+    expect(parseSecCompanyFacts({ body: body(1, "6-K") })).toHaveLength(0);
+  });
+
   it("rejects a response of the wrong shape", () => {
     expect(() => parseSecCompanyFacts({ body: '{"message":"Not found"}' })).toThrow(ProviderError);
   });

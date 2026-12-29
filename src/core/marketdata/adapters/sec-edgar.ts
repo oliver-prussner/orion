@@ -120,7 +120,8 @@ const fact = z.object({
 type Fact = z.infer<typeof fact>;
 
 const companyFacts = z.object({
-  cik: z.number(),
+  // SEC writes newer companies' CIK as text with leading zeros.
+  cik: z.union([z.number(), z.string().regex(/^\d{1,10}$/)]),
   entityName: z.string(),
   facts: z.object({
     "us-gaap": z.record(z.string(), z.object({ units: z.record(z.string(), z.array(fact)) })).optional(),
