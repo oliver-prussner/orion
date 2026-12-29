@@ -801,7 +801,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077 and D-110).
 
 ## D-115 A pick waits when news came out after its valuation
-- **Decision:** A company cannot be a buy candidate or a special situation, and so cannot be one of Orion's picks, while results or a big announcement are newer than its valuation. The reason names the news. A new valuation clears it, or ollie agreeing that an announcement (not results) changes nothing. The score itself does not change.
+- **Decision:** A company cannot be a buy candidate or a special situation, and so cannot be one of Orion's picks, while results or a big announcement are newer than its valuation. The reason names the news, and an alert that a price fell below its value says the same. A new valuation clears it, or ollie agreeing that an announcement (not results) changes nothing. The score itself does not change.
 - **Why:** Scores read the newest price every day but the valuation only when it is redone. A share that fell on a profit warning looked cheaper than ever against values worked out before the warning, and Orion could have announced it as a new pick.
 - **Alternatives:** Lower the score (a made-up amount); show a warning on the card only (the alert about a new pick would still go out).
 - **Trade-offs:** A real bargain waits until Claude has redone the valuation. News Orion cannot read, such as announcements of ASX companies ollie does not follow, does not hold a pick back.

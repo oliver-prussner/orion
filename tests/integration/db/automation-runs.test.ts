@@ -1,3 +1,4 @@
+import { eventsRepository } from "@/core/db/repositories/events";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { automationRunDeps, runAutomation, RUN_DUE_AUTOMATIONS_JOB, runDueAutomationsHandler } from "@/core/automations";
@@ -215,7 +216,7 @@ describe("running automations", () => {
 
   it("compares with the buy-below price when asked, from the same valuation and the policy's required return", async () => {
     const ccc = (await client.query<{ id: string }>(`select id from securities where ticker = 'CCC'`)).rows[0]!.id;
-    const buyBelow = await deps().buyBelowValue(ccc);
+    const buyBelow = await deps().buyBelowValue(ccc, plainDate("2026-12-17"));
     // The example valuation has expected returns and the default policy a required return, so a buy-below price exists.
     expect(buyBelow).not.toBeNull();
     expect(buyBelow!.perShare.greaterThan(0)).toBe(true);
@@ -230,12 +231,14 @@ describe("running automations", () => {
     await price(ccc, "2026-12-18", buyBelow!.perShare.times("1.1").toFixed(2));
     let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-18") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
+    await eventsRepository(db, ALICE).addManual({ securityIds: [ccc], kind: "announcement", category: "guidance", occurredOn: plainDate("2026-12-19"), title: "Guidance cut (made-up)", materiality: "material", sourceDescription: "Made-up announcement" });
     await price(ccc, "2026-12-19", buyBelow!.perShare.times("0.99").toFixed(2));
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-19") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
     expect(alert.title).toBe("CCC is at or below its buy-below price");
     expect(alert.reason).toContain("below your buy-below price of AUD");
+    expect(alert.reason).toContain("News came out after that valuation (2026-12-19: Guidance cut (made-up))");
     expect(alert.figures).toMatchObject({ buyBelow: buyBelow!.perShare.toString() });
   });
 

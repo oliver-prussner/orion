@@ -139,7 +139,7 @@ async function largestPosition(db: PortfolioDatabase, userId: string, today: Pla
 }
 
 /** News that came out after each valuation, as "2027-02-20: Half year results"; companies without any are absent. */
-async function newsAfter(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate): Promise<Map<string, string>> {
+export async function newsAfterValuations(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate): Promise<Map<string, string>> {
   const ids = [...valuedOn.keys()];
   if (ids.length === 0) return new Map();
   const first = [...valuedOn.values()].reduce((a, b) => (a < b ? a : b));
@@ -188,7 +188,7 @@ export async function readOpportunities(db: PortfolioDatabase, userId: string, c
     const v = proposed?.valuation ?? valuations.get(securityId);
     return v ? [[securityId, v.asOf] as const] : [];
   }));
-  const news = await newsAfter(db, userId, valuedOn, today);
+  const news = await newsAfterValuations(db, userId, valuedOn, today);
   const closesOf = new Map<string, StoredClose[]>(ids.map((id) => [id, []]));
   for (const c of closes) closesOf.get(c.securityId)?.push(c);
   const positions = new Map<string | null, Promise<TradingRead["position"]>>();

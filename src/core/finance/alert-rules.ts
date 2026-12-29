@@ -58,6 +58,8 @@ export interface IntrinsicValue {
   /** Valuation version the value came from, kept as evidence. */
   readonly valuationVersionId: string;
   readonly valuedOn: PlainDate;
+  /** Results or a big announcement after the valuation, as "2027-02-20: Half year results" (D-115). */
+  readonly newsSince?: string | null;
 }
 
 export interface RuleResult {
@@ -180,7 +182,7 @@ export function evaluateMarginOfSafety(
   const fired = margin.gte(rule.minMargin);
   const valueText = `${money(value.perShare.toDecimalPlaces(2), value.currency)} (valued ${value.valuedOn})`;
   const reason = fired
-    ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your ${what} of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.`
+    ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your ${what} of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.${value.newsSince ? ` News came out after that valuation (${value.newsSince}), so the value may be out of date: read it before you act.` : ""}`
     : buyBelow
       ? `Price is ${formatPercent(margin.abs())} ${margin.isNegative() ? "above" : "below"} the buy-below price at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)} below.`
       : `Margin of safety is ${formatPercent(margin)} at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)}.`;
