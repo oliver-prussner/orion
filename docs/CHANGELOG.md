@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 FMP's free plan looked at and not built into Orion: its terms forbid a stored copy and it covers only large US stocks. Claude reads it through ollie's connector instead (D-092).
 - 2026-12-29 "What's missing" now says when the accounts, a valuation or the research that would fill a gap are already waiting for ollie, with a link to each, and Claude is no longer asked to prepare them again. `list_missing_evidence` without a company returns a short list.
 - 2026-12-29 "Loss against gain" on a valuation never shows a loss above 100%: a bear value below zero counts as a share worth nothing (`downsideToUpside`). Saved versions are not rewritten; the screen works it out from their values.
 - 2026-12-29 `suggest_company` can add any company on NASDAQ or NYSE from SEC's list, and `search_securities` finds them. Before this it refused every US company Orion did not already hold something on, which was nearly all of them.
