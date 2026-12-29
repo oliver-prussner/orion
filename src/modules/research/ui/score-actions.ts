@@ -77,7 +77,7 @@ export async function saveAllScoreDraftsAction(_prev: ApprovalResult, form: Form
   const ctx = await requireUserDb();
   if (!ctx.ok) return { status: "error", message: ctx.message };
   const { db, user } = ctx;
-  const ids = z.array(z.uuid()).min(1).max(100).safeParse(form.getAll("draftId"));
+  const ids = z.array(z.uuid()).min(1).max(1000).safeParse(form.getAll("draftId"));
   if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   const shown = new Set(ids.data);
   const drafts = scoreDraftsRepository(db, user.id);

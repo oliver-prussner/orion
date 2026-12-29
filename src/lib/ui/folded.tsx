@@ -16,7 +16,7 @@ export function Folded({ items, shown, label, inCard = false }: { items: readonl
   const rest = items.length - cut;
   const Rows = inCard ? Lines : List;
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex w-full flex-col gap-2">
       <Rows label={label}>{items.slice(0, cut)}</Rows>
       {rest > 0 && (
         <details>

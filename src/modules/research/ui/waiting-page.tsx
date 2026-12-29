@@ -10,6 +10,7 @@ import { orderByOpportunity } from "@/core/research/unfollowed";
 import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
+import { Folded } from "@/lib/ui/folded";
 import { Empty, PageTitle, Section, Tag, Unfolds } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { OpenTopic } from "@/lib/ui/open-topic";
@@ -239,8 +240,11 @@ function LinksWaiting({ drafts, code }: { drafts: readonly LinkDraft[]; code: (i
       fields={{ draftId: drafts.map((d) => d.id) }}
     >
       <p className="text-muted">Who supplies, buys from or depends on what. To discard one, open the company.</p>
-      <ul className="w-full divide-y divide-border border-y border-border" aria-label="Proposed links">
-        {drafts.map((d) => (
+      <Folded
+        label="Proposed links"
+        shown={6}
+        inCard
+        items={drafts.map((d) => (
           <li key={d.id} className="py-2.5">
             <Link href={companyHref(d.securityId, "relationships")} className="font-semibold underline">
               {code(d.securityId)}
@@ -256,7 +260,7 @@ function LinksWaiting({ drafts, code }: { drafts: readonly LinkDraft[]; code: (i
             )}
           </li>
         ))}
-      </ul>
+      />
     </Approval>
   );
 }

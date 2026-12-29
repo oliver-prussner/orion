@@ -30,23 +30,21 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
           fields={{ checkIds: matching.map((c) => c.checkId).join(",") }}
         >
           <p className="text-muted">Claude opened each source and found the passage behind the claim. Open a company to read them.</p>
-          <div className="w-full">
-            <Folded
-              label="Claims that match"
-              shown={5}
-              inCard
-              items={versions.map((v) => (
-                <li key={v.id}>
-                  <Link href={v.href} className="flex min-h-11 items-center justify-between gap-3">
-                    <span className="font-semibold">{v.label}</span>
-                    <span className="text-muted">
-                      {v.count} {v.count === 1 ? "claim" : "claims"}
-                    </span>
-                  </Link>
-                </li>
-              ))}
-            />
-          </div>
+          <Folded
+            label="Claims that match"
+            shown={5}
+            inCard
+            items={versions.map((v) => (
+              <li key={v.id}>
+                <Link href={v.href} className="flex min-h-11 items-center justify-between gap-3">
+                  <span className="font-semibold">{v.label}</span>
+                  <span className="text-muted">
+                    {v.count} {v.count === 1 ? "claim" : "claims"}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          />
         </Approval>
       )}
       {others.length > 0 && (
