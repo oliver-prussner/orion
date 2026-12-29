@@ -21,8 +21,7 @@ Last updated: 2026-12-29. This is a short status page: where Orion is, what is n
 
 ## Waiting on ollie
 
-- Check the ten proposed quality scores on Research and press "Save all as my scores", so those companies stop saying "not enough evidence".
-- Read the drafted theses for NXT, CMM and PME on Research and press "Save all" (or discard one on its company page), so the daily event pass can test news against them.
+- Everything that needs a yes is on one screen, "Waiting for you" (`/research/waiting`): accounts copied from annual reports, score proposals, reasons for owning, claim checks and new companies. Accounts come first, because scores are worked out from them.
 
 ## Known problems and risks
 
