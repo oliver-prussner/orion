@@ -43,7 +43,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `save_first_looks` | Records companies Claude valued roughly: price, bear, base and bull value, verdict (full case, on hold, set aside) and why. Shown on Discover under Looked at. Rows are only added (D-155) | Adds a record |
-| `list_first_looks` | Companies already looked at, or whether given ones were (D-155) | No |
+| `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) | No |
 | `read_web_page` | Reads a web page, news release or sec.gov filing: the lines that hold given terms, or the text in parts, and the links if asked. Free and outside the hourly limit of Claude's own web reader. Follows robots.txt for Orion and for Claude, one request a second to a site, never asx.com.au or fnarena.com (D-134) | No |
 | `search_us_filings` | Searches the words of every SEC filing since 2001, for one US company or all of them, and gives each document's address to open with `read_web_page` (D-135) | No |
 | `read_report_pages` | Finds terms in a company's PDF report and reads up to eight of its pages, from the company's own website and never asx.com.au. For annual reports a web reader cuts off before the accounts (D-089) | No |

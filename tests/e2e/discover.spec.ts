@@ -139,6 +139,12 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await expect(row).toContainText("Its price was US$10.00 on");
   await expect(row.getByText("Made up: sales are flat.")).toBeVisible();
   await expect(row).toContainText("Look again: at US$6.50 or less.");
+  // SEC's late close comes in at the price worth another look (D-156).
+  const later = postgres(process.env.DATABASE_URL!, { max: 1 });
+  await later`insert into universe_companies (provider, cik, name, ticker, exchange, retrieved_at, close, close_on) values ('sec-edgar', ${`97${suffix}`}, ${name}, ${`F7${suffix}`}, 'NYSE', now(), 6.4, current_date - 1)`;
+  await later.end();
+  await page.reload();
+  await expect(page.getByRole("list", { name: "Down to the price to look again" }).getByRole("listitem")).toContainText("It has since come down to US$6.40");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);

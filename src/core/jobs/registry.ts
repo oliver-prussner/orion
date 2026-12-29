@@ -31,7 +31,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchFailsCloses, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -71,6 +71,8 @@ import { fetchTenements } from "@/core/sources/public-records/wa-tenements";
 import { FIND_FILING_MENTIONS_JOB, findFilingMentionsHandler } from "./handlers/find-filing-mentions";
 import { searchFilings } from "@/core/sources/filing-search";
 import { readWebPage } from "@/core/sources/web-page";
+import { SYNC_ROUGH_PRICES_JOB, syncRoughPricesHandler } from "./handlers/sync-rough-prices";
+import { laterCloses } from "@/core/research/first-looks-load";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -113,10 +115,15 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       },
       universe: universeRepository(db),
     }),
+    [SYNC_ROUGH_PRICES_JOB]: syncRoughPricesHandler({ fetchCloses: (half) => fetchFailsCloses({ userAgent: secUserAgent() }, half), universe: universeRepository(db) }),
     [RANK_UNIVERSE_JOB]: rankUniverseHandler({
       lastFoundOn: () => lastDiscoveryDay(db),
       toResearch: async (userId) => (await loadNewCompanies(db, userId, new Date())).filter((c) => c.foundByOrion && c.next.step === "research").length,
-      passedOver: async (userId, day) => new Set([...newestLooks(await firstLooksRepository(db, userId).all())].filter(([, look]) => isPassedOver(look, day)).map(([key]) => key)),
+      passedOver: async (userId, day) => {
+        const looks = newestLooks(await firstLooksRepository(db, userId).all());
+        const closes = await laterCloses(db, [...looks.values()]);
+        return new Set([...looks].filter(([key, look]) => isPassedOver(look, day, closes.get(key))).map(([key]) => key));
+      },
       universe: universeRepository(db),
       framesRead: () => universeRepository(db).framesRead(),
       users: () => allUserIds(db),
@@ -377,6 +384,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_FX_JOB, ...MARKETS_CLOSED },
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
+  // Rough closes of every US company from SEC (D-156), before the search, which passes over companies looked at.
+  { type: SYNC_ROUGH_PRICES_JOB, ...MARKETS_CLOSED },
   // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.
   // Before prices and statements, so a company it finds has both the same morning.
   { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
