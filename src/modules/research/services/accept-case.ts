@@ -12,11 +12,12 @@ import { valuationsRepository, ValuationVersionError } from "@/core/db/repositor
 import { dateInTimeZone, ValuationError } from "@/core/finance";
 import type { CaseDrafts } from "@/core/research/new-companies-load";
 import { defaultReviewDate, reportingRhythm } from "@/core/research/review";
+import { newestDraft } from "@/core/research/waiting";
 import { importStatementsDraft } from "./import-statements-draft";
 import { saveScoreDraft } from "./save-score-draft";
 
 /**
- * Accepts every draft of one new company's case as the user's own (D-071), in
+ * Accepts the drafts of one company's case as the user's own (D-071), in
  * the order the later ones need the earlier ones: accounts copied from its
  * reports, research, valuation, bear case, quality score, opportunity score. Only the drafts the page showed are
  * accepted, and only for this company. Stops at the first one that cannot be
@@ -40,11 +41,16 @@ export async function acceptCase(db: PortfolioDatabase, userId: string, security
 
   if (ids.research) {
     const repo = researchRepository(db, userId);
-    const status = (await repo.statusBySecurity([securityId], today)).get(securityId);
-    if (status?.status === "draft" && status.versionId === ids.research) {
+    const report = (await repo.listReports()).find((r) => r.security.id === securityId);
+    const found = report && newestDraft(report.versions);
+    if (found?.draft.id === ids.research) {
       const statements = await financialStatementsRepository(db).listForSecurity(securityId);
       try {
-        await repo.publish(ids.research, { reviewDueOn: defaultReviewDate(today, reportingRhythm(statements)).date, now });
+        await repo.publish(ids.research, {
+          ...(found.first ? {} : { changeSummary: `Newer research as of ${found.draft.asOf}, accepted as proposed` }),
+          reviewDueOn: defaultReviewDate(today, reportingRhythm(statements)).date,
+          now,
+        });
         saved += 1;
       } catch (error) {
         if (error instanceof ResearchPublishError) return stop("research", error.message);

@@ -40,6 +40,8 @@ test("a new company's whole case is read on one card and accepted with one butto
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research/discover");
+  await page.getByRole("list", { name: "New companies ready for you" }).getByRole("link").click();
+  await expect(page).toHaveURL(/\/research\/waiting#ready-cases$/);
   const card = page.getByRole("list", { name: "New companies ready for you" }).getByRole("listitem").filter({ hasText: code });
   await expect(card).toContainText("Most likely$17.31");
   await expect(card).toContainText("Last price $7.50");

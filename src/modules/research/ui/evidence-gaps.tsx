@@ -50,7 +50,7 @@ export function EvidenceGaps({ scores }: { scores: readonly (ScoreEvidence | nul
                       ))}
                     </ul>
                     {filler === "ollie" && gaps.some((g) => g.why.startsWith("Claude")) && (
-                      <Link href="/research#score-drafts" className="inline-flex min-h-11 items-center font-semibold underline">
+                      <Link href="/research/waiting#score-drafts" className="inline-flex min-h-11 items-center font-semibold underline">
                         See what Claude proposed
                       </Link>
                     )}

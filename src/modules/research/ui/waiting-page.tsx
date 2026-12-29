@@ -1,0 +1,206 @@
+import Link from "next/link";
+import { connection } from "next/server";
+import { Suspense } from "react";
+import { requireUserDb } from "@/core/auth/require-user-db";
+import type { LinkDraft } from "@/core/db/repositories/link-drafts";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { dateInTimeZone } from "@/core/finance";
+import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
+import { companyHref } from "@/lib/company-links";
+import { Approval } from "@/lib/ui/approval";
+import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
+import { ClaimChecksWaiting } from "./claim-checks-waiting";
+import { NewsCheckNote } from "./news-checks";
+import { BEAR_WORDS, draftWorth, lastPrice, ReadyCases, WorthPerShare } from "./ready-cases";
+import { ScoreDraftsWaiting } from "./score-drafts-waiting";
+import { AccountsWaiting } from "./statements-waiting";
+import { ThesisDraftsWaiting } from "./thesis-drafts";
+import { acceptLinksAction, acceptWorkAction } from "./waiting-actions";
+
+/** The one place for everything Claude prepared that counts only once ollie says yes. */
+export function WaitingPage() {
+  return (
+    <section className="page">
+      <PageTitle title="Waiting for you" back={{ href: "/research", label: "Companies" }}>
+        What Claude prepared. Nothing here counts, or buys anything, until you press.
+      </PageTitle>
+      <Suspense fallback={<LoadingScreen parts={["heading", "story", "story"]} className="mt-6 flex flex-col gap-3" />}>
+        <Content />
+      </Suspense>
+    </section>
+  );
+}
+
+const LINK = "inline-flex min-h-11 items-center underline";
+
+async function Content() {
+  await connection();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <p className="mt-6 card px-4 py-3 text-sm text-muted">{ctx.message}</p>;
+  const { db, user } = ctx;
+  const now = new Date();
+  const today = dateInTimeZone(now, "Australia/Sydney");
+  const waiting = await loadWaiting(db, user.id, now);
+  if (waitingParts(waiting).length === 0) {
+    return (
+      <div className="mt-6">
+        <Empty
+          action={
+            <Link href="/" className="font-semibold text-accent">
+              Back to Today
+            </Link>
+          }
+        >
+          Nothing is waiting. Reports, valuations, scores and accounts Claude prepares for you appear here.
+        </Empty>
+      </div>
+    );
+  }
+  const [names, closes] = await Promise.all([waitingNames(db, waiting), pricesRepository(db).latestCloses(waiting.work.map((w) => w.securityId), today)]);
+  const codes = new Map([...names].map(([id, n]) => [id, n.code]));
+  const code = (id: string) => codes.get(id) ?? "Unknown security";
+  const work = [...waiting.work].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId)));
+  return (
+    <div className="mt-6 flex flex-col gap-8">
+      {waiting.cases.length > 0 && <ReadyCases db={db} userId={user.id} companies={waiting.cases} now={now} />}
+      {waiting.statements.length > 0 && (
+        <Section title="Company accounts" id="accounts">
+          <AccountsWaiting drafts={waiting.statements} folded />
+        </Section>
+      )}
+      {work.length > 0 && (
+        <Section title="Research and valuations" id="company-work">
+          <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2" aria-labelledby="company-work">
+            {work.map((w) => (
+              <li key={w.securityId}>
+                <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(closes.get(w.securityId), today)} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {waiting.theses.length > 0 && (
+        <Section title="Your reasons for owning">
+          <ThesisDraftsWaiting drafts={waiting.theses} labels={codes} />
+        </Section>
+      )}
+      {waiting.scores.length > 0 && (
+        <Section title="Scores">
+          <ScoreDraftsWaiting drafts={waiting.scores} labels={codes} />
+        </Section>
+      )}
+      {waiting.claims.length > 0 && (
+        <Section title="Research claims">
+          <ClaimChecksWaiting checks={waiting.claims} labels={codes} />
+        </Section>
+      )}
+      {waiting.links.length > 0 && (
+        <Section title="Links between companies" id="company-links">
+          <LinksWaiting drafts={waiting.links} code={code} />
+        </Section>
+      )}
+      {waiting.news.length > 0 && (
+        <Section title="News that may change nothing" id="news-notes">
+          <ul className="card divide-y divide-border px-4" aria-labelledby="news-notes">
+            {waiting.news.map((c) => (
+              <li key={c.id} className="pt-1">
+                <Link href={companyHref(c.securityId)} className={`${LINK} font-semibold`}>
+                  {names.get(c.securityId)?.name ?? code(c.securityId)}
+                </Link>
+                <NewsCheckNote id={c.id} code={code(c.securityId)} note={c.note} sourceUrl={c.sourceUrl} coversThrough={c.coversThrough} />
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+    </div>
+  );
+}
+
+/** One company's report, valuation and case against, accepted together with one press. */
+function Work({ work: { securityId, report, valuation, bearCase }, code, name, price }: { work: CompanyWork; code: string; name: string; price: string | null }) {
+  const parts = [report && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
+  const what = new Intl.ListFormat("en-GB").format(parts);
+  return (
+    <Approval
+      tag="Decide"
+      title={name}
+      label={parts.length === 1 ? "Accept as mine" : `Accept ${parts.length === 2 ? "both" : `all ${parts.length}`} as mine`}
+      doneLabel="Accepted"
+      doneText={`${name}: ${what} accepted.`}
+      action={acceptWorkAction}
+      fields={{ securityId, ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
+    >
+      <p className="text-[0.84375rem] text-muted">
+        {code} · {report && !report.first ? "newer " : ""}
+        {what}
+      </p>
+      {valuation && (
+        <div className="w-full">
+          <WorthPerShare value={draftWorth(valuation.inputs)} price={price} />
+        </div>
+      )}
+      {report && <p className="leading-relaxed">{report.summary}</p>}
+      {bearCase && (
+        <details className="w-full" open={parts.length === 1}>
+          <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</summary>
+          <p className="leading-relaxed">{bearCase.summary}</p>
+        </details>
+      )}
+      <p className="flex flex-wrap gap-x-5 font-medium">
+        {report && (
+          <Link href={`/research/${report.versionId}`} className={LINK}>
+            Report
+          </Link>
+        )}
+        {valuation && (
+          <Link href={`/valuation?security=${securityId}&draft=${valuation.id}`} className={LINK}>
+            Valuation
+          </Link>
+        )}
+        {bearCase && (
+          <Link href={`/research/bear-case/${bearCase.id}`} className={LINK}>
+            Case against
+          </Link>
+        )}
+      </p>
+    </Approval>
+  );
+}
+
+/** Suppliers, customers, themes and the like that Claude found for companies. */
+function LinksWaiting({ drafts, code }: { drafts: readonly LinkDraft[]; code: (id: string) => string }) {
+  const n = drafts.length;
+  return (
+    <Approval
+      tag="Decide"
+      title={n === 1 ? "One proposed link" : `${n} proposed links`}
+      label={n === 1 ? "Add it" : `Add all ${n}`}
+      doneLabel="Added"
+      doneText={n === 1 ? "Link added." : `${n} links added.`}
+      action={acceptLinksAction}
+      fields={{ draftId: drafts.map((d) => d.id) }}
+    >
+      <p className="text-muted">Who supplies, buys from or depends on what. To discard one, open the company.</p>
+      <ul className="w-full divide-y divide-border border-y border-border" aria-label="Proposed links">
+        {drafts.map((d) => (
+          <li key={d.id} className="py-2.5">
+            <Link href={companyHref(d.securityId, "relationships")} className="font-semibold underline">
+              {code(d.securityId)}
+            </Link>{" "}
+            {d.words} {d.otherLabel}
+            {d.source && (
+              <>
+                {". "}
+                <a href={d.source.url} className="text-muted underline" rel="noreferrer" target="_blank">
+                  {d.source.title}
+                </a>
+              </>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Approval>
+  );
+}

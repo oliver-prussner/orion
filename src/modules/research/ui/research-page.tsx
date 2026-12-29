@@ -7,9 +7,8 @@ import { pricesRepository, type StoredClose } from "@/core/db/repositories/price
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
-import { Approval } from "@/lib/ui/approval";
 import { CompanyGlide } from "@/lib/ui/company-glide";
-import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Topic, Topics } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Tag, Topic, Topics } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import type { StaleItem } from "@/core/research/staleness";
@@ -21,13 +20,11 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { saveAllScoreDraftsAction } from "./score-actions";
 import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/news-checks";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { NewsCheckNote } from "./news-checks";
-import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
-import { ClaimChecksWaiting } from "./claim-checks-waiting";
-import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
+import { loadWaiting, sentence, waitingParts } from "@/core/research/waiting";
+import { SavedTheses } from "./thesis-drafts";
 
 export function ResearchPage() {
   return (
@@ -107,22 +104,20 @@ async function ResearchContent() {
   const ctx = await requireUserDb();
   if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
   const { db, user } = ctx;
-  const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const scoreDraftsRepo = scoreDraftsRepository(db, user.id);
-  const thesisDraftsRepo = thesisDraftsRepository(db, user.id);
-  const lately = new Date(new Date().getTime() - SAVED_SHOWN_MS);
-  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses, newsChecks, claimChecks] = await Promise.all([
-    researchRepository(db, user.id).listReports(),
+  const now = new Date();
+  const today = dateInTimeZone(now, "Australia/Sydney");
+  const lately = new Date(now.getTime() - SAVED_SHOWN_MS);
+  const reading = researchRepository(db, user.id).listReports();
+  const [reports, stale, savedDrafts, savedTheses, newsChecks, waiting] = await Promise.all([
+    reading,
     loadStaleResearch(db, user.id, today),
-    scoreDraftsRepo.pending(),
-    scoreDraftsRepo.usedSince(lately),
-    thesisDraftsRepo.pending(),
-    thesisDraftsRepo.savedSince(lately),
+    scoreDraftsRepository(db, user.id).usedSince(lately),
+    thesisDraftsRepository(db, user.id).savedSince(lately),
     newsChecksRepository(db, user.id).pending(),
-    evidenceChecksRepository(db, user.id).waitingClaimChecks(),
+    loadWaiting(db, user.id, now, { reports: reading }),
   ]);
   const [draftLabels, scores] = await Promise.all([
-    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses, ...claimChecks].map((d) => d.securityId))]),
+    securityMasterRepository(db).findByIdsWithExchange([...new Set([...savedDrafts, ...savedTheses].map((d) => d.securityId))]),
     scoreRunsRepository(db, user.id).latestBySecurity([...new Set(savedDrafts.map((d) => d.securityId))]),
   ]);
   const ids = reports.map((r) => r.security.id);
@@ -131,20 +126,17 @@ async function ResearchContent() {
     valuationsRepository(db, user.id).latestIntrinsicValues(ids),
     scoreRunsRepository(db, user.id).latestBySecurity(ids),
   ]);
+  const parts = waitingParts(waiting);
   const staleIds = new Set(stale.map((s) => s.securityId));
   const companies = orderByOpportunity(reports, (r) => allScores.get(r.security.id)?.opportunity?.total ?? null);
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
     <div className="flex flex-col gap-7">
-      {(thesisDrafts.length > 0 || scoreDrafts.length > 0 || claimChecks.length > 0) && (
-        <Section title="Waiting for you">
-          <div className="flex flex-col gap-3">
-            {thesisDrafts.length > 0 && <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />}
-            {scoreDrafts.length > 0 && <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />}
-            {claimChecks.length > 0 && <ClaimChecksWaiting checks={claimChecks} labels={labels} />}
-          </div>
-        </Section>
+      {parts.length > 0 && (
+        <List label="Waiting for you">
+          <LinkRow href="/research/waiting" tag={<Tag tone="attention">Decide</Tag>} title="Waiting for you" detail={sentence(parts)} opens />
+        </List>
       )}
       <Section title="Your companies">
         {companies.length === 0 ? (
@@ -257,37 +249,6 @@ function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; tod
         })}
       </List>
     </Section>
-  );
-}
-
-/** Scores Claude proposed, by company, with one button to save them all as ollie's own. */
-function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string> }) {
-  const n = drafts.length;
-  const companies = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", kinds: [...new Set(drafts.filter((d) => d.securityId === id).map((d) => d.kind))].sort().reverse() }));
-  return (
-    <div id="score-drafts" className="scroll-mt-4">
-      <Approval
-        tag="Decide"
-        title={n === 1 ? "One proposed score" : `${n} proposed scores`}
-        label={n === 1 ? "Save as my score" : `Save all ${n} as my scores`}
-        doneLabel="Saved"
-        doneText={n === 1 ? "Score saved. Orion's picks now use it." : `${n} scores saved. Orion's picks now use them.`}
-        action={saveAllScoreDraftsAction}
-        fields={{ draftId: drafts.map((d) => d.id) }}
-      >
-        <p className="text-muted">Claude&apos;s judgements, each with its reasons. Open a company to check or change one. Orion measures the rest itself.</p>
-        <ul className="w-full divide-y divide-border border-y border-border" aria-label="Score proposals">
-          {companies.map((c) => (
-            <li key={c.id}>
-              <Link href={companyHref(c.id, "scores")} className="flex min-h-11 items-center justify-between gap-3">
-                <span className="font-semibold">{c.label}</span>
-                <span className="text-muted">{c.kinds.join(" and ")}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </Approval>
-    </div>
   );
 }
 

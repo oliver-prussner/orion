@@ -1,0 +1,103 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { researchRepository } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { plainDate, toDecimal } from "@/core/finance";
+import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { loadWaiting, waitingNames, waitingParts } from "@/core/research/waiting";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { acceptCase } from "@/modules/research/services/accept-case";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up companies and figures.
+const ALICE = "00000000-0000-4000-8000-0000000c2e01";
+const BOB = "00000000-0000-4000-8000-0000000c2e02";
+const NOW = new Date("2027-01-10T01:00:00Z");
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let known: string;
+let fresh: string;
+
+const save = async (name: string, input: unknown) => {
+  const outcome = await runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, input);
+  if (!outcome.ok) throw new Error(JSON.stringify(outcome));
+};
+const research = (code: string, summary?: string) => {
+  const file = exampleResearchFile();
+  return save("save_research_draft", { file: JSON.stringify({ ...file, ...(summary && { summary }), security: { exchange: "ASX", code, name: `Example ${code}` } }) });
+};
+const bearCase = (code: string, summary?: string) => {
+  const file = exampleBearCaseFile();
+  return save("save_bear_case", { file: JSON.stringify({ ...file, ...(summary && { summary }), security: { exchange: "ASX", code, name: `Example ${code}` } }) });
+};
+const NOTHING = { statements: [], research: null, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null };
+const waiting = (userId = ALICE) => loadWaiting(db, userId, NOW);
+
+beforeAll(async () => {
+  const t = await createTestDatabase();
+  db = t.db;
+  await createUser(t.client, ALICE, "alice-wait@example.com");
+  await createUser(t.client, BOB, "bob-wait@example.com");
+  const ensure = async (ticker: string) => (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker, name: `Example ${ticker}`, type: "stock", currency: "AUD" }, ALICE, "test")).id;
+  known = await ensure("EGX");
+  fresh = await ensure("EGN");
+});
+
+describe("loadWaiting", () => {
+  it("has nothing at first", async () => {
+    expect(waitingParts(await waiting())).toEqual([]);
+  });
+
+  it("gathers a company's report, valuation and bear case, for their owner only", async () => {
+    await research("EGX");
+    await save("save_valuation_draft", { security: "ASX:EGX", inputs: { ...exampleValuationInputs, currency: "AUD" } });
+    await bearCase("EGX");
+    await save("save_score_draft", { security: "ASX:EGX", kind: "quality", templateId: "quality-standard", judgements: [{ key: "pricing_power", score: 7.5, reason: "Made-up." }] });
+    const w = await waiting();
+    expect(waitingParts(w)).toEqual(["1 report", "1 valuation", "1 case against", "1 score"]);
+    expect(w.work).toMatchObject([{ securityId: known, report: { first: true } }]);
+    expect((await waitingNames(db, w)).get(known)).toEqual({ code: "ASX:EGX", name: "Example EGX" });
+    expect(waitingParts(await waiting(BOB))).toEqual([]);
+    expect(await bearCasesRepository(db, BOB).drafts()).toEqual(new Map());
+  });
+
+  it("asks for a new company's drafts once, as one case", async () => {
+    await ideasRepository(db, ALICE).addStep(fresh, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: plainDate("2027-01-02") });
+    await pricesRepository(db).upsert(fresh, [{ date: plainDate("2027-01-08"), open: null, high: null, low: null, close: toDecimal("7.5"), adjustedClose: null, volume: null, currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
+    await research("EGN");
+    await save("save_valuation_draft", { security: "ASX:EGN", inputs: { ...exampleValuationInputs, currency: "AUD" } });
+    // Half written, it is Claude's to finish, so it does not ask yet.
+    const half = await waiting();
+    expect(half.cases).toEqual([]);
+    expect(half.work.map((c) => c.securityId)).toEqual([known]);
+    await bearCase("EGN");
+    for (const [kind, templateId, key] of [["quality", "quality-standard", "pricing_power"], ["opportunity", "opportunity", "portfolio_fit"]]) {
+      await save("save_score_draft", { security: "ASX:EGN", kind, templateId, judgements: [{ key, score: 7.5, reason: "Made-up." }] });
+    }
+    const w = await waiting();
+    expect(w.cases.map((c) => c.securityId)).toEqual([fresh]);
+    expect(w.work.map((c) => c.securityId)).toEqual([known]);
+    expect(w.scores.map((s) => s.securityId)).toEqual([known]);
+  });
+
+  it("accepts one company's work with one press, and a newer report after it", async () => {
+    const [first] = (await waiting()).work;
+    const ids = { ...NOTHING, research: first!.report!.versionId, valuation: first!.valuation!.id, bearCase: first!.bearCase!.id };
+    expect(await acceptCase(db, BOB, known, ids, NOW)).toEqual({ saved: 0, problem: null });
+    expect(await acceptCase(db, ALICE, known, ids, NOW)).toEqual({ saved: 3, problem: null });
+    expect((await waiting()).work).toEqual([]);
+
+    await research("EGX", "A newer made-up summary.");
+    await bearCase("EGX", "A newer made-up case against.");
+    const [newer] = (await waiting()).work;
+    expect(newer).toMatchObject({ report: { first: false, summary: "A newer made-up summary." }, valuation: null, bearCase: { summary: "A newer made-up case against." } });
+    // The first report's id no longer publishes anything.
+    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: first!.report!.versionId }, NOW)).toEqual({ saved: 0, problem: null });
+    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: newer!.report!.versionId, bearCase: newer!.bearCase!.id }, NOW)).toEqual({ saved: 2, problem: null });
+    const view = await researchRepository(db, ALICE).getVersion(newer!.report!.versionId);
+    expect(view!.version).toMatchObject({ status: "published", changeSummary: expect.stringContaining("accepted as proposed") });
+  });
+});

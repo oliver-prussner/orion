@@ -1,24 +1,24 @@
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
-import { pricesRepository } from "@/core/db/repositories/prices";
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalInput } from "@/core/finance";
+import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalInput, type PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
-import { runValuation } from "@/core/valuation/inputs";
+import { runValuation, type ValuationInputs } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
 import { Tag } from "@/lib/ui/kit";
 import { PickPriceLine } from "./pick-price-line";
 import { AcceptCaseForm } from "./ready-case-form";
 
 const PART_LINK = "inline-flex min-h-11 items-center underline";
-const BEAR_WORDS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence to judge" } as const;
+export const BEAR_WORDS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence to judge" } as const;
 
 /** To the cent, or a tenth of a cent under a dollar, where a cent is too coarse. */
 function perShare(amount: DecimalInput, currency: CurrencyCode): string {
@@ -26,11 +26,48 @@ function perShare(amount: DecimalInput, currency: CurrencyCode): string {
   return d.abs().lessThan(1) && !d.isZero() ? priceText(toDecimal(0), currency).replace("0.00", d.toFixed(3)) : priceText(d, currency);
 }
 
+interface Worth {
+  readonly bear: string;
+  readonly base: string;
+  readonly bull: string;
+}
+
+/** What a drafted valuation says one share is worth. */
+export function draftWorth(inputs: ValuationInputs): Worth {
+  const { bear, base, bull } = runValuation(inputs).scenarios;
+  return { bear: perShare(bear.valuePerShare, inputs.currency), base: perShare(base.valuePerShare, inputs.currency), bull: perShare(bull.valuePerShare, inputs.currency) };
+}
+
+export const lastPrice = (close: StoredClose | undefined, today: PlainDate) => (close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null);
+
+/** Three values a share could be worth, against the last price. */
+export function WorthPerShare({ value, price }: { value: Worth; price: string | null }) {
+  return (
+    <>
+      <dl className="grid grid-cols-3 gap-3 border-y border-border py-3">
+        {(
+          [
+            ["If it goes badly", value.bear],
+            ["Most likely", value.base],
+            ["If it goes well", value.bull],
+          ] as const
+        ).map(([label, amount]) => (
+          <div key={label} className="flex flex-col justify-between">
+            <dt className="text-[0.8125rem] text-muted">{label}</dt>
+            <dd className="figure font-semibold">{amount}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[0.84375rem] text-muted">Worth per share. {price ? `Last price ${price}.` : "No price stored yet."}</p>
+    </>
+  );
+}
+
 interface CaseView {
   readonly company: NewCompany;
   readonly summary: string | null;
   readonly researchId: string | null;
-  readonly value: { bear: string; base: string; bull: string } | null;
+  readonly value: Worth | null;
   readonly price: string | null;
   readonly bear: { id: string; verdict: keyof typeof BEAR_WORDS; summary: string } | null;
   readonly scores: string | null;
@@ -57,8 +94,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
   const saved = values.get(id);
   let value: CaseView["value"] = null;
   if (draft) {
-    const { bear, base, bull } = runValuation(draft.inputs).scenarios;
-    value = { bear: perShare(bear.valuePerShare, draft.inputs.currency), base: perShare(base.valuePerShare, draft.inputs.currency), bull: perShare(bull.valuePerShare, draft.inputs.currency) };
+    value = draftWorth(draft.inputs);
   } else if (saved) {
     value = { bear: perShare(saved.low, saved.currency), base: perShare(saved.valuePerShare, saved.currency), bull: perShare(saved.high, saved.currency) };
   }
@@ -71,7 +107,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     summary: version?.version.summary ?? null,
     researchId,
     value,
-    price: close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null,
+    price: lastPrice(close, today),
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
       decided
@@ -83,9 +119,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
 
 /** New companies whose whole case is written: read it, accept it with one button, then see Orion's verdict (D-071). */
 export async function ReadyCases({ db, userId, companies, now }: { db: PortfolioDatabase; userId: string; companies: readonly NewCompany[]; now: Date }) {
-  const ready = companies.filter((c) => c.next.who === "ollie");
-  if (ready.length === 0) return null;
-  const cases = await Promise.all(ready.map((c) => loadCase(db, userId, c, now)));
+  const cases = await Promise.all(companies.map((c) => loadCase(db, userId, c, now)));
   return (
     <section aria-labelledby="ready-cases" className="min-w-0">
       <h2 id="ready-cases" className="text-lg font-semibold">
@@ -109,22 +143,10 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
               </div>
             )}
             {v.value && (
-              <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-border py-3">
-                {(
-                  [
-                    ["If it goes badly", v.value.bear],
-                    ["Most likely", v.value.base],
-                    ["If it goes well", v.value.bull],
-                  ] as const
-                ).map(([label, amount]) => (
-                  <div key={label} className="flex flex-col justify-between">
-                    <dt className="text-[0.8125rem] text-muted">{label}</dt>
-                    <dd className="figure font-semibold">{amount}</dd>
-                  </div>
-                ))}
-              </dl>
+              <div className="mt-3">
+                <WorthPerShare value={v.value} price={v.price} />
+              </div>
             )}
-            {v.value && <p className="mt-2 text-[0.84375rem] text-muted">Worth per share. {v.price ? `Last price ${v.price}.` : "No price stored yet."}</p>}
             {v.summary && <p className="mt-3 leading-relaxed">{v.summary}</p>}
             {v.bear && (
               <details className="mt-1">
