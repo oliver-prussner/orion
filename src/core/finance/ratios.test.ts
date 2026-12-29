@@ -114,6 +114,11 @@ describe("computeRatios (hand-worked, FY2026)", () => {
     expect(get("roic", "2025-06-30").value).toBeNull();
     const noTax = computeRatios(mergeStatements([statement("income", "FY2026", "2026-06-30", { revenue: "10", pretax_income: "-1", income_tax: "0" })]));
     expect(noTax.find((r) => r.metric === "effective_tax_rate")!.reason).toMatch(/not positive/);
+    // A credit on a profit (-5 on 10) and tax above the profit (12 on 10) say nothing about the usual rate.
+    const odd = (tax: string) => computeRatios(mergeStatements([statement("income", "FY2026", "2026-06-30", { pretax_income: "10", income_tax: tax })])).find((r) => r.metric === "effective_tax_rate")!;
+    expect(odd("-5")).toMatchObject({ value: null, reason: expect.stringMatching(/credit in FY2026/) });
+    expect(odd("12")).toMatchObject({ value: null, reason: expect.stringMatching(/more than the whole profit/) });
+    expect(String(odd("0").value)).toBe("0");
     expect(noTax.find((r) => r.metric === "free_cash_flow")!.reason).toBe("Operating cash flow not reported for FY2026.");
   });
 

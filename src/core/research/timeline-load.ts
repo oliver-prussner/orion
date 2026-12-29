@@ -11,7 +11,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** How far back the research page's timeline reaches. */
 export const TIMELINE_DAYS = 365;
-/** Without a "marked as read" date, the briefing counts the last this many days as new. */
+/** Without a "marked as read" date, the company page and the briefing count the last this many days as new. */
 export const DEFAULT_NEW_DAYS = 7;
 
 const startOf = (date: PlainDate) => new Date(`${date}T00:00:00Z`);
@@ -31,7 +31,7 @@ export interface CompanyTimeline {
   readonly from: PlainDate;
   /** When ollie last marked the timeline as read; null if never. */
   readonly seenAt: Date | null;
-  /** Items recorded since then (all of them when never marked). */
+  /** Items recorded since then (the last DEFAULT_NEW_DAYS days when never marked, as in the briefing). */
   readonly fresh: readonly TimelineItem[];
 }
 
@@ -40,7 +40,7 @@ export async function loadCompanyTimeline(db: Database, userId: string, security
   const from = addDays(today, -TIMELINE_DAYS);
   const [items, seen] = await Promise.all([itemsFor(db, userId, [securityId], from, today), timelineRepository(db, userId).seenAt([securityId])]);
   const seenAt = seen.get(securityId) ?? null;
-  return { items, from, seenAt, fresh: newSince(items, seenAt) };
+  return { items, from, seenAt, fresh: newSince(items, seenAt ?? startOf(addDays(today, -DEFAULT_NEW_DAYS))) };
 }
 
 export interface SinceLastLooked {
