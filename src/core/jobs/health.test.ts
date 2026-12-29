@@ -177,7 +177,7 @@ describe("jobHealth", () => {
       now: NOW,
     });
     expect(h.problems.map((p) => p.text)).toEqual([
-      "ASX announcements (FinancialFilings): no new data since 2026-12-15, 5 days ago, because the month's free credits are used up. Company news since then is not in Orion, so no news here does not mean nothing happened. Orion catches up on the last two weeks when it can read them again.",
+      "ASX announcements (FinancialFilings): no new data since 2026-12-15, 5 days ago, because the month's free credits are used up. Company news since then is not in Orion, so no news here does not mean nothing happened. When it can read them again, Orion goes back to where it stopped, up to 45 days.",
     ]);
   });
 });

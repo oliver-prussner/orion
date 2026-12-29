@@ -19,6 +19,7 @@ function setup(opts: {
   pages: FilingsPage[];
   resolveTo?: Record<string, number | null>;
   latest?: Date | null;
+  readTo?: Date;
   remaining?: number | null;
   candidates?: { known: Record<string, string>; added: string[] };
 }) {
@@ -30,6 +31,7 @@ function setup(opts: {
   const handler = syncAsxAnnouncementsHandler({
     apiKey: () => "test-key",
     now: () => NOW,
+    lastReadTo: async () => opts.readTo ?? null,
     creditsRemaining: async () => (opts.remaining === undefined ? 400 : opts.remaining),
     list: async (_k, o) => {
       listed.push(o);
@@ -84,7 +86,7 @@ describe("syncAsxAnnouncementsHandler", () => {
       ["1", "announcement", "results", "material", "2026-12-18", ["id-AAA"]],
       ["3", "insider_trade", "ownership", "material", "2026-12-18", ["id-BBB"]],
     ]);
-    expect(result).toMatchObject({ status: "stored", resolved: 2, pages: 2, matched: 2, added: 2, creditsRemaining: 398, complete: true });
+    expect(result).toMatchObject({ status: "stored", resolved: 2, pages: 2, matched: 2, added: 2, creditsRemaining: 398, complete: true, readTo: "2026-12-18T00:05:00.000Z" });
   });
 
   it("stops at the credit reserve and outside the planned hours", async () => {
@@ -99,12 +101,22 @@ describe("syncAsxAnnouncementsHandler", () => {
     expect(await low.handler(ctx)).toEqual({ status: "failed", reason: "out_of_credits", detail: "Only 19 of 500 credits left this month; keeping 100 in reserve." });
     expect([low.resolved, low.listed]).toEqual([[], []]);
     const page = { announcements: [], nextCursor: null, credits: credits(399), raw: "" };
-    const paused = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-12-08T00:00:00Z"), pages: [page] });
+    const paused = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-11-20T00:00:00Z"), pages: [page] });
     await paused.handler(ctx);
-    expect(paused.listed[0]!.releasedFrom).toEqual(new Date("2026-12-07T23:59:00Z"));
+    expect(paused.listed[0]!.releasedFrom).toEqual(new Date("2026-11-19T23:59:00Z"));
     const long = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-10-01T00:00:00Z"), pages: [page] });
     await long.handler(ctx);
-    expect(long.listed[0]!.releasedFrom).toEqual(new Date("2026-12-04T00:30:00Z"));
+    expect(long.listed[0]!.releasedFrom).toEqual(new Date("2026-11-03T00:30:00Z"));
+  });
+
+  it("goes on from where it stopped reading when none of what it read was kept", async () => {
+    const others = { announcements: [ann("1", 9999, "ER", "2026-12-17T01:00:00Z"), ann("2", 9999, "ER", "2026-12-17T02:00:00Z")], nextCursor: "more", credits: credits(100), raw: "" };
+    const first = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-12-16T00:00:00Z"), pages: [others] });
+    expect(await first.handler(ctx)).toMatchObject({ matched: 0, complete: false, readTo: "2026-12-17T02:00:00.000Z" });
+    const next = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-12-16T00:00:00Z"), readTo: new Date("2026-12-17T02:00:00Z"), pages: [{ announcements: [], nextCursor: null, credits: credits(399), raw: "" }] });
+    // Nothing new: the place is kept, not moved to now, because the provider can add filings late.
+    expect(await next.handler(ctx)).toMatchObject({ complete: true, readTo: "2026-12-17T02:00:00.000Z" });
+    expect(next.listed[0]!.releasedFrom).toEqual(new Date("2026-12-17T01:59:00Z"));
   });
 
   it("skips without a key and reports provider failures plainly", async () => {
@@ -115,6 +127,7 @@ describe("syncAsxAnnouncementsHandler", () => {
     (failing as { handler: unknown }).handler = syncAsxAnnouncementsHandler({
       apiKey: () => "k",
       now: () => NOW,
+      lastReadTo: async () => null,
       creditsRemaining: async () => 400,
       list: async () => {
         throw new ProviderError("financial-filings", "unauthorised", "HTTP 401");

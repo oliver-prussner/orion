@@ -38,6 +38,21 @@ describe("job queue", () => {
     expect((await r.runOnce()).status).toBe("succeeded");
   });
 
+  it("gives a value from the newest successful result that has it", async () => {
+    const run = async (type: string, result: unknown, fail = false) => {
+      await repo.enqueue({ type, maxAttempts: 1 });
+      await runner({ [type]: async () => { if (fail) throw new PermanentJobError("no"); return result; } }).runOnce();
+      advance(MINUTE);
+    };
+    expect(await repo.latestResultText("sync", "readTo")).toBeNull();
+    await run("sync", { readTo: "2026-12-17T01:00:00.000Z" });
+    await run("sync", { readTo: "2026-12-17T02:00:00.000Z" });
+    await run("sync", { status: "skipped" });
+    await run("sync", null, true);
+    await run("other", { readTo: "2026-12-18T00:00:00.000Z" });
+    expect(await repo.latestResultText("sync", "readTo")).toBe("2026-12-17T02:00:00.000Z");
+  });
+
   it("does not queue the same idempotency key twice", async () => {
     const first = await repo.enqueue({ type: "echo", idempotencyKey: "k1" });
     const second = await repo.enqueue({ type: "echo", idempotencyKey: "k1" });

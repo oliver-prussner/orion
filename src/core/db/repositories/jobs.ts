@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { jobRuns, jobs, jobSteps } from "../schema";
@@ -107,6 +107,17 @@ export function jobsRepository(db: Database) {
 
     async saveStep(jobId: string, stepKey: string, result: unknown) {
       await db.insert(jobSteps).values({ jobId, stepKey, result: result ?? null }).onConflictDoNothing();
+    },
+
+    /** Text under `key` in the newest successful result of this type that has it, e.g. how far a sync had read. */
+    async latestResultText(type: string, key: string): Promise<string | null> {
+      const [row] = await db
+        .select({ value: sql<string | null>`${jobs.result} ->> ${key}::text` })
+        .from(jobs)
+        .where(and(eq(jobs.type, type), eq(jobs.status, "succeeded"), sql`${jobs.result} ->> ${key}::text is not null`))
+        .orderBy(desc(jobs.finishedAt))
+        .limit(1);
+      return row?.value ?? null;
     },
 
     async get(jobId: string) {

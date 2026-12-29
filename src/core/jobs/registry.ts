@@ -1,3 +1,4 @@
+import { jobsRepository } from "@/core/db/repositories/jobs";
 import { toDecimal } from "@/core/finance";
 import { credibilityRepository } from "@/core/db/repositories/credibility";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -232,6 +233,10 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       apiKey: () => process.env.FINANCIAL_FILINGS_API_KEY ?? "",
       creditsRemaining: (key) => creditsRemaining(key),
       list: (key, options) => listFilings(key, options),
+      lastReadTo: async () => {
+        const at = await jobsRepository(db).latestResultText(SYNC_ASX_ANNOUNCEMENTS_JOB, "readTo");
+        return at ? new Date(at) : null;
+      },
       resolve: (key, ticker, country) => resolveCompany(key, ticker, country),
       // The key is the licence holder's (D-053): only their companies spend its credits.
       statements: {
