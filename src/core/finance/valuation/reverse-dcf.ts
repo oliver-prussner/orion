@@ -77,7 +77,7 @@ function solveFor(inputs: DcfInputs, price: DecimalInput, assumption: ReverseDcf
   if (lowDiff.isZero()) return result(low);
   if (highDiff.isZero()) return result(high);
   if (lowDiff.isNegative() === highDiff.isNegative()) {
-    throw new ValuationError(`No ${name} between ${pct(range.low)} and ${pct(range.high)} gives this price with your other assumptions.`);
+    throw new ValuationError(`No ${name} between ${pct(range.low)} and ${pct(range.high)} gives this price with your other assumptions.`, priceBeyond(lowDiff.isNegative()));
   }
   const lowSign = lowDiff.isNegative();
   const tolerance = toDecimal("1e-10");
@@ -90,6 +90,14 @@ function solveFor(inputs: DcfInputs, price: DecimalInput, assumption: ReverseDcf
 
   function result(implied: Decimal): ReverseDcfResult {
     return { assumption, implied, entered, gap: implied.minus(entered), monotonic: isMonotonic() };
+  }
+
+  /** Both ends miss the price on the same side; it is out of reach only when every point between them does too. */
+  function priceBeyond(above: boolean): "above" | "below" | null {
+    const start = toDecimal(range.low);
+    const step = toDecimal(range.high).minus(start).dividedBy(20);
+    for (let i = 1; i < 20; i++) if (valueAt(start.plus(step.times(i))).minus(p).isNegative() !== above) return null;
+    return above ? "above" : "below";
   }
 
   function isMonotonic(): boolean {

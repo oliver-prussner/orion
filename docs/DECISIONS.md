@@ -736,3 +736,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Compare averages of several years (smoother, but hides the newest year, and most companies have only four years stored); keep them missing.
 - **Trade-offs:** One bad final year gives the lowest growth score, even when a write-down caused it. The next good year repairs it.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041, with D-104).
+
+## D-106 A price no growth can explain is a known answer
+- **Decision:** The opportunity score compares the growth in Orion's base case with the growth today's price needs. When the price is above the value at every growth from -50% to 100% a year, the factor scores 0; when it is below the value at all of them, it scores 10. The score says why.
+- **Why:** The factor was left missing, which counts as average. So the most overpriced shares were treated as fairly priced on the one factor that asks how much the price already assumes.
+- **Alternatives:** Try growth beyond 100% a year (a number nobody believes, with the same score); keep it missing.
+- **Trade-offs:** It relies on the base case's other figures, such as margins. If those are wrong the factor is wrong too, as before.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-079, with D-105).

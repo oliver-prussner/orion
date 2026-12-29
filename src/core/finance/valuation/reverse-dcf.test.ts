@@ -65,6 +65,9 @@ describe("reverseDcf", () => {
 
   it("explains when no value in the range gives the price", () => {
     expect(() => reverseDcf(inputs, "1000", "revenue_growth")).toThrow(/No revenue growth between -50% and 100%/);
+    // Out of reach at every growth tried, so the price is known to be above, or below, all of them (D-106).
+    const beyond = (price: string) => { try { reverseDcf(inputs, price, "revenue_growth"); return "solved"; } catch (e) { return (e as ValuationError).priceBeyond; } };
+    expect([beyond("1000"), beyond("0.0001"), beyond("0")]).toEqual(["above", "below", null]);
     expect(() => reverseDcf(inputs, "0", "ebit_margin")).toThrow(ValuationError);
   });
 });

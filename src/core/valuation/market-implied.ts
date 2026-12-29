@@ -22,7 +22,7 @@ export interface CompanyHistory {
   readonly ebitMargin: { readonly value: Decimal; readonly years: number; readonly span: string } | null;
 }
 
-export type Implied = { readonly implied: Decimal; readonly base: Decimal; readonly monotonic: boolean } | { readonly error: string };
+export type Implied = { readonly implied: Decimal; readonly base: Decimal; readonly monotonic: boolean } | { readonly error: string; /** The price is higher (or lower) than the value at every growth or margin tried. */ readonly priceBeyond?: "above" | "below" | null };
 
 export interface MarketImplied {
   readonly price: Decimal;
@@ -78,7 +78,7 @@ function solve(solver: ReturnType<typeof reverseDcfSolver>, price: Decimal): Imp
     return { implied: r.implied, base: r.entered, monotonic: r.monotonic };
   } catch (error) {
     if (!(error instanceof ValuationError)) throw error;
-    return { error: error.message };
+    return { error: error.message, priceBeyond: error.priceBeyond };
   }
 }
 
