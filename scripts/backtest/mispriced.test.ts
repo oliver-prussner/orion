@@ -1,6 +1,6 @@
 /**
- * Would the "mispriced" search rules (mispriced.ts) have worked? Each 1 July
- * and 1 October from 2012, every smaller US company is ranked by each rule on the accounts
+ * Would the "mispriced" search rules (mispriced.ts) have worked? Each 1 July,
+ * 1 October and 2 January from 2012, every smaller US company is ranked by each rule on the accounts
  * public by then and bought at the next close, then held one, two and three
  * years. Run by the "Backtest" workflow (part `mispriced`), which downloads
  * SEC's files into SIGNALS_DIR as for the signal rules; skipped otherwise.
@@ -18,13 +18,13 @@ import { buyAt, heldFor, heldLine, summariseHeld, type Held, type HeldResult } f
 import { priceCompany } from "@/core/research/mispriced-search";
 import { prescreenCompany, prescreenFitsIndustry } from "@/core/research/prescreen";
 import { PriceBook } from "@/core/research/signal-backtest";
-import type { UniverseFigure } from "@/core/research/universe";
+import { latestCompleteYear, type UniverseFigure } from "@/core/research/universe";
 import { figuresFor } from "./sec-frames";
 
 const dir = process.env.MISPRICED_DIR ?? "";
 const FIRST_BUY = 2012;
-/** The rule is chosen on July buys; October is the same accounts at other prices, to see that the month did not make the result. */
-const BUY_DAYS = ["07-01", "10-01"] as const;
+/** The rule is chosen on July buys; October and January are the same accounts at other prices and ages, to see that the month did not make the result. */
+const BUY_DAYS = ["07-01", "10-01", "01-02"] as const;
 /** Rules are chosen on buys before this year and have to hold up on the later ones. */
 const CHECK_FROM = 2019;
 /** As many as the monthly search opens a run. */
@@ -110,7 +110,7 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
         if (!t || t.filedOn < addDays(buy, -TICKER_DAYS)) continue;
         const series = book.find(t.symbol, day);
         const float = lastBy(floats.get(cik), (x) => x.end, buy);
-        const priced = priceCompany({ cik, figures: own, series, on: buy, year: year - 1, publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null, price: "next" });
+        const priced = priceCompany({ cik, figures: own, series, on: buy, year: latestCompleteYear(buy), publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null, price: "next" });
         if (typeof priced === "string") {
           if (priced !== "accounts") dropped[priced] += 1;
           continue;
