@@ -117,14 +117,15 @@ export async function CompanyOverview({
     ["Opportunity", opportunity[0], proposed.opportunity],
   ] as const;
 
+  const prepared = [draft && "a report", drafts.length > 0 && (drafts.length === 1 ? "a score" : `${drafts.length} scores`)].filter((x) => typeof x === "string");
+
   return (
     <Halves flush>
       <>
-      {(draft || drafts.length > 0 || thesisProposed) && (
+      {(prepared.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
-            {draft && <LinkRow href={`/research/${draft.id}`} title="Read the new report" detail="Publish it if you are happy with it" />}
-            {drafts.length > 0 && <LinkRow href={companyHref(securityId, "scores")} title={drafts.length === 1 ? "Check a proposed score" : `Check ${drafts.length} proposed scores`} detail="Claude filled them in for you to approve" />}
+            {prepared.length > 0 && <LinkRow href="/research/waiting" title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
             {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
           </List>
         </Section>
@@ -235,6 +236,10 @@ export async function CompanyOverview({
   );
 }
 
+function upperFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** What a drafted valuation says, in the shape of a saved one; null when it no longer works out. */
 function draftValue(draft: ValuationDraft): Pick<LatestIntrinsicValue, "currency" | "low" | "valuePerShare" | "high"> | null {
   try {
@@ -246,7 +251,8 @@ function draftValue(draft: ValuationDraft): Pick<LatestIntrinsicValue, "currency
   }
 }
 
-async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: string; securityId: string; today: PlainDate }) {
+/** The price against what the company is worth, from the saved valuation or else the draft. */
+export async function PriceRight({ db, userId, securityId, today, title = "Is the price right?" }: { db: Db; userId: string; securityId: string; today: PlainDate; title?: string }) {
   const valuations = valuationsRepository(db, userId);
   const [closes, values, expected, policy, [draft]] = await Promise.all([
     recentCloses(db, securityId, today),
@@ -264,7 +270,7 @@ async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: s
 
   if (!value) {
     return (
-      <Section title="Is the price right?">
+      <Section title={title}>
         <Empty
           action={
             <Link href={href} className="font-semibold text-accent">
@@ -288,7 +294,7 @@ async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: s
     ["If it goes well", cases.high],
   ];
   return (
-    <Section title="Is the price right?">
+    <Section title={title}>
       <div className="card p-4 text-[0.9375rem]">
         <p className="font-semibold">{price ? priceWords(price, cases, buyBelow) : last ? "The price and the valuation are in different currencies, so they can't be compared." : "No recent price to compare with."}</p>
         {marks && (

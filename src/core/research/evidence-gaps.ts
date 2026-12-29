@@ -51,6 +51,8 @@ export interface ScoreEvidenceInput {
   readonly draft: Pick<ScoreDraft, "templateId" | "judgements" | "metrics"> | null;
   /** What Orion can measure itself today, and why not the rest, by factor key. `all` gives one reason for every measured factor. */
   readonly measured: { readonly inputs: Readonly<Record<string, unknown>>; readonly gaps: Readonly<Record<string, string>> };
+  /** The same if ollie accepted everything waiting for this company; left out when nothing but a score waits. */
+  readonly accepted?: ScoreEvidenceInput["measured"];
   /** What else Claude has prepared for this company and ollie has not decided on yet. */
   readonly waiting?: ReadonlySet<Prepared>;
 }
@@ -58,17 +60,13 @@ export interface ScoreEvidenceInput {
 /** Said of a gap that Claude has already prepared the filling for. */
 const PREPARED_WHY: Record<Prepared, string> = {
   score: "Claude has proposed this. It counts once you save the proposed score.",
-  accounts: "Fuller accounts are waiting for you. Orion works this out once you import them, if they hold the figures it needs.",
+  accounts: "Fuller accounts are waiting for you. Orion works this out once you import them.",
   valuation: "A valuation is waiting for you. Orion works this out once you save it.",
   research: "The research is waiting for you. Orion counts its checked claims once you publish it.",
 };
 
-/** What would fill a measured gap, when it is a thing Claude can prepare. */
-function preparedBy(kind: ScoreKind, why: string): Prepared | null {
-  if (kind === "quality") return LINE_MISSING.test(why) ? "accounts" : null;
-  if (/^No valuation yet/.test(why)) return "valuation";
-  return /^No published research yet/.test(why) ? "research" : null;
-}
+/** Which waiting draft a figure Orion measures comes from. */
+const comesFrom = (kind: ScoreKind, key: string): Prepared => (kind === "quality" ? "accounts" : key === "claims_checked" ? "research" : "valuation");
 
 /** A line the stored accounts lack can be in the annual report; too few years or a loss cannot be fixed by reading it. */
 const LINE_MISSING = /not reported|No annual statements/;
@@ -80,7 +78,7 @@ function measuredFiller(kind: ScoreKind, why: string): GapFiller {
   return "claude_research";
 }
 
-export function scoreEvidence({ template, run: anyRun, draft, measured, waiting }: ScoreEvidenceInput): ScoreEvidence {
+export function scoreEvidence({ template, run: anyRun, draft, measured, accepted = measured, waiting }: ScoreEvidenceInput): ScoreEvidence {
   const run = anyRun?.templateId === template.id ? anyRun : null;
   const proposed = new Set(draft?.templateId === template.id ? [...Object.keys(draft.judgements), ...Object.keys(draft.metrics)] : []);
   const automatic = automaticKeys(template.kind);
@@ -93,15 +91,17 @@ export function scoreEvidence({ template, run: anyRun, draft, measured, waiting 
     for (const f of pillar.subFactors) {
       const points = toDecimal(pillar.weight).times(f.share ?? 1).dividedBy(shares);
       const has = f.key in measured.inputs;
-      if (has || judged.has(f.key)) next = next.plus(points);
+      const after = f.key in accepted.inputs;
+      if (has || after || judged.has(f.key)) next = next.plus(points);
       if (run && f.key in run.inputs) continue;
       const gap = (filler: GapFiller, why: string) => gaps.push({ key: f.key, label: f.label, points, filler, why });
       const waits = (on: Prepared) => gaps.push({ key: f.key, label: f.label, points, filler: "ollie", why: PREPARED_WHY[on], waitsOn: on });
-      const reason = automatic.has(f.key) ? (measured.gaps[f.key] ?? measured.gaps.all) : undefined;
-      const prepared = reason ? preparedBy(template.kind, reason) : null;
+      // What is still missing with everything accepted is what is left to do.
+      const reason = automatic.has(f.key) ? (accepted.gaps[f.key] ?? accepted.gaps.all) : undefined;
+      const from = comesFrom(template.kind, f.key);
       if (proposed.has(f.key)) waits("score");
       else if (has) gap("orion", "Orion has this now and counts it at its next morning run.");
-      else if (reason && prepared && waiting?.has(prepared)) waits(prepared);
+      else if (after && waiting?.has(from)) waits(from);
       else if (reason) gap(measuredFiller(template.kind, reason), reason);
       else gap("claude_research", f.kind === "rubric" ? "A judgement from the company's reports and independent sources." : "A figure from the company's reports or independent sources.");
     }

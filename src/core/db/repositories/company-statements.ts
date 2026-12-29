@@ -36,6 +36,11 @@ export interface CompanyStatementsImport {
  */
 export function companyStatementsRepository(db: Database, userId: string) {
   return {
+    /** What importing these statements would store, leaving out years a newer report already gave. Stores nothing. */
+    async wouldStore(input: Pick<CompanyStatementsImport, "provider" | "securityId" | "securityLabel" | "statements">): Promise<FinancialStatement[]> {
+      return (await withoutOlderRestatements(db, input)).toWrite;
+    },
+
     async import(input: CompanyStatementsImport): Promise<{ statementsWritten: number; bodySha256: string; keptNewer: string[] }> {
       return db.transaction(async (tx) => {
         const { toWrite, keptNewer } = await withoutOlderRestatements(tx, input);
@@ -100,7 +105,7 @@ function newestReportByYear(files: readonly ResponseBody[]): Map<string, string>
  * which may have restated them. When no kept file covers a stored year, a
  * later stored year counts as the sign of a newer report.
  */
-async function withoutOlderRestatements(tx: Database, input: CompanyStatementsImport): Promise<{ toWrite: FinancialStatement[]; keptNewer: string[] }> {
+async function withoutOlderRestatements(tx: Database, input: Pick<CompanyStatementsImport, "provider" | "securityId" | "securityLabel" | "statements">): Promise<{ toWrite: FinancialStatement[]; keptNewer: string[] }> {
   const annual = input.statements.filter((s) => s.periodLength === "annual");
   if (annual.length === 0) return { toWrite: [...input.statements], keptNewer: [] };
   const fileLatest = annual.map((s) => String(s.periodEnd)).sort().at(-1)!;
