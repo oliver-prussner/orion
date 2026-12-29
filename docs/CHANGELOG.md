@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Dividends and splits are also read for shares received in a takeover or demerger, not only for shares bought.
+- 2026-12-29 When a share price jumps 25% or more with nothing to explain it, Orion looks up on Sunday whether the shares were split, so its track record doesn't count a split as a loss (D-119).
 - 2026-12-29 Shares that came only from a takeover or demerger now count in returns, in "This week" on Today, in the daily portfolio summary and in the check for missing dividends. Their prices were never read there, so Performance said prices were missing and named the company "?" (`eventSecurityIds`).
 - 2026-12-29 A company the price source has no prices for no longer takes one of the 18 calls every morning: it waits its turn from the day it was last asked about (D-117).
 - 2026-12-29 A company can't be a pick on a price more than 14 days old, or after a jump of 25% or more on ordinary trading that looks like a share split, until it is valued again (D-118).

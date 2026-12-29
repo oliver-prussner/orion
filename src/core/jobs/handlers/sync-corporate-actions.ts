@@ -27,8 +27,10 @@ type Outcome = { status: "stored"; symbol: string; from: PlainDate; actions: num
 
 /**
  * Weekly job (issue #170): stores dividends and splits for every security
- * anyone has traded, least recently checked first, within the call budget.
- * Used to flag ledger entries that look missing; never changes the ledger.
+ * anyone has traded, least recently checked first, then for those with an
+ * unexplained price jump (D-119), within the call budget. Used to flag ledger
+ * entries that look missing and to measure returns across a split; never
+ * changes the ledger.
  */
 export function syncCorporateActionsHandler(deps: {
   provider: () => CorporateActionsProvider;
@@ -75,7 +77,8 @@ export function syncCorporateActionsHandler(deps: {
         try {
           const result = await provider.getCorporateActions({ provider: deps.providerId, symbol }, range);
           const written = await deps.actions.upsert(target.securityId, result.data, result);
-          await deps.actions.markChecked(target.securityId, deps.providerId, range.to, now);
+          // Not marked for an untraded one: it is read again while its jump is unexplained, and from its first trade if it is ever bought.
+          if (target.traded) await deps.actions.markChecked(target.securityId, deps.providerId, range.to, now);
           return { status: "stored", symbol, from: range.from, actions: result.data.length, written };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
