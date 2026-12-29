@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { eventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
@@ -144,6 +145,18 @@ describe("refreshing opportunity scores (D-073)", () => {
     const ideas = ideasRepository(db, ALICE);
     for (const stage of ["spotted", "dropped"] as const) await ideas.addStep(securityId, { stage, reason: "Made-up reason for the step", source: "Made-up", occurredOn: later });
     expect(await mine()).toEqual([]);
+  });
+
+  it("knows about news after the valuation until it is valued again (D-115)", async () => {
+    const news = async (day: PlainDate) => (await loadOpportunityFacts(db, ALICE, securityId, day)).gates.newsSinceValuation;
+    expect(await news(scoredOn)).toBeNull();
+    await eventsRepository(db, ALICE).addManual({ securityIds: [securityId], kind: "announcement", category: "guidance", occurredOn: addDays(scoredOn, 1), title: "Guidance cut (made-up)", materiality: "material", sourceDescription: "Made-up announcement" });
+    const later = addDays(scoredOn, 2);
+    // Not yet out on the day itself.
+    expect(await news(scoredOn)).toBeNull();
+    expect(await news(later)).toBe("2026-12-20: Guidance cut (made-up)");
+    await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: later, inputs: exampleValuationInputs, dataSnapshot: { source: "test" }, changeSummary: "Redone after the guidance cut (made-up)" });
+    expect(await news(later)).toBeNull();
   });
 
   it("does not hide a company from the re-research queue", async () => {

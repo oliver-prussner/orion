@@ -196,7 +196,7 @@ describe("opportunityVerdict", () => {
       asOf,
     );
   const quality = (score: RubricScore) => computeScore(tiny, { m1: metric(String(score)), m2: metric(String(4 - (score * 4) / 10)), r1: judged(score) }, asOf);
-  const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const };
+  const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null };
 
   it("labels a high-quality, high-opportunity company a buy candidate", () => {
     // Opportunity: every factor 10 except price_to_200d 7.5 (half of 15 points' pillar) -> 100 - 1.875 = 98.1.
@@ -220,6 +220,15 @@ describe("opportunityVerdict", () => {
 
   it("calls a low-quality, high-opportunity company a special situation", () => {
     expect(opportunityVerdict(opp("0.15"), quality(2.5), gates).action).toBe("special_situation");
+  });
+
+  it("holds back a pick whose valuation is older than the news, and says why (D-115)", () => {
+    const old = { ...gates, newsSinceValuation: "2027-02-20: Half year results (made-up)" };
+    const good = opportunityVerdict(opp("0.15"), quality(10), old);
+    expect([f1(good.score), good.action, good.reasons]).toEqual(["98.1", "wait_for_price", ["On hold until the valuation is updated for news since it was done (2027-02-20: Half year results (made-up))."]]);
+    expect(opportunityVerdict(opp("0.15"), quality(2.5), old).action).toBe("not_now");
+    // Nothing to hold back when it is no pick anyway.
+    expect(opportunityVerdict(opp("0.15"), quality(10), { ...old, belowRequiredReturn: true }).reasons).toHaveLength(1);
   });
 
   it("reports insufficient evidence when the quality grade is D", () => {

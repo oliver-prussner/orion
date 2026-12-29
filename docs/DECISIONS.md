@@ -799,3 +799,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Work out the price multiple on the four quarters (their profit still includes gains on investments, which the yearly figure leaves out, D-097); use them in the scores (no quarterly cash flow or balance sheet is stored).
 - **Trade-offs:** One more line per found company. Nothing for ASX companies, which report half-years.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077 and D-110).
+
+## D-115 A pick waits when news came out after its valuation
+- **Decision:** A company cannot be a buy candidate or a special situation, and so cannot be one of Orion's picks, while results or a big announcement are newer than its valuation. The reason names the news. A new valuation clears it, or ollie agreeing that an announcement (not results) changes nothing. The score itself does not change.
+- **Why:** Scores read the newest price every day but the valuation only when it is redone. A share that fell on a profit warning looked cheaper than ever against values worked out before the warning, and Orion could have announced it as a new pick.
+- **Alternatives:** Lower the score (a made-up amount); show a warning on the card only (the alert about a new pick would still go out).
+- **Trade-offs:** A real bargain waits until Claude has redone the valuation. News Orion cannot read, such as announcements of ASX companies ollie does not follow, does not hold a pick back.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-041 and D-073).

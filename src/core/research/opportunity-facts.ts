@@ -3,10 +3,12 @@ import type { PortfolioDatabase } from "@/core/portfolio";
 import { portfolioSnapshot } from "@/core/portfolio/snapshot";
 import { fxLookupFromRates } from "@/core/portfolio/lookups";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { eventsRepository } from "@/core/db/repositories/events";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { financialStatementsRepository, type StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -21,6 +23,7 @@ import { brokenSummary, currentThesisStates, type CurrentThesis } from "@/core/t
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
 import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type OpportunityFacts, type OpportunityFactsInput, type TradingRead } from "./opportunity-inputs";
+import { newsSince } from "./staleness";
 
 /**
  * What the opportunity score (D-041) reads from Orion's records: the measured
@@ -33,6 +36,8 @@ export interface OpportunityGatesInput {
   readonly killCriterionBroken: boolean;
   /** The latest quality score, if any; a proposed one before it is saved. */
   readonly quality: ScoreRun | ScoreResult | null;
+  /** Results or a big announcement after the valuation the score reads (D-115). */
+  readonly newsSinceValuation: string | null;
 }
 
 /** The verdict reads only a quality score's total and grade; a stored run carries both. */
@@ -53,6 +58,7 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
     killCriterionBroken: gates.killCriterionBroken,
     policyBreach: fit?.kind === "rubric" && fit.score === POLICY_BREACH_SCORE,
     qualityGrade: gates.quality?.grade ?? null,
+    newsSinceValuation: gates.newsSinceValuation,
   });
 }
 
@@ -132,6 +138,20 @@ async function largestPosition(db: PortfolioDatabase, userId: string, today: Pla
   return { value: total.times(limitPercent).dividedBy(100), how: `the most your ${limitPercent.toString()}% limit for one holding allows today` };
 }
 
+/** News that came out after each valuation, as "2027-02-20: Half year results"; companies without any are absent. */
+async function newsAfter(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate): Promise<Map<string, string>> {
+  const ids = [...valuedOn.keys()];
+  if (ids.length === 0) return new Map();
+  const first = [...valuedOn.values()].reduce((a, b) => (a < b ? a : b));
+  const [events, agreed] = await Promise.all([eventsRepository(db, userId).between(addDays(first, 1), today, ids), newsChecksRepository(db, userId).agreedThrough(ids)]);
+  return new Map(
+    ids.flatMap((id) => {
+      const news = newsSince(valuedOn.get(id)!, events.filter((e) => e.securities.some((s) => s.id === id)), agreed.get(id) ?? null);
+      return news ? [[id, `${news.on}: ${news.text}`] as const] : [];
+    }),
+  );
+}
+
 /** Loads everything the measured half and the hard rules need for one security, once per screen. */
 export const loadOpportunityFacts = cache((db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => readOpportunity(db, userId, securityId, today));
 
@@ -164,6 +184,11 @@ export async function readOpportunities(db: PortfolioDatabase, userId: string, c
     financialStatementsRepository(db).listForSecurities(companies.flatMap((c) => (c.proposed ? [] : [c.securityId])), { periodLength: "annual" }),
     readClaims(db, userId, companies, today),
   ]);
+  const valuedOn = new Map(companies.flatMap(({ securityId, proposed }) => {
+    const v = proposed?.valuation ?? valuations.get(securityId);
+    return v ? [[securityId, v.asOf] as const] : [];
+  }));
+  const news = await newsAfter(db, userId, valuedOn, today);
   const closesOf = new Map<string, StoredClose[]>(ids.map((id) => [id, []]));
   for (const c of closes) closesOf.get(c.securityId)?.push(c);
   const positions = new Map<string | null, Promise<TradingRead["position"]>>();
@@ -190,6 +215,7 @@ export async function readOpportunities(db: PortfolioDatabase, userId: string, c
         quality: runs.get(securityId)?.quality ?? null,
         statements: proposed?.statements ?? statements.get(securityId) ?? [],
         claims: claims.get(securityId) ?? null,
+        news: news.get(securityId) ?? null,
         position: await positionIn(latestCloses.get(securityId)?.currency ?? null),
       }),
     );
@@ -211,11 +237,12 @@ interface CompanyRecords {
   readonly quality: ScoreRun | null;
   readonly statements: readonly StoredFinancialStatement[];
   readonly claims: ClaimsRead | null;
+  readonly news: string | null;
   readonly position: TradingRead["position"];
 }
 
 /** Puts one company's records together. Reads nothing. */
-function assemble({ today, proposed, policy, trackRecord, saved, closes, close, sector, savedBearCase, thesis, quality, statements, claims, position }: CompanyRecords): OpportunityReading {
+function assemble({ today, proposed, policy, trackRecord, saved, closes, close, sector, savedBearCase, thesis, quality, statements, claims, news, position }: CompanyRecords): OpportunityReading {
   const latest = proposed?.valuation ?? saved;
   const bearCase = proposed?.bearCase ?? savedBearCase;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
@@ -261,6 +288,7 @@ function assemble({ today, proposed, policy, trackRecord, saved, closes, close, 
       hasBearCase: bearCase !== null && addDays(plainDate(bearCase.asOf), maxAge) >= today,
       killCriterionBroken: thesis ? brokenSummary(thesis.state).length > 0 : false,
       quality: proposed?.quality ?? quality,
+      newsSinceValuation: news,
     },
   };
 }
