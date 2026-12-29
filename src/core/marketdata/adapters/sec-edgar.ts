@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T07:30:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T08:30:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -117,6 +117,12 @@ const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "Paym
 
 /** Tags for investments a company can sell within a year, the plainest first; the first one it uses for a year is read (D-098). */
 const SHORT_TERM_INVESTMENT_TAGS = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "DebtSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"] as const;
+
+/** Tags for one kind of long-term borrowing each, read when a company gives no tag for the whole (D-102). */
+const LONG_TERM_DEBT_PARTS = [
+  "ConvertibleLongTermNotesPayable", "ConvertibleNotesPayableNoncurrent", "ConvertibleDebtNoncurrent", "SeniorLongTermNotes", "LongTermNotesPayable", "LongTermNotesAndLoans", "LongTermLoansPayable",
+  "LongTermLoansFromBank", "LongTermLineOfCredit", "SecuredLongTermDebt", "UnsecuredLongTermDebt", "OtherLongTermDebtNoncurrent",
+] as const;
 
 const fact = z.object({
   start: z.string().optional(),
@@ -227,6 +233,18 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const dueWithinYear = filed("LongTermDebtCurrent", "balance_sheet", end) ?? filed("LongTermDebtAndCapitalLeaseObligationsCurrent", "balance_sheet", end) ?? toDecimal(0);
     if (dueWithinYear.greaterThan(total)) continue;
     period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: total.minus(dueWithinYear) });
+  }
+
+  // Others give no whole at all, only the one kind they have, such as convertible notes (D-102). Several kinds are left
+  // missing: they often overlap (a note can be both senior and unsecured), so neither their sum nor the largest is safe.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    if (period.items.has("long_term_debt") || filed("LongTermDebt", "balance_sheet", end)) continue;
+    const parts = LONG_TERM_DEBT_PARTS.map((tag) => filed(tag, "balance_sheet", end)).filter((v): v is Decimal => v !== undefined && v.greaterThan(0));
+    if (parts.length !== 1) continue;
+    const [liabilities, dueSoon] = [period.items.get("total_liabilities")?.value, period.items.get("current_liabilities")?.value];
+    // More than everything due after a year means the tag counts something else.
+    if (liabilities && dueSoon && parts[0]!.greaterThan(liabilities.minus(dueSoon))) continue;
+    period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: parts[0]! });
   }
 
   // Software a company builds or buys is often its own line (D-095). It counts only when capital expenditure is
