@@ -25,13 +25,13 @@ test("make statements instructions, check a file, import it and open the company
   broken.periods[0]!.balanceSheet.find((l) => l.code === "total_assets")!.value = "1";
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
   await page.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("The statements file has problems");
+  await expect(page.getByRole("status").filter({ hasText: "The statements file has problems" })).toBeVisible();
   await expect(page.getByText("FY2026 balance sheet: total assets (1) differ")).toBeVisible();
 
   // A valid file shows its key figures, then imports.
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(exampleStatementsFile()));
   await page.getByRole("button", { name: "Check", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("The file is valid: 6 statements for Example Ltd");
+  await expect(page.getByRole("status").filter({ hasText: "The file is valid: 6 statements for Example Ltd" })).toBeVisible();
   const preview = page.getByRole("table", { name: /Key figures/ });
   await expect(page.getByText("Compare these with the report (AUD, in thousands).")).toBeVisible();
   await expect(preview.getByRole("columnheader").nth(1)).toContainText("FY2026");
@@ -41,7 +41,7 @@ test("make statements instructions, check a file, import it and open the company
   expect(results.violations.map((v) => v.id)).toEqual([]);
 
   await page.getByRole("button", { name: "Import statements" }).click();
-  await expect(page.getByRole("status")).toContainText("Imported 6 statements for Example Ltd (ASX: ZZX)");
+  await expect(page.getByRole("status").filter({ hasText: "Imported 6 statements for Example Ltd (ASX: ZZX)" })).toBeVisible();
   await page.getByRole("link", { name: "Open the company" }).click();
   await expect(page).toHaveURL(/\/research\/security\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Example Ltd");
