@@ -560,3 +560,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read every debt tag (20 were tried; the rest hold one kind of note or loan, so they could show a heavy borrower as a light one); treat missing debt as none (guesses about what sinks companies).
 - **Trade-offs:** `LongTermDebt` includes the part due within a year, and equity can include outside shareholders' part, so a few ratios are slightly off. About 800 companies still have no debt figure; many have no debt.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-047 and D-048).
+
+## D-081 US accounts take the wider SEC tags too
+- **Decision:** The yearly accounts Orion stores for a US company read the same extra tags as the search (D-080) for net income, operating cash flow and capital spending. When a company gives only `LongTermDebt`, which includes the part due within a year, that part is taken off to get non-current debt. If the two do not fit together, debt stays missing. Annual reports of foreign companies listed in the US (20-F and 40-F) count as well as 10-K, for figures in US dollars and US GAAP.
+- **Why:** The search now finds companies by figures their stored accounts would not have shown, so their quality scores would have lacked evidence for debt and cash flow. The count behind D-080 found 399 companies with sales over US$100m that give their debt only as `LongTermDebt`.
+- **Alternatives:** Store the total as non-current debt (counts the current part twice, since `current_debt` holds it); leave the lines for Claude to copy from each report (slow, and the figures are free).
+- **Trade-offs:** When a company does not tag the part due within a year, all of its debt shows as long-term. The total is right either way.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-080).

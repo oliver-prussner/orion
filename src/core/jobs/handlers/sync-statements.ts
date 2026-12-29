@@ -16,7 +16,7 @@ export const RECHECK_DAYS = 14;
 /** Re-read at least this often anyway, for restatements. */
 export const BACKSTOP_DAYS = 180;
 
-type Outcome = { status: "stored"; cik: string; statements: number } | { status: "failed"; cik: string; reason: string };
+type Outcome = { status: "stored"; cik: string; statements: number } | { status: "failed"; cik: string; reason: string; detail: string };
 
 /**
  * Whether to fetch a company's statements now. Each SEC response is several
@@ -89,7 +89,7 @@ export function syncStatementsHandler(deps: {
           return { status: "stored", cik, statements: await deps.statements.upsert(target.securityId, result.data, result) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
-          return { status: "failed", cik, reason: error.kind };
+          return { status: "failed", cik, reason: error.kind, detail: error.message };
         }
       });
       if (results[key]?.status === "failed" && results[key].reason === "rate_limited") limited = true;
