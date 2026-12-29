@@ -947,3 +947,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A general web search service: all the free ones need an account or, for Keenable's version without one, send what is being researched to an outside company under its terms, so that is ollie's to agree to. GDELT's free news index did not answer from a server in three tries. Reading a search engine's result pages breaks their terms.
 - **Trade-offs:** US-registered companies only. SEC does not document this address, so it can change; the tool then says so instead of giving nothing.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-134).
+
+## D-136 Orion keeps what other companies' US filings say about the ones ollie follows
+- **Decision:** A daily job searches the last week of US reports and announcements for the name of every held or watched company, reads the documents that match and stores who named it with the sentence, as a routine event with its link. No signal, score or alert comes from it.
+- **Why:** Customers, suppliers and rivals often say something first, and for ASX companies this needs none of the limited announcement credits. A test on 13 well-known companies over two separate weeks gave 13 mentions, one of them wrong (a product with the same name; now passed over).
+- **Alternatives:** Only searching when Claude researches (D-135): misses news between reports. A signal per mention: nobody has measured what one is worth.
+- **Trade-offs:** US filings only. Single-word names are matched strictly, so some mentions are missed. Companies named by more than ten filers a week are passed over. SEC's search sometimes fails; the week's overlap covers it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; builds on D-135).
+
+## D-137 Coming results are expected 52 weeks after last year's, and US results on the day they are announced
+- **Decision:** For a US company the calendar expects results on the day it announces them (an 8-K under item 2.02), read from the SEC filing lists Orion already stores, in place of the later deadline for the 10-K or 10-Q. Every expected date is last year's plus 52 weeks, so the weekday stays the same. A quarter with no announcement last year still shows the report's own date.
+- **Why:** The shares move when results are announced, up to 22 days before the report. Of 30 past US results, 52 weeks was right to the day for 15 and within a week for 29; the same calendar date was right for 1.
+- **Alternatives:** A paid earnings calendar (costs money). FMP's free one covers a few US companies and may not be kept.
+- **Trade-offs:** Still an expectation, and labelled so; a date ollie types in wins. The 52-week rule was measured on US companies only; for ASX companies it rests on the same habit of keeping the weekday.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

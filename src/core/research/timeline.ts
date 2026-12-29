@@ -80,7 +80,7 @@ const dateOf = (d: Date) => d.toISOString().slice(0, 10);
 /** "Insider trade: Form 4: ...". Announcements and filings go by their headline alone, since the source beside it says what they are. A title that already opens with its kind is not given it twice. */
 function eventTitle(e: OrionEvent): string {
   const title = readableTitle(e);
-  if (e.kind === "announcement" || e.kind === "filing") return title;
+  if (e.kind === "announcement" || e.kind === "filing" || e.source === "sec-mentions") return title;
   const kind = KIND_NAMES[e.kind] ?? "Event";
   return title.toLowerCase().startsWith(kind.toLowerCase()) ? title : `${kind}: ${title}`;
 }
