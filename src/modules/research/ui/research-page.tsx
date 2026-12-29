@@ -45,10 +45,10 @@ export function ResearchPage() {
       <div className="mt-6">
         <Section title="More about companies">
           <List label="More about companies">
-            <LinkRow href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
-            <LinkRow href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
-            <LinkRow href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
-            <LinkRow href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
+            <LinkRow opens href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
+            <LinkRow opens href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
+            <LinkRow opens href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
+            <LinkRow opens href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
           </List>
         </Section>
       </div>

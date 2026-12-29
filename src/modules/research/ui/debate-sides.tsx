@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Segments } from "@/lib/ui/segments";
 
 const SIDES = ["Bull rebuttal", "Bear reply"] as const;
@@ -12,6 +12,7 @@ const SIDES = ["Bull rebuttal", "Bear reply"] as const;
  */
 export function DebateSides({ label, bull, bear }: { label: string; bull: ReactNode; bear: ReactNode }) {
   const track = useRef<HTMLDivElement>(null);
+  const switcher = useRef<HTMLDivElement>(null);
   const [side, setSide] = useState(0);
 
   function show(i: number) {
@@ -21,9 +22,17 @@ export function DebateSides({ label, bull, bear }: { label: string; bull: ReactN
     el.scrollTo({ left: i * el.clientWidth, behavior: still ? "instant" : "smooth" });
   }
 
+  // The marker above moves with the finger, and the side leaving fades as it goes.
+  function follow({ currentTarget: el }: { currentTarget: HTMLDivElement }) {
+    const at = Math.min(1, Math.max(0, el.scrollLeft / Math.max(1, el.clientWidth)));
+    switcher.current?.style.setProperty("--slide", String(at));
+    el.style.setProperty("--slide", String(at));
+    setSide(Math.round(at));
+  }
+
   return (
     <div>
-      <div className="md:hidden">
+      <div ref={switcher} className="slides md:hidden">
         <Segments label={label} options={SIDES.map((name, i) => ({ id: String(i), label: name }))} value={String(side)} onChange={(i) => show(Number(i))} />
       </div>
       <div
@@ -31,11 +40,11 @@ export function DebateSides({ label, bull, bear }: { label: string; bull: ReactN
         tabIndex={0}
         role="region"
         aria-label={`${label}, side by side`}
-        onScroll={(e) => setSide(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}
+        onScroll={follow}
         className="mt-3 grid snap-x snap-mandatory grid-flow-col auto-cols-[100%] items-start overflow-x-auto overscroll-x-contain [scrollbar-width:none] md:mt-0 md:auto-cols-fr md:gap-6 md:overflow-visible"
       >
         {[bull, bear].map((content, i) => (
-          <div key={SIDES[i]} className="flex min-w-0 snap-start flex-col gap-3 leading-relaxed">
+          <div key={SIDES[i]} className="flex min-w-0 snap-start flex-col gap-3 leading-relaxed max-md:opacity-(--side)" style={{ "--side": i === 0 ? "calc(1 - var(--slide, 0) * 0.7)" : "calc(0.3 + var(--slide, 0) * 0.7)" } as CSSProperties}>
             <h3 className="hidden text-[0.84375rem] text-muted md:block">{SIDES[i]}</h3>
             {content}
           </div>

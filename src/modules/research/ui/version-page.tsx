@@ -1,4 +1,5 @@
 import { companyHref } from "@/lib/company-links";
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import { LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
@@ -150,7 +151,7 @@ function VersionView({
         back={{ href: companyHref(security.id, "research"), label: security.ticker }}
         title={
           <>
-            {security.name} <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
+            <CompanyGlide id={security.id} part="name" text={security.name} /> <span className="text-base font-normal text-muted">{security.exchange}: {security.ticker}</span>
           </>
         }
       >

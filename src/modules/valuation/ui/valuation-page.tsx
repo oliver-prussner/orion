@@ -1,3 +1,4 @@
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -158,7 +159,9 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
                 <Link href={`/valuation?version=${v.id}`} className="-mx-2 block rounded-lg px-2 py-3.5 text-[0.9375rem] leading-snug hover:bg-surface/60">
                   <span className="flex items-start justify-between gap-3">
                     <span className="min-w-0">
-                      <span className="block font-semibold">{v.securityName}</span>
+                      <span className="block font-semibold">
+                        <CompanyGlide id={v.securityId} part="name" text={v.securityName} />
+                      </span>
                       <span className="mt-0.5 block text-[0.84375rem] text-muted">
                         {v.exchangeCode}:{v.ticker}, version {v.versionNumber}, {shortDate(v.asOf)} {v.asOf.slice(0, 4)}
                       </span>

@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Movement between screens (D-074): the name of the row you tap slides to the title it opens (`Glide`, and `opens` on `LinkRow`), the line under a tab slides to the next one, every bar and column draws itself in, and the marker over a debate follows your finger. The browser does the moving now, so GSAP is gone and each screen loads about 71 KB less JavaScript.
 - 2026-12-29 The first search for new US companies no longer waits for the first Saturday of the month: `rank-universe` runs on any morning until it has found someone, then monthly, never twice within 21 days (D-048).
 - 2026-12-29 On Alerts and Settings, deleting a rule, news entry, date, device, passkey or Gmail key takes a second tap (`DeleteButton`), and the forms on Alerts keep what was typed when Orion refuses them (`ResultForm`).
 - 2026-12-29 The offline page reopens Orion reliably: it asks Orion every two seconds until it answers. Before, it tried once on the phone's "online" signal and stayed up if that came too early (`public/offline.html`).
