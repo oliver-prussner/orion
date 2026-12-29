@@ -25,6 +25,7 @@ import {
 } from "@/core/finance";
 import { toLedgerEvents } from "@/core/portfolio";
 import { RESOLUTION_PRICE_WINDOW_DAYS } from "@/core/predictions";
+import { fullDate } from "@/lib/ui/dates";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -75,8 +76,8 @@ function lastOnOrBefore(closes: readonly StoredClose[], date: PlainDate): Stored
 function totalReturn(closes: readonly StoredClose[], actions: readonly StoredCorporateAction[], from: PlainDate, today: PlainDate, withDividends: boolean) {
   const start = lastOnOrBefore(closes, from);
   const end = lastOnOrBefore(closes, today);
-  if (!start || compareDates(start.date, addDays(from, -RESOLUTION_PRICE_WINDOW_DAYS)) < 0) return { error: `no stored close in the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${from}` };
-  if (!end || compareDates(end.date, from) <= 0) return { error: "no close after the decision yet" };
+  if (!start || compareDates(start.date, addDays(from, -RESOLUTION_PRICE_WINDOW_DAYS)) < 0) return { error: `no price from the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${fullDate(from)}` };
+  if (!end || compareDates(end.date, from) <= 0) return { error: "no price after the decision yet" };
   const unique = [...new Map(actions.map((a) => [`${a.type}:${a.exDate}`, a])).values()];
   const v = realisedValuePerShare(
     end.close,
@@ -145,15 +146,15 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
 
   const rows: DecisionScoreRow[] = decisions.map((decision) => {
     const security = label(decision.securityId);
-    if (!benchmarkId) return { decision, security, status: "waiting", reason: "No benchmark set on an account." };
+    if (!benchmarkId) return { decision, security, status: "waiting", reason: "no benchmark set on an account" };
     const from = decision.decidedOn as PlainDate;
     // Dividends count on both sides or on neither (D-122).
     const withDividends = [decision.securityId, benchmarkId].every((id) => dividendsKnown(read.get(id), from, today));
     const s = totalReturn(closesOf(decision.securityId), actionsOf(decision.securityId), from, today, withDividends);
-    if ("error" in s) return { decision, security, status: "waiting", reason: `${security}: ${s.error}.` };
+    if ("error" in s) return { decision, security, status: "waiting", reason: `${s.error}` };
     const b = totalReturn(closesOf(benchmarkId), actionsOf(benchmarkId), from, s.to, withDividends);
     const costs = costsFor(decision);
-    if ("error" in b) return { decision, security, status: "waiting", reason: `Benchmark ${label(benchmarkId)}: ${b.error}.` };
+    if ("error" in b) return { decision, security, status: "waiting", reason: `${b.error} for the benchmark, ${label(benchmarkId)}` };
     return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value, total(costs)), costs };
   });
   const scored = rows.flatMap((r) => (r.status === "scored" ? [{ action: r.decision.action, helped: r.score.helped, helpedNet: r.score.helpedNet, excessReturn: r.score.excessReturn }] : []));

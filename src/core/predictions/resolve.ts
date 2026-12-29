@@ -122,11 +122,11 @@ export function resolvePrediction(p: PredictionToResolve, today: PlainDate, fact
   if (compareDates(today, p.resolvesOn) < 0) return { status: "waiting", reason: `Resolves on ${p.resolvesOn}.` };
   const close = facts.close;
   if (!close || compareDates(close.date, p.resolvesOn) > 0 || compareDates(close.date, addDays(p.resolvesOn, -RESOLUTION_PRICE_WINDOW_DAYS)) < 0) {
-    return { status: "waiting", reason: `No stored close in the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${p.resolvesOn}.` };
+    return { status: "waiting", reason: `No price from the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${p.resolvesOn}.` };
   }
   const currency = p.prediction.currency;
   const startPrice = p.prediction.price;
-  if (close.currency !== currency) return { status: "waiting", reason: `The stored close is in ${close.currency}, the prediction in ${currency}.` };
+  if (close.currency !== currency) return { status: "waiting", reason: `The latest price is in ${close.currency}, the prediction in ${currency}.` };
 
   const allRead = facts.read !== undefined && compareDates(facts.read.from, addDays(p.madeOn, 1)) <= 0 && compareDates(facts.read.to, close.date) >= 0;
   if (!allRead && compareDates(today, addDays(p.resolvesOn, DIVIDENDS_WAIT_DAYS)) < 0) return { status: "waiting", reason: `Waiting for the dividends up to ${close.date} to be read.` };

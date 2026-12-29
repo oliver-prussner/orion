@@ -237,7 +237,7 @@ function DecisionDetail({ row }: { row: DecisionScoreRow }) {
       </p>
       {row.status === "scored" && row.score.friction && row.score.helpedNet !== row.score.helped && <p>{verdict(row.score.helpedNet)} once costs are counted.</p>}
       {decision.gateOverrideReason && <p>Buy checks overridden: {decision.gateOverrideReason}</p>}
-      <Link href={companyHref(decision.securityId, "decisions")} className="self-start font-semibold underline">
+      <Link href={companyHref(decision.securityId, "decisions")} className="tap self-start font-semibold underline">
         See the decision
       </Link>
     </div>

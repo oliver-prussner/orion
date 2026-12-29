@@ -53,7 +53,7 @@ describe("scoreEvidence (D-084)", () => {
       template: OPPORTUNITY_CURRENT,
       run: null,
       draft: null,
-      measured: { inputs: {}, gaps: { excess_return_3y: "Set a required return in your investment policy.", price_to_200d: "Only 40 stored closes; 200 needed for the average.", bear_loss: "No valuation yet." } },
+      measured: { inputs: {}, gaps: { excess_return_3y: "Set a required return in your investment policy.", price_to_200d: "Only 40 days of prices so far; 200 needed for the average.", bear_loss: "No valuation yet." } },
     });
     expect([filler(e, "excess_return_3y"), filler(e, "price_to_200d"), filler(e, "bear_loss")]).toEqual(["ollie", "orion", "claude_research"]);
   });

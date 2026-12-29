@@ -98,7 +98,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   // The 200-day average needs only prices.
   const recent = [...closes].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)).slice(0, MOVING_AVERAGE_DAYS);
   if (!latestClose) gaps.price_to_200d = "No stored price yet.";
-  else if (recent.length < MOVING_AVERAGE_DAYS) gaps.price_to_200d = `Only ${recent.length} stored closes; ${MOVING_AVERAGE_DAYS} needed for the average.`;
+  else if (recent.length < MOVING_AVERAGE_DAYS) gaps.price_to_200d = `Only ${recent.length} days of prices so far; ${MOVING_AVERAGE_DAYS} needed for the average.`;
   else {
     const average = recent.reduce((s, c) => s.plus(c.close), toDecimal(0)).dividedBy(MOVING_AVERAGE_DAYS);
     inputs.price_to_200d = {
@@ -126,7 +126,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
 
   // How easily the shares trade, against the most ollie's policy lets them put in one company.
   const month = [...trading.days].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, LIQUIDITY_DAYS);
-  if (month.length < LIQUIDITY_DAYS) gaps.liquidity_multiple = `Only ${month.length} stored closes with the day's volume; ${LIQUIDITY_DAYS} needed.`;
+  if (month.length < LIQUIDITY_DAYS) gaps.liquidity_multiple = `Only ${month.length} days with a price and the number of shares traded; ${LIQUIDITY_DAYS} needed.`;
   else if ("gap" in trading.position) gaps.liquidity_multiple = trading.position.gap;
   else {
     const daily = month.reduce((s, d) => s.plus(d.close.times(d.volume)), toDecimal(0)).dividedBy(LIQUIDITY_DAYS);

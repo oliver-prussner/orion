@@ -105,7 +105,7 @@ describe("evaluatePriceMove", () => {
 
   it("reports insufficient data and rejects bad input", () => {
     expect(evaluatePriceMove(rule, []).status).toBe("insufficient_data");
-    expect(evaluatePriceMove(rule, [c("2026-12-15", "1")]).reason).toBe("No stored close on or before 2026-12-14 to compare with.");
+    expect(evaluatePriceMove(rule, [c("2026-12-15", "1")]).reason).toBe("No price from 2026-12-14 or earlier to compare with.");
     expect(() => evaluatePriceMove(rule, [c("2026-12-15", "1"), c("2026-12-14", "1")])).toThrow(/date order/);
     expect(() => evaluatePriceMove({ ...rule, lookbackDays: 0 }, [])).toThrow(/Look-back/);
     expect(() => evaluatePriceMove({ ...rule, threshold: toDecimal("0") }, [])).toThrow(/above zero/);
