@@ -1,6 +1,8 @@
 "use client";
 
+import { codeKeys } from "@/lib/ui/code-keys";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { addItemAction, createWatchlistAction, importAction, updateItemAction, type FormState, type ImportState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -50,7 +52,7 @@ export function AddItemForm({ watchlistId }: { watchlistId: string }) {
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Code
-        <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-full uppercase`} />
+        <input name="code" {...codeKeys} required maxLength={6} placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-full uppercase`} />
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Company name
@@ -80,9 +82,9 @@ export function AddItemForm({ watchlistId }: { watchlistId: string }) {
 }
 
 export function ItemEditForm({ id, ticker, note, entryPrice, targetPrice }: { id: string; ticker: string; note: string | null; entryPrice: string | null; targetPrice: string | null }) {
-  const [state, action, pending] = useActionState(updateItemAction, INITIAL);
+  const { state, pending, form } = useKeptForm(updateItemAction, INITIAL, { clear: false });
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <form {...form} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="id" value={id} />
       <label className="flex flex-col max-sm:w-full gap-1 text-xs">
         Note

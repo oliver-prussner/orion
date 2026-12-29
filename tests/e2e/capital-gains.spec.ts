@@ -23,10 +23,18 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
     if (company) await account.getByLabel("Company name").fill(company);
     await account.getByRole("button", { name: "Add transaction" }).click();
   };
+  // A refused entry keeps what was typed, the type included; a saved one starts again.
+  await trade("sell", "2024-01-10", "100", "10");
+  await expect(account.getByText(`${code} is not in Orion yet`)).toBeVisible();
+  await expect(account.getByLabel("Type")).toHaveValue("sell");
+  await expect(account.getByLabel("ASX code")).toHaveValue(code);
+  await expect(account.getByLabel("Units")).toHaveValue("100");
   // 100 bought on 2024-01-10, 40 sold on 2025-03-03 at 12: an 80 gain, held over 12 months (FY2025).
   await trade("buy", "2024-01-10", "100", "10", "CAPITAL GAINS TEST LTD");
   await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);
+  await expect(account.getByLabel("Units")).toHaveValue("");
   await trade("sell", "2025-03-03", "40", "12");
+  await expect(account.getByLabel("Type")).toHaveValue("buy");
   await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(2);
   // 10 more bought 330 days ago: qualify for the discount in 36 days.
   await trade("buy", daysAgo(330), "10", "10");

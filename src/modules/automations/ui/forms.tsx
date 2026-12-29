@@ -1,5 +1,6 @@
 "use client";
 
+import { codeKeys } from "@/lib/ui/code-keys";
 import { useState } from "react";
 import { ResultForm, type FormResult } from "@/lib/ui/result-form";
 import { createAutomationAction } from "./actions";
@@ -94,7 +95,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
         ) : target === "all" ? null : target === "security" ? (
           <label className={label}>
             ASX code
-            <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} uppercase`} />
+            <input name="code" {...codeKeys} required maxLength={6} placeholder="e.g. BHP" className={`${input} uppercase`} />
           </label>
         ) : (
           <label className={label}>

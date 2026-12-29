@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { publishAction, type PublishState } from "./actions";
 
 const INITIAL: PublishState = { status: "idle", message: "" };
@@ -18,9 +18,9 @@ export function PublishForm({
   defaultReviewDueOn: string;
   reviewReason: string;
 }) {
-  const [state, action, pending] = useActionState(publishAction, INITIAL);
+  const { state, pending, form } = useKeptForm(publishAction, INITIAL);
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} className="flex flex-col gap-3">
       <input type="hidden" name="versionId" value={versionId} />
       {needsChangeSummary && (
         <label className="flex flex-col gap-1 text-[0.9375rem]">

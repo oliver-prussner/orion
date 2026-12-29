@@ -1,7 +1,9 @@
 "use client";
 
+import { codeKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { statementsImportAction, statementsTemplateAction, type StatementsImportState, type StatementsTemplateState } from "./statements-actions";
 import { FIELD, QUIET_BUTTON } from "./field";
 import { PreviewTable } from "./statements-preview-table";
@@ -11,7 +13,7 @@ const IMPORT_INITIAL: StatementsImportState = { status: "idle", message: "" };
 
 /** Step 1: instructions for copying a company's statements in a Claude chat. */
 export function StatementsTemplateForm() {
-  const [state, action, pending] = useActionState(statementsTemplateAction, TEMPLATE_INITIAL);
+  const { state, pending, form } = useKeptForm(statementsTemplateAction, TEMPLATE_INITIAL, { clear: false });
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -22,7 +24,7 @@ export function StatementsTemplateForm() {
 
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} aria-label="Make statements instructions" className="grid grid-cols-2 items-end gap-3" onSubmit={() => setCopied(false)}>
+      <form {...form} aria-label="Make statements instructions" className="grid grid-cols-2 items-end gap-3" onSubmit={(e) => (setCopied(false), form.onSubmit(e))}>
         <label className="flex flex-col gap-1 text-sm">
           Exchange
           <select name="exchange" defaultValue="ASX" className={FIELD}>
@@ -33,7 +35,7 @@ export function StatementsTemplateForm() {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Code
-          <input name="code" required maxLength={10} placeholder="WA1" className={`${FIELD} uppercase placeholder:normal-case`} />
+          <input name="code" {...codeKeys} required maxLength={10} placeholder="WA1" className={`${FIELD} uppercase placeholder:normal-case`} />
         </label>
         <label className="col-span-2 flex flex-col gap-1 text-sm">
           Company name

@@ -1,5 +1,6 @@
 "use client";
 
+import { codeKeys } from "@/lib/ui/code-keys";
 import { useActionState } from "react";
 import { createComparisonAction, type FormState } from "./actions";
 
@@ -42,7 +43,7 @@ export function CreateComparisonForm({ choices = [] }: { choices?: CompanyChoice
       ))}
       <label className="flex flex-col gap-1 text-sm">
         Companies
-        <input name="companies" maxLength={400} defaultValue={state.values?.companies} placeholder="e.g. BHP, RIO, NYSE:FCX" className={FIELD} />
+        <input name="companies" {...codeKeys} maxLength={400} defaultValue={state.values?.companies} placeholder="e.g. BHP, RIO, NYSE:FCX" className={FIELD} />
         <span className="text-xs text-muted">Two to ten in all, tapped or typed. A bare code is ASX; put NYSE: or NASDAQ: before a US one. The first company sets the financial years.</span>
       </label>
       <label className="flex flex-col gap-1 text-sm">

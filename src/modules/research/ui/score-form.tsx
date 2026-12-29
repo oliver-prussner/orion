@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import type { JournalState } from "./journal-actions";
 import { scoreOpportunityAction, scoreQualityAction } from "./score-actions";
 
@@ -51,9 +52,9 @@ export function QualityScoreForm({
   /** The connector draft the starting values came from, marked used when the score is saved. */
   draftId?: string;
 }) {
-  const [state, action, pending] = useActionState(kind === "quality" ? scoreQualityAction : scoreOpportunityAction, INITIAL);
+  const { state, pending, form } = useKeptForm(kind === "quality" ? scoreQualityAction : scoreOpportunityAction, INITIAL, { clear: false });
   const [templateId, setTemplateId] = useState(initialTemplate);
-  // Controlled so a refused score keeps what was typed (a form action resets the form).
+  // Controlled so a refused score keeps what was typed.
   const [values, setValues] = useState<ScoreFormDefaults>(defaults);
   const template = templates.find((t) => t.id === templateId) ?? templates[0]!;
   const v = (name: string) => values[templateId]?.[name] ?? "";
@@ -61,7 +62,7 @@ export function QualityScoreForm({
   const pillars = [...new Set(template.fields.map((f) => f.pillar))];
 
   return (
-    <form action={action} aria-label={kind === "quality" ? "Score quality" : "Score opportunity"} className="flex flex-col gap-3">
+    <form {...form} aria-label={kind === "quality" ? "Score quality" : "Score opportunity"} className="flex flex-col gap-3">
       <input type="hidden" name="securityId" value={securityId} />
       {draftId && <input type="hidden" name="draftId" value={draftId} />}
       <label className={templates.length > 1 ? "flex flex-col gap-1 text-sm" : "sr-only"}>

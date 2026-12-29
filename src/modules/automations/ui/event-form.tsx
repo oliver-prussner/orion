@@ -1,3 +1,4 @@
+import { codeKeys } from "@/lib/ui/code-keys";
 import { ResultForm } from "@/lib/ui/result-form";
 import { addEventAction } from "./event-actions";
 import { EVENT_CATEGORY_LABELS } from "./event-labels";
@@ -11,7 +12,7 @@ export function NewEventForm() {
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         <label className={label}>
           ASX code
-          <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} uppercase`} />
+          <input name="code" {...codeKeys} required maxLength={6} placeholder="e.g. BHP" className={`${input} uppercase`} />
         </label>
         <label className={label}>
           Released

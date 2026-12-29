@@ -1,3 +1,4 @@
+import { codeKeys } from "@/lib/ui/code-keys";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -255,7 +256,7 @@ function StartForm() {
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm md:w-40">
         Code
-        <input name="code" required maxLength={6} autoComplete="off" placeholder="BHP" className={`${INPUT} uppercase`} />
+        <input name="code" {...codeKeys} required maxLength={6} placeholder="BHP" className={`${INPUT} uppercase`} />
       </label>
       <button type="submit" className="btn-primary col-span-full">
         Open valuation

@@ -1,13 +1,15 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { inboxNoteAction, type InboxNoteState } from "./actions";
+
+const INITIAL: InboxNoteState = { status: "idle", message: "" };
 
 /** Import-or-dismiss controls for one contract note from Gmail. */
 export function InboxNoteForm({ documentId, label, accounts, readable }: { documentId: string; label: string; accounts: { id: string; name: string }[]; readable: boolean }) {
-  const [state, action, pending] = useActionState<InboxNoteState, FormData>(inboxNoteAction, { status: "idle", message: "" });
+  const { state, pending, form } = useKeptForm(inboxNoteAction, INITIAL, { clear: false });
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2 text-sm" aria-label={`Contract note ${label}`}>
+    <form {...form} className="flex flex-wrap items-center gap-2 text-sm" aria-label={`Contract note ${label}`}>
       <input type="hidden" name="documentId" value={documentId} />
       {readable && accounts.length > 0 && (
         <>

@@ -1,3 +1,4 @@
+import { searchKeys } from "@/lib/ui/code-keys";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -34,7 +35,7 @@ export function ResearchPage() {
       <form action="/research/search" role="search" aria-label="Find a company" className="mt-4 flex items-end gap-3">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
           Find a company by code or name
-          <input name="q" type="search" maxLength={60} placeholder="e.g. BHP" className="w-full rounded border border-border bg-transparent px-2 py-1.5" />
+          <input name="q" {...searchKeys} type="search" maxLength={60} placeholder="e.g. BHP" className="w-full rounded border border-border bg-transparent px-2 py-1.5" />
         </label>
         <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
           Search
