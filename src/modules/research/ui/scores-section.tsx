@@ -16,6 +16,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { factorValue } from "@/core/research/factor-value";
+import { factorName, gapReason, measuredReason, withoutClaimMarks } from "@/core/research/factor-words";
 import { verdictTitle } from "@/core/research/opportunity-words";
 import { proposalFormValues } from "@/core/research/score-templates";
 import { discardScoreDraftAction } from "./score-actions";
@@ -137,6 +138,9 @@ function DraftCard({ securityId, title, id, asks, draft }: { securityId: string;
   );
 }
 
+/** A form field with its plain name. */
+const named = <T extends { readonly key: string; readonly label: string }>(f: T): T => ({ ...f, label: factorName(f.key, f.label) });
+
 function lowerFirst(text: string): string {
   return text.charAt(0).toLowerCase() + text.slice(1);
 }
@@ -178,13 +182,13 @@ function Pillar({ pillar: p, run, drafted = false }: { pillar: ScoreRun["pillars
             return (
               <li key={f.key} className="border-l-2 border-border pl-3">
                 <span className="flex items-baseline justify-between gap-3">
-                  <span>{f.label}</span>
+                  <span>{factorName(f.key, f.label)}</span>
                   <span className={`shrink-0 ${f.status === "missing" ? "text-muted" : "figure"}`}>{f.status === "missing" ? STATUS_LABELS.missing : `${Number(f.score).toFixed(1)} of 10`}</span>
                 </span>
                 {f.status !== "missing" && (
                   <span className="mt-0.5 block text-muted">
                     {drafted && f.status === "judged" ? "Claude's judgement" : (STATUS_LABELS[f.status] ?? f.status)}
-                    {input?.kind === "rubric" ? `: ${datesInWords(input.reason, run.asOf)}` : input ? `: ${factorValue(f.key, input.value)}. ${datesInWords(input.source, run.asOf)}` : ""}
+                    {input?.kind === "rubric" ? `: ${datesInWords(withoutClaimMarks(input.reason), run.asOf)}` : input ? `: ${factorValue(f.key, input.value)}${input.period ? ` (${input.period})` : ""}. ${datesInWords(measuredReason(input.source), run.asOf)}` : ""}
                   </span>
                 )}
               </li>
@@ -238,14 +242,14 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
   const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
-  const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
+  const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields.map(named) }));
   // Which quality template fits, from the sector and whether revenue is reported; a suggestion the form can change.
   const suggestion = suggestQualityTemplate(sectors.get(securityId) ?? null, latestAnnualRevenue(statements));
   const suggestedLabel = suggestion ? templates.find((t) => t.id === suggestion.templateId)?.label : undefined;
   const opportunityTemplate = describeOpportunityTemplate();
   const pick = opportunity[0] ? await loadPickPrice(db, userId, securityId, today, opportunity[0]) : null;
   const gaps = Object.entries(facts.gaps);
-  const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
+  const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, factorName(f.key, f.label)] as const));
   return (
     <section id="scores" aria-label="Scores" className="flex scroll-mt-4 flex-col gap-7">
       <Halves flush>
@@ -259,7 +263,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
       />
       <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} draft={proposed.runs.opportunity} />
       </Halves>
-      <EvidenceGaps securityId={securityId} scores={[evidence.quality, evidence.opportunity]} />
+      <EvidenceGaps securityId={securityId} today={today} scores={[evidence.quality, evidence.opportunity]} />
       <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>
@@ -291,7 +295,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
             <ul aria-label="Factors Orion cannot measure yet" className="list-disc pl-5 text-xs text-muted">
               {gaps.map(([key, why]) => (
                 <li key={key}>
-                  {fieldLabel.get(key) ?? key}: {datesInWords(why, today)}
+                  {fieldLabel.get(key) ?? key}: {datesInWords(gapReason(why), today)}
                 </li>
               ))}
             </ul>
@@ -299,7 +303,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
           <QualityScoreForm
             kind="opportunity"
             securityId={securityId}
-            templates={[{ id: opportunityTemplate.id, label: opportunityTemplate.label, fields: opportunityTemplate.fields }]}
+            templates={[{ id: opportunityTemplate.id, label: opportunityTemplate.label, fields: opportunityTemplate.fields.map(named) }]}
             defaults={withDraft(defaultsFrom(opportunity), opportunityDraft)}
             initialTemplate={opportunityTemplate.id}
             draftId={opportunityDraft?.id}

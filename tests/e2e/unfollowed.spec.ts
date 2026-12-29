@@ -86,7 +86,7 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(scored).toContainText("Draft. It counts once you accept it.");
   await scored.getByRole("list", { name: "Opportunity, part by part" }).getByText("Catalysts and timing").click();
   await expect(scored).toContainText("Claude's judgement: Made-up.");
-  await expect(page.getByRole("region", { name: "What's missing" })).toContainText("That becomes 85% once everything ready is saved.");
+  await expect(page.getByRole("region", { name: "What's missing" })).toContainText("That becomes 85% once you accept what is ready.");
   expect((await (await axeBuilder(page)).analyze()).violations).toEqual([]);
 
   // One press puts it on a watchlist, and it moves out of the section.

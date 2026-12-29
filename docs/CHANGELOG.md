@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The Scores tab names each fact in plain words ("Operating profit against interest owed", not "EBIT / interest expense"), says which years a figure covers and leaves out claim numbers. "What's missing" says each reason once, with its facts under it, instead of repeating it for every fact (`factor-words.ts`; templates and stored scores keep their exact labels).
 - 2026-12-29 The briefing says why Orion found a company in the same plain words as Discover, and both say "Free cash flow 128.6% of profit", "Sales grew 115.1% in the latest year" and "Little or no debt" instead of ratio names. News that makes a valuation out of date is named by its readable headline, without the code at the end.
 - 2026-12-29 Alerts, insider trades and score reasons in plain words: "Its quarterly report will be late (NT 10-Q). Announced 4 Dec", "sold 30,463 shares for about US$3.9 million under a plan set in advance", "About $101,138,514 traded a day" (`readableSignal`, `readableTitle`, `opportunity-inputs.ts`). Stored alerts are only reworded when shown.
 - 2026-12-29 The search for new US companies counts what they owe on finance leases as debt too (D-153), from its next run.
