@@ -301,8 +301,8 @@ const listWatchlists = defineTool({
   readOnly: true,
   async run(ctx) {
     const repo = watchlistsRepository(ctx.db, ctx.userId);
-    const lists = await repo.listWatchlists();
-    const withItems = await Promise.all(lists.map(async (l) => ({ list: l, items: await repo.listItems(l.id) })));
+    const [lists, all] = await Promise.all([repo.listWatchlists(), repo.listAllItems()]);
+    const withItems = lists.map((l) => ({ list: l, items: all.filter((i) => i.item.watchlistId === l.id) }));
     const ids = [...new Set(withItems.flatMap((w) => w.items.map((i) => i.security.id)))];
     const [closes, scores, expected, policy] = await Promise.all([
       pricesRepository(ctx.db).latestCloses(ids, today(ctx)),

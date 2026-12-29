@@ -244,22 +244,24 @@ export async function watchlistRows(deps: WatchlistReadDeps, watchlistId: string
   const items = await deps.watchlists.listItems(watchlistId);
   if (items.length === 0) return [];
   const ids = [...new Set(items.map((v) => v.security.id))];
-  const latest = await deps.prices.latestCloses(ids);
 
   // One price lookup per distinct "added on" date, not per item.
   const byDate = new Map<string, WatchlistItemView[]>();
   for (const v of items) byDate.set(v.item.addedOn, [...(byDate.get(v.item.addedOn) ?? []), v]);
+  const [latest, added, research, theses, valuations] = await Promise.all([
+    deps.prices.latestCloses(ids),
+    Promise.all([...byDate].map(async ([date, group]) => ({ group, closes: await deps.prices.latestCloses([...new Set(group.map((v) => v.security.id))], plainDate(date)) }))),
+    deps.researchStatus?.(ids) ?? null,
+    deps.theses?.(ids) ?? null,
+    deps.valuations?.(ids) ?? null,
+  ]);
   const whenAdded = new Map<string, StoredClose>();
-  for (const [date, group] of byDate) {
-    const closes = await deps.prices.latestCloses([...new Set(group.map((v) => v.security.id))], plainDate(date));
+  for (const { group, closes } of added) {
     for (const v of group) {
       const close = closes.get(v.security.id);
       if (close) whenAdded.set(v.item.id, close);
     }
   }
-  const research = deps.researchStatus ? await deps.researchStatus(ids) : null;
-  const theses = deps.theses ? await deps.theses(ids) : null;
-  const valuations = deps.valuations ? await deps.valuations(ids) : null;
   return buildRows(items, latest, whenAdded, research, theses, valuations);
 }
 

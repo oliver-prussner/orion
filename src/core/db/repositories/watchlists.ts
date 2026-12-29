@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNotNull, or } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNotNull, or, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities, transactions, watchlistItems, watchlists } from "../schema";
@@ -59,6 +59,16 @@ export function watchlistsRepository(db: Database, userId: string) {
   async function ownList(tx: Database, id: string): Promise<WatchlistRow | null> {
     const [row] = await tx.select().from(watchlists).where(and(eq(watchlists.userId, userId), eq(watchlists.id, id)));
     return row ?? null;
+  }
+
+  function itemViews(which?: SQL): Promise<WatchlistItemView[]> {
+    return db
+      .select({ item: watchlistItems, security: securities, exchangeCode: exchanges.code })
+      .from(watchlistItems)
+      .innerJoin(securities, eq(securities.id, watchlistItems.securityId))
+      .innerJoin(exchanges, eq(exchanges.id, securities.exchangeId))
+      .where(and(eq(watchlistItems.userId, userId), which))
+      .orderBy(asc(watchlistItems.createdAt), asc(watchlistItems.id));
   }
 
   return {
@@ -180,14 +190,12 @@ export function watchlistsRepository(db: Database, userId: string) {
 
     /** The items of one of the user's watchlists, oldest first, with each security and its exchange. */
     async listItems(watchlistId: string): Promise<WatchlistItemView[]> {
-      const rows = await db
-        .select({ item: watchlistItems, security: securities, exchangeCode: exchanges.code })
-        .from(watchlistItems)
-        .innerJoin(securities, eq(securities.id, watchlistItems.securityId))
-        .innerJoin(exchanges, eq(exchanges.id, securities.exchangeId))
-        .where(and(eq(watchlistItems.userId, userId), eq(watchlistItems.watchlistId, watchlistId)))
-        .orderBy(asc(watchlistItems.createdAt), asc(watchlistItems.id));
-      return rows;
+      return itemViews(eq(watchlistItems.watchlistId, watchlistId));
+    },
+
+    /** The items of every watchlist in one read, oldest first; `item.watchlistId` says which list. */
+    async listAllItems(): Promise<WatchlistItemView[]> {
+      return itemViews();
     },
   };
 }

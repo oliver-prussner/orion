@@ -103,7 +103,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   if (!security) notFound();
 
   const journal = journalRepository(db, user.id);
-  const [report, theses, decisions, notes, bearCases, policy] = await Promise.all([
+  const [report, theses, decisions, notes, bearCases, policy, coverage, [proposedThesis]] = await Promise.all([
     researchRepository(db, user.id)
       .listReports()
       .then((all) => all.find((r) => r.security.id === securityId) ?? null),
@@ -112,9 +112,14 @@ async function SecurityContent({ params, searchParams }: PageProps) {
     journal.notes(securityId),
     bearCasesRepository(db, user.id).list(securityId),
     investmentPolicyRepository(db, user.id).current(),
+    coverageRepository(db, user.id).forSecurity(securityId),
+    thesisDraftsRepository(db, user.id).pending(securityId),
   ]);
-  const coverage = await coverageRepository(db, user.id).forSecurity(securityId);
-  const debates = await bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id));
+  const current = theses[0] ?? null;
+  const [debates, latestChecks] = await Promise.all([
+    bearCaseDebatesRepository(db, user.id).latestPublishedByBearCase(bearCases.map((b) => b.id)),
+    current ? thesisChecksRepository(db, user.id).latest([current.id]) : null,
+  ]);
   const bearCaseMaxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const versions = report?.versions ?? [];
   const published = versions.find((v) => v.status === "published") ?? null;
@@ -123,10 +128,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
     publishedVersionId: published?.id ?? null,
     publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${fullDate(published.asOf)})` : null,
   };
-  const current = theses[0] ?? null;
-  const checks = current ? (await thesisChecksRepository(db, user.id).latest([current.id])).get(current.id) : undefined;
+  const checks = current ? latestChecks?.get(current.id) : undefined;
   const structure = current ? thesisState(current.pillars, checks) : null;
-  const [proposedThesis] = await thesisDraftsRepository(db, user.id).pending(securityId);
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const versionLabel = (id: string | null) => {
     const v = versions.find((x) => x.id === id);

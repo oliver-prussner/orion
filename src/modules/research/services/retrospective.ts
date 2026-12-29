@@ -89,8 +89,9 @@ export async function loadForecastAccuracy(db: Db, userId: string): Promise<{ ro
   const latest = await valuationsRepository(db, userId).listLatest();
   const all: ForecastComparison[] = [];
   const rows: ForecastAccuracyRow[] = [];
-  for (const v of latest) {
-    const view = await loadRetrospective(db, userId, v.securityId);
+  const views = await Promise.all(latest.map((v) => loadRetrospective(db, userId, v.securityId)));
+  for (const [i, v] of latest.entries()) {
+    const view = views[i]!;
     const comparisons = view.versions.filter((x) => x.correctedBy === null).flatMap((x) => x.comparisons);
     all.push(...comparisons);
     rows.push({ securityId: v.securityId, security: `${v.exchangeCode}:${v.ticker}`, summary: summariseAccuracy(comparisons) });

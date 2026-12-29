@@ -50,11 +50,9 @@ async function Content() {
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
 
-  const snapshot = await portfolioSnapshot(db, user.id, today);
+  const [snapshot, items] = await Promise.all([portfolioSnapshot(db, user.id, today), watchlistsRepository(db, user.id).listAllItems()]);
   const held = new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
-  const watchlists = watchlistsRepository(db, user.id);
-  const lists = await watchlists.listWatchlists();
-  const watched = (await Promise.all(lists.map((l) => watchlists.listItems(l.id)))).flat().map((v) => v.security.id);
+  const watched = items.map((v) => v.security.id);
   const ids = [...new Set([...held, ...watched])];
   if (ids.length === 0) return <div className="mt-6"><Empty>Nothing to rank yet. Add trades or put a company on your watchlist first.</Empty></div>;
 

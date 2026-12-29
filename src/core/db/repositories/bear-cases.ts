@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, max } from "drizzle-orm";
+import { and, desc, eq, inArray, max, type SQL } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { BearCaseArgument, BearCaseVerdict } from "@/core/research/bear-case-file";
 import type { ResearchSource } from "@/core/research/report-file";
@@ -53,6 +53,16 @@ const startOfDayUtc = (isoDate: string) => new Date(`${isoDate}T00:00:00Z`);
  * Published bear cases are immutable (database triggers).
  */
 export function bearCasesRepository(db: Database, userId: string) {
+  async function latestOf(securityIds: readonly string[], status: BearCaseRow["status"], newestFirst: SQL): Promise<Map<string, BearCaseRow>> {
+    if (securityIds.length === 0) return new Map();
+    const rows = await db
+      .selectDistinctOn([bearCases.securityId])
+      .from(bearCases)
+      .where(and(eq(bearCases.userId, userId), inArray(bearCases.securityId, [...securityIds]), eq(bearCases.status, status)))
+      .orderBy(bearCases.securityId, newestFirst);
+    return new Map(rows.map((r) => [r.securityId, r]));
+  }
+
   return {
     async findByFileHash(fileSha256: string): Promise<BearCaseRow | null> {
       const [row] = await db.select().from(bearCases).where(and(eq(bearCases.userId, userId), eq(bearCases.fileSha256, fileSha256)));
@@ -146,6 +156,16 @@ export function bearCasesRepository(db: Database, userId: string) {
         .from(bearCases)
         .where(and(eq(bearCases.userId, userId), eq(bearCases.securityId, securityId)))
         .orderBy(desc(bearCases.versionNumber));
+    },
+
+    /** The newest published bear case of each of these securities, in one read. A security with none is absent. */
+    async latestPublishedOf(securityIds: readonly string[]): Promise<Map<string, BearCaseRow>> {
+      return latestOf(securityIds, "published", desc(bearCases.publishedAt));
+    },
+
+    /** The newest draft bear case of each of these securities, in one read. A security with none is absent. */
+    async latestDraftsOf(securityIds: readonly string[]): Promise<Map<string, BearCaseRow>> {
+      return latestOf(securityIds, "draft", desc(bearCases.versionNumber));
     },
 
     async get(id: string): Promise<BearCaseView | null> {

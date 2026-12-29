@@ -108,6 +108,16 @@ export function portfolioRepository(db: Database, userId: string) {
         .orderBy(asc(transactions.tradeDate), asc(transactions.createdAt), asc(transactions.id));
     },
 
+    /** Every account's transactions in one read, each account's in ledger order. */
+    async listTransactionsByAccount(): Promise<Map<string, TransactionRow[]>> {
+      const rows = await db
+        .select()
+        .from(transactions)
+        .where(eq(transactions.userId, userId))
+        .orderBy(asc(transactions.tradeDate), asc(transactions.createdAt), asc(transactions.id));
+      return Map.groupBy(rows, (r) => r.accountId);
+    },
+
     /** Buy transactions of one security across the user's accounts, oldest first (bias checks, #197). */
     async buysOfSecurity(securityId: string): Promise<TransactionRow[]> {
       return db
