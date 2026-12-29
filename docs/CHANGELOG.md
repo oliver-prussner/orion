@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The search for new US companies counts what they owe on finance leases as debt too (D-153), from its next run.
 - 2026-12-29 What a US company owes on finance leases is read from its accounts and counts as debt in net debt, return on capital, scores and new valuations (D-153). Nutex owed US$276m that way beside US$43m of borrowings, and Microsoft US$67bn.
 - 2026-12-29 Why Orion found a company reads in plain words: "Ranked 4 of 2,454 US companies on its 2025 accounts… Strongest on balance sheet", not template keys and "CY2025" (`readableSignal`, applied when shown; stored text is unchanged). Insiders' jobs are no longer in capitals, and sales that barely moved are "level with a year earlier", not "up 0%".
 - 2026-12-29 The US market scan and "Add a company" search show readable names (a third of SEC's list is in capitals; stored as received, read through `readableCompanyName`), without marks such as "/DE/". The rules form says "Figure", "Must be", "This number", and an idea added from the scan says "Operating (EBIT) margin 30.0% (you asked for at least 25%)".

@@ -39,6 +39,8 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
   { metric: "total_assets", concepts: ["Assets"], instant: true },
   { metric: "total_liabilities", concepts: ["Liabilities"], instant: true },
   { metric: "long_term_debt", concepts: ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermDebt"], instant: true },
+  // Owed like a loan (D-153). The first tag is the whole amount, the second the part due after a year.
+  { metric: "finance_leases", concepts: ["FinanceLeaseLiability", "FinanceLeaseLiabilityNoncurrent"], instant: true },
   { metric: "shareholders_equity", concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"], instant: true },
   // Inflection screen: falling share count (buybacks).
   { metric: "diluted_shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], instant: false, unit: "shares" },
@@ -50,6 +52,9 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
 export function universeDataSetConcepts(): { metric: StandardLineCode; tag: string; instant: boolean; unit: "USD" | "shares" }[] {
   return UNIVERSE_CONCEPTS.flatMap((c) => c.concepts.map((tag) => ({ metric: c.metric, tag, instant: c.instant, unit: c.unit ?? "USD" })));
 }
+
+/** The debt tag that holds finance leases already, so they are not added again. */
+const DEBT_WITH_LEASES = "LongTermDebtAndCapitalLeaseObligations";
 
 /** Revenue is also read for the year before the two universe years, so the inflection screen can see growth speeding up. */
 const REVENUE_HISTORY = UNIVERSE_CONCEPTS.filter((c) => c.metric === "revenue");
@@ -149,6 +154,7 @@ export function universeCompanyFigures(cik: string, figures: readonly UniverseFi
   );
   for (const year of [...years].sort((a, b) => a - b)) {
     const lines: Partial<Record<StandardLineCode, Decimal>> = {};
+    let leasesInDebt = false;
     const yearly = UNIVERSE_CONCEPTS.filter((c) => !c.instant);
     const pick = (c: UniverseConcept) => byKey.get(`${c.metric} ${steadyTag.get(c.metric)} ${framePeriod(c, year)}`) ?? choose(c, year, c.concepts);
     const durations = yearly.map((c) => ({ c, f: pick(c) })).filter((x) => x.f);
@@ -162,8 +168,10 @@ export function universeCompanyFigures(cik: string, figures: readonly UniverseFi
         skipped.push(`${c.metric} at ${f.periodEnd} (year to ${end})`);
         continue;
       }
+      if (f.concept === DEBT_WITH_LEASES) leasesInDebt = true;
       lines[c.metric] = f.value;
     }
+    if (leasesInDebt) delete lines.finance_leases;
     if (interestKnown && year === newest && !lines.long_term_debt && lines.total_assets?.greaterThan(0)) {
       const most = lines.total_assets.times(NO_DEBT_INTEREST_TO_ASSETS);
       const pays = INTEREST.concepts.some((tag) => byKey.get(`${INTEREST.metric} ${tag} ${framePeriod(INTEREST, year)}`)?.value.abs().greaterThan(most));
