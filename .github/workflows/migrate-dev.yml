@@ -65,7 +65,7 @@ jobs:
           case "$DATABASE_URL" in *"["*|*"]"*) echo "::error::The secret still contains [ or ]. Replace [YOUR-PASSWORD] including the brackets."; problems=1;; esac
           case "$DATABASE_URL" in *" "*|*'"'*|*"'"*) echo "::error::The secret contains a space or quote mark. Paste only the URI."; problems=1;; esac
           exit $problems
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
@@ -129,7 +129,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc

@@ -64,7 +64,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Choose the database
         env:
           DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
@@ -147,7 +147,7 @@ jobs:
     env:
       TARGET_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install Postgres 17 client
         run: |
           sudo apt-get update -q && sudo apt-get install -yq postgresql-common
@@ -172,7 +172,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
