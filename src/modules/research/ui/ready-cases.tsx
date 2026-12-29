@@ -149,6 +149,11 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
               <Link href={companyHref(c.securityId, "scores")} className={PART_LINK}>
                 Scores
               </Link>
+              {c.draftIds.statements.length > 0 && (
+                <Link href="/research/statements#drafts" className={PART_LINK}>
+                  Accounts from its report
+                </Link>
+              )}
             </p>
             {c.next.step === "review_drafts" ? (
               <AcceptCaseForm securityId={c.securityId} label={c.security} drafts={{ ...c.draftIds }} />

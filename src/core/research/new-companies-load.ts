@@ -5,6 +5,7 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import type * as schema from "@/core/db/schema";
 import { dateInTimeZone } from "@/core/finance";
@@ -31,6 +32,8 @@ export interface NewCompany {
 }
 
 export interface CaseDrafts {
+  /** Accounts copied from its annual reports, oldest first. */
+  readonly statements: readonly string[];
   readonly research: string | null;
   readonly valuation: string | null;
   readonly bearCase: string | null;
@@ -59,7 +62,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
   if (ids.length === 0) return [];
 
   const today = dateInTimeZone(now, "Australia/Sydney");
-  const [securities, evidence, research, valuations, scores, runs, bears] = await Promise.all([
+  const [securities, evidence, research, valuations, scores, runs, bears, statements] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     loadFoundEvidence(db, userId, ids, today),
     researchRepository(db, userId).statusBySecurity(ids, today),
@@ -67,6 +70,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     scoreDraftsRepository(db, userId).pending(),
     scoreRunsRepository(db, userId).latestBySecurity(ids),
     bearCasesRepository(db, userId).latestDraftsOf(ids),
+    statementDraftsRepository(db, userId).pending(),
   ]);
   // Pending drafts come newest first.
   const valuationOf = (id: string) => valuations.find((d) => d.securityId === id)?.id ?? null;
@@ -78,6 +82,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     const { why, foundOn } = open.get(id)!;
     const status = research.get(id);
     const draftIds: CaseDrafts = {
+      statements: statements.filter((d) => d.exchange === sec.exchangeCode && d.code === sec.ticker).map((d) => d.id).reverse(),
       research: status?.status === "draft" ? status.versionId : null,
       valuation: valuationOf(id),
       bearCase: bears.get(id)?.id ?? null,

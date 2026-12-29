@@ -4,7 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Six searches for smaller US companies that look priced too low were tested on share prices from 2012 to 2026, and none picked winners reliably, so none was switched on (D-082). New "Backtest" part `mispriced`.
-- 2026-12-29 A copied annual report now fills lines SEC's data leaves out, such as borrowings, and never replaces SEC's figures (D-083); one rule for scores, valuations, thesis checks and comparisons. The search rehearsal shows which quality score figures found companies have.
+- 2026-12-29 A copied annual report now fills lines SEC's data leaves out, such as borrowings, and never replaces SEC's figures (D-083); one rule for scores, valuations, thesis checks and comparisons. "Accept it all as mine" on a new company imports them first, so its scores use them. The search rehearsal shows which quality score figures found companies have.
 - 2026-12-29 Accounts load for newly listed companies, whose number SEC writes as text, and for foreign companies listed in the US (20-F and 40-F reports). A rehearsal of the search found neither did: 4 of 15 companies. A failed read now says why in the job's result.
 - 2026-12-29 The "Backtest" workflow has a part `search` that runs the morning search for new companies start to finish on real SEC data and an in-memory database, and prints counts and times.
 - 2026-12-29 The yearly accounts of US companies fill more lines: long-term debt for those that give only a total, and net income, operating cash flow and capital spending under other SEC tags (D-081). Microsoft, NVIDIA and Visa are read again on the next morning run.

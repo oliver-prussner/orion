@@ -10,6 +10,7 @@ import { dateInTimeZone } from "@/core/finance";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { checkStatementsFile, importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 
+import { importStatementsDraft } from "../services/import-statements-draft";
 import { preview, type PreviewRow } from "../services/statements-preview";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import type { ApprovalResult } from "@/lib/ui/approval";
@@ -95,28 +96,6 @@ export async function statementsImportAction(_prev: StatementsImportState, form:
 
 const DraftId = z.uuid();
 
-type Drafts = ReturnType<typeof statementDraftsRepository>;
-
-/** Imports one pending draft; false (it stays waiting, and the page says why) when it no longer passes the checks. */
-async function importDraft(db: ReturnType<typeof getDb>, userId: string, drafts: Drafts, id: string): Promise<boolean> {
-  const draft = await drafts.get(id);
-  if (draft?.status === "imported") return true; // in another tab, or on an earlier press
-  if (!draft || draft.status !== "pending") return false;
-  try {
-    await importStatementsFile(
-      { securities: securityMasterRepository(db), companyStatements: companyStatementsRepository(db, userId) },
-      userId,
-      draft.body,
-      `Orion connector draft ${draft.id}`,
-    );
-    await drafts.markImported(draft.id);
-    return true;
-  } catch (error) {
-    if (!(error instanceof StatementsImportError)) throw error;
-    return false;
-  }
-}
-
 /**
  * Imports the statements drafts whose card ollie pressed (T14, D-035): one, or
  * all that pass, oldest first, so a later report's figures replace an earlier
@@ -129,10 +108,9 @@ export async function importStatementsDraftsAction(_prev: ApprovalResult, form: 
   if (!ctx.ok) return { status: "error", message: ctx.message };
   const ids = z.array(DraftId).min(1).max(100).safeParse(form.getAll("id"));
   if (!ids.success) return { status: "error", message: "Reload the page and try again." };
-  const drafts = statementDraftsRepository(ctx.db, ctx.user.id);
   let imported = 0;
   // The page lists them oldest first.
-  for (const id of ids.data) if (await importDraft(ctx.db, ctx.user.id, drafts, id)) imported += 1;
+  for (const id of ids.data) if (await importStatementsDraft(ctx.db, ctx.user.id, id)) imported += 1;
   if (imported === ids.data.length) return { status: "done", message: "Imported." };
   if (ids.data.length === 1) return { status: "error", message: "Not imported: these accounts were discarded or no longer pass Orion's checks. Reload the page to see why." };
   return { status: "error", message: `${imported} imported. ${ids.data.length - imported} not imported, because they were discarded or no longer pass Orion's checks. Reload the page to see them.` };
