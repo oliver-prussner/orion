@@ -22,6 +22,8 @@ import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repos
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
 import { inboxEmailsRepository, usersWithPendingEmails } from "@/core/db/repositories/inbox-emails";
 import { CONVERT_INBOX_EMAILS_JOB, convertInboxEmailsHandler } from "./handlers/convert-inbox-emails";
+import { firstLooksRepository } from "@/core/db/repositories/first-looks";
+import { isPassedOver, newestLooks } from "@/core/research/first-looks";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { ideasRepository, lastDiscoveryDay } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -114,6 +116,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [RANK_UNIVERSE_JOB]: rankUniverseHandler({
       lastFoundOn: () => lastDiscoveryDay(db),
       toResearch: async (userId) => (await loadNewCompanies(db, userId, new Date())).filter((c) => c.foundByOrion && c.next.step === "research").length,
+      passedOver: async (userId, day) => new Set([...newestLooks(await firstLooksRepository(db, userId).all())].filter(([, look]) => isPassedOver(look, day)).map(([key]) => key)),
       universe: universeRepository(db),
       framesRead: () => universeRepository(db).framesRead(),
       users: () => allUserIds(db),

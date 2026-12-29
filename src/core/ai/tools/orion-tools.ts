@@ -2,7 +2,7 @@ import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { addDays, countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -63,6 +63,8 @@ import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
 import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/research/evidence-gaps";
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
+import { firstLooksRepository } from "@/core/db/repositories/first-looks";
+import { FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -1181,6 +1183,22 @@ const listResearchToRefresh = defineTool({
   },
 });
 
+/** A first look as the connector shows it. */
+const lookView = (l: FirstLook) => ({
+  security: `${l.exchangeCode}:${l.ticker}`,
+  name: l.companyName,
+  lookedOn: l.lookedOn,
+  verdict: l.verdict,
+  currency: l.currency,
+  price: l.price.toString(),
+  priceDate: l.priceDate,
+  roughValue: l.values && { bear: l.values.bear.toString(), base: l.values.base.toString(), bull: l.values.bull.toString() },
+  baseAgainstPrice: gapToPrice(l)?.toFixed(4) ?? null,
+  reason: l.reason,
+  lookAgainBelow: l.lookAgainBelow?.toString() ?? null,
+  lookAgainWhen: l.lookAgainWhen,
+});
+
 /** How many companies to start next the list names. */
 const RESEARCH_FIRST = 5;
 
@@ -1188,7 +1206,7 @@ const listNewCompanies = defineTool({
   name: "list_new_companies",
   title: "New companies to research",
   description:
-    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), how its newest quarter went against a year earlier for US companies (newestQuarter) and its last four quarters against its last full year (lastFourQuarters), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); `researchFirst` is the order to start new ones in: those ollie asked for, then the found companies that earned most for their price last year (less any profit lost in the last four quarters), since a pick has to be good and cheap enough, with those whose newest quarter turned down after the rest. Do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), how its newest quarter went against a year earlier for US companies (newestQuarter) and its last four quarters against its last full year (lastFourQuarters), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); `researchFirst` is the order to start new ones in: those ollie asked for, then the found companies that earned most for their price last year (less any profit lost in the last four quarters), since a pick has to be good and cheap enough, with those whose newest quarter turned down after the rest. One Claude looked at in the last 180 days and passed over needs nothing (step looked_at, with its firstLook); when you pass over one yourself, record it with save_first_looks. Do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {
@@ -1196,7 +1214,7 @@ const listNewCompanies = defineTool({
     const ids = all.map((c) => c.securityId);
     const [checks, quarters] = await Promise.all([loadPriceChecks(ctx.db, ids), loadLatestQuarters(ctx.db, ids, today(ctx))]);
     const slowing = new Set(ids.filter((id) => quarters.get(id)?.turned === "down"));
-    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), newestQuarter: latestQuarterLine(quarters.get(securityId)), lastFourQuarters: lastFourLine(quarters.get(securityId)), next, link: `${ctx.origin}/research/security/${securityId}` });
+    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next, firstLook }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), newestQuarter: latestQuarterLine(quarters.get(securityId)), lastFourQuarters: lastFourLine(quarters.get(securityId)), next, ...(next.step === "looked_at" && firstLook ? { firstLook: lookView(firstLook) } : {}), link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
     const toResearch = researchOrder(forClaude.filter((c) => c.next.step === "research"), checks, slowing, new Map(ids.map((id) => [id, profitKept(quarters.get(id))])));
@@ -1895,6 +1913,115 @@ const suggestCompany = defineTool({
   },
 });
 
+const LISTING_CURRENCY: Readonly<Record<(typeof EXCHANGES)[number], string>> = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" };
+const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${EXCHANGES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), 'Give the exchange too: "ASX:WA1" or "NASDAQ:MSFT".');
+const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
+const MAX_LOOKS = 40;
+
+/** Names of listings, from the companies Orion holds, else from SEC's list. */
+async function listingNames(ctx: ToolContext, listings: readonly string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const master = securityMasterRepository(ctx.db);
+  for (const exchange of EXCHANGES) {
+    const tickers = [...new Set(listings.filter((l) => l.startsWith(`${exchange}:`)).map((l) => l.slice(exchange.length + 1)))];
+    for (const [ticker, s] of await master.findActive(exchange, tickers)) names.set(`${exchange}:${ticker}`, s.name);
+    if (exchange === "ASX") continue;
+    for (const ticker of tickers.filter((t) => !names.has(`${exchange}:${t}`))) {
+      const company = (await universeRepository(ctx.db).searchListed(ticker, 5)).find((c) => {
+        const listing = universeListing(c);
+        return listing?.exchangeCode === exchange && listing.ticker === ticker;
+      });
+      if (company) names.set(`${exchange}:${ticker}`, company.name);
+    }
+  }
+  return names;
+}
+
+const saveFirstLooks = defineTool({
+  name: "save_first_looks",
+  title: "Record companies you looked at",
+  description:
+    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
+  input: z.object({
+    looks: z
+      .array(
+        z.object({
+          security: Listing,
+          name: z.string().trim().min(2).max(120).optional().describe("Only for a company Orion does not list; it fills in the rest."),
+          lookedOn: z.iso.date(),
+          price: Amount,
+          priceDate: z.iso.date(),
+          bear: Amount.optional(),
+          base: Amount.optional(),
+          bull: Amount.optional(),
+          verdict: z.enum(FIRST_LOOK_VERDICTS),
+          reason: z.string().trim().min(10).max(600),
+          lookAgainBelow: Amount.optional().describe("A price at or under which it is worth another look."),
+          lookAgainWhen: z.string().trim().min(3).max(200).optional().describe("What would make it worth another look, such as results in February 2027."),
+        }),
+      )
+      .min(1)
+      .max(MAX_LOOKS),
+  }),
+  readOnly: false,
+  async run(ctx, { looks }) {
+    const problems: string[] = [];
+    const day = today(ctx);
+    const names = await listingNames(ctx, looks.filter((l) => !l.name).map((l) => l.security));
+    const parsed = looks.map((l): FirstLook => {
+      const [exchangeCode, ticker] = l.security.split(":") as [(typeof EXCHANGES)[number], string];
+      const [bear, base, bull] = [l.bear, l.base, l.bull].map((v) => (v === undefined ? undefined : toDecimal(v)));
+      const values = bear && base && bull ? { bear, base, bull } : null;
+      const price = toDecimal(l.price);
+      const name = l.name ?? names.get(l.security);
+      if (!name) problems.push(`${l.security}: Orion does not know this listing. Check the code, or give the company's name.`);
+      if (!price.greaterThan(0)) problems.push(`${l.security}: the price must be above zero.`);
+      if (!values && (bear || base || bull)) problems.push(`${l.security}: give bear, base and bull, or none of them.`);
+      if (values && (values.bear.greaterThan(values.base) || values.base.greaterThan(values.bull))) problems.push(`${l.security}: bear must not be above base, nor base above bull.`);
+      if (l.lookedOn > day || l.priceDate > l.lookedOn) problems.push(`${l.security}: the price date must not be after the look, nor the look in the future.`);
+      return {
+        exchangeCode,
+        ticker,
+        companyName: name ?? l.security,
+        lookedOn: plainDate(l.lookedOn),
+        currency: LISTING_CURRENCY[exchangeCode],
+        price,
+        priceDate: plainDate(l.priceDate),
+        values,
+        verdict: l.verdict,
+        reason: l.reason,
+        lookAgainBelow: l.lookAgainBelow === undefined ? null : toDecimal(l.lookAgainBelow),
+        lookAgainWhen: l.lookAgainWhen ?? null,
+      };
+    });
+    if (problems.length > 0) throw new ToolInputError(`Nothing was saved. ${problems.join(" ")}`);
+    const { added, known } = await firstLooksRepository(ctx.db, ctx.userId).add(parsed, "Orion connector");
+    return { saved: added, alreadyRecorded: known, seeAt: `${ctx.origin}/research/discover?show=looks` };
+  },
+});
+
+const listFirstLooks = defineTool({
+  name: "list_first_looks",
+  title: "Companies already looked at",
+  description:
+    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. A session writing an independent bear case must not read it.",
+  input: z.object({ securities: z.array(Listing).min(1).max(60).optional(), verdict: z.enum(FIRST_LOOK_VERDICTS).optional(), limit: z.number().int().min(1).max(200).default(50) }),
+  readOnly: true,
+  async run(ctx, { securities, verdict, limit }) {
+    const all = await firstLooksRepository(ctx.db, ctx.userId).all();
+    const newest = [...newestLooks(all).values()];
+    const counts = Object.fromEntries(FIRST_LOOK_VERDICTS.map((v) => [v, newest.filter((l) => l.verdict === v).length]));
+    if (securities) {
+      const wanted = new Set(securities);
+      const looks = all.filter((l) => wanted.has(listingKey(l)));
+      const seen = new Set(looks.map(listingKey));
+      return { counts, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
+    }
+    const shown = newest.filter((l) => !verdict || l.verdict === verdict);
+    return { counts, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
+  },
+});
+
 const readPage = defineTool({
   name: "read_web_page",
   title: "Read a web page or US filing",
@@ -2035,6 +2162,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveThesisDraft,
   saveNewsCheck,
   suggestCompany,
+  saveFirstLooks,
+  listFirstLooks,
   saveSectors,
   withdrawDraft,
 ] as unknown as readonly OrionTool[];

@@ -32,6 +32,7 @@ const ENTITY_LABELS: Record<string, string> = {
   thesis_drafts: "Proposed reasons",
   news_checks: "News check",
   set_aside_drafts: "Dismissed drafts",
+  first_looks: "Claude's first looks",
   theses: "Your reasons",
   score_runs: "Score",
   valuation_versions: "Valuation",
