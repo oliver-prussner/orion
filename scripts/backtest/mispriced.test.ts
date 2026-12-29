@@ -13,11 +13,12 @@ import { describe, expect, it } from "vitest";
 import { addDays, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { dayToDate, epochDay, parseFailsLine, parseSecFrame, readInsiderOwners, readInsiderPurchases, readInsiderSubmissions } from "@/core/marketdata";
 import { insiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
-import { MISPRICED_RULES, mispricedFigures, rankMispriced, type MispricedCompany, type MispricedRule } from "@/core/research/mispriced";
-import { buyAt, heldFor, heldLine, splitsSince, summariseHeld, type Held, type HeldResult } from "@/core/research/mispriced-backtest";
+import { MISPRICED_RULES, rankMispriced, type MispricedCompany, type MispricedRule } from "@/core/research/mispriced";
+import { buyAt, heldFor, heldLine, summariseHeld, type Held, type HeldResult } from "@/core/research/mispriced-backtest";
+import { priceCompany } from "@/core/research/mispriced-search";
 import { prescreenCompany, prescreenFitsIndustry } from "@/core/research/prescreen";
-import { changeBetween, lastOnOrBefore, PriceBook, type PriceSeries } from "@/core/research/signal-backtest";
-import { universeCompanyFigures, type UniverseFigure } from "@/core/research/universe";
+import { PriceBook } from "@/core/research/signal-backtest";
+import type { UniverseFigure } from "@/core/research/universe";
 import { figuresFor } from "./sec-frames";
 
 const dir = process.env.MISPRICED_DIR ?? "";
@@ -28,8 +29,6 @@ const CHECK_FROM = 2019;
 const PICKS = 15;
 const HOLDS = [12, 24, 36] as const;
 const TICKER_DAYS = 730;
-/** Accounts whose year ended at least this long before the buy were public by then. */
-const REPORT_DAYS = 90;
 const lines = (file: string) => createInterface({ input: createReadStream(file, { encoding: "latin1" }), crlfDelay: Infinity });
 const push = <T>(map: Map<string, T[]>, key: string, value: T) => {
   const list = map.get(key);
@@ -107,26 +106,11 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
       for (const [cik, own] of figures) {
         const t = lastBy(tickers.get(cik), (x) => x.filedOn, buy);
         if (!t || t.filedOn < addDays(buy, -TICKER_DAYS)) continue;
-        const known = universeCompanyFigures(cik, own.filter((f) => f.periodEnd <= addDays(buy, -REPORT_DAYS)), [year - 2, year - 1]);
-        const { periods } = known;
-        const latest = periods.at(-1);
-        if (latest?.fiscalPeriod !== `CY${year - 1}`) continue;
-        const series: PriceSeries | null = book.find(t.symbol, day);
-        const at = series ? buyAt(series, day) : null;
-        if (!series || at === null) {
-          dropped.price += 1;
-          continue;
-        }
-        const before = lastOnOrBefore(series.days, day - 365);
+        const series = book.find(t.symbol, day);
         const float = lastBy(floats.get(cik), (x) => x.end, buy);
-        const f = mispricedFigures({
-          periods,
-          price: toDecimal(series.prices[at]!).dividedBy(10_000).times(splitsSince(series, epochDay(latest.periodEnd), at)),
-          priceChange: before >= 0 && day - 365 - series.days[before]! <= 20 ? changeBetween(series, before, at) : null,
-          publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null,
-        });
-        if (!f) {
-          dropped.figures += 1;
+        const priced = priceCompany({ cik, figures: own, series, on: buy, year: year - 1, publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null, price: "next" });
+        if (typeof priced === "string") {
+          if (priced !== "accounts") dropped[priced] += 1;
           continue;
         }
         const sic = industryOf(cik);
@@ -136,12 +120,12 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
         }
         const held = new Map<number, Held>();
         for (const m of HOLDS) if (epochDay(plainDate(`${year + m / 12}-07-25`)) <= lastDay) {
-          const h = heldFor(series, at, m);
+          const h = heldFor(series!, priced.at, m);
           if (h) held.set(m, h);
         }
         const recent = (buys.get(cik) ?? []).filter((b) => b.filedOn <= buy && b.filedOn > addDays(buy, -90));
         const insiders = recent.some((b) => insiderCluster(recent, b.filedOn as PlainDate) !== null);
-        pool.push({ cik, figures: f, held, insiders, prescreen: prescreenCompany(known, buy, "SEC XBRL frames")?.result.total ?? null });
+        pool.push({ cik, figures: priced.figures, held, insiders, prescreen: prescreenCompany(priced.known, buy, "SEC XBRL frames")?.result.total ?? null });
       }
 
       const cohorts: Record<string, readonly Candidate[]> = { everyone: pool, insiders: pool.filter((c) => c.insiders) };
