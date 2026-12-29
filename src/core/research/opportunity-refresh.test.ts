@@ -18,8 +18,8 @@ describe("stored inputs", () => {
 
 describe("judgedInputs and judgedOn", () => {
   it("leave out what Orion measures and use the newest judgement's day", () => {
-    const run = { asOf: "2026-12-29", inputs: { catalyst_strength: rubric("2026-12-01"), portfolio_fit: rubric("2026-12-03"), liquidity_multiple: metric("30", "2026-12-05"), bear_loss: metric("0.2", "2026-12-29") } };
-    expect(Object.keys(judgedInputs(run)).sort()).toEqual(["catalyst_strength", "liquidity_multiple", "portfolio_fit"]);
+    const run = { asOf: "2026-12-29", inputs: { catalyst_strength: rubric("2026-12-01"), portfolio_fit: rubric("2026-12-03"), revisions: metric("30", "2026-12-05"), liquidity_multiple: metric("30", "2026-12-05"), bear_loss: metric("0.2", "2026-12-29") } };
+    expect(Object.keys(judgedInputs(run)).sort()).toEqual(["catalyst_strength", "portfolio_fit", "revisions"]);
     expect(judgedOn(run)).toBe("2026-12-03");
     expect(judgedOn({ asOf: "2026-12-29", inputs: {} })).toBe("2026-12-29");
   });

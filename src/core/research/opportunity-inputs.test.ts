@@ -29,10 +29,38 @@ const base: OpportunityFactsInput = {
   closes,
   requiredReturnPercent: toDecimal(9),
   adjustment: adjusted,
+  claims: { publishedOn: plainDate("2026-11-20"), sourced: 20, confirmed: 3, awaiting: 7, looked: 12, lookedOn: plainDate("2026-11-25") },
+  trading: {
+    // 25 days: the newest 20 trade 1,000 shares at 10, the older five a million.
+    days: Array.from({ length: 25 }, (_, i) => ({ date: plainDate(`2026-11-${String(i + 1).padStart(2, "0")}`), close: toDecimal(10), volume: toDecimal(i < 5 ? 1_000_000 : 1_000) })),
+    currency: "AUD",
+    position: { value: toDecimal(2_500), how: "the most your 20% limit for one holding allows today" },
+  },
 };
 const value = (i: SubFactorInput | undefined) => (i?.kind === "metric" ? i.value.toFixed(6) : null);
 
 describe("opportunityFacts", () => {
+  it("measures how much of the research was checked and how easily the shares trade (D-087)", () => {
+    const f = opportunityFacts(base);
+    // 3 confirmed + 7 supported of 20.
+    expect(value(f.inputs.claims_checked)).toBe("0.500000");
+    expect(f.inputs.claims_checked?.evidence).toMatchObject({ asOf: "2026-11-25" });
+    // 1,000 x 10 = 10,000 a day against 2,500.
+    expect(value(f.inputs.liquidity_multiple)).toBe("4.000000");
+    expect(f.inputs.liquidity_multiple?.evidence).toMatchObject({ asOf: "2026-11-25" });
+  });
+
+  it("leaves both out, saying why, rather than scoring what nobody has looked at", () => {
+    const none = opportunityFacts({ ...base, claims: { ...base.claims!, confirmed: 0, awaiting: 0, looked: 0, lookedOn: null }, trading: { ...base.trading, days: base.trading.days.slice(0, 19) } });
+    expect(none.inputs.claims_checked).toBeUndefined();
+    expect(none.gaps.claims_checked).toBe("None of the 20 sourced claims in the published research has been checked against its source yet.");
+    expect(none.gaps.liquidity_multiple).toBe("Only 19 stored closes with the day's volume; 20 needed.");
+    // Every check failed is a known zero.
+    expect(value(opportunityFacts({ ...base, claims: { ...base.claims!, confirmed: 0, awaiting: 0 } }).inputs.claims_checked)).toBe("0.000000");
+    const noPosition = opportunityFacts({ ...base, claims: null, trading: { ...base.trading, position: { gap: "Orion has no priced holdings to size a position against." } } });
+    expect(noPosition.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Orion has no priced holdings to size a position against." });
+  });
+
   it("measures each factor at today's price and reads the return through the record", () => {
     const f = opportunityFacts(base);
     // (13.31 / 10)^(1/3) - 1 = 10%; less 2 points from the record = 8%; less 9% required = -1%.
@@ -72,7 +100,7 @@ describe("opportunityFacts", () => {
     expect(explorer.gaps.price_to_200d).toMatch(/Only 50/);
     expect(explorer.belowRequiredReturn).toBe(false);
     const none = opportunityFacts({ ...base, valuation: null });
-    expect(Object.keys(none.inputs)).toEqual(["price_to_200d"]);
+    expect(Object.keys(none.inputs).sort()).toEqual(["claims_checked", "liquidity_multiple", "price_to_200d"]);
     expect(none.gaps.bear_loss).toBe("No valuation yet.");
   });
 });

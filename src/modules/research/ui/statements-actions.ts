@@ -11,6 +11,7 @@ import { statementDraftsRepository } from "@/core/db/repositories/statement-draf
 import { checkStatementsFile, importStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 
 import { importStatementsDraft } from "../services/import-statements-draft";
+import { refreshAfterStatements } from "../services/save-score-draft";
 import { preview, type PreviewRow } from "../services/statements-preview";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import type { ApprovalResult } from "@/lib/ui/approval";
@@ -79,6 +80,7 @@ export async function statementsImportAction(_prev: StatementsImportState, form:
       input.text,
       input.name,
     );
+    await refreshAfterStatements(db, user.id, [result.securityId], dateInTimeZone(new Date(), "Australia/Sydney"));
     revalidatePath(`/research/security/${result.securityId}`);
     const { company } = result.file;
     return {
@@ -110,7 +112,14 @@ export async function importStatementsDraftsAction(_prev: ApprovalResult, form: 
   if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   let imported = 0;
   // The page lists them oldest first.
-  for (const id of ids.data) if (await importStatementsDraft(ctx.db, ctx.user.id, id)) imported += 1;
+  const companies = new Set<string>();
+  for (const id of ids.data) {
+    const done = await importStatementsDraft(ctx.db, ctx.user.id, id);
+    if (!done) continue;
+    imported += 1;
+    if (done.securityId) companies.add(done.securityId);
+  }
+  await refreshAfterStatements(ctx.db, ctx.user.id, companies, dateInTimeZone(new Date(), "Australia/Sydney"));
   if (imported === ids.data.length) return { status: "done", message: "Imported." };
   if (ids.data.length === 1) return { status: "error", message: "Not imported: these accounts were discarded or no longer pass Orion's checks. Reload the page to see why." };
   return { status: "error", message: `${imported} imported. ${ids.data.length - imported} not imported, because they were discarded or no longer pass Orion's checks. Reload the page to see them.` };

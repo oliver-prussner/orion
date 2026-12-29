@@ -584,6 +584,13 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** Someone has to read the report and ollie has to import it. A figure can combine lines from two sources; both come from the same company's report for the same year.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines B6 and D-075).
 
+## D-084 Every score says what it lacks and who fills it
+- **Decision:** For each score, Orion lists every factor without evidence, what it is worth out of 100, why it is missing and who can fill it: ollie (a proposal waits to be saved), Orion (it has the figure now), Claude (a line to copy from the annual report, or something to research) or nobody yet (too few years, or a figure with no meaning for this company). It also says how much of the score is backed by evidence now and once everything ready is saved. The company page shows the list under Scores; Claude reads the same list with `list_missing_evidence`, which puts the company furthest from a score first.
+- **Why:** ollie asked how to find more evidence when a score says "not enough evidence". Six of the first ten companies had no quality score for that reason, and nothing said what to do about it.
+- **Alternatives:** Lower the half that a score needs (hides the gap); count a missing factor as average without saying so (a guess that looks like a fact).
+- **Trade-offs:** The list says who can fill a gap, not whether the fact was ever published. Some gaps stay open.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-041).
+
 ## D-085 No company event is used as a sign of a big winner: the test did not support one
 - **Decision:** Orion opens no ideas from events in US filings beyond the signals it already has. Five events that might come before a big gain were written down first, with their pass mark, and then tested; none passed. The rules and the test stay in the repository ("Backtest" workflow, part `events`, `src/core/research/event-backtest.ts`). They are not to be loosened on the same years.
 - **What was tested:** Every case from 2012 to November 2025 at US companies with under US$2 billion of shares in public hands: a new investor above 5% who may seek changes (first Schedule 13D in three years), a spin-off (bought a month after it starts trading), an announced deal, a jump of 15% or more on results, and several insiders buying after a fall of 30% or more. Each was compared with companies of the same size over 12 and 24 months, before and from 2019. To pass, an event had to beat them on average, double at least 1.2 times as often, and gain more in doublers than in halvers, in all four comparisons.
@@ -591,3 +598,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **What follows:** Insiders buying after a fall and strong results are fair reasons to look at a company, never reasons to expect a gain. Finding big winners rests on research and valuation (D-082), so effort goes into researching more companies faster.
 - **Trade-offs:** Announced deals stand in for contract wins, which SEC filings do not name. Spin-offs count only if they lived to file an annual report, which flatters them. Dividends are left out. Australian directors' buying can't be tested: no free source has enough years of ASX prices.
 - **Date:** 2026-12-29. **Status:** Decided (free to revisit with new evidence or a different idea, not with the same rules).
+
+## D-086 New accounts are counted in a saved quality score without saving it again
+- **Decision:** The daily job `refresh-scores` now works out each company's quality score first, then its opportunity score (D-073). Figures from the stored accounts are read again; ollie's judgements and hand-given figures keep their values and dates. A run is added only when the grade or the share backed by evidence changes, or the total moves by a point or more. Importing accounts does the same at once for that company. The re-research queue goes by the day ollie last judged the score, so a refresh never hides a company from it.
+- **Why:** Six companies had no quality score for lack of evidence, and importing their accounts did nothing until someone saved the score again. An approval that changes nothing on screen looks broken.
+- **Alternatives:** Ask ollie to save each score again (a press that adds no judgement); work the score out when a page opens (no history, and the record would not show what was known when).
+- **Trade-offs:** A score can change without ollie pressing anything. The card says Orion worked it out again and from when the judgements are, and the audit log names the job.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-073).
+
+## D-087 Orion measures how much research was checked and how easily a share trades
+- **Decision:** Two opportunity factors that had to be typed in are now worked out by Orion. *Claims checked* is the share of the latest published research's sourced claims that hold up against their source: confirmed by ollie, or read and supported by Claude and not yet accepted or dismissed (D-044). ollie's verdict decides over Claude's. When nobody has looked at any claim it stays unknown, never zero. *Liquidity* is the average value traded a day over the last 20 trading days against the most ollie's policy lets them hold in one company, from today's portfolio value.
+- **Why:** Both were missing for all ten companies scored so far, and both can be worked out from what Orion stores.
+- **Alternatives:** Count only claims ollie confirmed (every company would wait on a long list of presses for five points); a typed-in position size (goes out of date as the portfolio grows).
+- **Trade-offs:** A check by Claude counts before ollie has seen it, in this one factor only; the source line says how many of each. Average traded value says little about a day of bad news, when a small share can stop trading.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041 and D-044).
