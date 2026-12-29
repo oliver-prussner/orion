@@ -25,6 +25,8 @@ import { saveAllScoreDraftsAction } from "./score-actions";
 import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/news-checks";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { NewsCheckNote } from "./news-checks";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 
 export function ResearchPage() {
@@ -109,7 +111,7 @@ async function ResearchContent() {
   const scoreDraftsRepo = scoreDraftsRepository(db, user.id);
   const thesisDraftsRepo = thesisDraftsRepository(db, user.id);
   const lately = new Date(new Date().getTime() - SAVED_SHOWN_MS);
-  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses, newsChecks] = await Promise.all([
+  const [reports, stale, scoreDrafts, savedDrafts, thesisDrafts, savedTheses, newsChecks, claimChecks] = await Promise.all([
     researchRepository(db, user.id).listReports(),
     loadStaleResearch(db, user.id, today),
     scoreDraftsRepo.pending(),
@@ -117,9 +119,10 @@ async function ResearchContent() {
     thesisDraftsRepo.pending(),
     thesisDraftsRepo.savedSince(lately),
     newsChecksRepository(db, user.id).pending(),
+    evidenceChecksRepository(db, user.id).waitingClaimChecks(),
   ]);
   const [draftLabels, scores] = await Promise.all([
-    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses].map((d) => d.securityId))]),
+    securityMasterRepository(db).findByIdsWithExchange([...new Set([...scoreDrafts, ...savedDrafts, ...thesisDrafts, ...savedTheses, ...claimChecks].map((d) => d.securityId))]),
     scoreRunsRepository(db, user.id).latestBySecurity([...new Set(savedDrafts.map((d) => d.securityId))]),
   ]);
   const ids = reports.map((r) => r.security.id);
@@ -134,11 +137,12 @@ async function ResearchContent() {
 
   return (
     <div className="flex flex-col gap-7">
-      {(thesisDrafts.length > 0 || scoreDrafts.length > 0) && (
+      {(thesisDrafts.length > 0 || scoreDrafts.length > 0 || claimChecks.length > 0) && (
         <Section title="Waiting for you">
           <div className="flex flex-col gap-3">
             {thesisDrafts.length > 0 && <ThesisDraftsWaiting drafts={thesisDrafts} labels={labels} />}
             {scoreDrafts.length > 0 && <ScoreDraftsWaiting drafts={scoreDrafts} labels={labels} />}
+            {claimChecks.length > 0 && <ClaimChecksWaiting checks={claimChecks} labels={labels} />}
           </div>
         </Section>
       )}

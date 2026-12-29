@@ -72,6 +72,27 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByText(/2 of \d+ claims checked/)).toBeVisible();
   await expect(page.getByText(/Claude checked 1 claim against their sources: 1 supported \(100%\)\./)).toBeVisible();
 
+  // Several checks at once (D-091): one press takes those that match; one that does not is only linked.
+  const more = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    await more`
+      insert into claim_checks (user_id, claim_id, verdict, excerpt, source_read_on, checked_by)
+      select distinct on (l.claim_id) l.user_id, l.claim_id, (case l.ref when 'C4' then 'supported' else 'contradicted' end)::claim_check_verdict, 'Made-up passage', '2026-12-20'::date, 'Claude via the Orion connector'
+      from claim_links l join research_sections s on s.id = l.research_section_id
+      where s.version_id = ${versionId} and l.ref in ('C3', 'C4')`;
+  } finally {
+    await more.end();
+  }
+  await page.goto("/research#claim-checks");
+  const checksCard = page.locator("#claim-checks");
+  await expect(checksCard.getByRole("list", { name: "Claims that match" })).toContainText("1 claim");
+  await checksCard.getByRole("button", { name: /^Accept (it|all \d+)$/ }).click();
+  await expect(checksCard).toContainText("marked as checked");
+  await checksCard.locator(`a[href="/research/${versionId}#C3"]`).click();
+  await expect(page.locator("li#C3").first()).toBeVisible();
+  await expect(page.getByText(/3 of \d+ claims checked/)).toBeVisible();
+  await page.goto(`/research/${versionId}`);
+
   // Publish: a review date is suggested (no statements stored, so six months on).
   await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
   await expect(page.getByLabel("Review again by")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
