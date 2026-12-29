@@ -167,14 +167,14 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
 
   for (const r of rows.scores) {
     const name = r.kind === "quality" ? "Quality" : "Opportunity";
-    const now = r.total ?? "not enough data";
+    const now = r.total ?? "not enough evidence yet";
     items.push({
       id: `score:${r.id}`,
       securityId: r.securityId,
       kind: "score",
       date: r.asOf,
       recordedAt: r.createdAt,
-      title: `${name} score ${now}${r.previousTotal !== null && r.previousTotal !== r.total ? ` (was ${r.previousTotal})` : ""}`,
+      title: `${name} score${r.total === null ? ":" : ""} ${now}${r.previousTotal !== null && r.previousTotal !== r.total ? ` (was ${r.previousTotal})` : ""}`,
       detail: `Confidence grade ${r.grade}.`,
       label: "estimate",
       source: "Orion score run",

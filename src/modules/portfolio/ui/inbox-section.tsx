@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { inboxRepository } from "@/core/db/repositories/inbox";
 import type { AccountRow } from "@/core/db/repositories/portfolio";
 import type { getDb } from "@/core/db/server";
@@ -43,7 +44,7 @@ export async function InboxSection({ db, userId, accounts }: { db: Db; userId: s
                 {draft && (
                   <span className="text-muted">
                     {" "}
-                    at {draft.price} on {draft.tradeDate}, brokerage {draft.fees}, confirmation {draft.externalReference}
+                    at {draft.price} on {fullDate(draft.tradeDate)}, brokerage {draft.fees}, confirmation {draft.externalReference}
                   </span>
                 )}
               </p>

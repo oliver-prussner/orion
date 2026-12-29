@@ -5,6 +5,8 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 ## 2026-12-29
 - 2026-12-29 FDA recalls are read 45 days back, not 14 (`sync-public-records.ts`): openFDA runs weeks behind over holidays (newest report on 29 Dec was dated 9 Dec), so the daily job had read none since it started. Each recall is still stored and signalled once.
 - 2026-12-29 Orion says when it has stopped reading ASX announcements because the free credits ran out, and since when (D-127).
+- 2026-12-29 An opportunity score with no verdict says why: the company's quality score does not have enough evidence. The company page showed only the number, and Claude was told "not enough evidence to score this opportunity" beside a score of 37 (`opportunityVerdict`, `scores-section.tsx`). Each such score is stored once more with the new reason at the next daily refresh.
+- 2026-12-29 Dates in reasons, score cards, the trades list and saved comparisons read "24 Dec 2026", not "2026-12-24". The portfolio review lists a missing reason once when one order filled as several trades. `explain_score` explains a draft score when no saved one exists, and calls it a draft.
 - 2026-12-29 Director forms titled "Appendix 3Y" are read as routine like the other director forms, so they no longer mark research as out of date.
 - 2026-12-29 Orion warns when an ASX company announces that its founders or directors sold shares, such as Pro Medicus on 23 December (D-126).
 - 2026-12-29 A Claude session that researches a company again is given the versions Orion already holds, so a finding is not lost when a new version replaces the report, and is asked to say what changed (D-125).

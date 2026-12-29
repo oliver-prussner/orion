@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { comparablesVersionsRepository, type ComparablesVersion } from "@/core/db/repositories/comparables-versions";
 import type { getDb } from "@/core/db/server";
 import { COMPARABLE_MULTIPLES, MULTIPLE_LABELS, toDecimal, ValuationError, type ComparablesResult } from "@/core/finance";
@@ -98,7 +99,7 @@ function VersionLine({ version: v }: { version: ComparablesVersion }) {
       <span>
         <span className="font-semibold">Version {v.versionNumber}</span>
         <span className="mt-0.5 block text-[0.84375rem] text-muted">
-          {v.asOf}, {v.inputs.peers.length} peers{v.changeSummary && `. ${v.changeSummary}`}
+          {fullDate(v.asOf)}, {v.inputs.peers.length} peers{v.changeSummary && `. ${v.changeSummary}`}
         </span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
@@ -114,7 +115,7 @@ function VersionLine({ version: v }: { version: ComparablesVersion }) {
 function SavedSummary({ version: v }: { version: ComparablesVersion }) {
   return (
     <p>
-      Last saved (version {v.versionNumber}, {v.asOf}): <strong>{shareText(v.mid, v.currency)}</strong> a share, from {fmt(v.low)} to {fmt(v.high)}, using {v.multiplesUsed} measure
+      Last saved (version {v.versionNumber}, {fullDate(v.asOf)}): <strong>{shareText(v.mid, v.currency)}</strong> a share, from {fmt(v.low)} to {fmt(v.high)}, using {v.multiplesUsed} measure
       {v.multiplesUsed === 1 ? "" : "s"} and {v.inputs.peers.length} peers.
     </p>
   );

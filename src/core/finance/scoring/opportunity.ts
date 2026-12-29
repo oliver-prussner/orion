@@ -46,7 +46,7 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
     reasons.push(
       opportunity.total === null
         ? "Too little evidence for an opportunity score. What's missing is listed on the company's Scores tab."
-        : "The company's quality score has too little evidence behind it, and a pick needs both scores. What's missing is listed on its Scores tab.",
+        : "No verdict yet: the quality score has too little evidence behind it, and a pick needs both scores. What's missing is listed on the company's Scores tab.",
     );
     return { score: null, capped: false, action: "insufficient_evidence", reasons };
   }

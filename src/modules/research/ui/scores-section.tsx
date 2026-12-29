@@ -1,4 +1,4 @@
-import { fullDate, savedDay } from "@/lib/ui/dates";
+import { datesInWords, fullDate, savedDay } from "@/lib/ui/dates";
 import { Empty, Fold, Halves, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import Link from "next/link";
@@ -68,7 +68,13 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
             <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
           )}
           {run.verdict && run.verdict.action !== "insufficient_evidence" && <p className="font-semibold">{verdictTitle(run.verdict)}</p>}
-          {run.verdict && run.verdict.action !== "insufficient_evidence" && run.verdict.reasons.length > 0 && <p className="text-muted">{run.verdict.reasons.join(" ")}</p>}
+          {run.verdict && run.verdict.action !== "insufficient_evidence" && run.verdict.reasons.length > 0 && <p className="text-muted">{datesInWords(run.verdict.reasons.join(" "), run.asOf)}</p>}
+          {run.total && run.verdict?.action === "insufficient_evidence" && (
+            <>
+              <p className="font-semibold">No verdict yet</p>
+              <p className="text-muted">The quality score above does not have enough evidence, so Orion can&apos;t say if this is a buy.</p>
+            </>
+          )}
           <p className="text-sm text-muted">
             {run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence
             {change && !change.isZero() ? `. ${change.greaterThan(0) ? "Up" : "Down"} ${change.abs().toFixed(1)} since ${fullDate(previous!.asOf)}` : ""}.
@@ -78,7 +84,7 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
               The draft waiting for you would make it <span className="figure text-foreground">{draft.total.toFixed(1)}</span>.
             </p>
           )}
-          {pick && run.total && (
+          {pick && run.total && run.verdict?.action !== "insufficient_evidence" && (
             <div className="border-t border-border pt-3">
               <PickPriceLine pick={pick} />
             </div>
@@ -156,7 +162,9 @@ function Pillar({ pillar: p, run, drafted = false }: { pillar: ScoreRun["pillars
             {unknown === 0
               ? p.subFactors.length === 1
                 ? "The one fact is known"
-                : `All ${p.subFactors.length} facts known`
+                : p.subFactors.length === 2
+                  ? "Both facts known"
+                  : `All ${p.subFactors.length} facts known`
               : unknown === p.subFactors.length
                 ? "Nothing known yet, so counted as average"
                 : `${p.subFactors.length - unknown} of ${p.subFactors.length} facts known`}

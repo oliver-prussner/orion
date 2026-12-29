@@ -243,7 +243,7 @@ describe("opportunityVerdict", () => {
     expect(v.action).toBe("insufficient_evidence");
     expect(v.score).toBeNull();
     // It names the score that is short: this opportunity score has all its evidence (D-124).
-    expect(v.reasons).toEqual([expect.stringMatching(/^The company's quality score has too little evidence/)]);
+    expect(v.reasons).toEqual([expect.stringMatching(/^No verdict yet: the quality score has too little evidence/)]);
     expect(opportunityVerdict({ ...opp("0.15"), total: null }, quality(10), gates).reasons).toEqual([expect.stringMatching(/^Too little evidence for an opportunity score/)]);
   });
 });

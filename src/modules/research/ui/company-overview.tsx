@@ -164,7 +164,7 @@ export async function CompanyOverview({
                       key={label}
                       href={companyHref(securityId, run.total ? "scores" : "evidence-gaps")}
                       title={label}
-                      detail={run.total ? `${label === "Quality" ? "How good the business is" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
+                      detail={run.total ? `${label === "Quality" ? "How good the business is" : ("verdict" in run ? run.verdict?.action : null) === "insufficient_evidence" ? "No verdict until the quality score has enough evidence" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
                       right={run.total ? `${run.total.toFixed(0)} of 100` : undefined}
                     />
                   );

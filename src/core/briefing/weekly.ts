@@ -195,7 +195,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const stress = input.stress ?? null;
   if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
     headlines.push(
-      `Worst case tested: "${stress.worst.name}" would take ${toDecimal(stress.worst.changePercent).abs().toFixed(2)}% off the portfolio${stress.worst.drivers.length > 0 ? `, mostly ${stress.worst.drivers.map((d) => d.code).join(", ")}` : ""}.`,
+      `Worst case tested: "${stress.worst.name}" would take ${toDecimal(stress.worst.changePercent).abs().toDecimalPlaces(1).toString()}% off the portfolio${stress.worst.drivers.length > 0 ? `, mostly ${stress.worst.drivers.map((d) => d.code).join(", ")}` : ""}.`,
     );
   }
   if (stress && stress.movesTogether.length > 0) headlines.push(`Moving together, so counted as one holding against your limit: ${stress.movesTogether.map((g) => g.join(" + ")).join("; ")}.`);

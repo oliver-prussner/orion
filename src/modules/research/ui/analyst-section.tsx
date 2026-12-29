@@ -125,7 +125,7 @@ export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst
                     <Ref refs={[h.claimRef]} />
                   </span>
                   <span className="figure shrink-0 tabular-nums">
-                    {h.percent}% <span className="text-[0.84375rem] text-muted">at {h.asOf}</span>
+                    {h.percent}% <span className="text-[0.84375rem] text-muted">at {fullDate(h.asOf)}</span>
                   </span>
                 </li>
               ))}
