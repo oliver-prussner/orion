@@ -3,7 +3,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { savePushSubscriptionAction, type FormState } from "./actions";
 
-const input = "rounded border border-border bg-transparent px-2 py-1.5";
+const input = "min-h-11 w-full min-w-0 rounded border border-border px-3";
+const label = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 
 /** The browser's Push API wants the VAPID public key as bytes. */
 function keyBytes(base64Url: string): Uint8Array<ArrayBuffer> {
@@ -57,12 +58,12 @@ export function EnableNotifications({ publicKey }: { publicKey: string }) {
     return <p className="text-sm text-muted">This browser cannot receive notifications. On an iPhone, add Orion to the Home Screen first, then open it from there.</p>;
   }
   return (
-    <form action={enable} className="flex flex-wrap items-end gap-3" aria-label="Turn on notifications">
-      <label className="flex flex-col gap-1 text-sm">
+    <form action={enable} className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2" aria-label="Turn on notifications">
+      <label className={label}>
         Device name
         <input name="label" required maxLength={60} placeholder="e.g. My phone" className={input} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className={label}>
         Notify me about
         <select name="minMateriality" defaultValue="material" className={input}>
           <option value="material">material alerts only</option>
@@ -70,11 +71,11 @@ export function EnableNotifications({ publicKey }: { publicKey: string }) {
           <option value="info">every alert</option>
         </select>
       </label>
-      <button type="submit" disabled={busy} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+      <button type="submit" disabled={busy} className="btn-primary">
         {busy ? "Turning on…" : "Turn on notifications on this device"}
       </button>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "w-full text-sm text-negative" : "w-full text-sm"}>
+        <p role="status" className={state.status === "error" ? "text-[0.9375rem] text-negative" : "text-[0.9375rem] font-medium text-positive"}>
           {state.message}
         </p>
       )}

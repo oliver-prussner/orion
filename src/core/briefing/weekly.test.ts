@@ -101,8 +101,8 @@ describe("weeklyBriefing", () => {
     expect(b.ideas.open).toEqual({ Triaged: 1, Spotted: 1 });
     expect(b.ideas.recent.map((i) => i.code)).toEqual(["ASX:XXX", "ASX:ZZZ"]);
     expect(b.headlines).toEqual([
-      "A thesis has a broken pillar: AAA.",
-      "1 material event this week, 1 on a company with a thesis.",
+      "A reason for owning has failed: AAA.",
+      "1 big news item this week, 1 on a company you have written reasons for.",
       "Moved 10% or more: AAA -15.00%, CCC +10.00%.",
       "1 research review is due.",
     ]);
@@ -111,7 +111,7 @@ describe("weeklyBriefing", () => {
   it("says when the week was quiet, and skips prices in another currency", () => {
     const b = weeklyBriefing({ ...base, closes: [close("aaa", "2027-03-05", "2", "AUD"), close("aaa", "2027-03-12", "2", "USD")], events: [], theses: new Map(), reviewsDue: new Map() });
     expect(b.moves).toEqual([]);
-    expect(b.headlines).toEqual(["A quiet week: no broken theses, material events, big moves or reviews due."]);
+    expect(b.headlines).toEqual(["A quiet week: no failed reasons, big news, big moves or reviews due."]);
   });
 
   it("lists the coming week's dates and names reporting companies and the RBA in the headlines", () => {
@@ -136,7 +136,7 @@ describe("weeklyBriefing", () => {
       ["AAA", "2027-03-15"],
       ["Market", "2027-03-16"],
     ]);
-    expect(b.headlines.slice(-2)).toEqual(["Reporting next week: AAA.", "RBA cash rate decision on 2027-03-16."]);
+    expect(b.headlines.slice(-2)).toEqual(["Reporting next week: AAA.", "RBA cash rate decision on 16 Mar."]);
   });
 
   it("reports the hardest-hitting stress scenario and holdings that move together", () => {
@@ -150,8 +150,8 @@ describe("weeklyBriefing", () => {
       },
     });
     expect(b.risk).toMatchObject({ currency: "AUD", worst: { name: "Gold falls 25%" }, movesTogether: [["AAA", "CCC"]] });
-    expect(b.headlines).toContain('Hardest stress-test hit: "Gold falls 25%" would take 12.50% off the portfolio, mostly AAA.');
-    expect(b.headlines).toContain("Holdings moving together, counted as one position against the policy limit: AAA + CCC.");
+    expect(b.headlines).toContain('Worst case tested: "Gold falls 25%" would take 12.50% off the portfolio, mostly AAA.');
+    expect(b.headlines).toContain("Moving together, so counted as one holding against your limit: AAA + CCC.");
     expect(weeklyBriefing(base).risk).toBeNull();
   });
 

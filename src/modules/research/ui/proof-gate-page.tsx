@@ -79,7 +79,7 @@ async function ProofGateContent() {
             <Link href="/automations" className="text-foreground underline">
               Alerts
             </Link>{" "}
-            screen as &ldquo;Worth reading&rdquo; or &ldquo;Not useful&rdquo;. Only alerts from news, announcements and broken theses count, because price alerts do not show what Orion adds.
+            screen as &ldquo;Useful&rdquo; or &ldquo;Not useful&rdquo;. Only alerts from news, announcements and broken theses count, because price alerts do not show what Orion adds.
           </li>
           <li>When Orion changes or stops a decision, say what it showed you when you record the decision.</li>
           <li>Meeting these only lets the first paid step be proposed. Each paid service still needs your yes.</li>
