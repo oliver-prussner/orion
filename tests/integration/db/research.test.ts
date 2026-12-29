@@ -117,7 +117,7 @@ describe("publishing and immutability", () => {
     const first = egx.versions.find((v) => v.versionNumber === 1)!;
     const published = await repo.publish(first.id, { reviewDueOn: "2027-06-30", now: new Date("2026-12-16T09:00:00Z") });
     expect(published).toMatchObject({ status: "published", reviewDueOn: "2027-06-30", changeSummary: null });
-    await expect(repo.publish(first.id, {})).rejects.toThrow("already published");
+    await expect(repo.publish(first.id, {})).rejects.toThrow("already accepted");
 
     await expect(client.query("update research_versions set summary = 'edited' where id = $1", [first.id])).rejects.toThrow(/published/);
     await expect(client.query("delete from research_versions where id = $1", [first.id])).rejects.toThrow(/published/);

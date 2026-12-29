@@ -1,12 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { gmailScript } from "../services/gmail-script";
 import { createInboxKeyAction, type InboxKeyState } from "./inbox-actions";
 
 /** Creates a key and shows the ready-to-paste script once. */
 export function GmailKeyForm({ endpoint }: { endpoint: string }) {
-  const [state, action, pending] = useActionState<InboxKeyState, FormData>(createInboxKeyAction, { status: "idle", message: "" });
+  const [state, action, pending] = useSafeAction<InboxKeyState>(createInboxKeyAction, { status: "idle", message: "" });
   return (
     <div className="flex flex-col gap-3">
       <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">

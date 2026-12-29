@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { recordClaimOutcomeAction, type OutcomeState } from "./evidence-actions";
 
 const INITIAL: OutcomeState = { status: "idle", message: "" };
@@ -8,11 +8,11 @@ const input = "rounded border border-border bg-transparent px-2 py-1 text-xs";
 
 /** "Did it come true?" for a forward-looking claim (spec §18 source track record). */
 export function ClaimOutcomeForm({ claimId, versionId, label }: { claimId: string; versionId: string; label: string }) {
-  const [state, action, pending] = useActionState(recordClaimOutcomeAction, INITIAL);
+  const { state, pending, form } = useKeptForm(recordClaimOutcomeAction, INITIAL);
   return (
     <details className="text-xs">
       <summary className="cursor-pointer text-muted">Did it come true?</summary>
-      <form action={action} aria-label={`Record outcome of claim ${label}`} className="mt-1 flex flex-wrap items-end gap-2">
+      <form {...form} aria-label={`Record outcome of claim ${label}`} className="mt-1 flex flex-wrap items-end gap-2">
         <input type="hidden" name="versionId" value={versionId} />
         <input type="hidden" name="claimId" value={claimId} />
         <label className="flex flex-col gap-0.5">

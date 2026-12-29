@@ -78,7 +78,7 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/conse
           ...scopes.map((s) => SCOPE_WORDS[s] ?? s),
         ]}
       />
-      <Points title="It can't" yes={false} items={["Trade or move money", "Change your trades", "Publish research or store figures without you"]} />
+      <Points title="It can't" yes={false} items={["Trade or move money", "Change your trades", "Accept research or store figures without you"]} />
       <input type="hidden" name="authorizationId" value={data.authorization_id} />
       <input type="hidden" name="clientName" value={data.client.name} />
       <div className="grid grid-cols-2 gap-3">

@@ -1,3 +1,4 @@
+import { codeKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -49,7 +50,7 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
     <form method="get" aria-label="Try a purchase" className="card grid grid-cols-2 items-end gap-3 p-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Code
-        <input name="code" required maxLength={8} defaultValue={code} placeholder="e.g. BHP" autoCapitalize="characters" autoComplete="off" className={`${input} uppercase`} />
+        <input name="code" {...codeKeys} required maxLength={8} defaultValue={code} placeholder="e.g. BHP" className={`${input} uppercase`} />
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Exchange

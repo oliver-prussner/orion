@@ -1,13 +1,14 @@
 "use client";
 
-import { startTransition, useActionState, type FormEvent } from "react";
+import { startTransition, type FormEvent } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { importAction, type ImportState } from "./actions";
 
 const INITIAL: ImportState = { status: "idle", message: "" };
 
 /** Step 2: check the research file, then import it as a draft. */
 export function ImportForm() {
-  const [state, action, pending] = useActionState(importAction, INITIAL);
+  const [state, action, pending] = useSafeAction(importAction, INITIAL);
 
   // Submit by hand so the chosen file is kept between "Check" and "Import".
   function submit(event: FormEvent<HTMLFormElement>) {

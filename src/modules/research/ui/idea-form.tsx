@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { addIdeaStepAction } from "./idea-actions";
 import type { JournalState } from "./journal-actions";
 
@@ -10,14 +11,14 @@ const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
 
 export function IdeaStepForm({ securityId, stages, today }: { securityId: string; stages: readonly { value: string; label: string; meaning: string }[]; today: string }) {
-  const [state, action, pending] = useActionState(addIdeaStepAction, INITIAL);
+  const { state, pending, form } = useKeptForm(addIdeaStepAction, INITIAL, { clear: false });
   const [stage, setStage] = useState(stages[0]?.value ?? "");
-  // Controlled so a refused step keeps what was typed (a form action resets the form).
+  // Controlled so a refused step keeps what was typed.
   const [reason, setReason] = useState("");
   const [source, setSource] = useState("");
   const meaning = stages.find((s) => s.value === stage)?.meaning;
   return (
-    <form action={action} aria-label="Record the next idea step" className="flex flex-col gap-2">
+    <form {...form} aria-label="Record the next idea step" className="flex flex-col gap-2">
       <input type="hidden" name="securityId" value={securityId} />
       <div className="flex flex-wrap items-end gap-3">
         <label className={label}>

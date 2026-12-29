@@ -162,7 +162,7 @@ function VersionView({
           </>
         }
       >
-        Report, version {version.versionNumber}. {isDraft ? "Draft, not yet reviewed" : `Published ${fullDate(savedDay(version.publishedAt!))}`}.
+        Report, version {version.versionNumber}. {isDraft ? "Draft, not yet reviewed" : `Accepted ${fullDate(savedDay(version.publishedAt!))}`}.
         {refreshes && (
           <>
             {" "}
@@ -176,7 +176,7 @@ function VersionView({
       </PageTitle>
 
       {isDraft && (
-        <WaitingLink to="review">Claude wrote this and it has not been reviewed. Check the key figures against their sources, then publish.</WaitingLink>
+        <WaitingLink to="review">Claude wrote this and it has not been reviewed. Check the key figures against their sources, then accept it.</WaitingLink>
       )}
 
       <div className="flex flex-col gap-3">
@@ -283,7 +283,7 @@ function VersionView({
       </Section>
 
       {isDraft && (
-        <WaitingCard id="review" title="Publish this report">
+        <WaitingCard id="review" title="Accept this report">
           <PublishForm versionId={version.id} needsChangeSummary={hasPublished} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />

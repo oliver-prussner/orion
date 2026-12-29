@@ -100,15 +100,15 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.goto(`/research/${versionId}`);
 
   // Publish: a review date is suggested (no statements stored, so six months on).
-  await expect(page.getByText("Suggested: 6 months after publishing")).toBeVisible();
+  await expect(page.getByText("Suggested: 6 months after you accept it")).toBeVisible();
   await expect(page.getByLabel("Review again by")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   const reviewBy = await page.getByLabel("Review again by").inputValue();
   // The review controls disappear and the version is marked published.
-  const needsSummary = page.getByLabel("What changed since the last published version, and why");
+  const needsSummary = page.getByLabel("What changed since the last version you accepted, and why");
   if (await needsSummary.isVisible()) await needsSummary.fill("End-to-end test run.");
-  await page.getByRole("button", { name: "Publish this version" }).click();
-  await expect(page.getByText(/Report, version \d+\. Published \d+ \w+ \d{4}/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Publish this version" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Accept this report" }).click();
+  await expect(page.getByText(/Report, version \d+\. Accepted \d+ \w+ \d{4}/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Accept this report" })).toHaveCount(0);
   const readAgain = page.locator("dl div", { hasText: "Read again by" });
   await expect(readAgain).toContainText(reviewBy.slice(0, 4));
 

@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { decideThesisDraftAction, type ThesisDraftState } from "./thesis-draft-actions";
 
 const INITIAL: ThesisDraftState = { status: "idle", message: "" };
 
 /** Save or discard one proposed thesis. */
 export function ThesisDraftDecision({ draftId }: { draftId: string }) {
-  const [state, action, pending] = useActionState(decideThesisDraftAction, INITIAL);
+  const [state, action, pending] = useSafeAction(decideThesisDraftAction, INITIAL);
   return (
     <form action={action} aria-label="Decide on this proposed thesis" className="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="draftId" value={draftId} />

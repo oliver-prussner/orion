@@ -84,7 +84,7 @@ export function evaluateProofGate(inputs: ProofGateInputs, today: string): Proof
     },
     {
       number: 2,
-      title: "Companies with published research, a valuation and a bear case",
+      title: "Companies with accepted research, a valuation and a bear case",
       target: `At least ${g.companiesWithResearchAndValuation}`,
       progress: `${inputs.companiesWithResearchAndValuation} of ${g.companiesWithResearchAndValuation}`,
       status: inputs.companiesWithResearchAndValuation >= g.companiesWithResearchAndValuation ? "met" : "not_yet",

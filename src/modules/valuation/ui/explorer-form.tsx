@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { MAX_EXPLORER_PROJECTS, MAX_MILESTONE_PHASES, SCENARIO_LABELS } from "../services/form-fields";
 import { saveValuationAction, type ValuationFormState } from "./actions";
 import { Choice, Field, Fields, RiskTier, SaveVersion, TextField, UNIT_OPTIONS, type FormValues } from "./form-parts";
@@ -43,11 +43,11 @@ function MilestoneFields({ n, values }: { n: number; values: FormValues }) {
  */
 export function ExplorerForm(props: { securityId: string; defaults: FormValues; dataSnapshot: string; asOf: string; isFirstVersion: boolean }) {
   const initial: ValuationFormState = { status: "idle", message: "" };
-  const [state, action, pending] = useActionState(saveValuationAction, initial);
+  const { state, pending, form } = useKeptForm(saveValuationAction, initial, { clear: false });
   const values = state.values ?? { ...props.defaults, asOf: props.asOf };
 
   return (
-    <form key={JSON.stringify(state)} action={action} aria-label="Explorer valuation" className="flex flex-col gap-8">
+    <form {...form} aria-label="Explorer valuation" className="flex flex-col gap-8">
       <input type="hidden" name="securityId" value={props.securityId} />
       <input type="hidden" name="dataSnapshot" value={props.dataSnapshot} />
       <input type="hidden" name="method" value="risked_nav" />

@@ -1,6 +1,8 @@
 "use client";
 
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { startTransition, useState, type FormEvent } from "react";
+import { useKeptForm, useSafeAction } from "@/lib/ui/kept-form";
 import { addItemAction, createWatchlistAction, importAction, updateItemAction, type FormState, type ImportState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -16,9 +18,9 @@ function Status({ state }: { state: FormState }) {
 }
 
 export function CreateWatchlistForm() {
-  const [state, action, pending] = useActionState(createWatchlistAction, INITIAL);
+  const { state, pending, form } = useKeptForm(createWatchlistAction, INITIAL);
   return (
-    <form key={JSON.stringify(state)} action={action} className="flex flex-wrap items-end gap-3">
+    <form {...form} className="flex flex-wrap items-end gap-3">
       <label className="flex flex-col max-sm:w-full gap-1 text-sm">
         Watchlist name
         <input name="name" required maxLength={80} placeholder="e.g. Gold producers" defaultValue={state.values?.name} className={input} />
@@ -36,9 +38,9 @@ export function CreateWatchlistForm() {
 }
 
 export function AddItemForm({ watchlistId }: { watchlistId: string }) {
-  const [state, action, pending] = useActionState(addItemAction, INITIAL);
+  const { state, pending, form } = useKeptForm(addItemAction, INITIAL);
   return (
-    <form key={JSON.stringify(state)} action={action} className="grid grid-cols-2 items-start gap-x-3 gap-y-4 lg:grid-cols-3">
+    <form {...form} className="grid grid-cols-2 items-start gap-x-3 gap-y-4 lg:grid-cols-3">
       <input type="hidden" name="watchlistId" value={watchlistId} />
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Exchange
@@ -50,7 +52,7 @@ export function AddItemForm({ watchlistId }: { watchlistId: string }) {
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Code
-        <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-full uppercase`} />
+        <input name="code" {...codeKeys} required maxLength={6} placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-full uppercase`} />
       </label>
       <label className="flex min-w-0 flex-col gap-1 text-sm">
         Company name
@@ -80,9 +82,9 @@ export function AddItemForm({ watchlistId }: { watchlistId: string }) {
 }
 
 export function ItemEditForm({ id, ticker, note, entryPrice, targetPrice }: { id: string; ticker: string; note: string | null; entryPrice: string | null; targetPrice: string | null }) {
-  const [state, action, pending] = useActionState(updateItemAction, INITIAL);
+  const { state, pending, form } = useKeptForm(updateItemAction, INITIAL, { clear: false });
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <form {...form} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="id" value={id} />
       <label className="flex flex-col max-sm:w-full gap-1 text-xs">
         Note
@@ -113,7 +115,7 @@ const STATUS_LABEL = { new: "Will be added", already_on_list: "Already on the li
  * browser keeps the file or text and sends it again on confirm.
  */
 export function ImportForm({ watchlistId }: { watchlistId: string }) {
-  const [state, action, pending] = useActionState(importAction, IMPORT_INITIAL);
+  const [state, action, pending] = useSafeAction(importAction, IMPORT_INITIAL);
   const [source, setSource] = useState<"csv" | "paste">("csv");
 
   // Submit by hand: React resets a form after an action, which would clear the file between preview and confirm.
