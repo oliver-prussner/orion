@@ -94,6 +94,26 @@ describe("sync-prices job", () => {
     expect(latest.get(ids.get("HLD")!)?.close.toString()).toBe("56.1");
   });
 
+  it("does not let a company the provider has no prices for take a call every morning (D-117)", async () => {
+    const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const order = async () => (await pricesRepository(db).syncTargets("eodhd")).map((t) => t.ticker);
+    const asked = async (ticker: string, on: string, result: object) => {
+      const job = await client.query<{ id: string }>("insert into jobs (type, payload, status) values ('sync-prices', $1, 'succeeded') returning id", [{ day: on }]);
+      await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [job.rows[0]!.id, ids.get(ticker), result]);
+    };
+    expect(await order()).toEqual(["HLD", "BRK.B", "WAT"]);
+    // Cut off by the daily limit is not an answer, so its place is kept.
+    await asked("BRK.B", day(1), { status: "failed", reason: "rate_limited" });
+    expect(await order()).toEqual(["HLD", "BRK.B", "WAT"]);
+    await asked("BRK.B", day(1), { status: "failed", reason: "not_found" });
+    expect(await order()).toEqual(["HLD", "WAT", "BRK.B"]);
+    // A holding with nothing to show waits its turn too, and is first again a week later.
+    await asked("HLD", day(2), { status: "stored", written: 0 });
+    expect(await order()).toEqual(["WAT", "HLD", "BRK.B"]);
+    await client.query("update jobs set payload = $1 where payload->>'day' = $2", [{ day: day(8) }, day(2)]);
+    expect(await order()).toEqual(["HLD", "WAT", "BRK.B"]);
+  });
+
   it("stops asking for a company a month after it was taken over", async () => {
     const [account] = await portfolioRepository(db, ALICE).listAccounts();
     const takeover = (tradeDate: string) =>

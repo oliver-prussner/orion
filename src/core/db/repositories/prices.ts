@@ -149,26 +149,35 @@ export function pricesRepository(db: Database) {
                     and c.latest < (o.made_on + make_interval(months => m.months))::date + 7)))
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
+        ), tried as (
+          -- The last day the price job asked for each company, whether or not anything came back.
+          select st.step_key as security_id, max(j.payload->>'day')::date as day
+          from job_steps st join jobs j on j.id = st.job_id
+          where j.type = 'sync-prices' and j.created_at > now() - interval '60 days' and st.result->>'reason' is distinct from 'rate_limited'
+          group by st.step_key
         )
         select s.id as security_id, s.ticker, e.code as exchange_code, w.held,
           (select si.symbol from security_identifiers si
             where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
             order by si.valid_from desc limit 1) as symbol,
-          (select max(p.date)::text from prices_daily p where p.security_id = s.id) as latest_date
+          c.latest::text as latest_date
         from wanted w
         join securities s on s.id = w.security_id
         join exchanges e on e.id = s.exchange_id
+        left join lateral (select max(p.date) as latest from prices_daily p where p.security_id = s.id) c on true
+        left join tried t on t.security_id = s.id::text
         where s.status = 'active'
           -- A company taken over stops trading, so asking again every day only spends calls. A month covers late closes.
           and not exists (select 1 from transactions t where t.type = 'takeover' and t.security_id = s.id and t.trade_date < current_date - 30)
         -- Held first, every day. The rest take turns (D-117): a company with no price yet, which one call fills for a
         -- year, then the longest without a new one, so no company waits for good when there are more than a day's calls
         -- cover. Covered companies (researched, valued or pinned covered by any user) go first among equals; companies
-        -- pinned to "universe" by every user go last.
-        order by w.held desc,
+        -- pinned to "universe" by every user go last. A company the provider has no prices for counts from the day it was
+        -- last asked about, and gives up a holding's place for a week, or it would take a call every morning for good.
+        order by (w.held and not (c.latest is null and t.day is not null and t.day > current_date - 7)) desc,
           (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier <> 'universe')
             or not exists (select 1 from coverage_tiers c where c.security_id = s.id)) desc,
-          latest_date asc nulls first,
+          greatest(c.latest, t.day) asc nulls first,
           (exists (select 1 from coverage_tiers c where c.security_id = s.id and c.tier = 'covered')
             or exists (select 1 from research_reports r where r.security_id = s.id)
             or exists (select 1 from valuation_versions v where v.security_id = s.id)) desc,

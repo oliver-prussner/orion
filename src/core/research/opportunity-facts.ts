@@ -23,7 +23,7 @@ import { brokenSummary, currentThesisStates, type CurrentThesis } from "@/core/t
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
 import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type OpportunityFacts, type OpportunityFactsInput, type TradingRead } from "./opportunity-inputs";
-import { newsLikeFall } from "./news-like-fall";
+import { newsLikeFall, unexplainedJump } from "./news-like-fall";
 import { newsSince } from "./staleness";
 
 /**
@@ -39,6 +39,8 @@ export interface OpportunityGatesInput {
   readonly quality: ScoreRun | ScoreResult | null;
   /** Results or a big announcement after the valuation the score reads (D-115). */
   readonly newsSinceValuation: string | null;
+  /** The price date, when it is older than PRICE_TOO_OLD_DAYS (D-118). */
+  readonly oldPriceFrom: string | null;
 }
 
 /** The verdict reads only a quality score's total and grade; a stored run carries both. */
@@ -60,6 +62,7 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
     policyBreach: fit?.kind === "rubric" && fit.score === POLICY_BREACH_SCORE,
     qualityGrade: gates.quality?.grade ?? null,
     newsSinceValuation: gates.newsSinceValuation,
+    oldPriceFrom: gates.oldPriceFrom,
   });
 }
 
@@ -75,6 +78,8 @@ export interface ProposedEvidence {
 
 /** Calendar days of closes to read for a 200-trading-day average (with holidays to spare). */
 const CLOSE_WINDOW_DAYS = 320;
+/** Prices take turns (D-117), so a few days old is normal. Past this the price has stopped coming in, or never came. */
+const PRICE_TOO_OLD_DAYS = 14;
 
 export interface OpportunityReading {
   readonly facts: OpportunityFacts;
@@ -144,8 +149,8 @@ const USUAL_TRADING_WINDOW_DAYS = 45;
 
 /**
  * News that came out after each valuation, as "2027-02-20: Half year results",
- * or else a fall that traded like news (D-116); companies without either are
- * absent. `closes` is oldest first within each company; read here when not given.
+ * or else a fall that traded like news (D-116) or a jump that looks like a split
+ * (D-118); companies with none are absent. `closes` is oldest first within each company; read here when not given.
  */
 export async function newsAfterValuations(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate, closes?: readonly StoredClose[]): Promise<Map<string, string>> {
   const ids = [...valuedOn.keys()];
@@ -160,7 +165,9 @@ export async function newsAfterValuations(db: PortfolioDatabase, userId: string,
     ids.flatMap((id) => {
       const valued = valuedOn.get(id)!;
       const through = agreed.get(id) ?? null;
-      const news = newsSince(valued, events.filter((e) => e.securities.some((s) => s.id === id)), through) ?? newsLikeFall(prices.filter((c) => c.securityId === id), through && through > valued ? through : valued);
+      const days = prices.filter((c) => c.securityId === id);
+      // Agreeing that some news changes nothing does not put values per share right after a split.
+      const news = newsSince(valued, events.filter((e) => e.securities.some((s) => s.id === id)), through) ?? newsLikeFall(days, through && through > valued ? through : valued) ?? unexplainedJump(days, valued);
       return news ? [[id, `${news.on}: ${news.text}`] as const] : [];
     }),
   );
@@ -303,6 +310,7 @@ function assemble({ today, proposed, policy, trackRecord, saved, closes, close, 
       killCriterionBroken: thesis ? brokenSummary(thesis.state).length > 0 : false,
       quality: proposed?.quality ?? quality,
       newsSinceValuation: news,
+      oldPriceFrom: now && addDays(now.date, PRICE_TOO_OLD_DAYS) < today ? now.date : null,
     },
   };
 }
