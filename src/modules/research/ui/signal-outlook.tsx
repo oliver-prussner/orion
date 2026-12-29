@@ -4,6 +4,8 @@ import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSES, type SignalLesson } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS, type SignalKind } from "@/core/research/signals";
 import { toDecimal } from "@/core/finance";
+import { Empty, Fold, Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { rejectSignalReviewAction } from "./signal-actions";
 
 /** What Orion expected after one signal (D-054): the range, the evidence and the other side. */
@@ -52,105 +54,79 @@ export function SignalOutlookDetails({ outlook, lessons = [] }: { outlook: Store
   );
 }
 
+const after = (months: number) => (months === 1 ? "1 month" : `${months} months`);
+
 /** How each kind of signal has turned out against the market. */
 export function SignalRecord({ view }: { view: SignalTrackRecordView }) {
   const rows = signalRecordRows(view.records);
   return (
-    <section aria-labelledby="signal-record">
-      <h2 id="signal-record" className="text-lg font-semibold">
-        Were the signals right?
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Each signal is graded against an index fund 1, 3, 6 and 12 months later, from the first close after Orion made its estimate. A warning is right when the share lagged. About half the results should
-        land inside the half range.
-      </p>
+    <Section title="Were the signals right?" id="signal-record">
+      <p className="mb-3 text-[0.9375rem] text-muted">Each signal is checked against an index fund 1, 3, 6 and 12 months later. A warning is right when the share lagged.</p>
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No signal has an estimate yet.</p>
+        <Empty>No signal has an estimate yet.</Empty>
       ) : (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="py-1 pr-3">Signal</th>
-                <th className="py-1 pr-3">After</th>
-                <th className="py-1 pr-3">Right</th>
-                <th className="py-1 pr-3">Against the market</th>
-                <th className="py-1 pr-3">Expected</th>
-                <th className="py-1 pr-3">Inside half range</th>
-                <th className="py-1 pr-3">Waiting</th>
-                <th className="py-1 pr-3">Reading</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.kind}-${r.direction}-${r.months}`} className="border-b border-border/50">
-                  <td className="py-1 pr-3">
-                    {r.label}
-                    {r.direction === "warning" ? " (warning)" : ""}
-                  </td>
-                  <td className="py-1 pr-3">{r.months === 1 ? "1 month" : `${r.months} months`}</td>
-                  <td className="py-1 pr-3">{r.measured === 0 ? "n/a" : `${r.right} of ${r.measured}`}</td>
-                  <td className="py-1 pr-3">{r.averageExcess ?? "n/a"}</td>
-                  <td className="py-1 pr-3">{r.averageExpected ?? "n/a"}</td>
-                  <td className="py-1 pr-3">{r.measured === 0 ? "n/a" : `${r.inHalfRange} of ${r.measured}`}</td>
-                  <td className="py-1 pr-3">
-                    {r.pending}
-                    {r.missingPrice > 0 ? `, ${r.missingPrice} without a price` : ""}
-                  </td>
-                  <td className="py-1 pr-3 text-muted">{r.note}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <>
+          <PhoneTable
+            label="Were the signals right?"
+            columns={["Signal", "After", "Right", "Against market", "Expected"]}
+            rows={rows.map((r) => ({
+              id: `${r.kind}-${r.direction}-${r.months}`,
+              cells: [
+                `${r.label}${r.direction === "warning" ? " (warning)" : ""}`,
+                after(r.months),
+                r.measured === 0 ? "none yet" : `${r.right} of ${r.measured}`,
+                r.averageExcess ?? "none yet",
+                r.averageExpected ?? "none",
+              ],
+              detail: (
+                <>
+                  <p>{r.note}.</p>
+                  <p>
+                    {r.measured > 0 && `${r.inHalfRange} of ${r.measured} landed inside the half range. `}
+                    {r.pending} still waiting{r.missingPrice > 0 ? `, ${r.missingPrice} without a price` : ""}.
+                  </p>
+                </>
+              ),
+            }))}
+          />
+          <p className="mt-2.5 text-sm text-muted">Measured from the first close after Orion made its estimate. About half the results should land inside the half range. Tap a row for more.</p>
+        </>
       )}
-    </section>
+    </Section>
   );
 }
 
 /** What the rules did on past US data (D-059). Kept apart from the live record above it. */
 export function SignalBacktest() {
+  const rows = backtestTable();
+  const kinds = [...new Set(rows.map((r) => r.kind))];
   return (
-    <section aria-labelledby="signal-backtest">
-      <h2 id="signal-backtest" className="text-lg font-semibold">
-        How the rules did in the past (backtest)
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Not Orion&apos;s live record: the rules were run over US filings from {BACKTEST_PERIOD}, failed companies included, and measured the same way. Dividends are left out. No free source has years of
-        ASX prices, so the Australian rules are not tested. Past results may not repeat.
-      </p>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="py-1 pr-3">Signal</th>
-              <th className="py-1 pr-3">Company worth</th>
-              <th className="py-1 pr-3">After</th>
-              <th className="py-1 pr-3">Cases</th>
-              <th className="py-1 pr-3">Average against the S&amp;P 500</th>
-              <th className="py-1 pr-3">Beat it</th>
-              <th className="py-1 pr-3">Against companies the same size</th>
-            </tr>
-          </thead>
-          <tbody>
-            {backtestTable().map((r) => (
-              <tr key={`${r.kind}-${r.size}-${r.months}`} className="border-b border-border/50">
-                <td className="py-1 pr-3">{SIGNAL_LABELS[r.kind]}</td>
-                <td className="py-1 pr-3">{r.size}</td>
-                <td className="py-1 pr-3">{r.months} months</td>
-                <td className="py-1 pr-3">{r.measured.toLocaleString("en-AU")}</td>
-                <td className="py-1 pr-3">{r.average}</td>
-                <td className="py-1 pr-3">{r.beat}</td>
-                <td className="py-1 pr-3">
-                  {r.overAverage}
-                  {r.clear ? "" : " (could be chance)"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+    <Section title="How the rules did in the past" id="signal-backtest">
+      <p className="mb-3 text-[0.9375rem] text-muted">A test on old data, not Orion&apos;s live record: the rules run over US filings from {BACKTEST_PERIOD}, failed companies included. Past results may not repeat.</p>
+      <div className="flex flex-col gap-3">
+        {kinds.map((kind) => (
+          <Fold key={kind} summary={SIGNAL_LABELS[kind]}>
+            <PhoneTable
+              label={`${SIGNAL_LABELS[kind]}, past results`}
+              columns={["Worth", "After", "Average", "Beat it"]}
+              rows={rows
+                .filter((r) => r.kind === kind)
+                .map((r) => ({
+                  id: `${r.size}-${r.months}`.replace(/\W+/g, "-"),
+                  cells: [r.size, after(r.months), r.average, r.beat],
+                  detail: (
+                    <p>
+                      {r.measured.toLocaleString("en-AU")} cases. Against companies the same size: {r.overAverage}
+                      {r.clear ? "" : ", which could be chance"}.
+                    </p>
+                  ),
+                }))}
+            />
+          </Fold>
+        ))}
       </div>
-    </section>
+      <p className="mt-2.5 text-sm text-muted">Average is against the S&amp;P 500, and &ldquo;beat it&rdquo; is how many did better than it. Dividends are left out. No free source has years of ASX prices, so the Australian rules are not tested.</p>
+    </Section>
   );
 }
 
@@ -160,35 +136,33 @@ const RECENT_REVIEWS = 10;
 export function SignalReviews({ view }: { view: SignalTrackRecordView }) {
   const waiting = marksToReview(view).length;
   return (
-    <section aria-labelledby="signal-reviews">
-      <h2 id="signal-reviews" className="text-lg font-semibold">
-        Why they were right or wrong
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Claude reviews each measured signal and names its main cause. A cause becomes a lesson once {MIN_SIGNALS_FOR_LESSON} different signals share it. Reviews never change an estimate; only measured
-        results do.
+    <Section title="Why they were right or wrong" id="signal-reviews">
+      <p className="mb-3 text-[0.9375rem] text-muted">
+        Claude names the main cause of each result. A cause becomes a lesson once {MIN_SIGNALS_FOR_LESSON} different signals share it. This never changes an estimate; only results do.
       </p>
       {view.lessons.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm">
+        <ul aria-label="Lessons" className="card mb-3 divide-y divide-border px-4 text-[0.9375rem]">
           {view.lessons.map((l) => (
-            <li key={l.text}>{l.text}</li>
+            <li key={l.text} className="py-3">
+              {l.text}
+            </li>
           ))}
         </ul>
       )}
       {view.reviews.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">{waiting === 0 ? "No result to review yet. The first come a month after a signal." : `${waiting} waiting for a review.`}</p>
+        <Empty>{waiting === 0 ? "No result to review yet. The first come a month after a signal." : `${waiting} waiting for a review.`}</Empty>
       ) : (
-        <ul className="mt-2 flex flex-col gap-3 text-sm">
+        <ul className="card divide-y divide-border px-4 text-[0.9375rem]">
           {view.reviews.slice(0, RECENT_REVIEWS).map((r) => (
-            <li key={r.id}>
-              <p>
-                <strong>
-                  {r.code}: {SIGNAL_LABELS[r.kind as SignalKind] ?? r.kind}
-                </strong>
-                , {r.right ? "right" : "wrong"} after {r.months === 1 ? "1 month" : `${r.months} months`} ({percent(toDecimal(r.result.excess), 1)} against the market). {REVIEW_CAUSES[r.cause]}.
+            <li key={r.id} className="py-3.5">
+              <p className="font-semibold">
+                {r.code}: {SIGNAL_LABELS[r.kind as SignalKind] ?? r.kind}
               </p>
-              <p className="mt-1">{r.explanation}</p>
-              <p className="mt-1 text-xs text-muted">
+              <p className="mt-0.5 text-[0.84375rem] text-muted">
+                <span className={r.right ? "text-positive" : "text-negative"}>{r.right ? "Right" : "Wrong"}</span> after {after(r.months)}, {percent(toDecimal(r.result.excess), 1)} against the market. {REVIEW_CAUSES[r.cause]}.
+              </p>
+              <p className="mt-1.5">{r.explanation}</p>
+              <p className="mt-1.5 text-sm text-muted">
                 {r.source}, not checked by ollie.{" "}
                 {r.evidence.map((e) => (
                   <a key={e.url} href={e.url} className="mr-2 underline" rel="noreferrer" target="_blank">
@@ -198,14 +172,14 @@ export function SignalReviews({ view }: { view: SignalTrackRecordView }) {
               </p>
               <form action={rejectSignalReviewAction}>
                 <input type="hidden" name="reviewId" value={r.id} />
-                <button type="submit" className="mt-1 text-xs underline" aria-label={`Reject the review of ${r.code} after ${r.months} months`}>
-                  I disagree, drop this review
+                <button type="submit" className="min-h-11 text-sm font-semibold" aria-label={`Reject the review of ${r.code} after ${r.months} months`}>
+                  I disagree, drop this
                 </button>
               </form>
             </li>
           ))}
         </ul>
       )}
-    </section>
+    </Section>
   );
 }

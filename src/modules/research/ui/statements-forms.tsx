@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { statementsImportAction, statementsTemplateAction, type StatementsImportState, type StatementsTemplateState } from "./statements-actions";
+import { FIELD, QUIET_BUTTON } from "./field";
 import { PreviewTable } from "./statements-preview-table";
 
 const TEMPLATE_INITIAL: StatementsTemplateState = { status: "idle", message: "" };
@@ -21,10 +22,10 @@ export function StatementsTemplateForm() {
 
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} aria-label="Make statements instructions" className="flex flex-wrap items-end gap-3" onSubmit={() => setCopied(false)}>
+      <form action={action} aria-label="Make statements instructions" className="grid grid-cols-2 items-end gap-3" onSubmit={() => setCopied(false)}>
         <label className="flex flex-col gap-1 text-sm">
           Exchange
-          <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
+          <select name="exchange" defaultValue="ASX" className={FIELD}>
             <option>ASX</option>
             <option>NASDAQ</option>
             <option>NYSE</option>
@@ -32,13 +33,13 @@ export function StatementsTemplateForm() {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Code
-          <input name="code" required maxLength={10} placeholder="WA1" className="w-24 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
+          <input name="code" required maxLength={10} placeholder="WA1" className={`${FIELD} uppercase placeholder:normal-case`} />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="col-span-2 flex flex-col gap-1 text-sm">
           Company name
-          <input name="name" required maxLength={200} placeholder="Company name" className="w-64 rounded border border-border bg-transparent px-2 py-1.5" />
+          <input name="name" required maxLength={200} placeholder="Company name" className={FIELD} />
         </label>
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+        <button type="submit" disabled={pending} className="btn-primary col-span-2 md:justify-self-start">
           {pending ? "Working…" : "Make instructions"}
         </button>
       </form>
@@ -49,13 +50,13 @@ export function StatementsTemplateForm() {
       )}
       {state.prompt && (
         <div className="flex flex-col gap-2">
-          <div className="flex items-center gap-3">
-            <button type="button" onClick={copy} className="rounded border border-border px-3 py-1.5 text-sm">
+          <div className="flex flex-col items-start gap-2">
+            <button type="button" onClick={copy} className={QUIET_BUTTON}>
               {copied ? "Copied" : "Copy instructions"}
             </button>
             <span className="text-sm text-muted">Paste them into a new Claude chat with the annual report attached or web search on, then save Claude&apos;s answer as a .json file.</span>
           </div>
-          <textarea readOnly value={state.prompt} aria-label="Statements instructions" rows={10} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
+          <textarea readOnly value={state.prompt} aria-label="Statements instructions" rows={10} className="w-full rounded-lg border border-border-strong bg-transparent p-3 font-mono text-xs" />
         </div>
       )}
     </div>
@@ -82,23 +83,23 @@ export function StatementsImportForm() {
       </label>
       <label className="flex flex-col gap-1 text-sm">
         Or paste the file&apos;s contents
-        <textarea name="text" rows={4} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
+        <textarea name="text" rows={4} className="w-full rounded-lg border border-border-strong bg-transparent p-3 font-mono text-xs" />
       </label>
-      <div className="flex gap-3">
-        <button type="submit" name="step" value="check" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+      <div className="flex flex-wrap gap-3">
+        <button type="submit" name="step" value="check" disabled={pending} className={QUIET_BUTTON}>
           {pending ? "Working…" : "Check"}
         </button>
-        <button type="submit" name="step" value="import" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+        <button type="submit" name="step" value="import" disabled={pending} className="btn-primary">
           Import statements
         </button>
       </div>
       {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
+        <p role="status" className={`text-[0.9375rem] ${state.status === "error" ? "text-negative" : state.status === "imported" ? "text-positive" : ""}`}>
           {state.message}
           {state.status === "imported" && (
             <>
               {" "}
-              <Link href={`/research/security/${state.securityId}`} className="underline">
+              <Link href={`/research/security/${state.securityId}`} className="text-foreground underline">
                 Open the company
               </Link>
             </>
