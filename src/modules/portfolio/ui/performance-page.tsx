@@ -80,7 +80,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
       </article>
     );
   }
-  const ids = [...new Set([...transactions.map((t) => t.securityId), account.benchmarkSecurityId].filter((id): id is string => id !== null))];
+  const ids = [...new Set([...transactions.flatMap((t) => [t.securityId, t.relatedSecurityId]), account.benchmarkSecurityId].filter((id): id is string => id !== null))];
   const [securities, active] = await Promise.all([master.findByIds(ids), master.findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])]);
   const sp500 = active.get(SP500_AUD.ticker);
   const benchmark = account.benchmarkSecurityId ? (securities.get(account.benchmarkSecurityId)?.ticker ?? "?") : null;

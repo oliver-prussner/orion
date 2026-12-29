@@ -5,7 +5,7 @@ import { toDecimal } from "./decimal";
 import type { LedgerEvent } from "./ledger";
 import { money } from "./money";
 import { timeWeightedReturn, xirr } from "./returns";
-import { calendarDays, dailyValues, flowsByDate, type PricePoint } from "./valuation";
+import { calendarDays, dailyValues, eventSecurityIds, flowsByDate, type PricePoint } from "./valuation";
 
 const AUD = currency("AUD");
 const USD = currency("USD");
@@ -105,5 +105,12 @@ describe("dividends dated on the ex-date", () => {
   it("falls back to the pay date when the ex-date is unknown", () => {
     const flows = flowsByDate(AUD, [{ ...dividendEvents[1]!, exDate: null } as LedgerEvent]);
     expect(flows.get("2025-07-15")!.toFixed(2)).toBe("-50.00");
+  });
+});
+
+describe("eventSecurityIds", () => {
+  it("counts shares that only came from a takeover, and skips cash", () => {
+    const takeover: LedgerEvent = { id: "t1", type: "takeover", date: d("2025-01-05"), securityId: "A", newSecurityId: "N", quantity: toDecimal(50), newQuantity: toDecimal(25) };
+    expect(eventSecurityIds([...events, takeover])).toEqual(["A", "U", "N"]);
   });
 });

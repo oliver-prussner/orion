@@ -16,6 +16,7 @@ import {
   type Materiality,
   type PlainDate,
   type PortfolioDaySummary,
+  eventSecurityIds,
 } from "@/core/finance";
 import { toLedgerEvents } from "@/core/portfolio/ledger-events";
 
@@ -88,7 +89,7 @@ export async function summarisePortfolio(deps: PortfolioSummaryDeps, accountId: 
   const held = holdingsFromParcels(replayLedger(base, events).parcels);
   if (held.length === 0) return { status: "no_holdings", summary: `${account.name}: no holdings on ${runDate}.`, figures: {}, alert: null };
 
-  const ids = [...new Set(events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : [])))];
+  const ids = eventSecurityIds(events);
   const closes = await deps.closesBetween(ids, addDays(runDate, -14), runDate);
   const heldIds = new Set(held.map((h) => h.securityId));
   const days = lastTwoTradingDates(

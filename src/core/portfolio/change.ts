@@ -1,6 +1,6 @@
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { addDays, calendarDays, currency, dailyValues, PortfolioSummaryError, summarisePortfolioPeriod, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, calendarDays, currency, dailyValues, eventSecurityIds, PortfolioSummaryError, summarisePortfolioPeriod, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { fxLookupFromSeries, priceLookupFromSeries } from "./lookups";
 import { PRICE_LOOKBACK_DAYS, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
 
@@ -30,7 +30,7 @@ export async function portfolioChange(db: PortfolioDatabase, snapshot: Portfolio
       totals.set(base, null);
       continue;
     }
-    const ids = [...new Set(a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : [])))];
+    const ids = eventSecurityIds(a.events);
     if (ids.length === 0) continue;
     const closes = await pricesRepository(db).closesBetween(ids, lookback, snapshot.asOf);
     const foreign = [...new Set(closes.map((c) => c.currency).filter((c) => c !== base))] as CurrencyCode[];

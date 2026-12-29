@@ -1,6 +1,6 @@
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
-import { currency, frankingCreditFor, missingLedgerEntries, Rounding, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { currency, eventSecurityIds, frankingCreditFor, missingLedgerEntries, Rounding, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot, type PortfolioDatabase, type PortfolioSnapshot } from "./snapshot";
 
 /** A dividend a provider reported while an account held the shares, with no matching ledger entry (issue #170, D-061). */
@@ -34,7 +34,7 @@ export const RECORDED_DIVIDEND_PREFIX = "dividend:";
  */
 export async function loadMissingDividends(db: PortfolioDatabase, userId: string, asOf: PlainDate, given?: PortfolioSnapshot): Promise<MissingDividend[]> {
   const snapshot = given ?? (await portfolioSnapshot(db, userId, asOf));
-  const traded = [...new Set(snapshot.accounts.flatMap((a) => a.events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : []))))];
+  const traded = [...new Set(snapshot.accounts.flatMap((a) => eventSecurityIds(a.events)))];
   const actions = (await corporateActionsRepository(db).listForSecurities(traded)).filter((a) => a.type === "dividend");
   const found: MissingDividend[] = [];
   for (const { account, ledger, events } of snapshot.accounts) {
