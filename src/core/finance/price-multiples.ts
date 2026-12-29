@@ -25,11 +25,11 @@ export interface PriceMultiples {
 /** The multiples, or the reason there are none. */
 export function priceMultiples(price: { readonly close: Decimal; readonly currency: CurrencyCode }, period: ReportedPeriod): PriceMultiples | { readonly missing: string } {
   if (price.currency !== period.currency) return { missing: `Its accounts are in ${period.currency} and its price in ${price.currency}.` };
-  const { diluted_shares: shares, net_income: profit, operating_cash_flow: operating, capital_expenditure: capex } = period.lines;
+  const { diluted_shares: shares, net_income: profit } = period.lines;
   if (!price.close.greaterThan(0)) return { missing: "It has no price above zero." };
   if (!shares?.greaterThan(0)) return { missing: "Its accounts don't give the number of shares." };
   const marketValue = price.close.times(shares);
-  const cash = operating && capex ? freeCashFlow(operating, capex) : null;
+  const cash = freeCashFlow(period.lines);
   if (!profit && !cash) return { missing: "Its accounts give neither profit nor cash flow." };
   return {
     fiscalPeriod: period.fiscalPeriod,

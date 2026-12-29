@@ -31,9 +31,11 @@ export const STATEMENTS_INSTRUCTIONS = `You are copying a listed company's finan
 - Use one unit for the whole file (the report's own, usually thousands or millions) and plain numbers: no commas, brackets, currency signs or units in the values.
 - Include the current year and the comparative year printed beside it. Add earlier years only from earlier annual reports, one file per report.
 - Mark a line with a \`code\` only when it is that line. Leave \`code\` out for every other line. Do not mark subtotals that are not on the list.
-- Amounts Orion stores as positive: cost of revenue, interest expense, income tax expense, capital expenditure, dividends paid, depreciation and amortisation. Write those as positive numbers even if the report shows them in brackets.
+- Amounts Orion stores as positive: cost of revenue, interest expense, income tax expense, capital expenditure (both lines), dividends paid, depreciation and amortisation. Write those as positive numbers even if the report shows them in brackets.
 - Many Australian reports print no operating profit (EBIT) line. Then leave \`operating_income\` out and never work it out yourself; Orion does, from profit before tax, \`interest_expense\`, \`interest_income\` and \`investment_gains\`. Look in the notes for those three. Give all of them: when the report shows none of an item, write it with the value "0" and the label "None reported". Mark each separate gain or loss outside operations with \`investment_gains\`; Orion adds them up.
+- \`diluted_shares\` is in the file's unit too: 104,652,290 shares in a file in thousands is "104652.29". Take care when the report prints whole shares beside money in thousands or millions.
 - Interest expense here includes interest on leases. When finance costs are printed as one line that is mostly interest, use that line.
+- Mark every payment for software, other intangible assets, capitalised development, mine properties or capitalised exploration with \`other_capital_expenditure\`; Orion adds them up. Never mark businesses bought, or exploration the report charges to profit.
 - When the company has no borrowings, write \`current_debt\` and \`long_term_debt\` with the value "0" and the label "None reported". Lease liabilities are not borrowings.
 - \`shareholders_equity\` is equity attributable to the parent's shareholders, not total equity including non-controlling interests.
 - \`periodStart\` and \`periodEnd\` are the first and last days of the financial year, e.g. 2025-07-01 and 2026-06-30. A balance sheet uses its year's dates too.

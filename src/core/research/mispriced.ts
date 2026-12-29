@@ -1,4 +1,4 @@
-import type { Decimal, ReportedPeriod } from "@/core/finance";
+import { freeCashFlow, type Decimal, type ReportedPeriod } from "@/core/finance";
 
 /**
  * Rules for a second discovery search, tested and not used (D-082): smaller US
@@ -52,7 +52,7 @@ export interface MispricedInput {
 
 const over = (a: Decimal | null | undefined, b: Decimal | null | undefined) => (a && b && b.greaterThan(0) ? a.dividedBy(b) : null);
 const change = (from: Decimal | null | undefined, to: Decimal | null | undefined) => over(to, from)?.minus(1) ?? null;
-const freeCash = (p: ReportedPeriod | undefined) => (p?.lines.operating_cash_flow && p.lines.capital_expenditure ? p.lines.operating_cash_flow.minus(p.lines.capital_expenditure) : null);
+const freeCash = (p: ReportedPeriod | undefined) => (p ? freeCashFlow(p.lines) : null);
 
 /** Null when the company has no revenue or share count, is outside the size searched, or its share count can't be right. */
 export function mispricedFigures({ periods, price, priceChange, publicFloat }: MispricedInput): MispricedFigures | null {

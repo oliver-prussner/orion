@@ -46,9 +46,9 @@ describe("companyFigures", () => {
     });
   });
 
-  it("scales amounts by the statement unit but not the share count", () => {
+  it("scales amounts and the share count by the statement unit", () => {
     const r = companyFigures({ securityId: "M", label: "M", statements: statements({ revenue: "2", diluted_shares: "100" }, "2025-12-31", "1000000") });
-    expect(r.ok && [r.company.revenue, r.company.sharesOutstanding]).toEqual(["2000000", "100"]);
+    expect(r.ok && [r.company.revenue, r.company.sharesOutstanding]).toEqual(["2000000", "100000000"]);
   });
 
   it("explains a company that cannot be used", () => {

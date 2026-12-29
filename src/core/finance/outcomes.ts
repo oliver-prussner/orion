@@ -21,7 +21,7 @@ export const OUTCOME_METRIC_DEFINITIONS: Record<OutcomeMetric, { label: string; 
   free_cash_flow: {
     label: "Free cash flow",
     definition:
-      "Net cash from operating activities less capital expenditure, as reported. A valuation's forecast is unlevered (before interest); the reported figure is after interest and tax paid, so compare with care.",
+      "Net cash from operating activities less capital expenditure (software, capitalised development and mines included), as reported. A valuation's forecast is unlevered (before interest); the reported figure is after interest and tax paid, so compare with care.",
   },
 };
 
@@ -46,16 +46,16 @@ export function outcomesFromStatements(statements: readonly StatementInput[]): O
   const out: ObservedOutcome[] = [];
   for (const p of mergeStatements(statements.filter((s) => s.periodLength === "annual"))) {
     const base = { fiscalPeriod: p.fiscalPeriod, periodEnd: p.periodEnd, currency: p.currency };
-    const { revenue, operating_income: ebit, operating_cash_flow: ocf, capital_expenditure: capex } = p.lines;
+    const { revenue, operating_income: ebit, operating_cash_flow: ocf, capital_expenditure: capex, other_capital_expenditure: other } = p.lines;
     if (revenue) out.push({ ...base, metric: "revenue", value: revenue, lines: { revenue: revenue.toString() } });
     if (ebit) out.push({ ...base, metric: "ebit", value: ebit, lines: p.operatingIncomeWorkedOut ? pick(p.lines, ["pretax_income", "interest_expense", "interest_income", "investment_gains"]) : { operating_income: ebit.toString() } });
-    const fcf = ocf && capex ? freeCashFlow(ocf, capex) : null;
+    const fcf = freeCashFlow(p.lines);
     if (ocf && capex && fcf) {
       out.push({
         ...base,
         metric: "free_cash_flow",
         value: fcf,
-        lines: { operating_cash_flow: ocf.toString(), capital_expenditure: capex.toString() },
+        lines: { operating_cash_flow: ocf.toString(), capital_expenditure: capex.toString(), ...(other ? { other_capital_expenditure: other.toString() } : {}) },
       });
     }
   }
