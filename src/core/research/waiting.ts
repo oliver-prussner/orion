@@ -95,7 +95,7 @@ export async function loadWaiting(
   };
 }
 
-const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `1 ${one}` : `${n} ${many}`);
+const count = (n: number, one: string, many = `${one}s`) => (n === 1 ? `1 ${one}` : `${n.toLocaleString("en-AU")} ${many}`);
 
 /** "2 reports", "1 valuation"…: what waits, in the order the screen shows it. Empty when nothing does. */
 export function waitingParts(w: Waiting): string[] {
