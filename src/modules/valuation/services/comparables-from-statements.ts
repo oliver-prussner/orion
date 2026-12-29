@@ -1,4 +1,4 @@
-import { mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
+import { freeCashFlow, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
 import type { ComparablesCompanyInput, ComparablesInputs } from "@/core/valuation/comparables-inputs";
 
 /**
@@ -28,7 +28,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
   if (!l.diluted_shares || !l.diluted_shares.greaterThan(0)) return { ok: false, reason: `No share count in the ${latest.fiscalPeriod} statements.` };
   const zero = toDecimal(0);
   const ebitda = l.operating_income && l.depreciation_amortization ? l.operating_income.plus(l.depreciation_amortization) : null;
-  const fcf = l.operating_cash_flow && l.capital_expenditure ? l.operating_cash_flow.minus(l.capital_expenditure) : null;
+  const fcf = freeCashFlow(l);
   const providers = [...new Set(annual.filter((s) => s.periodEnd === latest.periodEnd).map((s) => s.provider).filter(Boolean))];
   return {
     ok: true,

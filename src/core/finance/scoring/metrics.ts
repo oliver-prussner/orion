@@ -1,3 +1,4 @@
+import { freeCashFlow } from "../cash-flow";
 import { daysBetween, type PlainDate } from "../dates";
 import { toDecimal, type Decimal } from "../decimal";
 import { cagr, computeRatios, type ReportedPeriod, type RatioValue } from "../ratios";
@@ -110,7 +111,7 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     const s = p.lines.diluted_shares;
     return v === null || !s || !s.greaterThan(0) ? null : v.dividedBy(s);
   };
-  const fcf = (p: ReportedPeriod) => (p.lines.operating_cash_flow && p.lines.capital_expenditure ? p.lines.operating_cash_flow.minus(p.lines.capital_expenditure) : null);
+  const fcf = (p: ReportedPeriod) => freeCashFlow(p.lines);
   growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth", false);
   growth("revenue_cagr_5y", 5, 3, line("revenue"), "Revenue growth");
   growth("eps_cagr_5y", 5, 3, perShare(line("net_income")), "EPS growth");

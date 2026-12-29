@@ -647,3 +647,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep them beside what they belong to (nobody finds them all); accept everything on the screen with one button (too easy to accept unread).
 - **Trade-offs:** A long list when a lot is waiting; the biggest things come first and single accounts are folded.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-095 Free cash flow counts money spent on software, development and mines
+- **Decision:** Free cash flow is operating cash flow less *all* payments for lasting assets: property, plant and equipment, and also software and other intangible assets, capitalised development, mine properties and capitalised exploration. The second group has its own line, `other_capital_expenditure`. Cash conversion, cash flow per share, the price check, capex to revenue (which starts a DCF), comparisons and forecast results all use it. Businesses bought stay out. Exploration a company charges to profit is already inside operating cash flow, so it is not taken off again.
+- **Why:** Only property, plant and equipment was subtracted, so a company that builds its own software looked richer in cash than it is. For some, most of the reported free cash flow was money already spent on software. A gold miner's spending on opening its mines was left out the same way.
+- **How stored accounts are read:** The payments were already copied, as printed, without a code. Orion recognises them by their printed label when it reads the accounts, so nothing is imported again and no stored figure changes. A line that carries the code decides over the labels.
+- **Alternatives:** Import every file again with the new code (work for ollie, same figures); change the stored lines (rewrites what was imported); widen `capital_expenditure` itself (loses the split a reader may want).
+- **Trade-offs:** An unusual label is missed until its file gives it the code. US accounts from the SEC keep one capital expenditure line, which includes software for some companies and not others, so for a US software company it can still be too low. Scores, and valuations started from now on, move for companies with large software or mine spending; saved valuations do not change.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).

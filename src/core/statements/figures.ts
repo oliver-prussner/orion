@@ -63,7 +63,9 @@ export function companyStatements<T extends Sourced>(statements: readonly T[]): 
   // The newest first, so a line two others give comes from the later one.
   const others = statements.filter((s) => s.provider !== provider && have.has(yearOf(s))).sort((a, b) => b.retrievedAt.getTime() - a.retrievedAt.getTime());
   const filled = others.flatMap((s) => {
-    const lineItems = s.lineItems.filter((l) => l.code !== null && !have.get(yearOf(s))!.has(l.code));
+    const known = have.get(yearOf(s))!;
+    // Some US filers print one capital expenditure line that already includes software, so another provider's software line could count it twice.
+    const lineItems = s.lineItems.filter((l) => l.code !== null && !known.has(l.code) && !(l.code === "other_capital_expenditure" && known.has("capital_expenditure")));
     if (lineItems.length === 0) return [];
     const extra = { ...s, lineItems };
     note(extra);

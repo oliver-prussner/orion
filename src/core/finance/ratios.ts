@@ -1,7 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { daysBetween, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
-import { freeCashFlow as freeCashFlowOf } from "./cash-flow";
+import { capitalSpending as capitalSpendingOf, isOtherCapitalSpending } from "./cash-flow";
 import type { PeriodLength, StandardLineCode } from "./statement-lines";
 
 /**
@@ -22,7 +22,7 @@ export interface StatementInput {
   readonly periodLength: PeriodLength;
   readonly currency: CurrencyCode;
   readonly unit: Decimal;
-  readonly lineItems: readonly { readonly code: string | null; readonly value: Decimal }[];
+  readonly lineItems: readonly { readonly code: string | null; readonly label?: string; readonly value: Decimal }[];
 }
 
 /** One reporting period with all three statements' standard lines merged, in whole currency units. */
@@ -60,7 +60,10 @@ export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decima
  * Merges statements into one record per period (same period end and length),
  * oldest first. Share counts are not scaled by the unit. Fails loudly when the
  * statements of one period disagree on currency. Operating income is worked out
- * where the report does not print it and the lines for it are there.
+ * where the report does not print it and the lines for it are there. Payments
+ * for software, mines and other lasting assets that were stored only as printed
+ * are added up into other_capital_expenditure (D-095), unless a line carries
+ * that code: then whoever copied the report has decided.
  */
 export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
   const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
@@ -69,8 +72,14 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
     const period = byKey.get(key) ?? { fiscalPeriod: s.fiscalPeriod, periodEnd: s.periodEnd, periodLength: s.periodLength, currency: s.currency, lines: {} };
     if (period.currency !== s.currency) throw new RatioInputError(`${s.fiscalPeriod}: statements in ${period.currency} and ${s.currency}.`);
     if (s.type !== "balance_sheet") period.fiscalPeriod = s.fiscalPeriod;
+    const readsLabels = s.type === "cash_flow" && !s.lineItems.some((li) => li.code === "other_capital_expenditure");
     for (const li of s.lineItems) {
-      if (li.code === null) continue;
+      if (li.code === null) {
+        if (readsLabels && li.label && isOtherCapitalSpending(li.label)) {
+          period.lines.other_capital_expenditure = (period.lines.other_capital_expenditure ?? toDecimal(0)).plus(li.value.abs().times(s.unit));
+        }
+        continue;
+      }
       const code = li.code as StandardLineCode;
       period.lines[code] = code === "diluted_shares" ? li.value : li.value.times(s.unit);
     }
@@ -134,6 +143,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   operating_cash_flow: "Operating cash flow",
   depreciation_amortization: "Depreciation and amortisation",
   capital_expenditure: "Capital expenditure",
+  other_capital_expenditure: "Spending on software, development and mines",
   dividends_paid: "Dividends paid",
 };
 
@@ -190,11 +200,13 @@ function netWorkingCapital(p: ReportedPeriod): Decimal {
   return operatingAssets.minus(operatingLiabilities);
 }
 
-const freeCashFlow = (p: ReportedPeriod): Decimal => {
-  const fcf = freeCashFlowOf(line(p, "operating_cash_flow"), line(p, "capital_expenditure"));
-  if (fcf === null) throw new Missing(`Capital expenditure in ${p.fiscalPeriod} is negative; it is stored as a positive payment.`);
-  return fcf;
+const capitalSpending = (p: ReportedPeriod): Decimal => {
+  line(p, "capital_expenditure");
+  const spending = capitalSpendingOf(p.lines);
+  if (spending === null) throw new Missing(`Capital expenditure in ${p.fiscalPeriod} is negative; it is stored as a positive payment.`);
+  return spending;
 };
+const freeCashFlow = (p: ReportedPeriod): Decimal => line(p, "operating_cash_flow").minus(capitalSpending(p));
 const ebitda = (p: ReportedPeriod) => line(p, "operating_income").plus(line(p, "depreciation_amortization"));
 
 const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Outcome })[] = [
@@ -211,15 +223,15 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     divide(line(p, "net_income"), line(p, "revenue"), "Revenue") },
   { code: "effective_tax_rate", label: "Effective tax rate", measure: "ratio", definition: "Income tax expense / profit before tax (only when profit before tax is positive).", compute: ({ current: p }) => taxRate(p) },
   { code: "ebitda", label: "EBITDA", measure: "money", definition: "Operating income + depreciation and amortisation.", compute: ({ current: p }) => ebitda(p) },
-  { code: "free_cash_flow", label: "Free cash flow", measure: "money", definition: "Operating cash flow - capital expenditure.", compute: ({ current: p }) => freeCashFlow(p) },
+  { code: "free_cash_flow", label: "Free cash flow", measure: "money", definition: "Operating cash flow - capital expenditure, including payments for software, capitalised development and mines.", compute: ({ current: p }) => freeCashFlow(p) },
   { code: "fcf_margin", label: "Free cash flow margin", measure: "ratio", definition: "Free cash flow / revenue.", compute: ({ current: p }) =>
     divide(freeCashFlow(p), line(p, "revenue"), "Revenue") },
   { code: "fcf_conversion", label: "Cash conversion", measure: "ratio", definition: "Free cash flow / net income (only when net income is positive).", compute: ({ current: p }) => {
     const ni = line(p, "net_income");
     return ni.greaterThan(0) ? freeCashFlow(p).dividedBy(ni) : `Net income is not positive in ${p.fiscalPeriod}.`;
   } },
-  { code: "capex_to_revenue", label: "Capex to revenue", measure: "ratio", definition: "Capital expenditure / revenue.", compute: ({ current: p }) =>
-    divide(line(p, "capital_expenditure"), line(p, "revenue"), "Revenue") },
+  { code: "capex_to_revenue", label: "Capex to revenue", measure: "ratio", definition: "Capital expenditure, including payments for software, capitalised development and mines / revenue.", compute: ({ current: p }) =>
+    divide(capitalSpending(p), line(p, "revenue"), "Revenue") },
   { code: "depreciation_to_revenue", label: "D&A to revenue", measure: "ratio", definition: "Depreciation and amortisation / revenue.", compute: ({ current: p }) =>
     divide(line(p, "depreciation_amortization"), line(p, "revenue"), "Revenue") },
   { code: "net_working_capital", label: "Net working capital", measure: "money", definition: "(Current assets - cash) - (current liabilities - current borrowings).", compute: ({ current: p }) => netWorkingCapital(p) },
