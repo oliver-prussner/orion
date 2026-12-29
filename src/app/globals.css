@@ -379,6 +379,8 @@ input.uppercase::placeholder {
 /* Opens and closes to the height of what is inside it. The child holds the content. */
 .folds {
   display: grid;
+  /* A wide table inside scrolls in its own box; it must not widen the card. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
