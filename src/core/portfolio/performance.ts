@@ -13,6 +13,7 @@ import {
   currency,
   dailyValues,
   isBefore,
+  eventSecurityIds,
   linkedSecurities,
   measurePerformance,
   type CurrencyCode,
@@ -88,7 +89,7 @@ export async function accountPerformanceReport(
   const earliest = addDays(to, -MAX_DAYS);
   if (isBefore(start, earliest)) start = earliest;
 
-  const securityIds = [...new Set(events.flatMap((e) => ("securityId" in e && e.securityId ? [e.securityId] : [])))];
+  const securityIds = eventSecurityIds(events);
   const prices = pricesRepository(db);
   const closes = await prices.closesBetween(securityIds, start, to);
   const foreign = [...new Set(closes.map((c) => c.currency).filter((c) => c !== base))] as CurrencyCode[];

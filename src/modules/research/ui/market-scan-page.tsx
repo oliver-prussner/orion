@@ -110,10 +110,10 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
       <p className="text-sm text-muted">
         {scan.companyCount === 0
           ? "No SEC figures are stored yet. The monthly sync (first Saturday of each month) loads them."
-          : `${scan.companyCount.toLocaleString("en-AU")} companies with figures for ${scan.year - 1} and ${scan.year} from SEC's free data${refreshed ? `, last refreshed ${shortDate(refreshed, today)}` : ""}. Orion works out the ratios.`}
+          : `${scan.companyCount.toLocaleString("en-AU")} ${scan.companyCount === 1 ? "company" : "companies"} with figures for ${scan.year - 1} and ${scan.year} from SEC's free data${refreshed ? `, last refreshed ${shortDate(refreshed, today)}` : ""}. Orion works out the ratios.`}
         {scan.unlistedCount === null
           ? scan.companyCount > 0 && " Their stock codes are not loaded yet, so the list includes loan trusts and other filers you cannot buy."
-          : scan.unlistedCount > 0 && ` Another ${scan.unlistedCount.toLocaleString("en-AU")} filers that do not trade on NASDAQ or NYSE, such as loan trusts, are left out.`}
+          : scan.unlistedCount > 0 && ` Another ${scan.unlistedCount.toLocaleString("en-AU")} ${scan.unlistedCount === 1 ? "filer that does" : "filers that do"} not trade on NASDAQ or NYSE, such as loan trusts, ${scan.unlistedCount === 1 ? "is" : "are"} left out.`}
       </p>
     </>
   );

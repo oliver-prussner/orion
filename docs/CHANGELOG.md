@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Shares that came only from a takeover or demerger now count in returns, in "This week" on Today, in the daily portfolio summary and in the check for missing dividends. Their prices were never read there, so Performance said prices were missing and named the company "?" (`eventSecurityIds`).
 - 2026-12-29 A company the price source has no prices for no longer takes one of the 18 calls every morning: it waits its turn from the day it was last asked about (D-117).
 - 2026-12-29 A company can't be a pick on a price more than 14 days old, or after a jump of 25% or more on ordinary trading that looks like a share split, until it is valued again (D-118).
 - 2026-12-29 Found by Orion shows price, spare cash and sales as short figures, with the full sentences under "Why it surfaced" (`foundFigures`). A company held back for a fresh valuation reads "On hold until its valuation is updated" and one with a check missing "Scores well, but not a buy yet"; both had read "wait for a better price" (`verdictWords` replaces four copies of the labels).

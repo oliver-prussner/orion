@@ -106,6 +106,28 @@ describe("accountPerformance", () => {
     expect([outcome.result.netFlows.toFixed(2), outcome.result.endValue.toFixed(2), outcome.result.gain.toFixed(2)]).toEqual(["1010.00", "1200.00", "190.00"]);
   });
 
+  it("prices shares that only came from a takeover (hand-worked)", async () => {
+    const repo = portfolioRepository(db, ALICE);
+    const ids = (
+      await client.query<{ id: string; ticker: string }>(
+        `insert into securities (exchange_id, ticker, name, type, currency) select id, t, 'Test ' || t, 'stock', 'AUD' from exchanges, (values ('PT4'), ('PT5')) v(t) where code = 'TST' returning id, ticker`,
+      )
+    ).rows;
+    const [old, bidder] = ["PT4", "PT5"].map((t) => ids.find((r) => r.ticker === t)!.id) as [string, string];
+    await close(old, "2026-07-01", "10");
+    await close(bidder, "2026-07-03", "21");
+    await close(bidder, "2026-07-06", "24");
+    const account = (await repo.createAccount({ name: "Takeover", broker: "CommSec", baseCurrency: "AUD" })).id;
+    await repo.addTransaction({ accountId: account, type: "buy", tradeDate: "2026-07-01", currency: "AUD", fees: "0", securityId: old, quantity: "100", price: "10", amount: "1000" });
+    await repo.addTransaction({ accountId: account, type: "takeover", tradeDate: "2026-07-03", currency: "AUD", fees: "0", securityId: old, quantity: "100", relatedSecurityId: bidder, relatedQuantity: "50" });
+    const outcome = await accountPerformance(db, ALICE, account, plainDate("2026-07-06"));
+    expect(outcome.status).toBe("ok");
+    if (outcome.status !== "ok") return;
+    // 1,000 in; 50 new shares at 24 = 1,200.
+    expect([outcome.result.netFlows.toFixed(2), outcome.result.endValue.toFixed(2), outcome.result.gain.toFixed(2)]).toEqual(["1000.00", "1200.00", "200.00"]);
+    expect(outcome.result.excluded).toEqual([]);
+  });
+
   it("never reads another user's account", async () => {
     await expect(accountPerformance(db, BOB, accountId, plainDate("2026-07-06"))).rejects.toThrow(/not found/);
   });
