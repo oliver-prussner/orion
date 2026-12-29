@@ -184,7 +184,7 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
           <span className="mt-0.5 block text-[0.84375rem] break-words text-muted">{detail.join(" · ")}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end tabular-nums">
-          {t.amount && <span>{grouped(toDecimal(t.amount), 2)}</span>}
+          {t.amount && <span>{priceText(toDecimal(t.amount), t.currency)}</span>}
           <form action={deleteTransactionAction}>
             <input type="hidden" name="id" value={t.id} />
             <DeleteButton what={`${t.type} on ${fullDate(t.tradeDate)}`} />

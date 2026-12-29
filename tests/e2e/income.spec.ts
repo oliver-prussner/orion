@@ -92,13 +92,13 @@ test("record dividends the ledger is missing with one button", async ({ page }) 
 
   await page.goto("/portfolio/income");
   const form = page.getByRole("form", { name: "Record dividends" });
-  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 50\\.00`) })).toBeChecked();
-  await form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 20\\.00`) }).uncheck();
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?\\$50\\.00`) })).toBeChecked();
+  await form.getByRole("checkbox", { name: new RegExp(`${code} ?\\$20\\.00`) }).uncheck();
   const results = await (await axeBuilder(page)).include('section[aria-labelledby="missing-dividends"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
   await form.getByRole("button", { name: "Add the ticked dividends" }).click();
   const done = page.getByRole("status").filter({ hasText: "recorded this week" });
   await expect(done).toBeInViewport();
-  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 50\\.00`) })).toHaveCount(0);
-  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 20\\.00`) })).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?\\$50\\.00`) })).toHaveCount(0);
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?\\$20\\.00`) })).toBeVisible();
 });
