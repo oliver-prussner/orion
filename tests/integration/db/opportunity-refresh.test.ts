@@ -1,0 +1,102 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { addDays, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
+import { judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
+import { loadStaleResearch } from "@/core/research/staleness-load";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
+import { saveScoreDraft } from "@/modules/research/services/save-score-draft";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up company, valuation, prices and judgements.
+const ALICE = "00000000-0000-4000-8000-0000000d0721";
+const BOB = "00000000-0000-4000-8000-0000000d0722";
+const scoredOn = plainDate("2026-12-19");
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let securityId: string;
+
+const runs = (user = ALICE) => scoreRunsRepository(db, user);
+const close = (date: PlainDate, price: string) =>
+  pricesRepository(db).upsert(securityId, [{ date, open: null, high: null, low: null, close: toDecimal(price), adjustedClose: null, volume: null, currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: new Date("2026-12-19T00:00:00Z") });
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+  await createUser(client, ALICE, "alice-refresh@example.com");
+  await createUser(client, BOB, "bob-refresh@example.com");
+});
+
+// Score runs are a permanent record, so each test gets its own company.
+let n = 0;
+beforeEach(async () => {
+  n += 1;
+  const sec = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Refresh Example Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`, [`RF${n}`]);
+  securityId = sec.rows[0]!.id;
+  await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+  await close(scoredOn, "15");
+  const { facts, gates } = await loadOpportunityFacts(db, ALICE, securityId, scoredOn);
+  const score = buildOpportunityScore({
+    facts,
+    judgements: { catalyst_strength: { score: 5, reason: "Results in February (made-up)." }, portfolio_fit: { score: 7.5, reason: "Fits (made-up)." } },
+    metrics: { liquidity_multiple: { value: "30", source: "Made-up turnover", category: 1 } },
+    gates,
+    today: scoredOn,
+  });
+  await runs().record({ securityId, result: score.result, inputs: score.inputs, verdict: score.verdict, trigger: "user" });
+});
+
+describe("refreshing opportunity scores (D-073)", () => {
+  it("adds nothing when nothing moved, or for someone with no score", async () => {
+    expect(await refreshOpportunityScores(db, ALICE, scoredOn)).toEqual({ checked: 1, updated: 0 });
+    expect(await refreshOpportunityScores(db, BOB, scoredOn)).toEqual({ checked: 0, updated: 0 });
+    expect(await runs().history(securityId, "opportunity")).toHaveLength(1);
+  });
+
+  it("scores again at a lower price, keeping the judgements and their dates, once", async () => {
+    const later = addDays(scoredOn, 10);
+    await close(later, "6");
+    expect(await refreshOpportunityScore(db, ALICE, securityId, later)).not.toBeNull();
+    const [now, before] = await runs().history(securityId, "opportunity");
+    expect(now!.trigger).toBe(SCORE_REFRESH_TRIGGER);
+    expect(now!.asOf).toBe(later);
+    expect(now!.rawTotal.greaterThan(before!.rawTotal)).toBe(true);
+    expect(now!.inputs.bear_loss?.asOf).toBe(later);
+    for (const key of ["catalyst_strength", "portfolio_fit", "liquidity_multiple"]) expect(now!.inputs[key]).toEqual(before!.inputs[key]);
+    expect(judgedOn(now!)).toBe(scoredOn);
+    expect(await refreshOpportunityScore(db, ALICE, securityId, later)).toBeNull();
+    const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'score_runs' and entity_id = $1", [now!.id]);
+    expect(audit.rows).toEqual([{ actor: "system" }]);
+  });
+
+  it("works the verdict out again when a quality score is saved", async () => {
+    const draft = await scoreDraftsRepository(db, ALICE).create({
+      securityId,
+      kind: "quality",
+      templateId: QUALITY_STANDARD_V1.id,
+      judgements: { pricing_power: { score: 5, reason: "Made-up." } },
+      metrics: {},
+      source: "test",
+    });
+    expect((await runs().history(securityId, "opportunity", 1))[0]!.verdict?.action).not.toBe("insufficient_evidence");
+    expect(await saveScoreDraft(db, ALICE, draft, scoredOn)).toBeNull();
+    // Too little evidence for a quality total, so the opportunity can no longer be called.
+    const [now] = await runs().history(securityId, "opportunity", 1);
+    expect(now).toMatchObject({ trigger: SCORE_REFRESH_TRIGGER, verdict: { action: "insufficient_evidence" } });
+  });
+
+  it("does not hide a company from the re-research queue", async () => {
+    const lists = watchlistsRepository(db, ALICE);
+    const list = await lists.createWatchlist({ name: "Made-up list" });
+    await lists.addItem({ watchlistId: list.id, securityId });
+    const later = addDays(scoredOn, 10);
+    await close(later, "6");
+    expect((await refreshOpportunityScores(db, ALICE, later)).updated).toBeGreaterThan(0);
+    const [item] = await loadStaleResearch(db, ALICE, later);
+    expect(item?.stale).toContainEqual({ what: "opportunity_score", doneOn: scoredOn });
+  });
+});
