@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A company's Scores tab opens in about 0.1 s on a test build, from 0.6 s. Nearly all of it was the same few discount factors worked out thousands of times while searching for the pick price; `discountedCashFlow` now keeps them. Same answers.
 - 2026-12-29 Opening Portfolio downloads about 60 KB less (other screens less too). The build had put a copy of each shared interactive piece into every screen's code, up to 17 copies of one; the layout now carries each once (`src/app/_shell/shared-pieces.tsx`). A screen's loading shape is sent as the names of its pieces, not as finished blocks (`src/lib/ui/loading-screen.tsx`).
 - 2026-12-29 Nothing pokes out of its box on the narrowest phones (320 px, such as an iPhone SE with larger text): long choices, file names and the dividend calendar shrink to fit. The phone layout test now also runs at that width.
 - 2026-12-29 "How good are Orion's calls?" reads every company's forecasts and results in two questions to the database, in place of four for each company (`forecastsBySecurity`). Same figures.
