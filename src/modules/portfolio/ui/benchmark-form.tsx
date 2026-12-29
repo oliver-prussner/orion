@@ -25,8 +25,8 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
         {pending ? "Saving…" : "Save benchmark"}
       </button>
       <p className="w-full text-sm text-muted">
-        An ASX 200 fund such as IOZ or STW works as a market benchmark. Leave the code blank to remove it. Benchmark returns are price only (no
-        dividends).
+        An ASX 200 fund such as IOZ or STW works as a market benchmark. Leave the code blank to remove it. Its dividends are counted once
+        Orion has read them, on a Sunday morning.
       </p>
       {state.message && (
         <p role="status" className={state.status === "error" ? "w-full text-sm text-negative" : "w-full text-sm"}>

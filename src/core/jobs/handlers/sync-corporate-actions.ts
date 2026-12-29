@@ -1,6 +1,7 @@
 import { addDays, isBefore, plainDate, type PlainDate } from "@/core/finance";
 import type { CorporateActionsRepository, CorporateActionSyncTarget } from "@/core/db/repositories/corporate-actions";
 import { ProviderError, type CorporateActionsProvider } from "@/core/marketdata";
+import { SP500_AUD } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { eodhdSymbol, isSunday } from "./sync-prices";
 
@@ -28,7 +29,8 @@ type Outcome = { status: "stored"; symbol: string; from: PlainDate; actions: num
 /**
  * Weekly job (issue #170): stores dividends and splits for every security
  * anyone has traded, least recently checked first, then for those with an
- * unexplained price jump (D-119), within the call budget. Used to flag ledger
+ * unexplained price jump (D-119) or something to measure (D-120, D-121),
+ * within the call budget. Used to flag ledger
  * entries that look missing and to measure returns across a split; never
  * changes the ledger.
  */
@@ -55,7 +57,7 @@ export function syncCorporateActionsHandler(deps: {
       throw error;
     }
     const now = deps.now?.() ?? new Date();
-    const targets = await deps.actions.syncTargets(deps.providerId);
+    const targets = await deps.actions.syncTargets(deps.providerId, SP500_AUD);
     const recheckFrom = addDays(day, -CORPORATE_ACTION_RECHECK_DAYS);
     const due = targets.filter((t) => t.checkedTo === null || !isBefore(recheckFrom, t.checkedTo));
     const budget = deps.callsPerRun ?? CORPORATE_ACTION_CALLS_PER_RUN;
@@ -77,7 +79,7 @@ export function syncCorporateActionsHandler(deps: {
         try {
           const result = await provider.getCorporateActions({ provider: deps.providerId, symbol }, range);
           const written = await deps.actions.upsert(target.securityId, result.data, result);
-          // Not marked for an untraded one: it is read again while its jump is unexplained, and from its first trade if it is ever bought.
+          // Not marked for an untraded one: it is read again while there is a reason to, and from its first trade if it is ever bought.
           if (target.traded) await deps.actions.markChecked(target.securityId, deps.providerId, range.to, now);
           return { status: "stored", symbol, from: range.from, actions: result.data.length, written };
         } catch (error) {

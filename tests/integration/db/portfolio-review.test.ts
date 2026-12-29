@@ -61,7 +61,7 @@ describe("portfolio review", () => {
     expect(result.timeWeightedReturn).toBe("0.1500");
     expect(result.holdings.map((h) => [h.security, h.gain])).toEqual([["RV1", "200.00"], ["RVF", "25.00"], ["RV2", "0.00"]]);
     // The index price went from 100 to 105.
-    expect(result.against[0]).toMatchObject({ index: "Account benchmark", indexPriceReturn: "0.0500" });
+    expect(result.against[0]).toMatchObject({ index: "Account benchmark", indexReturn: "0.0500", indexDividendsIncluded: false });
   });
 
   it("matches trades with recorded reasons and lists what needs deciding", async () => {

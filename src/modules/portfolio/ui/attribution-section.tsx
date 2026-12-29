@@ -62,7 +62,7 @@ export function AttributionSection({
               </span>
             ) : (
               <>
-                {b.label}: {percent(b.benchmarkReturn)}. Your holdings{" "}
+                {b.label}: {percent(b.benchmarkReturn)} {b.withDividends ? "with dividends" : "before dividends"}. Your holdings{" "}
                 <span className={signed(b.excess!)}>
                   {b.excess!.isNegative() ? "trailed" : "beat"} it by {percent(b.excess!.abs())}
                 </span>
@@ -97,8 +97,8 @@ export function AttributionSection({
       <SmallPrint>
         Tap a row to see what its gain is made of. Contribution is a holding&apos;s gain over the average money invested in all holdings, so contributions add up to the return above.
         Selection is the contribution less what the same money would have made in the benchmark; selections add up to the difference from the
-        benchmark. Currency is what exchange-rate moves added to foreign holdings. Benchmark returns are price only (no dividends), so they
-        understate the market by roughly its dividend yield. Sectors come from Allocation; set any missing ones there.
+        benchmark. Currency is what exchange-rate moves added to foreign holdings. A benchmark&apos;s dividends are put back into it once Orion has
+        read them; &ldquo;before dividends&rdquo; understates the market by roughly its dividend yield. Sectors come from Allocation; set any missing ones there.
       </SmallPrint>
     </div>
   );
