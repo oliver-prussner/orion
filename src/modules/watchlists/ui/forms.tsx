@@ -19,11 +19,11 @@ export function CreateWatchlistForm() {
   const [state, action, pending] = useActionState(createWatchlistAction, INITIAL);
   return (
     <form key={JSON.stringify(state)} action={action} className="flex flex-wrap items-end gap-3">
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col max-sm:w-full gap-1 text-sm">
         Watchlist name
         <input name="name" required maxLength={80} placeholder="e.g. Gold producers" defaultValue={state.values?.name} className={input} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col max-sm:w-full gap-1 text-sm">
         Description (optional)
         <input name="description" maxLength={200} defaultValue={state.values?.description} className={input} />
       </label>
@@ -84,17 +84,17 @@ export function ItemEditForm({ id, ticker, note, entryPrice, targetPrice }: { id
   return (
     <form action={action} className="flex flex-wrap items-end gap-2">
       <input type="hidden" name="id" value={id} />
-      <label className="flex flex-col gap-1 text-xs">
+      <label className="flex flex-col max-sm:w-full gap-1 text-xs">
         Note
-        <input name="note" defaultValue={note ?? ""} maxLength={500} aria-label={`Note for ${ticker}`} className={`${input} w-64`} />
+        <input name="note" defaultValue={note ?? ""} maxLength={500} aria-label={`Note for ${ticker}`} className={`${input} w-full sm:w-64`} />
       </label>
-      <label className="flex flex-col gap-1 text-xs">
+      <label className="flex min-w-0 flex-col max-sm:flex-1 gap-1 text-xs">
         Entry price
-        <input name="entryPrice" defaultValue={entryPrice ?? ""} inputMode="decimal" aria-label={`Entry price for ${ticker}`} className={`${input} w-24`} />
+        <input name="entryPrice" defaultValue={entryPrice ?? ""} inputMode="decimal" aria-label={`Entry price for ${ticker}`} className={`${input} w-full sm:w-24`} />
       </label>
-      <label className="flex flex-col gap-1 text-xs">
+      <label className="flex min-w-0 flex-col max-sm:flex-1 gap-1 text-xs">
         Target price
-        <input name="targetPrice" defaultValue={targetPrice ?? ""} inputMode="decimal" aria-label={`Target price for ${ticker}`} className={`${input} w-24`} />
+        <input name="targetPrice" defaultValue={targetPrice ?? ""} inputMode="decimal" aria-label={`Target price for ${ticker}`} className={`${input} w-full sm:w-24`} />
       </label>
       <button type="submit" disabled={pending} className="rounded border border-border px-2 py-1 text-xs disabled:opacity-60" aria-label={`Save ${ticker}`}>
         {pending ? "Saving…" : "Save"}

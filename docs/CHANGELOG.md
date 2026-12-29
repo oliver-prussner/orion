@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The weekly briefing names the best new finds with their draft scores under Orion's picks, as Today does (`bestNewFinds`); it had said there were no strong ideas and stopped. Idea steps show the company's name and open it. The watchlist forms fill the width of a phone.
 - 2026-12-29 "What companies are worth" shows what each proposed valuation says a share is worth against its price, widest gap first and the rest folded after six; it listed only names and where the draft came from. A draft's three values use the same plain words as everywhere else.
 - 2026-12-29 "Waiting for you" lists companies best draft score first, one row each when more than three wait, and a company's own page links to its row (`#company-<id>`). With 20 companies it was 13 phone screens long and is now about three. Score proposals show the score each would give. Price moves in the news no longer show raw dates.
 - 2026-12-29 Opportunity score: a share price that no revenue growth up to 100% a year can explain now scores at the bottom for what the price assumes, instead of counting as unknown and so as average (D-106).
