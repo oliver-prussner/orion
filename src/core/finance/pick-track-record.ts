@@ -1,6 +1,7 @@
 import { addMonths, compareDates, daysBetween, type PlainDate } from "./dates";
 import { realisedValuePerShare } from "./calibration";
 import { toDecimal, type Decimal } from "./decimal";
+import { dividendsKnown, type ReadWindow } from "./total-return";
 
 /**
  * Track record of Orion's weekly picks (accountability for the Dashboard and
@@ -44,6 +45,8 @@ export interface PickPriceFacts {
   readonly closes: ReadonlyMap<string, readonly PriceClose[]>;
   readonly splits: ReadonlyMap<string, readonly { exDate: PlainDate; from: Decimal; to: Decimal }[]>;
   readonly dividends: ReadonlyMap<string, readonly { exDate: PlainDate; amount: Decimal; currency: string }[]>;
+  /** The days each security's dividends were read for. */
+  readonly read: ReadonlyMap<string, ReadWindow>;
 }
 
 export type PickOutcome =
@@ -70,10 +73,10 @@ export function closeNear(closes: readonly PriceClose[] | undefined, date: Plain
 }
 
 /** Total return of one share held from `start` (a close) to the close near `end`, in the start close's currency. */
-function totalReturn(securityId: string, start: PriceClose, end: PlainDate, facts: PickPriceFacts): { exitDate: PlainDate; value: Decimal } | null {
+function totalReturn(securityId: string, start: PriceClose, end: PlainDate, facts: PickPriceFacts, withDividends: boolean): { exitDate: PlainDate; value: Decimal } | null {
   const exit = closeNear(facts.closes.get(securityId), end);
   if (!exit || exit.currency !== start.currency || compareDates(exit.date, start.date) < 0 || !start.close.greaterThan(0)) return null;
-  const dividends = (facts.dividends.get(securityId) ?? []).filter((d) => d.currency === start.currency);
+  const dividends = (withDividends ? (facts.dividends.get(securityId) ?? []) : []).filter((d) => d.currency === start.currency);
   const realised = realisedValuePerShare(exit.close, start.date, exit.date, facts.splits.get(securityId) ?? [], dividends);
   return { exitDate: exit.date, value: realised.total.dividedBy(start.close).minus(1) };
 }
@@ -81,12 +84,15 @@ function totalReturn(securityId: string, start: PriceClose, end: PlainDate, fact
 export function pickOutcome(pick: RecordedPick, months: number, today: PlainDate, facts: PickPriceFacts): PickOutcome {
   const due = addMonths(pick.entryDate, months);
   if (compareDates(due, today) > 0) return { status: "pending", due };
-  const own = totalReturn(pick.securityId, { date: pick.entryDate, close: pick.entryPrice, currency: pick.currency }, due, facts);
+  // Dividends count on both sides or on neither (D-122): on one side only, they would decide who won.
+  const known = (id: string) => dividendsKnown(facts.read.get(id), pick.entryDate, due);
+  const withDividends = known(pick.securityId) && (!pick.benchmarkSecurityId || known(pick.benchmarkSecurityId));
+  const own = totalReturn(pick.securityId, { date: pick.entryDate, close: pick.entryPrice, currency: pick.currency }, due, facts, withDividends);
   if (!own) return { status: "no_price", due };
   let benchmarkReturn: Decimal | null = null;
   if (pick.benchmarkSecurityId) {
     const start = closeNear(facts.closes.get(pick.benchmarkSecurityId), pick.entryDate);
-    benchmarkReturn = start ? (totalReturn(pick.benchmarkSecurityId, start, due, facts)?.value ?? null) : null;
+    benchmarkReturn = start ? (totalReturn(pick.benchmarkSecurityId, start, due, facts, withDividends)?.value ?? null) : null;
   }
   return {
     status: "done",

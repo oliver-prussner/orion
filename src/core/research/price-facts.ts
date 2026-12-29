@@ -8,7 +8,8 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** Stored closes, splits and cash dividends of some securities, as the track records measure them. */
 export async function loadPriceFacts(db: Database, ids: readonly string[], from: PlainDate, today: PlainDate): Promise<PickPriceFacts> {
-  const [closes, actions] = await Promise.all([pricesRepository(db).closesBetween(ids, from, today), corporateActionsRepository(db).listForSecurities(ids)]);
+  const repo = corporateActionsRepository(db);
+  const [closes, actions, read] = await Promise.all([pricesRepository(db).closesBetween(ids, from, today), repo.listForSecurities(ids), repo.readWindows(ids)]);
   const splits = new Map<string, { exDate: PlainDate; from: Decimal; to: Decimal }[]>();
   const dividends = new Map<string, Map<string, { exDate: PlainDate; amount: Decimal; currency: string }>>();
   for (const a of actions) {
@@ -20,6 +21,7 @@ export async function loadPriceFacts(db: Database, ids: readonly string[], from:
     closes: groupBy(closes, (c) => c.securityId, (c) => ({ date: c.date, close: c.close, currency: c.currency })),
     splits,
     dividends: new Map([...dividends].map(([id, byDate]) => [id, [...byDate.values()]])),
+    read,
   };
 }
 

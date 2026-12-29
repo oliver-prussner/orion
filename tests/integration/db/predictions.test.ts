@@ -86,6 +86,10 @@ describe("predictions ledger", () => {
       actions: corporateActionsRepository(db),
       reportedFor: (userId, id) => outcomesRepository(db, userId).current(id),
     });
+    // The result is final, so it waits until the Sunday job has read the dividends up to the close.
+    expect(await handler(ctx("2027-12-16"))).toMatchObject({ resolved: 0, waiting: 1 });
+    const job = await client.query<{ id: string }>("insert into jobs (type, payload, status) values ('sync-corporate-actions', $1, 'succeeded') returning id", [{ day: "2027-12-19" }]);
+    await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [job.rows[0]!.id, securityId, { status: "stored", from: "2026-01-01" }]);
     expect(await handler(ctx("2027-12-16"))).toEqual({ day: "2027-12-16", added: 0, resolved: 1, waiting: 0 });
     const oneYear = (await predictionsRepository(db, ALICE).list(securityId)).find((r) => r.horizonYears === 1)!;
     // 13 + 0.2 dividend from 12: 10% realised

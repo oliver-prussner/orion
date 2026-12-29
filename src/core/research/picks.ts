@@ -153,7 +153,7 @@ export async function loadPicksTrackRecord(db: Database, userId: string, today: 
 }
 
 function emptyFacts(): PickPriceFacts {
-  return { closes: new Map(), splits: new Map(), dividends: new Map() };
+  return { closes: new Map(), splits: new Map(), dividends: new Map(), read: new Map() };
 }
 
 /** How many misses the summary lists. */

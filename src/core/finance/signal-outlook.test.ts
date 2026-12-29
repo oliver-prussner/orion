@@ -83,6 +83,7 @@ describe("grading", () => {
     ]),
     splits: new Map(),
     dividends: new Map(),
+    read: new Map(),
   };
 
   it("measures from the first close after the estimate, against the index", () => {
