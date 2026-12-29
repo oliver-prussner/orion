@@ -25,17 +25,21 @@ export interface UniverseConcept {
   readonly unit?: "USD" | "shares";
 }
 
+/**
+ * The tags after the first are what the "Backtest" part `revenue` found to reach many more of the companies with
+ * US$100m or more of sales in 2025 (D-080). Tags that hold only a part of a line, such as one kind of note, are left out.
+ */
 export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
   { metric: "revenue", concepts: SEC_REVENUE_TAGS, instant: false },
   { metric: "operating_income", concepts: ["OperatingIncomeLoss"], instant: false },
-  { metric: "net_income", concepts: ["NetIncomeLoss"], instant: false },
-  { metric: "operating_cash_flow", concepts: ["NetCashProvidedByUsedInOperatingActivities"], instant: false },
-  { metric: "capital_expenditure", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"], instant: false },
+  { metric: "net_income", concepts: ["NetIncomeLoss", "ProfitLoss"], instant: false },
+  { metric: "operating_cash_flow", concepts: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"], instant: false },
+  { metric: "capital_expenditure", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"], instant: false },
   { metric: "cash", concepts: ["CashAndCashEquivalentsAtCarryingValue"], instant: true },
   { metric: "total_assets", concepts: ["Assets"], instant: true },
   { metric: "total_liabilities", concepts: ["Liabilities"], instant: true },
-  { metric: "long_term_debt", concepts: ["LongTermDebtNoncurrent"], instant: true },
-  { metric: "shareholders_equity", concepts: ["StockholdersEquity"], instant: true },
+  { metric: "long_term_debt", concepts: ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermDebt"], instant: true },
+  { metric: "shareholders_equity", concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"], instant: true },
   // Inflection screen: falling share count (buybacks).
   { metric: "diluted_shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], instant: false, unit: "shares" },
 ];

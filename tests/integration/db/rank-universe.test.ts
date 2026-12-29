@@ -1,3 +1,5 @@
+import { secFrameKey } from "@/core/marketdata";
+import { universeSyncRequests } from "@/core/research/universe";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { dateInTimeZone, plainDate, toDecimal } from "@/core/finance";
@@ -134,6 +136,24 @@ describe("rank-universe", () => {
     expect(recorded).toEqual(["SECX", "SECX"]);
     // Asked once each, not once per user.
     expect(asked).toEqual(["11", "12"]);
+  });
+
+  it("waits, by failing so it is retried, while SEC's figures are only partly read", async () => {
+    const wanted = universeSyncRequests(2025).map((r) => secFrameKey(r.concept, r.unit, r.period));
+    const run = (read: string[]) =>
+      rankUniverseHandler({
+        anyDay: true,
+        lastFoundOn: async () => null,
+        universe: universeRepository(db),
+        framesRead: async () => new Set(read),
+        users: async () => [],
+        ideasFor: (userId) => ideasRepository(db, userId),
+        followed: (userId) => followedSecurityIds(db, userId),
+        securities: securityMasterRepository(db),
+      })(ctx("2026-12-05"));
+    await expect(run(wanted.slice(0, 20))).rejects.toThrow(/not read yet/);
+    // One tag SEC has no figures for does not stop the search.
+    expect(await run(wanted.slice(1))).toMatchObject({ listed: 2 });
   });
 
   it("fails, so it is retried, when no pre-screened company has a ticker", async () => {

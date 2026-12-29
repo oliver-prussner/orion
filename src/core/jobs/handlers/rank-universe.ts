@@ -1,5 +1,6 @@
 import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
-import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
+import { secFrameKey } from "@/core/marketdata";
+import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
@@ -11,6 +12,8 @@ import { PermanentJobError, type JobHandler } from "../runner";
 import { isFirstSaturday } from "./sync-universe";
 
 export const RANK_UNIVERSE_JOB = "rank-universe";
+/** The search waits while more than this share of SEC's figures is unread. */
+const MAX_FRAMES_MISSING = 0.1;
 /**
  * At most this many companies turning up are opened a run, on top of the
  * pre-screen's. Off (0) since the 2026-12-19 backtest (D-050): the companies the
@@ -69,6 +72,8 @@ export function rankUniverseHandler(deps: {
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
   /** The day of the last run that found a company, for any user; null when there has been none. */
   lastFoundOn: () => Promise<PlainDate | null>;
+  /** SEC frames read so far (secFrameKey), so a search never runs on half-loaded figures. Left out, the check is skipped. */
+  framesRead?: () => Promise<ReadonlySet<string>>;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
   insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
   /** The company's SIC code from SEC; null when SEC gives none or could not be read, and the company is then kept. Left out, the check is skipped. */
@@ -89,6 +94,13 @@ export function rankUniverseHandler(deps: {
 
     const year = latestCompleteYear(day);
     const years = [year - 1, year];
+    if (deps.framesRead) {
+      const read = await deps.framesRead();
+      const wanted = universeSyncRequests(year);
+      const missing = wanted.filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period))).length;
+      // The sync can be cut off and carry on later. A few frames may never arrive (SEC has none for a tag), so not all are needed.
+      if (missing > wanted.length * MAX_FRAMES_MISSING) throw new Error(`rank-universe: ${missing} of ${wanted.length} sets of SEC figures are not read yet; waiting for sync-universe.`);
+    }
     const periods = universeStoredPeriods(Math.max(...years));
     const [figures, companies] = await Promise.all([deps.universe.figures(periods), deps.universe.companies()]);
     const prescreens = prescreenUniverse(figures, years, day);
