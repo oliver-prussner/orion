@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, readyItems } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, readyItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -22,6 +22,23 @@ function snapshot(ledgerFails = false): PortfolioSnapshot {
   } satisfies AccountSnapshot;
   return { asOf: plainDate("2026-12-18"), accounts: [account], securities: new Map([["s1", { ticker: "XYZ" } as SecurityRow]]), closes: new Map(), fxRates: [] };
 }
+
+describe("attentionItems", () => {
+  const priced = (date: string, asOf: string, currency = "AUD"): PortfolioSnapshot => {
+    const base = snapshot();
+    const valuation = { holdings: [{ securityId: "s1", price: { date: plainDate(date) } }] } as unknown as AccountSnapshot["valuation"];
+    return { ...base, asOf: plainDate(asOf), accounts: [{ ...base.accounts[0]!, valuation }], securities: new Map([["s1", { ticker: "XYZ", currency } as SecurityRow]]) };
+  };
+
+  it("says a price has stopped only when its market kept trading, so Christmas and Easter raise nothing", () => {
+    expect(attentionItems(priced("2026-12-24", "2026-12-30"))).toEqual([]);
+    expect(attentionItems(priced("2027-03-25", "2027-03-31"))).toEqual([]);
+    expect(attentionItems(priced("2026-12-22", "2026-12-30")).map((i) => [i.kind, i.title])).toEqual([["stale-price", "XYZ's price has stopped updating"]]);
+    // New York traded on 28 December, so the same gap is one close longer there.
+    expect(attentionItems(priced("2026-12-23", "2026-12-30", "USD"))).toHaveLength(1);
+    expect(attentionItems(priced("2026-12-23", "2026-12-30"))).toEqual([]);
+  });
+});
 
 describe("missingEntryItems", () => {
   const dividend = { securityId: "s1", type: "dividend" as const, exDate: plainDate("2026-08-20"), payDate: plainDate("2026-09-15"), amount: d("0.125"), currency: "AUD" as const };

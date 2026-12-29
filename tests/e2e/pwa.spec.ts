@@ -28,3 +28,20 @@ test("offline, a page load shows the offline page instead of stale figures", asy
   // It opens the page again by itself; the button is for when that does not happen.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio");
 });
+
+test.describe("without the service worker", () => {
+  test.use({ serviceWorkers: "block" });
+
+  test("the offline page keeps asking when the connection is back before Orion answers", async ({ page }) => {
+    const offline = await (await page.request.get("/offline.html")).text();
+    let opened = 0;
+    await page.route("**/portfolio", (route) => (++opened === 1 ? route.fulfill({ contentType: "text/html", body: offline }) : route.continue()));
+    let asked = 0;
+    await page.route("**/manifest.webmanifest", (route) => (++asked <= 2 ? route.abort() : route.continue()));
+
+    await page.goto("/portfolio");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're offline");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio", { timeout: 15_000 });
+    expect(asked).toBeGreaterThanOrEqual(3);
+  });
+});

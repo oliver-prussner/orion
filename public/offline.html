@@ -38,8 +38,26 @@
       </div>
     </main>
     <script>
-      // Open Orion again as soon as the connection is back.
-      addEventListener("online", () => location.reload());
+      // Open Orion again as soon as it answers. The phone's "online" signal can come before the
+      // connection works, or before this page listens, so ask Orion for a small file until it replies.
+      // Shown in place of the page asked for, so its address is that page's; opened by its own address it stays.
+      const standsIn = location.pathname !== "/offline.html";
+      let asking = false;
+      async function openWhenBack() {
+        if (!standsIn || asking || document.hidden || !navigator.onLine) return;
+        asking = true;
+        try {
+          await fetch("/manifest.webmanifest", { method: "HEAD", cache: "no-store" });
+          location.reload();
+        } catch {
+          // Still no connection: the next turn asks again.
+        } finally {
+          asking = false;
+        }
+      }
+      addEventListener("online", openWhenBack);
+      document.addEventListener("visibilitychange", openWhenBack);
+      setInterval(openWhenBack, 2000);
     </script>
   </body>
 </html>

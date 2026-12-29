@@ -3,7 +3,7 @@
 // The only thing it caches is the offline page, which shows no figures: stale prices or
 // portfolio values would be worse than no offline mode (D-026). Pages, data and API
 // responses always come from the network.
-const OFFLINE_CACHE = "orion-offline-v2";
+const OFFLINE_CACHE = "orion-offline-v3";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
