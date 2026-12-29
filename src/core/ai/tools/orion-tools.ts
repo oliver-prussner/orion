@@ -1918,6 +1918,25 @@ const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${EXCHANGES.
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
 const MAX_LOOKS = 40;
 
+/** Names of listings, from the companies Orion holds, else from SEC's list. */
+async function listingNames(ctx: ToolContext, listings: readonly string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const master = securityMasterRepository(ctx.db);
+  for (const exchange of EXCHANGES) {
+    const tickers = [...new Set(listings.filter((l) => l.startsWith(`${exchange}:`)).map((l) => l.slice(exchange.length + 1)))];
+    for (const [ticker, s] of await master.findActive(exchange, tickers)) names.set(`${exchange}:${ticker}`, s.name);
+    if (exchange === "ASX") continue;
+    for (const ticker of tickers.filter((t) => !names.has(`${exchange}:${t}`))) {
+      const company = (await universeRepository(ctx.db).searchListed(ticker, 5)).find((c) => {
+        const listing = universeListing(c);
+        return listing?.exchangeCode === exchange && listing.ticker === ticker;
+      });
+      if (company) names.set(`${exchange}:${ticker}`, company.name);
+    }
+  }
+  return names;
+}
+
 const saveFirstLooks = defineTool({
   name: "save_first_looks",
   title: "Record companies you looked at",
@@ -1928,7 +1947,7 @@ const saveFirstLooks = defineTool({
       .array(
         z.object({
           security: Listing,
-          name: z.string().trim().min(2).max(120),
+          name: z.string().trim().min(2).max(120).optional().describe("Only for a company Orion does not list; it fills in the rest."),
           lookedOn: z.iso.date(),
           price: Amount,
           priceDate: z.iso.date(),
@@ -1948,11 +1967,14 @@ const saveFirstLooks = defineTool({
   async run(ctx, { looks }) {
     const problems: string[] = [];
     const day = today(ctx);
+    const names = await listingNames(ctx, looks.filter((l) => !l.name).map((l) => l.security));
     const parsed = looks.map((l): FirstLook => {
       const [exchangeCode, ticker] = l.security.split(":") as [(typeof EXCHANGES)[number], string];
       const [bear, base, bull] = [l.bear, l.base, l.bull].map((v) => (v === undefined ? undefined : toDecimal(v)));
       const values = bear && base && bull ? { bear, base, bull } : null;
       const price = toDecimal(l.price);
+      const name = l.name ?? names.get(l.security);
+      if (!name) problems.push(`${l.security}: Orion does not know this listing. Check the code, or give the company's name.`);
       if (!price.greaterThan(0)) problems.push(`${l.security}: the price must be above zero.`);
       if (!values && (bear || base || bull)) problems.push(`${l.security}: give bear, base and bull, or none of them.`);
       if (values && (values.bear.greaterThan(values.base) || values.base.greaterThan(values.bull))) problems.push(`${l.security}: bear must not be above base, nor base above bull.`);
@@ -1960,7 +1982,7 @@ const saveFirstLooks = defineTool({
       return {
         exchangeCode,
         ticker,
-        companyName: l.name,
+        companyName: name ?? l.security,
         lookedOn: plainDate(l.lookedOn),
         currency: LISTING_CURRENCY[exchangeCode],
         price,

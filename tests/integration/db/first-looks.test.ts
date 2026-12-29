@@ -4,6 +4,7 @@ import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate } from "@/core/finance";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { createTestDatabase, createUser } from "./test-database";
@@ -35,6 +36,14 @@ describe("first looks (D-155)", () => {
     // 12 / 10 - 1
     expect(listed).toMatchObject({ result: { looks: [{ security: "NASDAQ:LOOK", baseAgainstPrice: "0.2000", currency: "USD" }, { security: "ASX:HLD", roughValue: null, currency: "AUD" }] } });
     expect(await call("list_first_looks", { securities: ["NASDAQ:LOOK", "NYSE:NEW"] })).toMatchObject({ result: { neverLookedAt: ["NYSE:NEW"], looks: [{ lookedOn: "2027-01-10" }, { lookedOn: "2027-01-09" }] } });
+  });
+
+  it("fills in the name of a company Orion or SEC lists, and asks for one it does not know", async () => {
+    await universeRepository(db).saveCompanies([{ cik: "31", name: "Listed Example Corp", ticker: "LSTD", exchange: "NYSE" }], NOW);
+    const nameless = { ...look, name: undefined };
+    expect(await call("save_first_looks", { looks: [{ ...nameless, security: "NYSE:LSTD" }] })).toMatchObject({ ok: true, result: { saved: 1 } });
+    expect(await call("list_first_looks", { securities: ["NYSE:LSTD"] })).toMatchObject({ result: { looks: [{ name: "Listed Example Corp" }] } });
+    expect(await call("save_first_looks", { looks: [{ ...nameless, security: "ASX:NONE" }] })).toMatchObject({ ok: false });
   });
 
   it("refuses values out of order, half a set of values, and dates that cannot be, saving nothing", async () => {
