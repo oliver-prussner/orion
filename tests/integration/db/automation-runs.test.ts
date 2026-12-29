@@ -254,6 +254,31 @@ describe("running automations", () => {
     expect(await automationsRepository(db, "00000000-0000-4000-8000-00000000000b").pushedSince(new Date("2026-12-01T00:00:00Z"))).toBe(0);
   });
 
+  it("counts every new alert, puts an old urgent one first and marks done only what was there (Alerts screen)", async () => {
+    const CARA = "00000000-0000-4000-8000-0000000000ca";
+    await createUser(client, CARA, "cara@example.com");
+    const add = (key: string, level: string, at: string, n = 1) =>
+      client.query(
+        `insert into alerts (user_id, materiality, title, reason, dedupe_key, level, created_at)
+         select $1, 'notable', 'Made-up ' || $2 || i, 'Made-up.', $2 || i, $3::alert_level, $4::timestamptz from generate_series(1, $5::int) i`,
+        [CARA, key, level, at, n],
+      );
+    await add("old-urgent", "act_now", "2026-12-01T00:00:00Z");
+    await add("routine", "for_record", "2026-12-20T00:00:00Z", 5);
+    await add("many", "review_today", "2026-12-10T00:00:00Z", 120);
+    const r = automationsRepository(db, CARA);
+    const first = await r.alertsForScreen({ unread: 100, read: 50 });
+    expect(first.unread).toHaveLength(100);
+    expect(first.unread[0]!.title).toBe("Made-up old-urgent1");
+    expect(first.unreadByLevel).toEqual({ act_now: 1, review_today: 120, for_record: 5 });
+    await add("later", "review_today", "2026-12-21T00:00:00Z");
+    expect(await r.markAllRead(new Date("2026-12-20T12:00:00Z"))).toBe(126);
+    const after = await r.alertsForScreen({ unread: 100, read: 50 });
+    expect(after.unread.map((a) => a.title)).toEqual(["Made-up later1"]);
+    expect(after.read).toHaveLength(50);
+    expect((await repo().alertsForScreen({ unread: 100, read: 50 })).unread.some((a) => a.title.startsWith("Made-up later"))).toBe(false);
+  });
+
   it("raises each bias flag once in a bias review (issue #197)", async () => {
     // Thesis v1 at 10, v2 written after a fall to 7.5 with nothing new in between.
     await price(bbb, "2026-01-02", "10");

@@ -38,7 +38,7 @@ export async function decideThesisDraftAction(_prev: ThesisDraftState, form: For
 export async function saveAllThesisDraftsAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
   if (!ctx.ok) return { status: "error", message: ctx.message };
-  const ids = z.array(z.uuid()).min(1).max(100).safeParse(form.getAll("draftId"));
+  const ids = z.array(z.uuid()).min(1).max(1000).safeParse(form.getAll("draftId"));
   if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   const repo = thesisDraftsRepository(ctx.db, ctx.user.id);
   let overtaken = 0;

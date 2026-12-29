@@ -33,7 +33,7 @@ export async function acceptWorkAction(_prev: ApprovalResult, form: FormData): P
 export async function acceptLinksAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
   if (!ctx.ok) return { status: "error", message: ctx.message };
-  const ids = z.array(z.uuid()).min(1).max(200).safeParse(form.getAll("draftId"));
+  const ids = z.array(z.uuid()).min(1).max(2000).safeParse(form.getAll("draftId"));
   if (!ids.success) return RELOAD;
   const repo = linkDraftsRepository(ctx.db, ctx.user.id);
   let added = 0;

@@ -10,12 +10,13 @@ import { orderByOpportunity } from "@/core/research/unfollowed";
 import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
+import { Folded } from "@/lib/ui/folded";
 import { Empty, PageTitle, Section, Tag, Unfolds } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { OpenTopic } from "@/lib/ui/open-topic";
 import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { NewsCheckNote } from "./news-checks";
-import { BEAR_WORDS, draftWorth, lastPrice, ReadyCases, WorthPerShare } from "./ready-cases";
+import { BEAR_WORDS, draftWorth, lastPrice, loadCases, ReadyCases, WorthPerShare } from "./ready-cases";
 import { ScoreDraftsWaiting } from "./score-drafts-waiting";
 import { AccountsWaiting } from "./statements-waiting";
 import { ThesisDraftsWaiting } from "./thesis-drafts";
@@ -63,10 +64,11 @@ async function Content() {
       </div>
     );
   }
-  const [names, closes, proposed] = await Promise.all([
+  const [names, closes, proposed, cases] = await Promise.all([
     waitingNames(db, waiting),
     pricesRepository(db).latestCloses(waiting.work.map((w) => w.securityId), today),
     loadProposedScoresOf(db, user.id, [...new Set(waiting.scores.map((s) => s.securityId))], today, { scoreDrafts: waiting.scores }),
+    loadCases(db, user.id, waiting.cases, now),
   ]);
   const codes = new Map([...names].map(([id, n]) => [id, n.code]));
   const code = (id: string) => codes.get(id) ?? "Unknown security";
@@ -76,7 +78,7 @@ async function Content() {
   return (
     <div className="mt-6 flex flex-col gap-8">
       <OpenTopic />
-      {waiting.cases.length > 0 && <ReadyCases db={db} userId={user.id} companies={waiting.cases} now={now} />}
+      {cases.length > 0 && <ReadyCases cases={cases} />}
       {waiting.statements.length > 0 && (
         <Section title="Company accounts" id="accounts">
           <AccountsWaiting drafts={waiting.statements} folded />
@@ -164,7 +166,7 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
   const parts = [first && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
   const newer = update && (
     <Link href={`/research/${update.versionId}`} className={`${LINK} font-semibold`}>
-      Read the newer report and say what changed
+      Read and accept the newer report
     </Link>
   );
   if (parts.length === 0) {
@@ -238,8 +240,11 @@ function LinksWaiting({ drafts, code }: { drafts: readonly LinkDraft[]; code: (i
       fields={{ draftId: drafts.map((d) => d.id) }}
     >
       <p className="text-muted">Who supplies, buys from or depends on what. To discard one, open the company.</p>
-      <ul className="w-full divide-y divide-border border-y border-border" aria-label="Proposed links">
-        {drafts.map((d) => (
+      <Folded
+        label="Proposed links"
+        shown={6}
+        inCard
+        items={drafts.map((d) => (
           <li key={d.id} className="py-2.5">
             <Link href={companyHref(d.securityId, "relationships")} className="font-semibold underline">
               {code(d.securityId)}
@@ -255,7 +260,7 @@ function LinksWaiting({ drafts, code }: { drafts: readonly LinkDraft[]; code: (i
             )}
           </li>
         ))}
-      </ul>
+      />
     </Approval>
   );
 }

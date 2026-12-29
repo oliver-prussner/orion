@@ -123,13 +123,14 @@ export async function dismissAlertAction(form: FormData): Promise<void> {
   });
 }
 
-export async function markAllReadAction(): Promise<void> {
+/** Marks every alert that was new when the screen opened as done. */
+export async function markAllReadAction(form: FormData): Promise<void> {
+  const openedAt = z.iso.datetime().safeParse(form.get("openedAt"));
+  if (!openedAt.success) return;
   const ctx = await requireUserDb();
   if (!ctx.ok) return;
   const { db, user } = ctx;
-  const repo = automationsRepository(db, user.id);
-  const unread = (await repo.listAlerts()).filter((a) => !a.readAt).map((a) => a.id);
-  await repo.markRead(unread);
+  await automationsRepository(db, user.id).markAllRead(new Date(openedAt.data));
   revalidatePath(PATH);
 }
 

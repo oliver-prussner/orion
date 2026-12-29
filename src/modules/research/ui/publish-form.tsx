@@ -9,11 +9,14 @@ const INITIAL: PublishState = { status: "idle", message: "" };
 export function PublishForm({
   versionId,
   needsChangeSummary,
+  proposedChange,
   defaultReviewDueOn,
   reviewReason,
 }: {
   versionId: string;
   needsChangeSummary: boolean;
+  /** What the report itself says it changed, as a start; ollie can edit it. */
+  proposedChange: string | null;
   /** Suggested review date (issue #106); ollie can change or clear it. */
   defaultReviewDueOn: string;
   reviewReason: string;
@@ -25,7 +28,20 @@ export function PublishForm({
       {needsChangeSummary && (
         <label className="flex flex-col gap-1 text-[0.9375rem]">
           What changed since the last version you accepted, and why
-          <textarea name="changeSummary" required rows={3} maxLength={4000} className="w-full rounded border border-border bg-transparent p-2" />
+          <textarea
+            name="changeSummary"
+            required
+            rows={proposedChange ? 7 : 3}
+            maxLength={4000}
+            defaultValue={proposedChange ?? ""}
+            aria-describedby={proposedChange ? "change-source" : undefined}
+            className="w-full rounded border border-border bg-transparent p-2"
+          />
+          {proposedChange && (
+            <span id="change-source" className="text-[0.84375rem] text-muted">
+              Filled in from the report. Change it if you see it differently.
+            </span>
+          )}
         </label>
       )}
       <label className="flex flex-col gap-1 text-[0.9375rem]">

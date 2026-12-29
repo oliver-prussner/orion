@@ -4,6 +4,11 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Picks, signals and decisions count dividends against the index only when Orion has read them for both sides, so neither side gets a head start (D-122).
+- 2026-12-29 Alerts copes with more than 100 new ones: the count is the true one, urgent alerts come first however old, ten show and the rest fold, and "Mark all done" clears every alert that was there when the screen opened, not only the newest 100 (`alertsForScreen`, `markAllRead`).
+- 2026-12-29 "Waiting for you" stays short however much is drafted: proposed links show six and fold the rest, several proposed sets of reasons show the main reason with the detail one press away, and the "all" buttons take up to 2,000 links and 1,000 scores or reasons (they refused above 200 and 100).
+- 2026-12-29 On "Waiting for you", long lists of checked claims show five rows and fold the rest, and claims whose source says otherwise come first. "Accept all" takes more than 1,000 claims, and claims made only in a report or bear case that a newer one replaced no longer wait.
+- 2026-12-29 Accepting a newer report no longer starts from an empty box: "What changed" is filled in with the report's own words when its summary says what it replaces, and can be edited (`proposedChange`).
+- 2026-12-29 "Waiting for you" loads about 30% faster with a slow database: the new companies' cases are read beside the rest, and only a report's summary is read instead of the whole report (`loadCases`, `versionSummary`).
 - 2026-12-29 Comparing your returns with an index fund counts the fund's dividends once Orion has read them, and says "before dividends" until then (D-121).
 - 2026-12-29 Dividends and splits are also read for every company with a forecast, pick or decision to measure, so Orion's track record counts them (D-120).
 - 2026-12-29 Dividends and splits are also read for shares received in a takeover or demerger, not only for shares bought.

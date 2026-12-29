@@ -8,11 +8,28 @@ import { saveAllThesisDraftsAction } from "./thesis-draft-actions";
 import { ThesisDraftDecision } from "./thesis-draft-form";
 import { indicatorRule } from "./thesis-structure";
 
-/** A proposed thesis in full, so ollie can read all of it before saving. */
-function DraftText({ draft }: { draft: ThesisDraft }) {
+/** A proposed thesis in full, so ollie can read all of it before saving. In a list the detail opens on a press. */
+function DraftText({ draft, folded = false }: { draft: ThesisDraft; folded?: boolean }) {
   return (
     <div className="flex flex-col gap-2 text-sm">
       <p className="whitespace-pre-wrap">{draft.statement}</p>
+      {folded ? (
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold">When to sell, and the reasons to watch</summary>
+          <div className="flex flex-col gap-2">
+            <DraftDetail draft={draft} />
+          </div>
+        </details>
+      ) : (
+        <DraftDetail draft={draft} />
+      )}
+    </div>
+  );
+}
+
+function DraftDetail({ draft }: { draft: ThesisDraft }) {
+  return (
+    <>
       <p className="whitespace-pre-wrap">
         <span className="font-medium">Would change my mind: </span>
         {draft.wouldChangeMyMind}
@@ -36,7 +53,7 @@ function DraftText({ draft }: { draft: ThesisDraft }) {
           </li>
         ))}
       </ul>
-    </div>
+    </>
   );
 }
 
@@ -76,7 +93,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
                 {name(d)}
               </Link>
             </h4>
-            <DraftText draft={d} />
+            <DraftText draft={d} folded={n > 1} />
           </article>
         ))}
       </Approval>
