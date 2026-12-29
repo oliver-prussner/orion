@@ -46,11 +46,14 @@ export function statementsDue(target: Pick<StatementSyncTarget, "lastRetrievedAt
 export function syncStatementsHandler(deps: {
   provider: () => Pick<SecEdgarProvider, "getFinancialStatements" | "getCikByTicker">;
   statements: Pick<FinancialStatementsRepository, "syncTargets" | "recordSymbol" | "upsert">;
+  /** Stores years an earlier import of a company report wrongly skipped. */
+  storeSkippedYears?: (now: Date) => Promise<{ files: number; statementsWritten: number }>;
   callsPerRun?: number;
   now?: () => Date;
 }): JobHandler {
   return async (ctx) => {
     const now = deps.now?.() ?? new Date();
+    const reportYearsStored = await deps.storeSkippedYears?.(now);
     const provider = deps.provider();
     const targets = await deps.statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { rawRequestKeyPrefix: SEC_COMPANY_FACTS_KEY_PREFIX, includeIdeas: true });
     const due = targets.filter((t) => statementsDue(t, now));
@@ -104,6 +107,7 @@ export function syncStatementsHandler(deps: {
       rateLimited: limited,
       notListedBySec: notListed,
       results,
+      ...(reportYearsStored?.files ? { reportYearsStored } : {}),
     };
   };
 }
