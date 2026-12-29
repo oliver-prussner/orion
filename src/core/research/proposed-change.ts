@@ -4,7 +4,7 @@
  * not say. A starting point for ollie to accept or edit, never saved by itself.
  */
 export function proposedChange(summary: string): string | null {
-  const at = summary.search(/(?:^|(?<=[.!?]\s+))This (?:version|update|report) (?:replaces|updates|adds|also adds|corrects|changes|removes|revises)\b/);
+  const at = summary.search(/(?:^|(?<=[.!?]\s+))This (?:version|update|report) (?:only |also )?(?:replaces|updates|adds|corrects|changes|removes|revises)\b/);
   return at === -1 ? null : summary.slice(at).trim();
 }
 

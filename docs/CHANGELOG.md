@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A Claude session that researches a company again is given the versions Orion already holds, so a finding is not lost when a new version replaces the report, and is asked to say what changed (D-125).
 - 2026-12-29 A newer version of a report can be accepted with one press on Waiting for you, and records everything that changed since the version ollie accepted, not only the newest draft's changes (D-125).
 - 2026-12-29 Warnings filed before Orion started reading a company are no longer missed, such as NVIDIA's late report of 4 December, and "not enough evidence" now names the score that is short (D-124).
 - 2026-12-29 Insider trades in the briefing and in alerts say "Form 4" and write the person's name normally, not "4: SMITH ANNA J" (`readableTitle`).

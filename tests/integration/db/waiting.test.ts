@@ -106,4 +106,18 @@ describe("loadWaiting", () => {
     const versions = await db.select({ n: researchVersions.versionNumber, status: researchVersions.status, changes: researchVersions.changeSummary }).from(researchVersions).where(eq(researchVersions.id, newest!.report!.versionId));
     expect(versions).toEqual([{ n: 3, status: "published", changes }]);
   });
+
+  it("hands a new report's writer the versions already held, and asks for what changed", async () => {
+    const run = (userId: string, name: string, input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId, origin: "https://orion.example", now: NOW }, input);
+    const ask = { exchange: "ASX", code: "EGX", name: "Example EGX" };
+    expect(await run(ALICE, "get_research_instructions", ask)).toMatchObject({
+      ok: true,
+      result: { earlierVersions: { whatToDo: expect.stringContaining("keep what still holds"), versions: [{ versionNumber: 3, status: "published" }, { versionNumber: 2, status: "draft", summary: "A newer made-up summary." }, { versionNumber: 1, status: "published" }] } },
+    });
+    expect(await run(BOB, "get_research_instructions", ask)).not.toHaveProperty("result.earlierVersions");
+    const draft = (summary: string) => run(ALICE, "save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary, security: ask }) });
+    expect(await draft("Made-up, with no word on changes.")).toMatchObject({ result: { warnings: expect.arrayContaining([expect.stringContaining("does not say what changed from version 3")]) } });
+    const said = await draft("Made-up. This version adds a made-up customer.");
+    expect(JSON.stringify(said)).not.toContain("does not say what changed");
+  });
 });

@@ -10,6 +10,7 @@ describe("proposedChange", () => {
 
   it("works when the summary opens with it", () => {
     expect(proposedChange("This version corrects the share price.")).toBe("This version corrects the share price.");
+    expect(proposedChange("Made-up. This version only corrects a date.")).toBe("This version only corrects a date.");
   });
 
   it("gives nothing when the summary does not say", () => {
