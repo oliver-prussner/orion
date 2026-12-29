@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainDate, toDecimal, type StatementInput } from "@/core/finance";
+import { FOREIGN_SHARE_LABEL, plainDate, toDecimal, type StatementInput } from "@/core/finance";
 import { runComparables } from "@/core/valuation/comparables-inputs";
 import { buildComparablesInputs, companyFigures } from "./comparables-from-statements";
 
@@ -29,6 +29,11 @@ const full = {
 };
 
 describe("companyFigures", () => {
+  it("leaves out a foreign company, whose traded share may not be one ordinary share", () => {
+    const foreign = statements(full).map((s) => ({ ...s, lineItems: s.lineItems.map((l) => (l.code === "diluted_shares" ? { ...l, label: FOREIGN_SHARE_LABEL } : l)) }));
+    expect(companyFigures({ securityId: "F", label: "NYSE:F", statements: foreign })).toMatchObject({ ok: false, reason: expect.stringContaining("foreign company") });
+  });
+
   it("takes the latest annual period's figures, deriving EBITDA and free cash flow", () => {
     const r = companyFigures({ securityId: "T", label: "NYSE:T", statements: [...statements({ ...full, revenue: "900" }, "2024-12-31"), ...statements(full)] });
     expect(r.ok && r.company).toMatchObject({

@@ -1,4 +1,4 @@
-import { ebitda, freeCashFlow, liquidFunds, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
+import { countsForeignShares, ebitda, FOREIGN_SHARE_REASON, freeCashFlow, liquidFunds, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
 import type { ComparablesCompanyInput, ComparablesInputs } from "@/core/valuation/comparables-inputs";
 
 /**
@@ -26,6 +26,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
   if (!latest) return { ok: false, reason: "No annual statements stored." };
   const l = latest.lines;
   if (!l.diluted_shares || !l.diluted_shares.greaterThan(0)) return { ok: false, reason: `No share count in the ${latest.fiscalPeriod} statements.` };
+  if (countsForeignShares(annual, latest.periodEnd)) return { ok: false, reason: FOREIGN_SHARE_REASON };
   const zero = toDecimal(0);
   const fcf = freeCashFlow(l);
   const providers = [...new Set(annual.filter((s) => s.periodEnd === latest.periodEnd).map((s) => s.provider).filter(Boolean))];
