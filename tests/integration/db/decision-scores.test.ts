@@ -45,7 +45,7 @@ describe("loadDecisionScores", () => {
     await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSA!, action: "buy", decidedOn: "2026-01-02", reasons: "Made-up reason." });
     const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
     expect(s.benchmark).toBeNull();
-    expect(s.rows[0]).toMatchObject({ status: "waiting", reason: "No benchmark set on an account." });
+    expect(s.rows[0]).toMatchObject({ status: "waiting", reason: "no benchmark set on an account" });
   });
 
   it("scores buys and passes against the account benchmark", async () => {

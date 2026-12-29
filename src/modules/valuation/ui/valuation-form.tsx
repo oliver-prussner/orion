@@ -89,7 +89,7 @@ export function ValuationForm(props: {
         </div>
       </fieldset>
 
-      <Fields title="Price" intro="Filled from the last stored close when there is one. Leave it empty to value without a price.">
+      <Fields title="Price" intro="Filled from the last price Orion has, when there is one. Leave it empty to value without a price.">
         <Field name="price" label="Share price" values={values} />
         <Field name="requiredMarginOfSafety" label="Required margin of safety %" values={values} />
         <Field name="priceDate" label="Price date" type="date" values={values} wide />

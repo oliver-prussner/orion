@@ -74,7 +74,7 @@ const LINE_MISSING = /not reported|No annual statements/;
 function measuredFiller(kind: ScoreKind, why: string): GapFiller {
   if (kind === "quality") return LINE_MISSING.test(why) ? "claude_report" : "nobody";
   if (/investment policy|priced holdings/.test(why)) return "ollie";
-  if (/stored closes|stored price|exchange rate/.test(why)) return "orion";
+  if (/days of prices|days with a price|stored closes|stored price|exchange rate/.test(why)) return "orion";
   return "claude_research";
 }
 

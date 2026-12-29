@@ -148,7 +148,7 @@ export function evaluatePriceMove(rule: PriceMoveRule, closes: readonly CloseObs
   if (!latest) return insufficient("No stored price yet.");
   const target = addDays(latest.date, -rule.lookbackDays);
   const start = [...closes].reverse().find((c) => !isAfter(c.date, target));
-  if (!start) return insufficient(`No stored close on or before ${target} to compare with.`, [latest]);
+  if (!start) return insufficient(`No price from ${target} or earlier to compare with.`, [latest]);
   if (start.currency !== latest.currency) throw new AlertRuleError("Closes are in different currencies");
   if (start.close.isZero()) throw new AlertRuleError(`Stored close on ${start.date} is zero`);
 
