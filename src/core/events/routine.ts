@@ -13,8 +13,8 @@ import { normaliseCompanyName } from "@/core/research/company-match";
 const ASX_ANNOUNCEMENTS = "financial-filings";
 const ASX_NOTICES = "asx-notices";
 
-/** Forms that follow a share issue or trade already announced; they say nothing new about the company. */
-const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a)\b/i;
+/** Forms that follow a share issue, trade or buy-back already announced; they say nothing new about the company. A running buy-back files an "Update" most days. */
+const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a|update - notification of buy-?back)\b/i;
 /** The standard director form: what it says is read separately (D-058), and most report no trade on market. */
 const DIRECTOR_FORM = /^(initial |final |change (of|in) )director('|’)?s'? interest notice\b/i;
 
