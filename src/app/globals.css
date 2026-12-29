@@ -565,6 +565,10 @@ input.uppercase::placeholder {
   /* A space as wide as a digit reads as a gap: "1 of 4". */
   word-spacing: -0.3em;
 }
+.phone-table td .font-sans {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
 /* The best figure of a row stands on its own wash, so the winner shows before the numbers are read. */
 .phone-table td:has([data-leads]) {
   background: color-mix(in srgb, var(--positive) 9%, transparent);

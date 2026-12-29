@@ -285,7 +285,7 @@ function YearTable({ state }: { state: AccountState }) {
             `FY${y.financialYear}`,
             <Fragment key="net">
               {grouped(y.netCapitalGain, 2)}
-              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
+              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block font-sans text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
             </Fragment>,
             grouped(y.dividends, 2),
             grouped(y.frankingCredits, 2),
