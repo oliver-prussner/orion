@@ -7,6 +7,8 @@ import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, R
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { CompanyGlide } from "@/lib/ui/company-glide";
+import { Glide } from "@/lib/ui/glide";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
 import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
@@ -71,7 +73,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="flex flex-col gap-7">
-      <PageTitle title={view.set.name} back={{ href: "/comparisons", label: "Compare" }}>
+      <PageTitle title={<Glide name={`comparison-${view.set.id}`}>{view.set.name}</Glide>} back={{ href: "/comparisons", label: "Compare" }}>
         {view.set.purpose}
       </PageTitle>
       <ConclusionCard conclusion={result.assessment.conclusion} names={new Map(companies.map((c) => [c.securityId, c.name]))} />
@@ -83,7 +85,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
       <Section title="Companies">
         <List label="Companies">
           {companies.map((c, i) => (
-            <LinkRow key={c.securityId} href={companyHref(c.securityId)} title={c.name} detail={`${c.label}${i === 0 ? ", sets the financial years" : ""}`} />
+            <LinkRow key={c.securityId} href={companyHref(c.securityId)} title={<CompanyGlide id={c.securityId} part="name" text={c.name} />} detail={`${c.label}${i === 0 ? ", sets the financial years" : ""}`} />
           ))}
         </List>
       </Section>

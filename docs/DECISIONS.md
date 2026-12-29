@@ -487,7 +487,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** ollie asked for these libraries on 2026-12-29 so that Orion feels polished. Lenis is MIT. GSAP uses GreenSock's own no-charge licence: an ordinary dependency under D-043, its code is not copied into the repository. React Bits is MIT with the Commons Clause, which forbids passing its components on, and this repository is public, so any effect wanted from it is written here.
 - **Alternatives:** CSS only (smaller, and enough for most of it, but not what ollie asked for); ScrollTrigger (18 KB more, and an IntersectionObserver does what is needed).
 - **Trade-offs:** About 120 KB more JavaScript before compression, after the page works. GSAP's licence is not a standard open-source one: read it again before Orion is ever sold.
-- **Date:** 2026-12-29. **Status:** Decided (ollie's request; easy to remove, since every page is complete without it).
+- **Date:** 2026-12-29. **Status:** GSAP replaced by D-074; Lenis and the rules for `data-motion` stand.
 
 ## D-071 A new company's whole case can be accepted with one button
 - **Decision:** When Claude has drafted everything a new company needs (research, valuation, bear case, quality and opportunity scores), Discover shows it as one card under "New companies ready for you": the summary, the value per share in each case beside the last price, the case against it, and links to every part. "Accept it all as mine" publishes the research and bear case and saves the valuation and scores as ollie's own, in that order, with the newest stored price. Orion then shows its verdict, and ollie records what they decide. Only the drafts on the card are saved; an update to research already published still goes through its review page, because it must say what changed.
@@ -509,3 +509,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Work the score out each time a page opens (no record of what was said when, which the picks track record needs); ask ollie to save the score again (they would have to notice the price first); store a run every day (hundreds of identical rows).
 - **Trade-offs:** A company can become or stop being a pick without ollie pressing anything. The score card says when Orion updated it and when the judgements were made. A template change still waits for ollie to score again.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041).
+
+## D-074 The browser moves things itself; GSAP is gone
+- **Decision:** `gsap` and `@gsap/react` are removed. `src/app/_shell/motion-effects.tsx` plays the same movement with the browser's own `element.animate`. `data-motion` takes `grow` (a bar from the left), `grow-left` (a fall, leftwards from zero) and `rise` (a column from its foot). Names that are on two screens slide between them with React's `ViewTransition` (`src/lib/ui/glide.tsx`). Lenis stays, for a mouse only.
+- **Why:** GSAP was about 71 KB of the 600 KB of JavaScript every screen loads, for two small effects. ollie chose to swap it on a decision card.
+- **Alternatives:** Keep GSAP (ready for complex timelines, but nothing in Orion needs one).
+- **Trade-offs:** A complex sequence would have to be written by hand, or GSAP added back.
+- **Date:** 2026-12-29. **Status:** Decided (ollie's pick; replaces the GSAP part of D-070).

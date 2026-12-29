@@ -19,7 +19,7 @@ export function IncomeMonths({ months }: { months: readonly MonthView[] }) {
             onClick={() => setPicked(m.month)}
             className={`flex min-w-6 flex-1 flex-col items-center gap-1.5 rounded-md px-0.5 pt-2 pb-1.5 text-xs font-medium transition-colors duration-(--press) ${m.month === shown.month ? "bg-surface text-foreground" : "text-muted"}`}
           >
-            <span aria-hidden className="flex h-28 w-full max-w-7 flex-col justify-end gap-px">
+            <span aria-hidden data-motion="rise" className="flex h-28 w-full max-w-7 flex-col justify-end gap-px">
               {m.estimated > 0 && <span className="rounded-t-xs border border-dashed border-muted" style={{ height: `${m.estimated}%` }} />}
               {m.declared > 0 && <span className={`bg-foreground ${m.estimated > 0 ? "" : "rounded-t-xs"}`} style={{ height: `${m.declared}%` }} />}
               {m.estimated === 0 && m.declared === 0 && <span className="h-px bg-border-strong" />}

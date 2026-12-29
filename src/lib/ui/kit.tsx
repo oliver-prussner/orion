@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { useId, type ReactNode } from "react";
+import { useId, ViewTransition, type ReactNode } from "react";
+import { Glide, tabGlide, titleGlide } from "./glide";
 
 /**
  * The pieces every screen is made of (D-069). Server components, no client
@@ -24,7 +25,7 @@ export function PageTitle({ title, back, action, children }: { title: ReactNode;
     <header>
       {back && <BackLink {...back} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{title}</h1>
+        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">{typeof title === "string" ? <Glide name={titleGlide(title)}>{title}</Glide> : title}</h1>
         {action}
       </div>
       {children && <div className="mt-1.5 max-w-prose text-[0.9375rem] text-muted">{children}</div>}
@@ -104,11 +105,22 @@ export function Row(props: RowText) {
 }
 
 /** A row that opens something. The arrow is left out when the right side holds a figure. */
-export function LinkRow({ href, below, ...text }: RowText & { href: string; /** Something to press or read under the row, outside its link. */ below?: ReactNode }) {
+export function LinkRow({
+  href,
+  below,
+  opens,
+  ...text
+}: RowText & {
+  href: string;
+  /** Something to press or read under the row, outside its link. */
+  below?: ReactNode;
+  /** The row's title is the title of the screen it opens, so it slides there. Only for a title that is on this screen once. */
+  opens?: boolean;
+}) {
   return (
     <li>
       <Link href={href} className={`${ROW} -mx-2 rounded-lg px-2 hover:bg-surface/60`}>
-        <RowBody {...text} />
+        <RowBody {...text} title={opens && typeof text.title === "string" ? <Glide name={titleGlide(text.title)}>{text.title}</Glide> : text.title} />
         {!text.right && <Chevron />}
       </Link>
       {below}
@@ -201,9 +213,14 @@ export function TabBar({ label, tabs }: { label: string; tabs: readonly TabLink[
               href={t.href}
               scroll={false}
               aria-current={t.current ? "page" : undefined}
-              className={`inline-flex min-h-11 items-center border-b-2 text-[0.9375rem] ${t.current ? "border-accent font-semibold text-foreground" : "border-transparent text-muted hover:text-foreground"}`}
+              className={`relative inline-flex min-h-11 items-center text-[0.9375rem] ${t.current ? "font-semibold text-foreground" : "text-muted hover:text-foreground"}`}
             >
               {t.label}
+              {t.current && (
+                <ViewTransition name={tabGlide(label)} share="glide" default="none">
+                  <span aria-hidden className="absolute inset-x-0 bottom-0 h-0.5 bg-accent" />
+                </ViewTransition>
+              )}
             </Link>
           </li>
         ))}

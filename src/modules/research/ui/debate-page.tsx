@@ -165,7 +165,7 @@ async function DebateContent({
 function OutcomeBar({ rounds }: { rounds: readonly { outcome: DebateOutcome }[] }) {
   const order: DebateOutcome[] = ["unanswered", "partly_answered", "answered"];
   return (
-    <div aria-hidden className="flex h-1.5 gap-1">
+    <div aria-hidden data-motion="grow" className="flex h-1.5 gap-1">
       {order.flatMap((o) => rounds.filter((r) => r.outcome === o).map((_, i) => <span key={o + i} className={`flex-1 rounded-full ${OUTCOME_FILL[o]}`} />))}
     </div>
   );

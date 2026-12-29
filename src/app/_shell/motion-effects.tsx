@@ -1,25 +1,29 @@
 "use client";
 
-import { useGSAP } from "@gsap/react";
-import gsap from "gsap";
 import "lenis/dist/lenis.css";
 import type Lenis from "lenis";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-gsap.registerPlugin(useGSAP);
-
 const TARGETS = "main [data-motion], main section[aria-labelledby]";
+
+const HARD_STOP = "cubic-bezier(0.22, 1, 0.36, 1)";
+const DRAWN = { duration: 450, easing: HARD_STOP } as const;
 
 /** What each kind of element does when it comes into view. Transforms and opacity only, so the page never shifts. */
 function play(el: HTMLElement) {
-  const done = { overwrite: true, clearProps: "transform,transformOrigin,opacity" } as const;
   switch (el.dataset.motion) {
     // A bar draws itself from the left.
     case "grow":
-      return gsap.from(el, { scaleX: 0, transformOrigin: "left center", duration: 0.45, ease: "power3.out", ...done });
+      return el.animate({ transform: ["scaleX(0)", "none"], transformOrigin: ["left center", "left center"] }, DRAWN);
+    // The same, from the right: a fall drawn leftwards from zero.
+    case "grow-left":
+      return el.animate({ transform: ["scaleX(0)", "none"], transformOrigin: ["right center", "right center"] }, DRAWN);
+    // A column stands up from its foot.
+    case "rise":
+      return el.animate({ transform: ["scaleY(0)", "none"], transformOrigin: ["center bottom", "center bottom"] }, DRAWN);
     default:
-      return gsap.from(el, { y: 8, opacity: 0.5, duration: 0.16, ease: "power3.out", ...done });
+      return el.animate({ transform: ["translateY(8px)", "none"], opacity: [0.5, 1] }, { duration: 160, easing: HARD_STOP });
   }
 }
 
@@ -29,41 +33,37 @@ function play(el: HTMLElement) {
  * figure on its way to the right one is a wrong figure.
  */
 function useReveal(pathname: string) {
-  useGSAP(
-    (_context, contextSafe) => {
-      const main = document.querySelector("main");
-      if (!main || !contextSafe) return;
-      const animate = contextSafe(play);
-      const watched = new WeakSet<Element>();
-      const looked = new WeakSet<Element>();
-      const view = new IntersectionObserver((entries) => {
-        for (const { target, isIntersecting } of entries) {
-          const first = !looked.has(target);
-          looked.add(target);
-          if (!isIntersecting) continue;
-          view.unobserve(target);
-          // A section already on screen stays still: moving what is being read is a distraction.
-          if (target instanceof HTMLElement && (target.dataset.motion || !first)) animate(target);
-        }
-      });
-      const watch = () => {
-        for (const el of main.querySelectorAll(TARGETS)) {
-          if (watched.has(el)) continue;
-          watched.add(el);
-          view.observe(el);
-        }
-      };
-      // Parts of a page arrive after it opens.
-      const content = new MutationObserver(watch);
-      content.observe(main, { childList: true, subtree: true });
-      watch();
-      return () => {
-        content.disconnect();
-        view.disconnect();
-      };
-    },
-    { dependencies: [pathname], revertOnUpdate: true },
-  );
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    const watched = new WeakSet<Element>();
+    const looked = new WeakSet<Element>();
+    const view = new IntersectionObserver((entries) => {
+      for (const { target, isIntersecting } of entries) {
+        const first = !looked.has(target);
+        looked.add(target);
+        if (!isIntersecting) continue;
+        view.unobserve(target);
+        // A section already on screen stays still: moving what is being read is a distraction.
+        if (target instanceof HTMLElement && (target.dataset.motion || !first)) play(target);
+      }
+    });
+    const watch = () => {
+      for (const el of main.querySelectorAll(TARGETS)) {
+        if (watched.has(el)) continue;
+        watched.add(el);
+        view.observe(el);
+      }
+    };
+    // Parts of a page arrive after it opens.
+    const content = new MutationObserver(watch);
+    content.observe(main, { childList: true, subtree: true });
+    watch();
+    return () => {
+      content.disconnect();
+      view.disconnect();
+    };
+  }, [pathname]);
 }
 
 /** Smooth wheel scrolling with a mouse. Phones keep their own scrolling, which is already smooth. */

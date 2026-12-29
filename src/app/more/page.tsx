@@ -14,7 +14,7 @@ export default function Page() {
           <Section key={g.title} title={g.title}>
             <List label={g.title}>
               {g.links.map((l) => (
-                <LinkRow key={l.href} href={l.href} title={l.label} detail={l.hint} />
+                <LinkRow opens key={l.href} href={l.href} title={l.label} detail={l.hint} />
               ))}
             </List>
           </Section>

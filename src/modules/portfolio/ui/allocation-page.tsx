@@ -186,7 +186,7 @@ function AllocationSection({
               <p className="mt-1 flex items-baseline gap-2 font-semibold">
                 <span className="font-mono text-[2rem] leading-tight tracking-tight tabular-nums">{percent(c.largest)}</span> <span className="text-base text-muted">in {byHolding[0]!.key}</span>
               </p>
-              <div aria-hidden className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-sm">
+              <div aria-hidden data-motion="grow" className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-sm">
                 {byHolding.map((r, i) => (
                   <span key={r.key} className="bg-foreground" style={{ width: `${r.weight.times(100).toFixed(2)}%`, opacity: Math.max(1 - i * 0.2, 0.2) }} />
                 ))}
@@ -222,7 +222,7 @@ function AllocationSection({
               </Section>
             ))}
             <List label="Your own groups">
-              <LinkRow href="/portfolio/classifications" title="Your own groups" detail="Split holdings by commodity, region or anything else, and set targets" />
+              <LinkRow opens href="/portfolio/classifications" title="Your own groups" detail="Split holdings by commodity, region or anything else, and set targets" />
             </List>
           </div>
         </div>

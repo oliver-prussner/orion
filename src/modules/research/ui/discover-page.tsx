@@ -177,7 +177,7 @@ function FoundByOrion({
           <p className="mt-2 text-muted">A second check, for US companies turning a corner, is switched off: tested on 2016-2021, its picks did worse than average two years later.</p>
         </Fold>
         <List>
-          <LinkRow href="/research/discover/market" title="US market scan" detail="Set your own rules over every US company" />
+          <LinkRow opens href="/research/discover/market" title="US market scan" detail="Set your own rules over every US company" />
         </List>
       </div>
     </Section>

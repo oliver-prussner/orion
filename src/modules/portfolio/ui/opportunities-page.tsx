@@ -163,8 +163,8 @@ function Ranked({ r, row, marks, required }: { r: RankedOpportunity; row: Opport
           <span className={`figure font-medium ${required && !r.meetsRequired ? "text-muted" : ""}`}>{pct(r.expectedReturn)}</span>
         </span>
         <span aria-hidden className="relative mt-2 block h-2 rounded-sm bg-surface">
-          {marks.fall && <span className="absolute inset-y-0 rounded-l-sm bg-negative" style={{ left: `${marks.fall.left}%`, width: `${marks.fall.width}%` }} />}
-          <span className="absolute inset-y-0 rounded-r-sm bg-foreground" style={{ left: `${marks.expected.left}%`, width: `${marks.expected.width}%` }} />
+          {marks.fall && <span data-motion="grow-left" className="absolute inset-y-0 rounded-l-sm bg-negative" style={{ left: `${marks.fall.left}%`, width: `${marks.fall.width}%` }} />}
+          <span data-motion="grow" className="absolute inset-y-0 rounded-r-sm bg-foreground" style={{ left: `${marks.expected.left}%`, width: `${marks.expected.width}%` }} />
           <span className="absolute -inset-y-1 w-px bg-card" style={{ left: `${marks.zero}%` }} />
           {marks.required !== null && <span className="absolute -inset-y-1 -ml-px w-0.5 bg-muted ring-1 ring-card" style={{ left: `${marks.required}%` }} />}
         </span>

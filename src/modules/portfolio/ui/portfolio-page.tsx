@@ -250,7 +250,7 @@ function Tools() {
     <Section title="Look closer">
       <List label="Look closer">
         {TOOLS.map((t) => (
-          <LinkRow key={t.href} {...t} />
+          <LinkRow opens key={t.href} {...t} />
         ))}
       </List>
     </Section>

@@ -146,6 +146,12 @@
   }
 }
 
+/* A switch whose marker follows a finger sliding what is under it: set --slide (0 to 1) on it. */
+.slides .segments::before {
+  transform: translateX(calc(100% * var(--slide, 0)));
+  transition: none;
+}
+
 /* A grey block where something is still loading, with a slow gleam across it. */
 @utility waiting {
   position: relative;
@@ -361,6 +367,12 @@ input.uppercase::placeholder {
 }
 ::view-transition-old(.glide),
 ::view-transition-new(.glide) {
+  animation-duration: var(--press);
+}
+/* The rest of the screen changes at once under it. */
+::view-transition-group(root),
+::view-transition-old(root),
+::view-transition-new(root) {
   animation-duration: var(--press);
 }
 @media (prefers-reduced-motion: reduce) {
