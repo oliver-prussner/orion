@@ -10,7 +10,7 @@ import {
   type BearCaseTemplateState,
 } from "./bear-case-actions";
 
-const button = "rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60";
+const button = "rounded border border-border px-3.5 py-1.5 text-sm disabled:opacity-60";
 
 /** Step 1: instructions for a NEW Claude chat that has not seen the research. */
 export function BearCaseInstructionsForm({ securityId }: { securityId: string }) {
@@ -70,7 +70,7 @@ export function BearCaseImportForm({ securityId }: { securityId: string }) {
         Or paste the bear case
         <textarea name="text" rows={3} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
       </label>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button type="submit" name="step" value="check" disabled={pending} className={button}>
           {pending ? "Working…" : "Check bear case"}
         </button>
@@ -106,7 +106,7 @@ export function PublishBearCaseForm({ bearCaseId }: { bearCaseId: string }) {
   return (
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="bearCaseId" value={bearCaseId} />
-      <button type="submit" disabled={pending} className={button}>
+      <button type="submit" disabled={pending} className="btn-primary">
         {pending ? "Publishing…" : "Publish bear case"}
       </button>
       {state.message && (

@@ -27,7 +27,7 @@ test("value a security with three scenarios, then save a second version", async 
   await page.goto("/valuation");
   await page.getByLabel("Code").fill(code);
   await page.getByRole("button", { name: "Open valuation" }).click();
-  await expect(page.getByText("Not valued yet.")).toBeVisible();
+  await expect(page.getByText(/Not valued yet\./)).toBeVisible();
 
   // The hand-worked example from the finance library: base case 17.31 per share.
   const fill = async (name: string, value: string) => page.locator(`[name="${name}"]`).fill(value);
@@ -66,34 +66,51 @@ test("value a security with three scenarios, then save a second version", async 
   await page.locator('[name="bear.growth"]').fill("0");
   await page.getByRole("button", { name: "Value and save version" }).click();
 
-  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
-  await expect(page.getByText("AUD 17.31").first()).toBeVisible();
-  await expect(page.getByText("AUD 6.59").first()).toBeVisible();
-  await expect(page.getByText("Margin of safety (base case): 30.7%")).toBeVisible();
-  // Yearly return if the price reaches the probability-weighted value (weights 25/50/25, bear held flat) and the risk tier.
-  await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("38.6%");
+  await expect(page.getByText(/Version 1, valued/)).toBeVisible();
+  // The base case shows first; a tap on another case swaps the figure and what it assumes.
+  const worth = page.getByRole("region", { name: "What a share is worth" });
+  await expect(worth.locator('[aria-live="polite"]')).toContainText("$17.31");
+  await expect(worth).toContainText("44.2% more than the price of $12.00");
+  await worth.getByRole("button", { name: /^Bear/ }).click();
+  await expect(worth.locator('[aria-live="polite"]')).toContainText("$6.59");
+  await expect(worth).toContainText("less than the price");
+  await expect(worth.getByRole("button", { name: /^Bear/ })).toHaveAttribute("aria-pressed", "true");
+
+  const price = page.getByRole("list", { name: "Against the price" });
+  await expect(price.getByRole("listitem").filter({ hasText: "Margin of safety" })).toContainText("30.7%");
   // Buy-below price: shown with the policy's required return, or a pointer to set one (the e2e user may have no policy yet).
-  await expect(page.getByText(/^Buy-below price/)).toBeVisible();
-  await expect(page.getByText(/^Downside to the bear value 45\.1% against upside to the bull value 65\.7%/)).toBeVisible();
-  await expect(page.getByText(/^Risk tier: Growth/)).toBeVisible();
+  await expect(price.getByText(/^Buy-below price/)).toBeVisible();
+  const lossGain = price.getByRole("listitem").filter({ hasText: "Loss against gain" });
+  await expect(lossGain).toContainText("45.1%");
+  await expect(lossGain).toContainText("65.7%");
+  await expect(price.getByRole("listitem").filter({ hasText: "Risk tier" })).toContainText("Growth");
+  // Yearly return if the price reaches the probability-weighted value (weights 25/50/25, bear held flat).
+  await expect(page.getByRole("list", { name: "Yearly return" }).getByRole("listitem").filter({ hasText: "by year 1" })).toContainText("38.6%");
   // Reverse DCF: a price below the base value needs less growth than entered.
-  await expect(page.getByText(/^Revenue growth: the price needs .* against your 10\.0% \(.* less\)/)).toBeVisible();
-  await expect(page.getByText(/^EBIT margin: the price needs .* against your 20\.0%/)).toBeVisible();
+  const needs = page.getByRole("list", { name: "What the price needs" }).getByRole("listitem");
+  await expect(needs.filter({ hasText: "Revenue growth" })).toContainText(/Your base case says 10\.0%.*points less/);
+  await expect(needs.filter({ hasText: "EBIT margin" })).toContainText("Your base case says 20.0%");
   // Worked out again at the latest price; no stored statements for this made-up company.
   await expect(page.getByRole("note", { name: "What today's price assumes" })).toContainText(/the price assumes .* revenue growth a year for \d+ years, against 10\.0% in your base case; no stored history to compare with\./);
+  const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
+  expect((await (await axeBuilder(page)).withTags(tags).analyze()).violations.map((v) => v.id)).toEqual([]);
+
+  const parts = page.getByRole("navigation", { name: "Valuation", exact: true });
+  await parts.getByRole("link", { name: "Workings" }).click();
   await expect(page.getByRole("table", { name: /Value per share by discount rate/ })).toContainText("17.31");
-  const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  await expect(page.getByLabel("From the forecast to a share", { exact: true }).getByText("$17.31")).toBeVisible();
+  expect((await (await axeBuilder(page)).withTags(tags).analyze()).violations.map((v) => v.id)).toEqual([]);
+  await parts.getByRole("link", { name: "New version" }).click();
 
   // A second version needs a reason and keeps the first.
   await page.locator('[name="base.margin"]').fill("18");
   await page.getByLabel("What changed since the previous version").fill("Lower base margin");
   await page.getByRole("button", { name: "Value and save version" }).click();
-  await expect(page.getByRole("heading", { name: /Version 2, as of/ })).toBeVisible();
+  await expect(page.getByText(/Version 2, valued/)).toBeVisible();
   await expect(page.getByRole("region", { name: "Versions" }).getByRole("listitem")).toHaveCount(2);
 
   await page.goto("/valuation");
-  await expect(page.getByRole("table", { name: "Latest valuation of each security" }).getByRole("row", { name: new RegExp(code) })).toContainText("v2");
+  await expect(page.getByRole("list", { name: "Latest valuation of each company" }).getByRole("listitem").filter({ hasText: code })).toContainText("version 2");
 });
 
 test("choose a company's peers with reasons", async ({ page }) => {
@@ -118,8 +135,9 @@ test("choose a company's peers with reasons", async ({ page }) => {
   await page.goto("/valuation");
   await page.getByLabel("Code").fill(subject);
   await page.getByRole("button", { name: "Open valuation" }).click();
+  await page.getByRole("navigation", { name: "Valuation", exact: true }).getByRole("link", { name: "Peers" }).click();
   const peers = page.getByRole("region", { name: "Peers" });
-  await expect(peers.getByText("No peers chosen yet.")).toBeVisible();
+  await expect(peers.getByText(/^No peers chosen yet/)).toBeVisible();
 
   // A code not in Orion is explained and nothing is saved.
   await peers.locator('[name="peers"]').fill(`${peerA} Same market\nZZZ9 Unknown`);
@@ -180,6 +198,7 @@ test("value a company against its peers' multiples and save the version", async 
   await page.goto("/valuation");
   await page.getByLabel("Code").fill(codes.target);
   await page.getByRole("button", { name: "Open valuation" }).click();
+  await page.getByRole("navigation", { name: "Valuation", exact: true }).getByRole("link", { name: "Peers" }).click();
   const comparables = page.getByRole("region", { name: "Comparable companies" });
   await expect(comparables.getByText("Choose peers above")).toBeVisible();
 
@@ -190,15 +209,15 @@ test("value a company against its peers' multiples and save the version", async 
 
   // EV/revenue quartiles 1.5, 2, 2.5 x revenue 1000, less net debt 200, over 100 shares.
   const section = page.getByRole("region", { name: "Comparable companies" });
-  await expect(section.getByText("Implied value: AUD 18.00")).toBeVisible();
+  await expect(section).toContainText("If it were priced like its peers$18.00");
+  await expect(section).toContainText("From 13.00 to 23.00");
   const row = section.getByRole("row", { name: /EV \/ revenue/ });
-  await expect(row).toContainText("13.00 / 18.00 / 23.00");
-  await expect(row).toContainText("10.0% vs median");
+  await expect(row).toContainText("18.00");
+  await expect(row).toContainText("10.0% above peers");
   await expect((await axeBuilder(page)).include("#comparables").analyze().then((r) => r.violations)).resolves.toEqual([]);
 
   await section.getByRole("button", { name: "Save comparables version" }).click();
-  await expect(page.getByRole("region", { name: "Comparable companies" }).getByText(/Saved comparables value \(v1/)).toBeVisible();
-  await expect(page.getByRole("list", { name: "Comparables versions" })).toContainText("AUD 13.00 to 23.00, mid 18.00 (3 peers)");
+  await expect(page.getByText(/Last saved \(version 1/)).toContainText("$18.00 a share, from 13.00 to 23.00, using 1 measure and 3 peers");
 });
 
 test("open a valuation proposed through the connector, then save it as a version", async ({ page }) => {
@@ -246,17 +265,17 @@ test("open a valuation proposed through the connector, then save it as a version
   }
 
   await page.goto("/valuation");
-  const waiting = page.getByRole("region", { name: /Waiting for you/ });
-  await waiting.getByRole("link", { name: `ASX:${code}` }).click();
-  await expect(page.getByRole("region", { name: "Waiting for you: proposed valuations" })).toContainText("base AUD 17.31");
+  const waiting = page.getByRole("region", { name: /proposed valuation/ });
+  await waiting.getByRole("link", { name: new RegExp(`ASX:${code}`) }).click();
+  await expect(page.getByRole("region", { name: "A proposed valuation" })).toContainText("$17.31");
   await expect(page.locator('[name="baseRevenue"]')).toHaveValue("100");
   await expect(page.getByRole("textbox", { name: /^Notes: reasons/ })).toHaveValue("Growth from the made-up annual report.");
   await page.getByRole("button", { name: "Value and save version" }).click();
 
-  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
-  await expect(page.getByText("AUD 17.31").first()).toBeVisible();
+  await expect(page.getByText(/Version 1, valued/)).toBeVisible();
+  await expect(page.getByText("$17.31").first()).toBeVisible();
   await page.goto("/valuation");
-  await expect(page.getByRole("region", { name: /Waiting for you/ })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: /proposed valuation/ })).toHaveCount(0);
 });
 
 test("value an explorer's projects with the risked NAV method (#198)", async ({ page }) => {
@@ -309,20 +328,21 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   await fill("balanceSource", "Made-up quarterly report");
   await form.getByRole("button", { name: "Value projects and save version" }).click();
 
-  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
-  await expect(page.getByText("Explorer valuation: projects risked by their chance of being developed.")).toBeVisible();
-  await expect(page.getByText("AUD 0.400").first()).toBeVisible();
+  await expect(page.getByText(/Version 1, valued/)).toBeVisible();
   await expect(page.getByRole("note", { name: "Forecast track record" })).toBeVisible();
-  await expect(page.getByText("AUD 0.067").first()).toBeVisible();
-  await expect(page.getByText("AUD 1.07").first()).toBeVisible();
-  await expect(page.getByRole("table", { name: "Projects, value if developed and chance of development" }).getByRole("row", { name: /^Project A/ })).toContainText("40.0");
-  await expect(page.getByText(/existing holders keep 66\.7% of the company/)).toBeVisible();
-  await expect(page.getByRole("table", { name: "Yearly return if the price reaches the probability-weighted value by year 1, 3 or 5" }).getByRole("row", { name: /^Year 1/ })).toContainText("84.4%");
+  const worth = page.getByRole("region", { name: "What a share is worth" });
+  await expect(worth.getByRole("button", { name: /^Base/ })).toContainText("$0.400");
+  await expect(worth.getByRole("button", { name: /^Bear/ })).toContainText("$0.067");
+  await expect(worth.getByRole("button", { name: /^Bull/ })).toContainText("$1.07");
+  await expect(page.getByRole("list", { name: "Yearly return" }).getByRole("listitem").filter({ hasText: "by year 1" })).toContainText("84.4%");
   const axe = await (await axeBuilder(page)).analyze();
   expect(axe.violations).toEqual([]);
+  await page.getByRole("navigation", { name: "Valuation", exact: true }).getByRole("link", { name: "Workings" }).click();
+  await expect(page.getByRole("table", { name: "Projects, value if developed and chance of development" }).getByRole("row", { name: /^Project A/ })).toContainText("40.0");
+  await expect(page.getByText(/existing holders keep 66\.7% of the company/)).toBeVisible();
 
   // The next version starts from this one on the explorer form.
-  await page.goto(`/valuation?code=${code}&exchange=ASX`);
+  await page.goto(`/valuation?code=${code}&exchange=ASX&show=new`);
   const next = page.getByRole("form", { name: "Explorer valuation" });
   await expect(next.locator('[name="project.2.name"]')).toHaveValue("Project B");
 
@@ -347,7 +367,8 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   }
   await set("changeSummary", "Project B valued by its milestones");
   await next.getByRole("button", { name: "Value projects and save version" }).click();
-  await expect(page.getByRole("heading", { name: /Version 2, as of/ })).toBeVisible();
+  await expect(page.getByText(/Version 2, valued/)).toBeVisible();
+  await page.getByRole("navigation", { name: "Valuation", exact: true }).getByRole("link", { name: "Workings" }).click();
   const milestones = page.getByRole("table", { name: /Project B: milestones at 10\.0% a year/ });
   await expect(milestones.getByRole("row", { name: /^Phase 3/ })).toContainText("40.0%");
   await expect(page.getByText(/risk-adjusted value \(rNPV\) 39\.7/)).toBeVisible();

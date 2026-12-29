@@ -1,9 +1,11 @@
 import Link from "next/link";
+import { Fold, PageTitle } from "@/lib/ui/kit";
+import { fullDate, PartsBar, ReadingSkeleton } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { proofGateRepository } from "@/core/db/repositories/proof-gate";
 import { dateInTimeZone } from "@/core/finance";
-import { evaluateProofGate, PROOF_GATE, type ProofMeasure } from "@/core/research/proof-gate";
+import { evaluateProofGate, PROOF_GATE, type ProofGateInputs, type ProofMeasure } from "@/core/research/proof-gate";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
@@ -14,18 +16,16 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 export function ProofGatePage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Is Orion worth paying for?</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Orion runs on free sources until it proves it helps your decisions. These are the targets for the proof period, set as editable defaults (decision D-037). Meeting measures 1
-        to 4 only allows the first paid step to be proposed; each paid service still needs your approval. The alert measure counts only once Orion raises alerts from news
-        and events, not from prices.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle back={{ href: "/research", label: "Companies" }} title="Is Orion worth paying for?">
+        Orion runs on free sources until it shows it helps your decisions.
+      </PageTitle>
+      <Suspense
+        fallback={
+          <div className="mt-5">
+            <ReadingSkeleton />
+          </div>
+        }
+      >
         <ProofGateContent />
       </Suspense>
     </section>
@@ -35,67 +35,89 @@ export function ProofGatePage() {
 async function ProofGateContent() {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  if (!ctx.ok) return <p className="mt-5 text-muted">{ctx.message}</p>;
   const { db, user } = ctx;
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const counts = await proofGateRepository(db, user.id).counts({ start: PROOF_GATE.start, end: PROOF_GATE.end });
   const gate = evaluateProofGate(counts, today);
+  const counted = gate.measures.filter((m) => m.status !== "not_measured");
+  const met = counted.filter((m) => m.status === "met").length;
+  const total = daysBetween(gate.start, gate.end);
 
   return (
-    <div className="mt-8 flex flex-col gap-8">
-      <p className="text-sm">
-        Proof period {gate.start} to {gate.end}
-        {gate.daysLeft > 0 ? `, ${gate.daysLeft} days left` : ", ended"}.{" "}
-        <strong>
-          {gate.open
-            ? "The counted measures are met."
-            : `${gate.measures.filter((m) => m.status === "met").length} of ${gate.measures.filter((m) => m.status !== "not_measured").length} counted measures met.`}
-        </strong>
-      </p>
-      <ol className="flex flex-col gap-3" aria-label="Proof measures">
+    <div className="mt-5 flex flex-col gap-6">
+      <div className="card flex flex-col gap-3 p-4">
+        <p>
+          <span className="figure text-[2rem] leading-tight font-semibold tabular-nums">
+            {met} of {counted.length}
+          </span>{" "}
+          <span className="text-muted">counted measures met</span>
+        </p>
+        <PartsBar parts={[{ share: total ? (total - gate.daysLeft) / total : 1, tone: "plain" }]} />
+        <p className="text-[0.9375rem] text-muted">
+          {gate.daysLeft > 0 ? `${gate.daysLeft} days left` : "The proof period has ended"}. It runs from {fullDate(gate.start)} to {fullDate(gate.end)}.
+        </p>
+        {gate.open && <p className="font-semibold text-positive">The counted measures are met, so a first paid step can be proposed.</p>}
+      </div>
+
+      <ol className="card divide-y divide-border px-4" aria-label="Proof measures">
         {gate.measures.map((m) => (
-          <Measure key={m.number} measure={m} />
+          <Measure key={m.number} measure={m} done={doneShare(m.number, counts)} />
         ))}
-        <li className="card px-4 py-3">
-          <p className="font-medium">5. Time spent reviewing</p>
-          <p className="mt-1 text-sm text-muted">Your judgement at the end of the period: does Orion save or justify the time you spend on it? Orion does not measure this.</p>
+        <li className="py-4">
+          <p className="font-semibold">Time spent reviewing</p>
+          <p className="mt-1 text-[0.9375rem] text-muted">Your call at the end: does Orion save or justify the time you spend on it? Orion does not measure this.</p>
         </li>
       </ol>
-      <div className="text-sm text-muted">
-        <p className="font-medium text-foreground">How each measure is counted</p>
-        <ul className="mt-1 list-disc pl-5">
-          <li>
-            Buys and sells come from the decision journal on each security&apos;s research page. A decision counts as having a thesis when it was recorded against one.
-          </li>
-          <li>Companies count once they have published research, at least one valuation version and a published bear case.</li>
+
+      <Fold summary="How each measure is counted">
+        <ul className="flex max-w-prose list-disc flex-col gap-2 pl-5 text-muted">
+          <li>Buys and sells come from the decisions you record on a company&apos;s My notes tab. One counts as having a thesis when it was recorded against one.</li>
+          <li>Companies count once they have published research, a valuation and a published bear case.</li>
           <li>
             Rate alerts on the{" "}
-            <Link href="/automations" className="underline">
-              Automations
+            <Link href="/automations" className="text-foreground underline">
+              Alerts
             </Link>{" "}
-            page as &ldquo;Worth reading&rdquo; or &ldquo;Not useful&rdquo;. Only alerts about news, announcements and broken theses count; price alerts do not show
-            what Orion adds.
+            screen as &ldquo;Worth reading&rdquo; or &ldquo;Not useful&rdquo;. Only alerts from news, announcements and broken theses count, because price alerts do not show what Orion adds.
           </li>
-          <li>When Orion changes or stops a decision, say what it showed you in the decision form.</li>
+          <li>When Orion changes or stops a decision, say what it showed you when you record the decision.</li>
+          <li>Meeting these only lets the first paid step be proposed. Each paid service still needs your yes.</li>
         </ul>
-      </div>
+      </Fold>
     </div>
   );
 }
 
-function Measure({ measure }: { measure: ProofMeasure }) {
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+
+/** How far along a measure is, for its bar only; the words beside it carry the figures. */
+function doneShare(measure: ProofMeasure["number"], c: ProofGateInputs): number {
+  switch (measure) {
+    case 1:
+      return c.tradeDecisions ? c.tradeDecisionsWithThesis / c.tradeDecisions : 0;
+    case 2:
+      return c.companiesWithResearchAndValuation / PROOF_GATE.companiesWithResearchAndValuation;
+    case 3:
+      return (c.alertsRatedWorthReading + c.alertsRatedNotUseful) / PROOF_GATE.minimumRatings;
+    case 4:
+      return c.decisionsChangedByOrion / PROOF_GATE.decisionsChangedByOrion;
+  }
+}
+
+function Measure({ measure, done }: { measure: ProofMeasure; done: number }) {
   const met = measure.status === "met";
-  const label = met ? "Met" : measure.status === "not_measured" ? "Not measured yet" : "Not yet";
   return (
-    <li className="card px-4 py-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">
-          {measure.number}. {measure.title}
-        </span>
-        <span className={`rounded border px-1.5 text-xs ${met ? "border-positive text-positive" : "border-border text-muted"}`}>{label}</span>
+    <li className="py-4">
+      <div className="flex items-start justify-between gap-4">
+        <span className="font-semibold">{measure.title}</span>
+        <span className={`shrink-0 text-[0.9375rem] font-semibold ${met ? "text-positive" : "text-muted"}`}>{met ? "Met" : measure.status === "not_measured" ? "Not measured" : "Not yet"}</span>
       </div>
-      <p className="mt-1 text-sm">{measure.progress}</p>
-      <p className="text-xs text-muted">Target: {measure.target}</p>
+      <div className="mt-2.5">
+        <PartsBar parts={[{ share: done, tone: met ? "good" : "plain" }]} />
+      </div>
+      <p className="mt-2 text-[0.9375rem]">{measure.progress}</p>
+      <p className="text-[0.84375rem] text-muted">Target: {measure.target}</p>
     </li>
   );
 }

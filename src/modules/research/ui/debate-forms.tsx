@@ -12,7 +12,7 @@ import {
   type DebateTemplateState,
 } from "./debate-actions";
 
-const button = "rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60";
+const button = "rounded border border-border px-3.5 py-1.5 text-sm disabled:opacity-60";
 
 /** Step 1: instructions for a NEW Claude chat, carrying the published bear case. */
 export function DebateInstructionsForm({ bearCaseId }: { bearCaseId: string }) {
@@ -72,7 +72,7 @@ export function DebateImportForm({ bearCaseId }: { bearCaseId: string }) {
         Or paste the debate
         <textarea name="text" rows={3} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
       </label>
-      <div className="flex gap-3">
+      <div className="flex flex-wrap gap-3">
         <button type="submit" name="step" value="check" disabled={pending} className={button}>
           {pending ? "Working…" : "Check debate"}
         </button>
@@ -108,7 +108,7 @@ export function PublishDebateForm({ debateId }: { debateId: string }) {
   return (
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="debateId" value={debateId} />
-      <button type="submit" disabled={pending} className={button}>
+      <button type="submit" disabled={pending} className="btn-primary">
         {pending ? "Publishing…" : "Publish debate"}
       </button>
       {state.message && (

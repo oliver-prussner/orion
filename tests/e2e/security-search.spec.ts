@@ -31,7 +31,7 @@ test("find a security, add one Orion has not seen, then find it", async ({ page 
 
   // Now found by name, linking to its page; no add form for an exact code match.
   await page.goto(`/research/search?q=${encodeURIComponent("search test")}`);
-  const results = page.getByRole("table", { name: "Securities matching search test" });
+  const results = page.getByRole("list", { name: "Securities matching search test" });
   await expect(results.getByRole("link", { name: code })).toBeVisible();
   await page.goto(`/research/search?q=${code}`);
   await expect(page.getByRole("form", { name: "Add a listing Orion has not seen" })).toHaveCount(0);
