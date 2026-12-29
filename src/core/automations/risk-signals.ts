@@ -1,5 +1,6 @@
 import type { NewAlert } from "@/core/db/repositories/automations";
 import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import type { NewPick } from "@/core/research/picks";
 import { directorSellingSignal, type DirectorSale } from "@/core/research/signals";
 import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
@@ -10,7 +11,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "new_pick";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -22,6 +23,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   filing_red_flag: "Filing red flag",
   quiet_release: "News released at a quiet time",
   linked_news: "News at a linked company",
+  new_pick: "Became one of Orion's picks",
 };
 
 export const RESULTS_SOON_DAYS = 7;
@@ -54,6 +56,8 @@ export interface RiskSignalInputs {
    * user's own relationships. Events that already name the followed company are left out.
    */
   linked?: readonly LinkedEvent[];
+  /** Companies the daily scoring has just turned into one of Orion's picks. The one good-news signal here: like the rest, it is worth knowing before the price moves on. */
+  newPicks?: readonly NewPick[];
   /** Results dates in the calendar from today. */
   results: readonly { catalystId: string; securityId: string; eventDate: PlainDate; confirmed: boolean; source: string }[];
 }
@@ -236,6 +240,19 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
         });
       }
     }
+  }
+
+  for (const p of input.newPicks ?? []) {
+    out.push({
+      signal: "new_pick",
+      key: `pick:${p.securityId}:${p.since}`,
+      securityId: p.securityId,
+      materiality: "material",
+      title: `${t(p.securityId)}: now one of Orion's picks`,
+      reason: `Its opportunity score is ${p.score} out of 100${p.price ? ` at a price of ${p.price}` : ""}, good enough for Orion's picks since ${p.since}. Orion worked this out again from the latest price, valuation and quality score. Read the case against it and check why the price moved before you decide.`,
+      figures: { signal: "new_pick", since: p.since, score: p.score },
+      evidence: [{ source: "Orion's daily opportunity score" }],
+    });
   }
 
   for (const r of input.results) {
