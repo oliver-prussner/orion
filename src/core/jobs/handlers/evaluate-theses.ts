@@ -5,6 +5,7 @@ import type { ThesisChecksRepository, ThesisEvaluationTarget } from "@/core/db/r
 import type { CredibilityRepository } from "@/core/db/repositories/credibility";
 import { dateInTimeZone, toDecimal, type PlainDate } from "@/core/finance";
 import { ASIC_SHORTS_PROVIDER_ID } from "@/core/marketdata";
+import { companyStatements } from "@/core/statements/figures";
 import { changed, evaluatePillars, latestMetricValues } from "@/core/theses/evaluate";
 import { readPillars } from "@/core/theses/structure";
 import type { JobHandler } from "../runner";
@@ -45,7 +46,7 @@ export function evaluateThesesHandler(deps: {
         const short = shorts?.get(t.securityId);
         const percent = typeof short?.details.percent === "string" ? short.details.percent : null;
         const values = latestMetricValues(
-          statements,
+          companyStatements(statements),
           close ? { value: close.close, date: close.date } : null,
           short && percent ? { percent: toDecimal(percent), date: short.occurredOn } : null,
           hitRate ? { percent: hitRate, asOf: today } : null,

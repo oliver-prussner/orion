@@ -3,6 +3,7 @@ import { peerSetsRepository } from "@/core/db/repositories/peer-sets";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type { getDb } from "@/core/db/server";
+import { companyStatements } from "@/core/statements/figures";
 import type { ComparablesInputs } from "@/core/valuation/comparables-inputs";
 import { buildComparablesInputs } from "./comparables-from-statements";
 
@@ -30,7 +31,7 @@ export async function loadComparablesInputs(
     return {
       securityId: id,
       label,
-      statements: await statementsRepo.listForSecurity(id, { periodLength: "annual" }),
+      statements: companyStatements(await statementsRepo.listForSecurity(id, { periodLength: "annual" })),
       close: c ? { close: c.close, date: c.date, currency: c.currency } : null,
     };
   };

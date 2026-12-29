@@ -5,8 +5,8 @@ import { buildQualityScore, describeTemplate, latestAnnualRevenue, QUALITY_TEMPL
 const d = toDecimal;
 const today = plainDate("2026-12-19");
 /** Made-up company: four June years, every line a round number. */
-const year = (y: number, revenue: string, netIncome: string): (StatementInput & { retrievedAt: Date })[] => {
-  const base = { fiscalPeriod: `FY${y}`, periodEnd: plainDate(`${y}-06-30`), periodLength: "annual" as const, currency: currency("AUD"), unit: d(1), retrievedAt: new Date(`${y}-09-01T00:00:00Z`) };
+const year = (y: number, revenue: string, netIncome: string): (StatementInput & { provider: string; retrievedAt: Date })[] => {
+  const base = { fiscalPeriod: `FY${y}`, periodEnd: plainDate(`${y}-06-30`), periodLength: "annual" as const, currency: currency("AUD"), unit: d(1), provider: "sec-edgar", retrievedAt: new Date(`${y}-09-01T00:00:00Z`) };
   return [
     { ...base, type: "income", lineItems: [["revenue", revenue], ["operating_income", d(netIncome).times(2).toString()], ["pretax_income", d(netIncome).times("1.3").toString()], ["income_tax", d(netIncome).times("0.3").toString()], ["interest_expense", "4"], ["net_income", netIncome], ["diluted_shares", "100"], ["depreciation_amortization", "10"]].map(([code, v]) => ({ code: code!, value: d(v!) })) },
     { ...base, type: "balance_sheet", lineItems: [["cash", "50"], ["current_assets", "120"], ["current_liabilities", "60"], ["current_debt", "0"], ["long_term_debt", "30"], ["total_assets", "400"], ["shareholders_equity", "250"]].map(([code, v]) => ({ code: code!, value: d(v!) })) },

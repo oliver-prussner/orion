@@ -12,6 +12,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { addDays, mergeStatements, opportunityVerdict, plainDate, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
+import { companyStatements } from "@/core/statements/figures";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
@@ -80,7 +81,7 @@ export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: 
   ]);
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
-  const growthAt = latest?.method === "dcf" ? impliedGrowthReader(latest.inputs, companyHistory(mergeStatements(statements))) : null;
+  const growthAt = latest?.method === "dcf" ? impliedGrowthReader(latest.inputs, companyHistory(mergeStatements(companyStatements(statements)))) : null;
   const priceAt = (close: OpportunityFactsInput["latestClose"]) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
   const factsFor = (close: OpportunityFactsInput["latestClose"]): OpportunityFacts => {
     const now = priceAt(close);
