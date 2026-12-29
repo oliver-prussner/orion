@@ -43,7 +43,7 @@ export function latestQuarterLine(latest: LatestQuarter | undefined): string | n
   const change = quarter.marginChange;
   const margin = !change ? "" : change.abs().lt(toDecimal("0.0005")) ? ", with its operating margin unchanged" : `, with its operating margin ${change.isNegative() ? "down" : "up"} ${points(change)}`;
   const says = turned === "down" ? " It is slowing down." : turned === "up" ? " It is speeding up." : "";
-  return `Newest quarter (to ${quarter.periodEnd}): sales ${sales.isNegative() ? "down" : "up"} ${pct(sales)} on a year earlier${margin}.${says}`;
+  return `Newest quarter (to ${quarter.periodEnd}): sales ${sales.abs().lt(SAME) ? "level with" : `${sales.isNegative() ? "down" : "up"} ${pct(sales)} on`} a year earlier${margin}.${says}`;
 }
 
 /** A year's change too small to say anything about. */

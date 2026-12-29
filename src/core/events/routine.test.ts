@@ -32,6 +32,7 @@ describe("readableTitle", () => {
     const e = { title: "4: MADEUP ANNA J (director) bought 1,000 shares", details: { form: "4", insider: { owner: "MADEUP ANNA J" } } };
     expect(readableTitle(e)).toBe("Form 4: Madeup Anna J (director) bought 1,000 shares");
     expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("Form 4: McMade Anna (CEO) sold");
+    expect(readableTitle({ ...e, title: "4: Madeup Anna (PRESIDENT & CEO, TECHNOLOGY) sold 10 shares", details: { form: "4", insider: { owner: "Madeup Anna" } } })).toBe("Form 4: Madeup Anna (President & CEO, Technology) sold 10 shares");
     expect(readableTitle({ title: "CSL enters an agreement", details: {} })).toBe("CSL enters an agreement");
     const filed = (form: string, what: string) => readableTitle({ title: `${form}: ${what}`, details: { form } });
     expect(filed("10-Q", "quarterly report")).toBe("Quarterly report (10-Q)");

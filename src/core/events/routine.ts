@@ -45,12 +45,16 @@ export function isPaperwork(e: Pick<OrionEvent, "source" | "title" | "materialit
   return (e.source === ASX_ANNOUNCEMENTS && (PAPERWORK.test(e.title) || BARE_US_FORM.test(e.title))) || (e.kind === "filing" && SAME_WORDING.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
 }
 
-/** SEC gives insiders in capitals, surname first: "SMITH ANNA J" reads "Smith Anna J". */
+const smallWords = (text: string) => text.replace(/[A-Z]+/g, (w) => (/^(CEO|CFO|COO|CTO|CIO|CAO|CRO|CMO|EVP|SVP|VP|US|II|III|IV|[A-Z])$/.test(w) ? w : `${w[0]}${w.slice(1).toLowerCase()}`));
+
+/** SEC gives insiders and their jobs in capitals, surname first: "SMITH ANNA J (GENERAL COUNSEL)" reads "Smith Anna J (General Counsel)". */
 function readableOwner(title: string, details: OrionEvent["details"]): string {
   const insider = details.insider;
   const owner = typeof insider === "object" && insider !== null && "owner" in insider ? insider.owner : null;
-  if (typeof owner !== "string" || /[a-z]/.test(owner)) return title;
-  return title.replace(owner, () => owner.replace(/[A-Z]+/g, (w) => `${w[0]}${w.slice(1).toLowerCase()}`));
+  if (typeof owner !== "string" || owner === "") return title;
+  const [before, after] = [title.slice(0, title.indexOf(owner)), title.slice(title.indexOf(owner) + owner.length)];
+  if (!title.includes(owner)) return title;
+  return before + (/[a-z]/.test(owner) ? owner : smallWords(owner)) + after.replace(/^ \([^a-z]*?\)(?= )/, smallWords);
 }
 
 const REPORT_NAMES: Record<string, string> = { "10-K": "annual report", "20-F": "annual report", "40-F": "annual report", "10-Q": "quarterly report" };
