@@ -42,7 +42,8 @@ export interface OpportunityVerdict {
 export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResult | null, gates: OpportunityGates): OpportunityVerdict {
   const reasons: string[] = [];
   if (opportunity.total === null || gates.qualityGrade === "D" || quality?.total === null) {
-    reasons.push("Not enough evidence to score this opportunity.");
+    // The opportunity can have a number of its own while the quality score has none: name the one that is short.
+    reasons.push(opportunity.total === null ? "Not enough evidence to score this opportunity." : "No verdict yet: the company's quality score does not have enough evidence.");
     return { score: null, capped: false, action: "insufficient_evidence", reasons };
   }
   let score = opportunity.total;

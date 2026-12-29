@@ -242,6 +242,8 @@ describe("opportunityVerdict", () => {
     const v = opportunityVerdict(opp("0.15"), null, { ...gates, qualityGrade: "D" });
     expect(v.action).toBe("insufficient_evidence");
     expect(v.score).toBeNull();
+    // The opportunity itself has a number here, so the reason names the quality score.
+    expect(v.reasons).toEqual(["No verdict yet: the company's quality score does not have enough evidence."]);
   });
 });
 

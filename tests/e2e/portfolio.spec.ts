@@ -63,7 +63,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByRole("heading", { name: "Check against CommSec" }).click();
   await account.getByLabel("CommSec holdings CSV").setInputFiles({ name: "holdings.csv", mimeType: "text/csv", buffer: Buffer.from(syntheticHoldingsCsv()) });
   await account.getByRole("button", { name: "Check holdings" }).click();
-  await expect(account.getByText("1 holding differs from CommSec as of 2025-06-30.")).toBeVisible();
+  await expect(account.getByText("1 holding differs from CommSec as of 30 June 2025.")).toBeVisible();
   const compared = account.getByRole("table", { name: "Holdings compared with CommSec" });
   await expect(compared.getByRole("row", { name: /XYZ/ })).toContainText("Matches");
   await expect(compared.getByRole("row", { name: /ABC/ })).toContainText("Only at CommSec");

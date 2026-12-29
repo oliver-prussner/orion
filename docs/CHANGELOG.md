@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 An opportunity score with no verdict says why: the company's quality score does not have enough evidence. The company page showed only the number, and Claude was told "not enough evidence to score this opportunity" beside a score of 37 (`opportunityVerdict`, `scores-section.tsx`). Each such score is stored once more with the new reason at the next daily refresh.
+- 2026-12-29 Dates in reasons, score cards, the trades list and saved comparisons read "24 Dec 2026", not "2026-12-24". The portfolio review lists a missing reason once when one order filled as several trades. `explain_score` explains a draft score when no saved one exists, and calls it a draft.
 - 2026-12-29 Insider trades in the briefing and in alerts say "Form 4" and write the person's name normally, not "4: SMITH ANNA J" (`readableTitle`).
 - 2026-12-29 Company names that came in capitals only read normally: "Step One Clothing Limited", not "STEP ONE CLOTHING LIMITED" (`readableCompanyName`). New names are tidied when stored and older ones by the daily listings job (`tidyNames`); only capitals change.
 - 2026-12-29 "What changed" and "New since you last looked" list an announcement once when the source sent it twice, as News already did.

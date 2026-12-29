@@ -150,7 +150,7 @@ describe("weeklyBriefing", () => {
       },
     });
     expect(b.risk).toMatchObject({ currency: "AUD", worst: { name: "Gold falls 25%" }, movesTogether: [["AAA", "CCC"]] });
-    expect(b.headlines).toContain('Worst case tested: "Gold falls 25%" would take 12.50% off the portfolio, mostly AAA.');
+    expect(b.headlines).toContain('Worst case tested: "Gold falls 25%" would take 12.5% off the portfolio, mostly AAA.');
     expect(b.headlines).toContain("Moving together, so counted as one holding against your limit: AAA + CCC.");
     expect(weeklyBriefing(base).risk).toBeNull();
   });

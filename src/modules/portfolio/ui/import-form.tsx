@@ -1,6 +1,7 @@
 "use client";
 
 import { startTransition, type FormEvent } from "react";
+import { fullDate } from "@/lib/ui/dates";
 import { useSafeAction } from "@/lib/ui/kept-form";
 import { importAction, type ImportState } from "./actions";
 
@@ -71,7 +72,7 @@ export function ImportForm({ accountId }: { accountId: string }) {
               <tbody>
                 {state.rows.map((r) => (
                   <tr key={r.reference} className={r.alreadyImported ? "text-muted" : undefined}>
-                    <td className="py-1 pr-3 whitespace-nowrap">{r.tradeDate}</td>
+                    <td className="py-1 pr-3 whitespace-nowrap">{fullDate(r.tradeDate)}</td>
                     <td className="py-1 pr-3 capitalize">{r.type}</td>
                     <td className="py-1 pr-3">
                       <span className="font-medium">{r.code}</span> {r.securityName}

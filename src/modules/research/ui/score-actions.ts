@@ -138,7 +138,7 @@ export async function scoreOpportunityAction(_prev: JournalState, form: FormData
     revalidatePath("/");
     return {
       status: "ok",
-      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${verdictWords(verdict)}.`,
+      message: result.total === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${(verdict.score ?? result.total).toFixed(1)} out of 100, grade ${result.grade}, ${verdictWords(verdict)}.`,
     };
   } catch (error) {
     if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return { status: "error", message: error.message };

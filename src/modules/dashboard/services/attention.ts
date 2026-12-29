@@ -5,7 +5,7 @@ import { currency, daysBetween, missingLedgerEntries, plainDate, type Decimal, t
 import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { sentence } from "@/core/research/waiting";
-import { shortDate } from "@/lib/ui/dates";
+import { fullDate, shortDate } from "@/lib/ui/dates";
 
 /** The market whose trading days a holding's price follows: Orion holds ASX (AUD) and US (USD) shares. */
 const marketOf = (security: SecurityRow | undefined) => (security?.currency === "USD" ? "NYSE" : "ASX");
@@ -37,7 +37,7 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
   for (const a of snapshot.accounts) {
     if (!a.problem) continue;
     const t = a.problem.transaction;
-    const what = t ? `the ${t.type}${t.securityId ? ` of ${label(snapshot.securities, t.securityId)}` : ""} on ${t.tradeDate}` : "a transaction";
+    const what = t ? `the ${t.type}${t.securityId ? ` of ${label(snapshot.securities, t.securityId)}` : ""} on ${fullDate(t.tradeDate)}` : "a transaction";
     items.push({
       kind: "ledger",
       tag: "Fix",
