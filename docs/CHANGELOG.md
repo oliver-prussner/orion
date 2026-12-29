@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Nothing pokes out of its box on the narrowest phones (320 px, such as an iPhone SE with larger text): long choices, file names and the dividend calendar shrink to fit. The phone layout test now also runs at that width.
 - 2026-12-29 "How good are Orion's calls?" reads every company's forecasts and results in two questions to the database, in place of four for each company (`forecastsBySecurity`). Same figures.
 - 2026-12-29 Orion on a computer: Today and the weekly briefing stack their two columns separately, so a short section no longer leaves a hole beside a long one (`Halves` in `src/lib/ui/kit.tsx`). Fields, file pickers and buttons are one height, and the forms for a trade and for a watchlist company line up in a grid. Fixed: the words beside a big number ran together ("4 of84").
 - 2026-12-29 The day something was saved, published or proposed is the Sydney day, not the UTC one, which was a day behind every morning (`savedDay`); and a valuation with a price date in the future is refused, from the form and from Claude (`futureDateProblem`).
