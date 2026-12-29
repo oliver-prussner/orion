@@ -44,7 +44,7 @@ test("record a management promise and its outcome, and see the share kept (#254)
   await page.reload();
   const timeline = page.getByRole("list", { name: "Timeline" });
   await expect(timeline).toContainText("Promise partly delivered: First production by June 2026");
-  await expect(timeline).toContainText("Management guided: First production by June 2026 (by 2026-06-30)");
+  await expect(timeline).toContainText("Management guided: First production by June 2026 (by 30 June");
   await expect(timeline).toContainText("Guidance");
   const since = page.getByLabel("Since you last looked");
   await expect(since).toContainText("2 new: 1 fact, 1 guidance item.");

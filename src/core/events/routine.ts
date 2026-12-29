@@ -26,6 +26,15 @@ export function readMateriality(source: string, title: string, stored: Materiali
   return stored;
 }
 
+/** Insider forms with nothing bought or sold on the market: share awards, option exercises, tax withholding and director notices without a trade. */
+const NO_TRADE = /(grant, option exercise or tax withholding only|director's interest changed without a trade on market)$/i;
+
+/** Whether an event is only paperwork: lists fold it away so it does not bury what matters. */
+export function isPaperwork(e: Pick<OrionEvent, "source" | "title" | "materiality" | "kind">): boolean {
+  if (e.materiality === "material") return false;
+  return (e.source === ASX_ANNOUNCEMENTS && PAPERWORK.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
+}
+
 /** SEC gives insiders in capitals, surname first: "SMITH ANNA J" reads "Smith Anna J". */
 function readableOwner(title: string, details: OrionEvent["details"]): string {
   const insider = details.insider;

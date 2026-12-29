@@ -1317,7 +1317,7 @@ const getWhatChanged = defineTool({
   name: "get_what_changed",
   title: "What changed at a company",
   description:
-    "One company's \"What changed\" timeline over the last year, newest first: one-day price moves of 10% or more, announcements and filings, insider trades, score runs, valuation and thesis versions, thesis indicators that changed, claim verdicts, management promises and published research. Each item is labelled fact, guidance, estimate or speculation and names its source; `new` marks items recorded since ollie last marked the timeline as read. Use it to see what Orion has learned about a company before updating research.",
+    "One company's \"What changed\" timeline over the last year, newest first: one-day price moves of 10% or more, announcements and filings, insider trades, score runs, valuation and thesis versions, thesis indicators that changed, claim verdicts, management promises and published research. Each item is labelled fact, guidance, estimate or speculation and names its source; `new` marks items recorded since ollie last marked the timeline as read (newCount leaves out `routine` ones, which are only paperwork such as share awards). Use it to see what Orion has learned about a company before updating research.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
@@ -1328,8 +1328,8 @@ const getWhatChanged = defineTool({
       security: label(sec),
       from: t.from,
       lastMarkedRead: t.seenAt ? t.seenAt.toISOString() : null,
-      newCount: t.fresh.length,
-      items: t.items.slice(0, 100).map((i) => ({ date: i.date, kind: i.kind, title: i.title, detail: i.detail, label: i.label, source: i.source, url: i.url, important: i.important, new: fresh.has(i.id) })),
+      newCount: t.fresh.filter((i) => !i.routine).length,
+      items: t.items.slice(0, 100).map((i) => ({ date: i.date, kind: i.kind, title: i.title, detail: i.detail, label: i.label, source: i.source, url: i.url, important: i.important, routine: i.routine, new: fresh.has(i.id) })),
       link: `${ctx.origin}${companyHref(sec.id, "what-changed")}`,
     };
   },
