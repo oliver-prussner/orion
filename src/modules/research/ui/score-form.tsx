@@ -84,6 +84,15 @@ export function QualityScoreForm({
               f.automatic ? (
                 <p key={f.key} className="text-sm text-muted">
                   {f.label}: {f.automatic}
+                  {/* A proposed figure for when the stored accounts have none (D-075); they win if they do. */}
+                  {v(`value.${f.key}`) !== "" && (
+                    <>
+                      {`, or ${v(`value.${f.key}`)} if they don't give it (${v(`source.${f.key}`)})`}
+                      {["value", "source", "category"].map((part) => (
+                        <input key={part} type="hidden" name={`${part}.${f.key}`} value={v(`${part}.${f.key}`)} />
+                      ))}
+                    </>
+                  )}
                 </p>
               ) : f.kind === "rubric" ? (
                 <div key={f.key} className="flex flex-col gap-1 text-sm">

@@ -31,6 +31,11 @@ describe("score proposals", () => {
     ]);
   });
 
+  it("lets the debt figures be given for a company whose accounts leave them out (D-075)", () => {
+    const source = "Annual report FY2026, note 14: no borrowings";
+    expect(scoreProposalProblems({ ...ok, metrics: { interest_cover: { value: "12", source, category: 2 }, net_debt_to_ebitda: { value: "-0.8", source, category: 2 } } })).toEqual([]);
+  });
+
   it("refuses opportunity factors Orion measures from the valuation and prices", () => {
     expect(scoreProposalProblems({ kind: "opportunity", templateId: "opportunity", judgements: {}, metrics: { upside_to_downside: { value: "2", source: "x", category: 7 } } })).toEqual([
       "upside_to_downside: Orion works this out itself; leave it out.",

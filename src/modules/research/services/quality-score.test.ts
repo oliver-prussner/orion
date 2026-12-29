@@ -46,6 +46,17 @@ describe("buildQualityScore", () => {
     expect(() => buildQualityScore({ ...base, metrics: { customer_concentration: { value: "ten", source: "x", category: 2 } } })).toThrow(/number/);
   });
 
+  it("uses a figure given for a company whose accounts leave out debt, and drops it once they have one (D-075)", () => {
+    const given = { interest_cover: { value: "12", source: "Annual report FY2026, note 14: no borrowings", category: 2 } };
+    const silent = statements.map((s) => ({ ...s, lineItems: s.lineItems.filter((l) => !["interest_expense", "current_debt", "long_term_debt"].includes(l.code ?? "")) }));
+    const base = { template: QUALITY_STANDARD_V1, judgements: {}, metrics: given, today };
+    expect(buildQualityScore({ ...base, statements: silent, metrics: {} }).inputs.interest_cover).toBeUndefined();
+    expect(buildQualityScore({ ...base, statements: silent }).inputs.interest_cover?.evidence.source).toBe("Annual report FY2026, note 14: no borrowings");
+    // Stored: operating income 2 x 13.31 over interest of 4 = 6.655.
+    const stored = buildQualityScore({ ...base, statements }).inputs.interest_cover;
+    expect(stored?.kind === "metric" && stored.value.toString()).toBe("6.655");
+  });
+
   it("describes templates for the form, marking statement metrics only on the standard template", () => {
     expect(describeTemplate(QUALITY_STANDARD_V1).fields.find((f) => f.key === "roic_5y")?.automatic).toBe("from stored statements");
     expect(describeTemplate(QUALITY_EXPLORER_V1).fields.every((f) => f.automatic === null)).toBe(true);

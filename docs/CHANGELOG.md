@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A company with no debt is no longer marked down for it (D-075): interest cover counts as nothing to cover when its accounts state no borrowings, and Claude may give the two debt figures from the annual report when the accounts leave them out. A test now takes a made-up US company all the way from found to one of Orion's picks.
 - 2026-12-29 Turning on phone alerts is one press, with the device named for you (`deviceName`); Today links to it beside the prices to wait for while no device has them.
 - 2026-12-29 Early warnings also tell you, on your phone if alerts are on, when the daily scoring turns a company into one of Orion's picks (signal `new_pick`, `loadNewPicks`). A score you save yourself raises none.
 - 2026-12-29 The day something was saved, published or proposed is the Sydney day, not the UTC one, which was a day behind every morning (`savedDay`); and a valuation with a price date in the future is refused, from the form and from Claude (`futureDateProblem`).
