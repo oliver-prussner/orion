@@ -9,11 +9,14 @@ import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { MIN_FOR_RATE, sourceTrackRecord } from "@/core/research/source-track-record";
 import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
+import { SYNC_STATEMENTS_JOB } from "@/core/jobs/handlers/sync-statements";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { loadPortfolioReview } from "@/core/briefing/portfolio-review";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { ideasRepository } from "@/core/db/repositories/ideas";
+import { jobsRepository } from "@/core/db/repositories/jobs";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { relationshipsRepository, RELATIONSHIP_WORDING } from "@/core/db/repositories/relationships";
@@ -1599,6 +1602,45 @@ const saveNewsCheck = defineTool({
   },
 });
 
+/** How many companies Claude may add in a day: each one is meant to be researched, and takes a price call. */
+const SUGGESTIONS_PER_DAY = 10;
+const SUGGESTED_BY = "Claude's search: ";
+
+const suggestCompany = defineTool({
+  name: "suggest_company",
+  title: "Add a company worth researching",
+  description:
+    "Puts a company you found on Orion's list of companies to research (list_new_companies), so Orion fetches its accounts and price before anyone writes about it. Call it before researching a company that Orion holds nothing on. A US company's accounts come from SEC, usually within the hour, and are then in get_company_figures; its price comes with the next morning's prices. An ASX company's accounts have no free feed: copy them with get_statements_instructions. `why` says in one to three plain sentences what could make it worth far more and what you read; `foundIn` names where. It is a company to look at, never a reason to buy, and it stays on record, so add only ones you mean to research. Refused for a company ollie has marked not for them.",
+  input: z.object({ security: SecurityRef, why: z.string().trim().min(20).max(800), foundIn: z.string().trim().min(3).max(200) }),
+  readOnly: false,
+  async run(ctx, { security, why, foundIn }) {
+    const sec = await resolveSecurity(ctx, security);
+    const ideas = ideasRepository(ctx.db, ctx.userId);
+    const pipeline = await ideas.pipeline();
+    const stage = pipeline.find((s) => s.securityId === sec.id)?.stage ?? null;
+    if (stage === "dropped") throw new ToolInputError(`Nothing was saved. ollie took ${label(sec)} off the list; only ollie can put it back.`);
+    const day = today(ctx);
+    if (stage === null) {
+      const addedToday = pipeline.filter((s) => s.occurredOn === day && s.source?.startsWith(SUGGESTED_BY)).length;
+      if (addedToday >= SUGGESTIONS_PER_DAY) throw new ToolInputError(`Nothing was saved. ${SUGGESTIONS_PER_DAY} companies were added today already: research those first.`);
+      await ideas.addStep(sec.id, { stage: "spotted", reason: why, source: `${SUGGESTED_BY}${foundIn}`, occurredOn: day }, "system");
+    }
+    const fromSec = (SEC_STATEMENT_EXCHANGES as readonly string[]).includes(sec.exchangeCode);
+    const stored = (await financialStatementsRepository(ctx.db).annualCoverage([sec.id])).has(sec.id);
+    // SEC's figures are free, so they need not wait for the morning. Prices do: their daily calls are few.
+    if (fromSec && !stored) await jobsRepository(ctx.db).enqueue({ type: SYNC_STATEMENTS_JOB, idempotencyKey: `${SYNC_STATEMENTS_JOB}:suggested:${sec.id}:${day}`, payload: { day } });
+    return {
+      security: label(sec),
+      name: sec.name,
+      added: stage === null,
+      ...(stage === null ? {} : { note: "It was on the list already." }),
+      accounts: stored ? "stored: read them with get_company_figures" : fromSec ? "asked for from SEC, usually here within the hour" : "no free feed for ASX accounts: copy them with get_statements_instructions",
+      price: (await pricesRepository(ctx.db).latestCloses([sec.id])).has(sec.id) ? "stored" : "comes with the next morning's prices",
+      link: `${ctx.origin}/research/security/${sec.id}`,
+    };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   listSignals,
   listSignalsToReview,
@@ -1638,5 +1680,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveLinkDrafts,
   saveThesisDraft,
   saveNewsCheck,
+  suggestCompany,
 ] as unknown as readonly OrionTool[];
 
