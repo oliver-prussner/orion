@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
-import { readableTitle, readMateriality, withoutRepeats } from "./routine";
+import { isPaperwork, readableTitle, readMateriality, withoutRepeats } from "./routine";
 
 const FF = "financial-filings";
 const sec = { id: "s1", ticker: "MUM", name: "MADE-UP MINING LIMITED", exchangeCode: "ASX" };
@@ -38,6 +38,19 @@ describe("readableTitle", () => {
 
 describe("withoutRepeats", () => {
   const ids = (events: ReturnType<typeof event>[]) => withoutRepeats(events).map((e) => e.id);
+
+  it("puts a new warning in a report first", () => {
+    const say = (title: string) => readableTitle({ title, details: { form: "10-Q" } });
+    expect(say('10-Q wording changed little or as usual from a year earlier (66% of words in both); new this year: "material weakness"')).toBe('10-Q now mentions "material weakness", which the one a year earlier did not');
+    expect(say('10-K wording changed a lot from a year earlier (31% of words in both); new this year: "going concern"')).toBe(
+      '10-K now mentions "going concern", which the one a year earlier did not. It was also reworded far more than usual (31% of words in both)',
+    );
+    expect(say("10-Q wording changed a lot from a year earlier (31% of words in both); cautious words up from 40 to 60 per 10,000")).toBe("10-Q reworded far more than usual (31% of words in both); cautious words up from 40 to 60 per 10,000");
+    const same = "10-Q wording changed little or as usual from a year earlier (88% of words in both)";
+    expect(say(same)).toBe("10-Q worded much like a year earlier (88% of words in both)");
+    const event = { source: "sec-edgar-text", kind: "filing", materiality: "info" } as const;
+    expect([isPaperwork({ ...event, title: same }), isPaperwork({ ...event, title: `${same}; new this year: "going concern"` })]).toEqual([true, false]);
+  });
 
   it("counts one headline once, with or without the company's name in front", () => {
     expect(ids([event("a", "Class Action"), event("b", "Made-up Mining Limited: Class Action"), event("c", "Update: Class Action")])).toEqual(["a", "c"]);

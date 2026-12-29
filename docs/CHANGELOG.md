@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A new warning in a US report leads its headline: "10-Q now mentions "material weakness", which the one a year earlier did not". Reports worded much as last year's count as routine. The note that a big price move may be a split shows only from 20%.
 - 2026-12-29 "What changed" on a company keeps paperwork apart: share awards, tax withholding and cleansing notices fold under "routine notices", are not counted as new, and no longer fill the weekly briefing (`isPaperwork`). Half of NVIDIA's list was share-award forms. Several scores saved on one day show as one, compared with the score before that day.
 - 2026-12-29 FDA recalls are read 45 days back, not 14 (`sync-public-records.ts`): openFDA runs weeks behind over holidays (newest report on 29 Dec was dated 9 Dec), so the daily job had read none since it started. Each recall is still stored and signalled once.
 - 2026-12-29 Orion says when it has stopped reading ASX announcements because the free credits ran out, and since when (D-127).
