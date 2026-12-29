@@ -25,7 +25,12 @@ export function signedDollars(amount: Decimal): string {
 const SYMBOLS: Readonly<Record<string, string>> = { AUD: "$", USD: "US$" };
 
 /** A share price with its currency: "$15.94", "US$407.20", "GBP 3.10". A valuation can be below zero: "\u2212$6.26". */
-export function priceText(price: Decimal, currency: string): string {
-  const text = `${SYMBOLS[currency] ?? `${currency} `}${groupDigits(price.abs(), 2)}`;
-  return price.isNegative() && !price.toDecimalPlaces(2).isZero() ? `\u2212${text}` : text;
+export function priceText(price: Decimal, currency: string, places = 2): string {
+  const text = `${SYMBOLS[currency] ?? `${currency} `}${groupDigits(price.abs(), places)}`;
+  return price.isNegative() && !price.toDecimalPlaces(places).isZero() ? `\u2212${text}` : text;
+}
+
+/** A price as it was traded, set or paid, keeping the part-cents that priceText rounds away: "$10.50", "$0.045". */
+export function exactPriceText(price: Decimal, currency: string): string {
+  return priceText(price, currency, Math.min(Math.max(price.decimalPlaces(), 2), 4));
 }

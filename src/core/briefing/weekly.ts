@@ -8,7 +8,7 @@ import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import { isPaperwork, readableTitle, withoutRepeats } from "@/core/events/routine";
-import { addDays, priceChange, toDecimal, type PlainDate } from "@/core/finance";
+import { addDays, priceChange, signedPercent, toDecimal, type PlainDate } from "@/core/finance";
 import { IDEA_STAGE_LABELS, type IdeaStage } from "@/core/research/ideas";
 import type { PortfolioStressSummary } from "@/core/portfolio/stress";
 import { KNOWLEDGE_LABELS, labelCounts } from "@/core/research/timeline";
@@ -175,7 +175,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const touching = material.filter((e) => e.touchesThesis).length;
   if (material.length > 0) headlines.push(`${material.length} big news ${material.length === 1 ? "item" : "items"} this week${touching > 0 ? `, ${touching} on a company you have written reasons for` : ""}.`);
   const big = moves.filter((m) => toDecimal(m.changePercent).abs().gte(10));
-  if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${toDecimal(m.changePercent).isPositive() && !toDecimal(m.changePercent).isZero() ? "+" : ""}${m.changePercent}%`).join(", ")}.`);
+  if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${signedPercent(toDecimal(m.changePercent).dividedBy(100))}`).join(", ")}.`);
   if (reviewsDue.length > 0) headlines.push(`${reviewsDue.length} research ${reviewsDue.length === 1 ? "review is" : "reviews are"} due.`);
   const reporting = upcoming.filter((u) => u.code !== "Market" && /results|report|10-K|10-Q|Appendix/i.test(u.title));
   if (reporting.length > 0) headlines.push(`Reporting next week: ${[...new Set(reporting.map((u) => u.code))].join(", ")}.`);

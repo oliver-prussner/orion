@@ -77,7 +77,7 @@ export function evaluateProofGate(inputs: ProofGateInputs, today: string): Proof
   const measures: ProofMeasure[] = [
     {
       number: 1,
-      title: "Buys and sells with a written thesis",
+      title: "Buys and sells with your reasons written down",
       target: "Every one, and at least one buy or sell",
       progress: inputs.tradeDecisions === 0 ? "No buys or sells recorded yet" : `${inputs.tradeDecisionsWithThesis} of ${inputs.tradeDecisions}`,
       status: inputs.tradeDecisions > 0 && inputs.tradeDecisionsWithThesis >= inputs.tradeDecisions * g.thesisShare ? "met" : "not_yet",
@@ -92,7 +92,7 @@ export function evaluateProofGate(inputs: ProofGateInputs, today: string): Proof
     {
       number: 3,
       title: "Event alerts worth reading",
-      target: `At least half of rated event alerts (news, announcements, broken theses), from at least ${g.minimumRatings} ratings`,
+      target: `At least half of rated event alerts (news, announcements, reasons that failed), from at least ${g.minimumRatings} ratings`,
       progress:
         inputs.eventAlerts === 0
           ? "Not measured yet: Orion has raised no event alerts, so price alerts are not counted"

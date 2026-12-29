@@ -98,7 +98,6 @@ const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
 
 type SignalAlert = Omit<NewAlert, "dedupeKey"> & { signal: RiskSignal; key: string };
 
-const two = (d: Decimal) => d.toFixed(2);
 
 export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
   const t = (id: string) => input.tickers.get(id) ?? "Security";
@@ -143,8 +142,8 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
         key: `policy:${securityId}:v${policyVersion}`,
         securityId,
         materiality: "notable",
-        title: `${t(securityId)}: over your ${two(limitPercent)}% single-company limit`,
-        reason: `${t(securityId)} is ${two(weight)}% of the priced portfolio on ${input.today}, above the ${two(limitPercent)}% limit in policy version ${policyVersion}. Review whether to trim or to change the limit.`,
+        title: `${t(securityId)}: over your ${limitPercent.toFixed()}% single-company limit`,
+        reason: `${t(securityId)} is ${weight.toFixed(1)}% of the priced portfolio on ${input.today}, above the ${limitPercent.toFixed()}% limit in policy version ${policyVersion}. Review whether to trim or to change the limit.`,
         figures: { signal: "policy_breach", weightPercent: weight.toString(), limitPercent: limitPercent.toString(), policyVersion },
         evidence: [{ source: `Investment policy version ${policyVersion} and the latest stored closes` }],
       });

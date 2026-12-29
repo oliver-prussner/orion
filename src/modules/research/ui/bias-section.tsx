@@ -18,7 +18,7 @@ export async function BiasSection({ db, userId, securityId, today }: { db: Db; u
       answer={flags.length === 0 ? "No flags" : `${flags.length} ${flags.length === 1 ? "thing" : "things"} to look at again: ${[...new Set(flags.map((f) => BIAS_LABELS[f.kind]))].join(", ")}`}
     >
       <p className="text-sm text-muted">
-        Rules over your own theses, decisions and trades against stored prices. A flag is a prompt to look again, not a verdict. An automation can send these as a weekly review.
+        Rules over your own reasons, decisions and trades against stored prices. A flag is a prompt to look again, not a verdict. An automation can send these as a weekly review.
       </p>
       {flags.length === 0 ? (
         <p className="text-sm">No flags.</p>

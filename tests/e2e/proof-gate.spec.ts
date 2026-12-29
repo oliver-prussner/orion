@@ -12,7 +12,7 @@ test("the proof-of-value page lists the four counted measures and the judgement 
   await expect(page.getByText(/It runs from 19 Dec 2026 to 19 Mar 2027/)).toBeVisible();
   const measures = page.getByRole("list", { name: "Proof measures" }).getByRole("listitem");
   await expect(measures).toHaveCount(5);
-  await expect(measures.nth(0)).toContainText("Buys and sells with a written thesis");
+  await expect(measures.nth(0)).toContainText("Buys and sells with your reasons written down");
   await expect(measures.nth(1)).toContainText("Target: At least 5");
   await expect(measures.nth(2)).toContainText("Event alerts worth reading");
   await expect(measures.nth(2)).toContainText("Not measured");

@@ -411,7 +411,7 @@ function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment>
           return (
             <li key={r.dimension}>
               <details className="group/topic">
-                <summary className="flex min-h-11 items-center gap-3">
+                <summary className="flex min-h-11 items-center gap-3 py-2">
                   <h3 className="min-w-0 flex-1 font-semibold">{label(r.dimension)}</h3>
                   <span className={`shrink-0 font-semibold ${view.style}`}>{view.label}</span>
                   <Unfolds />

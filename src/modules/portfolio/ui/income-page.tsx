@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
-import { COMPANY_TAX_RATE, dateInTimeZone, type Decimal, type IncomeView } from "@/core/finance";
+import { COMPANY_TAX_RATE, dateInTimeZone, exactPriceText, type Decimal, type IncomeView } from "@/core/finance";
 import { loadIncome, loadMissingDividends, recentlyRecordedDividends, type MissingDividend } from "@/core/portfolio";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { recordDividendsAction } from "./dividend-actions";
@@ -118,8 +118,8 @@ function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
                     </span>
                   </span>
                   <span className="block text-[0.84375rem] text-muted">
-                    {shortDate(r.payDate)} {r.payDate.slice(0, 4)}: {grouped(r.units, 0)} units at {r.perShare.toFixed()}
-                    {r.frankingCredit && !r.frankingCredit.isZero() && `, franking credit ${grouped(r.frankingCredit, 2)}`}
+                    {shortDate(r.payDate)} {r.payDate.slice(0, 4)}: {grouped(r.units, 0)} units at {exactPriceText(r.perShare, r.currency)}
+                    {r.frankingCredit && !r.frankingCredit.isZero() && `, franking credit $${grouped(r.frankingCredit, 2)}`}
                     {several && `, ${r.accountName}`}
                   </span>
                 </span>

@@ -1,11 +1,12 @@
 import type { AutomationRow } from "@/core/db/repositories/automations";
+import { exactPriceText, toDecimal } from "@/core/finance";
 
 /** One-line description of an automation's rule, in plain words. */
 export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string {
   const c = a.config as Record<string, string | number | boolean | undefined>;
   switch (a.kind) {
     case "price_threshold":
-      return `Close ${c.direction === "below" ? "at or below" : "at or above"} ${c.currency ?? "AUD"} ${c.level}`;
+      return `Close ${c.direction === "below" ? "at or below" : "at or above"} ${exactPriceText(toDecimal(String(c.level)), String(c.currency ?? "AUD"))}`;
     case "price_move":
       return `Move of ${c.thresholdPercent}% or more over ${c.lookbackDays === 1 ? "1 day" : `${c.lookbackDays} days`}`;
     case "margin_of_safety":
