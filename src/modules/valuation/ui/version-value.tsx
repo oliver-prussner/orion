@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { DcfValuationVersion, ValuationVersion } from "@/core/db/repositories/valuations";
-import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, medianOfPasses, priceScale, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
+import { BUY_BELOW_HORIZON_YEARS, BUY_BELOW_MARGIN, buyBelowPrice, downsideToUpside, medianOfPasses, priceScale, SCENARIO_NAMES, toDecimal, type Decimal } from "@/core/finance";
 import { adjustedReturn, type ReturnAdjustment } from "@/core/predictions";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import type { MarketImplied } from "@/core/valuation/market-implied";
@@ -142,6 +142,8 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
   const p = v.outputs.price!;
   const c = v.currency;
   const margin = toDecimal(p.marginOfSafety);
+  // Worked out again from the saved values: versions saved before the bear value stopped at zero hold a loss above 100%.
+  const swing = p.downsideToUpside && downsideToUpside(v.outputs.scenarios.bear.valuePerShare, v.outputs.scenarios.bull.valuePerShare, p.price);
   const required = percent(v.inputs.requiredMarginOfSafety, 0);
   const position = p.position === "at_or_below_entry_price" ? "The price is at or below it." : p.position === "above_value" ? "The price is above the base value." : "The price is between it and the base value.";
   const below = buy && toDecimal(p.price).lessThanOrEqualTo(buy.price);
@@ -176,16 +178,16 @@ function AgainstPrice({ version: v, requiredReturnPercent, buy }: { version: Val
         )}
         <Row title="Margin of safety" detail={margin.isNegative() ? "The price is above the base value." : "How far the price is below the base value."} right={percent(p.marginOfSafety)} />
         <Row title={`Price for a ${required} margin`} detail={position} right={shareText(p.entryPrice, c)} />
-        {p.downsideToUpside && (
+        {swing && (
           <Row
             title="Loss against gain"
             detail={
-              p.downsideToUpside.ratio
-                ? `Down to the bear value against up to the bull value. You risk ${toDecimal(p.downsideToUpside.ratio).toFixed(2)} for each 1 you could gain.`
+              swing.ratio
+                ? `Down to the bear value against up to the bull value. You risk ${swing.ratio.toFixed(2)} for each 1 you could gain.`
                 : "There is no gain even in the bull case."
             }
-            right={`\u2212${percent(p.downsideToUpside.downside)}`}
-            rightDetail={`+${percent(p.downsideToUpside.upside)}`}
+            right={`\u2212${percent(swing.downside)}`}
+            rightDetail={`+${percent(swing.upside)}`}
           />
         )}
         <Row title="Risk tier" detail={v.inputs.riskTier ? `${RISK_TIER_NAMES[v.inputs.riskTier] ?? v.inputs.riskTier}. ${v.inputs.riskTierReason ?? ""}` : "Not chosen."} />
@@ -212,7 +214,7 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
             rightDetail="a year"
           />
         ))}
-        {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
+        {!price.expectedReturns && <Row title="If the price reaches its value" detail={toDecimal(v.outputs.scenarios.bear.valuePerShare).isNegative() ? "Not worked out while the bear value is below zero, because a share price can't be." : price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
       </List>
       <SmallPrint summary="Why not to count on these">
         They assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
