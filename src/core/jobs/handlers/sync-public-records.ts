@@ -28,8 +28,12 @@ import { PermanentJobError, type JobHandler } from "../runner";
 export const SYNC_PUBLIC_RECORDS_JOB = "sync-public-records";
 /** Days of registry updates read each run; events are stored once, so the overlap only covers missed runs. */
 export const TRIAL_LOOKBACK_DAYS = 7;
-/** FDA enforcement reports come out weekly; two weeks covers a missed run. */
-export const RECALL_LOOKBACK_DAYS = 14;
+/**
+ * openFDA refreshes about a week behind the FDA's weekly reports, and later over holidays: on
+ * 29 Dec 2026 its newest report was dated 9 Dec, so a two-week window had never found one.
+ * Each recall is stored and signalled once, so the overlap only costs one longer page.
+ */
+export const RECALL_LOOKBACK_DAYS = 45;
 /** The WA tenement register is read for the last two weeks of grants, applications and ended titles. */
 export const TENEMENT_LOOKBACK_DAYS = 14;
 /** Most pages read per source and run (ClinicalTrials.gov pages hold up to 1,000 studies). */
