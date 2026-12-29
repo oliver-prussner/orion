@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -13,7 +13,7 @@ import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadWaiting } from "@/core/research/waiting";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
-import { loadProposedScores } from "@/core/research/proposed-scores";
+import { loadProposedScores, loadProposedScoresOf } from "@/core/research/proposed-scores";
 import { loadUnfollowed } from "@/core/research/unfollowed";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -23,6 +23,7 @@ const BOB = "00000000-0000-4000-8000-0000000c3e02";
 const NOW = new Date("2027-01-10T01:00:00Z");
 const TODAY = plainDate("2027-01-10");
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let client: Awaited<ReturnType<typeof createTestDatabase>>["client"];
 let found: string;
 let watched: string;
 
@@ -37,6 +38,7 @@ const JUDGED = ["surprise_record", "revisions", "catalyst_strength", "independen
 beforeAll(async () => {
   const t = await createTestDatabase();
   db = t.db;
+  client = t.client;
   await createUser(t.client, ALICE, "alice-found@example.com");
   await createUser(t.client, BOB, "bob-found@example.com");
   const ensure = async (ticker: string) => (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker, name: `Example ${ticker}`, type: "stock", currency: "AUD" }, ALICE, "test")).id;
@@ -86,9 +88,43 @@ describe("loadUnfollowed", () => {
     expect((await list())[0]!.score).toEqual({ total: run.opportunity!.total, draft: false });
   });
 
+  it("scores several companies as it scores each alone, in no more reads", async () => {
+    // Each company has something different waiting, so a mix-up between them would show.
+    const cases = [
+      { code: "EGM", close: "7.5", score: 7.5, price: "7", research: true },
+      { code: "EGN", close: "3.2", score: 5, price: "3", research: false },
+      { code: "EGO", close: null, score: 2.5, price: null, research: true },
+    ];
+    const ids: string[] = [];
+    for (const c of cases) {
+      const security = { exchange: "ASX", code: c.code, name: `Example ${c.code}` } as const;
+      const { id } = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: c.code, name: security.name, type: "stock", currency: "AUD" }, ALICE, "test");
+      ids.push(id);
+      if (c.close) await pricesRepository(db).upsert(id, [{ date: plainDate("2027-01-08"), open: null, high: null, low: null, close: toDecimal(c.close), adjustedClose: null, volume: toDecimal(50000), currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
+      if (c.research) await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), security }) });
+      if (c.price) await save("save_valuation_draft", { security: `ASX:${c.code}`, inputs: { ...exampleValuationInputs, currency: "AUD", price: c.price } });
+      if (c.code === "EGN") await save("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security }) });
+      await save("save_score_draft", { security: `ASX:${c.code}`, kind: "opportunity", templateId: "opportunity", judgements: JUDGED.map((j) => ({ ...j, score: c.score })) });
+    }
+    const alone = new Map<string, unknown>();
+    for (const id of ids) alone.set(id, await loadProposedScores(db, ALICE, id, TODAY));
+    const together = await loadProposedScoresOf(db, ALICE, ids, TODAY);
+    expect(together).toEqual(alone);
+    expect(new Set([...together.values()].map((p) => p.opportunity!.rawTotal.toFixed(4))).size).toBe(3);
+
+    const query = vi.spyOn(client, "query");
+    await loadProposedScoresOf(db, ALICE, ids.slice(0, 1), TODAY);
+    const one = query.mock.calls.length;
+    query.mockClear();
+    await loadProposedScoresOf(db, ALICE, ids, TODAY);
+    expect(one).toBeGreaterThan(0);
+    expect(query.mock.calls.length).toBeLessThanOrEqual(one);
+    query.mockRestore();
+  });
+
   it("leaves out a company the user turned down", async () => {
     await ideasRepository(db, ALICE).addStep(found, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: TODAY });
     await ideasRepository(db, ALICE).addStep(found, { stage: "dropped", reason: "Not for me.", source: "ollie", occurredOn: TODAY });
-    expect(await list()).toEqual([]);
+    expect((await list()).map((c) => c.code)).not.toContain("EGF");
   });
 });

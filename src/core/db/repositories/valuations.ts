@@ -211,6 +211,17 @@ export function valuationsRepository(db: Database, userId: string) {
       return rows.map(toVersion);
     },
 
+    /** The newest version of each of these securities, in one read. A security never valued is absent. */
+    async latestOf(securityIds: readonly string[]): Promise<Map<string, ValuationVersion>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await select()
+        .where(and(eq(valuationVersions.userId, userId), inArray(valuationVersions.securityId, [...securityIds])))
+        .orderBy(desc(valuationVersions.versionNumber));
+      const out = new Map<string, ValuationVersion>();
+      for (const r of rows) if (!out.has(r.version.securityId)) out.set(r.version.securityId, toVersion(r));
+      return out;
+    },
+
     /** The newest version of each valued security, newest first. */
     async listLatest(): Promise<ValuationVersion[]> {
       const rows = await select().where(eq(valuationVersions.userId, userId)).orderBy(desc(valuationVersions.createdAt), desc(valuationVersions.versionNumber));
