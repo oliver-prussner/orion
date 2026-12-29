@@ -83,7 +83,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   } finally {
     await more.end();
   }
-  await page.goto("/research#claim-checks");
+  await page.goto("/research/waiting#claim-checks");
   const checksCard = page.locator("#claim-checks");
   await expect(checksCard.getByRole("list", { name: "Claims that match" })).toContainText("1 claim");
   await checksCard.getByRole("button", { name: /^Accept (it|all \d+)$/ }).click();

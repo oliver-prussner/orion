@@ -87,16 +87,18 @@ test("theses proposed through the connector are saved with one button from Resea
   await expect(page.getByText(/^Not written yet\./)).toBeVisible();
 
   await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto("/research");
-  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  await page.goto("/research/waiting");
+  const waiting = page.getByRole("region", { name: "Your reasons for owning" });
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toContainText("Give it up if: Not granted by June 2027.");
   const axe = await (await axeBuilder(page)).include('#thesis-drafts').analyze();
   expect(axe.violations).toEqual([]);
   await waiting.getByRole("button", { name: /^Save (all \d+ as my theses|as my thesis)$/ }).click();
   // The card says it is done where it was pressed, then closes to one line.
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion now tests news against them\.$/ }).last()).toBeInViewport();
-  await page.reload();
+  await page.goto("/research");
   await expect(page.getByRole("heading", { name: "Your reasons for owning" })).toBeVisible();
+  await page.goto("/research/waiting");
+  await expect(page.getByRole("heading", { name: "Waiting for you" })).toBeVisible();
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toHaveCount(0);
 
   await page.goto(`/research/security/${securityId}?show=notes`);

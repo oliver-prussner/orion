@@ -458,7 +458,7 @@ const getResearchInstructions = defineTool({
   },
 });
 
-/** ollie's rule (D-093): no claim stays unchecked, so saving claims always ends in checking them. */
+/** ollie's rule (D-094): no claim stays unchecked, so saving claims always ends in checking them. */
 const checkNext = (home: string) =>
   `Not finished yet: ollie wants every claim checked. Call list_claims_to_check with ${home}, open each source again (not from memory), and save a verdict on every claim with save_claim_checks before you stop.`;
 
@@ -1124,7 +1124,7 @@ async function bearCaseClaims(ctx: ToolContext, id: string) {
   return { security: label(security), id: { bearCaseId: id }, at: { kind: "bear_case" as const, versionId: id }, claims: view.arguments.flatMap((a) => a.claims) };
 }
 
-/** Everything in use that still has claims nobody checked, so a sweep can empty it (D-093). */
+/** Everything in use that still has claims nobody checked, so a sweep can empty it (D-094). */
 async function uncheckedEverywhere(ctx: ToolContext) {
   const open = await evidenceChecksRepository(ctx.db, ctx.userId).uncheckedClaims();
   const names = await securityMasterRepository(ctx.db).findByIdsWithExchange([...new Set(open.map((o) => o.securityId))]);
@@ -1681,7 +1681,7 @@ const saveThesisDraft = defineTool({
       draftId: result.draft.id,
       replacedWaitingDraft: result.replaced,
       nextStep: "ollie reads it and saves it as their thesis, or discards it. Until then it is not a thesis.",
-      reviewAt: `${ctx.origin}/research#thesis-drafts`,
+      reviewAt: `${ctx.origin}/research/waiting#thesis-drafts`,
     };
   },
 });

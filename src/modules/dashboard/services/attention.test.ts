@@ -4,7 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { money, plainDate, replayLedger, toDecimal as d, type LedgerEvent } from "@/core/finance";
 import type { AccountSnapshot, PortfolioSnapshot } from "@/core/portfolio";
 import { rankRules } from "@/core/portfolio";
-import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, newPickItems, policyItems, readyItems } from "./attention";
+import { alertItems, approvalItems, attentionItems, brokenThesisItems, foundItems, missingEntryItems, newPickItems, policyItems, tradeItems } from "./attention";
 
 // Made-up account and security.
 const events: LedgerEvent[] = [{ id: "t1", type: "buy", date: plainDate("2026-01-05"), securityId: "s1", quantity: d(200), amount: money("2000", "AUD"), fees: money("10", "AUD") }];
@@ -96,17 +96,11 @@ describe("alertItems", () => {
   });
 });
 
-describe("readyItems", () => {
-  it("asks once for new companies and once for news to agree on", () => {
-    expect(readyItems({ newCompanies: [], newsChecks: [] })).toEqual([]);
-    const one = readyItems({ newCompanies: ["Made-up Ltd"], newsChecks: ["XYZ"] });
-    expect(one.map((i) => [i.tag, i.title, i.href])).toEqual([
-      ["Decide", "Made-up Ltd is a new company ready for you", "/research/discover#ready-cases"],
-      ["Decide", "Does the news on XYZ change anything?", "/research#needs-re-research"],
-    ]);
-    const many = readyItems({ newCompanies: ["A Ltd", "B Ltd"], newsChecks: ["XYZ", "ABC"] });
-    expect(many.map((i) => i.title)).toEqual(["2 new companies are ready for you", "Does the news on 2 companies change anything?"]);
-    expect(many[0]!.detail).toContain("A Ltd, B Ltd.");
+describe("approvalItems", () => {
+  it("asks once for everything Claude prepared, whatever the kinds", () => {
+    expect(approvalItems([])).toEqual([]);
+    expect(approvalItems(["1 report", "3 scores"])).toMatchObject([{ tag: "Decide", title: "Approve what Claude prepared", detail: "1 report and 3 scores. One press for each.", href: "/research/waiting" }]);
+    expect(approvalItems(["1 report", "3 scores", "2 valuations", "1 news note"])[0]!.detail).toBe("1 report, 3 scores, 2 valuations and more. One press for each.");
   });
 });
 
@@ -139,15 +133,10 @@ describe("foundItems", () => {
   });
 });
 
-describe("draftItems", () => {
-  it("asks for each kind of waiting draft once", () => {
-    expect(draftItems({ trades: 0, theses: [], scores: 0, research: [] })).toEqual([]);
-    expect(draftItems({ trades: 2, theses: [], scores: 0, research: [] })).toMatchObject([{ tag: "Update", title: "2 CommSec trades to add", href: "/portfolio/trades" }]);
-    const one = draftItems({ trades: 0, theses: ["XYZ"], scores: 1, research: [{ ticker: "ABC", versionId: "v1" }] });
-    expect(one.map((i) => i.title)).toEqual(["Your reasons for XYZ are drafted", "One proposed score to accept", "New research on ABC to read and publish"]);
-    expect(one[2]!.href).toBe("/research/v1");
-    const many = draftItems({ trades: 0, theses: ["XYZ", "ABC"], scores: 3, research: [{ ticker: "ABC", versionId: "v1" }, { ticker: "DEF", versionId: "v2" }] });
-    expect(many.map((i) => i.title)).toEqual(["2 sets of reasons to own are drafted", "3 proposed scores to accept", "2 research reports to read and publish"]);
-    expect(many[2]!.href).toBe("/research");
+describe("tradeItems", () => {
+  it("asks once for the trades read from Gmail", () => {
+    expect(tradeItems(0)).toEqual([]);
+    expect(tradeItems(1)[0]!.title).toBe("A CommSec trade to add");
+    expect(tradeItems(2)).toMatchObject([{ tag: "Update", title: "2 CommSec trades to add", href: "/portfolio/trades" }]);
   });
 });

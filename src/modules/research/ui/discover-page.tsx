@@ -19,13 +19,12 @@ import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
 import { themeMembers } from "@/core/research/themes";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
-import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar } from "@/lib/ui/kit";
+import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar, Tag } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { ResultForm } from "@/lib/ui/result-form";
 import { chooseIdeaAction } from "./idea-actions";
-import { ReadyCases } from "./ready-cases";
 import { FIELD } from "./field";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
 import { SignalBacktest, SignalRecord, SignalReviews } from "./signal-outlook";
@@ -108,11 +107,16 @@ async function Found({ db, userId, today }: PartProps) {
   const ideasRepo = ideasRepository(db, userId);
   const [ideas, signals, newCompanies] = await Promise.all([ideasRepo.pipeline(), ideasRepo.signals(), loadNewCompanies(db, userId, now)]);
   const found = foundByOrion(signals, now);
+  const ready = newCompanies.filter((c) => c.next.who === "ollie");
   const ids = found.map((s) => s.securityId);
   const [securities, evidence, checks] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids)]);
   return (
     <>
-      <ReadyCases db={db} userId={userId} companies={newCompanies} now={now} />
+      {ready.length > 0 && (
+        <List label="New companies ready for you">
+          <LinkRow href="/research/waiting#ready-cases" tag={<Tag tone="attention">Decide</Tag>} title={ready.length === 1 ? "A new company is ready for you" : `${ready.length} new companies are ready for you`} detail={`${new Intl.ListFormat("en-GB").format(ready.map((c) => c.name))}. The whole case is written.`} />
+        </List>
+      )}
       <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} />
     </>
   );

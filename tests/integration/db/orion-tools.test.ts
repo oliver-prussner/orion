@@ -234,7 +234,7 @@ describe("Orion connector tools", () => {
     expect(reviews.rows).toHaveLength(0);
   });
 
-  it("finds every unchecked claim, drafts and bear cases included, and checks a bear case (D-093)", async () => {
+  it("finds every unchecked claim, drafts and bear cases included, and checks a bear case (D-094)", async () => {
     type Report = { security: string; what: string; versionId?: string; bearCaseId?: string; unchecked: number };
     const overview = async (user: string) => {
       const r = await call(user, "list_claims_to_check");

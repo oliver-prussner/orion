@@ -641,7 +641,14 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** These two facts go out of date unless a Claude session looks again.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change). Terms and [plan](https://site.financialmodelingprep.com/api/pricing-md) read 2026-12-29.
 
-## D-093 Claims are always checked, bear cases included
+## D-093 Everything waiting for ollie's yes is on one screen
+- **Decision:** `/research/waiting` ("Waiting for you") lists every draft that counts only once ollie accepts it, with one press for each company's set or each kind. Today, Companies, Discover and More lead there. The one-card case of a new company (D-071) moves there from Discover, and nothing else about D-071 changes: only what the card showed is saved, and an update to published research still goes through its own page to say what changed. A new company whose case is unfinished does not ask for its parts.
+- **Why:** Drafts waited in six places, and Today never mentioned accounts, valuations, cases against or company links.
+- **Alternatives:** Keep them beside what they belong to (nobody finds them all); accept everything on the screen with one button (too easy to accept unread).
+- **Trade-offs:** A long list when a lot is waiting; the biggest things come first and single accounts are folded.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-094 Claims are always checked, bear cases included
 - **Decision:** ollie's rule (2026-12-29): no research claim is left unchecked. Saving a research or bear case draft through the connector ends with an instruction to check its claims before stopping. `list_claims_to_check` with no company lists every research version and bear case in use, drafts included, that still has unchecked claims, and a daily scheduled Claude task works that list down. Checks of bear case claims are saved, shown and accepted the same way as research claims. The checker also looks for newer company figures that replace a claim, and names them in the note.
 - **Why:** 140 claims were waiting, most of them in new drafts: only the monthly refresh had a check step. A claim can also match its source and still be out of date, as NEXTDC's guidance was.
 - **Alternatives:** Block publishing until every claim is checked (stops ollie over a source that has gone offline); a paid API job (no money is spent until Orion is proven).

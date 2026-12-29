@@ -9,7 +9,7 @@ Last updated: 2026-12-29. This is a short status page: where Orion is, what is n
 ## Being built now
 
 - The essential fixes from the independent review of 2026-12-19 are done (release process D-034, orion-prod T2, point-in-time T5, takeovers and dividends T10, thesis pillar ids T6, expected returns T11, proof scorecard I10, connector drafts T14, claim checks I1); see `CHANGELOG.md`.
-- Stage C decision quality is built (theses, opportunity cost, runway, event spine, bias checks, predictions ledger, credibility ledger, "What changed" timeline, source track record). New companies now have a full path: Orion finds them, Claude drafts the case a step a day (trial 4 to 8 January), ollie accepts it with one button on Discover (D-071). Work now is the new look (D-069), quality fixes and the free parts of Stage D (rules-based event triage, scores, briefing, digest) while the proof period runs.
+- Stage C decision quality is built (theses, opportunity cost, runway, event spine, bias checks, predictions ledger, credibility ledger, "What changed" timeline, source track record). New companies now have a full path: Orion finds them, Claude drafts the case a step a day (trial 4 to 8 January), ollie accepts it with one button on "Waiting for you" (D-071). Work now is the new look (D-069), quality fixes and the free parts of Stage D (rules-based event triage, scores, briefing, digest) while the proof period runs.
 - Hourly jobs run from a pg_cron timer on orion-prod (installed 2026-12-21); nightly backups and restore rehearsals run on GitHub Actions.
 
 ## Next
