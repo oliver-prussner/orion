@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Added the table that remembers which drafts ollie dismissed (D-143, migration 0076). Nothing uses it yet.
 - 2026-12-29 A proposed valuation that lands 50 times away from the share price is refused with the likely cause, usually a share count entered in millions (D-142).
 - 2026-12-29 "What is missing" now tells apart facts nobody has looked for and facts Claude looked for without finding a source, with where it looked; Claude is not sent after those again for 120 days (D-141, migration 0075).
 - 2026-12-29 The growth a share price assumes is now found for businesses with thin margins too (D-140). Orion used to say no growth fitted the price, or picked a growth at which the value collapses, for some of the cheapest companies; their opportunity score then missed that factor.
