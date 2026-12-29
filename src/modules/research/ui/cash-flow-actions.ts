@@ -1,5 +1,6 @@
 "use server";
 
+import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
@@ -52,7 +53,7 @@ export async function readCashFlowPdfAction(_prev: CashFlowReadState, form: Form
   try {
     const draft = await readCashFlowReportPdf(new Uint8Array(await file.arrayBuffer()));
     const estimate = draft.reportedQuarters ? ` The company estimates ${draft.reportedQuarters} quarters of funding.` : "";
-    return { status: "ok", message: `Figures read from Appendix ${draft.form} for the quarter ended ${draft.quarterEnded}. Check them against the report, add the link, then save.${estimate}`, draft, readAt: Date.now() };
+    return { status: "ok", message: `Figures read from Appendix ${draft.form} for the quarter ended ${fullDate(draft.quarterEnded)}. Check them against the report, add the link, then save.${estimate}`, draft, readAt: Date.now() };
   } catch (error) {
     if (error instanceof CashFlowReportReadError || error instanceof PdfTextError) return { status: "error", message: error.message };
     console.error(error);

@@ -158,7 +158,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
                         </a>
                       </>
                     )}
-                    {d.validFrom && `, since ${d.validFrom}`}
+                    {d.validFrom && `, since ${fullDate(d.validFrom)}`}
                     {d.note && `. ${d.note}`}
                   </span>
                 </div>

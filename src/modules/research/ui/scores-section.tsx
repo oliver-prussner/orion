@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
@@ -50,7 +51,7 @@ function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | un
   return (
     <div className="flex flex-col gap-2 card p-4 text-sm">
       <p className="text-xs text-muted">
-        {title} · {run.templateId} v{run.templateVersion} · as of {run.asOf}
+        {title} · {run.templateId} v{run.templateVersion} · as of {fullDate(run.asOf)}
       </p>
       <p className="text-2xl font-semibold">
         {run.total ? `${run.total.toFixed(1)} / 100` : "No total"} <span className="text-base font-normal text-muted">grade {run.grade}</span>
@@ -121,7 +122,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
   return (
     <div role="note" aria-label="Proposed score" className="flex flex-col gap-1 card p-3 text-sm">
       <p>
-        <span className="font-medium">Proposed by {draft.source}</span> on {draft.createdAt.toISOString().slice(0, 10)}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
+        <span className="font-medium">Proposed by {draft.source}</span> on {fullDate(draft.createdAt.toISOString().slice(0, 10))}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
         what you disagree with and save the score as your own, or discard the proposal.
       </p>
       {draft.notes && <p className="text-muted">{draft.notes}</p>}

@@ -250,6 +250,17 @@
   }
 }
 
+/* A group of fields is as wide as the screen, not as wide as its longest answer. */
+main fieldset {
+  min-inline-size: 0;
+}
+main fieldset :is(div, label) {
+  min-width: 0;
+}
+main :is(input, select, textarea) {
+  max-width: 100%;
+}
+
 /*
  * Form fields and bordered buttons, in one place. Unlayered on purpose: it wins
  * over the small sizes older screens ask for. Phones get fields at least 44 px

@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { getDb } from "@/core/db/server";
 import type { PlainDate } from "@/core/finance";
 import { KNOWLEDGE_LABELS, labelCounts, sinceSummary, type TimelineItem } from "@/core/research/timeline";
@@ -33,12 +34,12 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
         What changed
       </h2>
       <p className="text-sm text-muted">
-        Price moves of 10% or more in a day, announcements, filings, insider trades, scores, valuations, thesis changes, claim checks and management promises since {t.from}, newest first. Each is labelled
+        Price moves of 10% or more in a day, announcements, filings, insider trades, scores, valuations, thesis changes, claim checks and management promises since {fullDate(t.from)}, newest first. Each is labelled
         fact, guidance, estimate or speculation, with its source.
       </p>
 
       <div className="card px-4 py-3 text-sm" aria-label="Since you last looked">
-        <p className="font-medium">Since you last looked{t.seenAt ? ` (${t.seenAt.toISOString().slice(0, 10)})` : ""}</p>
+        <p className="font-medium">Since you last looked{t.seenAt ? ` (${fullDate(t.seenAt.toISOString().slice(0, 10))})` : ""}</p>
         {summary.total === 0 ? (
           <p className="mt-1">Nothing new.</p>
         ) : (
@@ -49,7 +50,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
             <ul className="mt-1 list-disc pl-5">
               {summary.highlights.map((i) => (
                 <li key={i.id}>
-                  {i.date}: {i.title}
+                  {fullDate(i.date)}: {i.title}
                   {i.important ? " (needs attention)" : ""}
                 </li>
               ))}
@@ -73,7 +74,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
           {shown.map((i) => (
             <li key={i.id} className={`rounded-lg border px-4 py-2 text-sm ${LABEL_STYLE[i.label]}`}>
               <p>
-                <span className="tabular-nums">{i.date}</span> <span className="rounded bg-surface px-1.5 py-0.5 text-xs">{KNOWLEDGE_LABELS[i.label]}</span>
+                <span className="tabular-nums">{fullDate(i.date)}</span> <span className="rounded bg-surface px-1.5 py-0.5 text-xs">{KNOWLEDGE_LABELS[i.label]}</span>
                 {fresh.has(i.id) && <span className="ml-1 text-xs font-medium">New </span>} {i.title}
               </p>
               {i.detail && <p className="text-muted">{i.detail}</p>}

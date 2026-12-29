@@ -45,7 +45,7 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   await expect(page.getByRole("heading", { name: "How good are Orion's calls?", level: 1 })).toBeVisible();
   await page.getByText(/^Checked \(\d+\)$/).click();
   const row = page.getByRole("list", { name: "Checked" }).getByRole("listitem").filter({ hasText: `ASX:${code}` });
-  await expect(row).toContainText("Price nearest base; realised 10.0% a year (close 13.31 on 2026-01-02); Brier 0.375");
+  await expect(row).toContainText("Price nearest base; realised 10.0% a year (close 13.31 on 2 Jan 2026); Brier 0.375");
   // A method 1 scenario row was scored on price, so it counts as price convergence, not in the tier tables.
   const summary = page.getByRole("region", { name: "Summary" });
   await expect(summary.getByRole("definition").nth(1)).toContainText(/^0\.375\s*\d+ scored$/);

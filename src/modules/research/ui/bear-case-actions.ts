@@ -1,5 +1,6 @@
 "use server";
 
+import { fullDate } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -70,7 +71,7 @@ export async function bearCaseImportAction(_prev: BearCaseImportState, form: For
   try {
     if (form.get("step") !== "import") {
       const { file, warnings } = checkBearCaseFile(text);
-      return { status: "checked", message: `The file is valid: a bear case on ${file.security.name} as of ${file.asOf}, ${file.arguments.length} argument${file.arguments.length === 1 ? "" : "s"}.`, warnings };
+      return { status: "checked", message: `The file is valid: a bear case on ${file.security.name} as of ${fullDate(file.asOf)}, ${file.arguments.length} argument${file.arguments.length === 1 ? "" : "s"}.`, warnings };
     }
     const result = await importBearCaseFile({ bearCases: bearCasesRepository(db, user.id), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, user.id) }, user.id, text, {
       id: security.id,

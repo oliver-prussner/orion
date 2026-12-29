@@ -121,7 +121,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   const links = {
     securityId,
     publishedVersionId: published?.id ?? null,
-    publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${published.asOf})` : null,
+    publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${fullDate(published.asOf)})` : null,
   };
   const current = theses[0] ?? null;
   const checks = current ? (await thesisChecksRepository(db, user.id).latest([current.id])).get(current.id) : undefined;
@@ -179,8 +179,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                         Version {v.versionNumber}
                       </Link>{" "}
                       <span className="text-muted">
-                        {v.status === "published" ? `published ${v.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {v.asOf}
-                        {v.reviewDueOn ? ` · review by ${v.reviewDueOn}` : ""}
+                        {v.status === "published" ? `published ${fullDate(v.publishedAt!.toISOString().slice(0, 10))}` : "draft"} · as of {fullDate(v.asOf)}
+                        {v.reviewDueOn ? ` · review by ${fullDate(v.reviewDueOn)}` : ""}
                       </span>
                     </li>
                   ))}
@@ -204,7 +204,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                         Bear case {b.versionNumber}
                       </Link>{" "}
                       <span className="text-muted">
-                        {b.status === "published" ? `published ${b.publishedAt!.toISOString().slice(0, 10)}` : "draft"} · as of {b.asOf} · {VERDICT_LABELS[b.verdict]}
+                        {b.status === "published" ? `published ${fullDate(b.publishedAt!.toISOString().slice(0, 10))}` : "draft"} · as of {fullDate(b.asOf)} · {VERDICT_LABELS[b.verdict]}
                         {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
                       </span>
                     </li>
@@ -240,7 +240,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               securityId={securityId}
               currency={security.currency}
               today={today}
-              decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${d.decidedOn}` }))}
+              decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${fullDate(d.decidedOn)}` }))}
             />
           <PredictionsSection db={db} userId={user.id} securityId={securityId} />
         </>
@@ -258,7 +258,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               {current ? (
                 <div className="flex flex-col gap-1 card p-4 text-sm">
                   <p className="text-xs text-muted">
-                    Version {current.versionNumber} · {current.createdAt.toISOString().slice(0, 10)}
+                    Version {current.versionNumber} · {fullDate(current.createdAt.toISOString().slice(0, 10))}
                     {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
                   </p>
                   <p className="whitespace-pre-wrap">{current.statement}</p>
@@ -279,7 +279,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                     {theses.slice(1).map((t) => (
                       <li key={t.id}>
                         <span className="text-xs text-muted">
-                          Version {t.versionNumber} · {t.createdAt.toISOString().slice(0, 10)}
+                          Version {t.versionNumber} · {fullDate(t.createdAt.toISOString().slice(0, 10))}
                         </span>
                         <p className="whitespace-pre-wrap">{t.statement}</p>
                         <p className="whitespace-pre-wrap text-muted">Would change my mind: {t.wouldChangeMyMind}</p>
@@ -319,7 +319,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                   <tbody>
                     {decisions.map((d) => (
                       <tr key={d.id} className="border-t border-border align-top">
-                        <td className="py-1 pr-3 whitespace-nowrap">{d.decidedOn}</td>
+                        <td className="py-1 pr-3 whitespace-nowrap">{fullDate(d.decidedOn)}</td>
                         <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
                         <td className="py-1 pr-3 whitespace-pre-wrap">
                           {d.reasons}

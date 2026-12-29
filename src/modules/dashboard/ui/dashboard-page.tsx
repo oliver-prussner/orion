@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -407,7 +408,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
               {c.price ? (
                 <>
                   {" "}
-                  vs {c.price.close.toFixed(2)} {c.price.currency} on {c.price.date}
+                  vs {c.price.close.toFixed(2)} {c.price.currency} on {fullDate(c.price.date)}
                   {below !== null && <strong>{below ? " · at or below: meets your bar" : " · above: wait for a lower price"}</strong>}
                 </>
               ) : (
