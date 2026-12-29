@@ -79,6 +79,18 @@ function trigger(e: StaleEvent): StaleTrigger | null {
   return null;
 }
 
+/**
+ * The newest results or big announcement after a waiting draft was written, or
+ * null. A price move does not count: a draft's values do not depend on the
+ * price, and it is accepted at the newest one.
+ */
+export function newsSinceDraft(draftedOn: PlainDate, events: readonly StaleEvent[]): StaleTrigger | null {
+  return events
+    .map(trigger)
+    .filter((t): t is StaleTrigger => t !== null && t.on > draftedOn)
+    .reduce<StaleTrigger | null>((newest, t) => (newest === null || t.on > newest.on ? t : newest), null);
+}
+
 const pct = (d: Decimal) => `${d.isNegative() ? "" : "+"}${d.times(100).toFixed(1)}%`;
 
 /** The price move from the work's date to the latest close, when both are known. */

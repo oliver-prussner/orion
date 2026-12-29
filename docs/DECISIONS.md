@@ -785,3 +785,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Add every researched company to a watchlist (fills ollie's own lists with companies they did not choose).
 - **Trade-offs:** A longer queue. ASX announcements are still read only for followed companies, so an unfollowed ASX company is flagged by its price move, and US ones by their SEC filings as well.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-068).
+
+## D-113 News after a new company's drafts sends the case back to Claude
+- **Decision:** When results or a big announcement come out after a new company's waiting valuation was drafted, its next step goes back to Claude, who reads the news and saves the drafts again. Only then is it shown to ollie as ready. A price move does not count, since a case is accepted at the newest price.
+- **Why:** Drafts can wait for weeks, and one press accepts the whole case. Accepting numbers written before new results would store an old view as ollie's own.
+- **Alternatives:** Show a warning beside the button (leaves ollie to redo the work or accept it anyway).
+- **Trade-offs:** Small news marked as big sends a case back for nothing. News on the day of the draft is not caught. ASX announcements are read only for followed companies, so this mostly covers US ones.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-112).
