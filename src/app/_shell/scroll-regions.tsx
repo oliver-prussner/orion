@@ -15,6 +15,8 @@ function nameOf(box: Element): string {
 /** Makes each box that has more to show sideways a keyboard stop, and undoes it when everything fits. */
 export function markScrollRegions(root: ParentNode = document): void {
   for (const box of root.querySelectorAll<HTMLElement>(CANDIDATES)) {
+    // Handles its own keyboard stop.
+    if (box.closest(".phone-table")) continue;
     const overflow = getComputedStyle(box).overflowX;
     const scrolls = (overflow === "auto" || overflow === "scroll") && box.scrollWidth > box.clientWidth + 1;
     if (scrolls && !box.hasAttribute("tabindex")) {

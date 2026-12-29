@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { Db } from "@/core/db/client";
 import { predictionsRepository, type StoredPrediction } from "@/core/db/repositories/predictions";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
@@ -55,12 +56,12 @@ export const percent = (fraction: Decimal | string) => `${toDecimal(fraction).ti
 export function predictionResult(p: StoredPrediction): string {
   const r = p.resolution;
   if (!r) {
-    if (p.resolutionRule.rule === "scenario_fundamentals") return `Open: checked from ${p.resolvesOn} once ${(p.prediction as FundamentalsPrediction).target.fiscalPeriod} results are recorded`;
-    return `Open until ${p.resolvesOn}`;
+    if (p.resolutionRule.rule === "scenario_fundamentals") return `Open: checked from ${fullDate(p.resolvesOn)} once ${(p.prediction as FundamentalsPrediction).target.fiscalPeriod} results are recorded`;
+    return `Open until ${fullDate(p.resolvesOn)}`;
   }
   const o = r.outcome;
   if (o.basis === "fundamentals") return `Reported ${o.fiscalPeriod} results nearest ${o.nearestScenario}; Brier ${r.brierScore!.toFixed(3)}`;
-  const realised = `realised ${percent(o.realisedYearlyReturn)} a year (close ${o.close} on ${o.closeDate})`;
+  const realised = `realised ${percent(o.realisedYearlyReturn)} a year (close ${o.close} on ${fullDate(o.closeDate)})`;
   if (p.kind !== "expected_return") return `Price nearest ${o.nearestScenario}; ${realised}; Brier ${r.brierScore!.toFixed(3)}`;
   return `${realised}; off by ${percent(r.error!)}`;
 }

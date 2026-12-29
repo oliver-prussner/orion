@@ -87,7 +87,7 @@ export function Approval({
     <div ref={root} className="approval card" data-done={done || undefined}>
       <div className="folds" data-open={!closed || undefined}>
         <div ref={card}>
-          <div className="flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">
+          <div className="flex flex-col items-start gap-2.5 p-4 text-[0.9375rem] *:max-w-full">
             <Tag tone={done ? "plain" : "attention"}>{tag}</Tag>
             <h3 className="text-[1.0625rem] leading-snug font-semibold">{title}</h3>
             {children}

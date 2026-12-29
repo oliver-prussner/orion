@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { toDecimal } from "@/core/finance";
 import type { ThesisState } from "@/core/theses/health";
 import { thesisMetric, type ThesisIndicator } from "@/core/theses/structure";
@@ -53,7 +54,7 @@ export function ThesisStructure({ thesisId, state, sellConditions }: { thesisId:
                   </span>
                   <span className="text-muted">
                     {indicator.kind === "metric" ? ` · ${indicatorRule(indicator)}` : " · your own check"}
-                    {check ? ` · ${shown(indicator, check.value)}${check.period ? ` (${check.period})` : ""} checked ${check.checkedAt.toISOString().slice(0, 10)}` : ""}
+                    {check ? ` · ${shown(indicator, check.value)}${check.period ? ` (${check.period})` : ""} checked ${fullDate(check.checkedAt.toISOString().slice(0, 10))}` : ""}
                     {check?.note ? ` · ${check.note}` : ""}
                   </span>
                   {indicator.kind === "manual" && <ManualCheckForm thesisId={thesisId} indicatorKey={indicator.key} label={indicator.label} />}

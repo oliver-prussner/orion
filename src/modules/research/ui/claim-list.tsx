@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { isForwardLooking, type ClaimCheckRow, type ClaimOutcomeRow, type ClaimVerdict } from "@/core/db/repositories/evidence-checks";
 import type { ClaimView } from "@/core/db/repositories/research";
 import { ClaimOutcomeForm } from "./claim-outcome-form";
@@ -23,7 +24,7 @@ function ClaimCheckNote({ check, versionId, label }: { check: ClaimCheckRow; ver
       <p>
         <span className="font-semibold">Claude: {CHECK_WORDS[check.verdict]}</span>{" "}
         <span className="text-muted">
-          (read {check.sourceReadOn}
+          (read {fullDate(check.sourceReadOn)}
           {check.status === "accepted" ? ", accepted" : ""})
         </span>
         {check.excerpt ? ` “${check.excerpt}”` : ""}
@@ -85,7 +86,7 @@ function OutcomeNote({ outcome }: { outcome: ClaimOutcomeRow }) {
       <span className={`font-semibold ${o.style}`}>{o.label}</span>
       <span className="text-muted">
         {" "}
-        ({outcome.resolvedOn}): {outcome.evidence}
+        ({fullDate(outcome.resolvedOn)}): {outcome.evidence}
       </span>
     </p>
   );

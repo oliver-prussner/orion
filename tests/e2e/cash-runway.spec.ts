@@ -81,7 +81,7 @@ test("cash runway: read the figures from a lodged 5B PDF, check and save", async
   const reader = section.getByRole("form", { name: "Read figures from a 4C or 5B PDF" });
   await reader.getByLabel(/Read the figures from the lodged PDF/).setInputFiles({ name: "5b.pdf", mimeType: "application/pdf", buffer: Buffer.from(pdf) });
   await reader.getByRole("button", { name: "Read figures" }).click();
-  await expect(reader.getByRole("status")).toContainText("Figures read from Appendix 5B for the quarter ended 2025-12-31");
+  await expect(reader.getByRole("status")).toContainText("Figures read from Appendix 5B for the quarter ended 31 Dec 2025");
 
   const form = section.getByRole("form", { name: "Add a quarterly cash flow report" });
   await expect(form.getByLabel("Quarter ended")).toHaveValue("2025-12-31");

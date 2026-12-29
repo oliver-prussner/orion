@@ -106,7 +106,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await outcomeForm.getByRole("button", { name: "Record" }).click();
   await expect(c3.getByText("Partly came true")).toBeVisible();
   await page.goto("/research/sources");
-  await expect(page.getByRole("heading", { name: "Source track record" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Which sources have been right" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText(/\d+ right, [1-9]\d* partly, \d+ wrong/);
   await page.goto(publishedUrl);
 
@@ -132,6 +132,8 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByRole("textbox", { name: "Reasons" }).fill("Looks cheap.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByText(/Not recorded\. Value the company first/)).toBeVisible();
+  // A refused form keeps what was typed.
+  await expect(page.getByRole("textbox", { name: "Reasons" })).toHaveValue("Looks cheap.");
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("watch");
   await page.getByRole("textbox", { name: "Reasons" }).fill("Wait for the study.");
   await page.getByRole("button", { name: "Record decision" }).click();

@@ -14,7 +14,7 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export function SecuritySearchPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <PageTitle back={{ href: "/research", label: "Companies" }} title="Find a security">
+      <PageTitle back={{ href: "/research", label: "Companies" }} title="Find a company">
         Every ASX and US listing Orion knows, by code or company name.
       </PageTitle>
       <Suspense fallback={<div className="mt-5"><ReadingSkeleton /></div>}>

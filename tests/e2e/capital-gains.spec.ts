@@ -34,7 +34,7 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(3);
 
   await page.goto("/portfolio");
-  await page.getByRole("link", { name: "Tax: capital gains" }).click();
+  await page.getByRole("link", { name: /^Capital gains/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Capital gains" })).toBeVisible();
   await expect(page.getByRole("note")).toContainText("not tax advice");
   // The year switch only shows once there are sales in more than one year, so wait for the figures first.

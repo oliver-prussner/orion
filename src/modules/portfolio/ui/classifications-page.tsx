@@ -8,7 +8,7 @@ import { classifiedAllocation, dateInTimeZone, type Decimal } from "@/core/finan
 import { portfolioSnapshot } from "@/core/portfolio";
 import { allocationHoldings, type AllocationHolding } from "../services/allocation";
 import { createClassificationAction, removeClassificationAction, setSplitAction, setTargetsAction } from "./classification-actions";
-import { ResultForm } from "./result-form";
+import { ResultForm } from "@/lib/ui/result-form";
 import { ClassifiedList } from "./classified-list";
 import { Empty, Fold, PageTitle, Tag } from "@/lib/ui/kit";
 import { Notice } from "./exposure-table";

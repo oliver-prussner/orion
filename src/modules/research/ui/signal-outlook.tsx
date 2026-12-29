@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { StoredSignalOutlook } from "@/core/db/repositories/signal-outlooks";
 import { marksToReview, outlookLine, percent, signalRecordRows, type SignalTrackRecordView } from "@/core/research/signal-outlooks";
 import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-results";
@@ -14,7 +15,7 @@ export function SignalOutlookDetails({ outlook, lessons = [] }: { outlook: Store
   const { basis } = outlook;
   return (
     <details className="mt-1 text-xs">
-      <summary className="cursor-pointer underline">What usually follows (estimate of {outlook.madeOn})</summary>
+      <summary className="cursor-pointer underline">What usually follows (estimate of {fullDate(outlook.madeOn)})</summary>
       <ul className="mt-1 flex flex-col gap-1">
         {outlook.estimates.map((e) => (
           <li key={e.months}>{outlookLine(e)}</li>
@@ -166,7 +167,7 @@ export function SignalReviews({ view }: { view: SignalTrackRecordView }) {
                 {r.source}, not checked by ollie.{" "}
                 {r.evidence.map((e) => (
                   <a key={e.url} href={e.url} className="mr-2 underline" rel="noreferrer" target="_blank">
-                    {e.title} ({e.publishedOn})
+                    {e.title} ({fullDate(e.publishedOn)})
                   </a>
                 ))}
               </p>

@@ -12,7 +12,6 @@ import { priceScale, type Decimal } from "@/core/finance";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
-import { valuationModule } from "../index";
 import { percent, shareText } from "./format";
 import { Problem } from "./problem";
 import { PARTS, SecurityView, type Part } from "./security-view";
@@ -124,7 +123,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
 
   return (
     <div className="flex flex-col gap-7">
-      <PageTitle title={valuationModule.label}>What each company is worth, and how far its price is from that.</PageTitle>
+      <PageTitle title="What companies are worth" back={{ href: "/more", label: "More" }}>What each company is worth, and how far its price is from that.</PageTitle>
       {waiting.length > 0 && (
         <section aria-labelledby="waiting-heading" className="card p-4 pb-1 text-[0.9375rem]">
           <span className="rounded bg-attention-surface px-2 py-0.5 text-[0.8125rem] font-semibold text-attention-ink">Waiting for you</span>

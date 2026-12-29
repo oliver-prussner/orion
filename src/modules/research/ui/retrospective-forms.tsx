@@ -1,29 +1,13 @@
-"use client";
-
-import { useActionState } from "react";
-import type { JournalState } from "./journal-actions";
+import { ResultForm } from "@/lib/ui/result-form";
 import { recordOutcomeAction, recordOutcomesFromStatementsAction, writeRetrospectiveAction } from "./retrospective-actions";
 
-// No @/core/finance or Zod imports here: client bundle budget (see Valuation notes).
-const INITIAL: JournalState = { status: "idle", message: "" };
 const field = "w-full rounded border border-border bg-transparent p-2 text-sm";
 const input = "rounded border border-border bg-transparent px-2 py-1.5";
 const label = "flex flex-col gap-1 text-sm";
-const button = "rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60";
-
-function Status({ state }: { state: JournalState }) {
-  if (!state.message) return null;
-  return (
-    <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
-      {state.message}
-    </p>
-  );
-}
 
 export function RecordFromStatements({ securityId, providers }: { securityId: string; providers: readonly string[] }) {
-  const [state, action, pending] = useActionState(recordOutcomesFromStatementsAction, INITIAL);
   return (
-    <form action={action} className="flex flex-wrap items-end gap-2">
+    <ResultForm action={recordOutcomesFromStatementsAction} className="flex flex-wrap items-end gap-2" button="Record results from stored statements">
       <input type="hidden" name="securityId" value={securityId} />
       {providers.length === 1 ? (
         <input type="hidden" name="provider" value={providers[0]} />
@@ -39,11 +23,7 @@ export function RecordFromStatements({ securityId, providers }: { securityId: st
           </select>
         </label>
       )}
-      <button type="submit" disabled={pending} className={button}>
-        Record results from stored statements
-      </button>
-      <Status state={state} />
-    </form>
+    </ResultForm>
   );
 }
 
@@ -54,9 +34,8 @@ const METRICS = [
 ] as const;
 
 export function OutcomeForm({ securityId, currency }: { securityId: string; currency: string }) {
-  const [state, action, pending] = useActionState(recordOutcomeAction, INITIAL);
   return (
-    <form action={action} aria-label="Record a reported result" className="flex flex-col gap-2">
+    <ResultForm action={recordOutcomeAction} label="Record a reported result" className="flex flex-col gap-2" button="Record result">
       <input type="hidden" name="securityId" value={securityId} />
       <div className="flex flex-wrap gap-3">
         <label className={label}>
@@ -98,13 +77,7 @@ export function OutcomeForm({ securityId, currency }: { securityId: string; curr
         Reason for correcting an earlier figure (only when correcting)
         <input name="correctionReason" maxLength={4000} className={field} />
       </label>
-      <div>
-        <button type="submit" disabled={pending} className={button}>
-          Record result
-        </button>
-      </div>
-      <Status state={state} />
-    </form>
+    </ResultForm>
   );
 }
 
@@ -114,9 +87,8 @@ export interface Choice {
 }
 
 export function RetrospectiveForm({ securityId, today, decisions, valuations }: { securityId: string; today: string; decisions: readonly Choice[]; valuations: readonly Choice[] }) {
-  const [state, action, pending] = useActionState(writeRetrospectiveAction, INITIAL);
   return (
-    <form action={action} aria-label="Write a retrospective" className="flex flex-col gap-2">
+    <ResultForm action={writeRetrospectiveAction} label="Write a retrospective" className="flex flex-col gap-2" button="Save retrospective" after={<p className="text-xs text-muted">Retrospectives are a permanent record; write a new one rather than editing.</p>}>
       <input type="hidden" name="securityId" value={securityId} />
       <div className="flex flex-wrap gap-3">
         <label className={label}>
@@ -162,13 +134,6 @@ export function RetrospectiveForm({ securityId, today, decisions, valuations }: 
         Lessons
         <textarea name="lessons" required rows={3} maxLength={4000} className={field} />
       </label>
-      <div>
-        <button type="submit" disabled={pending} className={button}>
-          Save retrospective
-        </button>
-      </div>
-      <p className="text-xs text-muted">Retrospectives are a permanent record; write a new one rather than editing.</p>
-      <Status state={state} />
-    </form>
+    </ResultForm>
   );
 }

@@ -46,7 +46,7 @@ export function ComparisonSetPage({ params }: { params: Promise<{ id: string }> 
 function Problem({ children }: { children: string }) {
   return (
     <>
-      <BackLink href="/comparisons" label="Comparisons" />
+      <BackLink href="/comparisons" label="Compare" />
       <Empty>{children}</Empty>
     </>
   );
@@ -71,7 +71,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
 
   return (
     <div className="flex flex-col gap-7">
-      <PageTitle title={view.set.name} back={{ href: "/comparisons", label: "Comparisons" }}>
+      <PageTitle title={view.set.name} back={{ href: "/comparisons", label: "Compare" }}>
         {view.set.purpose}
       </PageTitle>
       <ConclusionCard conclusion={result.assessment.conclusion} names={new Map(companies.map((c) => [c.securityId, c.name]))} />
