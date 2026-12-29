@@ -21,6 +21,20 @@ describe("statementsDue", () => {
     expect(statementsDue(recent, at("2027-03-06"))).toBe(true);
   });
 
+  it("looks for each quarterly report once a company is known to file them", () => {
+    // Quarter to 30 Sep 2027 stored; the next period ends 31 Dec, looked for from 25 days after (30 Dec + 25 days).
+    const stored = { lastRetrievedAt: at("2027-11-10"), latestAnnualPeriodEnd: plainDate("2026-12-31"), latestQuarterEnd: plainDate("2027-09-30") };
+    expect(statementsDue(stored, at("2028-01-23"))).toBe(false);
+    expect(statementsDue(stored, at("2028-01-24"))).toBe(true);
+    expect(statementsDue({ ...stored, lastRetrievedAt: at("2028-01-20") }, at("2028-01-24"))).toBe(false);
+    // The year is newer than the last quarter: the first quarter of the new year is next.
+    const year = { lastRetrievedAt: at("2028-02-20"), latestAnnualPeriodEnd: plainDate("2027-12-31"), latestQuarterEnd: plainDate("2027-09-30") };
+    expect(statementsDue(year, at("2028-04-24"))).toBe(false);
+    expect(statementsDue(year, at("2028-04-25"))).toBe(true);
+    // A foreign company files no quarters, so it is not asked for them.
+    expect(statementsDue({ ...year, latestQuarterEnd: null }, at("2028-04-25"))).toBe(false);
+  });
+
   it("re-reads after 180 days for restatements, and every 14 days when no annual period is known", () => {
     expect(statementsDue({ lastRetrievedAt: at("2026-06-01"), latestAnnualPeriodEnd: plainDate("2026-05-31") }, at("2026-11-28"))).toBe(true);
     expect(statementsDue({ lastRetrievedAt: at("2026-12-10"), latestAnnualPeriodEnd: null }, at("2026-12-18"))).toBe(false);

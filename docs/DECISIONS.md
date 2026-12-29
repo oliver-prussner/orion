@@ -757,3 +757,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Use the old studies' gain (promises something that has probably disappeared); compare with the market's move that day (better, but needs an index price for every exchange first; at 8% it seldom matters).
 - **Trade-offs:** Other news on the same day can cause the move, and on a day the whole market falls hard it can fire wrongly. The signal says so.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).
+
+## D-109 Quarterly results of US companies are stored and compared
+- **Decision:** From the SEC file Orion already downloads, it now also stores each single quarter's sales, operating income and net income for about three years. A fourth quarter, which companies seldom state, is worked out when read as the year less the other three, and labelled so. A signal fires when sales growth on a year earlier sped up by 5 points or more, and by at least a quarter of what it was, to at least 10%, and the operating margin widened by 3 points or more; the reverse of both warns. Companies that file quarters are read again from 25 days after each quarter ends, then every 14 days until the report is there.
+- **Why:** Orion read yearly accounts only, so it could be blind to a turn in the business for a year. The design listed "earnings acceleration" and "margin inflection" as signals. The figures were in a file Orion already had.
+- **Alternatives:** Add quarters to the scores (they are built and tested on years); one condition instead of two (fires on every large order or cost); also store quarterly cash flow and balance sheets (cash flow is given only for the year to date; later, if needed).
+- **Trade-offs:** The signal comes days or weeks after the results. A write-down shows as a fall in margin; the signal says to check. Scores, ratios and valuations still use years. A research review date now follows the quarterly rhythm of these companies.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).

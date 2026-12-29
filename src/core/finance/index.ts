@@ -17,6 +17,7 @@ export * from "./valuation";
 export * from "./valuation/index";
 export * from "./statement-lines";
 export * from "./ratios";
+export * from "./quarters";
 export * from "./sec-revenue";
 export * from "./price-change";
 export * from "./comparison";

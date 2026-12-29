@@ -1,7 +1,8 @@
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { mergeStatements, RATIO_DEFINITIONS } from "@/core/finance";
+import { mergeStatements, quarterTrends, RATIO_DEFINITIONS } from "@/core/finance";
+import { SEC_PROVIDER_ID } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
@@ -220,21 +221,25 @@ const listStatementCoverage = defineTool({
 /** Years of accounts get_company_figures returns: enough for a trend and one full reverse. */
 const FIGURE_YEARS = 6;
 const MILLIONS = "1000000";
+/** Single quarters it returns: two years, so each season shows twice. */
+const FIGURE_QUARTERS = 8;
 
 const getCompanyFigures = defineTool({
   name: "get_company_figures",
   title: "Accounts, ratios and price of a company",
   description:
-    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
+    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the last eight quarters of sales and profit for US companies, the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
     const sec = await resolveSecurity(ctx, security);
-    const [statements, closes, checks] = await Promise.all([
-      financialStatementsRepository(ctx.db).listForSecurity(sec.id, { periodLength: "annual" }),
+    const [stored, closes, checks] = await Promise.all([
+      financialStatementsRepository(ctx.db).listForSecurity(sec.id),
       pricesRepository(ctx.db).latestCloses([sec.id], today(ctx)),
       loadPriceChecks(ctx.db, [sec.id]),
     ]);
+    const statements = stored.filter((s) => s.periodLength === "annual");
+    const quarters = quarterTrends(mergeStatements(stored.filter((s) => s.provider === SEC_PROVIDER_ID))).slice(-FIGURE_QUARTERS);
     const { ratios } = figuresFromStatements(statements);
     // The same lines the ratios come from: one provider's, plus what it leaves out of a year (D-083).
     const chosen = companyStatements(statements);
@@ -260,6 +265,16 @@ const getCompanyFigures = defineTool({
       ratios: shown.map((p) => ({
         fiscalPeriod: p.fiscalPeriod,
         values: Object.fromEntries(ratios.filter((x) => x.fiscalPeriodEnd === p.periodEnd && x.value !== null).map((x) => [x.metric, r4(x.value)])),
+      })),
+      quarters: quarters.map((q) => ({
+        quarter: q.fiscalPeriod,
+        periodEnd: q.periodEnd,
+        currency: q.currency,
+        ...(q.derived ? { workedOut: "the year less the other three quarters" } : {}),
+        lines: Object.fromEntries(Object.entries(q.lines).map(([k, v]) => [k, v!.toString()])),
+        revenueGrowthOnYear: r4(q.revenueGrowth),
+        operatingMargin: r4(q.operatingMargin),
+        operatingMarginChangeOnYear: r4(q.marginChange),
       })),
       notStored: ratios.filter((x) => x.fiscalPeriodEnd === periods.at(-1)?.periodEnd && x.value === null).map((x) => ({ figure: RATIO_DEFINITIONS.find((d) => d.code === x.metric)!.label, reason: x.reason })),
       source: chosen[0] ? { provider: [...new Set(chosen.map((s) => s.provider))].join(", missing lines from "), retrievedAt: new Date(Math.max(...chosen.map((s) => s.retrievedAt.getTime()))) } : null,

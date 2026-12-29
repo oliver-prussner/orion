@@ -166,6 +166,25 @@ describe("signals", () => {
     expect(found.map((x) => [x.direction, x.reference])).toEqual([["warning", "results-reaction:2026-12-15"]]);
   });
 
+  it("records a turn in the newest quarter once, from stored accounts", async () => {
+    const added = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'SGE', 'Made-up', 'stock', 'USD' from exchanges where code = 'NYSE' returning id`);
+    const id = added.rows[0]!.id;
+    const quarter = (end: string, revenue: string, operating: string) => ({ type: "income" as const, fiscalPeriod: `Quarter to ${end}`, periodEnd: plainDate(end), periodLength: "quarter" as const, currency: "USD" as never, unit: toDecimal("1"), lineItems: [{ code: "revenue", value: toDecimal(revenue) }, { code: "operating_income", value: toDecimal(operating) }] });
+    const accounts = [quarter("2025-06-30", "100", "10"), quarter("2025-09-30", "100", "10"), quarter("2026-06-30", "120", "12"), quarter("2026-09-30", "105", "2.1")];
+    const handler = scanSignalsHandler({
+      users: async () => [BOB],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map() },
+      usAccountsFor: async () => new Map([[id, accounts]]),
+    });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 1, opened: 0 });
+    expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
+    const [found] = await ideasRepository(db, BOB).signals(id);
+    expect(found).toMatchObject({ kind: "quarter_turned_down", direction: "warning", reference: "quarter:2026-09-30" });
+    expect(found!.summary).toContain("sales grew 5% on a year earlier, after 20% in Quarter to 2026-06-30, and the operating margin went from 10% to 2%");
+  });
+
   it("turns ASX notices into director-buying, director-selling and new-holder signals, leaving out index funds and unread notices", async () => {
     const notice = (id: string, on: string, details: object) => ({ id, kind: "insider_trade", source: "asx-notices", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details, securities: [{ id: ids.SGB! }] });
     const trade = (director: string, side: string, valueAud: string | null) => ({ directors: [{ status: "read", director, side, valueAud, nature: "On-market trade" }] });

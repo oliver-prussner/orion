@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T09:07:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T10:15:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -326,6 +326,72 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   return validateStatements(SEC_PROVIDER_ID, statements);
 }
 
+/** Income lines read for single quarters (D-109). */
+const QUARTER_CODES: ReadonlySet<StandardLineCode> = new Set(["revenue", "operating_income", "net_income"]);
+/** Quarters older than this before the newest one are not stored: enough for growth on a year earlier in each of the last two years. */
+const QUARTER_HISTORY_DAYS = 1140;
+const QUARTER_MIN_DAYS = 80;
+const QUARTER_MAX_DAYS = 100;
+
+/**
+ * Income statements of single quarters, as US companies give them in their
+ * quarterly reports (D-109). A fourth quarter is stored only when the company
+ * states it; core/finance works out the rest from the year. A quarter is
+ * labelled from the report it was the main period of.
+ */
+export function parseSecQuarters(raw: Pick<RawResponse, "body">): FinancialStatement[] {
+  const parsed = companyFacts.safeParse(JSON.parse(raw.body));
+  if (!parsed.success) throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape");
+  const gaap = parsed.data.facts["us-gaap"] ?? {};
+  const facts = (tag: string) =>
+    (gaap[tag]?.units.USD ?? []).filter((f): f is Fact & { start: string } => {
+      if ((f.form !== "10-Q" && f.form !== "10-K") || f.start === undefined) return false;
+      const days = daysBetween(plainDate(f.start), plainDate(f.end)) + 1;
+      return days >= QUARTER_MIN_DAYS && days <= QUARTER_MAX_DAYS;
+    });
+  const newest = (tag: string, end: string) => facts(tag).filter((f) => f.end === end).reduce<(Fact & { start: string }) | undefined>((a, b) => (a && a.filed >= b.filed ? a : b), undefined);
+  const lines = SEC_LINES.filter((l) => QUARTER_CODES.has(l.code)).map((l) => ({ ...l, tags: l.concepts.filter((c): c is string => typeof c === "string") }));
+  const all = lines.flatMap((l) => l.tags.flatMap(facts));
+  const ends = [...new Set(all.map((f) => f.end))].sort();
+  const last = ends.at(-1);
+  if (!last) return [];
+
+  // The main quarter of a report is the latest one in it; earlier ones are comparisons and carry the report's own label.
+  const main = new Map<string, Fact>();
+  for (const f of all) {
+    const seen = main.get(f.accn);
+    if (!seen || f.end > seen.end) main.set(f.accn, f);
+  }
+  const labels = new Map<string, string>();
+  for (const f of main.values()) if (f.form === "10-Q" && f.fy && f.fp && /^Q[1-3]$/.test(f.fp)) labels.set(f.end, `${f.fp} FY${f.fy}`);
+
+  const out: FinancialStatement[] = [];
+  for (const end of ends.filter((e) => daysBetween(plainDate(e), plainDate(last)) <= QUARTER_HISTORY_DAYS)) {
+    const lineItems: StatementLineItem[] = [];
+    let start: string | undefined;
+    for (const l of lines) {
+      const tag = (l.code === "revenue" ? totalRevenueTag((t) => { const f = newest(t, end); return f && toDecimal(String(f.val)); }) : undefined) ?? l.tags.find((t) => newest(t, end));
+      const f = tag ? newest(tag, end) : undefined;
+      if (!f) continue;
+      start ??= f.start;
+      lineItems.push({ label: l.label, code: l.code, value: toDecimal(String(f.val)) });
+    }
+    if (!start) continue;
+    out.push({
+      type: "income",
+      fiscalPeriod: labels.get(end) ?? `Quarter to ${end}`,
+      periodStart: plainDate(start),
+      periodEnd: plainDate(end),
+      periodLength: "quarter",
+      accountingStandard: "us_gaap",
+      currency: "USD",
+      unit: toDecimal(1),
+      lineItems,
+    });
+  }
+  return validateStatements(SEC_PROVIDER_ID, out);
+}
+
 const CompanyTickers = z.record(z.string(), z.object({ cik_str: z.number().int().positive(), ticker: z.string().min(1) }));
 
 /**
@@ -389,7 +455,7 @@ export class SecEdgarProvider implements FundamentalsProvider {
           ...this.options,
           headers: { "User-Agent": this.options.userAgent, Accept: "application/json", ...this.options.headers },
         }),
-      parse: parseSecCompanyFacts,
+      parse: (raw) => [...parseSecCompanyFacts(raw), ...parseSecQuarters(raw)],
     });
   }
 
