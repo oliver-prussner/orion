@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Pull down at the top of any screen to read it again when Orion is opened from the Home Screen (`src/app/_shell/pull-to-refresh.tsx`). It shows what Orion already holds, including CommSec emails that have arrived; it does not ask Gmail or CommSec for anything.
 - 2026-12-29 Your rules in the new look (D-072): each limit is a bar against what you own, and Orion's suggested rules are accepted with one tap. Every change is still a new version.
 - 2026-12-29 Your own groups in the new look (D-072): each group against its target, and holdings not in a group yet wait in one card.
 - 2026-12-29 Best use of new money in the new look (D-072): each idea is a bar from its bad case to its expected return, against the return you require. What can't be ranked links to where its valuation goes.

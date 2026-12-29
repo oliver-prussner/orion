@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { applyLook } from "./_shell/look";
 import { BottomBar, SideMenu } from "./_shell/main-menu";
 import { Motion } from "./_shell/motion";
+import { PullToRefresh } from "./_shell/pull-to-refresh";
 import { ScrollRegions } from "./_shell/scroll-regions";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
@@ -47,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <BottomBar />
         </Suspense>
+        <PullToRefresh />
         <ScrollRegions />
         <Suspense fallback={null}>
           <Motion />
