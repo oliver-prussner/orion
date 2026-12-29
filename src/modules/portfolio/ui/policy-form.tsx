@@ -1,9 +1,6 @@
-"use client";
+import { savePolicyAction } from "./actions";
+import { ResultForm } from "./result-form";
 
-import { useActionState } from "react";
-import { savePolicyAction, type FormState } from "./actions";
-
-const INITIAL: FormState = { status: "idle", message: "" };
 const field = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 
 export interface PolicyFormValues {
@@ -42,9 +39,8 @@ function Limit({ label, name, value, unit = "%", hint }: { label: string; name: 
 
 /** Edits the investment policy; every save is a new version. */
 export function PolicyForm({ current, suggested }: { current: PolicyFormValues; suggested: boolean }) {
-  const [state, action, pending] = useActionState(savePolicyAction, INITIAL);
   return (
-    <form action={action} aria-label="Your rules" className="card px-4 pb-4">
+    <ResultForm action={savePolicyAction} label="Your rules" button="Save your rules" primary className="card flex flex-col gap-4 px-4 pb-4">
       <div className="divide-y divide-border">
         <Limit label="Most in one company" name="maxPositionPercent" value={current.maxPositionPercent} hint="Of everything you own. Empty: no limit." />
         <Limit label="Most in one sector" name="maxSectorPercent" value={current.maxSectorPercent} hint="Of everything you own. Empty: no limit." />
@@ -68,15 +64,7 @@ export function PolicyForm({ current, suggested }: { current: PolicyFormValues; 
           What changed and why
           <input name="changeSummary" required maxLength={2000} defaultValue={suggested ? "Started from Orion's suggested rules" : ""} className={`${field} font-normal`} />
         </label>
-        <button type="submit" disabled={pending} className="btn-primary w-full sm:w-auto sm:self-start">
-          {pending ? "Saving…" : "Save your rules"}
-        </button>
-        {state.message && (
-          <p role="status" className={`text-sm ${state.status === "error" ? "text-negative" : "text-positive"}`}>
-            {state.message}
-          </p>
-        )}
       </div>
-    </form>
+    </ResultForm>
   );
 }

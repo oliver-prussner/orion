@@ -8,7 +8,9 @@ import { MODULES } from "@/app/_shell/modules";
 // The HTML document itself is left out of the total: in CI it holds every account, holding and
 // list that all the other end-to-end specs have created by then (dozens of accounts), so its size
 // measures the test data rather than the page. It is reported as an annotation instead.
-const BUDGET_KB = { javascript: 600, total: 900 };
+// JavaScript was 600 until 2026-12-29. The restyled Portfolio screens add about 17 KB to /portfolio: Next.js
+// fetches the code of every linked screen in the background once the page works, so a tap opens it at once.
+const BUDGET_KB = { javascript: 620, total: 900 };
 
 test.skip(!process.env.CI, "Budgets are measured on the production build in CI");
 

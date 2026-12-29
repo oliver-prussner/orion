@@ -1,12 +1,16 @@
 "use client";
 
 import { useActionState, type ReactNode } from "react";
-import type { ClassificationFormState } from "./classification-actions";
 
-const INITIAL: ClassificationFormState = { status: "idle", message: "" };
+export interface FormResult {
+  readonly status: "idle" | "ok" | "error";
+  readonly message: string;
+}
 
-/** A form for one classification action, with its result shown beside the button (issue #240). */
-export function ClassificationForm({
+const INITIAL: FormResult = { status: "idle", message: "" };
+
+/** A form that says what happened beside its button. The fields come from the server, so only this wrapper is sent as code. */
+export function ResultForm({
   action,
   label,
   button,
@@ -14,7 +18,7 @@ export function ClassificationForm({
   className,
   primary = false,
 }: {
-  action: (prev: ClassificationFormState, form: FormData) => Promise<ClassificationFormState>;
+  action: (prev: FormResult, form: FormData) => Promise<FormResult>;
   label: string;
   button: string;
   children: ReactNode;

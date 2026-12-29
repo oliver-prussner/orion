@@ -8,7 +8,7 @@ import { classifiedAllocation, dateInTimeZone, type Decimal } from "@/core/finan
 import { portfolioSnapshot } from "@/core/portfolio";
 import { allocationHoldings, type AllocationHolding } from "../services/allocation";
 import { createClassificationAction, removeClassificationAction, setSplitAction, setTargetsAction } from "./classification-actions";
-import { ClassificationForm } from "./classification-form";
+import { ResultForm } from "./result-form";
 import { ClassifiedList } from "./classified-list";
 import { Empty, Fold, PageTitle, Tag } from "@/lib/ui/kit";
 import { Notice } from "./exposure-table";
@@ -50,7 +50,7 @@ async function ClassificationsContent() {
       <details className="card px-4 text-[0.9375rem]" open={trees.length === 0}>
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Add a way to group</summary>
         <div className="pt-1 pb-4">
-          <ClassificationForm action={createClassificationAction} label="Add a way to group" button="Add it" primary>
+          <ResultForm action={createClassificationAction} label="Add a way to group" button="Add it" primary>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_2fr]">
               <label className="flex flex-col gap-1">
                 Name
@@ -61,7 +61,7 @@ async function ClassificationsContent() {
                 <input name="categories" required placeholder="e.g. Gold, Copper, Lithium, Other" className="w-full rounded border border-border bg-transparent px-2 py-1" />
               </label>
             </div>
-          </ClassificationForm>
+          </ResultForm>
         </div>
       </details>
     </div>
@@ -95,17 +95,17 @@ function Tree({ tree, holdings, held }: { tree: ClassificationTree; holdings: Al
             </Fold>
           )}
           <Fold summary="Set your targets">
-            <ClassificationForm action={setTargetsAction} label={`Targets for ${tree.name}`} button="Save targets">
+            <ResultForm action={setTargetsAction} label={`Targets for ${tree.name}`} button="Save targets">
               <input type="hidden" name="treeId" value={tree.id} />
               <PercentGrid fields={tree.categories.map((c) => ({ name: `target:${c.id}`, label: c.name, value: pct(c.target) }))} />
               <p className="text-muted">The share of your money you want in each. Leave one empty for no target.</p>
-            </ClassificationForm>
+            </ResultForm>
           </Fold>
           <Fold summary={`Remove ${tree.name}`}>
-            <ClassificationForm action={removeClassificationAction} label={`Remove ${tree.name}`} button="Remove for good">
+            <ResultForm action={removeClassificationAction} label={`Remove ${tree.name}`} button="Remove for good">
               <input type="hidden" name="treeId" value={tree.id} />
               <p className="text-muted">This removes these groups, their targets and how each holding splits. Your trades are not touched.</p>
-            </ClassificationForm>
+            </ResultForm>
           </Fold>
         </div>
       </div>
@@ -130,11 +130,11 @@ function SplitList({ tree, companies }: { tree: ClassificationTree; companies: A
                 <span className="shrink-0 text-right text-[0.84375rem] text-muted">{parts.length > 0 ? parts.map((p) => `${pct(p.weight)}% ${p.category}`).join(", ") : "Sort it"}</span>
               </summary>
               <div className="pb-4">
-                <ClassificationForm action={setSplitAction} label={`${tree.name} split of ${h.ticker}`} button={`Save ${h.ticker}`}>
+                <ResultForm action={setSplitAction} label={`${tree.name} split of ${h.ticker}`} button={`Save ${h.ticker}`}>
                   <input type="hidden" name="treeId" value={tree.id} />
                   <input type="hidden" name="securityId" value={h.securityId} />
                   <PercentGrid fields={tree.categories.map((c) => ({ name: `weight:${c.id}`, label: c.name, value: pct(split.get(c.name)) }))} />
-                </ClassificationForm>
+                </ResultForm>
               </div>
             </details>
           </li>
