@@ -8,7 +8,7 @@ import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { addDays, mergeStatements, opportunityVerdict, plainDate, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
+import { addDays, mergeStatements, opportunityVerdict, plainDate, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
@@ -53,8 +53,17 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
 /** Calendar days of closes to read for a 200-trading-day average (with holidays to spare). */
 const CLOSE_WINDOW_DAYS = 320;
 
+export interface OpportunityReading {
+  readonly facts: OpportunityFacts;
+  readonly gates: OpportunityGatesInput;
+  /** The price the facts are measured at and its currency; null without a valuation that has a price. */
+  readonly at: { readonly price: Decimal; readonly date: PlainDate; readonly currency: string } | null;
+  /** The same facts as if the share price were `price`, everything else unchanged ("what if it fell to X"). */
+  readonly factsAt: (price: Decimal) => OpportunityFacts;
+}
+
 /** Loads everything the measured half and the hard rules need for one security. */
-export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<{ facts: OpportunityFacts; gates: OpportunityGatesInput }> {
+export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> {
   const prices = pricesRepository(db);
   const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements] = await Promise.all([
     valuationsRepository(db, userId).listVersions(securityId),
@@ -70,9 +79,14 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
   ]);
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
-  const now = latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, latestClose) : null;
-  const marketImplied = latest?.method === "dcf" && now ? marketImpliedExpectations(latest.inputs, now.price, now.date, companyHistory(mergeStatements(statements))) : null;
-  const facts = opportunityFacts({
+  const history = companyHistory(mergeStatements(statements));
+  const priceAt = (close: typeof latestClose) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
+  const factsFor = (close: typeof latestClose): OpportunityFacts => {
+    const now = priceAt(close);
+    const marketImplied = latest?.method === "dcf" && now ? marketImpliedExpectations(latest.inputs, now.price, now.date, history) : null;
+    return opportunityFacts({ ...measured, latestClose: close, marketImplied });
+  };
+  const measured = {
     valuation: latest
       ? {
           method: latest.method,
@@ -84,16 +98,23 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
           price: latest.outputs.price,
         }
       : null,
-    latestClose,
-    marketImplied,
     closes: closes.filter((c) => !latest || c.currency === latest.currency).slice(-MOVING_AVERAGE_DAYS * 2),
     requiredReturnPercent: policy?.requiredReturnPercent ?? null,
     adjustment: latest ? returnAdjustment(trackRecord, latest.method, sectors.get(securityId) ?? null) : null,
-  });
+  };
+  const now = priceAt(latestClose);
   const maxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
   const thesis = theses.get(securityId);
   return {
-    facts,
+    facts: factsFor(latestClose),
+    at: now && latest ? { price: now.price, date: now.date, currency: latest.currency } : null,
+    factsAt: (price) => {
+      const currency = latest?.currency ?? latestClose?.currency;
+      if (!currency) return factsFor(null);
+      // Dated after the valuation's own price, so the price asked about is the one used.
+      const own = latest?.outputs.price?.priceDate;
+      return factsFor({ date: own && own >= today ? addDays(plainDate(own), 1) : today, close: price, currency });
+    },
     gates: {
       hasBearCase: bearCase !== null && addDays(plainDate(bearCase.asOf), maxAge) >= today,
       killCriterionBroken: thesis ? brokenSummary(thesis.state).length > 0 : false,

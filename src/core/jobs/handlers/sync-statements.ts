@@ -38,8 +38,8 @@ export function statementsDue(target: Pick<StatementSyncTarget, "lastRetrievedAt
 
 /**
  * Daily job: stores US companies' annual statements from SEC EDGAR for every
- * security someone holds, watches, researches, values, compares or uses as a
- * peer. A security's CIK comes from SEC's ticker list the first time and is
+ * security someone holds, watches, researches, values, compares, uses as a
+ * peer or has as an open idea. A security's CIK comes from SEC's ticker list the first time and is
  * kept, as ten digits, as its `sec-edgar` identifier. ASX statements have no free source
  * (D-015), so ASX securities are left out.
  */
@@ -52,7 +52,7 @@ export function syncStatementsHandler(deps: {
   return async (ctx) => {
     const now = deps.now?.() ?? new Date();
     const provider = deps.provider();
-    const targets = await deps.statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { rawRequestKeyPrefix: SEC_COMPANY_FACTS_KEY_PREFIX });
+    const targets = await deps.statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { rawRequestKeyPrefix: SEC_COMPANY_FACTS_KEY_PREFIX, includeIdeas: true });
     const due = targets.filter((t) => statementsDue(t, now));
     const budget = deps.callsPerRun ?? STATEMENT_CALLS_PER_RUN;
 
