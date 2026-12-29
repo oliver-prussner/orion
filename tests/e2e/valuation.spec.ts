@@ -266,7 +266,11 @@ test("open a valuation proposed through the connector, then save it as a version
 
   await page.goto("/valuation");
   const waiting = page.getByRole("region", { name: /proposed valuation/ });
-  await waiting.getByRole("link", { name: new RegExp(`ASX:${code}`) }).click();
+  const proposed = waiting.locator("a", { hasText: code });
+  await expect(proposed).toContainText("$17.31");
+  // With many drafts waiting, those without a price are in the folded part.
+  if (!(await proposed.isVisible())) await waiting.getByText(/^Show \d+ more$/).click();
+  await proposed.click();
   await expect(page.getByRole("region", { name: "A proposed valuation" })).toContainText("$17.31");
   await expect(page.locator('[name="baseRevenue"]')).toHaveValue("100");
   await expect(page.getByRole("textbox", { name: /^Notes: reasons/ })).toHaveValue("Growth from the made-up annual report.");
@@ -276,7 +280,7 @@ test("open a valuation proposed through the connector, then save it as a version
   await expect(page.getByText("$17.31").first()).toBeVisible();
   await page.goto("/valuation");
   await expect(page.getByRole("heading", { name: "What companies are worth" })).toBeVisible();
-  await expect(waiting.getByRole("link", { name: new RegExp(`ASX:${code}`) })).toHaveCount(0);
+  await expect(proposed).toHaveCount(0);
 });
 
 test("value an explorer's projects with the risked NAV method (#198)", async ({ page }) => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleValuationInputs } from "./example-inputs";
-import { forecastRows, parseValuationInputs, readOutputs, runValuation, valuationInputsSchema, withMedianWeights } from "./inputs";
+import { forecastRows, parseValuationInputs, readOutputs, runValuation, scenarioValues, valuationInputsSchema, withMedianWeights } from "./inputs";
 
 const fixed = (s: string, dp = 6) => Number.parseFloat(s).toFixed(dp);
 
@@ -107,5 +107,14 @@ describe("probability passes (issue #242)", () => {
     expect(wrong.error?.issues[0]?.message).toContain("must be their median: bear 0.25, base 0.5, bull 0.25");
     const bad = valuationInputsSchema.safeParse({ ...exampleValuationInputs, weightPasses: [weightPasses[0], weightPasses[1], { bear: "0.5", base: "0.5", bull: "0.5" }] });
     expect(bad.error?.issues[0]?.message).toContain("Pass 3: probabilities must add up");
+  });
+});
+
+describe("scenarioValues", () => {
+  it("gives the values the full valuation gives", () => {
+    const full = runValuation(exampleValuationInputs).scenarios;
+    const quick = scenarioValues(exampleValuationInputs);
+    for (const c of ["bear", "base", "bull"] as const) expect(quick[c].toString()).toBe(full[c].valuePerShare);
+    expect(quick.base.toFixed(2)).toBe("17.31");
   });
 });

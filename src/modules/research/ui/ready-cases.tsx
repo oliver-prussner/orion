@@ -11,7 +11,7 @@ import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
-import { runValuation, type ValuationInputs } from "@/core/valuation/inputs";
+import { scenarioValues, type ValuationInputs } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
 import { Tag } from "@/lib/ui/kit";
 import { PickPriceLine } from "./pick-price-line";
@@ -23,7 +23,7 @@ export const BEAR_WORDS = { strong: "strong", moderate: "moderate", weak: "weak"
 /** To the cent, or a tenth of a cent under a dollar, where a cent is too coarse. */
 function perShare(amount: DecimalInput, currency: CurrencyCode): string {
   const d = toDecimal(amount);
-  return d.abs().lessThan(1) && !d.isZero() ? priceText(toDecimal(0), currency).replace("0.00", d.toFixed(3)) : priceText(d, currency);
+  return d.abs().lessThan(1) && !d.isZero() ? `${d.isNegative() ? "\u2212" : ""}${priceText(toDecimal(0), currency).replace("0.00", d.abs().toFixed(3))}` : priceText(d, currency);
 }
 
 interface Worth {
@@ -34,8 +34,8 @@ interface Worth {
 
 /** What a drafted valuation says one share is worth. */
 export function draftWorth(inputs: ValuationInputs): Worth {
-  const { bear, base, bull } = runValuation(inputs).scenarios;
-  return { bear: perShare(bear.valuePerShare, inputs.currency), base: perShare(base.valuePerShare, inputs.currency), bull: perShare(bull.valuePerShare, inputs.currency) };
+  const { bear, base, bull } = scenarioValues(inputs);
+  return { bear: perShare(bear, inputs.currency), base: perShare(base, inputs.currency), bull: perShare(bull, inputs.currency) };
 }
 
 export const lastPrice = (close: StoredClose | undefined, today: PlainDate) => (close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null);
