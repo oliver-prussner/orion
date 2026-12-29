@@ -11,7 +11,7 @@ import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, PageTitle } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/states";
-import { accountState, type AccountState } from "../services/account-state";
+import { stateOf, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
 import { deleteTransactionAction } from "./actions";
 import { grouped, Notice } from "./exposure-table";
@@ -74,7 +74,7 @@ async function AccountTrades({ account, db, userId }: { account: AccountRow; db:
   let state: AccountState | null = null;
   let problem: string | null = null;
   try {
-    state = await accountState(repo, account.id);
+    state = stateOf(account.baseCurrency, transactions);
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     const t = transactions.find((row) => row.id === error.eventId);

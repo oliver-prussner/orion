@@ -1,7 +1,7 @@
 import { rebaseYearlyReturn, toDecimal, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
-import { priceNow, type MarketImplied } from "@/core/valuation/market-implied";
+import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
 
 /**
  * The measured half of the opportunity score (D-041, template OPPORTUNITY_V1),
@@ -43,7 +43,7 @@ export interface OpportunityFactsInput {
   readonly requiredReturnPercent: Decimal | null;
   readonly adjustment: ReturnAdjustment | null;
   /** What today's price assumes (DCF versions only), worked out at the same price as priceNow gives. */
-  readonly marketImplied?: MarketImplied | null;
+  readonly marketImplied?: ImpliedGrowth | null;
 }
 
 export interface OpportunityFacts {

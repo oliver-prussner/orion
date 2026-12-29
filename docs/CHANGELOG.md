@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A company's Scores tab opens about five times faster (2.6 s to 0.5 s on a test build). The price at which it becomes a pick tries up to 16 prices, and each one worked the whole valuation out again; `reverseDcfSolver` now keeps what does not depend on the price. Same answers. Trades and How you're doing read an account's trades once.
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
 - 2026-12-29 Claude can say at what share price a company becomes one of Orion's picks: `explain_score` and `list_opportunities` return `pickPrice`.
 - 2026-12-29 The morning jobs look for new companies first, so a company Orion finds has its price and accounts the same morning, not the next (`DAILY_JOBS`).

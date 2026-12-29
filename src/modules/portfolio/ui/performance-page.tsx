@@ -12,7 +12,7 @@ import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/states";
-import { accountState, type AccountState } from "../services/account-state";
+import { stateOf, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
 import { grouped, Notice } from "./exposure-table";
@@ -66,9 +66,10 @@ async function Content() {
 async function AccountPerformance({ db, userId, account, today, named }: { db: PortfolioDatabase; userId: string; account: AccountRow; today: PlainDate; named: boolean }) {
   const repo = portfolioRepository(db, userId);
   const master = securityMasterRepository(db);
+  const transactions = await repo.listTransactions(account.id);
   let state: AccountState;
   try {
-    state = await accountState(repo, account.id);
+    state = stateOf(account.baseCurrency, transactions);
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     return (
@@ -79,7 +80,6 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
       </article>
     );
   }
-  const transactions = await repo.listTransactions(account.id);
   const ids = [...new Set([...transactions.map((t) => t.securityId), account.benchmarkSecurityId].filter((id): id is string => id !== null))];
   const [securities, active] = await Promise.all([master.findByIds(ids), master.findActive(SP500_AUD.exchangeCode, [SP500_AUD.ticker])]);
   const sp500 = active.get(SP500_AUD.ticker);

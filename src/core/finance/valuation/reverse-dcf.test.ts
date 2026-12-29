@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reverseDcf, ValuationError, type DcfInputs } from "./index";
+import { reverseDcf, reverseDcfSolver, ValuationError, type DcfInputs } from "./index";
 
 /**
  * One forecast year, figures in millions of AUD, so the maths fits in a comment:
@@ -34,6 +34,12 @@ describe("reverseDcf", () => {
     expect(fixed(r.implied)).toBe("0.10000000");
     expect(r.gap.abs().lessThan("1e-9")).toBe(true);
     expect(r.monotonic).toBe(true);
+  });
+
+  it("answers many prices from one solver exactly as one at a time", () => {
+    const solver = reverseDcfSolver(inputs, "revenue_growth");
+    for (const price of ["17.5", "16", "14", "17.5"]) expect(solver(price)).toEqual(reverseDcf(inputs, price, "revenue_growth"));
+    expect(fixed(solver("17.5").implied)).toBe("0.40000000");
   });
 
   it("finds the growth a higher price needs (hand-worked: 17.50 needs 40%)", () => {
