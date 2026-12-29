@@ -6,7 +6,7 @@ import { dataStatusRepository, type StoreStatus } from "@/core/db/repositories/d
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type PlainDate } from "@/core/finance";
 import { DAILY_JOBS, loadJobHealth, type JobState } from "@/core/jobs";
-import { shortDate } from "@/lib/ui/dates";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Empty, Fold, List, Row, Section, Tag } from "@/lib/ui/kit";
 import { configurationStatus, freshness, jobName, KNOWN_PROVIDERS, monthStart, providerName } from "../services/data-sources";
@@ -49,7 +49,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         <Section title="Needs fixing">
           <List label="Job and data problems">
             {health.problems.map((p) => (
-              <Row key={`${p.kind}:${p.subject}`} tag={<Tag tone="attention">Fix</Tag>} title={p.text} />
+              <Row key={`${p.kind}:${p.subject}`} tag={<Tag tone="attention">Fix</Tag>} title={datesInWords(p.text, today)} />
             ))}
           </List>
         </Section>
@@ -77,7 +77,7 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
           ) : (
             <List label="Open data quality problems">
               {issues.map((i) => (
-                <Row key={i.id} title={`${i.exchangeCode}: ${i.ticker}`} detail={i.detail} right={<span className="text-sm font-normal text-muted">{i.subjectDate && shortDate(i.subjectDate, today)}</span>} />
+                <Row key={i.id} title={`${i.exchangeCode}: ${i.ticker}`} detail={datesInWords(i.detail, today)} right={<span className="text-sm font-normal text-muted">{i.subjectDate && shortDate(i.subjectDate, today)}</span>} />
               ))}
             </List>
           )}
