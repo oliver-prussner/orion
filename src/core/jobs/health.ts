@@ -54,6 +54,8 @@ export interface FailingSource {
   failures: number;
   firstFailureAt: Date;
   lastFailureAt: Date;
+  /** When it last worked, if that is in the history read. */
+  lastOkAt?: Date | null;
   reason: string | null;
 }
 
@@ -71,12 +73,18 @@ const SOURCE_NAMES: Record<string, string> = {
   "sync-asx-announcements/whole-job": "ASX announcements (FinancialFilings)",
 };
 
+/** What a gap means for ollie, where "older figures stay" would not say it. */
+const SINCE_THEN: Record<string, string> = {
+  "sync-asx-announcements/whole-job": "Company news since then is not in Orion, so no news here does not mean nothing happened. Orion catches up on the last two weeks when it can read them again.",
+};
+
 const REASONS: Record<string, string> = {
   unavailable: "it is not answering",
   rate_limited: "its limit on requests was reached",
   unauthorised: "it refuses access",
   invalid_response: "its answers no longer have the expected layout",
   not_found: "its page is gone",
+  out_of_credits: "the month's free credits are used up",
   no_companies: "Orion has no list of US company tickers to match it to",
 };
 
@@ -182,19 +190,21 @@ function jobProblem(row: JobHealthRow, today: PlainDate): HealthProblem | null {
 function sourceProblems(failing: readonly FailingSource[], today: PlainDate): HealthProblem[] {
   const bySource = new Map<string, FailingSource[]>();
   for (const f of failing) {
-    if (f.failures < FAILURES_IN_A_ROW || f.lastFailureAt.getTime() - f.firstFailureAt.getTime() < SOURCE_FAILING_HOURS * 3_600_000) continue;
+    // A spent allowance does not mend within the day, so there is nothing to wait for.
+    if (f.failures < FAILURES_IN_A_ROW || (f.reason !== "out_of_credits" && f.lastFailureAt.getTime() - f.firstFailureAt.getTime() < SOURCE_FAILING_HOURS * 3_600_000)) continue;
     const key = `${f.type}/${f.part.split(":")[0]}`;
     bySource.set(key, [...(bySource.get(key) ?? []), f]);
   }
   return [...bySource].map(([key, parts]) => {
     const { type, part, reason } = parts[0]!;
     const name = SOURCE_NAMES[key] ?? (part === "every-company" ? `Every company in scheduled job ${type}` : part === "whole-job" ? `The source of scheduled job ${type}` : `${key.split("/")[1]} in scheduled job ${type}`);
-    const first = parts.reduce((min, p) => (p.firstFailureAt < min ? p.firstFailureAt : min), parts[0]!.firstFailureAt);
+    const from = (p: FailingSource) => p.lastOkAt ?? p.firstFailureAt;
+    const first = parts.map(from).reduce((min, d) => (d < min ? d : min));
     const date = dateInTimeZone(first, HEALTH_TIME_ZONE);
     return {
       kind: "source-failing",
       subject: key,
-      text: `${name}: no new data since ${date}, ${plural(daysBetween(date, today), "day")} ago${reason ? `, because ${REASONS[reason] ?? reason}` : ""}. Orion keeps trying, and older figures stay.`,
+      text: `${name}: no new data since ${date}, ${plural(daysBetween(date, today), "day")} ago${reason ? `, because ${REASONS[reason] ?? reason}` : ""}. ${SINCE_THEN[key] ?? "Orion keeps trying, and older figures stay."}`,
     };
   });
 }
