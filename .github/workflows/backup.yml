@@ -125,7 +125,7 @@ jobs:
           # Sunday (UTC) backups are kept longer.
           if [ "$(date -u +%u)" = "7" ]; then echo "retention=90" >> "$GITHUB_OUTPUT"; else echo "retention=30" >> "$GITHUB_OUTPUT"; fi
           echo "FILE=$RUNNER_TEMP/$name.tar.gz.gpg" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pack.outputs.artifact }}
           path: ${{ env.FILE }}
