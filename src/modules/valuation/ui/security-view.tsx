@@ -16,6 +16,7 @@ import { runValuation } from "@/core/valuation/inputs";
 import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import { PageTitle, Section, TabBar } from "@/lib/ui/kit";
 import { SegmentLinks } from "@/lib/ui/segments";
 import { explorerInputsToForm } from "../services/explorer-form";
@@ -132,7 +133,7 @@ export async function SecurityView({
 
   return (
     <div className="flex flex-col gap-6">
-      <PageTitle title={security.name} back={{ href: "/valuation", label: "Valuations" }}>
+      <PageTitle title={<CompanyGlide id={securityId} part="name" text={security.name} />} back={{ href: "/valuation", label: "Valuations" }}>
         <p>
           {security.exchangeCode}:{security.ticker}. {shown ? `Version ${shown.versionNumber}, valued ${dated(shown.asOf)}.` : "Not valued yet."}{" "}
           <Link href={companyHref(securityId)} className="font-semibold text-accent">

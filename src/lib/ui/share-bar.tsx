@@ -12,8 +12,10 @@ export function ShareBar({ label, value, share, was, tone = "plain" }: { label: 
       <span>{label}</span>
       <span className="figure">{value}</span>
       <span aria-hidden className="relative col-span-2 h-2.5 overflow-hidden rounded bg-surface">
-        {was !== undefined && <span className="absolute inset-0 origin-left bg-border-strong/50" style={scale(was)} />}
-        <span className={`absolute inset-0 origin-left transition-transform duration-(--roll) ease-(--ease-snap) ${colour}`} style={scale(share)} />
+        <span data-motion="grow" className="absolute inset-0">
+          {was !== undefined && <span className="absolute inset-0 origin-left bg-border-strong/50" style={scale(was)} />}
+          <span className={`absolute inset-0 origin-left transition-transform duration-(--roll) ease-(--ease-snap) ${colour}`} style={scale(share)} />
+        </span>
       </span>
     </div>
   );

@@ -1,3 +1,4 @@
+import { Glide } from "@/lib/ui/glide";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -46,7 +47,7 @@ async function ComparisonsContent() {
       <Section title="Your comparisons">
         <List label="Comparisons">
           {sets.map((s) => (
-            <LinkRow key={s.id} href={`/comparisons/${s.id}`} title={s.name} detail={`${s.memberCount} companies`} />
+            <LinkRow key={s.id} href={`/comparisons/${s.id}`} title={<Glide name={`comparison-${s.id}`}>{s.name}</Glide>} detail={`${s.memberCount} companies`} />
           ))}
         </List>
       </Section>

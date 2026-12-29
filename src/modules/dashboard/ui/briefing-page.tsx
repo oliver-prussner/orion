@@ -102,7 +102,7 @@ function Reasons({ b }: { b: WeeklyBriefing }) {
 function MoveBar({ share, up }: { share: number; up: boolean }) {
   return (
     <span aria-hidden className="relative mt-2 block h-1 rounded-full bg-surface">
-      <span className={`absolute inset-y-0 rounded-full ${up ? "left-1/2 bg-positive" : "right-1/2 bg-negative"}`} style={{ width: `${share * 50}%` }} />
+      <span data-motion={up ? "grow" : "grow-left"} className={`absolute inset-y-0 rounded-full ${up ? "left-1/2 bg-positive" : "right-1/2 bg-negative"}`} style={{ width: `${share * 50}%` }} />
       <span className="absolute -inset-y-0.5 left-1/2 w-px bg-border-strong" />
     </span>
   );

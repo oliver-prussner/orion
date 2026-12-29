@@ -81,7 +81,7 @@ export { fullDate } from "@/lib/ui/dates";
 export function PartsBar({ parts }: { parts: readonly { share: number; tone: "good" | "bad" | "plain" }[] }) {
   const fill = { good: "bg-positive", bad: "bg-negative", plain: "bg-border-strong" };
   return (
-    <div aria-hidden className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface">
+    <div aria-hidden data-motion="grow" className="flex h-1.5 w-full gap-0.5 overflow-hidden rounded-full bg-surface">
       {parts.map((p, i) => p.share > 0 && <span key={i} className={fill[p.tone]} style={{ width: `${Math.min(1, p.share) * 100}%` }} />)}
     </div>
   );
