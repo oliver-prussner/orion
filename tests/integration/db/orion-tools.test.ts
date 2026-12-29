@@ -264,6 +264,13 @@ describe("Orion connector tools", () => {
     // A check ollie dismissed does not bring its claim back into the sweep.
     await repo.dismissClaimCheck(waiting[0]!.checkId);
     expect((await overview(ALICE)).unchecked).toBe(after.unchecked);
+    // A newer draft replaces the older one: only the newer is listed.
+    const second = exampleBearCaseFile();
+    second.summary = "A second made-up bear case.";
+    await call(ALICE, "save_bear_case", { file: JSON.stringify(second) });
+    const third = { ...second, summary: "A third made-up bear case." };
+    await call(ALICE, "save_bear_case", { file: JSON.stringify(third) });
+    expect((await overview(ALICE)).reports.filter((r) => r.bearCaseId).map((r) => r.what)).toEqual(["bear case version 3, draft"]);
   });
 
   it("gives statements instructions and saves a checked statements file", async () => {

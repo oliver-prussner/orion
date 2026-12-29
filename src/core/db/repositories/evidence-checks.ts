@@ -255,8 +255,8 @@ export function evidenceChecksRepository(db: Database, userId: string) {
     },
 
     /**
-     * Research and bear cases still in use (the newest published one and any
-     * later draft) with sourced claims that have no review and no check at all.
+     * Research and bear cases still in use (the newest published one, and the
+     * newest draft if it is later) with sourced claims that have no review and no check at all.
      * A claim whose check ollie dismissed is not raised again here.
      */
     async uncheckedClaims(): Promise<UncheckedClaims[]> {
@@ -288,7 +288,7 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       const inUse = (kind: ClaimHome, all: typeof versions, open: readonly { versionId: string }[]): UncheckedClaims[] =>
         all.flatMap((v) => {
           const n = open.filter((o) => o.versionId === v.versionId).length;
-          const replaced = all.some((w) => w.securityId === v.securityId && w.status === "published" && w.versionNumber > v.versionNumber);
+          const replaced = all.some((w) => w.securityId === v.securityId && w.versionNumber > v.versionNumber && (w.status === "published" || v.status === "draft"));
           return n === 0 || replaced ? [] : [{ ...v, kind, unchecked: n }];
         });
       return [...inUse("research", versions, inResearch), ...inUse("bear_case", cases, inBearCases)];
