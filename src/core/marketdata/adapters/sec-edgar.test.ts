@@ -1,4 +1,4 @@
-import { FOREIGN_SHARE_LABEL } from "@/core/finance";
+import { FOREIGN_SHARE_LABEL, SCALED_SHARE_LABEL } from "@/core/finance";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
@@ -258,6 +258,23 @@ describe("parseSecCompanyFacts", () => {
     expect(label("10-K")).toEqual(["Diluted weighted average shares"]);
     // Canadian companies file 40-F and list their ordinary shares.
     expect(label("40-F")).toEqual(["Diluted weighted average shares"]);
+  });
+
+  it("writes out a share count filed in thousands (D-149)", () => {
+    const at = (val: number, form = "10-K") => [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-02-20" }];
+    const shares = (count: number, perShare?: number, form?: string) => {
+      const line = parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": {
+        NetIncomeLoss: { units: { USD: at(163055000, form) } },
+        WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: at(count, form) } },
+        ...(perShare === undefined ? {} : { EarningsPerShareDiluted: { units: { "USD/shares": at(perShare, form) } } }),
+      } } }) })[0]!.lineItems.find((l) => l.code === "diluted_shares")!;
+      return [line.value.toString(), line.label];
+    };
+    expect(shares(80308, 2.03)).toEqual(["80308000", SCALED_SHARE_LABEL]);
+    expect(shares(80308000, 2.03)).toEqual(["80308000", "Diluted weighted average shares"]);
+    expect(shares(80308)).toEqual(["80308", "Diluted weighted average shares"]);
+    // A foreign company's count is written out too, and stays marked as foreign.
+    expect(shares(80308, 2.03, "20-F")).toEqual(["80308000", FOREIGN_SHARE_LABEL]);
   });
 
   it("rejects a response of the wrong shape", () => {

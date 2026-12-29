@@ -19,6 +19,7 @@ export * from "./statement-lines";
 export * from "./ratios";
 export * from "./share-split";
 export * from "./foreign-shares";
+export * from "./share-count-scale";
 export * from "./quarters";
 export * from "./sec-revenue";
 export * from "./price-change";

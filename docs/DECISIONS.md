@@ -1038,3 +1038,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** It reaches 104 of the 174. Among companies that give both, the parts add up to within 1% for 98%, and profit plus tax is within 1% for 90% and within 20% for 96%. Most of the rest earn part of their profit through associates. It is used for the tax rate, where a small gap matters little.
 - **Alternatives:** Leave it missing (counts as average).
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-149 A US share count filed in thousands or millions is written out in full
+
+- **Decision:** When a company's profit divided by its earnings per share is about a thousand or a million times its filed share count, Orion multiplies the count by that and says so in the line's label. SEC's reply stays stored as received. When earnings per share are missing or zero, the count is left as filed. Signal size bands, which read the monthly figures without earnings per share, leave out a company with under a million shares.
+- **Why:** The first company search showed a company priced at "0.0 times its profit", because it files 80,308 for 80 million shares. About 40 companies on US exchanges do this for 2025, McDonald's and Nutanix among them. The price check, valuation starting figures and comparisons all multiply by this count.
+- **Trade-offs:** Earnings per share are rounded to a cent, so the match allows half to twice; a unit slip is a thousandfold, so nothing else fits. Companies with truly few shares (Seaboard) pass unchanged.
+- **Alternatives:** Refuse the count and show a reason (loses the valuation for a sound company); read the count on the report's cover (a second source with its own gaps).
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).

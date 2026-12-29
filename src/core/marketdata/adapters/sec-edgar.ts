@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, FOREIGN_SHARE_LABEL, plainDate, SEC_REVENUE_TAGS, toDecimal, totalRevenueTag, type Decimal, type StandardLineCode } from "@/core/finance";
+import { daysBetween, FOREIGN_SHARE_LABEL, plainDate, SCALED_SHARE_LABEL, SEC_REVENUE_TAGS, shareCountScale, toDecimal, totalRevenueTag, type Decimal, type StandardLineCode } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T20:35:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T22:29:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -136,6 +136,9 @@ const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given
 const PRETAX_WORKED_OUT_LABEL = "Income before income taxes (worked out by Orion from the parts the company gives)";
 
 const NO_BORROWINGS_LABEL = "None reported (nothing in the accounts points to borrowings)";
+
+/** Earnings per share, read only to check the unit of the share count (D-149). */
+const EARNINGS_PER_SHARE_TAGS = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"] as const;
 
 /** Tags for write-downs of a company's own assets (D-107). One can be the total of others, so only the largest is read. */
 const IMPAIRMENT_TAGS = [
@@ -359,6 +362,16 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!value || value.isNegative() || cash.plus(value).greaterThan(current)) continue;
     const code = "short_term_investments";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value });
+  }
+
+  // About 40 listed companies, McDonald's among them, file the count in thousands or millions as if it were whole shares (D-149).
+  for (const [end, period] of periods.get("income") ?? []) {
+    const shares = period.items.get("diluted_shares");
+    if (!shares) continue;
+    const perShare = EARNINGS_PER_SHARE_TAGS.map((tag) => (gaap[tag]?.units["USD/shares"] ?? []).filter((f) => isAnnual(f, false) && f.end === end)).find((facts) => facts.length > 0);
+    const newest = perShare && toDecimal(String(perShare.reduce((a, b) => (b.filed > a.filed ? b : a)).val));
+    const scale = shareCountScale(shares.value, period.items.get("net_income")?.value, newest);
+    if (scale > 1) period.items.set("diluted_shares", { ...shares, label: SCALED_SHARE_LABEL, value: shares.value.times(scale) });
   }
 
   // A foreign company's count is of ordinary shares, which its US-listed share may not equal (foreign-shares.ts).

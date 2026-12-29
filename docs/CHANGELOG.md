@@ -2,6 +2,9 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-30
+- 2026-12-30 Share counts that a US company filed in thousands or millions are written out in full (D-149, `shareCountScale`). Orion had shown such a company as "0.0 times its profit". About 40 listed companies are affected, McDonald's among them; their accounts are read again on the next daily run.
+
 ## 2026-12-29
 - 2026-12-29 Plainer words: "Triaged" is "Up next", "Idea pipeline" is "Your ideas", and alerts say "your valuation", not "your intrinsic value". The company page says why a buy price can sit above the most likely value.
 - 2026-12-29 Commas and points in small figures no longer leave a hole ("+$3 , 450"): those two marks come from the letters' face (`src/app/fonts/figure-marks.woff2`). Digits roll again when the period or case changes; a slip in the stylesheet had stopped them.
