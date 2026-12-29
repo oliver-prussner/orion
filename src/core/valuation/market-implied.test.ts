@@ -61,6 +61,8 @@ describe("priceNow", () => {
     expect(priceNow(valuation, { date: plainDate("2026-12-18"), close: d(15), currency: "AUD" })).toMatchObject({ date: "2026-12-18", fromClose: true });
     expect(priceNow(valuation, { date: plainDate("2026-12-15"), close: d(15), currency: "AUD" })).toMatchObject({ date: "2026-12-15", fromClose: false });
     expect(priceNow(valuation, { date: plainDate("2026-12-18"), close: d(15), currency: "USD" })!.price.toString()).toBe("12");
+    // A price asked about ("what if it fell to X") is used on the valuation's own price date too.
+    expect(priceNow(valuation, { date: plainDate("2026-12-15"), close: d(15), currency: "AUD", assumed: true })).toMatchObject({ date: "2026-12-15", fromClose: true });
     expect(priceNow({ ...valuation, price: null }, null)).toBeNull();
   });
 });

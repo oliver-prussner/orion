@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
 - 2026-12-29 Claude can say at what share price a company becomes one of Orion's picks: `explain_score` and `list_opportunities` return `pickPrice`.
 - 2026-12-29 The morning jobs look for new companies first, so a company Orion finds has its price and accounts the same morning, not the next (`DAILY_JOBS`).
 - 2026-12-29 Movement between screens (D-074): the name of the row you tap slides to the title it opens (`Glide`, and `opens` on `LinkRow`), the line under a tab slides to the next one, every bar and column draws itself in, and the marker over a debate follows your finger. The browser does the moving now, so GSAP is gone and each screen loads about 71 KB less JavaScript.
