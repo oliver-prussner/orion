@@ -1,6 +1,7 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pickRecordsRepository, type NewPickRecord, type StoredPickRecord } from "@/core/db/repositories/pick-records";
+import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import type * as schema from "@/core/db/schema";
@@ -16,7 +17,8 @@ import {
 } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { loadPriceFacts } from "./price-facts";
-import { loadOpportunityCards, weeklyPicks, type OpportunityCard, type OpportunityCards, type WeeklyPicks } from "./opportunity-cards";
+import { SCORE_REFRESH_TRIGGER } from "./opportunity-refresh";
+import { loadOpportunityCards, PICK_HISTORY, pickStart, weeklyPicks, type OpportunityCard, type OpportunityCards, type WeeklyPicks } from "./opportunity-cards";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -30,6 +32,32 @@ export async function loadKillCriteria(db: Database, userId: string): Promise<Ma
 export async function loadWeeklyPicks(db: Database, userId: string, today: PlainDate): Promise<OpportunityCards & WeeklyPicks> {
   const cards = await loadOpportunityCards(db, userId, today, await loadKillCriteria(db, userId));
   return { ...cards, ...weeklyPicks(cards.cards) };
+}
+
+/** A company that Orion's own daily scoring, not a score the user saved, has just turned into a pick. */
+export interface NewPick {
+  readonly securityId: string;
+  readonly since: string;
+  readonly score: string;
+  readonly price: string | null;
+}
+
+/** A pick older than this many days is no longer news. */
+export const NEW_PICK_DAYS = 7;
+
+/** This week's picks that became one in the last NEW_PICK_DAYS because the price, valuation or quality score moved. */
+export async function loadNewPicks(db: Database, userId: string, today: PlainDate): Promise<NewPick[]> {
+  const { picks } = await loadWeeklyPicks(db, userId, today);
+  const runs = scoreRunsRepository(db, userId);
+  const found = await Promise.all(
+    picks.map(async (p): Promise<NewPick[]> => {
+      const history = await runs.history(p.securityId, "opportunity", PICK_HISTORY);
+      const start = pickStart(history, history.length < PICK_HISTORY);
+      if (!start || start.trigger !== SCORE_REFRESH_TRIGGER || start.asOf < addDays(today, -NEW_PICK_DAYS)) return [];
+      return [{ securityId: p.securityId, since: start.asOf, score: p.score.toFixed(0), price: p.price ? `${p.price.close.toFixed(2)} ${p.price.currency} on ${p.price.date}` : null }];
+    }),
+  );
+  return found.flat();
 }
 
 /** Monday of the week `day` falls in. */

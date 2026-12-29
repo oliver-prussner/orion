@@ -17,6 +17,13 @@ const base: RiskSignalInputs = {
 };
 
 describe("riskSignals", () => {
+  it("tells once when a company becomes one of Orion's picks", () => {
+    const [alert, ...rest] = riskSignals({ ...base, newPicks: [{ securityId: "s1", since: "2027-02-10", score: "68", price: "12.34 AUD on 2027-02-09" }] });
+    expect(rest).toEqual([]);
+    expect(alert).toMatchObject({ signal: "new_pick", key: "pick:s1:2027-02-10", securityId: "s1", materiality: "material", title: "AAA: now one of Orion's picks" });
+    expect(alert!.reason).toContain("68 out of 100 at a price of 12.34 AUD on 2027-02-09");
+  });
+
   it("flags research whose review date has come, not before", () => {
     const out = riskSignals({
       ...base,

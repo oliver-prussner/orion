@@ -22,6 +22,7 @@ import {
   type RuleStatus,
 } from "@/core/finance";
 import { ASX_NOTICES_SOURCE, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
+import type { NewPick } from "@/core/research/picks";
 import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 import { triageEvent } from "@/core/events/triage";
 import type { CurrentThesis } from "@/core/theses/current";
@@ -84,6 +85,8 @@ export interface AutomationRunDeps {
   readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Companies linked to each held or watched one through the user's own relationships (read-through news). */
   readonly linkedCompanies?: () => Promise<readonly { securityId: string; relatedId: string; relatedLabel: string; via: string }[]>;
+  /** Companies the daily scoring has just turned into one of Orion's picks. */
+  readonly newPicks?: (today: PlainDate) => Promise<readonly NewPick[]>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
   readonly notify?: (alerts: readonly AlertRow[]) => Promise<unknown>;
   readonly now?: () => Date;
@@ -526,9 +529,10 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);
-  const allIds = [...new Set([...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const newPicks = (await newPicksOrNone(deps, runDate)).filter((p) => scoped(p.securityId));
+  const allIds = [...new Set([...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked, newPicks });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {
@@ -539,6 +543,16 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
   const counts = (Object.keys(RISK_SIGNAL_LABELS) as RiskSignal[]).map((s) => [s, fired.filter((f) => f.signal === s).length] as const).filter(([, n]) => n > 0);
   const found = counts.length === 0 ? "no risk signals" : counts.map(([s, n]) => `${RISK_SIGNAL_LABELS[s].toLowerCase()} ${n}`).join(", ");
   return { results: resultsBySignal, alerts, summary: (raised: number) => `Checked ${found}, ${plural(raised, "new alert")}.` };
+}
+
+/** New picks; a failure here leaves the warnings running. */
+async function newPicksOrNone(deps: AutomationRunDeps, runDate: PlainDate): Promise<readonly NewPick[]> {
+  try {
+    return (await deps.newPicks?.(runDate)) ?? [];
+  } catch (error) {
+    console.error("New picks for alerts failed", error instanceof Error ? error.message : error);
+    return [];
+  }
 }
 
 /** Material news at companies linked to a followed one; a failure here leaves the other risk signals running. */

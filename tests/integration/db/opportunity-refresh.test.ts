@@ -7,6 +7,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { addDays, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
 import { loadPickPrice, loadWaitFor } from "@/core/research/pick-price";
+import { loadNewPicks } from "@/core/research/picks";
 import { judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -90,6 +91,10 @@ describe("refreshing opportunity scores (D-073)", () => {
     const run = await refreshOpportunityScore(db, ALICE, securityId, later);
     expect(run!.verdict!.action).toBe("special_situation");
     expect((await loadPickPrice(db, ALICE, securityId, later))!.result).toEqual({ kind: "now" });
+    // The daily scoring made it a pick, so the morning's alerts say so; a week later it is no longer news.
+    expect(await loadNewPicks(db, ALICE, later)).toContainEqual(expect.objectContaining({ securityId, since: later, score: run!.total!.toFixed(0) }));
+    expect(await loadNewPicks(db, BOB, later)).toEqual([]);
+    expect((await loadNewPicks(db, ALICE, addDays(later, 8))).map((p) => p.securityId)).not.toContain(securityId);
   });
 
   it("finds the pick price on the day a valuation was saved with that day's own price", async () => {
