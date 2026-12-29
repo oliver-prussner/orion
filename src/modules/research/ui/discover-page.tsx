@@ -11,6 +11,7 @@ import type { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
 import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
+import { latestQuarterLine, loadLatestQuarters, type LatestQuarter } from "@/core/research/latest-quarter";
 import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/research/price-check";
 import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
@@ -117,7 +118,7 @@ async function Found({ db, userId, today }: PartProps) {
   const found = foundByOrion(signals, now);
   const ready = newCompanies.filter((c) => c.next.who === "ollie");
   const ids = found.map((s) => s.securityId);
-  const [securities, evidence, checks] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids)]);
+  const [securities, evidence, checks, quarters] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids), loadLatestQuarters(db, ids, today)]);
   return (
     <>
       {best && (
@@ -134,7 +135,7 @@ async function Found({ db, userId, today }: PartProps) {
           <LinkRow href="/research/waiting#ready-cases" tag={<Tag tone="attention">Decide</Tag>} title={ready.length === 1 ? "A new company is ready for you" : `${ready.length} new companies are ready for you`} detail={`${new Intl.ListFormat("en-GB").format(ready.map((c) => c.name))}. The whole case is written.`} />
         </List>
       )}
-      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} />
+      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} quarters={quarters} />
     </>
   );
 }
@@ -154,12 +155,14 @@ function FoundByOrion({
   stageOf,
   evidence,
   checks,
+  quarters,
 }: {
   signals: readonly IdeaSignal[];
   securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>;
   stageOf: ReadonlyMap<string, IdeaStage>;
   evidence: ReadonlyMap<string, DiscoveryEvidence>;
   checks: ReadonlyMap<string, PriceCheck>;
+  quarters: ReadonlyMap<string, LatestQuarter>;
 }) {
   const shown = signals.filter((s) => isOpenIdea(stageOf.get(s.securityId) ?? null));
   const closed = signals.length - shown.length;
@@ -173,6 +176,7 @@ function FoundByOrion({
           {shown.map((s) => {
             const sec = securities.get(s.securityId);
             const stage = stageOf.get(s.securityId);
+            const newest = latestQuarterLine(quarters.get(s.securityId));
             return (
               <li key={s.id} className="py-3.5 text-[0.9375rem] leading-snug">
                 <Link href={companyHref(s.securityId)} className="block">
@@ -183,6 +187,7 @@ function FoundByOrion({
                   </span>
                 </Link>
                 <p className="mt-1.5">{priceCheckLine(checks.get(s.securityId))}</p>
+                {newest && <p className="mt-1.5">{newest}</p>}
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <p className="pb-1">{s.summary}</p>

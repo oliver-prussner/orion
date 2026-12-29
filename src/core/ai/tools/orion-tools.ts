@@ -54,6 +54,7 @@ import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core
 import { SIGNAL_LABELS } from "@/core/research/signals";
 import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
+import { latestQuarterLine, loadLatestQuarters } from "@/core/research/latest-quarter";
 import { loadPriceChecks, priceCheckLine, researchOrder } from "@/core/research/price-check";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
 import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/research/evidence-gaps";
@@ -1134,16 +1135,18 @@ const listNewCompanies = defineTool({
   name: "list_new_companies",
   title: "New companies to research",
   description:
-    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); `researchFirst` is the order to start new ones in: those ollie asked for, then the found companies that earned most for their price last year, since a pick has to be good and cheap enough. Do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), how its newest quarter went against a year earlier for US companies (newestQuarter), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); `researchFirst` is the order to start new ones in: those ollie asked for, then the found companies that earned most for their price last year, since a pick has to be good and cheap enough, with those whose newest quarter turned down after the rest. Do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {
     const all = await loadNewCompanies(ctx.db, ctx.userId, ctx.now);
-    const checks = await loadPriceChecks(ctx.db, all.map((c) => c.securityId));
-    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), next, link: `${ctx.origin}/research/security/${securityId}` });
+    const ids = all.map((c) => c.securityId);
+    const [checks, quarters] = await Promise.all([loadPriceChecks(ctx.db, ids), loadLatestQuarters(ctx.db, ids, today(ctx))]);
+    const slowing = new Set(ids.filter((id) => quarters.get(id)?.turned === "down"));
+    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), newestQuarter: latestQuarterLine(quarters.get(securityId)), next, link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
-    const toResearch = researchOrder(forClaude.filter((c) => c.next.step === "research"), checks);
+    const toResearch = researchOrder(forClaude.filter((c) => c.next.step === "research"), checks, slowing);
     const doNext = forClaude.find((c) => c.next.step !== "research") ?? toResearch[0];
     return {
       count: all.length,

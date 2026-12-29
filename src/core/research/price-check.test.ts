@@ -34,6 +34,12 @@ describe("researchOrder", () => {
     expect(researchOrder(companies, checks).map((c) => c.securityId)).toEqual(["asked", "cheap", "thinCash", "dear", "loss", "unknown", "noCash", "note", "note2"]);
   });
 
+  it("puts found companies whose newest quarter turned down after the other found ones, never those ollie asked for (D-110)", () => {
+    const companies = [found("asked", "triaged"), found("cheap"), found("dear"), found("cheaper"), found("note", "spotted", false)];
+    const checks = new Map([["cheap", priced("10", "0.1")], ["cheaper", priced("5", "0.2")], ["dear", priced("50", "0.02")]]);
+    expect(researchOrder(companies, checks, new Set(["asked", "cheap", "cheaper"])).map((c) => c.securityId)).toEqual(["asked", "dear", "cheaper", "cheap", "note"]);
+  });
+
   it("keeps the search's order until prices are in", () => {
     expect(researchOrder([found("a"), found("b")], new Map()).map((c) => c.securityId)).toEqual(["a", "b"]);
   });
