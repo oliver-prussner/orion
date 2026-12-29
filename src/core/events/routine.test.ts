@@ -7,7 +7,7 @@ const sec = { id: "s1", ticker: "MUM", name: "MADE-UP MINING LIMITED", exchangeC
 const event = (id: string, title: string, source = FF, url = `https://example.com/${id}`) => ({ id, title, source, url, occurredOn: plainDate("2026-12-23"), securities: [sec] });
 
 describe("readMateriality", () => {
-  it.each(["MUM Cleansing Notice - A Person", "Application for quotation of securities - MUM", "Notification regarding unquoted securities - MUM", "Notice under Section 708A"])(
+  it.each(["MUM Cleansing Notice - A Person", "Application for quotation of securities - MUM", "Notification regarding unquoted securities - MUM", "Notice under Section 708A", "Update - Notification of buy-back - MUM"])(
     "treats %s as routine",
     (title) => expect(readMateriality(FF, title, "material")).toBe("info"),
   );
@@ -19,6 +19,7 @@ describe("readMateriality", () => {
 
   it("keeps raisings, deals and other sources as stored", () => {
     expect(readMateriality(FF, "Proposed issue of securities - MUM", "notable")).toBe("notable");
+    expect(readMateriality(FF, "Notification of buy-back - MUM", "notable")).toBe("notable");
     expect(readMateriality(FF, "Acquisition of Example Project", "material")).toBe("material");
     expect(readMateriality("manual", "Cleansing Notice", "material")).toBe("material");
   });

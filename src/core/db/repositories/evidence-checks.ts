@@ -67,7 +67,8 @@ export interface WaitingClaimCheck {
   readonly verdict: ClaimCheckVerdict;
   /** The claim's marker in the research, e.g. C3. */
   readonly ref: string;
-  readonly text: string;
+  /** Only for a claim that does not match its source: those are the ones to read one by one. */
+  readonly text: string | null;
   /** The research version's or, for a bear case's claim, the bear case's id. */
   readonly versionId: string;
   readonly securityId: string;
@@ -244,27 +245,33 @@ export function evidenceChecksRepository(db: Database, userId: string) {
      * version that a newer one has replaced: nothing rests on it any more.
      */
     async waitingClaimChecks(): Promise<WaitingClaimCheck[]> {
-      const waiting = await db.select({ claimId: claimChecks.claimId }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.status, "pending")));
-      const ids = [...new Set(waiting.map((w) => w.claimId))];
-      if (ids.length === 0) return [];
-      const [latest, reviews, inResearch, inBearCases, versions, cases] = await Promise.all([
-        repo.latestClaimChecks(ids),
-        repo.latestClaimReviews(ids),
+      // Today and Companies count these on every opening, and there can be thousands,
+      // so the database picks the claims and sends only what the list needs.
+      const open = db.select({ id: claimChecks.claimId }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.status, "pending")));
+      const [checks, reviews, inResearch, inBearCases, versions, cases] = await Promise.all([
         db
-          .select({ claimId: claims.id, text: claims.text, ref: claimLinks.ref, versionId: researchVersions.id, securityId: researchReports.securityId })
+          .selectDistinctOn([claimChecks.claimId], { claimId: claimChecks.claimId, id: claimChecks.id, verdict: claimChecks.verdict, status: claimChecks.status })
+          .from(claimChecks)
+          .where(and(eq(claimChecks.userId, userId), inArray(claimChecks.claimId, open), ne(claimChecks.status, "dismissed")))
+          .orderBy(claimChecks.claimId, desc(claimChecks.createdAt), desc(claimChecks.id)),
+        db
+          .selectDistinctOn([claimReviews.claimId], { claimId: claimReviews.claimId, verdict: claimReviews.verdict })
+          .from(claimReviews)
+          .where(and(eq(claimReviews.userId, userId), inArray(claimReviews.claimId, open)))
+          .orderBy(claimReviews.claimId, desc(claimReviews.reviewedAt), desc(claimReviews.id)),
+        db
+          .select({ claimId: claimLinks.claimId, ref: claimLinks.ref, versionId: researchVersions.id, securityId: researchReports.securityId })
           .from(claimLinks)
-          .innerJoin(claims, and(eq(claims.id, claimLinks.claimId), eq(claims.userId, userId)))
           .innerJoin(researchSections, eq(researchSections.id, claimLinks.researchSectionId))
           .innerJoin(researchVersions, eq(researchVersions.id, researchSections.versionId))
           .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
-          .where(and(eq(claimLinks.userId, userId), inArray(claimLinks.claimId, ids)))
+          .where(and(eq(claimLinks.userId, userId), inArray(claimLinks.claimId, open)))
           .orderBy(desc(researchVersions.versionNumber), claimLinks.ref),
         db
-          .select({ claimId: claims.id, text: claims.text, ref: bearCaseClaimLinks.ref, versionId: bearCases.id, securityId: bearCases.securityId })
+          .select({ claimId: bearCaseClaimLinks.claimId, ref: bearCaseClaimLinks.ref, versionId: bearCases.id, securityId: bearCases.securityId })
           .from(bearCaseClaimLinks)
-          .innerJoin(claims, and(eq(claims.id, bearCaseClaimLinks.claimId), eq(claims.userId, userId)))
           .innerJoin(bearCases, eq(bearCases.id, bearCaseClaimLinks.bearCaseId))
-          .where(and(eq(bearCaseClaimLinks.userId, userId), inArray(bearCaseClaimLinks.claimId, ids)))
+          .where(and(eq(bearCaseClaimLinks.userId, userId), inArray(bearCaseClaimLinks.claimId, open)))
           .orderBy(desc(bearCases.versionNumber), bearCaseClaimLinks.ref),
         db
           .select({ versionId: researchVersions.id, versionNumber: researchVersions.versionNumber, status: researchVersions.status, securityId: researchReports.securityId })
@@ -275,13 +282,19 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       ]);
       const replaced = new Set([versions, cases].flatMap((all) => all.filter((v) => isReplaced(v, all)).map((v) => v.versionId)));
       const places = [...inResearch.map((p) => ({ ...p, kind: "research" as const })), ...inBearCases.map((p) => ({ ...p, kind: "bear_case" as const }))];
-      return [...latestBy(places, (p) => p.claimId).values()].flatMap(({ claimId, ...place }) => {
+      const latest = new Map(checks.map((c) => [c.claimId, c]));
+      const verdicts = new Map(reviews.map((r) => [r.claimId, r.verdict]));
+      const waiting = [...latestBy(places, (p) => p.claimId).values()].flatMap(({ claimId, ...place }) => {
         if (replaced.has(place.versionId)) return [];
         const check = latest.get(claimId);
-        const verdict = reviews.get(claimId)?.verdict;
+        const verdict = verdicts.get(claimId);
         if (check?.status !== "pending" || (verdict && verdict !== "checked")) return [];
-        return [{ ...place, checkId: check.id, verdict: check.verdict }];
+        return [{ claimId, ...place, checkId: check.id, verdict: check.verdict }];
       });
+      const toRead = waiting.filter((w) => w.verdict !== "supported").map((w) => w.claimId);
+      const texts = toRead.length === 0 ? [] : await db.select({ id: claims.id, text: claims.text }).from(claims).where(and(eq(claims.userId, userId), inArray(claims.id, toRead)));
+      const textOf = new Map(texts.map((t) => [t.id, t.text]));
+      return waiting.map(({ claimId, ...w }) => ({ ...w, text: textOf.get(claimId) ?? null }));
     },
 
     /**

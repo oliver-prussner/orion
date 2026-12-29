@@ -4,6 +4,8 @@ import { Approval } from "@/lib/ui/approval";
 import { Folded } from "@/lib/ui/folded";
 import { acceptMatchingChecksAction } from "./evidence-actions";
 
+const words = (n: number) => n.toLocaleString("en-AU");
+
 /** Claims Claude read against their sources: one press for those that match, a link for each that does not (D-091). */
 export function ClaimChecksWaiting({ checks, labels }: { checks: readonly WaitingClaimCheck[]; labels: ReadonlyMap<string, string> }) {
   const label = (securityId: string) => labels.get(securityId) ?? "Unknown security";
@@ -22,10 +24,10 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
       {n > 0 && (
         <Approval
           tag="Decide"
-          title={n === 1 ? "One research claim matches its source" : `${n} research claims match their sources`}
-          label={n === 1 ? "Accept it" : `Accept all ${n}`}
+          title={n === 1 ? "One research claim matches its source" : `${words(n)} research claims match their sources`}
+          label={n === 1 ? "Accept it" : `Accept all ${words(n)}`}
           doneLabel="Accepted"
-          doneText={n === 1 ? "Claim marked as checked." : `${n} claims marked as checked.`}
+          doneText={n === 1 ? "Claim marked as checked." : `${words(n)} claims marked as checked.`}
           action={acceptMatchingChecksAction}
           fields={{ checkIds: matching.map((c) => c.checkId).join(",") }}
         >
@@ -49,7 +51,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
       )}
       {others.length > 0 && (
         <div className="card flex flex-col gap-2 p-4 text-[0.9375rem]">
-          <p className="font-semibold">{others.length === 1 ? "One claim does not match its source" : `${others.length} claims do not match their sources`}</p>
+          <p className="font-semibold">{others.length === 1 ? "One claim does not match its source" : `${words(others.length)} claims do not match their sources`}</p>
           <Folded
             label="Claims that do not match"
             shown={5}
