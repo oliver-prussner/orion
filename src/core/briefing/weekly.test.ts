@@ -159,7 +159,7 @@ describe("weeklyBriefing", () => {
     const summary = (total: number, title: string) => ({
       total,
       byLabel: { fact: total, guidance: 0, estimate: 0, speculation: 0 },
-      highlights: [{ id: "x", securityId: "aaa", kind: "event" as const, date: "2027-03-10", recordedAt: new Date("2027-03-10T00:00:00Z"), title, detail: null, label: "fact" as const, source: "Example", url: null, important: true }],
+      highlights: [{ id: "x", securityId: "aaa", kind: "event" as const, date: "2027-03-10", recordedAt: new Date("2027-03-10T00:00:00Z"), title, detail: null, label: "fact" as const, source: "Example", url: null, important: true, routine: false }],
     });
     const b = weeklyBriefing({
       ...base,

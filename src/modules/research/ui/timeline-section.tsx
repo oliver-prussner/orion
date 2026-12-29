@@ -1,4 +1,4 @@
-import { savedDay, shortDate } from "@/lib/ui/dates";
+import { datesInWords, savedDay, shortDate } from "@/lib/ui/dates";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Section, Tag } from "@/lib/ui/kit";
 import type { getDb } from "@/core/db/server";
@@ -22,11 +22,14 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
   const fresh = new Set(t.fresh.map((i) => i.id));
   const summary = sinceSummary(t.fresh);
   const urgent = summary.highlights.filter((i) => i.important);
-  const shown = t.items.slice(0, SHOWN);
+  const changes = t.items.filter((i) => !i.routine);
+  const shown = changes.slice(0, SHOWN);
+  const paperwork = t.items.filter((i) => i.routine);
+  const row = (i: TimelineItem) => <Change key={i.id} item={i} isNew={!i.routine && fresh.has(i.id)} today={today} />;
 
   return (
     <Section title="What changed" id="what-changed">
-      {shown.length === 0 ? (
+      {t.items.length === 0 ? (
         <Empty>Nothing recorded about this company yet.</Empty>
       ) : (
         <div className="flex flex-col gap-3">
@@ -41,7 +44,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
               )}
               {urgent.map((i) => (
                 <p key={i.id} className="text-attention">
-                  Needs attention: {i.title}
+                  Needs attention: {datesInWords(i.title, today)}
                 </p>
               ))}
             </div>
@@ -54,8 +57,18 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
               </form>
             )}
           </div>
-          <Folded label="Timeline" shown={3} items={shown.map((i) => <Change key={i.id} item={i} isNew={fresh.has(i.id)} today={today} />)} />
-          {t.items.length > SHOWN && <p className="text-sm text-muted">{t.items.length - SHOWN} older changes not shown.</p>}
+          {shown.length > 0 && <Folded label="Timeline" shown={3} items={shown.map(row)} />}
+          {changes.length > SHOWN && <p className="text-sm text-muted">{changes.length - SHOWN} older changes not shown.</p>}
+          {paperwork.length > 0 && (
+            <details>
+              <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">
+                {paperwork.length} routine notice{paperwork.length === 1 ? "" : "s"}
+              </summary>
+              <p className="mb-2 px-1 text-sm text-muted">Share awards, tax withholding and forms that say nothing new about the company.</p>
+              <Folded label="Routine notices" shown={10} items={paperwork.slice(0, SHOWN).map(row)} />
+              {paperwork.length > SHOWN && <p className="mt-2 px-1 text-sm text-muted">These are the newest {SHOWN}.</p>}
+            </details>
+          )}
         </div>
       )}
     </Section>
@@ -67,8 +80,8 @@ function Change({ item: i, isNew, today }: { item: TimelineItem; isNew: boolean;
     <li className="flex items-start gap-3 py-3 text-[0.9375rem] leading-snug">
       <Tag tone={i.label === "fact" ? "info" : "plain"}>{KNOWLEDGE_LABELS[i.label]}</Tag>
       <div className="min-w-0 flex-1">
-        <p className="font-semibold">{i.title}</p>
-        {i.detail && <p className="mt-0.5 line-clamp-2 text-[0.84375rem] text-muted">{i.detail}</p>}
+        <p className="font-semibold">{datesInWords(i.title, today)}</p>
+        {i.detail && <p className="mt-0.5 line-clamp-2 text-[0.84375rem] text-muted">{datesInWords(i.detail, today)}</p>}
         <p className="mt-0.5 text-[0.84375rem] text-muted">
           {isNew && <span className="font-semibold text-foreground">New · </span>}
           {shortDate(i.date, today)} ·{" "}

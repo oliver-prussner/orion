@@ -1,4 +1,4 @@
-import { readableTitle } from "@/core/events/routine";
+import { isPaperwork, readableTitle } from "@/core/events/routine";
 import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
@@ -58,6 +58,8 @@ export interface TimelineItem {
   readonly url: string | null;
   /** A material event, a failed indicator, a missed promise or a claim found out of date or in conflict. */
   readonly important: boolean;
+  /** Paperwork, such as a share award or a cleansing notice: listed, but apart from what matters and not counted as new. */
+  readonly routine: boolean;
 }
 
 const KIND_NAMES: Record<string, string> = {
@@ -100,6 +102,7 @@ function eventItem(e: OrionEvent, securityId: string): TimelineItem {
     source: e.manual ? (e.sourceDescription ?? "Entered by hand") : eventSourceName(e.source, e.details),
     url: e.url,
     important: e.materiality === "material",
+    routine: isPaperwork(e),
   };
 }
 
@@ -116,10 +119,12 @@ function indicatorLabel(pillars: unknown, key: string): string {
 export const BIG_DAILY_MOVE = "0.1";
 /** From this size a daily move is flagged as needing attention. */
 const VERY_BIG_DAILY_MOVE = "0.15";
+/** From this size it may be a split rather than news: a 5-for-4 split, the smallest usual one, shows as a fall of 20%. */
+const MAYBE_A_SPLIT = "0.2";
 
 /** Big one-day price moves from stored closes (each security's own currency), as facts. */
-function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>): TimelineItem[] {
-  const out: TimelineItem[] = [];
+function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>): Omit<TimelineItem, "routine">[] {
+  const out: Omit<TimelineItem, "routine">[] = [];
   const bySecurity = new Map<string, StoredClose[]>();
   for (const c of closes) {
     if (!wanted.has(c.securityId)) continue;
@@ -144,9 +149,9 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
         // Closes arrive after the market day; count the move as known at the end of that day.
         recordedAt: new Date(`${cur.date}T23:59:59Z`),
         title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day, from ${cur.currency} ${priceText(prev.close)} to ${priceText(cur.close)}`,
-        detail: "A split, consolidation or capital return also shows as a big move; check the announcements.",
+        detail: move.abs().greaterThanOrEqualTo(MAYBE_A_SPLIT) ? "A split, consolidation or capital return also shows as a big move; check the announcements." : null,
         label: "fact",
-        source: `Stored daily closes (${cur.provider})`,
+        source: `Daily closing prices (${cur.provider === "eodhd" ? "EODHD" : cur.provider})`,
         url: null,
         important: move.abs().greaterThanOrEqualTo(toDecimal(VERY_BIG_DAILY_MOVE)),
       });
@@ -155,17 +160,28 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
   return out;
 }
 
+/** One score a day of each kind: the last one saved, compared with the score before that day. */
+function lastOfDay(scores: TimelineRows["scores"]): TimelineRows["scores"] {
+  const days = new Map<string, TimelineRows["scores"][number]>();
+  for (const r of [...scores].sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())) {
+    const key = `${r.securityId}|${r.kind}|${r.asOf}`;
+    const first = days.get(key);
+    days.set(key, first ? { ...r, previousTotal: first.previousTotal } : r);
+  }
+  return [...days.values()];
+}
+
 /** Every change for the given securities, newest first (ties by kind and id, so the order is stable). */
 export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows, securityIds: readonly string[], closes: readonly StoredClose[] = []): TimelineItem[] {
   const wanted = new Set(securityIds);
-  const items: TimelineItem[] = priceItems(closes, wanted);
+  const items: (Omit<TimelineItem, "routine"> & { readonly routine?: boolean })[] = priceItems(closes, wanted);
 
   for (const e of events) {
     if (e.status !== "active") continue;
     for (const s of e.securities) if (wanted.has(s.id)) items.push(eventItem(e, s.id));
   }
 
-  for (const r of rows.scores) {
+  for (const r of lastOfDay(rows.scores)) {
     const name = r.kind === "quality" ? "Quality" : "Opportunity";
     const now = r.total ?? "not enough evidence yet";
     items.push({
@@ -296,7 +312,10 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
     });
   }
 
-  return items.filter((i) => wanted.has(i.securityId)).sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id)));
+  return items
+    .filter((i) => wanted.has(i.securityId))
+    .map((i) => ({ ...i, routine: i.routine ?? false }))
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : b.recordedAt.getTime() - a.recordedAt.getTime() || a.id.localeCompare(b.id)));
 }
 
 /** Items Orion recorded after `seenAt`; every item when the timeline was never marked as read. */
@@ -311,8 +330,9 @@ export interface SinceSummary {
   readonly highlights: readonly TimelineItem[];
 }
 
-/** A short "since you last looked" summary of new items. */
-export function sinceSummary(items: readonly TimelineItem[], limit = 3): SinceSummary {
+/** A short "since you last looked" summary of new items, paperwork left out. */
+export function sinceSummary(fresh: readonly TimelineItem[], limit = 3): SinceSummary {
+  const items = fresh.filter((i) => !i.routine);
   const byLabel: Record<KnowledgeLabel, number> = { fact: 0, guidance: 0, estimate: 0, speculation: 0 };
   for (const i of items) byLabel[i.label] += 1;
   const highlights = [...items].sort((a, b) => Number(b.important) - Number(a.important)).slice(0, limit);

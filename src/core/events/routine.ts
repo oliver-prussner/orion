@@ -26,6 +26,18 @@ export function readMateriality(source: string, title: string, stored: Materiali
   return stored;
 }
 
+/** Insider forms with nothing bought or sold on the market: share awards, option exercises, tax withholding and director notices without a trade. */
+const NO_TRADE = /(grant, option exercise or tax withholding only|director's interest changed without a trade on market)$/i;
+
+/** A report compared with last year's and found worded much the same, with no new warning. */
+const SAME_WORDING = /^10-[KQ] wording changed little or as usual from a year earlier \([^)]*\)$/;
+
+/** Whether an event is only paperwork: lists fold it away so it does not bury what matters. */
+export function isPaperwork(e: Pick<OrionEvent, "source" | "title" | "materiality" | "kind">): boolean {
+  if (e.materiality === "material") return false;
+  return (e.source === ASX_ANNOUNCEMENTS && PAPERWORK.test(e.title)) || (e.kind === "filing" && SAME_WORDING.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
+}
+
 /** SEC gives insiders in capitals, surname first: "SMITH ANNA J" reads "Smith Anna J". */
 function readableOwner(title: string, details: OrionEvent["details"]): string {
   const insider = details.insider;
@@ -34,10 +46,20 @@ function readableOwner(title: string, details: OrionEvent["details"]): string {
   return title.replace(owner, () => owner.replace(/[A-Z]+/g, (w) => `${w[0]}${w.slice(1).toLowerCase()}`));
 }
 
+/** A report's wording check with the warning first: the phrase that is new matters more than how much of the text is the same. */
+function readableWording(title: string): string {
+  const [, form, changed, shared, note] = /^(10-[KQ]) wording changed (a lot|little or as usual) from a year earlier \(([^)]*)\)(?:; (.+))?$/.exec(title) ?? [];
+  if (!form) return title;
+  const how = changed === "a lot" ? "reworded far more than usual" : "worded much like a year earlier";
+  const phrases = note?.startsWith("new this year: ") ? note.slice("new this year: ".length) : null;
+  if (phrases) return `${form} now mentions ${phrases}, which the one a year earlier did not${changed === "a lot" ? `. It was also ${how} (${shared})` : ""}`;
+  return `${form} ${how} (${shared})${note ? `; ${note}` : ""}`;
+}
+
 /** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...". */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details">): string {
   const form = typeof e.details.form === "string" ? e.details.form : null;
-  const title = readableOwner(e.title, e.details);
+  const title = readableWording(readableOwner(e.title, e.details));
   return form && /^\d/.test(form) && title.startsWith(`${form}:`) ? `Form ${title}` : title;
 }
 

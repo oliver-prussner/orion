@@ -89,13 +89,32 @@ describe("buildTimeline", () => {
     expect(labelCounts({ fact: 2, guidance: 1, estimate: 0, speculation: 3 })).toBe("2 facts, 1 guidance item, 3 speculative items");
   });
 
+  it("keeps one score a day and sets paperwork apart", () => {
+    const score = (id: string, asOf: string, total: string, previousTotal: string | null, at: string) => ({ id, securityId: S, kind: "opportunity" as const, asOf, total, previousTotal, grade: "B", createdAt: new Date(at) });
+    const scores = [score("s3", "2026-11-04", "37.0", "33.3", "2026-11-04T09:00:00Z"), score("s2", "2026-11-04", "33.3", "30.0", "2026-11-04T01:00:00Z"), score("s1", "2026-11-03", "30.0", null, "2026-11-03T01:00:00Z")];
+    expect(buildTimeline([], { ...empty, scores }, [S]).map((i) => i.title)).toEqual(["Opportunity score 37.0 (was 30.0)", "Opportunity score 30.0"]);
+
+    const info = "info" as OrionEvent["materiality"];
+    const items = buildTimeline(
+      [
+        event("a", { kind: "insider_trade", source: "sec-edgar", details: { form: "4" }, materiality: info, title: "4: Doe Jane (director) grant, option exercise or tax withholding only" }),
+        event("b", { kind: "insider_trade", source: "sec-edgar", details: { form: "4" }, materiality: info, title: "4: Doe Jane (director) sold 10 shares under a 10b5-1 plan" }),
+        event("c", { materiality: info, title: "Cleansing Notice" }),
+      ],
+      empty,
+      [S],
+    );
+    expect(items.filter((i) => i.routine).map((i) => i.id)).toEqual(["event:a", "event:c"]);
+    expect(sinceSummary(items).total).toBe(1);
+  });
+
   it("adds one-day price moves of 10% or more as facts, per currency", () => {
     const c = (date: string, close: string, currency = "AUD") => ({ securityId: S, date: plainDate(date), close: toDecimal(close), currency: currency as never, provider: "eodhd" });
     // 1.00 -> 1.12 (+12%), 1.12 -> 1.10 (-1.8%), 1.10 -> 0.88 (-20%), then a currency change is skipped.
     const items = buildTimeline([], empty, [S], [c("2026-11-04", "1.12"), c("2026-11-03", "1.00"), c("2026-11-05", "1.10"), c("2026-11-06", "0.88"), c("2026-11-07", "5", "USD")]);
     expect(items.map((i) => [i.date, i.title, i.label, i.source, i.important])).toEqual([
-      ["2026-11-06", "Price down 20.0% in a day, from AUD 1.10 to 0.88", "fact", "Stored daily closes (eodhd)", true],
-      ["2026-11-04", "Price up 12.0% in a day, from AUD 1.00 to 1.12", "fact", "Stored daily closes (eodhd)", false],
+      ["2026-11-06", "Price down 20.0% in a day, from AUD 1.10 to 0.88", "fact", "Daily closing prices (EODHD)", true],
+      ["2026-11-04", "Price up 12.0% in a day, from AUD 1.00 to 1.12", "fact", "Daily closing prices (EODHD)", false],
     ]);
   });
 });
