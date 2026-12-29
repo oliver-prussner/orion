@@ -2,7 +2,7 @@ import { businessProfit } from "../business-profit";
 import { freeCashFlow } from "../cash-flow";
 import { daysBetween, type PlainDate } from "../dates";
 import { toDecimal, type Decimal } from "../decimal";
-import { cagr, computeRatios, type ReportedPeriod, type RatioValue } from "../ratios";
+import { cagr, computeRatios, returnOnCapitalForScore, type ReportedPeriod } from "../ratios";
 import { looksLikeSplit } from "../share-split";
 import type { InputEvidence, SubFactorInput } from "./types";
 
@@ -28,12 +28,6 @@ export interface MetricInputs {
   readonly gaps: Readonly<Record<string, string>>;
 }
 
-const ratioSeries = (ratios: readonly RatioValue[], metric: string, ends: readonly PlainDate[]): { end: PlainDate; value: Decimal }[] =>
-  ends.flatMap((end) => {
-    const r = ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === end);
-    return r && r.value !== null ? [{ end, value: r.value }] : [];
-  });
-
 const mean = (xs: readonly Decimal[]) => xs.reduce((s, x) => s.plus(x), toDecimal(0)).dividedBy(xs.length);
 const sampleSd = (xs: readonly Decimal[]) => {
   const m = mean(xs);
@@ -42,6 +36,8 @@ const sampleSd = (xs: readonly Decimal[]) => {
 
 /** Interest cover given to a profitable company with no borrowings and no interest: the top anchor of every template that scores it, since there is nothing to cover (D-075). */
 export const NO_INTEREST_COVER = "12";
+
+const ROIC_NOTE = "capital counted as at least a tenth of sales, and each year's return as no more than 50%";
 
 /** Net debt to EBITDA given to a company that owes more than its cash and earns nothing to pay it with: past the bottom anchor of every template that scores it (D-105). */
 export const DEBT_WITHOUT_EARNINGS = "12";
@@ -68,11 +64,14 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     inputs[key] = { kind: "metric", value, evidence: evidence(end, period) };
   };
 
-  const roic = ratioSeries(ratios, "roic", last5);
+  const roic = annual.slice(-5).flatMap((p) => { const r = returnOnCapitalForScore(annual, p); return r ? [{ end: p.periodEnd, ...r }] : []; });
   if (roic.length >= 3) {
     const span = `${label(roic[0]!.end)} to ${label(roic.at(-1)!.end)}`;
     put("roic_5y", mean(roic.map((r) => r.value)), roic.at(-1)!.end, span);
     put("roic_stability", sampleSd(roic.map((r) => r.value)), roic.at(-1)!.end, span);
+    if (roic.some((r) => r.adjusted)) {
+      for (const key of ["roic_5y", "roic_stability"]) inputs[key] = { ...inputs[key]!, evidence: { ...inputs[key]!.evidence, source: `${from.source}: ${ROIC_NOTE}` } };
+    }
   } else {
     // The newest year without one says what to look for, e.g. a borrowings line; the first year stored never has one, for want of a year before it.
     const why = [...last5].reverse().flatMap((end) => ratios.find((x) => x.metric === "roic" && x.fiscalPeriodEnd === end)?.reason ?? []).find((r) => !r.startsWith("No prior-year"));

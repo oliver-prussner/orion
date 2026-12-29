@@ -13,6 +13,7 @@ import type {
   StatementType,
 } from "../types";
 import { validateStatements } from "../validation";
+import { saysNoBorrowings, type DebtFact } from "./sec-no-debt";
 
 /**
  * US annual financial statements from SEC EDGAR XBRL "company facts". Free, no
@@ -49,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T16:20:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T20:35:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -132,6 +133,10 @@ const CASH_TOTAL_LABEL = "Cash, from the cash flow statement (may hold some rest
 const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
 const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
 
+const PRETAX_WORKED_OUT_LABEL = "Income before income taxes (worked out by Orion from the parts the company gives)";
+
+const NO_BORROWINGS_LABEL = "None reported (nothing in the accounts points to borrowings)";
+
 /** Tags for write-downs of a company's own assets (D-107). One can be the total of others, so only the largest is read. */
 const IMPAIRMENT_TAGS = [
   "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss", "AssetImpairmentCharges", "ImpairmentOfLongLivedAssetsHeldForUse", "ImpairmentOfIntangibleAssetsExcludingGoodwill",
@@ -143,6 +148,11 @@ const LONG_TERM_DEBT_PARTS = [
   "ConvertibleLongTermNotesPayable", "ConvertibleNotesPayableNoncurrent", "ConvertibleDebtNoncurrent", "SeniorLongTermNotes", "LongTermNotesPayable", "LongTermNotesAndLoans", "LongTermLoansPayable",
   "LongTermLoansFromBank", "LongTermLineOfCredit", "SecuredLongTermDebt", "UnsecuredLongTermDebt", "OtherLongTermDebtNoncurrent",
 ] as const;
+
+/** Every SEC tag read for these lines, for the checks in scripts/backtest. */
+export function secLineTags(codes: readonly StandardLineCode[]): string[] {
+  return [...new Set([...SEC_LINES.filter((l) => codes.includes(l.code)).flatMap((l) => l.concepts.flat()), ...(codes.includes("long_term_debt") ? ["LongTermDebt", ...LONG_TERM_DEBT_PARTS] : [])])];
+}
 
 const fact = z.object({
   start: z.string().optional(),
@@ -189,6 +199,16 @@ function fiscalYearLabels(facts: readonly Fact[]): Map<string, string> {
     if (fy !== null) labels.set(end, `FY${fy}`);
   }
   return labels;
+}
+
+/** Every US dollar figure for one year, whichever report gives it: balances at its end and totals over it. */
+function* yearFacts(gaap: Record<string, { units: Record<string, Fact[]> }>, end: string): Generator<DebtFact> {
+  for (const [tag, { units }] of Object.entries(gaap)) {
+    for (const f of units.USD ?? []) {
+      if (f.end !== end) continue;
+      if (f.start === undefined || daysBetween(plainDate(f.start), plainDate(f.end)) >= ANNUAL_MIN_DAYS) yield { tag, start: f.start, end, val: f.val };
+    }
+  }
 }
 
 export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialStatement[] {
@@ -257,6 +277,16 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (depreciation && before && largest.greaterThan(before.times("0.3")) && depreciation.greaterThanOrEqualTo(before.plus(largest).times("0.9"))) continue;
     period.items.set("impairment", { label: SEC_LINES.find((l) => l.code === "impairment")!.label, code: "impairment", value: largest });
   }
+  // One in twenty gives the profit after tax and the tax, but not the profit before it (D-148).
+  for (const [end, period] of periods.get("income") ?? []) {
+    const at = (tag: string) => filed(tag, "income", end);
+    if (period.items.has("pretax_income")) continue;
+    const [home, abroad] = [at("IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"), at("IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign")];
+    const tax = period.items.get("income_tax")?.value;
+    const after = at("IncomeLossFromContinuingOperations") ?? (at("ProfitLoss") ?? at("NetIncomeLoss"))?.minus(at("IncomeLossFromDiscontinuedOperationsNetOfTax") ?? 0);
+    const value = home && abroad ? home.plus(abroad) : after && tax ? after.plus(tax) : null;
+    if (value) period.items.set("pretax_income", { label: PRETAX_WORKED_OUT_LABEL, code: "pretax_income", value });
+  }
   // Most give interest expense only inside a net figure, but nearly all say what interest they paid (D-103).
   for (const [end, period] of periods.get("income") ?? []) {
     if (period.items.has("interest_expense")) continue;
@@ -282,6 +312,14 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     // More than everything due after a year means the tag counts something else.
     if (liabilities && dueSoon && parts[0]!.greaterThan(liabilities.minus(dueSoon))) continue;
     period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: parts[0]! });
+  }
+
+  // A company with no borrowings mostly gives no line for them. Banks and insurers, which have no current liabilities, are left out.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const assets = period.items.get("total_assets")?.value;
+    if (period.items.has("current_debt") || period.items.has("long_term_debt") || !assets || !period.items.has("current_liabilities") || !periods.get("cash_flow")?.has(end)) continue;
+    if (!saysNoBorrowings(yearFacts(gaap, end), assets)) continue;
+    for (const code of ["current_debt", "long_term_debt"] as const) period.items.set(code, { label: NO_BORROWINGS_LABEL, code, value: toDecimal(0) });
   }
 
   // Software a company builds or buys is often its own line (D-095). It counts only when capital expenditure is
