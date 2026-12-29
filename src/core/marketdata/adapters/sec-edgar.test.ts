@@ -114,6 +114,18 @@ describe("parseSecCompanyFacts", () => {
     expect(revenue({ RevenueFromContractWithCustomerIncludingAssessedTax: [fact(...y2025, 70)] })).toEqual(["70"]);
   });
 
+  it("works out long-term debt from the total when only that is given", () => {
+    const fact = (val: number) => [{ end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
+    const balance = (tags: Record<string, number>) =>
+      values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ Assets: 900, ...tags }).map(([tag, v]) => [tag, { units: { USD: fact(v) } }])) } }) }).find((s) => s.type === "balance_sheet"));
+    // 500 in all, 40 of it due within a year.
+    expect(balance({ LongTermDebt: 500, LongTermDebtCurrent: 40 })).toMatchObject({ long_term_debt: "460", current_debt: "40" });
+    expect(balance({ LongTermDebt: 500 }).long_term_debt).toBe("500");
+    expect(balance({ LongTermDebt: 500, LongTermDebtNoncurrent: 470 }).long_term_debt).toBe("470");
+    // The two do not fit together, so nothing is guessed.
+    expect(balance({ LongTermDebt: 30, LongTermDebtCurrent: 40 }).long_term_debt).toBeUndefined();
+  });
+
   it("rejects a response of the wrong shape", () => {
     expect(() => parseSecCompanyFacts({ body: '{"message":"Not found"}' })).toThrow(ProviderError);
   });

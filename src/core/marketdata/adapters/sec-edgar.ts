@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-28T22:00:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T03:00:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -66,7 +66,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
     ],
   },
   { statement: "income", code: "income_tax", label: "Income taxes", concepts: ["IncomeTaxExpenseBenefit"] },
-  { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss"] },
+  { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss", "ProfitLoss"] },
   { statement: "income", code: "diluted_shares", label: "Diluted weighted average shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], unit: "shares" },
   { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
   { statement: "balance_sheet", code: "current_assets", label: "Total current assets", concepts: ["AssetsCurrent"] },
@@ -90,7 +90,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
     label: "Shareholders' equity",
     concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   },
-  { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities"] },
+  { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] },
   {
     statement: "cash_flow",
     code: "depreciation_amortization",
@@ -103,7 +103,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
       ["Depreciation", "AmortizationOfIntangibleAssets"],
     ],
   },
-  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"] },
+  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
 
@@ -196,15 +196,23 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     }
   }
 
+  const filed = (tag: string, end: string) => {
+    const facts = annualFacts(tag).filter((f) => f.end === end);
+    return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
+  };
   // A company can file two revenue tags for a year; the total is not always the first (D-078).
   for (const [end, period] of periods.get("income") ?? []) {
-    const filed = (tag: string) => {
-      const facts = annualFacts(tag).filter((f) => f.end === end);
-      return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
-    };
-    const tag = totalRevenueTag(filed);
+    const tag = totalRevenueTag((x) => filed(x, end));
     const item = period.items.get("revenue");
-    if (tag && item) period.items.set("revenue", { ...item, value: filed(tag)! });
+    if (tag && item) period.items.set("revenue", { ...item, value: filed(tag, end)! });
+  }
+  // Some give long-term debt only with the part due within a year in it (D-081). That part is current debt, so it comes off.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const total = filed("LongTermDebt", end);
+    if (!total || period.items.has("long_term_debt")) continue;
+    const dueWithinYear = filed("LongTermDebtCurrent", end) ?? filed("LongTermDebtAndCapitalLeaseObligationsCurrent", end) ?? toDecimal(0);
+    if (dueWithinYear.greaterThan(total)) continue;
+    period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: total.minus(dueWithinYear) });
   }
 
   const statements: FinancialStatement[] = [];
