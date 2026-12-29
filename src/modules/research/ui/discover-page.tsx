@@ -146,7 +146,7 @@ function FoundByOrion({
     <Section title="Found by Orion" id="found-by-orion">
       <p className="mb-3 text-[0.9375rem] text-muted">Companies that looked best on their last two years of figures. It is a first look, not a quality score: no price, valuation or judgement is in it.</p>
       {signals.length === 0 ? (
-        <Empty>Nothing found yet. Orion looks each morning until it finds its first companies, then on the first Saturday of each month.</Empty>
+        <Empty>Nothing found yet. Orion looks each morning until it finds its first companies, then on the first Saturday of each month and whenever most of them have been researched.</Empty>
       ) : (
         <ol aria-label="Found by Orion" className="card divide-y divide-border px-4 empty:hidden">
           {shown.map((s) => {
