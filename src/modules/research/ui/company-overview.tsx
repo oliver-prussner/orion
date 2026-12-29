@@ -3,6 +3,7 @@ import Link from "next/link";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { ReportListItem } from "@/core/db/repositories/research";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
@@ -18,7 +19,7 @@ import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Halves, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
 import { opening, priceWords } from "../services/company-overview";
-import { loadProposedScores } from "../services/proposed-scores";
+import { loadProposedScores } from "@/core/research/proposed-scores";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -46,7 +47,8 @@ export async function CompanyHeader({
   name: string;
   today: PlainDate;
 }) {
-  const [closes, snapshot] = await Promise.all([recentCloses(db, security.id, today), portfolioSnapshot(db, userId, today)]);
+  const [closes, snapshot, sectors] = await Promise.all([recentCloses(db, security.id, today), portfolioSnapshot(db, userId, today), sectorsRepository(db, userId).forSecurities([security.id])]);
+  const sector = sectors.get(security.id);
   const last = closes.at(-1);
   // The close a week before the last one, or the nearest earlier one.
   const weekAgo = last && closes.findLast((c) => c.date <= addDays(last.date, -7) && c.currency === last.currency);
@@ -62,6 +64,7 @@ export async function CompanyHeader({
         </h1>
         <p className="mt-1 text-[0.9375rem] text-muted">
           {security.exchangeCode}: {security.ticker}
+          {sector && ` · ${sector}`}
           {!units.isZero() && <span className="block">You own {groupDigits(units, units.decimalPlaces())} shares</span>}
         </p>
       </div>

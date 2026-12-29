@@ -1,7 +1,7 @@
 import { computeScore, OPPORTUNITY_CURRENT, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
 import { verdictFor, type OpportunityGatesInput } from "@/core/research/opportunity-facts";
 import { ONCE_GIVEN_KEYS, OPPORTUNITY_MEASURED_KEYS, type OpportunityFacts } from "@/core/research/opportunity-inputs";
-import { addFormInputs, describeTemplate, type Judgement, type ManualMetric, type TemplateDescription } from "./quality-score";
+import { addFormInputs, describeTemplate, type Judgement, type ManualMetric, type TemplateDescription } from "@/core/research/quality-score";
 
 export { loadOpportunityFacts } from "@/core/research/opportunity-facts";
 
