@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { shortDate } from "@/lib/ui/dates";
 
 /** Pieces shared by the long reads: the report, the case against and the debate. */
 
@@ -76,8 +75,7 @@ export function WaitingCard({ id, title, children }: { id: string; title: string
   );
 }
 
-/** "28 Dec 2026": a date in a document always carries its year. */
-export const fullDate = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
+export { fullDate } from "@/lib/ui/dates";
 
 /** A thin bar in parts, each a share of the whole. Decorative: the same figures are written beside it. */
 export function PartsBar({ parts }: { parts: readonly { share: number; tone: "good" | "bad" | "plain" }[] }) {

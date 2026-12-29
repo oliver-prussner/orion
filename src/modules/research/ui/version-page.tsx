@@ -251,8 +251,8 @@ function VersionView({
               </a>
               <span className="mt-0.5 block text-[0.84375rem] text-muted">
                 {s.publisher}
-                {s.publishedOn ? `, published ${s.publishedOn}` : ""}
-                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {s.retrievedAt.toISOString().slice(0, 10)}
+                {s.publishedOn ? `, published ${fullDate(s.publishedOn)}` : ""}
+                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {fullDate(s.retrievedAt.toISOString().slice(0, 10))}
               </span>
               <SourceCheckNote check={sourceChecks.get(s.id)} />
             </li>

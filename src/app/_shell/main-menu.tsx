@@ -63,6 +63,8 @@ export function SideMenu() {
   const pathname = usePathname();
   if (hidesMenu(pathname)) return null;
   const active = activePlace(pathname);
+  // The side menu also lists what a phone keeps under More: only one line is ever marked.
+  const listed = MORE.some((g) => g.links.some((l) => pathname === l.href || pathname.startsWith(`${l.href}/`)));
   const item = (on: boolean) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? "bg-surface font-semibold text-foreground" : "font-medium text-muted hover:bg-surface hover:text-foreground"}`;
   return (
     <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-border bg-card px-3 py-6 md:block">
@@ -71,7 +73,7 @@ export function SideMenu() {
       </Link>
       <nav aria-label="Main" className="flex flex-col gap-0.5">
         {PLACES.filter((p) => p.id !== "more").map((p) => (
-          <Link key={p.id} href={p.href} aria-current={p.id === active ? "page" : undefined} className={item(p.id === active)}>
+          <Link key={p.id} href={p.href} aria-current={p.id === active && !listed ? "page" : undefined} className={item(p.id === active && !listed)}>
             <Icon id={p.id} />
             {p.label}
           </Link>

@@ -6,7 +6,7 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 
 test("the proof-of-value page lists the four counted measures and the judgement measure", async ({ page }) => {
   await page.goto("/research");
-  await expect(page.getByRole("link", { name: "Proof of value" })).toHaveAttribute("href", "/research/proof-gate");
+  await expect(page.getByRole("link", { name: "Is Orion worth paying for?" })).toHaveAttribute("href", "/research/proof-gate");
   await page.goto("/research/proof-gate");
   await expect(page.getByRole("heading", { name: "Is Orion worth paying for?" })).toBeVisible();
   await expect(page.getByText(/It runs from 19 Dec 2026 to 19 Mar 2027/)).toBeVisible();

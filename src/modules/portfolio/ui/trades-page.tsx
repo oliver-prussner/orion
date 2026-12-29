@@ -7,7 +7,8 @@ import { securityMasterRepository, type SecurityRow } from "@/core/db/repositori
 import { databaseConfigured } from "@/core/db/server";
 import { LedgerError, toDecimal } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
-import { shortDate } from "@/lib/ui/dates";
+import { fullDate } from "@/lib/ui/dates";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, PageTitle } from "@/lib/ui/kit";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -157,7 +158,7 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
   const ticker = (id: string) => securities.get(id)?.ticker ?? "?";
   const row = (t: TransactionRow) => {
     const detail = [
-      shortDate(t.tradeDate, "").concat(` ${t.tradeDate.slice(0, 4)}`),
+      fullDate(t.tradeDate),
       t.price && `at ${t.price}`,
       (t.type === "takeover" || t.type === "demerger") && t.relatedSecurityId && `${t.quantity ? `${t.quantity} ` : ""}→ ${t.relatedQuantity} ${ticker(t.relatedSecurityId)}`,
       t.type === "split" && `${t.splitFrom} → ${t.splitTo}`,
@@ -175,9 +176,7 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
           {t.amount && <span>{grouped(toDecimal(t.amount), 2)}</span>}
           <form action={deleteTransactionAction}>
             <input type="hidden" name="id" value={t.id} />
-            <button type="submit" className="text-xs text-muted underline hover:text-negative" aria-label={`Delete ${t.type} on ${t.tradeDate}`}>
-              Delete
-            </button>
+            <DeleteButton what={`${t.type} on ${fullDate(t.tradeDate)}`} />
           </form>
         </span>
       </li>

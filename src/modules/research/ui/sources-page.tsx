@@ -11,7 +11,7 @@ import { percent } from "../services/predictions";
 export function SourcesPage() {
   return (
     <section className="page">
-      <PageTitle back={{ href: "/research", label: "Companies" }} title="Source track record">
+      <PageTitle back={{ href: "/research", label: "Companies" }} title="Which sources have been right">
         Which publishers proved right. A rate shows once {MIN_FOR_RATE} of their forecasts have settled.
       </PageTitle>
       <Suspense

@@ -48,7 +48,7 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
 
   await page.goto("/portfolio");
   await page.getByRole("main").getByRole("link", { name: "Where your money sits" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Allocation" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Where your money sits" })).toBeVisible();
   const section = page.getByRole("article", { name: new RegExp(name) });
   await expect(section).toContainText(`Left out because they have no recent price: ${unpriced}`);
 

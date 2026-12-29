@@ -88,7 +88,7 @@ export function SavedTheses({ drafts, labels }: { drafts: readonly ThesisDraft[]
   return (
     <section aria-labelledby="saved-theses">
       <h2 id="saved-theses" className="text-lg font-semibold">
-        Theses you saved this week
+        Reasons you saved this week
       </h2>
       <p className="mt-1 text-sm">
         Done. Orion now tests news and results against{" "}

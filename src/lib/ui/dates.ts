@@ -10,6 +10,9 @@ export function shortDate(date: string, today?: string): string {
   return today && date.slice(0, 4) !== today.slice(0, 4) ? `${day} ${date.slice(0, 4)}` : day;
 }
 
+/** "28 Dec 2026": a date in a document always carries its year. */
+export const fullDate = (date: string) => `${shortDate(date)} ${date.slice(0, 4)}`;
+
 /** "Tuesday 29 December". */
 export function longDate(date: string): string {
   return LONG.format(at(date)).replace(",", "");

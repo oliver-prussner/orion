@@ -30,7 +30,7 @@ export function ResearchPage() {
   return (
     <section className="page">
       <PageTitle title="Companies">Every company you have researched, best chance first.</PageTitle>
-      <form action="/research/search" role="search" aria-label="Find a security" className="mt-4 flex items-end gap-3">
+      <form action="/research/search" role="search" aria-label="Find a company" className="mt-4 flex items-end gap-3">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
           Find a company by code or name
           <input name="q" type="search" maxLength={60} placeholder="e.g. BHP" className="w-full rounded border border-border bg-transparent px-2 py-1.5" />
@@ -46,9 +46,9 @@ export function ResearchPage() {
         <Section title="More about companies">
           <List label="More about companies">
             <LinkRow href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
-            <LinkRow href="/research/scorecard" title="Prediction scorecard" detail="How your valuations have turned out" />
-            <LinkRow href="/research/sources" title="Source track record" detail="Which publishers proved right" />
-            <LinkRow href="/research/proof-gate" title="Proof of value" detail="Whether Orion is worth paying for yet" />
+            <LinkRow href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
+            <LinkRow href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
+            <LinkRow href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
           </List>
         </Section>
       </div>

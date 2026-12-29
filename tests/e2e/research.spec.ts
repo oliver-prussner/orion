@@ -106,7 +106,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await outcomeForm.getByRole("button", { name: "Record" }).click();
   await expect(c3.getByText("Partly came true")).toBeVisible();
   await page.goto("/research/sources");
-  await expect(page.getByRole("heading", { name: "Source track record" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Which sources have been right" })).toBeVisible();
   await expect(page.getByRole("main")).toContainText(/\d+ right, [1-9]\d* partly, \d+ wrong/);
   await page.goto(publishedUrl);
 

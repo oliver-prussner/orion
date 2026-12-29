@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { Fold } from "@/lib/ui/kit";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
@@ -42,9 +43,9 @@ export function LinkDetails({ r }: { r: RelationshipView }) {
           )}
         </>
       )}
-      {r.validFrom && `, since ${r.validFrom}`}
-      {r.validTo && `, ended ${r.validTo}`}
-      {`, recorded ${r.recordedAt.toISOString().slice(0, 10)}`}
+      {r.validFrom && `, since ${fullDate(r.validFrom)}`}
+      {r.validTo && `, ended ${fullDate(r.validTo)}`}
+      {`, recorded ${fullDate(r.recordedAt.toISOString().slice(0, 10))}`}
       {r.note && `. ${r.note}`}
     </span>
   );

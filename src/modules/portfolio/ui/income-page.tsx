@@ -23,7 +23,7 @@ const dollars = (value: Decimal) => `$${grouped(value, 0)}`;
 export function IncomePage() {
   return (
     <section className="page">
-      <PageTitle title="Income" back={{ href: "/portfolio", label: "Portfolio" }}>
+      <PageTitle title="Dividends" back={{ href: "/portfolio", label: "Portfolio" }}>
         What your dividends paid, and what should come next.
       </PageTitle>
       <Suspense fallback={<PageLoading />}>

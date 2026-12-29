@@ -43,7 +43,7 @@ test("see dividends expected over the next 12 months, with franking and yields",
 
   await page.goto("/portfolio");
   await page.getByRole("main").getByRole("link", { name: "Dividends" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "Income" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Dividends" })).toBeVisible();
   // The e2e account may hold other tests' shares, so pick the month this one pays in.
   const pays = new Date(`${daysFromNow(40)}T00:00:00Z`).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" });
   const calendar = page.getByRole("group", { name: "Income calendar" });

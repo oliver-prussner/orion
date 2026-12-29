@@ -37,6 +37,8 @@ import { ScoresSection } from "./scores-section";
 import { TimelineSection } from "./timeline-section";
 import { COMPANY_PARTS, companyPartHref, parseCompanyPart, type CompanySection } from "@/lib/company-links";
 import { CompanyWaiting } from "@/lib/ui/company-glide";
+import { fullDate } from "@/lib/ui/dates";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Fold, LinkRow, List, TabBar } from "@/lib/ui/kit";
 import { CompanyHeader, CompanyOverview } from "./company-overview";
 import { OpenPart } from "./open-part";
@@ -346,14 +348,12 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                 {notes.map((n) => (
                   <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
                     <div>
-                      <span className="text-xs text-muted">{n.createdAt.toISOString().slice(0, 10)}</span>
+                      <span className="text-xs text-muted">{fullDate(n.createdAt.toISOString().slice(0, 10))}</span>
                       <p className="whitespace-pre-wrap">{n.body}</p>
                     </div>
                     <form action={deleteNoteAction}>
                       <input type="hidden" name="noteId" value={n.id} />
-                      <button type="submit" className="text-xs text-muted underline hover:text-negative">
-                        Delete
-                      </button>
+                      <DeleteButton what="this note" />
                     </form>
                   </li>
                 ))}

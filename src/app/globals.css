@@ -101,6 +101,8 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
+  /* A space as wide as a digit reads as a gap: "1 of 4". */
+  word-spacing: -0.3em;
 }
 
 /*
@@ -257,6 +259,7 @@ main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="fi
   background-color: var(--card);
   border-color: var(--border-strong);
   border-radius: 0.5rem;
+  padding-inline: 0.75rem;
 }
 main :is(button, a, summary).border {
   background-color: var(--card);
@@ -463,6 +466,8 @@ input.uppercase::placeholder {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
+  /* A space as wide as a digit reads as a gap: "1 of 4". */
+  word-spacing: -0.3em;
 }
 .phone-table thead th {
   height: 2.5rem;
