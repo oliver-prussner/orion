@@ -63,7 +63,7 @@ describe("security master successors and ISINs (#257)", () => {
     expect(first.ids.get("AAA")).toBe(mine.id);
     expect((await repo.addListings("ASX", "AUD", list)).added).toBe(0);
     const names = await client.query<{ ticker: string; name: string }>(`select ticker, name from securities order by ticker`);
-    expect(names.rows.map((r) => r.name)).toEqual(["Alpha (my name)", "BETA LIMITED", "GAMMA LIMITED"]);
+    expect(names.rows.map((r) => r.name)).toEqual(["Alpha (my name)", "Beta Limited", "Gamma Limited"]);
 
     const shared = sharedSectorsRepository(db);
     const items = [...first.ids].map(([ticker, securityId]) => ({ securityId, sector: ticker === "CCC" ? ("Energy" as const) : ("Materials" as const), source: "ASX GICS industry group" }));
@@ -77,5 +77,19 @@ describe("security master successors and ISINs (#257)", () => {
         [first.ids.get("CCC")!, "Utilities"],
       ]),
     );
+  });
+
+  it("stores and tidies names that came in capitals only, changing nothing else", async () => {
+    const { client, db } = await createTestDatabase();
+    const repo = securityMasterRepository(db);
+    const { ids } = await repo.addListings("ASX", "AUD", [{ ticker: "MUN", name: "MADE UP NICKEL LIMITED" }, { ticker: "MUX", name: "Made-up eXample Ltd" }]);
+    const nameOf = async (t: string) => (await client.query<{ name: string }>("select name from securities where id = $1", [ids.get(t)])).rows[0]!.name;
+    expect(await nameOf("MUN")).toBe("Made Up Nickel Limited");
+    // As stored before names were tidied.
+    await client.query("update securities set name = 'MADE UP NICKEL LIMITED' where id = $1", [ids.get("MUN")]);
+    expect(await repo.tidyNames()).toBe(1);
+    expect(await nameOf("MUN")).toBe("Made Up Nickel Limited");
+    expect(await nameOf("MUX")).toBe("Made-up eXample Ltd");
+    expect(await repo.tidyNames()).toBe(0);
   });
 });

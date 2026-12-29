@@ -38,7 +38,7 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   const add = page.getByRole("form", { name: "Add a listing Orion has not seen" });
   await add.getByLabel("Company name").fill("IDEA TEST LTD");
   await add.getByRole("button", { name: "Add and open" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("IDEA TEST LTD");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Idea Test Ltd");
 
   await page.getByRole("navigation", { name: "Parts of this company" }).getByRole("link", { name: "My notes" }).click();
   const pipeline = page.getByRole("region", { name: "Idea pipeline" });

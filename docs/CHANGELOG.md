@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Company names that came in capitals only read normally: "Step One Clothing Limited", not "STEP ONE CLOTHING LIMITED" (`readableCompanyName`). New names are tidied when stored and older ones by the daily listings job (`tidyNames`); only capitals change.
+- 2026-12-29 "What changed" and "New since you last looked" list an announcement once when the source sent it twice, as News already did.
 - 2026-12-29 The "Update - Notification of buy-back" form that a company buying back its shares files most days is routine: it no longer asks for a valuation to be redone or holds a pick back. The first notice of a buy-back still counts (`readMateriality`).
 - 2026-12-29 Alerts > News sends only the newest 60 routine notices with the screen; 1,500 of them made it 2.7 MB. The count stays the true one, and each company's page still has all of its own.
 - 2026-12-29 Today and Companies open faster when thousands of checked claims wait: the database picks them and sends only what the list shows (`waitingClaimChecks`).
