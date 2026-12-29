@@ -4,7 +4,7 @@ import type { ThesisState } from "@/core/theses/health";
 import { thesisMetric, type ThesisIndicator } from "@/core/theses/structure";
 import { ManualCheckForm } from "./journal-forms";
 
-const HEALTH: Record<string, string> = { intact: "Intact", watch: "Watch", broken: "Broken" };
+const HEALTH: Record<string, string> = { intact: "Hold", watch: "Watch", broken: "Failed" };
 const STATUS: Record<string, string> = { pass: "holds", fail: "fails", unknown: "not checked yet" };
 
 /** An indicator's threshold in words. */
@@ -33,18 +33,18 @@ export function ThesisStructure({ thesisId, state, sellConditions }: { thesisId:
       )}
       {state.health && (
         <p>
-          <span className="font-medium">Thesis health: </span>
+          <span className="font-medium">Do they still hold? </span>
           <span className={state.health === "broken" ? "text-negative" : undefined}>{HEALTH[state.health]}</span>
         </p>
       )}
       {state.pillars.map((p, i) => (
         <div key={i} className="card p-3">
           <p className="font-medium">
-            {p.pillar.title} <span className={p.health === "broken" ? "text-negative" : "text-muted"}>({HEALTH[p.health]})</span>
+            {p.pillar.title} <span className={p.health === "broken" ? "text-negative" : "text-muted"}>({p.health === "intact" ? "Holds" : HEALTH[p.health]})</span>
           </p>
-          <p className="text-muted">Kill criteria: {p.pillar.killCriteria}</p>
+          <p className="text-muted">Give it up if: {p.pillar.killCriteria}</p>
           {p.indicators.length === 0 ? (
-            <p className="text-muted">No indicators: Orion cannot watch this pillar.</p>
+            <p className="text-muted">Nothing for Orion to watch here.</p>
           ) : (
             <ul className="mt-2 flex flex-col gap-2">
               {p.indicators.map(({ indicator, status, check }) => (

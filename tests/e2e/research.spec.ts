@@ -140,12 +140,12 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Your reasons for owning it" })).toBeVisible();
   const thesis = `Funded to a feasibility study ${Date.now()}.`;
   await page.getByText("Write your reasons").click();
-  await page.getByRole("textbox", { name: "Thesis", exact: true }).fill(thesis);
+  await page.getByLabel("Why own it").fill(thesis);
   await page.getByLabel("What would change my mind").fill("The study shows costs above peers.");
   await page.getByRole("combobox", { name: "Conviction" }).selectOption("4");
-  await page.getByRole("button", { name: "Save as new thesis version" }).click();
+  await page.getByRole("button", { name: "Save my reasons" }).click();
   const thesisSection = page.getByRole("region", { name: "Your reasons for owning it" });
-  await expect(thesisSection.getByText(thesis)).toBeVisible();
+  await expect(thesisSection.getByRole("paragraph").filter({ hasText: thesis })).toBeVisible();
   await expect(thesisSection.getByText(/conviction 4 of 5/)).toBeVisible();
   // A buy needs a valuation with probabilities and a risk tier first (issue #192).
   await page.getByText("Record a decision").click();

@@ -1,3 +1,4 @@
+import { Unfolds } from "@/lib/ui/kit";
 import { ResultForm } from "@/lib/ui/result-form";
 import type { PillarFields } from "../services/thesis-form";
 import { addNoteAction, addThesisAction, recordDecisionAction, recordManualCheckAction } from "./journal-actions";
@@ -25,28 +26,33 @@ export function ThesisForm({
   links,
   pillars,
   metrics,
+  statement,
+  wouldChangeMyMind,
   sellConditions,
   conviction = "",
 }: {
   links: Links;
   /** The current thesis's pillars as form values, so a new version starts from them. */
   pillars: readonly PillarFields[];
-  metrics: readonly { code: string; label: string; measure: string }[];
+  metrics: Metrics;
+  /** The current thesis's words, so changing one does not mean typing them all again. */
+  statement: string;
+  wouldChangeMyMind: string;
   sellConditions: string;
   /** The current thesis's conviction ("" when not given), so a new version starts from it. */
   conviction?: string;
 }) {
   const select = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
   return (
-    <ResultForm action={addThesisAction} label="New thesis version" className="flex flex-col gap-2" button="Save as new thesis version">
+    <ResultForm action={addThesisAction} label="My reasons for owning it" className="flex flex-col gap-2" button="Save my reasons">
       <input type="hidden" name="securityId" value={links.securityId} />
       <label className="flex flex-col gap-1 text-sm">
-        Thesis
-        <textarea name="statement" required rows={3} maxLength={4000} className={field} />
+        Why own it
+        <textarea name="statement" required rows={3} maxLength={4000} defaultValue={statement} className={field} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         What would change my mind
-        <textarea name="wouldChangeMyMind" required rows={2} maxLength={4000} className={field} />
+        <textarea name="wouldChangeMyMind" required rows={2} maxLength={4000} defaultValue={wouldChangeMyMind} className={field} />
       </label>
       <label className="flex flex-col gap-1 text-sm">
         When I would sell
@@ -65,84 +71,109 @@ export function ThesisForm({
         </select>
         <span className="text-xs text-muted">Raising it without new research, a bear case or a valuation is flagged as a possible bias.</span>
       </label>
-      <details className="text-sm" open={pillars.some((p) => p.title)}>
-        <summary className="cursor-pointer">Pillars, indicators and kill criteria</summary>
-        <p className="mt-1 text-xs text-muted">
-          Each pillar is one reason the thesis works. Indicators let Orion watch it: a metric from the stored annual statements or the share price against a threshold
-          (ratios as percentages), or a check you record yourself. A failed indicator marks the pillar broken.
-        </p>
+      <div className="divide-y divide-border border-y border-border">
         {pillars.map((p, pi) => (
-          <fieldset key={pi} className="mt-3 flex flex-col gap-2 card p-3">
-            <legend className="px-1 text-sm font-medium">Pillar {pi + 1}</legend>
-            <label className="flex flex-col gap-1 text-sm">
-              Pillar {pi + 1} title
-              <input name={`p${pi + 1}_title`} maxLength={200} defaultValue={p.title} className={field} />
-            </label>
-            <label className="flex flex-col gap-1 text-sm">
-              Pillar {pi + 1} kill criteria
-              <input name={`p${pi + 1}_kill`} maxLength={2000} defaultValue={p.killCriteria} className={field} />
-            </label>
-            {p.indicators.map((ind, ii) => {
-              const k = `p${pi + 1}i${ii + 1}`;
-              const name = `Pillar ${pi + 1} indicator ${ii + 1}`;
-              return (
-                <div key={k} className="flex flex-wrap items-end gap-2">
-                  <input type="hidden" name={`${k}_id`} value={ind.id} />
-                  <label className="flex flex-col gap-1 text-sm">
-                    {name}
-                    <input name={`${k}_label`} maxLength={200} defaultValue={ind.label} className={select} />
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm">
-                    {name} watches
-                    <select key={ind.kind} name={`${k}_kind`} defaultValue={ind.kind} className={select}>
-                      <option value="">Nothing</option>
-                      <option value="manual">A check I record</option>
-                      {metrics.map((m) => (
-                        <option key={m.code} value={m.code}>
-                          {m.label}
-                          {m.measure === "ratio" || m.measure === "percent" ? " (%)" : ""}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm">
-                    {name} must be
-                    <select key={ind.comparator} name={`${k}_cmp`} defaultValue={ind.comparator} className={select}>
-                      <option value="at_least">at least</option>
-                      <option value="at_most">at most</option>
-                    </select>
-                  </label>
-                  <label className="flex flex-col gap-1 text-sm">
-                    {name} threshold
-                    <input name={`${k}_threshold`} inputMode="decimal" defaultValue={ind.threshold} className={select} />
-                  </label>
-                </div>
-              );
-            })}
-          </fieldset>
+          <Reason key={pi} n={pi + 1} pillar={p} metrics={metrics} />
         ))}
-      </details>
+      </div>
+      <p className="text-sm text-muted">Orion checks what you ask it to watch, and tells you when a reason stops being true.</p>
       <ResearchLink links={links} />
     </ResultForm>
+  );
+}
+
+type Metrics = readonly { code: string; label: string; measure: string }[];
+
+/** One reason for owning, folded so three of them take three lines. */
+function Reason({ n, pillar: p, metrics }: { n: number; pillar: PillarFields; metrics: Metrics }) {
+  const [first, ...more] = p.indicators.map((ind, i) => <Watch key={i} k={`p${n}i${i + 1}`} n={i + 1} indicator={ind} metrics={metrics} />);
+  return (
+    <details className="group/topic">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.9375rem] font-semibold">
+        <span className="min-w-0 flex-1">
+          Reason {n}
+          {p.title && <span className="font-normal text-muted">: {p.title}</span>}
+        </span>
+        <Unfolds />
+      </summary>
+      <fieldset className="flex min-w-0 flex-col gap-3 pb-4">
+        <legend className="sr-only">Reason {n}</legend>
+        <label className="flex flex-col gap-1 text-sm">
+          The reason
+          <input name={`p${n}_title`} maxLength={200} defaultValue={p.title} placeholder="e.g. Margins keep growing" className={field} />
+        </label>
+        <label className="flex flex-col gap-1 text-sm">
+          I would give it up if
+          <input name={`p${n}_kill`} maxLength={2000} defaultValue={p.killCriteria} placeholder="e.g. Margin falls below 15%" className={field} />
+        </label>
+        {first}
+        {more.length > 0 && (
+          <details open={p.indicators.slice(1).some((i) => i.kind)}>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-accent">Watch a second thing</summary>
+            <div className="flex flex-col gap-3">{more}</div>
+          </details>
+        )}
+      </fieldset>
+    </details>
+  );
+}
+
+/** What Orion watches for a reason. The name shows once something is chosen, and the limit only for a figure. */
+function Watch({ k, n, indicator: ind, metrics }: { k: string; n: number; indicator: PillarFields["indicators"][number]; metrics: Metrics }) {
+  return (
+    <fieldset className="group/watch flex min-w-0 flex-col gap-3">
+      <legend className="sr-only">Thing to watch {n}</legend>
+      <input type="hidden" name={`${k}_id`} value={ind.id} />
+      <label className="flex flex-col gap-1 text-sm">
+        Orion should watch
+        <select key={ind.kind} name={`${k}_kind`} defaultValue={ind.kind} className={field}>
+          <option value="">Nothing</option>
+          <option value="manual">Something I check myself</option>
+          {metrics.map((m) => (
+            <option key={m.code} value={m.code}>
+              {m.label}
+              {m.measure === "ratio" || m.measure === "percent" ? " (%)" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="flex flex-col gap-1 text-sm group-has-[option[value='']:checked]/watch:hidden">
+        Call it
+        <input name={`${k}_label`} maxLength={200} defaultValue={ind.label} placeholder="A short name" className={field} />
+      </label>
+      <div className="grid grid-cols-2 gap-3 group-has-[option[value='']:checked]/watch:hidden group-has-[option[value=manual]:checked]/watch:hidden">
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
+          It must be
+          <select key={ind.comparator} name={`${k}_cmp`} defaultValue={ind.comparator} className={field}>
+            <option value="at_least">at least</option>
+            <option value="at_most">at most</option>
+          </select>
+        </label>
+        <label className="flex min-w-0 flex-col gap-1 text-sm">
+          This figure
+          <input name={`${k}_threshold`} inputMode="decimal" defaultValue={ind.threshold} className={field} />
+        </label>
+      </div>
+    </fieldset>
   );
 }
 
 /** Records whether a manual indicator holds (issue #191). */
 export function ManualCheckForm({ thesisId, indicatorKey, label }: { thesisId: string; indicatorKey: string; label: string }) {
   return (
-    <ResultForm action={recordManualCheckAction} label={`Check: ${label}`} className="flex flex-wrap items-end gap-2" button="Record check">
+    <ResultForm action={recordManualCheckAction} label={`Check: ${label}`} className="mt-2 flex flex-wrap items-end gap-2" button="Record check">
       <input type="hidden" name="thesisId" value={thesisId} />
       <input type="hidden" name="indicatorKey" value={indicatorKey} />
-      <label className="flex flex-col gap-1 text-xs">
-        Holds?
+      <label className="flex flex-col gap-1 text-sm">
+        Still true?
         <select name="status" defaultValue="pass" className="rounded border border-border bg-transparent px-2 py-1 text-sm">
           <option value="pass">Yes</option>
           <option value="fail">No</option>
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-xs">
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
         Note
-        <input name="note" maxLength={2000} className="rounded border border-border bg-transparent px-2 py-1 text-sm" />
+        <input name="note" maxLength={2000} className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm" />
       </label>
     </ResultForm>
   );

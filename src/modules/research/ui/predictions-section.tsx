@@ -5,7 +5,7 @@ import type { Db } from "@/core/db/client";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { correctedPredictions } from "@/core/predictions/load-track-record";
 import { fullDate } from "./reading";
-import { predictionMeasure, predictionResult } from "../services/predictions";
+import { predictionMeasure, predictionResult, predictionSays } from "../services/predictions";
 
 /** The predictions ledger for one security (issue #196). */
 export async function PredictionsSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
@@ -30,29 +30,42 @@ export async function PredictionsSection({ db, userId, securityId }: { db: Db; u
 
 type Prediction = Awaited<ReturnType<ReturnType<typeof predictionsRepository>["list"]>>[number];
 
-/** Each prediction with what it said and how it turned out. `showSecurity` leads with the company, for a list across companies. */
-export function PredictionList({ label, predictions, corrected, showSecurity = false }: { label: string; predictions: readonly Prediction[]; corrected: ReadonlyMap<string, number>; showSecurity?: boolean }) {
+/** Each prediction with what it said and how it turned out. */
+export function PredictionList({ label, predictions, corrected }: { label: string; predictions: readonly Prediction[]; corrected: ReadonlyMap<string, number> }) {
   return (
     <ul aria-label={label} className="divide-y divide-border">
       {predictions.map((p) => {
         const replacedBy = corrected.get(p.valuationVersionId);
         return (
-          <li key={p.id} className="flex flex-col gap-1 py-3 leading-snug first:pt-0">
-            <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-              {showSecurity ? (
-                <Link href={companyHref(p.securityId, "predictions")} className="font-semibold underline">
-                  {p.exchangeCode}:{p.ticker}
-                </Link>
-              ) : (
-                <span className="font-semibold">{predictionMeasure(p)}</span>
-              )}
-              <span className="text-sm text-muted">Made {fullDate(p.madeOn)}</span>
+          <li key={p.id} className="flex flex-col gap-0.5 py-3 leading-snug first:pt-0 last:pb-0">
+            <span className="font-semibold tabular-nums">{predictionSays(p)}</span>
+            <span className="text-sm text-muted">
+              {predictionMeasure(p)}. From valuation {p.valuationVersionNumber}, {fullDate(p.madeOn)}, at {p.prediction.currency} {p.prediction.price}
             </span>
-            {showSecurity && <span className="text-sm text-muted">{predictionMeasure(p)}</span>}
-            <span>{p.statement}</span>
-            <span className={p.resolution && replacedBy === undefined ? "font-medium" : "text-muted"}>
-              {replacedBy === undefined ? predictionResult(p) : `Not counted: corrected by valuation version ${replacedBy}`}
+            <span className={`text-sm ${p.resolution && replacedBy === undefined ? "font-medium" : "text-muted"}`}>
+              {replacedBy === undefined ? predictionResult(p) : `Not counted: corrected by valuation ${replacedBy}`}
             </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** The same across companies: one part each, named once. */
+export function PredictionsByCompany({ label, predictions, corrected }: { label: string; predictions: readonly Prediction[]; corrected: ReadonlyMap<string, number> }) {
+  const companies = new Map<string, Prediction[]>();
+  for (const p of predictions) companies.set(p.securityId, [...(companies.get(p.securityId) ?? []), p]);
+  return (
+    <ul aria-label={label} className="flex flex-col gap-5">
+      {[...companies].map(([id, rows]) => {
+        const code = `${rows[0]!.exchangeCode}:${rows[0]!.ticker}`;
+        return (
+          <li key={id}>
+            <Link href={companyHref(id, "predictions")} className="mb-1 inline-flex min-h-11 items-center font-semibold text-accent">
+              {code}
+            </Link>
+            <PredictionList label={`${label}, ${code}`} predictions={rows} corrected={corrected} />
           </li>
         );
       })}

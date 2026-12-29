@@ -3,10 +3,9 @@ import type { Db } from "@/core/db/client";
 import { predictionsRepository, type StoredPrediction } from "@/core/db/repositories/predictions";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { toDecimal, type Decimal } from "@/core/finance";
-import { buildScorecard, type FundamentalsPrediction, type ScenarioPrediction, type Scorecard, type ScorecardRow } from "@/core/predictions";
+import { buildScorecard, type ExpectedReturnPrediction, type FundamentalsPrediction, type ScenarioPrediction, type Scorecard, type ScorecardRow } from "@/core/predictions";
 import { correctedPredictions } from "@/core/predictions/load-track-record";
 
-/** Scorecard rows for the ledger: scenario events say which scenario came closest. */
 /** What a scenario prediction is scored on: reported results under method 2, else the price. */
 export function predictionBasis(p: Pick<StoredPrediction, "kind" | "resolutionRule">): "fundamentals" | "price" | null {
   if (p.kind === "expected_return") return null;
@@ -18,6 +17,7 @@ const passScores = (p: StoredPrediction) => {
   return outcome?.passBrierScores?.map((s) => toDecimal(s));
 };
 
+/** Scorecard rows for the ledger: scenario events say which scenario came closest. */
 export function scorecardRows(predictions: readonly StoredPrediction[], sectors: ReadonlyMap<string, string>): ScorecardRow[] {
   return predictions.map((p) => {
     const nearest = p.resolution?.outcome.nearestScenario;
@@ -60,16 +60,25 @@ export function predictionResult(p: StoredPrediction): string {
     return `Open until ${fullDate(p.resolvesOn)}`;
   }
   const o = r.outcome;
-  if (o.basis === "fundamentals") return `Reported ${o.fiscalPeriod} results nearest ${o.nearestScenario}; Brier ${r.brierScore!.toFixed(3)}`;
-  const realised = `realised ${percent(o.realisedYearlyReturn)} a year (close ${o.close} on ${fullDate(o.closeDate)})`;
-  if (p.kind !== "expected_return") return `Price nearest ${o.nearestScenario}; ${realised}; Brier ${r.brierScore!.toFixed(3)}`;
-  return `${realised}; off by ${percent(r.error!)}`;
+  if (o.basis === "fundamentals") return `Reported ${o.fiscalPeriod} results landed closest to the ${o.nearestScenario} case. Score ${r.brierScore!.toFixed(3)}`;
+  const returned = `${percent(o.realisedYearlyReturn)} a year (${o.close} on ${fullDate(o.closeDate)})`;
+  if (p.kind !== "expected_return") return `The price landed closest to the ${o.nearestScenario} case: ${returned}. Score ${r.brierScore!.toFixed(3)}`;
+  return `It returned ${returned}, ${toDecimal(r.error!).isNegative() ? `${percent(toDecimal(r.error!).abs())} a year less` : `${percent(r.error!)} a year more`} than predicted`;
+}
+
+const odds = (p: string) => `${toDecimal(p).times(100).toDecimalPlaces(1).toString()}%`;
+
+/** What a prediction says, short enough to scan. The full sentence stays in the ledger as recorded. */
+export function predictionSays(p: Pick<StoredPrediction, "kind" | "horizonYears" | "prediction">): string {
+  if (p.kind === "expected_return") return `${percent((p.prediction as ExpectedReturnPrediction).annualReturn)} a year over ${p.horizonYears} ${p.horizonYears === 1 ? "year" : "years"}`;
+  const text = (p.prediction as ScenarioPrediction | FundamentalsPrediction).scenarios.map((s) => `${s.name} ${odds(s.probability)}`).join(", ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /** How a prediction is measured, for the ledger table. */
 export function predictionMeasure(p: Pick<StoredPrediction, "kind" | "resolutionRule">): string {
   const method = p.resolutionRule.method ?? 1;
-  if (p.kind === "expected_return") return method === 1 ? "Expected return (method 1: bear value grown too)" : "Return if the price reaches value";
-  if (predictionBasis(p) === "fundamentals") return "Scenario odds on reported results";
-  return p.kind === "price_convergence" ? "Scenario odds on price (market, not forecast)" : "Scenario odds on price (method 1)";
+  if (p.kind === "expected_return") return method === 1 ? "Return if the price reaches the value (older method)" : "Return if the price reaches the value";
+  if (predictionBasis(p) === "fundamentals") return "Which case reported results land closest to";
+  return p.kind === "price_convergence" ? "Which case the share price lands closest to" : "Which case the share price lands closest to (older method)";
 }

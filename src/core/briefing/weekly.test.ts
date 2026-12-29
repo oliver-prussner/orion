@@ -96,7 +96,7 @@ describe("weeklyBriefing", () => {
 
   it("reports broken theses, reviews due, open ideas and plain headlines", () => {
     const b = weeklyBriefing(base);
-    expect(b.theses).toEqual([{ securityId: "aaa", code: "AAA", health: "broken", detail: "Margins: Contract failed. Kill criteria: Below 10%" }]);
+    expect(b.theses).toEqual([{ securityId: "aaa", code: "AAA", health: "broken", detail: "Margins: Contract failed. You said give it up if: Below 10%" }]);
     expect(b.reviewsDue).toEqual([{ securityId: "ddd", code: "DDD", dueOn: "2027-03-01" }]);
     expect(b.ideas.open).toEqual({ Triaged: 1, Spotted: 1 });
     expect(b.ideas.recent.map((i) => i.code)).toEqual(["ASX:XXX", "ASX:ZZZ"]);
