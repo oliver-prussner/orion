@@ -940,3 +940,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A paid reading or search service (costs money); a headless browser on the server (heavy, and used to get round blocks); reading only on ollie's computer (only when it is on).
 - **Trade-offs:** Pages built by scripts have no text to read, and some sites turn away servers. For those Claude still uses its own reader. It does not search the web.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-089).
+
+## D-135 Claude searches US filings through SEC's own free search
+- **Decision:** A read-only connector tool, `search_us_filings`, searches the words of every SEC filing since 2001, for one company or all, and returns document addresses that `read_web_page` opens. It sends SEC the contact name it asks for. Nothing is stored. Claude keeps its own web search for everything else.
+- **Why:** What customers, suppliers and rivals say about a company in their own filings is among the best evidence there is, and a general web search rarely finds it. SEC's search is free, public and needs no account.
+- **Alternatives:** A general web search service: all the free ones need an account or, for Keenable's version without one, send what is being researched to an outside company under its terms, so that is ollie's to agree to. GDELT's free news index did not answer from a server in three tries. Reading a search engine's result pages breaks their terms.
+- **Trade-offs:** US-registered companies only. SEC does not document this address, so it can change; the tool then says so instead of giving nothing.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-134).
