@@ -127,11 +127,13 @@ const companyFacts = z.object({
   }),
 });
 
+/** Annual reports: US companies file 10-K, foreign ones 20-F or, from Canada, 40-F. Only figures in US dollars and US GAAP are read. */
+const ANNUAL_FORMS: ReadonlySet<string> = new Set(["10-K", "20-F", "40-F"]);
 const ANNUAL_MIN_DAYS = 350;
 const ANNUAL_MAX_DAYS = 380;
 
 function isAnnual(f: Fact): boolean {
-  if (f.form !== "10-K" || f.fp !== "FY") return false;
+  if (!ANNUAL_FORMS.has(f.form) || f.fp !== "FY") return false;
   if (f.start === undefined) return true; // Balance sheet instant.
   const days = daysBetween(plainDate(f.start), plainDate(f.end));
   return days >= ANNUAL_MIN_DAYS && days <= ANNUAL_MAX_DAYS;
@@ -156,7 +158,7 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   try {
     parsed = companyFacts.parse(JSON.parse(raw.body));
   } catch (error) {
-    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `company facts did not match the expected shape: ${error instanceof z.ZodError ? error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join("; ") : "not JSON"}`, { cause: error });
   }
   const gaap = parsed.facts["us-gaap"] ?? {};
   const annualFacts = (concept: string, unit: "USD" | "shares" = "USD") => (gaap[concept]?.units[unit] ?? []).filter(isAnnual);

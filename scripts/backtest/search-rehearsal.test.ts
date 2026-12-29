@@ -42,9 +42,9 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     console.log(`  ${JSON.stringify({ prescreened, listed, turning, wrongIndustry, recorded, opened })}`);
 
     const accounts = await run(SYNC_STATEMENTS_JOB);
-    const outcomes = Object.values(accounts.results as Record<string, { status: string; reason?: string; statements?: unknown }>);
+    const outcomes = Object.values(accounts.results as Record<string, { status: string; reason?: string; detail?: string; statements?: unknown }>);
     console.log(`  ${outcomes.length} companies asked for; ${(accounts.notListedBySec as string[]).length} not on SEC's list`);
-    for (const o of outcomes.filter((x) => x.status !== "stored")) console.log(`  ${o.status}: ${o.reason}`);
+    for (const o of outcomes.filter((x) => x.status !== "stored")) console.log(`  ${o.status}: ${o.detail?.replace(/CIK\d+/g, "CIK…")}`);
     // Companies without accounts: which reports SEC's facts come from (forms and counts only).
     const without = await db.execute<{ symbol: string }>(sql`select i.symbol from security_identifiers i where i.provider = 'sec-edgar' and not exists (select 1 from financial_reports r where r.security_id = i.security_id)`).catch(() => null);
     for (const { symbol } of without?.rows ?? []) {
