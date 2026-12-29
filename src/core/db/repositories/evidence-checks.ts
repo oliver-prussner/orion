@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { SourceCheck } from "@/core/sources/check-url";
 import * as schema from "../schema";
-import { auditLog, claimChecks, claimOutcomes, claimReviews, claims, sourceChecks, sources } from "../schema";
+import { auditLog, claimChecks, claimLinks, claimOutcomes, claimReviews, claims, researchReports, researchSections, researchVersions, sourceChecks, sources } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -42,11 +43,28 @@ export interface NewClaimCheck {
   readonly note: string | null;
 }
 
+/** A check waiting for ollie, with where to read the claim it is about. */
+export interface WaitingClaimCheck {
+  readonly checkId: string;
+  readonly verdict: ClaimCheckVerdict;
+  /** The claim's marker in the research, e.g. C3. */
+  readonly ref: string;
+  readonly text: string;
+  readonly versionId: string;
+  readonly securityId: string;
+}
+
 /** What accepting a checker's verdict records as ollie's review (D-044). */
 export const REVIEW_FOR_CHECK: Record<ClaimCheckVerdict, ClaimVerdict> = {
   supported: "checked",
   contradicted: "conflicting",
   not_found: "conflicting",
+};
+
+const FOUND: Record<ClaimCheckVerdict, string> = {
+  supported: "supported by the source",
+  contradicted: "contradicted by the source",
+  not_found: "not found in the source",
 };
 
 /** Latest row per key, from rows sorted newest first. */
@@ -62,6 +80,31 @@ function latestBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T
  * current state. Checks are system actions; reviews are ollie's, and audited.
  */
 export function evidenceChecksRepository(db: Database, userId: string) {
+  /** Accepts whichever of these checks still wait, all or none, each with its claim review and audit entries. */
+  async function acceptPending(ids: readonly string[], at: Date): Promise<number> {
+    if (ids.length === 0) return 0;
+    return db.transaction(async (tx) => {
+      const rows = await tx
+        .update(claimChecks)
+        .set({ status: "accepted", decidedAt: at })
+        .where(and(eq(claimChecks.userId, userId), inArray(claimChecks.id, [...ids]), eq(claimChecks.status, "pending")))
+        .returning();
+      if (rows.length === 0) return 0;
+      const entries = rows.map((row) => ({
+        row,
+        review: { id: randomUUID(), userId, claimId: row.claimId, verdict: REVIEW_FOR_CHECK[row.verdict], note: `${row.checkedBy}: ${FOUND[row.verdict]} (read ${row.sourceReadOn}).`.slice(0, 1000), reviewedAt: at },
+      }));
+      await tx.insert(claimReviews).values(entries.map((e) => e.review));
+      await tx.insert(auditLog).values(
+        entries.flatMap(({ row, review }) => [
+          { userId, actor: "user" as const, action: "update" as const, entityType: "claim_checks", entityId: row.id, before: { status: "pending" }, after: { status: "accepted", claimReviewId: review.id } },
+          { userId, actor: "user" as const, action: "create" as const, entityType: "claim_reviews", entityId: review.id, after: { claimId: row.claimId, verdict: review.verdict, note: review.note } },
+        ]),
+      );
+      return rows.length;
+    });
+  }
+
   const repo = {
     async recordSourceCheck(sourceId: string, check: SourceCheck, excerpts: { found: number; checked: number }, at: Date = new Date()): Promise<SourceCheckRow | null> {
       const [owned] = await db.select({ id: sources.id }).from(sources).where(and(eq(sources.userId, userId), eq(sources.id, sourceId)));
@@ -155,23 +198,51 @@ export function evidenceChecksRepository(db: Database, userId: string) {
     },
 
     /**
+     * Every claim whose newest check waits for ollie, once each, with the newest
+     * research version that makes it. A claim ollie marked outdated or
+     * conflicting is left out: their word stands until they change it there.
+     */
+    async waitingClaimChecks(): Promise<WaitingClaimCheck[]> {
+      const waiting = await db.select({ claimId: claimChecks.claimId }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.status, "pending")));
+      const ids = [...new Set(waiting.map((w) => w.claimId))];
+      if (ids.length === 0) return [];
+      const [latest, reviews, places] = await Promise.all([
+        repo.latestClaimChecks(ids),
+        repo.latestClaimReviews(ids),
+        db
+          .select({ claimId: claims.id, text: claims.text, ref: claimLinks.ref, versionId: researchVersions.id, securityId: researchReports.securityId })
+          .from(claimLinks)
+          .innerJoin(claims, and(eq(claims.id, claimLinks.claimId), eq(claims.userId, userId)))
+          .innerJoin(researchSections, eq(researchSections.id, claimLinks.researchSectionId))
+          .innerJoin(researchVersions, eq(researchVersions.id, researchSections.versionId))
+          .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
+          .where(and(eq(claimLinks.userId, userId), inArray(claimLinks.claimId, ids)))
+          .orderBy(desc(researchVersions.versionNumber), claimLinks.ref),
+      ]);
+      return [...latestBy(places, (p) => p.claimId).values()].flatMap(({ claimId, ...place }) => {
+        const check = latest.get(claimId);
+        const verdict = reviews.get(claimId)?.verdict;
+        if (check?.status !== "pending" || (verdict && verdict !== "checked")) return [];
+        return [{ ...place, checkId: check.id, verdict: check.verdict }];
+      });
+    },
+
+    /**
+     * Accepts, of the checks ollie was shown, those still waiting that found the
+     * claim in its source (D-091). Any other verdict is never accepted here.
+     */
+    async acceptSupportedChecks(shown: readonly string[], at: Date = new Date()): Promise<number> {
+      const ids = new Set(shown);
+      const matching = (await repo.waitingClaimChecks()).filter((c) => ids.has(c.checkId) && c.verdict === "supported");
+      return acceptPending(matching.map((c) => c.checkId), at);
+    },
+
+    /**
      * Accepts a pending check: records the matching claim review (supported:
      * checked; contradicted or not found: conflicting). False when not pending or not theirs.
      */
     async acceptClaimCheck(id: string, at: Date = new Date()): Promise<boolean> {
-      return db.transaction(async (tx) => {
-        const [row] = await tx
-          .update(claimChecks)
-          .set({ status: "accepted", decidedAt: at })
-          .where(and(eq(claimChecks.userId, userId), eq(claimChecks.id, id), eq(claimChecks.status, "pending")))
-          .returning();
-        if (!row) return false;
-        const note = `${row.checkedBy}: ${row.verdict === "supported" ? "supported by the source" : row.verdict === "contradicted" ? "contradicted by the source" : "not found in the source"} (read ${row.sourceReadOn}).`.slice(0, 1000);
-        const [review] = await tx.insert(claimReviews).values({ userId, claimId: row.claimId, verdict: REVIEW_FOR_CHECK[row.verdict], note, reviewedAt: at }).returning();
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "claim_checks", entityId: row.id, before: { status: "pending" }, after: { status: "accepted", claimReviewId: review!.id } });
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "create", entityType: "claim_reviews", entityId: review!.id, after: { claimId: row.claimId, verdict: review!.verdict, note } });
-        return true;
-      });
+      return (await acceptPending([id], at)) === 1;
     },
 
     async dismissClaimCheck(id: string, at: Date = new Date()): Promise<boolean> {
