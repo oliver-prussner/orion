@@ -1,17 +1,20 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { plainDate, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
+import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
 import { createTestDatabase, createUser } from "./test-database";
@@ -38,6 +41,7 @@ beforeAll(async () => {
   await ideasRepository(db, ALICE).addStep(securityId, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: plainDate("2027-01-02") });
   await pricesRepository(db).upsert(securityId, [{ date: plainDate("2027-01-08"), open: null, high: null, low: null, close: toDecimal("7.5"), adjustedClose: null, volume: null, currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
   await save("save_research_draft", { file: JSON.stringify(exampleResearchFile()) });
+  await save("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: { exchange: "ASX", code: "EGX", name: "Example Graphite" } }) });
   await save("save_valuation_draft", { security: "ASX:EGX", inputs: { ...exampleValuationInputs, currency: "AUD" }, notes: "Made-up." });
   await save("save_bear_case", { file: JSON.stringify(exampleBearCaseFile()) });
   await save("save_score_draft", { security: "ASX:EGX", kind: "quality", templateId: "quality-standard", judgements: [{ key: "pricing_power", score: 7.5, reason: "Made-up." }] });
@@ -54,7 +58,11 @@ describe("acceptCase", () => {
   it("makes every shown draft the user's own, with the newest price and a review date, and leaves the decision to them", async () => {
     const before = await only();
     expect(Object.values(before.draftIds).every((id) => id !== null)).toBe(true);
-    expect(await acceptCase(db, ALICE, securityId, before.draftIds, NOW)).toEqual({ saved: 5, problem: null });
+    expect(await acceptCase(db, ALICE, securityId, before.draftIds, NOW)).toEqual({ saved: 6, problem: null });
+    // The accounts copied from its report are in first, so the quality score could use them.
+    expect(before.draftIds.statements).toHaveLength(1);
+    expect(await statementDraftsRepository(db, ALICE).pending()).toEqual([]);
+    expect((await financialStatementsRepository(db).listForSecurity(securityId)).length).toBeGreaterThan(0);
 
     const research = (await researchRepository(db, ALICE).statusBySecurity([securityId], "2027-01-10")).get(securityId)!;
     expect(research).toMatchObject({ status: "published", versionId: before.draftIds.research, reviewDueOn: expect.stringMatching(/^2027-/) });
@@ -70,7 +78,7 @@ describe("acceptCase", () => {
   });
 
   it("saves nothing twice when the button is pressed again", async () => {
-    const again = await acceptCase(db, ALICE, securityId, { research: null, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null }, NOW);
+    const again = await acceptCase(db, ALICE, securityId, { statements: [], research: null, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null }, NOW);
     expect(again).toEqual({ saved: 0, problem: null });
     expect(await valuationsRepository(db, ALICE).listVersions(securityId)).toHaveLength(1);
   });
@@ -79,7 +87,7 @@ describe("acceptCase", () => {
     await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary: "A second made-up version." }) });
     const versions = (await researchRepository(db, ALICE).listReports()).find((r) => r.security.id === securityId)!.versions;
     const draft = versions.find((v) => v.status === "draft")!;
-    const ids = { research: draft.id, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null };
+    const ids = { statements: [], research: draft.id, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null };
     expect(await acceptCase(db, ALICE, securityId, ids, NOW)).toEqual({ saved: 0, problem: null });
     // It stays a draft for the review page.
     expect((await researchRepository(db, ALICE).getVersion(draft.id))?.version.status).toBe("draft");
