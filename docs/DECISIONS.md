@@ -981,3 +981,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Search a narrower range such as -20% to 30% (still fails for some, and loses real answers outside it).
 - **Trade-offs:** A crossing that lies inside one 5-point step can be missed; the value then only just touches the price. Of 58 answers from the waiting valuations, 50 are unchanged and 8 were wrong or missing before.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-106).
+
+## D-141 A fact that was looked for and has no source says so
+- **Decision:** A score proposal can list factors Claude looked for and found no source to cite for, each with where it looked. The company page shows them under "Looked for, no source found", they are kept from one proposal to the next until the factor is filled, and Claude is not asked for them again for 120 days. They still count as missing in the score.
+- **Why:** The list of missing evidence (D-084) said "Claude: look it up" for facts several sessions had already searched for, such as a small company's market share. Each new session repeated the search, and ollie could not tell a gap nobody had looked at from one with no answer.
+- **Alternatives:** Leave it in the proposal's notes (nobody reads them by factor); fill the gap with a middle score (invents evidence).
+- **Trade-offs:** A source that appears within the 120 days is noticed only if someone happens on it. 120 days covers the next half-year report for most companies.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-084).

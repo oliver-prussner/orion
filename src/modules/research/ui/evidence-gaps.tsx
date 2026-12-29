@@ -10,6 +10,7 @@ const GROUPS: readonly { filler: GapFiller; title: string }[] = [
   { filler: "claude_report", title: "In the annual report, for Claude to copy" },
   { filler: "claude_research", title: "For Claude to research" },
   { filler: "orion", title: "Orion is filling these" },
+  { filler: "not_found", title: "Looked for, no source found" },
   { filler: "nobody", title: "Can't be known yet" },
 ];
 

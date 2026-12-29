@@ -39,17 +39,17 @@ async function preparedFor(db: PortfolioDatabase, userId: string, securityId: st
 /** What one company's scores still lack today, and who can fill it (D-084). */
 export async function loadCompanyEvidence(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<CompanyEvidence> {
   const repo = scoreRunsRepository(db, userId);
-  const [[quality = null], [opportunity = null], pending, { waiting, statements }] = await Promise.all([repo.history(securityId, "quality", 1), repo.history(securityId, "opportunity", 1), scoreDraftsRepository(db, userId).pending(securityId), preparedFor(db, userId, securityId, today)]);
+  const [[quality = null], [opportunity = null], pending, { waiting, statements }, looked] = await Promise.all([repo.history(securityId, "quality", 1), repo.history(securityId, "opportunity", 1), scoreDraftsRepository(db, userId).pending(securityId), preparedFor(db, userId, securityId, today), scoreDraftsRepository(db, userId).searched(securityId)]);
   const draftOf = (kind: "quality" | "opportunity") => pending.find((d) => d.kind === kind) ?? null;
   const drafts = { quality: draftOf("quality"), opportunity: draftOf("opportunity") };
   // A waiting proposal decides the template, since saving it makes that the current score.
   const template = scoreTemplate("quality", drafts.quality?.templateId ?? quality?.templateId ?? "");
   return {
     securityId,
-    quality: template && scoreEvidence({ template, run: quality, draft: drafts.quality, waiting, measured: statementMetricInputs(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }), today), ...(waiting.has("accounts") ? { accepted: statementMetricInputs(statements, today) } : {}) }),
+    quality: template && scoreEvidence({ template, run: quality, draft: drafts.quality, waiting, searched: { factors: looked.quality, today }, measured: statementMetricInputs(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }), today), ...(waiting.has("accounts") ? { accepted: statementMetricInputs(statements, today) } : {}) }),
     opportunity:
       opportunity || drafts.opportunity
-        ? scoreEvidence({ template: OPPORTUNITY_CURRENT, run: opportunity, draft: drafts.opportunity, waiting, measured: (await loadOpportunityFacts(db, userId, securityId, today)).facts, ...(waiting.size > 0 ? { accepted: (await proposedOpportunity(db, userId, { securityId, statements, quality: null }, today)).facts } : {}) })
+        ? scoreEvidence({ template: OPPORTUNITY_CURRENT, run: opportunity, draft: drafts.opportunity, waiting, searched: { factors: looked.opportunity, today }, measured: (await loadOpportunityFacts(db, userId, securityId, today)).facts, ...(waiting.size > 0 ? { accepted: (await proposedOpportunity(db, userId, { securityId, statements, quality: null }, today)).facts } : {}) })
         : null,
     runs: { quality, opportunity },
     drafts,

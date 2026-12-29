@@ -271,6 +271,35 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "save_score_draft", { security: "OLD", kind: "opportunity", templateId, judgements, metrics })).toMatchObject({ ok: true });
   });
 
+  it("keeps what was looked for and not found from one proposal to the next (D-141)", async () => {
+    await securityMasterRepository(db).addListings("ASX", "AUD", [{ ticker: "NFD", name: "Not Found Ltd (made-up)" }]);
+    const save = (extra: object) => call(ALICE, "save_score_draft", { security: "NFD", kind: "quality", templateId: "quality-standard", judgements: [{ key: "governance", score: 5, reason: "Made-up." }], ...extra });
+    const who = async () => {
+      const r = (await call(ALICE, "list_missing_evidence", { security: "NFD" })) as unknown as { result: { companies: { quality: { forClaudeToFill: number; missing: { key: string; who: string; why: string }[] } }[] } };
+      const { missing, forClaudeToFill } = r.result.companies[0]!.quality;
+      return { count: forClaudeToFill, share: missing.find((m) => m.key === "market_share")! };
+    };
+    await save({});
+    const before = await who();
+    expect(before.share.who).toMatch(/^claude: look it up/);
+
+    expect(await save({ notFound: [{ key: "market_share", reason: "No share figure in the made-up report." }] })).toMatchObject({ ok: true, result: { notFound: ["market_share"] } });
+    const after = await who();
+    expect(after.share).toMatchObject({ who: "nobody: Claude looked and found no source to cite", why: expect.stringContaining("No share figure in the made-up report.") });
+    expect(after.count).toBe(before.count - 1);
+
+    // A later proposal keeps it without repeating it, and finding the figure ends it.
+    expect(await save({ notFound: [{ key: "industry_growth", reason: "Made-up." }] })).toMatchObject({ ok: true, result: { notFound: ["market_share", "industry_growth"] } });
+    expect(await save({ judgements: [{ key: "market_share", score: 5, reason: "Made-up." }] })).toMatchObject({ ok: true, result: { notFound: ["industry_growth"] } });
+
+    expect(await save({ notFound: [{ key: "governance", reason: "Made-up." }] })).toMatchObject({ ok: false });
+    expect(await save({ notFound: [{ key: "nonsense", reason: "Made-up." }] })).toMatchObject({ ok: false, problems: [expect.stringContaining("not a sub-factor")] });
+    expect(await call(ALICE, "save_score_draft", { security: "NFD", kind: "opportunity", templateId: "opportunity", notFound: [{ key: "bear_loss", reason: "Made-up." }] })).toMatchObject({ ok: false, problems: [expect.stringContaining("Orion works this out itself")] });
+    // Another user's search is not theirs.
+    await call(BOB, "save_score_draft", { security: "NFD", kind: "quality", templateId: "quality-standard", judgements: [{ key: "governance", score: 5, reason: "Made-up." }] });
+    expect(await call(BOB, "list_missing_evidence", { security: "NFD" })).toMatchObject({ ok: true, result: { companies: [{ quality: { missing: expect.arrayContaining([expect.objectContaining({ key: "market_share", who: expect.stringMatching(/^claude/) })]) } }] } });
+  });
+
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
     const listed = await call(ALICE, "list_claims_to_check", { security: "egx" });
     expect(listed.ok).toBe(true);

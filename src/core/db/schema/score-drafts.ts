@@ -31,6 +31,8 @@ export const scoreDrafts = pgTable(
     judgements: jsonb("judgements").notNull(),
     /** Metric values by sub-factor key: { value, source, category }. */
     metrics: jsonb("metrics").notNull(),
+    /** Factors looked for without a source to cite, by sub-factor key: { reason, on } (D-141). */
+    notFound: jsonb("not_found").notNull().default({}),
     /** Why, in the proposer's words. */
     notes: text("notes"),
     /** Who proposed it, e.g. "Claude via the Orion connector". */
