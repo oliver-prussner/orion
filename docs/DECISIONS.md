@@ -813,3 +813,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read every found company's announcements (uses up the free allowance); hold on any 10% fall (small shares drift that far on nothing, and a lower price is what a buyer waits for).
 - **Trade-offs:** Bad news that leaks out over several days is missed. Closes without a stored volume say nothing.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-115).
+
+## D-117 Prices take turns once there are more companies than calls
+- **Decision:** The 18 price calls each morning go to holdings first, every day, and then to the company longest without a new price, starting with those that have none. Having research only decides between equals. Companies pinned to "universe" stay last.
+- **Why:** Researched companies used to come before watched and newly found ones every day. With more of them than calls, watched companies would never have been priced again, and the companies the morning search finds would have had no price to be valued at.
+- **Alternatives:** EODHD's paid plan (no spending yet, D-018); a second free source (FMP's terms forbid storing its data, D-092).
+- **Trade-offs:** With 40 companies, one ollie does not own is priced about every third day, and its score and alerts use that price. A search that finds many companies delays the others by a day.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; replaces the price order of issue #253).

@@ -53,6 +53,21 @@ describe("coverage tiers (#253)", () => {
     expect(order).toEqual(["RES", "WAT", "UNI"]);
   });
 
+  it("takes turns: no price yet, then the longest without a new one, whatever the tier (D-117)", async () => {
+    const order = async () => (await pricesRepository(db).syncTargets("eodhd")).map((t) => t.ticker);
+    const close = (ticker: string, date: string) =>
+      client.query(`insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at) values ($1, $2, '10', 'AUD', 'eodhd', 'personal', now())`, [ids[ticker], date]);
+    await close("RES", "2026-12-23");
+    expect(await order()).toEqual(["WAT", "RES", "UNI"]);
+    await close("WAT", "2026-12-24");
+    expect(await order()).toEqual(["RES", "WAT", "UNI"]);
+    await close("RES", "2026-12-24");
+    expect(await order()).toEqual(["RES", "WAT", "UNI"]);
+    await close("RES", "2026-12-28");
+    expect(await order()).toEqual(["WAT", "RES", "UNI"]);
+    await client.query("delete from prices_daily");
+  });
+
   it("limits statement sync targets to one user's companies when asked (D-053)", async () => {
     const [bobList] = (await client.query<{ id: string }>(`insert into watchlists (user_id, name) values ($1, 'Bob') returning id`, [BOB])).rows;
     await client.query(`insert into watchlist_items (user_id, watchlist_id, security_id) values ($1, $2, $3)`, [BOB, bobList!.id, ids.PIN]);
