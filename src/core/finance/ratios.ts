@@ -203,9 +203,13 @@ function taxRate(p: ReportedPeriod): Outcome {
   return line(p, "income_tax").dividedBy(pretax);
 }
 
+/** Operating income after tax. A loss before tax gives no tax rate, so that year counts the tax charged and no tax benefit (D-104). */
 function nopat(p: ReportedPeriod): Outcome {
   const rate = taxRate(p);
-  if (typeof rate === "string") return rate;
+  if (typeof rate === "string") {
+    const tax = line(p, "income_tax");
+    return line(p, "operating_income").minus(tax.greaterThan(0) ? tax : toDecimal(0));
+  }
   const bounded = rate.isNegative() ? toDecimal(0) : rate.greaterThan(1) ? toDecimal(1) : rate;
   return line(p, "operating_income").times(toDecimal(1).minus(bounded));
 }
@@ -275,7 +279,7 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     const avg = average(line(needPrior(c), "shareholders_equity"), line(c.current, "shareholders_equity"));
     return avg.greaterThan(0) ? line(c.current, "net_income").dividedBy(avg) : "Average equity is not positive.";
   } },
-  { code: "roic", label: "Return on invested capital", measure: "ratio", definition: "Operating income x (1 - effective tax rate, kept between 0% and 100%) / average invested capital, where invested capital = equity + borrowings - cash, term deposits and short-term investments.", compute: (c) => {
+  { code: "roic", label: "Return on invested capital", measure: "ratio", definition: "Operating income x (1 - effective tax rate, kept between 0% and 100%) / average invested capital. A year with a loss before tax takes off the tax charged, if any, and counts no tax benefit. Invested capital = equity + borrowings - cash, term deposits and short-term investments.", compute: (c) => {
     const n = nopat(c.current);
     if (typeof n === "string") return n;
     const avg = average(investedCapital(needPrior(c)), investedCapital(c.current));
