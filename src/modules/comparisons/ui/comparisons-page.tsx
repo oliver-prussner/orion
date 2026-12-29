@@ -6,6 +6,7 @@ import { followedSecurities } from "@/core/briefing/load";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { dateInTimeZone } from "@/core/finance";
 import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { CreateComparisonForm } from "./create-comparison-form";
 
 export function ComparisonsPage() {
@@ -13,12 +14,7 @@ export function ComparisonsPage() {
     <div className="page flex flex-col gap-7">
       <PageTitle title="Compare" back={{ href: "/more", label: "More" }}>Two or more companies side by side, and which one the figures favour.</PageTitle>
       <Suspense
-        fallback={
-          <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-            <span className="waiting h-6 w-44" />
-            <span className="waiting h-32 w-full" />
-          </div>
-        }
+        fallback={<LoadingScreen parts={["heading", "form"]} className="flex flex-col gap-3" />}
       >
         <ComparisonsContent />
       </Suspense>

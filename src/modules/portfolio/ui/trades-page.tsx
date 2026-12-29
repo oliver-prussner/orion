@@ -10,6 +10,7 @@ import type { PortfolioDatabase } from "@/core/portfolio";
 import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, PageTitle } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { accountState, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
 import { deleteTransactionAction } from "./actions";
@@ -26,7 +27,7 @@ export function TradesPage() {
       <PageTitle title="Trades" back={{ href: "/portfolio", label: "Portfolio" }}>
         Add trades from CommSec or by hand. Orion works out what you own from these.
       </PageTitle>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "form", "heading", "form"]} />}>
         <Content />
       </Suspense>
     </section>

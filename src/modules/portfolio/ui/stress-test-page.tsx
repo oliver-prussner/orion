@@ -21,8 +21,8 @@ import { StressExplorer } from "./stress-explorer";
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import { shortDate } from "@/lib/ui/dates";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -34,7 +34,7 @@ export function StressTestPage({ searchParams }: { searchParams: SearchParams })
       <PageTitle title="Stress test" back={{ href: "/portfolio", label: "Portfolio" }}>
         What a crash, gold or the dollar would do to what you own. These are what-ifs, not forecasts.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "figure", "bars"]} />}>
         <StressTestContent searchParams={searchParams} />
       </Suspense>
     </section>

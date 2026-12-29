@@ -20,7 +20,7 @@ export function DigestPage() {
   return (
     <section className="page">
       <PageTitle title="Daily digest" back={{ href: "/", label: "Today" }} />
-      <Suspense fallback={<LoadingScreen lists={[2, 3]} />}>
+      <Suspense fallback={<LoadingScreen parts={[2, 3]} />}>
         <Content />
       </Suspense>
     </section>

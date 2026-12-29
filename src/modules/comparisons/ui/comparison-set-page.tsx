@@ -10,6 +10,7 @@ import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Glide } from "@/lib/ui/glide";
 import { PhoneTable } from "@/lib/ui/phone-table";
+import { LoadingScreen } from "@/lib/ui/states";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
 import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
 import { statementsDataSource } from "../services/statements-data-source";
@@ -30,14 +31,7 @@ export function ComparisonSetPage({ params }: { params: Promise<{ id: string }> 
   return (
     <div className="page">
       <Suspense
-        fallback={
-          <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-            <span className="waiting h-4 w-24" />
-            <span className="waiting h-8 w-56" />
-            <span className="waiting mt-2 h-28 w-full" />
-            <span className="waiting h-64 w-full" />
-          </div>
-        }
+        fallback={<LoadingScreen parts={["title", "figure", "heading", "bars"]} className="flex flex-col gap-7" />}
       >
         <SetContent params={params} />
       </Suspense>

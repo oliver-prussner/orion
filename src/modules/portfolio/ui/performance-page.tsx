@@ -11,6 +11,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 import { PhoneTable } from "@/lib/ui/phone-table";
+import { LoadingScreen } from "@/lib/ui/states";
 import { accountState, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
@@ -23,7 +24,7 @@ export function PerformancePage() {
       <PageTitle title="How you're doing" back={{ href: "/portfolio", label: "Portfolio" }}>
         Your return so far, what drove it, and how it compares with simply buying an index fund.
       </PageTitle>
-      <Suspense fallback={<p className="mt-6 text-muted">Loading…</p>}>
+      <Suspense fallback={<LoadingScreen parts={["figure", "heading", "form"]} />}>
         <Content />
       </Suspense>
     </section>

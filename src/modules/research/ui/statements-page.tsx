@@ -7,9 +7,9 @@ import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/rep
 import { checkStatementsFile, StatementsImportError } from "@/core/statements";
 import { Approval } from "@/lib/ui/approval";
 import { Empty, Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { preview } from "../services/statements-preview";
 import { QUIET_BUTTON } from "./field";
-import { ReadingSkeleton } from "./reading";
 import { discardStatementsDraftAction, importStatementsDraftsAction } from "./statements-actions";
 import { StatementsImportForm, StatementsTemplateForm } from "./statements-forms";
 import { ImportAll } from "./statements-import-all";
@@ -28,7 +28,7 @@ export function StatementsPage() {
         Figures copied from annual reports, for companies with no free feed such as those on the ASX. US companies get theirs from the SEC by themselves.
       </PageTitle>
       <div className="mt-6 flex flex-col gap-8">
-        <Suspense fallback={<ReadingSkeleton />}>
+        <Suspense fallback={<LoadingScreen parts={["heading", "story", "story", "story"]} className="flex flex-col gap-3" />}>
           <Drafts />
         </Suspense>
         <Section title="Copy a report yourself">

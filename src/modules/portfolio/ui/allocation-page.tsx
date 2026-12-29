@@ -28,10 +28,10 @@ import {
   Notice,
   typeName,
 } from "./exposure-table";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
 import { classifiedAllocation } from "@/core/finance";
+import { LoadingScreen } from "@/lib/ui/states";
 import { ClassifiedList } from "./classified-list";
 
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */
@@ -41,7 +41,7 @@ export function AllocationPage() {
       <PageTitle title="Where your money sits" back={{ href: "/portfolio", label: "Portfolio" }}>
         Where your money sits, and how much rides on one company.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "figure", "bars"]} />}>
         <AllocationContent />
       </Suspense>
     </section>

@@ -10,11 +10,12 @@ import { companyHref } from "@/lib/company-links";
 import { Empty, Fold, HeroValue, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { ShareBar } from "@/lib/ui/share-bar";
+import { LoadingScreen } from "@/lib/ui/states";
 import { loadDecisionScores, type DecisionScoreRow, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
 import { PredictionList } from "./predictions-section";
-import { fullDate, ReadingSkeleton } from "./reading";
+import { fullDate } from "./reading";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
 const NOTE = "text-[0.9375rem] text-muted";
@@ -27,7 +28,7 @@ export function ScorecardPage() {
         Every valuation predicts something. This is how those predictions turned out. Nothing here can be edited afterwards.
       </PageTitle>
       <div className="mt-6">
-        <Suspense fallback={<ReadingSkeleton />}>
+        <Suspense fallback={<LoadingScreen parts={["heading", "figure", "text", "bars"]} className="flex flex-col gap-7" />}>
           <ScorecardContent />
         </Suspense>
       </div>

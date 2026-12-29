@@ -11,8 +11,8 @@ import { Approval } from "@/lib/ui/approval";
 import { acceptSuggestedRulesAction } from "./actions";
 import { TargetBar } from "./target-bar";
 import { PolicyForm, type PolicyFormValues } from "./policy-form";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 /** Investment policy (Stage C decision quality, issue #189): ollie's goals and limits, checked against today's holdings. */
 export function PolicyPage() {
@@ -21,7 +21,7 @@ export function PolicyPage() {
       <PageTitle title="Your rules" back={{ href: "/portfolio", label: "Portfolio" }}>
         Limits you set once, so every decision is checked against them.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "bars", 3]} />}>
         <PolicyContent />
       </Suspense>
     </section>

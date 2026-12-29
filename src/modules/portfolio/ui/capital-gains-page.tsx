@@ -4,10 +4,10 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, signedDollars, type CapitalGainsSummary } from "@/core/finance";
 import { loadCapitalGains } from "@/core/portfolio";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { gainsYears } from "../services/gains-view";
 import { grouped, Notice } from "./exposure-table";
 import { GainsYears } from "./gains-years";
@@ -20,7 +20,7 @@ export function CapitalGainsPage() {
       <PageTitle title="Capital gains" back={{ href: "/portfolio", label: "Portfolio" }}>
         <p role="note">What you made and lost on sales, by tax year. A calculation to check with your accountant, not tax advice.</p>
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "figure", 4]} />}>
         <CapitalGainsContent />
       </Suspense>
     </section>

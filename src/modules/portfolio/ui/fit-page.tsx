@@ -13,8 +13,8 @@ import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import { grouped, marketName, Notice } from "./exposure-table";
 import { Verdict } from "./verdict";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -28,7 +28,7 @@ export function FitPage({ searchParams }: { searchParams: SearchParams }) {
       <PageTitle title="What if I buy this?" back={{ href: "/portfolio", label: "Portfolio" }}>
         Try an amount and see what it does to your mix and your rules. A great company can still be a poor addition if you already own plenty like it.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["form"]} />}>
         <FitContent searchParams={searchParams} />
       </Suspense>
     </section>
