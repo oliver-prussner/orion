@@ -36,6 +36,20 @@ describe("readableTitle", () => {
   });
 });
 
+describe("isPaperwork", () => {
+  it("folds a small first short position and a bare US form, and keeps a change or a big one", () => {
+    const short = (title: string, materiality: "info" | "notable" | "material") => isPaperwork({ source: "asic-shorts", kind: "short_position", title, materiality });
+    expect(short("Short position 0.04% of shares", "info")).toBe(true);
+    expect(short("Short position 5.48% of shares", "notable")).toBe(false);
+    expect(short("Short position 14.61% of shares", "material")).toBe(false);
+    expect(short("Short position down to 0.90% of shares (from 2.10%)", "info")).toBe(false);
+    const form = { source: FF, kind: "announcement", title: "6-K - MADE-UP MINING Ltd", materiality: "info", details: {} } as const;
+    expect(isPaperwork(form)).toBe(true);
+    expect(readableTitle(form)).toBe("Copy of its news filed in the US (form 6-K)");
+    expect(isPaperwork({ ...form, title: "6-K: results for the half year" })).toBe(false);
+  });
+});
+
 describe("withoutRepeats", () => {
   const ids = (events: ReturnType<typeof event>[]) => withoutRepeats(events).map((e) => e.id);
 
