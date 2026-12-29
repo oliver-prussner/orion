@@ -52,6 +52,7 @@ async function ScorecardContent() {
     loadTrackRecord(db, user.id),
   ]);
   const accuracy = describeAccuracy(forecasts.overall);
+  const missed = forecasts.overall.meanAbsolutePercentError;
 
   return (
     <>
@@ -64,8 +65,8 @@ async function ScorecardContent() {
             <Calibration scorecard={scorecard} />
             <Returns scorecard={scorecard} />
             <Decisions scores={decisions} />
-            <Topic id="forecast-figures" title="Forecast figures against reported results" answer={accuracy ?? "No forecast year has a reported result yet"}>
-              <p className={NOTE}>Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports.</p>
+            <Topic id="forecast-figures" title="Forecast figures against reported results" answer={accuracy ? `${forecasts.overall.compared} compared${missed ? `, out by ${percent(missed)} on average` : ""}` : "No forecast year has a reported result yet"}>
+              <p className={NOTE}>Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports. {accuracy}</p>
               {forecasts.rows.length > 0 && (
                 <ul aria-label="Forecasts by company" className="divide-y divide-border">
                   {forecasts.rows.map((r) => (
