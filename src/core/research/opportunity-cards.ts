@@ -163,6 +163,11 @@ export interface WeeklyPicks {
   readonly cutoff: number;
 }
 
+/** Whether a score and its verdict are good enough for Orion's picks: at the cut-off or above, with an action that says to act now. */
+export function clearsPicksBar({ score, action }: { readonly score: Decimal | null; readonly action: StoredVerdict["action"] | null }): boolean {
+  return score !== null && score.greaterThanOrEqualTo(SCORE_CUTOFF) && (action === "buy_candidate" || action === "special_situation");
+}
+
 /**
  * Orion's picks for the week: the top cards whose opportunity score (after
  * the hard rules) is at least the cut-off and whose action says to act now
@@ -171,7 +176,7 @@ export interface WeeklyPicks {
  * the bar: that is an answer, not a gap.
  */
 export function weeklyPicks(cards: readonly OpportunityCard[], limit = WEEKLY_PICKS): WeeklyPicks {
-  const picks = cards.filter((c) => c.score.greaterThanOrEqualTo(SCORE_CUTOFF) && (c.action === "buy_candidate" || c.action === "special_situation")).slice(0, limit);
+  const picks = cards.filter(clearsPicksBar).slice(0, limit);
   return { picks, cutoff: SCORE_CUTOFF };
 }
 

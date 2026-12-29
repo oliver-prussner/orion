@@ -3,6 +3,7 @@ import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
+import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
 import { judgedOn, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/opportunity-score";
 import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualityTemplate } from "../services/quality-score";
@@ -43,7 +44,32 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
   return out;
 }
 
-function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined }) {
+/** What the share price would have to do for this company to become one of Orion's picks. */
+function PickPriceLine({ pick }: { pick: CompanyPickPrice }) {
+  const { result, currency } = pick;
+  if (result.kind === "now") return <p>Good enough to be one of Orion&apos;s picks at today&apos;s price.</p>;
+  if (result.kind === "at") {
+    return (
+      <p>
+        <span className="font-medium">
+          Becomes one of Orion&apos;s picks at about {result.price.toFixed(2)} {currency}
+        </span>
+        <span className="text-muted">
+          {" "}
+          · {result.fall.times(100).toFixed(0)}% below the price of {pick.price.toFixed(2)} on {fullDate(pick.priceDate)}, if nothing else changes.
+        </span>
+      </p>
+    );
+  }
+  return (
+    <p className="text-muted">
+      A lower price alone would not make this one of Orion&apos;s picks{result.bestScore ? `: the best it scores, down to half today's price, is ${result.bestScore.toFixed(0)} out of 100` : ""}.
+      {result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}
+    </p>
+  );
+}
+
+function ScoreCard({ title, run, previous, pick }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null }) {
   if (!run) return null;
   const labels = new Map(run.pillars.flatMap((p) => p.subFactors.map((f) => [f.key, f.label] as const)));
   const measured = run.kind === "opportunity" ? Object.entries(run.inputs).filter(([key, input]) => input.kind === "metric" && OPPORTUNITY_MEASURED_KEYS.has(key)) : [];
@@ -67,6 +93,7 @@ function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | un
           {run.verdict.reasons.length > 0 && <span className="text-muted"> · {run.verdict.reasons.join(" ")}</span>}
         </p>
       )}
+      {pick && <PickPriceLine pick={pick} />}
       <table className="w-full text-left">
         <caption className="sr-only">{title} by pillar</caption>
         <thead className="text-muted">
@@ -139,13 +166,14 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
 /** Quality and opportunity scores for one security (D-041). */
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const [quality, opportunity, drafts, sectors, statements, { facts }] = await Promise.all([
     repo.history(securityId, "quality", 10),
     repo.history(securityId, "opportunity", 2),
     scoreDraftsRepository(db, userId).pending(securityId),
     sectorsRepository(db, userId).forSecurities([securityId]),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
-    loadOpportunityFacts(db, userId, securityId, dateInTimeZone(new Date(), "Australia/Sydney")),
+    loadOpportunityFacts(db, userId, securityId, today),
   ]);
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
@@ -155,6 +183,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
   const suggestion = suggestQualityTemplate(sectors.get(securityId) ?? null, latestAnnualRevenue(statements));
   const suggestedLabel = suggestion ? templates.find((t) => t.id === suggestion.templateId)?.label : undefined;
   const opportunityTemplate = describeOpportunityTemplate();
+  const pick = opportunity[0] ? await loadPickPrice(db, userId, securityId, today, opportunity[0]) : null;
   const gaps = Object.entries(facts.gaps);
   const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
   return (
@@ -168,7 +197,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
       </p>
       {quality.length === 0 && opportunity.length === 0 && <p className="text-sm text-muted">No scores yet.</p>}
       <ScoreCard title="Quality" run={quality[0]} previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)} />
-      <ScoreCard title="Opportunity" run={opportunity[0]} previous={opportunity[1]} />
+      <ScoreCard title="Opportunity" run={opportunity[0]} previous={opportunity[1]} pick={pick} />
       <details className="text-sm">
         <summary className="cursor-pointer">
           {quality.length === 0 ? "Score quality" : "Score quality again"}

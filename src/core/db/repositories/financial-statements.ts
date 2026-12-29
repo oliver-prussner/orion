@@ -249,6 +249,11 @@ export function financialStatementsRepository(db: Database) {
         rawRequestKeyPrefix?: string;
         /** Only securities this user follows: a personal-use source spends its holder's credits on their companies only (D-053). */
         userId?: string;
+        /**
+         * Also companies in the idea pipeline that were not dropped, so a company Orion found has its accounts before
+         * anyone researches it. For free sources only: there can be many ideas, and paid credits go to followed companies.
+         */
+        includeIdeas?: boolean;
       } = {},
     ): Promise<StatementSyncTarget[]> {
       if (exchanges.length === 0) return [];
@@ -265,6 +270,13 @@ export function financialStatementsRepository(db: Database) {
           union all select security_id, false from comparison_set_members where ${mine}
           union all select security_id, false from peer_sets where ${mine}
           union all select security_id, false from peer_set_members where ${mine}
+          ${
+            options.includeIdeas
+              ? sql`union all select security_id, false from (
+            select distinct on (user_id, security_id) security_id, stage from idea_steps where ${mine}
+            order by user_id, security_id, created_at desc) latest_step where stage <> 'dropped'`
+              : sql``
+          }
         ), wanted as (
           select security_id, bool_or(held) as held from used group by security_id
         )
