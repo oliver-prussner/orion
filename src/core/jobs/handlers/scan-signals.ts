@@ -6,7 +6,7 @@ import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { directorBuyingSignal, directorSellingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorSale, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { directorBuyingSignal, directorSellingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, resultsReactionSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorSale, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { ASX_NOTICES_SOURCE, isPassiveHolder, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
@@ -26,6 +26,8 @@ export const SCAN_SIGNALS_JOB = "scan-signals";
  * Directors of ASX companies buying or selling on market (each at most once a month per company)
  * and new or growing substantial holders (once per notice), from the notices
  * read-asx-notices has read (D-058).
+ * A big one-day move on heavy trading when results or guidance came out (once
+ * per reaction, D-108).
  * Rules on 4C/5B reports are in core/research/signals and get wired as that
  * source is stored.
  * No provider calls.
@@ -34,7 +36,7 @@ export function scanSignalsHandler(deps: {
   users: () => Promise<string[]>;
   valuationsFor: (userId: string) => Pick<ValuationsRepository, "latestBearValues">;
   ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal">;
-  prices: Pick<PricesRepository, "latestCloses">;
+  prices: Pick<PricesRepository, "latestCloses"> & Partial<Pick<PricesRepository, "closesBetween">>;
   /** Latest quality score per security (score runs, D-041). */
   scoresFor?: (userId: string) => Pick<ScoreRunsRepository, "latestBySecurity">;
   /** Short position events the user can see (ASIC, issue #199). */
@@ -83,6 +85,11 @@ export function scanSignalsHandler(deps: {
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
         }
+        for (const f of deps.eventsFor && deps.prices.closesBetween ? await resultsReactions(deps.eventsFor(userId), deps.prices.closesBetween, day) : []) {
+          const out = await ideas.recordSignal(f.securityId, f.signal, f.reference, day);
+          if (out.recorded) rec += 1;
+          if (out.openedIdea) open += 1;
+        }
         return { rec, open };
       });
       recorded += r.rec;
@@ -109,6 +116,33 @@ async function shortSeries(events: Pick<EventsRepository, "between">, day: Plain
   }
   for (const series of out.values()) series.sort((a, b) => (a.on < b.on ? -1 : a.on > b.on ? 1 : 0));
   return out;
+}
+
+/** Calendar days of prices read before the oldest notice: enough for 20 days of usual trading. */
+const USUAL_TRADING_LOOKBACK_DAYS = 40;
+
+/** Strong price reactions to the results and guidance of the last two weeks. */
+async function resultsReactions(events: Pick<EventsRepository, "between">, closesBetween: PricesRepository["closesBetween"], day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
+  const from = addDays(day, -SIGNAL_THRESHOLDS.redFlagDays);
+  const notices = (await events.between(from, day)).filter((e) => {
+    const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
+    // Late and withdrawn reports have signals of their own.
+    return (e.category === "results" || e.category === "guidance") && !amended && filingRedFlag(e) === null;
+  });
+  if (notices.length === 0) return [];
+  const closes = await closesBetween([...new Set(notices.flatMap((e) => e.securities.map((s) => s.id)))], addDays(from, -USUAL_TRADING_LOOKBACK_DAYS), day);
+  const out = new Map<string, { securityId: string; signal: Signal; reference: string }>();
+  for (const e of notices) {
+    for (const s of e.securities) {
+      const days = closes.filter((c) => c.securityId === s.id);
+      const currency = days.at(-1)?.currency;
+      if (!currency || days.some((d) => d.currency !== currency)) continue;
+      const r = resultsReactionSignal({ title: e.title, releasedOn: e.occurredOn }, days, currency);
+      // Results often come as two filings a day apart: one reaction, one signal.
+      if (r) out.set(`${s.id}|${r.reactedOn}`, { securityId: s.id, signal: r.signal, reference: `results-reaction:${r.reactedOn}` });
+    }
+  }
+  return [...out.values()];
 }
 
 /** A Form 4 purchase by a director or officer, or null (sales, grants, amendments, holders of 10% who are neither). */
