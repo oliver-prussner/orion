@@ -11,6 +11,7 @@ import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioCh
 import { currentThesisStates } from "@/core/theses/current";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, HeroValue, LinkRow, List, PageTitle, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
+import { NoTrades, nothingTraded } from "./no-trades";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { portfolioModule } from "../index";
 import { ownedHoldings, type Owned } from "../services/owned";
@@ -74,7 +75,11 @@ async function PortfolioContent() {
           Nothing here yet. Add your CommSec account and import your trades to see what your shares are worth.
         </Empty>
       ) : owned.length === 0 ? (
-        <Empty>You don&apos;t hold any shares right now.</Empty>
+        nothingTraded(snapshot) ? (
+          <NoTrades hasAccount>Your account is ready. Import your trades from CommSec to see what your shares are worth.</NoTrades>
+        ) : (
+          <Empty>You don&apos;t hold any shares right now.</Empty>
+        )
       ) : (
         <>
           <div className="flex min-w-0 flex-col gap-7">
@@ -188,7 +193,7 @@ async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatab
       title="Health check"
       action={
         <Link className="tap font-semibold text-accent" href="/portfolio/policy">
-          Your limits
+          Your rules
         </Link>
       }
     >

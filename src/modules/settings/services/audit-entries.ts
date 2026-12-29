@@ -51,7 +51,7 @@ const ENTITY_LABELS: Record<string, string> = {
   bear_cases: "Case against",
   bear_case_debates: "Debate",
   investment_decisions: "Decision",
-  investment_policy_versions: "Your limits",
+  investment_policy_versions: "Your rules",
   outcomes: "Outcome",
   retrospectives: "Look back",
   pick_records: "Orion's pick",

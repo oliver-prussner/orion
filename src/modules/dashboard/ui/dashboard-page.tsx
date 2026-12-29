@@ -122,7 +122,16 @@ function HeroTotals({ t, data }: { t: CurrencyTotals; data: DashboardData }) {
     return (
       <div className="border-t border-border pt-4 first:border-0 first:pt-0">
         <p className="text-sm text-muted">Your portfolio</p>
-        <p className="mt-1">{s.holdings === 0 ? "No shares held right now." : "Waiting for prices. They arrive overnight."}</p>
+        {data.snapshot.accounts.every((a) => a.transactionCount === 0) ? (
+          <>
+            <p className="mt-1">Import your trades from CommSec to see what your shares are worth.</p>
+            <Link className="btn-primary mt-3" href="/portfolio/trades">
+              Add your trades
+            </Link>
+          </>
+        ) : (
+          <p className="mt-1">{s.holdings === 0 ? "No shares held right now." : "Waiting for prices. They arrive overnight."}</p>
+        )}
       </div>
     );
   }
