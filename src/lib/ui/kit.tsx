@@ -262,3 +262,34 @@ export function Fold({ summary, children }: { summary: string; children: ReactNo
     </details>
   );
 }
+
+/** A card of topics under one heading: each says its answer in a line and opens to the detail. */
+export function Topics({ children }: { children: ReactNode }) {
+  return <div className="card divide-y divide-border px-4">{children}</div>;
+}
+
+/**
+ * One topic in `Topics`. `answer` is what most visits need; `waits` marks an
+ * answer that wants ollie. An address ending in `#id` opens it (`OpenPart` on
+ * the company screen). No client JavaScript of its own.
+ */
+export function Topic({ id, title, answer, waits = false, children }: { id: string; title: string; answer: ReactNode; waits?: boolean; children: ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="min-w-0">
+      <details className="group/topic">
+        <summary className="flex min-h-11 items-center gap-3 py-3 text-[0.9375rem] leading-snug">
+          <span className="min-w-0 flex-1">
+            <h3 id={id} className="scroll-mt-4 font-semibold">
+              {title}
+            </h3>
+            <span className={`mt-0.5 block text-[0.84375rem] ${waits ? "text-attention-ink" : "text-muted"}`}>{answer}</span>
+          </span>
+          <span className="shrink-0 transition-transform duration-(--move) ease-(--ease-snap) group-open/topic:rotate-90">
+            <Chevron />
+          </span>
+        </summary>
+        <div className="flex flex-col gap-3 pb-4">{children}</div>
+      </details>
+    </section>
+  );
+}

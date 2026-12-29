@@ -35,11 +35,12 @@ import { RelationshipsSection } from "./relationships-section";
 import { RetrospectiveSection } from "./retrospective-section";
 import { ScoresSection } from "./scores-section";
 import { TimelineSection } from "./timeline-section";
-import { COMPANY_PARTS, companyPartHref, parseCompanyPart, type CompanySection } from "@/lib/company-links";
+import { COMPANY_PARTS, companyPartHref, parseCompanyPart } from "@/lib/company-links";
 import { CompanyWaiting } from "@/lib/ui/company-glide";
-import { fullDate, savedDay } from "@/lib/ui/dates";
+import { fullDate, savedDay, shortDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
-import { Fold, LinkRow, List, TabBar } from "@/lib/ui/kit";
+import { Folded } from "@/lib/ui/folded";
+import { Empty, Fold, LinkRow, List, Section, TabBar, Topics } from "@/lib/ui/kit";
 import { CompanyHeader, CompanyOverview } from "./company-overview";
 import { OpenPart } from "./open-part";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -49,23 +50,6 @@ import { requireUserDb } from "@/core/auth/require-user-db";
  * versions, the current thesis and its history, the decisions log and notes.
  * Holdings and watchlist items link here by security id.
  */
-
-const RESEARCH_SECTIONS = [
-  ["research", "Reports"],
-  ["bear-case", "Case against"],
-  ["what-changed", "What changed"],
-  ["runway", "Cash"],
-  ["credibility", "Management"],
-  ["relationships", "Links"],
-] as const;
-
-const NOTES_SECTIONS = [
-  ["thesis", "Why I own it"],
-  ["decisions", "Decisions"],
-  ["notes", "Notes"],
-  ["idea-pipeline", "Idea"],
-  ["bias-checks", "Bias checks"],
-] as const;
 
 interface PageProps {
   params: Promise<{ securityId: string }>;
@@ -141,7 +125,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   };
 
   return (
-    <article className="flex flex-col gap-6">
+    <article className="flex flex-col gap-7">
       <OpenPart securityId={securityId} part={part} />
       <CompanyHeader db={db} userId={user.id} security={security} name={report?.security.name ?? security.name} today={today} />
       <TabBar label="Parts of this company" tabs={COMPANY_PARTS.map((p) => ({ href: companyPartHref(securityId, p.id), label: p.label, current: p.id === part }))} />
@@ -161,75 +145,73 @@ async function SecurityContent({ params, searchParams }: PageProps) {
 
       {part === "research" && (
         <>
-          <OnThisPage sections={RESEARCH_SECTIONS} />
-            <section aria-labelledby="research" className="flex flex-col gap-2">
-              <h2 id="research" className="text-lg font-semibold">
-                Research
-              </h2>
-              {versions.length === 0 ? (
-                <p className="text-sm text-muted">
-                  No research yet. Make instructions and import a file on the{" "}
-                  <Link href="/research" className="underline">
-                    Research page
-                  </Link>
-                  .
-                </p>
-              ) : (
-                <ul className="flex flex-col gap-1 text-sm">
-                  {versions.map((v) => (
-                    <li key={v.id}>
-                      <Link href={`/research/${v.id}`} className="underline">
-                        Version {v.versionNumber}
-                      </Link>{" "}
-                      <span className="text-muted">
-                        {v.status === "published" ? `published ${fullDate(savedDay(v.publishedAt!))}` : "draft"} · as of {fullDate(v.asOf)}
-                        {v.reviewDueOn ? ` · review by ${fullDate(v.reviewDueOn)}` : ""}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
+          <Section title="The case for it" id="research">
+            {versions.length === 0 ? (
+              <Empty>
+                No research yet. Make instructions and import a file on the{" "}
+                <Link href="/research" className="underline">
+                  Research page
+                </Link>
+                .
+              </Empty>
+            ) : (
+              <Folded
+                label="Research reports"
+                shown={1}
+                items={versions.map((v) => (
+                  <LinkRow
+                    key={v.id}
+                    href={`/research/${v.id}`}
+                    title={`Research version ${v.versionNumber}`}
+                    detail={`${v.status === "published" ? `Published ${shortDate(savedDay(v.publishedAt!), today)}` : "Draft, waiting for you to read it"}${v.reviewDueOn ? ` · review by ${shortDate(v.reviewDueOn, today)}` : ""}`}
+                  />
+                ))}
+              />
+            )}
+          </Section>
 
-            <section aria-labelledby="bear-case" className="flex flex-col gap-3">
-              <h2 id="bear-case" className="text-lg font-semibold">
-                The case against
-              </h2>
-              <p className="text-sm text-muted">
-                The strongest case against owning this stock, written in a separate Claude chat that has not seen your research. A buy needs a published bear case from the last{" "}
-                {bearCaseMaxAge} days{policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
-              </p>
+          <Section title="The case against it" id="bear-case">
+            <div className="flex flex-col gap-3">
               {bearCases.length > 0 && (
-                <ul className="flex flex-col gap-1 text-sm">
-                  {bearCases.map((b) => (
-                    <li key={b.id}>
-                      <Link href={`/research/bear-case/${b.id}`} className="underline">
-                        Bear case {b.versionNumber}
-                      </Link>{" "}
-                      <span className="text-muted">
-                        {b.status === "published" ? `published ${fullDate(savedDay(b.publishedAt!))}` : "draft"} · as of {fullDate(b.asOf)} · {VERDICT_LABELS[b.verdict]}
-                        {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
-                      </span>
-                    </li>
+                <Folded
+                  label="Cases against"
+                  shown={1}
+                  items={bearCases.map((b) => (
+                    <LinkRow
+                      key={b.id}
+                      href={`/research/bear-case/${b.id}`}
+                      title={VERDICT_LABELS[b.verdict]}
+                      detail={`Bear case ${b.versionNumber}, ${b.status === "published" ? `published ${shortDate(savedDay(b.publishedAt!), today)}` : "draft"}${
+                        debates.has(b.id) ? ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered` : ""
+                      }`}
+                    />
                   ))}
-                </ul>
+                />
               )}
               <Fold summary={bearCases.length === 0 ? "Get a case against" : "Get a new case against"}>
-              <BearCaseInstructionsForm securityId={securityId} />
+                <p className="mb-4 text-sm text-muted">
+                  Written in a separate Claude chat that has not seen your research. A buy needs a published one from the last {bearCaseMaxAge} days
+                  {policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
+                </p>
+                <BearCaseInstructionsForm securityId={securityId} />
                 <BearCaseImportForm securityId={securityId} />
-            </Fold>
-            </section>
+              </Fold>
+            </div>
+          </Section>
 
-            <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
-            <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
-            <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
-            <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
-            <section aria-labelledby="coverage" className="flex flex-col gap-2">
-              <h2 id="coverage" className="text-lg font-semibold">
-                How closely Orion follows it
-              </h2>
-              <CoverageLine securityId={securityId} coverage={coverage} />
-            </section>
+          <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
+
+          <Section title="About the business">
+            <Topics>
+              <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
+              <RelationshipsSection db={db} userId={user.id} securityId={securityId} label={`${security.exchangeCode}:${security.ticker}`} today={today} />
+              <CashFlowSection db={db} userId={user.id} securityId={securityId} currency={security.currency} today={today} />
+            </Topics>
+          </Section>
+
+          <Section title="How closely Orion follows it" id="coverage">
+            <CoverageLine securityId={securityId} coverage={coverage} />
+          </Section>
         </>
       )}
 
@@ -237,6 +219,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
         <>
           <ValuationLink securityId={securityId} />
           <PriceSection db={db} userId={user.id} security={security} today={today} />
+          <Section title="Track record">
+            <Topics>
             <RetrospectiveSection
               db={db}
               userId={user.id}
@@ -245,7 +229,9 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               today={today}
               decisions={decisions.map((d) => ({ id: d.id, label: `${ACTION_LABELS[d.action]} on ${fullDate(d.decidedOn)}` }))}
             />
-          <PredictionsSection db={db} userId={user.id} securityId={securityId} />
+            <PredictionsSection db={db} userId={user.id} securityId={securityId} />
+            </Topics>
+          </Section>
         </>
       )}
 
@@ -253,7 +239,6 @@ async function SecurityContent({ params, searchParams }: PageProps) {
 
       {part === "notes" && (
         <>
-          <OnThisPage sections={NOTES_SECTIONS} />
             <section aria-labelledby="thesis" className="flex flex-col gap-3">
               <h2 id="thesis" className="text-lg font-semibold">
                 Your reasons for owning it
@@ -361,34 +346,30 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                   </li>
                 ))}
               </ul>
-              <NoteForm securityId={securityId} />
+              {notes.length === 0 && <p className="text-sm text-muted">No notes yet.</p>}
+              <Fold summary="Add a note">
+                <NoteForm securityId={securityId} />
+              </Fold>
             </section>
 
+          <Section title="Check your thinking">
+            <Topics>
           <IdeaSection db={db} userId={user.id} securityId={securityId} today={today} />
           <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
+            </Topics>
+          </Section>
         </>
       )}
     </article>
   );
 }
 
-/** Jump links to the sections of a long part (each section's heading id). */
-function OnThisPage({ sections }: { sections: readonly (readonly [CompanySection, string])[] }) {
-  return (
-    <nav aria-label="On this page" className="flex flex-wrap gap-x-4 text-sm">
-      {sections.map(([id, label]) => (
-        <a key={id} href={`#${id}`} className="inline-flex min-h-8 items-center font-semibold text-accent">
-          {label}
-        </a>
-      ))}
-    </nav>
-  );
-}
-
 function ValuationLink({ securityId }: { securityId: string }) {
   return (
-    <List label="Valuation">
-      <LinkRow href={`/valuation?security=${securityId}`} title="Valuation" detail="What Orion thinks it is worth, and why" />
-    </List>
+    <Section title="What it is worth">
+      <List label="Valuation">
+        <LinkRow href={`/valuation?security=${securityId}`} title="Valuation" detail="What Orion thinks it is worth, and why" />
+      </List>
+    </Section>
   );
 }

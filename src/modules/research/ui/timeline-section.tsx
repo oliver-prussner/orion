@@ -1,4 +1,6 @@
-import { fullDate, savedDay } from "@/lib/ui/dates";
+import { savedDay, shortDate } from "@/lib/ui/dates";
+import { Folded } from "@/lib/ui/folded";
+import { Empty, Section, Tag } from "@/lib/ui/kit";
 import type { getDb } from "@/core/db/server";
 import type { PlainDate } from "@/core/finance";
 import { KNOWLEDGE_LABELS, labelCounts, sinceSummary, type TimelineItem } from "@/core/research/timeline";
@@ -7,15 +9,8 @@ import { markTimelineSeenAction } from "./timeline-actions";
 
 type Db = ReturnType<typeof getDb>;
 
-/** How many timeline items the page lists; older ones are counted, not shown. */
+/** How many timeline items the page holds; older ones are counted, not shown. */
 const SHOWN = 40;
-
-const LABEL_STYLE: Record<TimelineItem["label"], string> = {
-  fact: "border-border",
-  guidance: "border-border",
-  estimate: "border-border border-dashed",
-  speculation: "border-border border-dotted",
-};
 
 /**
  * "What changed" (accumulating knowledge): one dated list of everything Orion
@@ -26,73 +21,66 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
   const t = await loadCompanyTimeline(db, userId, securityId, today);
   const fresh = new Set(t.fresh.map((i) => i.id));
   const summary = sinceSummary(t.fresh);
+  const urgent = summary.highlights.filter((i) => i.important);
   const shown = t.items.slice(0, SHOWN);
 
   return (
-    <section aria-labelledby="what-changed" className="flex flex-col gap-3">
-      <h2 id="what-changed" className="text-lg font-semibold">
-        What changed
-      </h2>
-      <p className="text-sm text-muted">
-        Price moves of 10% or more in a day, announcements, filings, insider trades, scores, valuations, thesis changes, claim checks and management promises since {fullDate(t.from)}, newest first. Each is labelled
-        fact, guidance, estimate or speculation, with its source.
-      </p>
-
-      <div className="card px-4 py-3 text-sm" aria-label="Since you last looked">
-        <p className="font-medium">Since you last looked{t.seenAt ? ` (${fullDate(savedDay(t.seenAt))})` : ""}</p>
-        {summary.total === 0 ? (
-          <p className="mt-1">Nothing new.</p>
-        ) : (
-          <>
-            <p className="mt-1">
-              {summary.total} new: {labelCounts(summary.byLabel)}.{t.seenAt ? "" : " You have not marked this timeline as read yet, so everything counts as new."}
-            </p>
-            <ul className="mt-1 list-disc pl-5">
-              {summary.highlights.map((i) => (
-                <li key={i.id}>
-                  {fullDate(i.date)}: {i.title}
-                  {i.important ? " (needs attention)" : ""}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {t.items.length > 0 && (
-          <form action={markTimelineSeenAction} className="mt-2">
-            <input type="hidden" name="securityId" value={securityId} />
-            <button type="submit" className="rounded border border-border px-3 py-1 text-sm">
-              Mark as read
-            </button>
-          </form>
-        )}
-      </div>
-
+    <Section title="What changed" id="what-changed">
       {shown.length === 0 ? (
-        <p className="text-sm text-muted">Nothing recorded about this company yet.</p>
+        <Empty>Nothing recorded about this company yet.</Empty>
       ) : (
-        <ol className="flex flex-col gap-2" aria-label="Timeline">
-          {shown.map((i) => (
-            <li key={i.id} className={`rounded-lg border px-4 py-2 text-sm ${LABEL_STYLE[i.label]}`}>
-              <p>
-                <span className="tabular-nums">{fullDate(i.date)}</span> <span className="rounded bg-surface px-1.5 py-0.5 text-xs">{KNOWLEDGE_LABELS[i.label]}</span>
-                {fresh.has(i.id) && <span className="ml-1 text-xs font-medium">New </span>} {i.title}
-              </p>
-              {i.detail && <p className="text-muted">{i.detail}</p>}
-              <p className="text-xs text-muted">
-                Source:{" "}
-                {i.url ? (
-                  <a href={i.url} className="underline" rel="noreferrer" target="_blank">
-                    {i.source}
-                  </a>
-                ) : (
-                  i.source
-                )}
-              </p>
-            </li>
-          ))}
-        </ol>
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3 text-sm" role="group" aria-label="Since you last looked">
+            <div className="min-w-0 text-muted">
+              {summary.total === 0 ? (
+                <p>Nothing new{t.seenAt ? ` since ${shortDate(savedDay(t.seenAt), today)}` : ""}.</p>
+              ) : (
+                <p>
+                  {summary.total} new: {labelCounts(summary.byLabel)}.
+                </p>
+              )}
+              {urgent.map((i) => (
+                <p key={i.id} className="text-attention-ink">
+                  Needs attention: {i.title}
+                </p>
+              ))}
+            </div>
+            {summary.total > 0 && (
+              <form action={markTimelineSeenAction} className="shrink-0">
+                <input type="hidden" name="securityId" value={securityId} />
+                <button type="submit" className="rounded border border-border px-3 py-1 text-sm">
+                  Mark as read
+                </button>
+              </form>
+            )}
+          </div>
+          <Folded label="Timeline" shown={3} items={shown.map((i) => <Change key={i.id} item={i} isNew={fresh.has(i.id)} today={today} />)} />
+          {t.items.length > SHOWN && <p className="text-sm text-muted">{t.items.length - SHOWN} older changes not shown.</p>}
+        </div>
       )}
-      {t.items.length > SHOWN && <p className="text-sm text-muted">{t.items.length - SHOWN} older changes not shown.</p>}
-    </section>
+    </Section>
+  );
+}
+
+function Change({ item: i, isNew, today }: { item: TimelineItem; isNew: boolean; today: PlainDate }) {
+  return (
+    <li className="flex items-start gap-3 py-3 text-[0.9375rem] leading-snug">
+      <Tag tone={i.label === "fact" ? "info" : "plain"}>{KNOWLEDGE_LABELS[i.label]}</Tag>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{i.title}</p>
+        {i.detail && <p className="mt-0.5 line-clamp-2 text-[0.84375rem] text-muted">{i.detail}</p>}
+        <p className="mt-0.5 text-[0.84375rem] text-muted">
+          {isNew && <span className="font-semibold text-foreground">New · </span>}
+          {shortDate(i.date, today)} ·{" "}
+          {i.url ? (
+            <a href={i.url} className="underline" rel="noreferrer" target="_blank">
+              {i.source}
+            </a>
+          ) : (
+            i.source
+          )}
+        </p>
+      </div>
+    </li>
   );
 }

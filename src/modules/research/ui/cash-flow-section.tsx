@@ -1,4 +1,5 @@
 import { fullDate } from "@/lib/ui/dates";
+import { Fold, Topic } from "@/lib/ui/kit";
 import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -26,10 +27,20 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
   const waiting = waitingQuarterlyReport(events, reports, today);
 
   return (
-    <section aria-labelledby="runway" className="flex flex-col gap-3">
-      <h2 id="runway" className="text-lg font-semibold">
-        Cash runway and dilution
-      </h2>
+    <Topic
+      id="runway"
+      title="Cash runway and dilution"
+      waits={waiting !== null}
+      answer={
+        waiting
+          ? "A newer quarterly report is ready to read"
+          : !view
+            ? "Only for companies still burning cash. Nothing entered"
+            : view.runway.quarters === null
+              ? "Not burning cash"
+              : `Cash for ${view.runway.quarters.toFixed(1)} more quarters`
+      }
+    >
       <p className="text-sm text-muted">For explorers and early-stage companies: enter each quarter&apos;s Appendix 4C or 5B to see how long the cash lasts and what the next raise could cost holders.</p>
       {waiting && (
         <p role="note" className="rounded border border-border px-3 py-2 text-sm">
@@ -110,12 +121,9 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
           </tbody>
         </table>
       )}
-      <details>
-        <summary className="cursor-pointer text-sm">Add a quarter</summary>
-        <div className="mt-3">
-          <CashFlowForm securityId={securityId} currency={currency} />
-        </div>
-      </details>
-    </section>
+      <Fold summary="Add a quarter">
+        <CashFlowForm securityId={securityId} currency={currency} />
+      </Fold>
+    </Topic>
   );
 }

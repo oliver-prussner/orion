@@ -1,4 +1,4 @@
-import { Fold } from "@/lib/ui/kit";
+import { Topic } from "@/lib/ui/kit";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
@@ -11,10 +11,7 @@ import { predictionMeasure, predictionResult } from "../services/predictions";
 export async function PredictionsSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const predictions = await predictionsRepository(db, userId).list(securityId);
   return (
-    <section aria-labelledby="predictions" className="flex flex-col gap-3">
-      <h2 id="predictions" className="text-lg font-semibold">
-        Predictions
-      </h2>
+    <Topic id="predictions" title="Predictions" answer={predictions.length === 0 ? "None yet" : `${predictions.length} made, ${predictions.filter((p) => p.resolution).length} scored so far`}>
       <p className="text-sm text-muted">
         Every valuation with a price and scenario probabilities records what it predicts. Orion scores each one on its date from stored prices.{" "}
         <Link href="/research/scorecard" className="underline">
@@ -25,11 +22,9 @@ export async function PredictionsSection({ db, userId, securityId }: { db: Db; u
       {predictions.length === 0 ? (
         <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and probabilities for bear, base and bull.</p>
       ) : (
-        <Fold summary={predictions.length === 1 ? "See the prediction" : `See all ${predictions.length} predictions`}>
-          <PredictionList label="Predictions" predictions={predictions} corrected={correctedPredictions(predictions)} />
-        </Fold>
+        <PredictionList label="Predictions" predictions={predictions} corrected={correctedPredictions(predictions)} />
       )}
-    </section>
+    </Topic>
   );
 }
 
