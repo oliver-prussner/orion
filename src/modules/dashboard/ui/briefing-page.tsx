@@ -357,7 +357,9 @@ const FOLLOWED = { held: "you own it", watched: "you watch it", found: "found by
 function Picks({ picks, newFinds }: { picks: NonNullable<WeeklyBriefing["picks"]>; newFinds: NonNullable<WeeklyBriefing["newFinds"]> }) {
   return (
     <Section title="Orion's picks">
-      {picks.items.length === 0 ? (
+      {picks.items.length === 0 && !picks.waitFor ? (
+        <Empty>No picks yet. Orion picks the best companies once some have scores.</Empty>
+      ) : picks.items.length === 0 ? (
         <Empty>
           <strong className="text-foreground">No strong ideas this week.</strong> None of your saved scores is good enough at today&rsquo;s price. Waiting is a decision too.
           {picks.waitFor && <WaitForLine {...picks.waitFor} />}

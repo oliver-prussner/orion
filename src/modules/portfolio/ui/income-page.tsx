@@ -13,6 +13,7 @@ import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { incomeMonths } from "../services/income-months";
 import { grouped, Notice } from "./exposure-table";
+import { NoTrades, nothingTraded } from "./no-trades";
 import { IncomeMonths } from "./income-months";
 import { IncomeTotal } from "./income-total";
 
@@ -42,7 +43,7 @@ async function IncomeContent() {
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const report = await loadIncome(db, user.id, today);
-  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
+  if (nothingTraded(report.snapshot)) return <NoTrades hasAccount={report.snapshot.accounts.length > 0}>Your dividends show here once your trades are in.</NoTrades>;
   const ids = [...new Set(report.views.flatMap((v) => v.view.holdings.map((h) => h.securityId)))];
   const [securities, missing, recorded] = await Promise.all([
     securityMasterRepository(db).findByIds(ids),

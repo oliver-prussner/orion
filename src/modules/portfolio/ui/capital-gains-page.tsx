@@ -10,6 +10,7 @@ import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { gainsYears } from "../services/gains-view";
 import { grouped, Notice } from "./exposure-table";
+import { NoTrades, nothingTraded } from "./no-trades";
 import { GainsYears } from "./gains-years";
 import { TargetBar } from "./target-bar";
 
@@ -36,7 +37,7 @@ async function CapitalGainsContent() {
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const report = await loadCapitalGains(db, user.id, today);
-  if (report.snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
+  if (nothingTraded(report.snapshot)) return <NoTrades hasAccount={report.snapshot.accounts.length > 0}>Your capital gains show here once your trades are in.</NoTrades>;
   const ids = [
     ...new Set(report.summaries.flatMap((s) => [...s.summary.years.flatMap((y) => y.disposals.map((d) => d.securityId)), ...s.summary.nearingDiscount.map((p) => p.securityId)])),
   ];

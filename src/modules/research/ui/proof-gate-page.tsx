@@ -50,10 +50,10 @@ async function ProofGateContent() {
           </span>{" "}
           <span className="ml-0.5 text-muted">counted measures met</span>
         </p>
-        <PartsBar parts={[{ share: total ? (total - gate.daysLeft) / total : 1, tone: "plain" }]} />
         <p className="text-[0.9375rem] text-muted">
           {gate.daysLeft > 0 ? `${gate.daysLeft} days left` : "The proof period has ended"}. It runs from {fullDate(gate.start)} to {fullDate(gate.end)}.
         </p>
+        <PartsBar parts={[{ share: total ? (total - gate.daysLeft) / total : 1, tone: "plain" }]} />
         {gate.open && <p className="font-semibold text-positive">The counted measures are met, so a first paid step can be proposed.</p>}
       </div>
 

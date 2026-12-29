@@ -28,6 +28,7 @@ import {
   Notice,
   typeName,
 } from "./exposure-table";
+import { NoTrades, nothingTraded } from "./no-trades";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
 import { classifiedAllocation } from "@/core/finance";
@@ -63,11 +64,9 @@ async function AllocationContent() {
 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const snapshot = await portfolioSnapshot(db, user.id, today);
-  if (snapshot.accounts.length === 0)
+  if (nothingTraded(snapshot))
     return (
-      <Notice>
-        No accounts yet. Add your account in Trades first.
-      </Notice>
+      <NoTrades hasAccount={snapshot.accounts.length > 0}>Add your trades to see where your money sits.</NoTrades>
     );
 
   const ids = [

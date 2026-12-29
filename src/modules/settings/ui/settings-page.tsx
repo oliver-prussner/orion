@@ -76,7 +76,7 @@ function You({ user }: { user: UserRow }) {
       <Section title="Profile">
         <List label="Profile">
           <Row title={<span className="break-all">{user.email}</span>} detail={`Signed up ${user.createdAt.toLocaleDateString("en-AU", { timeZone: user.timeZone, dateStyle: "long" })}`} />
-          <LinkRow href="/portfolio/policy" title="Your limits" detail="How much is too much in one place" />
+          <LinkRow href="/portfolio/policy" title="Your rules" detail="How much is too much in one place" />
           <LinkRow opens href="/settings/audit-log" title="Activity log" detail="Everything that changed, and who did it" />
         </List>
       </Section>

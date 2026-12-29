@@ -17,6 +17,7 @@ import { holdingCorrelations, loadStressContext, type AccountSnapshot, type Hold
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
 import { stressViews } from "../services/stress-view";
 import { grouped, marketName, Notice } from "./exposure-table";
+import { NoTrades, nothingTraded } from "./no-trades";
 import { StressExplorer } from "./stress-explorer";
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
@@ -51,7 +52,7 @@ async function StressTestContent({ searchParams }: { searchParams: SearchParams 
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const context = await loadStressContext(db, user.id, today);
   const snapshot = context.snapshot;
-  if (snapshot.accounts.length === 0) return <Notice>No accounts yet. Add your account in Trades first.</Notice>;
+  if (nothingTraded(snapshot)) return <NoTrades hasAccount={snapshot.accounts.length > 0}>Add your trades to see what a crash would do to what you own.</NoTrades>;
 
   const ids = [...new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).filter((h) => h.marketValue !== null).map((h) => h.securityId)))];
   const correlations = await holdingCorrelations(db, ids, today);

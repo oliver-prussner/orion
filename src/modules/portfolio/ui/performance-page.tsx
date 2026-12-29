@@ -8,13 +8,14 @@ import { databaseConfigured } from "@/core/db/server";
 import { addMonths, dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
 import { accountPerformanceReport, SP500_AUD, type PortfolioDatabase } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
-import { Empty, Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
+import { Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { stateOf, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
+import { NoTrades } from "./no-trades";
 import { grouped, Notice } from "./exposure-table";
 
 /** How each account has done: returns, where they came from, and gains and income by financial year. */
@@ -40,17 +41,7 @@ async function Content() {
   const accounts = await portfolioRepository(db, user.id).listAccounts();
   if (accounts.length === 0) {
     return (
-      <div className="mt-6">
-        <Empty
-          action={
-            <Link className="btn-primary" href="/portfolio/trades">
-              Add your account
-            </Link>
-          }
-        >
-          Returns show here once your trades are in.
-        </Empty>
-      </div>
+      <NoTrades>Returns show here once your trades are in.</NoTrades>
     );
   }
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
