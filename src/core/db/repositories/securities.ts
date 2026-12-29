@@ -1,5 +1,6 @@
 import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { readableCompanyName } from "@/core/research/company-name";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities } from "../schema";
 
@@ -104,7 +105,7 @@ export function securityMasterRepository(db: Database) {
         const chunk = items.slice(i, i + 500);
         const inserted = await db
           .insert(securities)
-          .values(chunk.map((c) => ({ exchangeId: exchange, ticker: c.ticker, name: c.name, type: "stock" as const, currency })))
+          .values(chunk.map((c) => ({ exchangeId: exchange, ticker: c.ticker, name: readableCompanyName(c.name), type: "stock" as const, currency })))
           .onConflictDoNothing({ target: [securities.exchangeId, securities.ticker], where: sql`status = 'active'` })
           .returning({ id: securities.id });
         added += inserted.length;
@@ -115,6 +116,27 @@ export function securityMasterRepository(db: Database) {
         for (const r of rows) ids.set(r.ticker, r.id);
       }
       return { added, ids };
+    },
+
+    /**
+     * Rewrites stored names that are all capitals the way people write them.
+     * Only capitals change, so it is reference data tidied by a job, not
+     * audited per user. Returns how many changed.
+     */
+    async tidyNames(): Promise<number> {
+      const shouting = await db
+        .select({ id: securities.id, name: securities.name })
+        .from(securities)
+        .where(sql`${securities.name} = upper(${securities.name}) and ${securities.name} ~ '[A-Z]{2}'`);
+      const changed = shouting.flatMap((s) => {
+        const name = readableCompanyName(s.name);
+        return name === s.name ? [] : [{ id: s.id, name }];
+      });
+      for (let i = 0; i < changed.length; i += 1000) {
+        const part = JSON.stringify(changed.slice(i, i + 1000));
+        await db.execute(sql`update ${securities} set name = tidy.name from jsonb_to_recordset(${part}::jsonb) as tidy(id uuid, name text) where ${securities.id} = tidy.id`);
+      }
+      return changed.length;
     },
 
     /**
@@ -131,7 +153,7 @@ export function securityMasterRepository(db: Database) {
         if (existing) return existing;
         const [row] = await tx
           .insert(securities)
-          .values({ exchangeId: id, ticker: input.ticker, name: input.name, type: input.type, currency: input.currency })
+          .values({ exchangeId: id, ticker: input.ticker, name: readableCompanyName(input.name), type: input.type, currency: input.currency })
           .returning();
         await tx.insert(auditLog).values({
           userId: causedByUserId,

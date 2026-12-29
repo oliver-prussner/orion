@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { eventsRepository } from "@/core/db/repositories/events";
+import { withoutRepeats } from "@/core/events/routine";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { timelineRepository } from "@/core/db/repositories/timeline";
 import type * as schema from "@/core/db/schema";
@@ -22,7 +23,7 @@ async function itemsFor(db: Database, userId: string, securityIds: readonly stri
     timelineRepository(db, userId).rows(securityIds, recordedSince),
     pricesRepository(db).closesBetween(securityIds, closesFrom < from ? from : closesFrom, today),
   ]);
-  return buildTimeline(events, rows, securityIds, closes);
+  return buildTimeline(withoutRepeats(events), rows, securityIds, closes);
 }
 
 export interface CompanyTimeline {

@@ -1,6 +1,7 @@
 import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, NewAlert, RunFinish } from "@/core/db/repositories/automations";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
+import { readableTitle } from "@/core/events/routine";
 import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
@@ -421,7 +422,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
     alerts.push({
       securityId: e.securities.length === 1 ? e.securities[0]!.id : null,
       materiality,
-      title: `${codes}: ${e.title}`.slice(0, 200),
+      title: `${codes}: ${readableTitle(e)}`.slice(0, 200),
       reason: reason.slice(0, 2000),
       figures: {
         eventId: e.id,

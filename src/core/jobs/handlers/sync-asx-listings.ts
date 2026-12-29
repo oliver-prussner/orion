@@ -21,17 +21,19 @@ export function isSaturday(day: string): boolean {
  * and not loan pools, funds or temporary lines the list files as shares (D-063);
  * listings Orion already has keep their names, and nothing is delisted from
  * this list alone (a missing code may be a rename or a suspension).
+ * Every day it also tidies names that a source gave in capitals only.
  */
 export function syncAsxListingsHandler(deps: {
   fetchList: () => Promise<ProviderResult<EodhdListing[]>>;
-  securities: Pick<SecurityMasterRepository, "addListings">;
+  securities: Pick<SecurityMasterRepository, "addListings" | "tidyNames">;
   now?: () => Date;
   /** Run on any day (tests and hand-run checks); otherwise Saturdays only. */
   anyDay?: boolean;
 }): JobHandler {
   return async (ctx) => {
     const day = dateInTimeZone(deps.now?.() ?? new Date(), "Australia/Sydney");
-    if (!deps.anyDay && !isSaturday(day)) return { day, skipped: "Runs on Saturdays: one provider call a week is enough for new listings." };
+    const tidied = await ctx.step(`names-${day}`, () => deps.securities.tidyNames());
+    if (!deps.anyDay && !isSaturday(day)) return { day, tidied, skipped: "Runs on Saturdays: one provider call a week is enough for new listings." };
     return ctx.step(`listings-${day}`, async () => {
       const shares = (await deps.fetchList()).data.filter((l) => l.type === "stock" && notACompany(l.name) === null);
       const { added } = await deps.securities.addListings(
@@ -39,7 +41,7 @@ export function syncAsxListingsHandler(deps: {
         "AUD",
         shares.map((l) => ({ ticker: l.code, name: l.name })),
       );
-      return { day, listed: shares.length, added };
+      return { day, tidied, listed: shares.length, added };
     });
   };
 }
