@@ -722,3 +722,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** The net figure (includes interest earned, so it hides what is owed); narrower tags such as `InterestExpenseOther` (under half the true figure for 22 of 35).
 - **Trade-offs:** Payments can fall in a different year from the cost, and notes that pay interest in shares or at the end show too little. In the first year of a large loan the cover can read too high.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081).
+
+## D-104 A loss year counts in return on capital
+- **Decision:** In a year with a loss before tax, return on invested capital is operating income less the tax charged, if any, over average invested capital. A tax benefit is not counted. Before, the year was left blank, because a loss gives no tax rate. The effective tax rate itself stays blank.
+- **Why:** The quality score averages return on capital over up to five years. Leaving out loss years made the average too high for exactly the companies that had them, and left others with too few years for a figure at all.
+- **Alternatives:** Use the country's tax rate (invents a tax benefit the company may never get); keep loss years out (flatters them).
+- **Trade-offs:** A large write-down pulls the average down for as long as it is inside the five years. That is meant: the money was spent and lost (D-101 adds write-downs back only to judge debt).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041).
