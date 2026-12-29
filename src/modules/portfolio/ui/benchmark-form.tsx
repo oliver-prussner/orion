@@ -12,18 +12,18 @@ export function BenchmarkForm({ accountId, current }: { accountId: string; curre
   return (
     <form action={action} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="accountId" value={accountId} />
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark code
         <input name="code" maxLength={6} defaultValue={current ?? ""} placeholder="e.g. IOZ" className={input} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark name
         <input name="name" maxLength={120} placeholder="Only if Orion does not know the code" className={input} />
       </label>
       <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
         {pending ? "Saving…" : "Save benchmark"}
       </button>
-      <p className="w-full text-xs text-muted">
+      <p className="w-full text-sm text-muted">
         An ASX 200 fund such as IOZ or STW works as a market benchmark. Leave the code blank to remove it. Benchmark returns are price only (no
         dividends).
       </p>

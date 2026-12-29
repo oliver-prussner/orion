@@ -15,7 +15,7 @@ import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { loadDecisionScores, type DecisionScoreRow, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
-import { PredictionList } from "./predictions-section";
+import { PredictionsByCompany } from "./predictions-section";
 import { fullDate } from "./reading";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
@@ -374,7 +374,7 @@ function Ledger({ predictions, corrected }: { predictions: readonly StoredPredic
         <div className="flex flex-col gap-3">
           {parts.map((part) => (
             <Fold key={part.name} summary={`${part.name} (${part.rows.length.toLocaleString("en-AU")})`}>
-              <PredictionList label={part.name} predictions={part.rows} corrected={corrected} showSecurity />
+              <PredictionsByCompany label={part.name} predictions={part.rows} corrected={corrected} />
             </Fold>
           ))}
         </div>

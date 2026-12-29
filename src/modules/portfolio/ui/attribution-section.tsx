@@ -42,10 +42,16 @@ export function AttributionSection({
 
   return (
     <div data-section="attribution" className="flex flex-col gap-4">
-      <p className="text-sm text-muted">
-        {shortDate(a.from, today)} to {shortDate(a.to, today)}. Gain of {grouped(a.gain, 2)} {currency} = share prices {grouped(a.price, 2)} + currency {grouped(a.currency, 2)} +
-        dividends {grouped(a.dividends, 2)} − brokerage and fees {grouped(a.fees, 2)}. Return on average money invested: {percent(a.return)}.
-      </p>
+      <div className="card p-4">
+        <p className="text-sm text-muted">
+          Gain, {shortDate(a.from, today)} to {shortDate(a.to, today)}
+        </p>
+        <p className="figure-lg mt-1 text-2xl leading-tight font-semibold">
+          {grouped(a.gain, 2)} <span className="unit">{currency}</span>
+        </p>
+        <p className="mt-1 mb-3 text-sm text-muted">{percent(a.return)} on the average money invested, made of:</p>
+        <Parts parts={a} against={[]} />
+      </div>
 
       <ul className="flex flex-col gap-1 text-sm">
         {a.benchmarks.map((b) => (
@@ -104,7 +110,7 @@ function Parts({ parts, against }: { parts: { price: Decimal; currency: Decimal;
     ["Share price", money(parts.price)],
     ["Currency", money(parts.currency)],
     ["Dividends", money(parts.dividends)],
-    ["Brokerage and fees", grouped(parts.fees, 2)],
+    ["Brokerage and fees", money(parts.fees.isZero() ? parts.fees : parts.fees.negated())],
     ...against.map(([label, value]): [string, ReactNode] => [`Selection vs ${label}`, share(value)]),
   ];
   return (
