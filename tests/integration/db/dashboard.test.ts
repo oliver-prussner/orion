@@ -119,7 +119,7 @@ describe("dashboard data", () => {
 
     // No policy saved, so Orion's suggested one (largest position 20%) is checked: the priced holdings break it.
     expect(data.attention.map((a) => a.kind)).toEqual(["policy", "no-price", "stale-price"]);
-    expect(data.attention[0]!.detail).toMatch(/^Largest position: over the 20% limit at .* \(Orion's suggested policy\)\.$/);
+    expect(data.attention[0]!.detail).toMatch(/^Largest position: .*%, over the 20% limit \(.*\) \(Orion's suggested policy\)\.$/);
     expect(data.attention[1]!.title).toContain("DN3");
     expect(data.attention[2]!).toMatchObject({ title: "DS4's price has stopped updating", detail: "The last one is from 8 Dec, 8 days ago." });
 

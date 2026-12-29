@@ -77,9 +77,9 @@ describe("brokenThesisItems", () => {
     ]);
     const checked = { status: "checked" as const, policy: {} as never, suggested: true, rules, unpriced: [], skipped: [] };
     expect(policyItems(checked)).toEqual([
-      { kind: "policy", tag: "Decide", title: "One holding is over your size limit", detail: "Largest position: over the 20% limit at 30% (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
+      { kind: "policy", tag: "Decide", title: "One holding is over your size limit", detail: "Largest position: 30%, over the 20% limit (ZZA) (Orion's suggested policy).", href: "/portfolio/policy" },
     ]);
-    expect(policyItems({ ...checked, suggested: false })[0]!.detail).toBe("Largest position: over the 20% limit at 30% (ZZA).");
+    expect(policyItems({ ...checked, suggested: false })[0]!.detail).toBe("Largest position: 30%, over the 20% limit (ZZA).");
     expect(policyItems({ status: "no-accounts" })).toEqual([]);
   });
 });

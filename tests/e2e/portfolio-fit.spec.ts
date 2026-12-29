@@ -35,7 +35,7 @@ test("what if I add this: weights, exposures and policy before and after", async
 
   await form.getByLabel("Amount to add").fill("1000");
   await form.getByRole("button", { name: "Check" }).click();
-  await expect(page.getByRole("heading", { name: `Adding 1,000.00 AUD of ${code}` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `Adding $1,000.00 of ${code}` })).toBeVisible();
   const shares = page.getByRole("list", { name: "Share of your portfolio, before and after" }).getByRole("listitem");
   await expect(shares.filter({ hasText: code })).toBeVisible();
   await expect(shares.filter({ hasText: "Australia" })).toBeVisible();

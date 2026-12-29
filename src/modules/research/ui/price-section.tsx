@@ -1,7 +1,7 @@
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import type { getDb } from "@/core/db/server";
-import { addDays, addMonths, priceChange, summarisePriceHistory, type DatedClose, type Decimal, type PlainDate, type PriceHistorySummary } from "@/core/finance";
+import { addDays, addMonths, exactPriceText, priceChange, summarisePriceHistory, type DatedClose, type Decimal, type PlainDate, type PriceHistorySummary } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
@@ -42,7 +42,7 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
         <>
           <PriceChart closes={history} summary={summary} currency={cur} ticker={security.ticker} today={today} />
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <Fact wide label={`Range since ${shortDate(summary.first.date, today)}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
+            <Fact wide label={`Range since ${shortDate(summary.first.date, today)}`} value={`${exactPriceText(summary.low.close, cur)} to ${exactPriceText(summary.high.close, cur)}`} />
           </dl>
           <p className="text-xs text-muted">Closing prices as reported, not adjusted for splits or dividends. Changes are price moves, not total returns.</p>
         </>
@@ -98,7 +98,7 @@ function PriceChart({ closes, summary, currency, ticker, today }: { closes: read
     <LineChart
       label={`${ticker} daily closes. Use the arrow keys to move along the line.`}
       unit={currency}
-      points={sorted.map((c) => ({ day: shortDate(c.date, today), text: c.close.toFixed(2), plot: c.close.toNumber() }))}
+      points={sorted.map((c) => ({ day: shortDate(c.date, today), text: c.close.toFixed(Math.min(Math.max(c.close.decimalPlaces(), 2), 4)), plot: c.close.toNumber() }))}
       periods={periods}
       start={periods[periods.length - 1]!.id}
     />

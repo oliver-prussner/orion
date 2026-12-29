@@ -5,7 +5,7 @@ import { Suspense, type ReactNode } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured } from "@/core/db/server";
-import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
+import { dateInTimeZone, priceText, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { datesInWords, fullDate, longDate, shortDate } from "@/lib/ui/dates";
 import { Empty, Halves, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
@@ -262,7 +262,7 @@ function BuyPrices({ data }: { data: DashboardData }) {
                 key={b.securityId}
                 href={`/research/security/${b.securityId}`}
                 title={b.ticker}
-                detail={`${b.price.toFixed(2)} now, buy at ${b.buyBelow.toFixed(2)} ${b.currency} or less`}
+                detail={`${priceText(b.price, b.currency)} now, buy at ${priceText(b.buyBelow, b.currency)} or less`}
                 right={b.toFall ? <span className="font-normal">needs to fall {percent(b.toFall).replace("+", "")}</span> : <span className="text-positive">At your price</span>}
               />
             ))}
@@ -334,7 +334,7 @@ function Picks({ data }: { data: DashboardData }) {
                   </span>
                   <span className="shrink-0 text-right tabular-nums">
                     <span className="block font-semibold">{c.score.toFixed(0)}/100</span>
-                    {c.buyBelow && <span className="block text-[0.84375rem] text-muted">buy below {c.buyBelow.price.toFixed(2)}</span>}
+                    {c.buyBelow && <span className="block text-[0.84375rem] text-muted">buy below {priceText(c.buyBelow.price, c.buyBelow.currency)}</span>}
                   </span>
                 </summary>
                 <div className="pb-4 text-sm">
@@ -425,11 +425,11 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         <dd className="tabular-nums">
           {c.buyBelow ? (
             <>
-              {c.buyBelow.price.toFixed(2)} {c.buyBelow.currency}
+              {priceText(c.buyBelow.price, c.buyBelow.currency)}
               {c.price ? (
                 <>
                   {" "}
-                  vs {c.price.close.toFixed(2)} {c.price.currency} on {fullDate(c.price.date)}
+                  vs {priceText(c.price.close, c.price.currency)} on {fullDate(c.price.date)}
                   {below !== null && <strong>{below ? " · at or below: meets your bar" : " · above: wait for a lower price"}</strong>}
                 </>
               ) : (
@@ -464,7 +464,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
           )}
           {c.bearValue && (
             <span className="block text-xs text-muted tabular-nums">
-              Bear-case value {c.bearValue.bearValue.toFixed(2)} {c.bearValue.currency} (valuation v{c.bearValue.versionNumber})
+              Bear-case value {priceText(c.bearValue.bearValue, c.bearValue.currency)} (valuation v{c.bearValue.versionNumber})
             </span>
           )}
         </dd>

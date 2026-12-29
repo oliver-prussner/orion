@@ -44,7 +44,7 @@ test("security page shows key facts, price changes and a chart", async ({ page }
   await expect(section).toContainText("ASX");
   const chart = section.getByRole("slider", { name: new RegExp(`${code} daily closes`) });
   await expect(chart).toHaveAttribute("aria-valuetext", /: 11\.00 AUD$/);
-  await expect(section).toContainText("8.00 to 12.00 AUD");
+  await expect(section).toContainText("$8.00 to $12.00");
   // One month before the last close (about 31 days ago) the latest close is 8.00 (40 days ago): 11 / 8 - 1 = +37.5%.
   await expect(chart.locator("..")).toContainText("+37.5%");
   await expect(chart.locator("..")).toContainText("1 month");

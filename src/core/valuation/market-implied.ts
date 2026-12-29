@@ -1,4 +1,4 @@
-import { cagr, computeRatios, daysBetween, reverseDcfSolver, toDecimal, ValuationError, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
+import { cagr, computeRatios, daysBetween, exactPriceText, reverseDcfSolver, toDecimal, ValuationError, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
 import { scenarioSet, type ValuationInputs } from "./inputs";
 
 /**
@@ -88,7 +88,7 @@ export function impliedGrowthReader(inputs: ValuationInputs, history: CompanyHis
   const solver = reverseDcfSolver(base, "revenue_growth");
   return (price, priceDate) => {
     const growth = solve(solver, price);
-    const at = `At ${inputs.currency} ${price.decimalPlaces() < 2 ? price.toFixed(2) : price.toString()} (${priceDate})`;
+    const at = `At ${exactPriceText(price, inputs.currency)} (${priceDate})`;
     if ("error" in growth) return { priceDate, growth, growthSentence: `${at} no revenue growth fits the price: ${growth.error}` };
     const past = history.revenueGrowth
       ? `; the company grew revenue ${pct(history.revenueGrowth.value)} a year over the last ${yearsWord(history.revenueGrowth.years)} (${history.revenueGrowth.span})`

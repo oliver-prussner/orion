@@ -99,7 +99,7 @@ describe("refreshing opportunity scores (D-073)", () => {
     // Today and the weekly briefing show the same price.
     expect(await loadWaitFor(db, ALICE, [{ securityId, ticker: "RF" }], scoredOn)).toEqual({
       looked: 1,
-      waiting: [{ securityId, code: "RF", price: `${pick!.result.price.toFixed(2)} AUD`, percentLower: pick!.result.fall.times(100).toFixed(0) }],
+      waiting: [{ securityId, code: "RF", price: `$${pick!.result.price.toFixed(2)}`, percentLower: pick!.result.fall.times(100).toFixed(0) }],
     });
     // Down a few percent a day: a fall this big in one day, with no trading to explain it, waits for a new valuation (D-118).
     const later = addDays(scoredOn, 10);

@@ -153,7 +153,7 @@ describe("priceBelowBearCaseSignal", () => {
 
   it("fires below the bear value and says the quality check is missing until scores exist", () => {
     const s = priceBelowBearCaseSignal({ ...base, price: "8.5" });
-    expect(s?.summary).toBe("Price AUD 8.50 on 2026-12-18 is 15% below the bear-case value of AUD 10.00. No quality score yet, so the quality check (65 or more) has not been applied.");
+    expect(s?.summary).toBe("Price $8.50 on 2026-12-18 is 15% below the bear-case value of $10.00. No quality score yet, so the quality check (65 or more) has not been applied.");
     expect(s?.card.priced_in).toMatchObject({ category: "analytical_inference" });
   });
 

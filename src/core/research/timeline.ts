@@ -2,7 +2,7 @@ import { isPaperwork, readableTitle } from "@/core/events/routine";
 import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events";
 import type { StoredClose } from "@/core/db/repositories/prices";
 import type { TimelineRows } from "@/core/db/repositories/timeline";
-import { priceChange, toDecimal, type Decimal } from "@/core/finance";
+import { exactPriceText, priceChange, priceText, toDecimal } from "@/core/finance";
 import { readPillars } from "@/core/theses/structure";
 
 /**
@@ -147,7 +147,7 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
         date: cur.date,
         // Closes arrive after the market day; count the move as known at the end of that day.
         recordedAt: new Date(`${cur.date}T23:59:59Z`),
-        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day, from ${cur.currency} ${priceText(prev.close)} to ${priceText(cur.close)}`,
+        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day, from ${exactPriceText(prev.close, cur.currency)} to ${exactPriceText(cur.close, cur.currency)}`,
         detail: move.abs().greaterThanOrEqualTo(MAYBE_A_SPLIT) ? "A split, consolidation or capital return also shows as a big move; check the announcements." : null,
         label: "fact",
         source: `Daily closing prices (${cur.provider === "eodhd" ? "EODHD" : cur.provider})`,
@@ -351,11 +351,6 @@ export function labelCounts(byLabel: Readonly<Record<KnowledgeLabel, number>>): 
 function valuationTitle(r: TimelineRows["valuations"][number]): string {
   const base = toDecimal(r.baseValuePerShare);
   const previous = r.previousBase === null ? null : toDecimal(r.previousBase);
-  const was = previous !== null && !previous.equals(base) ? `, was ${previous.toFixed(2)}` : "";
-  return `Valuation v${r.versionNumber}: ${r.currency} ${base.toFixed(2)} a share (base case)${was}`;
-}
-
-/** A closing price with at least cents, keeping a penny stock's extra places: 10 -> "10.00", 0.0045 -> "0.0045". */
-function priceText(close: Decimal): string {
-  return close.toFixed(Math.max(2, close.decimalPlaces()));
+  const was = previous !== null && !previous.equals(base) ? `, was ${priceText(previous, r.currency)}` : "";
+  return `Valuation v${r.versionNumber}: ${priceText(base, r.currency)} a share (base case)${was}`;
 }

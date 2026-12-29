@@ -1,4 +1,4 @@
-import { groupDigits, toDecimal, type Decimal, type IncomeView } from "@/core/finance";
+import { exactPriceText, groupDigits, toDecimal, type Decimal, type IncomeView } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 
 export interface MonthPayment {
@@ -49,7 +49,7 @@ export function incomeMonths(view: Pick<IncomeView, "calendar" | "payments" | "a
           cash: `$${groupDigits(p.cash, 2)}`,
           declared: p.basis === "declared",
           when: p.payDateUnknown ? `Pay date not published. Goes ex-dividend ${shortDate(p.exDate, view.asOf)}` : `${p.basis === "declared" ? "Paid" : "About"} ${shortDate(p.payDate, view.asOf)}`,
-          working: `${units(p.units)} units at ${p.currency} ${p.perShare.toDecimalPlaces(4).toFixed()}, ex-dividend ${shortDate(p.exDate, view.asOf)}. ${p.frankingCredit.isZero() ? "No franking credit" : `Franking credit $${groupDigits(p.frankingCredit, 2)}`}. ${p.source}.`,
+          working: `${units(p.units)} units at ${exactPriceText(p.perShare, p.currency)}, ex-dividend ${shortDate(p.exDate, view.asOf)}. ${p.frankingCredit.isZero() ? "No franking credit" : `Franking credit $${groupDigits(p.frankingCredit, 2)}`}. ${p.source}.`,
         })),
     };
   });
