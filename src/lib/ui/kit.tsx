@@ -172,34 +172,22 @@ export interface HeroFigure {
 
 const HERO_TONES = { up: "font-semibold text-positive", down: "font-semibold text-negative", unknown: "font-sans text-muted" } as const;
 
-/** At a large size a comma as wide as a digit leaves a hole, so it is pulled in. */
-function BigFigure({ text }: { text: string }) {
-  return text.split(/(,)/).map((part, i) =>
-    part === "," ? (
-      <span key={i} className="-mx-[0.13em]">
-        ,
-      </span>
-    ) : (
-      part
-    ),
-  );
-}
-
 /** The one big number on a screen, with up to two figures under it. */
 export function HeroValue({ label, value, unit, figures, note }: { label: string; value: string; unit: string; figures: readonly HeroFigure[]; note?: string | null }) {
   return (
     <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
       <p className="text-sm text-muted">{label}</p>
-      <p className="figure mt-1 text-[2.375rem] leading-tight font-semibold tracking-[-0.065em]">
-        <BigFigure text={value} /> <span className="font-sans text-base font-medium tracking-normal [word-spacing:normal] text-muted">{unit}</span>
+      <p className="figure-lg mt-1 text-[2.375rem] leading-tight font-semibold">
+        {value} <span className="unit">{unit}</span>
       </p>
-      <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
+      {/* The figures share a line even when one label takes two. */}
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 tabular-nums">
         {figures.map((f) => (
-          <div key={f.label}>
+          <div key={f.label} className="row-span-2 grid grid-rows-subgrid">
             <dt className="text-sm text-muted">{f.label}</dt>
             <dd className={`mt-0.5 ${f.tone === "unknown" ? "" : "figure"} ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
               {f.text}
-              {f.detail && <span className="block text-sm font-medium">{f.detail}</span>}
+              {f.detail && <span className="block font-sans text-sm font-medium">{f.detail}</span>}
             </dd>
           </div>
         ))}

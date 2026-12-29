@@ -22,8 +22,8 @@ export function IncomeTotal({ unit, periods }: { unit: string; periods: readonly
     <div className="card p-4">
       <Segments label="Which year" options={periods} value={shown.id} onChange={setPicked} />
       <p className="mt-4 text-sm text-muted">{shown.heading}</p>
-      <p className="mt-1 text-[2.25rem] leading-tight font-semibold tracking-tight">
-        <RollingNumber text={shown.cash} className="figure" /> <span className="text-base font-medium tracking-normal text-muted">{unit}</span>
+      <p className="figure-lg mt-1 text-[2.25rem] leading-tight font-semibold">
+        <RollingNumber text={shown.cash} /> <span className="unit">{unit}</span>
       </p>
       <dl className="mt-3 grid grid-cols-2 gap-4">
         {[
@@ -33,7 +33,7 @@ export function IncomeTotal({ unit, periods }: { unit: string; periods: readonly
           <div key={f.label}>
             <dt className="text-sm text-muted">{f.label}</dt>
             <dd className="mt-0.5 text-lg font-medium">
-              <RollingNumber text={f.text} className="figure" />
+              <RollingNumber text={f.text} />
             </dd>
           </div>
         ))}

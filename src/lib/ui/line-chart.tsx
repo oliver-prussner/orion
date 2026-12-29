@@ -61,8 +61,8 @@ export function LineChart({ label, unit, points, periods, start }: { label: stri
       <figcaption>
         <p className="text-sm text-muted">{here.day}</p>
         <p className="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span className="text-[1.75rem] leading-tight font-semibold">
-            <RollingNumber text={here.text} still /> <span className="text-base font-medium text-muted">{unit}</span>
+          <span className="figure-lg text-[1.75rem] leading-tight font-semibold">
+            <RollingNumber text={here.text} still /> <span className="unit">{unit}</span>
           </span>
           <span className="inline-flex items-baseline gap-2 text-sm text-muted">
             <RollingNumber text={period.change} className={`text-base font-semibold ${period.tone ? TONES[period.tone] : ""}`} /> {period.label}

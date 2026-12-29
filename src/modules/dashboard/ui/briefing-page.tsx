@@ -325,7 +325,7 @@ function Ideas({ b }: { b: WeeklyBriefing }) {
               {open.map(([stage, n]) => (
                 <div key={stage}>
                   <dt className="text-sm text-muted">{stage}</dt>
-                  <dd className="figure text-xl font-semibold">{n}</dd>
+                  <dd className="figure-lg text-xl font-semibold">{n}</dd>
                 </div>
               ))}
             </dl>

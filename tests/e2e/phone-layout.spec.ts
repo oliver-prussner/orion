@@ -55,6 +55,23 @@ test.describe("phone width", () => {
       }
     });
 
+    test(`${path} keeps the spaces between its words`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      // Spacing set on a big number is handed down as a fixed length and closed up the small words beside it ("0 of 47").
+      const squashed = await page.evaluate(() => {
+        const found: string[] = [];
+        const texts = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+        for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+          if (!/\S\s+\S/.test(t.textContent ?? "")) continue;
+          const style = getComputedStyle(t.parentElement!);
+          if (parseFloat(style.wordSpacing) / parseFloat(style.fontSize) < -0.31) found.push(t.textContent!.trim().slice(0, 40));
+        }
+        return found;
+      });
+      expect(squashed).toEqual([]);
+    });
+
     test(`${path} can be scrolled by keyboard wherever it scrolls`, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
