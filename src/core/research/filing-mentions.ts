@@ -9,6 +9,7 @@ import { normaliseCompanyName } from "./company-match";
  */
 
 const LEGAL_WORD = String.raw`(?:Inc|Incorporated|Corp|Corporation|Co|Company|Ltd|Limited|Pty|PLC|Plc|LLC|N\.?V|S\.?A|A\.?G)\b`;
+const LEGAL_AFTER = new RegExp(`^,?\\s+${LEGAL_WORD}`);
 /** Endings companies are usually called without, once two other words are left to tell them apart. */
 const LOOSE_ENDINGS = new Set(["group", "holdings", "industries", "international", "corporation"]);
 const LEGAL = new Set(["inc", "incorporated", "corp", "corporation", "co", "company", "ltd", "limited", "pty", "plc", "llc", "lp", "nv", "sa", "ag"]);
@@ -25,6 +26,9 @@ export function spokenName(name: string): string | null {
   return bare(spoken).length >= 3 ? spoken : null;
 }
 
+/** Three or four capitals ("CSL") are also other companies' codes and other people's abbreviations. */
+const isInitials = (spoken: string) => /^[A-Z0-9]{2,4}$/.test(spoken);
+
 const escaped = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** What stands where the company is named, or null when the words only look like its name ("step one", "Cash Block"). */
@@ -36,13 +40,19 @@ export function mentionIn(line: string, spoken: string): string | null {
     // Written as a name: each word that has a capital in the name has one here.
     if (!found.every((w, i) => !/^[A-Z]/.test(words[i]!) || /^[A-Z]/.test(w))) continue;
     const after = line.slice(m.index + m[0].length);
+    const before = line.slice(0, m.index);
+    // A code on another exchange, "(NYSE: CSL)", is another company's.
+    const listed = /\b([A-Z][A-Za-z]+)\s*:\s*$/.exec(before)?.[1];
+    if (listed && /^(NYSE|NASDAQ|AMEX|TSX|TSXV|LSE|AIM|OTC\w*|CSE|HKEX|SEHK|SGX|JSE)$/i.test(listed)) continue;
+    // Initials need the full legal name or the ASX code: "the Cybersecurity Law (“CSL”)" is not CSL Limited.
+    if (isInitials(spoken) && listed !== "ASX" && !LEGAL_AFTER.test(after)) continue;
     // A heading ("Step One: ...") is not a company.
     if (/^\s*:/.test(after)) continue;
     // A single word is often part of someone else's name, unless a legal ending follows.
     // All capitals is usually someone else's product ("TREX"), unless the name is written so.
     if (words.length === 1 && m[0].length > 3 && m[0] === m[0].toUpperCase() && m[0] !== spoken) continue;
-    if (words.length === 1 && !new RegExp(`^,?\\s+${LEGAL_WORD}`).test(after)) {
-      if (/^\s+(?:[A-Z]|\d)/.test(after) || /(?:^|\s)[A-Z][\w'’&-]*\s+$/.test(line.slice(0, m.index))) continue;
+    if (words.length === 1 && listed !== "ASX" && !LEGAL_AFTER.test(after)) {
+      if (/^\s+(?:[A-Z]|\d)/.test(after) || /(?:^|\s)[A-Z][\w'’&-]*\s+$/.test(before)) continue;
     }
     return quoteAround(line, m.index, m[0].length);
   }

@@ -14,6 +14,7 @@ const BLOCKS = new Set([
 const NAMED: Readonly<Record<string, string>> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", hellip: "…", bull: "•", middot: "·", shy: "",
   euro: "€", pound: "£", yen: "¥", cent: "¢", copy: "©", reg: "®", trade: "™", times: "×", minus: "−", frac12: "½", frac14: "¼", frac34: "¾", deg: "°", plusmn: "±", sect: "§",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", kappa: "κ", lambda: "λ", mu: "μ", micro: "µ", omega: "ω", le: "≤", ge: "≥", eacute: "é", egrave: "è", ouml: "ö", uuml: "ü", auml: "ä", ccedil: "ç", ntilde: "ñ",
 };
 
 export function decodeEntities(text: string): string {

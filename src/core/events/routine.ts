@@ -1,6 +1,8 @@
 import type { OrionEvent } from "@/core/db/repositories/events";
 import { toDecimal, type Materiality } from "@/core/finance";
 import { normaliseCompanyName } from "@/core/research/company-match";
+import { mentionIn, spokenName } from "@/core/research/filing-mentions";
+import { decodeEntities } from "@/core/sources/html-text";
 
 /**
  * How Orion reads ASX announcements that are paperwork rather than news. The
@@ -12,6 +14,7 @@ import { normaliseCompanyName } from "@/core/research/company-match";
 
 const ASX_ANNOUNCEMENTS = "financial-filings";
 const ASX_NOTICES = "asx-notices";
+const US_MENTIONS = "sec-mentions";
 
 /** Forms that follow a share issue, trade or buy-back already announced; they say nothing new about the company. A running buy-back files an "Update" most days. */
 const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a|update - notification of buy-?back)\b/i;
@@ -102,9 +105,21 @@ function readableInsider(what: string, form: string): string {
   return `${inMillions(said)}${form.endsWith("/A") ? " (corrected form)" : ""}`;
 }
 
+/** "Short position up to 6.10% of shares (from 4.90%)" is "Shares sold short rose to 6.1% of all its shares, from 4.9%". */
+function readableShorts(title: string): string {
+  const [, direction, now, before] = /^Short position (?:(up|down) to )?([\d.]+)% of shares(?: \(from ([\d.]+)%\))?$/.exec(title) ?? [];
+  if (!now) return title;
+  const percent = (text: string) => (toDecimal(text).lessThan("0.1") ? `${text}%` : `${toDecimal(text).toFixed(1)}%`);
+  if (!direction || !before) return `${percent(now)} of its shares are sold short`;
+  return `Shares sold short ${direction === "up" ? "rose" : "fell"} to ${percent(now)} of all its shares, from ${percent(before)}`;
+}
+
 /** The headline as people read it: "4: SMITH ANNA J sold..." is "Smith Anna J sold...", and the company's own name is left off, since every list names the company beside it. */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial<Pick<OrionEvent, "securities">>): string {
   if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
+  if (e.title.startsWith("Short position ")) return readableShorts(e.title);
+  if (e.details.record === "filing_mention") return decodeEntities(e.title);
+  if (unread(e.title)) return e.title.replace(/ notice not read:.*$/i, " notice, which Orion could not read");
   const form = typeof e.details.form === "string" ? e.details.form : null;
   const title = readableWording(readableOwner(e.title, e.details));
   // Insider forms are known by their number: 3, 4 and 5.
@@ -113,11 +128,18 @@ export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial
   return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }
 
-type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities">;
+type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities"> & Partial<Pick<OrionEvent, "details">>;
 
 /** "NEXTDC Limited: Class Action" and "Class Action" are the same headline for that company. */
 function headline(e: Repeatable): string {
   return withoutOwnName(e.title.trim(), e.securities).trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+/** A stored mention whose words, read by today's rules, are not about the company: "the Cybersecurity Law (“CSL”)". */
+function namesSomeoneElse(e: Repeatable): boolean {
+  const quote = e.details?.quote;
+  if (e.source !== US_MENTIONS || typeof quote !== "string") return false;
+  return !e.securities.some((s) => mentionIn(quote, spokenName(s.name) ?? s.name));
 }
 
 const unread = (title: string) => /notice not read:/i.test(title);
@@ -126,7 +148,8 @@ const unread = (title: string) => /notice not read:/i.test(title);
  * The events without second copies, for lists and counts: an ASX notice Orion
  * has read replaces the bare form it came from (or the form stays when the
  * notice could not be read), and one company's identical ASX headlines on one
- * day count once. Keeps the given order.
+ * day count once. A US filing that turns out to name someone else is left out
+ * too. Keeps the given order.
  */
 export function withoutRepeats<T extends Repeatable>(events: readonly T[]): T[] {
   const read = new Set(events.flatMap((e) => (e.source === ASX_NOTICES && e.url && !unread(e.title) ? [e.url] : [])));
@@ -134,7 +157,7 @@ export function withoutRepeats<T extends Repeatable>(events: readonly T[]): T[] 
   const seen = new Set<string>();
   return events.filter((e) => {
     if (e.source === ASX_NOTICES) return !(unread(e.title) && e.url && forms.has(e.url));
-    if (e.source !== ASX_ANNOUNCEMENTS) return true;
+    if (e.source !== ASX_ANNOUNCEMENTS) return !namesSomeoneElse(e);
     if (e.url && read.has(e.url)) return false;
     const key = [e.occurredOn, ...e.securities.map((s) => s.id).sort(), headline(e)].join("|");
     if (seen.has(key)) return false;
