@@ -37,7 +37,7 @@ export function OutcomeForm({ securityId, currency }: { securityId: string; curr
   return (
     <ResultForm action={recordOutcomeAction} label="Record a reported result" className="flex flex-col gap-2" button="Record result">
       <input type="hidden" name="securityId" value={securityId} />
-      <div className="flex flex-wrap gap-3">
+      <div className="fields">
         <label className={label}>
           Financial year
           <input name="fiscalPeriod" required placeholder="FY2027" maxLength={20} className={`${input} w-28`} />
@@ -90,8 +90,8 @@ export function RetrospectiveForm({ securityId, today, decisions, valuations }: 
   return (
     <ResultForm action={writeRetrospectiveAction} label="Write a retrospective" className="flex flex-col gap-2" button="Save retrospective" after={<p className="text-xs text-muted">Retrospectives are a permanent record; write a new one rather than editing.</p>}>
       <input type="hidden" name="securityId" value={securityId} />
-      <div className="flex flex-wrap gap-3">
-        <label className={label}>
+      <div className="fields">
+        <label className={`${label} wide`}>
           About decision
           <select name="decisionId" defaultValue="" className={input}>
             <option value="">The company overall</option>
@@ -102,7 +102,7 @@ export function RetrospectiveForm({ securityId, today, decisions, valuations }: 
             ))}
           </select>
         </label>
-        <label className={label}>
+        <label className={`${label} wide`}>
           Valuation checked
           <select name="valuationVersionId" defaultValue={valuations[0]?.id ?? ""} className={input}>
             <option value="">None</option>

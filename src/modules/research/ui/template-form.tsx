@@ -19,7 +19,7 @@ export function TemplateForm() {
 
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="flex flex-wrap items-end gap-3" onSubmit={() => setCopied(false)}>
+      <form action={action} className="fields" onSubmit={() => setCopied(false)}>
         <label className="flex flex-col gap-1 text-sm">
           Exchange
           <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
@@ -32,11 +32,11 @@ export function TemplateForm() {
           Code
           <input name="code" required maxLength={10} placeholder="WA1" className="w-24 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm wide">
           Company name
           <input name="name" required maxLength={200} placeholder="Company name" className="w-64 rounded border border-border bg-transparent px-2 py-1.5" />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
+        <label className="flex flex-col gap-1 text-sm wide">
           Company type
           <select name="playbook" defaultValue="general" className="rounded border border-border bg-transparent px-2 py-1.5">
             {PLAYBOOKS.map((p) => (
@@ -46,7 +46,7 @@ export function TemplateForm() {
             ))}
           </select>
         </label>
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+        <button type="submit" disabled={pending} className="wide justify-self-start rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
           {pending ? "Working…" : "Make instructions"}
         </button>
       </form>

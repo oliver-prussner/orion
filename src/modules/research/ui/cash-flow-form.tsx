@@ -44,8 +44,8 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
   return (
     <ResultForm action={addCashFlowReportAction} label="Add a quarterly cash flow report" className="flex flex-col gap-3" button="Save quarter">
       <input type="hidden" name="securityId" value={securityId} />
-      <div className="flex flex-wrap items-end gap-3">
-        <label className={label}>
+      <div className="fields">
+        <label className={`${label} wide`}>
           Report
           <select name="form" defaultValue={draft?.form ?? "5B"} className={input}>
             <option value="5B">Appendix 5B (mining and oil and gas)</option>
@@ -60,7 +60,7 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
           Currency
           <input name="currency" required maxLength={3} defaultValue={draft?.currency ?? currency} className={`${input} w-20 uppercase`} />
         </label>
-        <label className={label}>
+        <label className={`${label} wide`}>
           Figures are in
           <select name="unit" defaultValue={draft?.unit ?? "1000"} className={input}>
             <option value="1000">thousands (as in the report)</option>
@@ -68,7 +68,7 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
           </select>
         </label>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="fields">
         <label className={label}>
           Cash at quarter end
           <input name="cash" required defaultValue={draft?.cash} inputMode="decimal" className={`${input} w-36`} />
@@ -94,12 +94,12 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
           <input name="sharesOnIssue" inputMode="numeric" className={`${input} w-40`} />
         </label>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className={label}>
+      <div className="fields">
+        <label className={`${label} wide`}>
           Source
           <input name="sourceDescription" required defaultValue={source} maxLength={500} placeholder="e.g. Appendix 5B, September 2026 quarter" className={`${input} w-80`} />
         </label>
-        <label className={label}>
+        <label className={`${label} wide`}>
           Link (optional)
           <input name="sourceUrl" type="url" placeholder="https://" className={`${input} w-64`} />
         </label>
