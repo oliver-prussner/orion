@@ -37,7 +37,7 @@ it("does not ask again for a score that was saved with too little evidence for a
 
 describe("foundByOrion", () => {
   const signal = (securityId: string, reference: string, at: string, kind = "discovery_prescreen") => ({ securityId, reference, kind, createdAt: new Date(at) });
-  it("keeps the latest US run in rank order, then ASX names from the last 90 days", () => {
+  it("keeps the latest US run in rank order, then smaller companies, then ASX names from the last 90 days", () => {
     const found = foundByOrion(
       [
         signal("asx-old", "prescreen-asx:A", "2026-08-01T00:00:00Z"),
@@ -45,11 +45,13 @@ describe("foundByOrion", () => {
         signal("second", "prescreen:CY2025", "2027-01-02T00:00:02Z"),
         signal("first", "prescreen:CY2025", "2027-01-02T00:00:01Z"),
         signal("last-year", "prescreen:CY2024", "2026-01-03T00:00:00Z"),
+        signal("small", "mispriced:CY2025", "2027-01-01T00:00:00Z", "discovery_mispriced"),
+        signal("small-old", "mispriced:CY2024", "2026-01-01T00:00:00Z", "discovery_mispriced"),
         signal("other", "form4:1", "2027-01-02T00:00:00Z", "insider_buying"),
       ],
       new Date("2027-01-03T00:00:00Z"),
     );
-    expect(found.map((s) => s.securityId)).toEqual(["first", "second", "asx-new"]);
+    expect(found.map((s) => s.securityId)).toEqual(["first", "second", "small", "asx-new"]);
   });
 });
 
