@@ -96,6 +96,12 @@ describe("parseSecCompanyFacts", () => {
     // 34,300 + 4,700 ($ millions).
     const microsoft = { Depreciation: 34_300_000_000, AmortizationOfIntangibleAssets: 4_700_000_000, PaymentsToAcquirePropertyPlantAndEquipment: 115_948_000_000 };
     expect(cashFlow(facts("MICROSOFT CORP", "2025-07-01", "2026-06-30", 2026, microsoft))).toEqual({ depreciation_amortization: "39000000000", capital_expenditure: "115948000000" });
+
+    // Made-up companies. Software beside the plain property line counts, one software tag only, plus other intangibles: 40 + 5.
+    const software = { PaymentsToAcquirePropertyPlantAndEquipment: 10, PaymentsToDevelopSoftware: 40, PaymentsForSoftware: 40, PaymentsToAcquireIntangibleAssets: 5 };
+    expect(cashFlow(facts("BUILDER INC", "2025-07-01", "2026-06-30", 2026, software))).toEqual({ capital_expenditure: "10", other_capital_expenditure: "45" });
+    // "Productive assets" can already include software, so nothing is added.
+    expect(cashFlow(facts("LUMPED INC", "2025-07-01", "2026-06-30", 2026, { PaymentsToAcquireProductiveAssets: 50, PaymentsToDevelopSoftware: 40 }))).toEqual({ capital_expenditure: "50" });
   });
 
   it("takes the revenue tag that is the company's total", () => {
