@@ -1,10 +1,24 @@
+import { dateInTimeZone, toDecimal } from "@/core/finance";
+import { fullDate } from "@/lib/ui/dates";
+
 /** Plain names for the record types the audit log holds. Unknown types are shown as written. */
 const ENTITY_LABELS: Record<string, string> = {
   users: "Profile",
   accounts: "Account",
   transactions: "Transaction",
   import_batches: "Import",
-  securities: "Security",
+  securities: "Company",
+  security_sectors: "Sector",
+  claim_checks: "Claim check",
+  claim_reviews: "Claim check",
+  claim_outcomes: "Forecast result",
+  predictions: "Forecast",
+  thesis_checks: "Check on your reasons",
+  management_promises: "Management promise",
+  cash_flow_reports: "Quarterly cash report",
+  comparables_versions: "Similar companies",
+  coverage_tiers: "How closely a company is followed",
+  entities: "Linked company or person",
   watchlists: "Watchlist",
   watchlist_items: "Watchlist item",
   research_reports: "Research report",
@@ -89,10 +103,32 @@ export function fieldName(field: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
+
+/** One of Orion's own record ids, which say nothing to the reader. */
+const isRecordId = (value: unknown) => typeof value === "string" && value.replace(UUID, "") === "" && value !== "";
+
+/** Dates in words, code words as words, and long working decimals cut to four places. */
+function plainValue(value: string): string {
+  if (/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(value)) return fullDate(value.includes("T") ? dateInTimeZone(new Date(value), "Australia/Sydney") : value);
+  if (value === "published") return "accepted";
+  if (/^[a-z]+(_[a-z]+)+$/.test(value)) return value.replaceAll("_", " ");
+  if (/^-?\d+\.\d{5,}$/.test(value)) return toDecimal(value).toDecimalPlaces(4).toString();
+  return value;
+}
+
+/** What an entry was part of: "publish" is what ollie knows as accepting, and record ids are left out. */
+export function contextText(context: string | null): string {
+  if (!context || context === "connector") return "";
+  if (context === "publish") return "accepted";
+  return context.replace(UUID, "").replace(/\s+/g, " ").trim();
+}
+
 /** A value from a JSON snapshot as short display text. */
 function display(value: unknown): string | null {
   if (value === undefined || value === null) return null;
-  const text = typeof value === "string" ? value : JSON.stringify(value);
+  if (Array.isArray(value)) return `${value.length} ${value.length === 1 ? "item" : "items"}`;
+  const text = typeof value === "string" ? plainValue(value) : typeof value === "object" ? JSON.stringify(value) : typeof value === "boolean" ? (value ? "Yes" : "No") : String(value);
   return text.length > 120 ? `${text.slice(0, 117)}…` : text;
 }
 
@@ -114,9 +150,11 @@ export function fieldChanges(before: unknown, after: unknown): FieldChange[] {
   const fields = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((f) => !IGNORED_FIELDS.has(f));
   const changes: FieldChange[] = [];
   for (const field of fields) {
+    if (JSON.stringify(b[field] ?? null) === JSON.stringify(a[field] ?? null)) continue;
+    if ([b[field], a[field]].every((v) => v === null || v === undefined || isRecordId(v))) continue;
     const was = display(b[field]);
-    const now = display(a[field]);
-    if (was !== now) changes.push({ field, before: was, after: now });
+    const now = was !== null && was === display(a[field]) ? `${was} (changed)` : display(a[field]);
+    changes.push({ field, before: was, after: now });
   }
   return changes;
 }
