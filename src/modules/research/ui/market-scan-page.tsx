@@ -45,12 +45,12 @@ function show(value: ScreenValue, field: RatioDefinition | undefined): string {
   return value.value === null ? value.reason : format(value.value, field);
 }
 
-const ruleText = (c: ScreenCriterion) => `${fieldOf(c.field)?.label} ${c.operator === "at_least" ? "at least" : "at most"} ${format(c.threshold, fieldOf(c.field))}`;
+const ruleText = (c: ScreenCriterion) => `${c.operator === "at_least" ? "at least" : "at most"} ${format(c.threshold, fieldOf(c.field)).replace(".0%", "%").replace(".00x", "x")}`;
 
 /** The reason recorded when a company is added to the idea pipeline: the screen and its values. */
 function spotReason(year: number, results: readonly CriterionResult[]): string {
-  const parts = results.map((r) => `${ruleText(r.criterion)}: ${show(r.value, fieldOf(r.criterion.field))}`);
-  return `Passed the US market scan on CY${year} figures. ${parts.join("; ")}.`;
+  const parts = results.map((r) => `${fieldOf(r.criterion.field)?.label} ${show(r.value, fieldOf(r.criterion.field))} (you asked for ${ruleText(r.criterion)})`);
+  return `Passed the US market scan on ${year} figures: ${parts.join(", ")}.`;
 }
 
 async function MarketScanContent({ searchParams }: { searchParams: Promise<Params> }) {
@@ -91,12 +91,12 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
         </p>
       )}
       {criteria.length > 0 && (
-        <Section title={`${passing.length} of ${scan.rows.length} pass every criterion`}>
-          {passing.length === 0 ? <Empty>No company passes every criterion. Loosen a threshold below.</Empty> : <Results rows={passing.slice(0, RESULT_LIMIT)} criteria={criteria} year={scan.year} back={back} />}
-          {passing.length > RESULT_LIMIT && <p className="mt-2.5 text-sm text-muted">Showing the first {RESULT_LIMIT}. Tighten a threshold to see fewer.</p>}
+        <Section title={`${passing.length} of ${scan.rows.length} pass every rule`}>
+          {passing.length === 0 ? <Empty>No company passes every rule. Loosen one below.</Empty> : <Results rows={passing.slice(0, RESULT_LIMIT)} criteria={criteria} year={scan.year} back={back} />}
+          {passing.length > RESULT_LIMIT && <p className="mt-2.5 text-sm text-muted">Showing the first {RESULT_LIMIT}. Tighten a rule to see fewer.</p>}
         </Section>
       )}
-      <Section title="Criteria">
+      <Section title="Rules">
         <ScreenForm
           action="/research/discover/market"
           rows={FORM_ROWS}
@@ -124,7 +124,7 @@ function Results({ rows, criteria, year, back }: { rows: readonly MarketScanRow[
     <>
       <PhoneTable
         label="Companies that pass"
-        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={`${c.operator === "at_least" ? "at least" : "at most"} ${format(c.threshold, fieldOf(c.field))}`} />)]}
+        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={ruleText(c)} />)]}
         rows={rows.map(({ company, result, skippedBalances }) => {
           const listing = orionExchange(company.exchange);
           const notes = result.results.flatMap((x) => (x.value.value !== null && x.value.note ? [`${fieldOf(x.criterion.field)?.label}: ${x.value.note}`] : []));

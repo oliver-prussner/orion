@@ -24,6 +24,13 @@ describe("readableCompanyName", () => {
     ["ZIP CO LIMITED..", "Zip Co Limited"],
     ["LAKE RESOURCES N.L.", "Lake Resources N.L."],
     ["Shinhan Card Co., Ltd.", "Shinhan Card Co., Ltd."],
+    ["WOLVERINE WORLD WIDE INC /DE/", "Wolverine World Wide Inc"],
+    ["BOSTON OMAHA Corp", "Boston Omaha Corp"],
+    ["Meritage Homes CORP", "Meritage Homes Corp"],
+    ["JEOL LTD/ADR", "Jeol Ltd/ADR"],
+    ["NVIDIA Corp", "NVIDIA Corp"],
+    ["PENTAIR plc", "PENTAIR plc"],
+    ["HMC Capital Limited", "HMC Capital Limited"],
     ["IDEXX Laboratories, Inc.", "IDEXX Laboratories, Inc."],
   ])("writes %s as %s", (name, expected) => expect(readableCompanyName(name)).toBe(expected));
 

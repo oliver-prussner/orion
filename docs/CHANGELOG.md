@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The US market scan and "Add a company" search show readable names (a third of SEC's list is in capitals; stored as received, read through `readableCompanyName`), without marks such as "/DE/". The rules form says "Figure", "Must be", "This number", and an idea added from the scan says "Operating (EBIT) margin 30.0% (you asked for at least 25%)".
 - 2026-12-29 Company names read as their owners write them: "iShares S&P 500 ETF", "Rio Tinto Limited", "VanEck", "Turquoise VII", with no stray full stops ("Limited.."). `readableCompanyName` now also corrects names with small letters, and the daily listings job (`tidyNames`) checks every stored name.
 - 2026-12-29 Money on How you're doing, Trades, the import preview and the price charts has its dollar sign ("$1,200.00", "US$407.20"), losses a real minus sign, and a zero gain on Capital gains is no longer green.
 - 2026-12-29 Plainer words: "Triaged" is "Up next", "Idea pipeline" is "Your ideas", and alerts say "your valuation", not "your intrinsic value". The company page says why a buy price can sit above the most likely value.

@@ -25,7 +25,7 @@ export function readCriteria(params: Params, fieldOf: (code: string) => Pick<Fie
       if (!fieldOf(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
       criteria.push(c);
     } catch (e) {
-      problems.push(e instanceof ScreenError ? e.message : "That criterion could not be read.");
+      problems.push(e instanceof ScreenError ? e.message : "That rule could not be read.");
     }
   }
   return { criteria, problems };
@@ -103,9 +103,9 @@ interface Field {
 function Rule({ i, fields, criterion }: { i: number; fields: readonly Field[]; criterion: ScreenCriterion | undefined }) {
   return (
     <fieldset className="grid min-w-0 grid-cols-2 gap-x-3 gap-y-2 md:grid-cols-[2fr_1fr_1fr]">
-      <legend className="sr-only">Criterion {i + 1}</legend>
+      <legend className="sr-only">Rule {i + 1}</legend>
       <label className="col-span-full flex min-w-0 flex-col gap-1 md:col-span-1">
-        Field {i + 1}
+        <span>Figure<span className="sr-only"> {i + 1}</span></span>
         <select name="field" defaultValue={criterion?.field ?? ""} className={FIELD}>
           <option value="">None</option>
           {fields.map((f) => (
@@ -116,14 +116,14 @@ function Rule({ i, fields, criterion }: { i: number; fields: readonly Field[]; c
         </select>
       </label>
       <label className="flex min-w-0 flex-col gap-1">
-        Rule {i + 1}
+        <span>Must be<span className="sr-only"> {i + 1}</span></span>
         <select name="op" defaultValue={criterion?.operator ?? "at_least"} className={FIELD}>
           <option value="at_least">at least</option>
           <option value="at_most">at most</option>
         </select>
       </label>
       <label className="flex min-w-0 flex-col gap-1">
-        Threshold {i + 1}
+        <span>This number<span className="sr-only"> {i + 1}</span></span>
         <input name="at" inputMode="decimal" defaultValue={criterion ? storedToTyped(criterion.threshold, fields.find((f) => f.code === criterion.field)?.measure) : ""} maxLength={20} className={FIELD} />
       </label>
     </fieldset>
