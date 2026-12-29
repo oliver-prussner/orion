@@ -626,3 +626,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** ollie's browser (only when their computer is on); a paid extraction service; FinancialFilings (credits used up until January); reading asx.com.au (its terms forbid robots).
 - **Trade-offs:** A company that puts its reports only on the ASX site, or blocks automated readers, still needs the browser. A scanned report has no text to read.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-031 and D-084).
+
+## D-091 One press accepts every claim check that matches its source
+- **Decision:** Companies shows one card for all research claims whose newest check by Claude waits for ollie. One press accepts the ones Claude found in their source, exactly those listed when the page opened, and records a review and audit entry for each. Claims the source contradicts, or that were not found in it, are never accepted this way: each is listed with a link to the claim. A claim ollie marked outdated or conflicting is left out.
+- **Why:** About 160 checks were waiting, one press each and spread over eleven reports, so nobody would ever get through them. The ones worth ollie's time are the few that disagree.
+- **Alternatives:** Accept matching checks without asking (breaks D-035, connector writes are drafts); keep one press each.
+- **Trade-offs:** ollie may accept a claim without reading its passage. The passage and who read it stay on the claim, and a later verdict still replaces it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-044).

@@ -2,6 +2,11 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { evidenceRepository } from "@/core/db/repositories/evidence";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
+import { researchRepository } from "@/core/db/repositories/research";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { importResearchFile } from "@/core/research/import";
 import type { SourceCheck } from "@/core/sources/check-url";
 import { asUser, createTestDatabase, createUser } from "./test-database";
 
@@ -142,5 +147,38 @@ describe("claim checks (issue #238)", () => {
     expect(await evidenceChecksRepository(db, BOB).trackRecordRows()).toEqual([]);
     const bobOutcomes = await asUser(client, BOB, (tx) => tx.query("select * from claim_outcomes"));
     expect(bobOutcomes.rows).toHaveLength(0);
+  });
+});
+
+describe("accepting every check that matches (D-091)", () => {
+  it("accepts only the matching checks that were shown, and leaves ollie's own verdicts and other users alone", async () => {
+    const deps = { research: researchRepository(db, ALICE), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, ALICE) };
+    const { version } = await importResearchFile(deps, ALICE, JSON.stringify(exampleResearchFile()), "egx.json");
+    const view = await deps.research.getVersion(version.id);
+    const made = [...new Map(view!.sections.flatMap((s) => s.claims).map((c) => [c.id, c])).values()].slice(0, 5);
+    expect(made).toHaveLength(5);
+    const [match, later, wrong, overruled, notShown] = made as [(typeof made)[0], (typeof made)[0], (typeof made)[0], (typeof made)[0], (typeof made)[0]];
+    const repo = evidenceChecksRepository(db, ALICE);
+    const check = (id: string, verdict: "supported" | "contradicted") => ({ claimId: id, verdict, excerpt: "Made-up passage", sourceReadOn: "2026-12-28", note: null });
+    const { saved } = await repo.saveClaimChecks([check(match.id, "supported"), check(later.id, "supported"), check(wrong.id, "contradicted"), check(overruled.id, "supported"), check(notShown.id, "supported")], "Claude", new Date("2026-12-28T00:00:00Z"));
+    await repo.reviewClaim(overruled.id, "outdated", null, new Date("2026-12-28T01:00:00Z"));
+    // A newer reading that disagrees replaces the first one.
+    await repo.saveClaimChecks([check(later.id, "contradicted")], "Claude", new Date("2026-12-28T02:00:00Z"));
+
+    const waiting = await repo.waitingClaimChecks();
+    expect(new Map(waiting.map((w) => [w.ref, w.verdict]))).toEqual(new Map([[match.ref, "supported"], [later.ref, "contradicted"], [wrong.ref, "contradicted"], [notShown.ref, "supported"]]));
+    expect(waiting[0]).toMatchObject({ versionId: version.id, securityId: view!.security.id });
+    expect(await evidenceChecksRepository(db, BOB).waitingClaimChecks()).toEqual([]);
+
+    const shown = saved.filter((c) => c.claimId !== notShown.id).map((c) => c.id);
+    expect(await evidenceChecksRepository(db, BOB).acceptSupportedChecks(shown)).toBe(0);
+    expect(await repo.acceptSupportedChecks(shown, new Date("2026-12-29T00:00:00Z"))).toBe(1);
+    expect(await repo.acceptSupportedChecks(shown)).toBe(0);
+    const reviews = await repo.latestClaimReviews(made.map((c) => c.id));
+    expect(reviews.get(match.id)).toMatchObject({ verdict: "checked", note: "Claude: supported by the source (read 2026-12-28)." });
+    expect(reviews.get(overruled.id)?.verdict).toBe("outdated");
+    expect([later, wrong, notShown].map((c) => reviews.has(c.id))).toEqual([false, false, false]);
+    const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_id = $1 or entity_id = $2", [saved.find((c) => c.claimId === match.id)!.id, reviews.get(match.id)!.id]);
+    expect(audit.rows[0]?.n).toBe(3);
   });
 });

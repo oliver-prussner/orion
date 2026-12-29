@@ -1,3 +1,4 @@
+import { OpenTopic } from "@/lib/ui/open-topic";
 import { companyHref } from "@/lib/company-links";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Folded } from "@/lib/ui/folded";
@@ -149,6 +150,7 @@ function VersionView({
 
   return (
     <article className="flex max-w-3xl flex-col gap-7">
+      <OpenTopic />
       <PageTitle
         back={{ href: companyHref(security.id, "research"), label: security.ticker }}
         title={

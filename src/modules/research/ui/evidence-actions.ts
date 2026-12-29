@@ -9,6 +9,7 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { getDb } from "@/core/db/server";
 import { matchExcerpts } from "@/core/research/evidence-status";
 import { checkSourceUrl } from "@/core/sources/check-url";
+import type { ApprovalResult } from "@/lib/ui/approval";
 
 /** At most this many sources are fetched per click, in parallel, to stay inside a request's time. */
 const MAX_SOURCES_PER_CHECK = 15;
@@ -65,6 +66,20 @@ export async function decideClaimCheckAction(form: FormData): Promise<void> {
   if (parsed.data.decision === "accept") await repo.acceptClaimCheck(parsed.data.checkId);
   else await repo.dismissClaimCheck(parsed.data.checkId);
   revalidatePath(`/research/${parsed.data.versionId}`);
+}
+
+/** At most this many checks are accepted per press. */
+const MAX_CHECKS_PER_PRESS = 1000;
+
+/** Accepts every waiting check on the card that found its claim in the source (D-091). */
+export async function acceptMatchingChecksAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const ids = z.array(z.uuid()).min(1).max(MAX_CHECKS_PER_PRESS).safeParse(form.getAll("checkId"));
+  if (!ids.success) return { status: "error", message: "Reload the page and try again." };
+  const accepted = await evidenceChecksRepository(ctx.db, ctx.user.id).acceptSupportedChecks(ids.data);
+  if (accepted < ids.data.length) return { status: "error", message: `${accepted} accepted. The other ${ids.data.length - accepted} changed since this page opened. Reload it to see them.` };
+  return { status: "done", message: "Accepted." };
 }
 
 export type OutcomeState = { status: "idle" | "ok" | "error"; message: string };
