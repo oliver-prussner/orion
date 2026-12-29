@@ -72,7 +72,7 @@ export async function importStatementsFile(deps: StatementsImportDeps, userId: s
   });
   const warnings =
     keptNewer.length > 0
-      ? [...checked.warnings, `${keptNewer.join(", ")} kept the figures from the newer report already imported, which may have restated them. Only years Orion did not have were added.`]
+      ? [...checked.warnings, `${keptNewer.join(", ")} kept the figures from the newer report already imported, which may have restated them. The other years in this file were added.`]
       : checked.warnings;
   return { ...checked, warnings, securityId: security.id, statementsWritten, keptNewer };
 }

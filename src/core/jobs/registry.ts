@@ -11,6 +11,7 @@ import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
+import { storeSkippedYears } from "@/core/db/repositories/company-statements";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorFillTargets, sharedSectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -93,6 +94,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       // SEC asks automated clients to identify themselves (SEC_USER_AGENT, e.g. "Orion <contact email>").
       provider: () => new SecEdgarProvider({ store, userAgent: secUserAgent() }),
       statements: financialStatementsRepository(db),
+      storeSkippedYears: (now) => storeSkippedYears(db, now),
     }),
     [SYNC_UNIVERSE_JOB]: syncUniverseHandler({
       source: () => {
