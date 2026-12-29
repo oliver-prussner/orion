@@ -131,12 +131,12 @@ export function rankPrescreens(results: readonly PrescreenResult[]): PrescreenRe
 
 const percent = (d: Decimal) => `${d.times(100).toFixed(1)}%`;
 
-/** The measured values in words, in template order, e.g. "Operating margin 18.2%". */
+/** The measured values in words, in template order, e.g. "Operating margin 18.2%". Debt that was not found is said, since it can hide heavy borrowing. */
 export function prescreenValueLines(r: Pick<PrescreenResult, "values">): string[] {
   return PRESCREEN_TEMPLATE.pillars.flatMap((p) =>
     p.subFactors.flatMap((f) => {
       const v = r.values[f.key];
-      if (!v) return [];
+      if (!v) return f.key === "debt_to_equity" ? [`${f.label} not found: check borrowings first`] : [];
       return [`${f.label} ${f.key === "debt_to_equity" ? `${v.toFixed(2)}x` : percent(v)}`];
     }),
   );
