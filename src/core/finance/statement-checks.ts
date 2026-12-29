@@ -113,6 +113,7 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
       );
     }
     notNegative("cost_of_revenue", "cost of revenue");
+    notNegative("impairment", "write-downs of assets");
     notNegative("diluted_shares", "diluted shares");
     const shares = get("diluted_shares");
     if (shares && statement.unit?.greaterThan(1) && shares.times(statement.unit).greaterThan(MAX_SHARES)) {

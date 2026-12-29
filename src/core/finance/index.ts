@@ -44,6 +44,7 @@ export * from "./short-interest";
 export * from "./cash-flow";
 export * from "./business-profit";
 export * from "./liquid-funds";
+export * from "./ebitda";
 export * from "./price-multiples";
 export * from "./scoring/index";
 export * from "./credibility";
