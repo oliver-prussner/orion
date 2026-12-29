@@ -175,6 +175,19 @@ export function pricesRepository(db: Database) {
       }));
     },
 
+    /**
+     * What the provider divides an old close by to make it comparable with today's (adjusted close / close), at the first
+     * close from `from` to `to` that has one. Far from 1 means a split since. Null when no such close is stored.
+     */
+    async adjustmentFactor(securityId: string, from: PlainDate, to: PlainDate): Promise<Decimal | null> {
+      const result = await db.execute<{ factor: string }>(sql`
+        select (adjusted_close / close)::text as factor from prices_daily
+        where security_id = ${securityId}::uuid and date between ${from}::date and ${to}::date and adjusted_close is not null and close > 0
+        order by date, retrieved_at desc limit 1`);
+      const [row] = rowsOf<{ factor: string }>(result);
+      return row ? toDecimal(row.factor) : null;
+    },
+
     async closesBetween(securityIds: readonly string[], from: PlainDate, to: PlainDate): Promise<StoredClose[]> {
       if (securityIds.length === 0) return [];
       const ids = sql.join(securityIds.map((id) => sql`${id}::uuid`), sql`, `);

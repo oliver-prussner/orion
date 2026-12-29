@@ -106,15 +106,16 @@ export function marketImpliedExpectations(inputs: ValuationInputs, price: Decima
 /**
  * The price a valuation is judged at now: the latest stored close when it is
  * newer than the valuation's own price and in the same currency, else the
- * valuation's price (the rule `expectedReturnsNow` uses too).
+ * valuation's price (the rule `expectedReturnsNow` uses too). An `assumed` price
+ * ("what if it fell to X") is used whatever the dates say.
  */
 export function priceNow(
   valuation: { readonly currency: string; readonly asOf: PlainDate; readonly price: { readonly price: string; readonly priceDate: string | null } | null },
-  latestClose: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string } | null,
+  latestClose: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string; readonly assumed?: boolean } | null,
 ): { readonly price: Decimal; readonly date: PlainDate; readonly fromClose: boolean } | null {
   const own = valuation.price;
   if (!own) return null;
-  if (latestClose && latestClose.currency === valuation.currency && (!own.priceDate || latestClose.date > own.priceDate)) {
+  if (latestClose && latestClose.currency === valuation.currency && (latestClose.assumed || !own.priceDate || latestClose.date > own.priceDate)) {
     return { price: latestClose.close, date: latestClose.date, fromClose: true };
   }
   return { price: toDecimal(own.price), date: (own.priceDate as PlainDate | null) ?? valuation.asOf, fromClose: false };

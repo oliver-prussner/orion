@@ -186,6 +186,10 @@ describe("Orion connector tools", () => {
 
     const ranked = await call(ALICE, "list_opportunities");
     expect(ranked).toMatchObject({ ok: true, result: { opportunities: [{ security: "ASX:EGX", verdict: verdict.action, reasons: [...verdict.reasons] }] } });
+    // The pick price goes with the current opportunity score, never with a quality score.
+    expect(ranked).toMatchObject({ result: { opportunities: [{ pickPrice: expect.stringMatching(/pick|Not known/) }] } });
+    expect(await call(ALICE, "explain_score", { security: "EGX", kind: "opportunity" })).toMatchObject({ ok: true, result: { pickPrice: expect.any(String) } });
+    expect(explained.result).not.toHaveProperty("pickPrice");
     const other = verdict.action === "buy_candidate" ? "not_now" : "buy_candidate";
     expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
   });

@@ -87,6 +87,13 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect((await loadPickPrice(db, ALICE, securityId, later))!.result).toEqual({ kind: "now" });
   });
 
+  it("finds the pick price on the day a valuation was saved with that day's own price", async () => {
+    const inputs = { ...exampleValuationInputs, price: "15", priceDate: scoredOn };
+    await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: scoredOn, inputs, dataSnapshot: { source: "test" }, changeSummary: "Today's price (made-up)" });
+    const pick = await loadPickPrice(db, ALICE, securityId, scoredOn);
+    expect(pick).toMatchObject({ priceDate: scoredOn, result: { kind: "at" } });
+  });
+
   it("works the verdict out again when a quality score is saved", async () => {
     const draft = await scoreDraftsRepository(db, ALICE).create({
       securityId,

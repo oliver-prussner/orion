@@ -316,6 +316,11 @@ const MARKETS_CLOSED = { timeZone: "Australia/Sydney", earliestHour: 9 } as cons
 
 export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_FX_JOB, ...MARKETS_CLOSED },
+  // Every US filer's key figures from SEC frames (free), first Saturday of the month.
+  { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
+  // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.
+  // Before prices and statements, so a company it finds has both the same morning.
+  { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // Closes up to the previous trading day (ASX and US have both closed by 09:00 Sydney).
   { type: SYNC_PRICES_JOB, ...MARKETS_CLOSED },
   // Dividends and splits of traded securities, Sundays only (EODHD free calls left over from prices).
@@ -334,10 +339,6 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_SHORT_POSITIONS_JOB, ...MARKETS_CLOSED },
   // Australian and US government contracts (free) of listed companies; one worth a tenth of yearly sales is a signal.
   { type: SYNC_GOVERNMENT_CONTRACTS_JOB, ...MARKETS_CLOSED },
-  // Every US filer's key figures from SEC frames (free), first Saturday of the month.
-  { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
-  // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.
-  { type: RANK_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // ASX announcements from FinancialFilings (D-042), queued every hour from 09:00 Sydney;
   // the handler runs only in its planned hours (weekdays 09:00 to 17:00) to fit the free credits.
   { type: SYNC_ASX_ANNOUNCEMENTS_JOB, ...MARKETS_CLOSED, hourly: true },

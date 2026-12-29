@@ -71,3 +71,14 @@ export async function loadPickPrice(db: PortfolioDatabase, userId: string, secur
   });
   return { result, price: at.price, priceDate: at.date, currency: at.currency };
 }
+
+/** The pick price in one plain sentence, for the connector. */
+export function pickPriceSentence(pick: CompanyPickPrice | null): string {
+  if (!pick) return "Not known: it needs an opportunity score and a valuation with a price.";
+  const { result, currency } = pick;
+  if (result.kind === "now") return `Good enough to be one of Orion's picks at the price of ${pick.price.toFixed(2)} ${currency} on ${pick.priceDate}.`;
+  if (result.kind === "at") {
+    return `Becomes one of Orion's picks at about ${result.price.toFixed(2)} ${currency}, ${result.fall.times(100).toFixed(0)}% below the price of ${pick.price.toFixed(2)} on ${pick.priceDate}, if nothing else changes.`;
+  }
+  return `A lower price alone would not make it a pick, down to half today's price.${result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}`;
+}

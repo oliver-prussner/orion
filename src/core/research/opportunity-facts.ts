@@ -14,7 +14,7 @@ import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
 import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
-import { MOVING_AVERAGE_DAYS, opportunityFacts, type OpportunityFacts } from "./opportunity-inputs";
+import { MOVING_AVERAGE_DAYS, opportunityFacts, type OpportunityFacts, type OpportunityFactsInput } from "./opportunity-inputs";
 
 /**
  * What the opportunity score (D-041) reads from Orion's records: the measured
@@ -80,8 +80,8 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
   const history = companyHistory(mergeStatements(statements));
-  const priceAt = (close: typeof latestClose) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
-  const factsFor = (close: typeof latestClose): OpportunityFacts => {
+  const priceAt = (close: OpportunityFactsInput["latestClose"]) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
+  const factsFor = (close: OpportunityFactsInput["latestClose"]): OpportunityFacts => {
     const now = priceAt(close);
     const marketImplied = latest?.method === "dcf" && now ? marketImpliedExpectations(latest.inputs, now.price, now.date, history) : null;
     return opportunityFacts({ ...measured, latestClose: close, marketImplied });
@@ -110,10 +110,7 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
     at: now && latest ? { price: now.price, date: now.date, currency: latest.currency } : null,
     factsAt: (price) => {
       const currency = latest?.currency ?? latestClose?.currency;
-      if (!currency) return factsFor(null);
-      // Dated after the valuation's own price, so the price asked about is the one used.
-      const own = latest?.outputs.price?.priceDate;
-      return factsFor({ date: own && own >= today ? addDays(plainDate(own), 1) : today, close: price, currency });
+      return factsFor(currency ? { date: today, close: price, currency, assumed: true } : null);
     },
     gates: {
       hasBearCase: bearCase !== null && addDays(plainDate(bearCase.asOf), maxAge) >= today,

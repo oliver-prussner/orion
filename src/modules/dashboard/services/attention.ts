@@ -1,7 +1,7 @@
 import { companyHref } from "@/lib/company-links";
 import type { DailyDigest } from "@/core/automations";
 import type { SecurityRow } from "@/core/db/repositories/securities";
-import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
+import { currency, daysBetween, missingLedgerEntries, plainDate, type Decimal, type PlainDate, type ReportedAction } from "@/core/finance";
 import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
@@ -13,7 +13,7 @@ const marketOf = (security: SecurityRow | undefined) => (security?.currency === 
 export type AttentionTag = "Decide" | "Fix" | "Read" | "Update" | "Check";
 
 export interface AttentionItem {
-  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health";
+  kind: "ledger" | "act-now" | "thesis-broken" | "policy" | "drafts" | "missing-entry" | "alerts" | "review-due" | "no-price" | "stale-price" | "data-quality" | "job-health" | "found" | "new-pick";
   tag: AttentionTag;
   /** The thing itself, in a few plain words. */
   title: string;
@@ -186,6 +186,42 @@ export function readyItems(waiting: { readonly newCompanies: readonly string[]; 
     });
   }
   return items;
+}
+
+/** How long Today points at a company that has just become a pick. */
+export const NEW_PICK_DAYS = 7;
+
+/** One row per company that became one of Orion's picks in the last week, so it is seen while the price still holds. */
+export function newPickItems(picks: readonly { readonly securityId: string; readonly name: string; readonly score: Decimal; readonly since: string | null }[], today: PlainDate): AttentionItem[] {
+  return picks
+    .filter((p) => p.since !== null && daysBetween(plainDate(p.since.slice(0, 10)), today) <= NEW_PICK_DAYS)
+    .map((p) => ({
+      kind: "new-pick" as const,
+      tag: "Decide" as const,
+      title: `${p.name} is now one of Orion's picks`,
+      detail: `It scores ${p.score.toFixed(0)} out of 100 as an opportunity since ${shortDate(plainDate(p.since!.slice(0, 10)), today)}. Read the case for and against before you decide.`,
+      href: companyHref(p.securityId, "scores"),
+    }));
+}
+
+/** How long Today points at companies Orion has just found. */
+export const FOUND_SHOWN_DAYS = 14;
+
+/** Companies Orion's search has just found, until ollie says which to research next (or two weeks pass). Research goes in Orion's order meanwhile. */
+export function foundItems(found: readonly { readonly name: string; readonly stage: string | null; readonly foundByOrion: boolean; readonly foundOn: string }[], today: PlainDate): AttentionItem[] {
+  if (found.some((c) => c.stage === "triaged")) return [];
+  const fresh = found.filter((c) => c.foundByOrion && c.stage === "spotted" && daysBetween(plainDate(c.foundOn), today) <= FOUND_SHOWN_DAYS);
+  if (fresh.length === 0) return [];
+  const names = fresh.slice(0, 3).map((c) => c.name);
+  return [
+    {
+      kind: "found",
+      tag: "Decide",
+      title: fresh.length === 1 ? `Orion found a new company: ${names[0]}` : `Orion found ${fresh.length} new companies`,
+      detail: `${fresh.length === 1 ? "" : `${names.join(", ")}${fresh.length > 3 ? " and more" : ""}. `}Pick ${fresh.length === 1 ? "whether to research it" : "which to research first"}.`,
+      href: "/research/discover#found-by-orion",
+    },
+  ];
 }
 
 /** Trades and drafts that only count once ollie accepts them. */
