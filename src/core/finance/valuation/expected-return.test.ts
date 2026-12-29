@@ -60,6 +60,13 @@ describe("downsideToUpside", () => {
     expect(fixed(r.ratio!)).toBe("0.750000");
   });
 
+  it("loses no more than the whole price when the bear value is below zero (hand-worked)", () => {
+    // Price 12: down 12 / 12 = 100%, not 18 / 12 = 150%; up 3 / 12 = 25%, ratio 4.
+    const r = downsideToUpside("-6", "15", "12");
+    expect(fixed(r.downside)).toBe("1.000000");
+    expect(fixed(r.ratio!)).toBe("4.000000");
+  });
+
   it("has no ratio when even the bull value is below the price, and no downside when the bear is above it", () => {
     expect(downsideToUpside("6", "10", "12").ratio).toBeNull();
     expect(fixed(downsideToUpside("13", "20", "12").downside)).toBe("0.000000");
