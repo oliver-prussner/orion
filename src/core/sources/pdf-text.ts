@@ -129,19 +129,45 @@ const COLUMN_GAP = 9;
 /** A gap narrower than this is kerning inside one word. */
 const WORD_GAP = 0.6;
 
-/** One line as text: columns kept apart with " | ", words with a space, pieces of one word joined. Pure. */
+/** Bold made by printing twice: the second copy starts within this many points of the first. */
+const OVERPRINT = 1;
+
+/**
+ * One line as text: columns kept apart with " | ", words with a space, pieces
+ * of one word joined. Some PDFs make bold by printing the text twice, a hair
+ * apart, which reads as "RReevveennuuee"; that is undone. Pure.
+ */
 export function lineText(line: PdfTextLine): string {
-  let out = "";
-  let end: number | null = null;
+  const columns: { text: string; overprinted: boolean }[] = [];
+  let last: PdfTextCell | null = null;
   for (const cell of line.cells) {
-    if (out !== "") {
-      const gap = end === null ? null : cell.x - end;
-      out += gap === null ? " " : gap > COLUMN_GAP ? " | " : gap < WORD_GAP && !cell.spaceBefore ? "" : " ";
+    const column = columns.at(-1);
+    if (!column || !last) {
+      columns.push({ text: cell.text, overprinted: false });
+      last = cell;
+      continue;
     }
-    out += cell.text;
-    end = cell.width === undefined ? null : cell.x + cell.width;
+    const again = cell.x - last.x <= OVERPRINT;
+    if (again && cell.text === last.text) continue;
+    const gap = last.width === undefined ? null : cell.x - (last.x + last.width);
+    if (gap !== null && gap > COLUMN_GAP) {
+      columns.push({ text: cell.text, overprinted: false });
+    } else {
+      column.text += (gap !== null && gap < WORD_GAP && !cell.spaceBefore ? "" : " ") + cell.text;
+      // The first letter's second copy always starts on top of the first one.
+      if (again && cell.text[0] === last.text[0]) column.overprinted = true;
+    }
+    last = cell;
   }
-  return out;
+  return columns.map((c) => (c.overprinted ? c.text.split(" ").map(undouble).join(" ") : c.text)).join(" | ");
+}
+
+/** "442255" becomes "425" when every character is printed twice; anything else is left as it is. */
+function undouble(word: string): string {
+  const letters = Array.from(word);
+  if (letters.length % 2 !== 0) return word;
+  const once = letters.filter((_, i) => i % 2 === 0);
+  return once.every((c, i) => c === letters[i * 2 + 1]) ? once.join("") : word;
 }
 
 function startsWithPdfHeader(bytes: Uint8Array): boolean {
