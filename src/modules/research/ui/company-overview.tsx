@@ -1,14 +1,17 @@
 import { WatchCompany } from "./watch-form";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
+import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import type { ReportListItem } from "@/core/db/repositories/research";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
+import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { getDb } from "@/core/db/server";
 import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
@@ -88,6 +91,7 @@ export async function CompanyOverview({
   db,
   userId,
   securityId,
+  code,
   today,
   published,
   draft,
@@ -97,6 +101,8 @@ export async function CompanyOverview({
   db: Db;
   userId: string;
   securityId: string;
+  /** Exchange and ticker, such as "ASX:CMM". */
+  code: string;
   today: PlainDate;
   published: ReportListItem["versions"][number] | null;
   draft: ReportListItem["versions"][number] | null;
@@ -104,8 +110,12 @@ export async function CompanyOverview({
   thesisProposed: boolean;
 }) {
   const runs = scoreRunsRepository(db, userId);
-  const [drafts, quality, opportunity, timeline, proposed] = await Promise.all([
+  const [drafts, valuations, bearCases, accounts, followed, quality, opportunity, timeline, proposed] = await Promise.all([
     scoreDraftsRepository(db, userId).pending(securityId),
+    valuationDraftsRepository(db, userId).pending(securityId),
+    bearCasesRepository(db, userId).drafts(),
+    statementDraftsRepository(db, userId).pending(),
+    followedSecurityIds(db, userId),
     runs.history(securityId, "quality", 1),
     runs.history(securityId, "opportunity", 1),
     loadCompanyTimeline(db, userId, securityId, today),
@@ -118,7 +128,7 @@ export async function CompanyOverview({
     ["Opportunity", opportunity[0], proposed.opportunity],
   ] as const;
 
-  const prepared = [draft && "a report", drafts.length > 0 && (drafts.length === 1 ? "a score" : `${drafts.length} scores`)].filter((x) => typeof x === "string");
+  const prepared = [accounts.some((a) => `${a.exchange}:${a.code}` === code) && "accounts", draft && "a report", valuations.length > 0 && "a valuation", bearCases.has(securityId) && "the case against it", drafts.length > 0 && (drafts.length === 1 ? "a score" : `${drafts.length} scores`)].filter((x) => typeof x === "string");
 
   return (
     <Halves flush>
@@ -126,7 +136,7 @@ export async function CompanyOverview({
       {(prepared.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
-            {prepared.length > 0 && <LinkRow href={`/research/waiting#company-${securityId}`} title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
+            {prepared.length > 0 && <LinkRow href={`/research/waiting#company-${securityId}`} title="Check what Claude prepared" detail={`${upperFirst(new Intl.ListFormat("en-GB").format(prepared))}. Nothing counts until you accept it`} />}
             {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
           </List>
         </Section>
@@ -177,7 +187,9 @@ export async function CompanyOverview({
 
       </>
       <>
-      <WatchCompany db={db} userId={userId} securityId={securityId} />
+      {!followed.has(securityId) && <WatchCompany db={db} userId={userId} securityId={securityId} />}
+      {/* Nothing is recorded for a company Orion does not check yet, and the section above says so. */}
+      {(followed.has(securityId) || news.length > 0) && (
       <Section
         title="Latest news"
         action={
@@ -210,7 +222,10 @@ export async function CompanyOverview({
           </List>
         )}
       </Section>
+      )}
 
+      {/* A company ollie neither owns nor watches has nothing to give reasons for yet. My notes takes them at any time. */}
+      {(followed.has(securityId) || thesis || thesisProposed) && (
       <Section title="Your reasons for owning it">
         {thesis ? (
           <div className="card p-4 text-[0.9375rem]">
@@ -233,6 +248,7 @@ export async function CompanyOverview({
           </Empty>
         )}
       </Section>
+      )}
       </>
     </Halves>
   );
