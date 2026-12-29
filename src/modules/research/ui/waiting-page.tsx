@@ -4,12 +4,15 @@ import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import type { LinkDraft } from "@/core/db/repositories/link-drafts";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { dateInTimeZone } from "@/core/finance";
+import { dateInTimeZone, priceText } from "@/core/finance";
+import { loadProposedScoresOf } from "@/core/research/proposed-scores";
+import { orderByOpportunity } from "@/core/research/unfollowed";
 import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
-import { Empty, PageTitle, Section, Tag } from "@/lib/ui/kit";
+import { Empty, PageTitle, Section, Tag, Unfolds } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
+import { OpenTopic } from "@/lib/ui/open-topic";
 import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { NewsCheckNote } from "./news-checks";
 import { BEAR_WORDS, draftWorth, lastPrice, ReadyCases, WorthPerShare } from "./ready-cases";
@@ -31,6 +34,9 @@ export function WaitingPage() {
     </section>
   );
 }
+
+/** Up to this many companies each show in full; more fold to a row each. */
+const WORK_OPEN = 3;
 
 const LINK = "inline-flex min-h-11 items-center underline";
 
@@ -57,12 +63,19 @@ async function Content() {
       </div>
     );
   }
-  const [names, closes] = await Promise.all([waitingNames(db, waiting), pricesRepository(db).latestCloses(waiting.work.map((w) => w.securityId), today)]);
+  const [names, closes, proposed] = await Promise.all([
+    waitingNames(db, waiting),
+    pricesRepository(db).latestCloses(waiting.work.map((w) => w.securityId), today),
+    loadProposedScoresOf(db, user.id, [...new Set(waiting.scores.map((s) => s.securityId))], today, { scoreDrafts: waiting.scores }),
+  ]);
   const codes = new Map([...names].map(([id, n]) => [id, n.code]));
   const code = (id: string) => codes.get(id) ?? "Unknown security";
-  const work = [...waiting.work].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId)));
+  const chance = (id: string) => proposed.get(id)?.opportunity?.total ?? null;
+  const byChance = <T extends { readonly securityId: string }>(items: readonly T[]) => orderByOpportunity([...items].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId))), (x) => chance(x.securityId));
+  const work = byChance(waiting.work);
   return (
     <div className="mt-6 flex flex-col gap-8">
+      <OpenTopic />
       {waiting.cases.length > 0 && <ReadyCases db={db} userId={user.id} companies={waiting.cases} now={now} />}
       {waiting.statements.length > 0 && (
         <Section title="Company accounts" id="accounts">
@@ -71,12 +84,38 @@ async function Content() {
       )}
       {work.length > 0 && (
         <Section title="Research and valuations" id="company-work">
+          {work.length > WORK_OPEN && <p className="mb-2.5 text-sm text-muted">Best score first. Open a company to read it and accept it.</p>}
           <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2" aria-labelledby="company-work">
-            {work.map((w) => (
-              <li key={w.securityId}>
-                <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(closes.get(w.securityId), today)} />
-              </li>
-            ))}
+            {work.map((w) => {
+              const close = closes.get(w.securityId);
+              const total = chance(w.securityId);
+              return (
+                <li key={w.securityId}>
+                  <details className="group/topic card" open={work.length <= WORK_OPEN}>
+                    <summary className="flex min-h-11 items-center gap-3 px-4 py-3 text-[0.9375rem] leading-snug">
+                      <span className="min-w-0 flex-1">
+                        <h3 id={`company-${w.securityId}`} className="scroll-mt-6 font-semibold">
+                          {names.get(w.securityId)?.name ?? code(w.securityId)}
+                        </h3>
+                        <span className="mt-0.5 block text-[0.84375rem] text-muted">
+                          {w.valuation ? `Likely worth ${draftWorth(w.valuation.inputs).base}${close ? `, price ${priceText(close.close, close.currency)}` : ""}` : code(w.securityId)}
+                        </span>
+                      </span>
+                      {total && (
+                        <span className="shrink-0 text-right">
+                          <span className="figure block font-semibold">{total.toFixed(0)}</span>
+                          <span className="mt-0.5 block text-[0.84375rem] text-muted">Draft score</span>
+                        </span>
+                      )}
+                      <Unfolds />
+                    </summary>
+                    <div className="border-t border-border *:border-0 *:bg-transparent">
+                      <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(close, today)} />
+                    </div>
+                  </details>
+                </li>
+              );
+            })}
           </ul>
         </Section>
       )}
@@ -87,7 +126,7 @@ async function Content() {
       )}
       {waiting.scores.length > 0 && (
         <Section title="Scores">
-          <ScoreDraftsWaiting drafts={waiting.scores} labels={codes} />
+          <ScoreDraftsWaiting drafts={byChance(waiting.scores)} names={names} proposed={proposed} />
         </Section>
       )}
       {waiting.claims.length > 0 && (
@@ -132,8 +171,8 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
     return (
       <div className="card flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">
         <Tag tone="attention">Read</Tag>
-        <h3 className="text-[1.0625rem] leading-snug font-semibold">{name}</h3>
-        <p className="text-[0.84375rem] text-muted">{code} · newer report</p>
+        <h4 className="text-[1.0625rem] leading-snug font-semibold">A newer report</h4>
+        <p className="text-[0.84375rem] text-muted">{code}</p>
         <p className="leading-relaxed">{update?.summary}</p>
         {newer}
       </div>
@@ -143,16 +182,14 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
   return (
     <Approval
       tag="Decide"
-      title={name}
+      title={what.charAt(0).toUpperCase() + what.slice(1)}
       label={parts.length === 1 ? "Accept as mine" : `Accept ${parts.length === 2 ? "both" : `all ${parts.length}`} as mine`}
       doneLabel="Accepted"
       doneText={`${name}: ${what} accepted.`}
       action={acceptWorkAction}
       fields={{ securityId, ...(first && { research: first.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
     >
-      <p className="text-[0.84375rem] text-muted">
-        {code} · {what}
-      </p>
+      <p className="text-[0.84375rem] text-muted">{code}</p>
       {valuation && (
         <div className="w-full">
           <WorthPerShare value={draftWorth(valuation.inputs)} price={price} />

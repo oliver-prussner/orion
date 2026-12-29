@@ -143,7 +143,7 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
         date: cur.date,
         // Closes arrive after the market day; count the move as known at the end of that day.
         recordedAt: new Date(`${cur.date}T23:59:59Z`),
-        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day: ${cur.currency} ${priceText(prev.close)} on ${prev.date} to ${priceText(cur.close)}`,
+        title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day, from ${cur.currency} ${priceText(prev.close)} to ${priceText(cur.close)}`,
         detail: "A split, consolidation or capital return also shows as a big move; check the announcements.",
         label: "fact",
         source: `Stored daily closes (${cur.provider})`,
