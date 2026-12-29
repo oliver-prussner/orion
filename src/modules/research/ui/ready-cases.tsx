@@ -9,7 +9,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalInput, type PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
-import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
+import { verdictWords } from "@/core/research/opportunity-words";
 import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
 import { scenarioValues, type ValuationInputs } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
@@ -111,7 +111,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
       decided
-        ? `Orion's verdict: ${OPPORTUNITY_ACTION_WORDS[decided.verdict?.action ?? "insufficient_evidence"]}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(decided.total)}.`
+        ? `Orion's verdict: ${verdictWords(decided.verdict ?? { action: "insufficient_evidence" })}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(decided.total)}.`
         : null,
     pick: decided ? await loadPickPrice(db, userId, id, today, decided) : null,
   };

@@ -15,19 +15,12 @@ import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualit
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { proposalFormValues } from "@/core/research/score-templates";
 import { discardScoreDraftAction } from "./score-actions";
 import { EvidenceGaps } from "./evidence-gaps";
 import { PickPriceLine } from "./pick-price-line";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
-
-const ACTION_LABELS = {
-  buy_candidate: "Buy candidate",
-  wait_for_price: "Good company, wait for a better price",
-  special_situation: "Special situation",
-  not_now: "Not now",
-  insufficient_evidence: "Not enough evidence",
-} as const;
 
 const STATUS_LABELS: Record<string, string> = { measured: "Measured", judged: "Your judgement", stale: "Out of date", missing: "Not known yet" };
 
@@ -74,7 +67,7 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
           ) : (
             <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
           )}
-          {run.verdict && run.verdict.action !== "insufficient_evidence" && <p className="font-semibold">{ACTION_LABELS[run.verdict.action]}</p>}
+          {run.verdict && run.verdict.action !== "insufficient_evidence" && <p className="font-semibold">{verdictTitle(run.verdict)}</p>}
           {run.verdict && run.verdict.action !== "insufficient_evidence" && run.verdict.reasons.length > 0 && <p className="text-muted">{run.verdict.reasons.join(" ")}</p>}
           <p className="text-sm text-muted">
             {run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence

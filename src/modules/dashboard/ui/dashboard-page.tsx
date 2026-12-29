@@ -15,6 +15,7 @@ import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { loadWaitFor } from "@/core/research/pick-price";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
@@ -276,14 +277,6 @@ function BuyPrices({ data }: { data: DashboardData }) {
   );
 }
 
-const ACTION_LABELS = {
-  buy_candidate: "Buy candidate",
-  wait_for_price: "Good company, wait for a better price",
-  special_situation: "Special situation",
-  not_now: "Not now",
-  insufficient_evidence: "Not enough evidence",
-} as const;
-
 const BEAR_VERDICTS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence" } as const;
 
 /**
@@ -366,7 +359,7 @@ function Picks({ data }: { data: DashboardData }) {
                     <Link className="flex min-h-11 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
                       <span>
                         <span className="font-medium">{c.ticker}</span>
-                        {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
+                        {c.action && <span className="text-muted"> · {verdictTitle({ action: c.action, reasons: c.reasons })}</span>}
                       </span>
                       <span className="shrink-0 tabular-nums">{c.score.toFixed(1)}/100</span>
                     </Link>
@@ -427,7 +420,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         <dt className="text-muted">Opportunity</dt>
         <dd className="tabular-nums">
           {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
-          {c.action && <> · {ACTION_LABELS[c.action]}</>}
+          {c.action && <> · {verdictTitle({ action: c.action, reasons: c.reasons })}</>}
         </dd>
         <dt className="text-muted">Buy below</dt>
         <dd className="tabular-nums">
