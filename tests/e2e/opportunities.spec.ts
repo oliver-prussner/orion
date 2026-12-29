@@ -23,8 +23,8 @@ test("opportunity cost lists a watched security without a valuation as not ranke
   await page.goto("/portfolio/trades");
   await page.goto("/portfolio");
   await page.getByRole("main").getByRole("link", { name: "Best use of new money" }).click();
-  await expect(page.getByRole("heading", { name: "Opportunity cost", level: 1 })).toBeVisible();
-  await expect(page.getByRole("listitem").filter({ hasText: `${code} (watched): No valuation saved yet.` })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Best use of new money", level: 1 })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Can't be ranked yet" }).getByRole("listitem").filter({ hasText: code })).toContainText("You watch it. No valuation saved yet.");
 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);

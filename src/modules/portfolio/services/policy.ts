@@ -25,10 +25,10 @@ export const PolicyInput = z.object({
     .trim()
     .refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= 100), "Horizon must be whole years from 1 to 100, or blank.")
     .transform((v) => (v === "" ? null : Number(v))),
-  maxPositionPercent: percent("Largest position %", 100),
-  maxSectorPercent: percent("Largest sector %", 100),
-  maxSpeculativePercent: percent("Speculative ideas %", 100),
-  requiredReturnPercent: percent("Required return %", 1000),
+  maxPositionPercent: percent("Most in one company", 100),
+  maxSectorPercent: percent("Most in one sector", 100),
+  maxSpeculativePercent: percent("Most in speculative ideas", 100),
+  requiredReturnPercent: percent("Return a new idea must beat", 1000),
   // Optional fields (issue #252): absent or blank = Orion's default.
   bearCaseMaxAgeDays: z
     .string()
