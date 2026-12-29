@@ -1,7 +1,7 @@
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
-import { figuresFromStatements } from "@/core/statements/figures";
-import { RATIO_DEFINITIONS } from "@/core/finance";
+import { chooseProvider, figuresFromStatements } from "@/core/statements/figures";
+import { mergeStatements, RATIO_DEFINITIONS } from "@/core/finance";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
@@ -34,7 +34,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type Decimal, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -51,6 +51,7 @@ import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
 import { checkBearCaseFile, importBearCaseFile } from "@/core/research/import-bear-case";
+import { startingFigures } from "@/core/valuation/starting-figures";
 import { runValuation, valuationInputsSchema, withMedianWeights, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
@@ -194,6 +195,79 @@ const listStatementCoverage = defineTool({
       };
     });
     return { companies, withStatements: companies.filter((c) => c.stored).length, total: companies.length, link: `${ctx.origin}/research/statements` };
+  },
+});
+
+/** Years of accounts get_company_figures returns: enough for a trend and one full reverse. */
+const FIGURE_YEARS = 6;
+const MILLIONS = "1000000";
+
+const getCompanyFigures = defineTool({
+  name: "get_company_figures",
+  title: "Accounts, ratios and price of a company",
+  description:
+    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
+  input: z.object({ security: SecurityRef }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const sec = await resolveSecurity(ctx, security);
+    const [statements, closes, checks] = await Promise.all([
+      financialStatementsRepository(ctx.db).listForSecurity(sec.id, { periodLength: "annual" }),
+      pricesRepository(ctx.db).latestCloses([sec.id], today(ctx)),
+      loadPriceChecks(ctx.db, [sec.id]),
+    ]);
+    const { ratios } = figuresFromStatements(statements);
+    // The same source the ratios come from, so figures of two providers never mix.
+    const chosen = chooseProvider(statements);
+    const periods = mergeStatements(chosen);
+    const shown = periods.slice(-FIGURE_YEARS);
+    const start = startingFigures(periods, ratios);
+    const close = closes.get(sec.id);
+    const inMillions = (d: Decimal | null) => d?.dividedBy(MILLIONS).toString() ?? null;
+    const base = start && {
+      baseRevenue: inMillions(start.revenue),
+      baseNetWorkingCapital: inMillions(start.netWorkingCapital),
+      debt: inMillions(start.debt),
+      cash: inMillions(start.cash),
+      sharesOutstanding: start.shares?.toString() ?? null,
+    };
+    const yearly = start && Object.fromEntries(Object.entries(start.ratios).map(([k, v]) => [k, r4(v)]));
+    return {
+      security: label(sec),
+      name: sec.name,
+      price: close ? { close: close.close.toString(), currency: close.currency, date: close.date } : null,
+      howDear: priceCheckLine(checks.get(sec.id)),
+      accounts: shown.map((p) => ({ fiscalPeriod: p.fiscalPeriod, periodEnd: p.periodEnd, currency: p.currency, lines: Object.fromEntries(Object.entries(p.lines).map(([k, v]) => [k, v!.toString()])) })),
+      ratios: shown.map((p) => ({
+        fiscalPeriod: p.fiscalPeriod,
+        values: Object.fromEntries(ratios.filter((x) => x.fiscalPeriodEnd === p.periodEnd && x.value !== null).map((x) => [x.metric, r4(x.value)])),
+      })),
+      notStored: ratios.filter((x) => x.fiscalPeriodEnd === periods.at(-1)?.periodEnd && x.value === null).map((x) => ({ figure: RATIO_DEFINITIONS.find((d) => d.code === x.metric)!.label, reason: x.reason })),
+      source: chosen[0] ? { provider: chosen[0].provider, retrievedAt: new Date(Math.max(...chosen.map((s) => s.retrievedAt.getTime()))) } : null,
+      valuationStart: start &&
+        base && {
+          from: `${start.baseYear} accounts`,
+          inputs: {
+            format: 1,
+            currency: start.currency,
+            unit: MILLIONS,
+            ...Object.fromEntries(Object.entries(base).filter(([, v]) => v !== null)),
+            ...(close && close.currency === start.currency ? { price: close.close.toString(), priceDate: close.date } : {}),
+          },
+          firstForecastYear: start.firstYear,
+          lastYearRatios: yearly,
+          toSet: [
+            ...Object.entries({ ...base, ...yearly })
+              .filter(([, v]) => v === null)
+              .map(([k]) => k),
+            "timing",
+            "scenarios (each year's revenueGrowth and ratios, discountRate, terminal, rationale)",
+            "weightPasses",
+          ],
+        },
+      note: periods.length > 0 ? "Account lines are whole currency units as reported; valuationStart is in millions, except shares and price. Shares are the reported year's average diluted count: check for a split, a buyback or an issue since." : "Orion has no annual accounts stored for this company. US companies load from SEC overnight; for an ASX company use get_statements_instructions.",
+      link: `${ctx.origin}/research/security/${sec.id}`,
+    };
   },
 });
 
@@ -350,7 +424,7 @@ const getResearchInstructions = defineTool({
   name: "get_research_instructions",
   title: "Research instructions",
   description:
-    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Follow it, search the web for primary sources, then pass the finished JSON to save_research_draft.",
+    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft.",
   input: z.object({
     exchange: z.enum(EXCHANGES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
@@ -535,7 +609,7 @@ const DecimalText = z
   .regex(/^[+-]?(\d+(\.\d*)?|\.\d+)$/, "Use a plain number, e.g. 0.09.");
 
 /** Rounds a stored decimal string for reading; the maths itself stays exact. */
-const r4 = (value: string | null | undefined) =>
+const r4 = (value: string | Decimal | null | undefined) =>
   value === null || value === undefined
     ? null
     : toDecimal(value).toDecimalPlaces(4).toString();
@@ -1531,6 +1605,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveSignalReview,
   getPortfolio,
   searchSecurities,
+  getCompanyFigures,
   listResearch,
   getResearch,
   getValuations,

@@ -5,6 +5,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { OPPORTUNITY_CURRENT, plainDate, QUALITY_STANDARD_V1, toDecimal, type ScoreTemplate } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
@@ -54,6 +55,27 @@ beforeAll(async () => {
   await ideasRepository(db, ALICE).addStep(securityId, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: plainDate("2027-01-02") });
   await pricesRepository(db).upsert(securityId, [{ date: plainDate("2027-01-08"), open: null, high: null, low: null, close: toDecimal("9"), adjustedClose: null, volume: null, currency: "USD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
   await financialStatementsRepository(db).upsert(securityId, [accounts(2022, 70), accounts(2023, 80), accounts(2024, 90), accounts(2025, 100)].flat(), { provider: "sec_edgar", licence: "public", retrievedAt: NOW } as never);
+});
+
+it("hands Claude the stored accounts and the base year of a valuation, and invents none of the future", async () => {
+  const f = (await call("get_company_figures", { security: "NASDAQ:FNDX" })).result as { accounts: { fiscalPeriod: string; lines: Record<string, string> }[]; ratios: { values: Record<string, string> }[]; valuationStart: { inputs: Record<string, unknown>; lastYearRatios: Record<string, string | null>; firstForecastYear: string; toSet: string[] } };
+  expect(f).toMatchObject({ price: { close: "9", currency: "USD", date: "2027-01-08" }, source: { provider: "sec_edgar" } });
+  expect(f.accounts.map((a) => a.fiscalPeriod)).toEqual(["FY2022", "FY2023", "FY2024", "FY2025"]);
+  expect(f.accounts.at(-1)!.lines).toMatchObject({ revenue: "100000000", capital_expenditure: "3000000" });
+  expect(f.ratios.at(-1)!.values).toMatchObject({ operating_margin: "0.25", revenue_growth: "0.1111" });
+  // 100m of sales, 30m of cash, no debt, 25% margin, 5m tax on 25m.
+  expect(f.valuationStart).toMatchObject({
+    firstForecastYear: "FY2026",
+    inputs: { format: 1, currency: "USD", unit: "1000000", baseRevenue: "100", debt: "0", cash: "30", sharesOutstanding: "10000000", price: "9", priceDate: "2027-01-08" },
+    lastYearRatios: { ebitMargin: "0.25", taxRate: "0.2", capexToRevenue: "0.03" },
+  });
+  expect(f.valuationStart.inputs).not.toHaveProperty("scenarios");
+  expect(f.valuationStart.toSet).toEqual(expect.arrayContaining(["baseNetWorkingCapital", "depreciationToRevenue", "weightPasses"]));
+
+  // Filled in, it is a valuation Orion accepts.
+  const { inputs } = f.valuationStart;
+  const saved = (await call("save_valuation_draft", { security: "NASDAQ:FNDX", inputs: { ...exampleValuationInputs, ...inputs } })) as { result: { draftId: string } };
+  expect(await valuationDraftsRepository(db, ALICE).discard(saved.result.draftId)).toBe(true);
 });
 
 it("goes from found to one of Orion's picks with nothing but the connector's drafts and one press", async () => {
