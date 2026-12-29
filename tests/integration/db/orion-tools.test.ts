@@ -448,7 +448,7 @@ describe("Orion connector tools", () => {
     expect(again).toMatchObject({ ok: true, result: { sinceLastLooked: [expect.objectContaining({ code: "BRF", total: 1, counts: "1 fact", seenOn: null })] } });
     expect(await call(ALICE, "get_what_changed", { security: "BRF" })).toMatchObject({
       ok: true,
-      result: { security: "ASX:BRF", newCount: 1, items: [expect.objectContaining({ kind: "event", title: "Announcement: Quarterly report", label: "fact", source: "Exchange announcements page", important: true, new: true })] },
+      result: { security: "ASX:BRF", newCount: 1, items: [expect.objectContaining({ kind: "event", title: "Quarterly report", label: "fact", source: "Exchange announcements page", important: true, new: true })] },
     });
     await timelineRepository(db, ALICE).markSeen(sec.id, new Date(Date.now() + 1000));
     const read = await call(ALICE, "get_weekly_briefing");

@@ -42,7 +42,7 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
         <>
           <PriceChart closes={history} summary={summary} currency={cur} ticker={security.ticker} today={today} />
           <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-            <Fact label={`Range since ${shortDate(summary.first.date, today)}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
+            <Fact wide label={`Range since ${shortDate(summary.first.date, today)}`} value={`${summary.low.close.toFixed(2)} to ${summary.high.close.toFixed(2)} ${cur}`} />
           </dl>
           <p className="text-xs text-muted">Closing prices as reported, not adjusted for splits or dividends. Changes are price moves, not total returns.</p>
         </>
@@ -61,9 +61,9 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
+function Fact({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
   return (
-    <div>
+    <div className={wide ? "col-span-full" : undefined}>
       <dt className="text-muted">{label}</dt>
       <dd>{value}</dd>
     </div>

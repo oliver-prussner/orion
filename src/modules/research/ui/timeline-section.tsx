@@ -33,8 +33,8 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
         <Empty>Nothing recorded about this company yet.</Empty>
       ) : (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-3 text-sm" role="group" aria-label="Since you last looked">
-            <div className="min-w-0 text-muted">
+          <div className="flex flex-col gap-2 text-sm" role="group" aria-label="Since you last looked">
+            <div className="flex items-center justify-between gap-3 text-muted">
               {summary.total === 0 ? (
                 <p>Nothing new{t.seenAt ? ` since ${shortDate(savedDay(t.seenAt), today)}` : " in the last week"}.</p>
               ) : (
@@ -42,20 +42,20 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
                   {summary.total} new: {labelCounts(summary.byLabel)}.
                 </p>
               )}
-              {urgent.map((i) => (
-                <p key={i.id} className="text-attention">
-                  Needs attention: {datesInWords(i.title, today)}
-                </p>
-              ))}
+              {summary.total > 0 && (
+                <form action={markTimelineSeenAction} className="shrink-0">
+                  <input type="hidden" name="securityId" value={securityId} />
+                  <button type="submit" className="rounded border border-border px-3 py-1 text-sm text-foreground">
+                    Mark as read
+                  </button>
+                </form>
+              )}
             </div>
-            {summary.total > 0 && (
-              <form action={markTimelineSeenAction} className="shrink-0">
-                <input type="hidden" name="securityId" value={securityId} />
-                <button type="submit" className="rounded border border-border px-3 py-1 text-sm">
-                  Mark as read
-                </button>
-              </form>
-            )}
+            {urgent.map((i) => (
+              <p key={i.id}>
+                <span className="font-semibold">Important:</span> {datesInWords(i.title, today)}
+              </p>
+            ))}
           </div>
           {shown.length > 0 && <Folded label="Timeline" shown={3} items={shown.map(row)} />}
           {changes.length > SHOWN && <p className="text-sm text-muted">{changes.length - SHOWN} older changes not shown.</p>}

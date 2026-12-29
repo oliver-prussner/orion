@@ -9,9 +9,9 @@ export type CoverageTier = (typeof coverageTiers.$inferSelect)["tier"];
 export const COVERAGE_TIERS: readonly CoverageTier[] = ["universe", "monitored", "covered"];
 
 export const COVERAGE_TIER_LABELS: Record<CoverageTier, string> = {
-  universe: "Universe (prices only)",
-  monitored: "Monitored (events and alerts)",
-  covered: "Covered (full research and valuation)",
+  universe: "Prices only",
+  monitored: "News and alerts",
+  covered: "Full research and valuation",
 };
 
 export interface CoverageFacts {
@@ -35,11 +35,11 @@ export interface Coverage {
  * holdings and watchlist companies are monitored, and the rest is universe.
  */
 export function coverageTier(facts: CoverageFacts): Coverage {
-  if (facts.pinned) return { tier: facts.pinned, pinned: true, reason: "Set by hand" };
-  if (facts.researched) return { tier: "covered", pinned: false, reason: "Has research or a valuation" };
-  if (facts.held) return { tier: "monitored", pinned: false, reason: "Held" };
-  if (facts.watched) return { tier: "monitored", pinned: false, reason: "On a watchlist" };
-  return { tier: "universe", pinned: false, reason: "Not held, watched or researched" };
+  if (facts.pinned) return { tier: facts.pinned, pinned: true, reason: "You chose this" };
+  if (facts.researched) return { tier: "covered", pinned: false, reason: "It has research or a valuation" };
+  if (facts.held) return { tier: "monitored", pinned: false, reason: "You own it" };
+  if (facts.watched) return { tier: "monitored", pinned: false, reason: "On your watchlist" };
+  return { tier: "universe", pinned: false, reason: "You don't own or watch it, and it has no research" };
 }
 
 type FactsRow = {

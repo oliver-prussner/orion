@@ -37,7 +37,7 @@ describe("coverage tiers (#253)", () => {
 
     await repo.pin(ids.PIN!, "covered");
     await repo.pin(ids.UNI!, "universe");
-    expect(await repo.forSecurity(ids.PIN!)).toEqual({ tier: "covered", pinned: true, reason: "Set by hand" });
+    expect(await repo.forSecurity(ids.PIN!)).toEqual({ tier: "covered", pinned: true, reason: "You chose this" });
     expect((await repo.forSecurity(ids.UNI!)).tier).toBe("universe");
     // Another user's tiers are their own.
     expect((await coverageRepository(db, BOB).forSecurity(ids.PIN!)).tier).toBe("universe");
