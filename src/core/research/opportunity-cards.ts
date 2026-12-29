@@ -269,21 +269,20 @@ export async function loadOpportunityCards(
   const ranking = rankOpportunities(await scoreRunsRepository(db, userId).latestAll());
   const top = ranking.ranked.slice(0, limit).map((r) => r.securityId);
   const ids = [...top, ...ranking.notEnoughEvidence.map((n) => n.securityId)];
-  const bears = bearCasesRepository(db, userId);
   const prices = pricesRepository(db);
   const valuations = valuationsRepository(db, userId);
-  const [securities, cards, values, closes, published, latest, expected, policy, snapshot, sectors, lists] = await Promise.all([
+  const [securities, cards, values, closes, published, latest, expected, policy, snapshot, sectors, watchedItems] = await Promise.all([
     securityMasterRepository(db).findByIds(ids),
     ideasRepository(db, userId).latestCards(top),
     valuations.latestBearValues(),
     prices.closesBetween(top, addDays(asOf, -365), asOf),
-    Promise.all(top.map(async (id) => [id, await bears.latestPublished(id)] as const)),
+    bearCasesRepository(db, userId).latestPublishedOf(top),
     prices.latestCloses(top, asOf),
     valuations.latestExpectedReturns(top),
     investmentPolicyRepository(db, userId).effective(),
     portfolioSnapshot(db, userId, asOf),
     sectorsRepository(db, userId).forSecurities(top),
-    watchlistsRepository(db, userId).listWatchlists(),
+    watchlistsRepository(db, userId).listAllItems(),
   ]);
   const invalidation = new Map<string, string>();
   for (const [id, card] of cards) {
@@ -297,13 +296,12 @@ export async function loadOpportunityCards(
     risk.set(id, currencies.size === 1 ? priceRisk(own) : null);
   }
   const bearCases = new Map<string, BearCaseSummary>();
-  for (const [id, row] of published) if (row) bearCases.set(id, { summary: row.summary, verdict: row.verdict, versionNumber: row.versionNumber });
+  for (const [id, row] of published) bearCases.set(id, { summary: row.summary, verdict: row.verdict, versionNumber: row.versionNumber });
   const bearValues = new Map<string, BearValue>();
   for (const [id, v] of values) bearValues.set(id, { bearValue: v.bearValue, currency: v.currency, versionNumber: v.versionNumber });
 
   // Held, watched or found; and today's weights for the fit warnings.
   const followed = new Map<string, "held" | "watched">();
-  const watchedItems = (await Promise.all(lists.map((l) => watchlistsRepository(db, userId).listItems(l.id)))).flat();
   for (const item of watchedItems) followed.set(item.security.id, "watched");
   const valueBy = new Map<string, Decimal>();
   for (const account of snapshot.accounts) {

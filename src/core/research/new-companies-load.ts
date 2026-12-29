@@ -53,7 +53,6 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
   const ids = [...open.keys()];
   if (ids.length === 0) return [];
 
-  const bearCases = bearCasesRepository(db, userId);
   const today = dateInTimeZone(now, "Australia/Sydney");
   const [securities, evidence, research, valuations, scores, runs, bears] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
@@ -62,12 +61,11 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     valuationDraftsRepository(db, userId).pending(),
     scoreDraftsRepository(db, userId).pending(),
     scoreRunsRepository(db, userId).latestBySecurity(ids),
-    Promise.all(ids.map(async (id) => [id, (await bearCases.list(id)).find((b) => b.status === "draft")?.id ?? null] as const)),
+    bearCasesRepository(db, userId).latestDraftsOf(ids),
   ]);
   // Pending drafts come newest first.
   const valuationOf = (id: string) => valuations.find((d) => d.securityId === id)?.id ?? null;
   const scoreOf = (id: string, kind: "quality" | "opportunity") => scores.find((d) => d.securityId === id && d.kind === kind)?.id ?? null;
-  const bearOf = new Map(bears);
   return ids.flatMap((id) => {
     const sec = securities.get(id);
     const e = evidence.get(id);
@@ -77,7 +75,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     const draftIds: CaseDrafts = {
       research: status?.status === "draft" ? status.versionId : null,
       valuation: valuationOf(id),
-      bearCase: bearOf.get(id) ?? null,
+      bearCase: bears.get(id)?.id ?? null,
       qualityScore: scoreOf(id, "quality"),
       opportunityScore: scoreOf(id, "opportunity"),
     };

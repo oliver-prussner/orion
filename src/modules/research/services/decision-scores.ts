@@ -104,7 +104,8 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
   const actionsOf = (id: string) => actions.filter((a) => a.securityId === id);
 
   const portfolio = portfolioRepository(db, userId);
-  const ledgers = await Promise.all(accounts.map(async (a) => ({ account: a, rows: await portfolio.listTransactions(a.id) })));
+  const rowsOf = await portfolio.listTransactionsByAccount();
+  const ledgers = accounts.map((a) => ({ account: a, rows: rowsOf.get(a.id) ?? [] }));
   const trades = ledgers.flatMap((l) => l.rows);
   const taxRatePercent = (await investmentPolicyRepository(db, userId).current())?.marginalTaxRatePercent ?? null;
   // Realised gains by sale, only needed when a tax rate is set.

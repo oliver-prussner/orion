@@ -58,18 +58,16 @@ const none = (reason: string): ScreenValue => ({ value: null, reason });
 
 /** Coverage tiers for every active security Orion knows, and a screen over them when criteria are given (issue #203). */
 export async function loadDiscovery(db: Database, userId: string, today: PlainDate, criteria: readonly ScreenCriterion[]): Promise<Discovery> {
-  const [listed, snapshot, watchlists] = await Promise.all([
+  const [listed, snapshot, items] = await Promise.all([
     securityMasterRepository(db).listActive(DISCOVERY_LIMIT),
     portfolioSnapshot(db, userId, today),
-    watchlistsRepository(db, userId).listWatchlists(),
+    watchlistsRepository(db, userId).listAllItems(),
   ]);
   const allIds = listed.map((s) => s.id);
   const truncated = listed.length >= DISCOVERY_LIMIT;
   const held = new Set<string>();
   for (const a of snapshot.accounts) for (const h of a.valuation?.holdings ?? []) if (h.quantity.greaterThan(0)) held.add(h.securityId);
-  const watched = new Set<string>();
-  const items = await Promise.all(watchlists.map((w) => watchlistsRepository(db, userId).listItems(w.id)));
-  for (const list of items) for (const i of list) watched.add(i.security.id);
+  const watched = new Set(items.map((i) => i.security.id));
 
   const [status, values, returns, sectors] = await Promise.all([
     researchRepository(db, userId).statusBySecurity(allIds, today),

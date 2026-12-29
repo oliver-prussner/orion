@@ -101,6 +101,8 @@ describe("user scope", () => {
     expect(await bob.listTransactions(account.id)).toEqual([]);
     expect(await bob.deleteTransaction(t.id)).toBe(false);
     expect(await alice.listTransactions(account.id)).toHaveLength(1);
+    expect((await bob.listTransactionsByAccount()).size).toBe(0);
+    expect((await alice.listTransactionsByAccount()).get(account.id)).toEqual(await alice.listTransactions(account.id));
     const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BYS", name: "x", type: "stock", currency: "AUD" }, ALICE, "test");
     await alice.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-02", securityId: security.id, quantity: "1", price: "10", amount: "10", currency: "AUD" });
     expect(await alice.buysOfSecurity(security.id)).toHaveLength(1);
@@ -124,6 +126,8 @@ describe("user scope", () => {
     expect(await bob.getWatchlist(list.id)).toBeNull();
     expect(await bob.listWatchlists()).toEqual([]);
     expect(await bob.listItems(list.id)).toEqual([]);
+    expect(await bob.listAllItems()).toEqual([]);
+    expect(await alice.listAllItems()).toEqual(await alice.listItems(list.id));
     expect(await bob.deleteWatchlist(list.id)).toBe(false);
     expect(await alice.listWatchlists()).toHaveLength(1);
   });
@@ -200,6 +204,8 @@ describe("user scope", () => {
     await expect(bob.publish(row.id)).rejects.toThrow(/not found/);
     expect(await bob.deleteDraft(row.id)).toBe(false);
     expect(await bob.latestPublished(security.id)).toBeNull();
+    expect((await bob.latestPublishedOf([security.id])).size).toBe(0);
+    expect((await bob.latestDraftsOf([security.id])).size).toBe(0);
     expect((await alice.get(row.id))!.bearCase.status).toBe("draft");
   });
 

@@ -139,17 +139,22 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
 /** Quality and opportunity scores for one security (D-041). */
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
-  const [quality, opportunity, drafts] = await Promise.all([repo.history(securityId, "quality", 10), repo.history(securityId, "opportunity", 2), scoreDraftsRepository(db, userId).pending(securityId)]);
+  const [quality, opportunity, drafts, sectors, statements, { facts }] = await Promise.all([
+    repo.history(securityId, "quality", 10),
+    repo.history(securityId, "opportunity", 2),
+    scoreDraftsRepository(db, userId).pending(securityId),
+    sectorsRepository(db, userId).forSecurities([securityId]),
+    financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
+    loadOpportunityFacts(db, userId, securityId, dateInTimeZone(new Date(), "Australia/Sydney")),
+  ]);
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
   const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
   const templates = QUALITY_TEMPLATES.map((t) => describeTemplate(t)).map((t) => ({ id: t.id, label: t.label, fields: t.fields }));
   // Which quality template fits, from the sector and whether revenue is reported; a suggestion the form can change.
-  const [sectors, statements] = await Promise.all([sectorsRepository(db, userId).forSecurities([securityId]), financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" })]);
   const suggestion = suggestQualityTemplate(sectors.get(securityId) ?? null, latestAnnualRevenue(statements));
   const suggestedLabel = suggestion ? templates.find((t) => t.id === suggestion.templateId)?.label : undefined;
   const opportunityTemplate = describeOpportunityTemplate();
-  const { facts } = await loadOpportunityFacts(db, userId, securityId, dateInTimeZone(new Date(), "Australia/Sydney"));
   const gaps = Object.entries(facts.gaps);
   const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
   return (
