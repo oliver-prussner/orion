@@ -45,7 +45,7 @@ export function ProposedThesis({ draft }: { draft: ThesisDraft }) {
   return (
     <div role="group" aria-label="Proposed thesis" className="flex flex-col gap-3 card p-4">
       <p className="text-xs text-muted">
-        Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from your published research. It is not your thesis until you save it.
+        Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from research you accepted. It is not your thesis until you save it.
       </p>
       <DraftText draft={draft} />
       <ThesisDraftDecision draftId={draft.id} />
@@ -68,7 +68,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
         action={saveAllThesisDraftsAction}
         fields={{ draftId: drafts.map((d) => d.id) }}
       >
-        <p className="text-muted">Claude drafted {n === 1 ? "these" : "them"} from your published research. To discard one, open the company.</p>
+        <p className="text-muted">Claude drafted {n === 1 ? "these" : "them"} from research you accepted. To discard one, open the company.</p>
         {drafts.map((d) => (
           <article key={d.id} aria-label={name(d)} className="w-full border-t border-border pt-3">
             <h4 className="mb-1.5 font-semibold">

@@ -42,12 +42,12 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await expect(page.getByRole("heading", { name: /Funding gap means heavy dilution/ })).toBeVisible();
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
-  await page.getByRole("button", { name: "Publish bear case" }).click();
-  await expect(page.getByText(/Published \d+ \w+ \d{4}, as of/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept bear case" }).click();
+  await expect(page.getByText(/Accepted \d+ \w+ \d{4}, as of/)).toBeVisible();
 
   // The bear case now counts: a buy is refused only for the missing valuation.
   await page.goto(`/research/security/${securityId}?show=research`);
-  await expect(page.getByRole("region", { name: "The case against" })).toContainText(/Moderate case against.*published/);
+  await expect(page.getByRole("region", { name: "The case against" })).toContainText(/Moderate case against.*accepted/);
   await page.goto(`/research/security/${securityId}?show=notes`);
   await page.getByText("Record a decision").click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");

@@ -151,7 +151,7 @@ export async function CompanyOverview({
             </Link>
           </div>
         ) : (
-          <Empty>No published research on this company yet. Ask Claude to research it, and the report arrives here for you to check.</Empty>
+          <Empty>No accepted research on this company yet. Ask Claude to research it, and the report arrives here for you to check.</Empty>
         )}
         {scores.some(([, run, asked]) => run || asked) && (
           <div className="mt-3">

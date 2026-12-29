@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { ResultForm } from "@/lib/ui/result-form";
 import { addCashFlowReportAction, readCashFlowPdfAction, type CashFlowReadState } from "./cash-flow-actions";
 
@@ -16,7 +16,7 @@ const label = "flex flex-col gap-1 text-sm";
 
 /** Entry form for one quarter's Appendix 4C or 5B (issue #198). */
 export function CashFlowForm({ securityId, currency }: { securityId: string; currency: string }) {
-  const [read, readAction, reading] = useActionState(readCashFlowPdfAction, READ_INITIAL);
+  const [read, readAction, reading] = useSafeAction(readCashFlowPdfAction, READ_INITIAL);
   const draft = read.draft;
   return (
     <div className="flex flex-col gap-4">

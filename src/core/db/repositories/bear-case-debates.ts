@@ -201,7 +201,7 @@ export function bearCaseDebatesRepository(db: Database, userId: string) {
       return db.transaction(async (tx) => {
         const [row] = await tx.select().from(bearCaseDebates).where(and(eq(bearCaseDebates.userId, userId), eq(bearCaseDebates.id, id)));
         if (!row) throw new DebatePublishError("That debate was not found.");
-        if (row.status === "published") throw new DebatePublishError(`Debate ${row.versionNumber} is already published.`);
+        if (row.status === "published") throw new DebatePublishError(`Debate ${row.versionNumber} is already accepted.`);
         const [updated] = await tx.update(bearCaseDebates).set({ status: "published", publishedAt: now }).where(eq(bearCaseDebates.id, id)).returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "bear_case_debates", entityId: id, before: snapshot(row), after: snapshot(updated!), context: "publish" });
         return updated!;

@@ -74,7 +74,7 @@ test("the Claude connector section gives this site's connector address", async (
   const connector = page.getByRole("region", { name: "Claude connector" });
   await connector.getByText("Connect Claude", { exact: true }).click();
   await expect(connector).toContainText(/https?:\/\/[^ ]+\/api\/mcp/);
-  await expect(connector).toContainText("cannot publish, change transactions or trade");
+  await expect(connector).toContainText("cannot accept drafts, change transactions or trade");
 });
 
 test("the connector endpoint refuses calls without an Orion token", async ({ request }) => {

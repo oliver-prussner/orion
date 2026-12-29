@@ -336,7 +336,7 @@ export function researchRepository(db: Database, userId: string) {
           .from(researchVersions)
           .where(and(eq(researchVersions.userId, userId), eq(researchVersions.id, versionId)));
         if (!version) return false;
-        if (version.status !== "draft") throw new ResearchPublishError("Published research cannot be deleted.");
+        if (version.status !== "draft") throw new ResearchPublishError("Accepted research cannot be deleted.");
         const sectionIds = (await tx.select({ id: researchSections.id }).from(researchSections).where(eq(researchSections.versionId, versionId))).map((s) => s.id);
         const claimIds = sectionIds.length
           ? (await tx.select({ id: claimLinks.claimId }).from(claimLinks).where(inArray(claimLinks.researchSectionId, sectionIds))).map((c) => c.id)
@@ -364,14 +364,14 @@ export function researchRepository(db: Database, userId: string) {
           .from(researchVersions)
           .where(and(eq(researchVersions.userId, userId), eq(researchVersions.id, versionId)));
         if (!version) throw new ResearchPublishError("That research version was not found.");
-        if (version.status === "published") throw new ResearchPublishError(`Version ${version.versionNumber} is already published.`);
+        if (version.status === "published") throw new ResearchPublishError(`Version ${version.versionNumber} is already accepted.`);
         const [earlier] = await tx
           .select({ id: researchVersions.id })
           .from(researchVersions)
           .where(and(eq(researchVersions.reportId, version.reportId), eq(researchVersions.status, "published")))
           .limit(1);
         const changeSummary = input.changeSummary?.trim() || null;
-        if (earlier && !changeSummary) throw new ResearchPublishError("Say what changed since the last published version, and why.");
+        if (earlier && !changeSummary) throw new ResearchPublishError("Say what changed since the last version you accepted, and why.");
         const now = input.now ?? new Date();
         if (input.reviewDueOn && input.reviewDueOn <= now.toISOString().slice(0, 10)) throw new ResearchPublishError("The review date must be in the future.");
         const [row] = await tx

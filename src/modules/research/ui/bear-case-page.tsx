@@ -58,11 +58,11 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
     <article className="flex flex-col gap-7">
       <PageTitle back={{ href: companyHref(b.securityId, "bear-case"), label: security?.ticker ?? "Back" }} title={`Bear case ${b.versionNumber}`}>
         {security ? `${security.name}. ` : ""}
-        {b.status === "published" ? `Published ${fullDate(savedDay(b.publishedAt!))}` : "Draft, not yet published"}, as of {fullDate(b.asOf)}.
+        {b.status === "published" ? `Accepted ${fullDate(savedDay(b.publishedAt!))}` : "Draft, not yet accepted"}, as of {fullDate(b.asOf)}.
       </PageTitle>
 
       {b.status === "draft" && (
-        <WaitingLink to="publish">Check each argument against its sources, then publish.</WaitingLink>
+        <WaitingLink to="publish">Check each argument against its sources, then accept it.</WaitingLink>
       )}
 
       <div className="flex flex-col gap-2">
@@ -107,7 +107,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
                   key={d.id}
                   href={`/research/debate/${d.id}`}
                   title={`Debate ${d.versionNumber}`}
-                  detail={`${d.status === "published" ? `Published ${fullDate(savedDay(d.publishedAt!))}` : "Draft"}. ${outcomeSummary(d.rounds as StoredDebateRound[])}`}
+                  detail={`${d.status === "published" ? `Accepted ${fullDate(savedDay(d.publishedAt!))}` : "Draft"}. ${outcomeSummary(d.rounds as StoredDebateRound[])}`}
                   tag={d.status === "draft" ? <Tag tone="attention">Review</Tag> : undefined}
                 />
               ))}
@@ -125,14 +125,14 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
               </div>
             </Fold>
           ) : (
-            <p className="text-[0.9375rem]">Publish the bear case to run the rounds on it.</p>
+            <p className="text-[0.9375rem]">Accept the bear case to run the rounds on it.</p>
           )}
         </div>
       </Section>
 
       {b.status === "draft" && (
-        <WaitingCard id="publish" title="Publish this bear case">
-          <p className="text-[0.9375rem] text-muted">Once published it can no longer be changed. Orion then counts it when you record a buy.</p>
+        <WaitingCard id="publish" title="Accept this bear case">
+          <p className="text-[0.9375rem] text-muted">Once accepted it can no longer be changed. Orion then counts it when you record a buy.</p>
           <PublishBearCaseForm bearCaseId={b.id} />
           <form action={deleteBearCaseDraftAction}>
             <input type="hidden" name="bearCaseId" value={b.id} />

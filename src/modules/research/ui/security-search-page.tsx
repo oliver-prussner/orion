@@ -1,3 +1,4 @@
+import { codeKeys, searchKeys } from "@/lib/ui/code-keys";
 import { companyHref } from "@/lib/company-links";
 import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { connection } from "next/server";
@@ -41,7 +42,7 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
       <form action="/research/search" className="flex items-end gap-2" role="search">
         <label className="flex min-w-0 flex-1 flex-col gap-1 text-[0.9375rem] md:max-w-md">
           Ticker or name
-          <input name="q" type="search" defaultValue={query} maxLength={60} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="NXT or NEXTDC" className="h-11 w-full rounded border border-border px-3" />
+          <input name="q" {...searchKeys} type="search" defaultValue={query} maxLength={60} placeholder="NXT or NEXTDC" className="h-11 w-full rounded border border-border px-3" />
         </label>
         <button type="submit" className="btn-primary shrink-0">
           Search
@@ -94,7 +95,7 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
             </label>
             <label className="flex flex-col gap-1 text-[0.9375rem]">
               Code
-              <input name="code" defaultValue={looksLikeCode ? query.toUpperCase() : ""} maxLength={10} required className="h-11 w-full rounded border border-border px-3" />
+              <input name="code" {...codeKeys} defaultValue={looksLikeCode ? query.toUpperCase() : ""} maxLength={10} required className="h-11 w-full rounded border border-border px-3" />
             </label>
             <label className="col-span-2 flex flex-col gap-1 text-[0.9375rem] md:col-span-1">
               Company name

@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { useState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { addTransactionAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -38,11 +40,11 @@ function Field({ label, name, hint, ...props }: { label: string; name: string; h
 const number = { inputMode: "decimal" as const, pattern: String.raw`\d+(\.\d+)?`, autoComplete: "off" };
 
 export function TransactionForm({ accountId }: { accountId: string }) {
-  const [state, action, pending] = useActionState(addTransactionAction, INITIAL);
+  const { state, pending, form } = useKeptForm(addTransactionAction, INITIAL);
   const [kind, setKind] = useState<Kind>("buy");
 
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form {...form} onReset={() => setKind("buy")} className="flex flex-col gap-3">
       <input type="hidden" name="accountId" value={accountId} />
       <div className="grid grid-cols-2 items-start gap-x-3 gap-y-4 lg:grid-cols-4">
         <label className="flex min-w-0 flex-col gap-1 text-sm">
@@ -59,7 +61,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
 
         {(kind === "buy" || kind === "sell") && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Units" name="quantity" required {...number} />
             <Field label="Price per unit" name="price" required {...number} />
             <Field label="Brokerage incl GST" name="fees" {...number} />
@@ -71,7 +73,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         {(kind === "deposit" || kind === "withdrawal" || kind === "interest" || kind === "fee") && <Field label="Amount" name="amount" required {...number} />}
         {kind === "dividend" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Cash received" name="amount" required {...number} />
             <Field label="Franked %" name="frankingPercent" {...number} />
             <Field label="Franking credit" name="frankingCredit" {...number} hint="As shown on the dividend statement" />
@@ -82,16 +84,16 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         )}
         {kind === "split" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Every … old shares" name="splitFrom" required {...number} />
             <Field label="become … new shares" name="splitTo" required {...number} />
           </>
         )}
         {kind === "takeover" && (
           <>
-            <Field label="Code given up" name="code" required maxLength={6} />
+            <Field label="Code given up" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Units given up" name="quantity" required {...number} />
-            <Field label="Code received" name="relatedCode" required maxLength={6} />
+            <Field label="Code received" name="relatedCode" {...codeKeys} required maxLength={6} />
             <Field label="Units received" name="relatedQuantity" required {...number} />
             <Field label="Cash received" name="cash" {...number} hint="Only for part-cash offers" />
             <Field label="Value per share received" name="valuePerShare" {...number} hint="Closing price on the implementation date. Needed with cash; without it every parcel rolls over" />
@@ -100,7 +102,7 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         )}
         {kind === "drp" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Dividend" name="amount" required {...number} hint="Total dividend reinvested" />
             <Field label="Franked %" name="frankingPercent" {...number} />
             <Field label="Franking credit" name="frankingCredit" {...number} />
@@ -110,27 +112,27 @@ export function TransactionForm({ accountId }: { accountId: string }) {
         )}
         {kind === "bonus" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="For every … shares held" name="bonusHeld" required {...number} />
             <Field label="… bonus shares received" name="bonusReceived" required {...number} />
           </>
         )}
         {kind === "capital_return" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} />
             <Field label="Amount returned" name="amount" required {...number} hint="Total for the whole holding" />
           </>
         )}
         {kind === "rights_sale" && (
           <>
-            <Field label="ASX code" name="code" required maxLength={6} hint="The shares the rights were issued on" />
+            <Field label="ASX code" name="code" {...codeKeys} required maxLength={6} hint="The shares the rights were issued on" />
             <Field label="Amount received" name="amount" required {...number} hint="After brokerage" />
           </>
         )}
         {kind === "demerger" && (
           <>
-            <Field label="Code held" name="code" required maxLength={6} />
-            <Field label="Code received" name="relatedCode" required maxLength={6} />
+            <Field label="Code held" name="code" {...codeKeys} required maxLength={6} />
+            <Field label="Code received" name="relatedCode" {...codeKeys} required maxLength={6} />
             <Field label="Units received" name="relatedQuantity" required {...number} />
             <Field label="Cost base moved %" name="costBasePercent" required {...number} hint="From the company's or ATO's demerger notice" />
             <label className="flex items-center gap-2 text-sm">

@@ -103,7 +103,7 @@ export async function publishBearCaseAction(_prev: BearCasePublishState, form: F
     throw error;
   }
   revalidatePath("/research", "layout");
-  return { status: "idle", message: "Published." };
+  return { status: "idle", message: "Accepted." };
 }
 
 export async function deleteBearCaseDraftAction(form: FormData): Promise<void> {

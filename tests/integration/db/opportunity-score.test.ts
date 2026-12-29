@@ -67,7 +67,7 @@ describe("opportunity score from Orion's records", () => {
 
   it("measures the claims checked and how easily the shares trade, for that user only (D-087)", async () => {
     const before = (await loadOpportunityFacts(db, ALICE, securityId, today)).facts;
-    expect(before.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Only 0 stored closes with the day's volume; 20 needed." });
+    expect(before.gaps).toMatchObject({ claims_checked: "No accepted research yet.", liquidity_multiple: "Only 0 stored closes with the day's volume; 20 needed." });
     // The newest 20 closes trade 100 shares a day: 19 at 10 and one at 15, 1,025 a day on average.
     await client.query(`update prices_daily set volume = '100' where security_id = $1`, [securityId]);
     const book = portfolioRepository(db, ALICE);
@@ -95,7 +95,7 @@ describe("opportunity score from Orion's records", () => {
     const second = await share();
     expect(second?.kind === "metric" && second.value.toString()).toBe("0");
     const bob = (await loadOpportunityFacts(db, BOB, securityId, today)).facts;
-    expect(bob.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Orion has no priced holdings to size a position against." });
+    expect(bob.gaps).toMatchObject({ claims_checked: "No accepted research yet.", liquidity_multiple: "Orion has no priced holdings to size a position against." });
   });
 
   it("refuses a hand-entered figure for a factor Orion measures", async () => {

@@ -32,11 +32,11 @@ describe("findPickPrice", () => {
   });
 
   it("says a lower price is not enough when a hard rule blocks it, with the best score and the reason", () => {
-    const r = findPickPrice(toDecimal(100), falling(() => "wait_for_price", ["Not a buy candidate yet: no published bear case."]));
+    const r = findPickPrice(toDecimal(100), falling(() => "wait_for_price", ["Not a buy candidate yet: no accepted bear case."]));
     if (r.kind !== "not_by_price") throw new Error(r.kind);
     // The deepest price tried is 50, where the score is 100.
     expect(r.bestScore?.toFixed(0)).toBe("100");
-    expect(r.reasons).toEqual(["Not a buy candidate yet: no published bear case."]);
+    expect(r.reasons).toEqual(["Not a buy candidate yet: no accepted bear case."]);
   });
 
   it("has no best score when there is not enough evidence to score", () => {

@@ -1,5 +1,6 @@
 "use client";
 
+import { codeKeys } from "@/lib/ui/code-keys";
 import { useState } from "react";
 import { ResultForm, type FormResult } from "@/lib/ui/result-form";
 import { createAutomationAction } from "./actions";
@@ -94,7 +95,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
         ) : target === "all" ? null : target === "security" ? (
           <label className={label}>
             ASX code
-            <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" className={`${input} uppercase`} />
+            <input name="code" {...codeKeys} required maxLength={6} placeholder="e.g. BHP" className={`${input} uppercase`} />
           </label>
         ) : (
           <label className={label}>
@@ -176,7 +177,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               <span className="text-sm font-normal text-muted">
                 {basis === "buy_below"
                   ? "0% alerts once the price is at or below the buy-below price: the latest valuation's 3-year expected value at your required return plus 3%."
-                  : "Uses the latest published valuation."}
+                  : "Uses the latest accepted valuation."}
               </span>
             </label>
           </>

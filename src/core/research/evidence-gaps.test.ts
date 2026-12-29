@@ -71,7 +71,7 @@ describe("scoreEvidence (D-084)", () => {
     expect([filler(accounts, "eps_cagr_5y"), filler(accounts, "governance")]).toEqual(["nobody", "claude_research"]);
     expect(filler(scoreEvidence({ ...quality, waiting: new Set(["valuation", "research"]) }), "interest_cover")).toBe("claude_report");
 
-    const opportunity = { template: OPPORTUNITY_CURRENT, run: null, draft: null, measured: { inputs: {}, gaps: { bear_loss: "No valuation yet.", growth_gap: "Explorer valuations have no revenue forecast to compare with the price.", claims_checked: "No published research yet." } } };
+    const opportunity = { template: OPPORTUNITY_CURRENT, run: null, draft: null, measured: { inputs: {}, gaps: { bear_loss: "No valuation yet.", growth_gap: "Explorer valuations have no revenue forecast to compare with the price.", claims_checked: "No accepted research yet." } } };
     const both = scoreEvidence({ ...opportunity, waiting: new Set(["valuation", "research"]), accepted: { inputs: stored(["bear_loss", "claims_checked"]), gaps: opportunity.measured.gaps } });
     expect(["bear_loss", "claims_checked", "growth_gap"].map((k) => waitsOn(both, k))).toEqual(["valuation", "research", undefined]);
     expect(filler(scoreEvidence(opportunity), "bear_loss")).toBe("claude_research");

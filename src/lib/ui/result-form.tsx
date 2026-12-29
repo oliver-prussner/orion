@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import { useKeptForm } from "./kept-form";
 
 export interface FormResult {
   readonly status: "idle" | "ok" | "error";
@@ -34,19 +35,9 @@ export function ResultForm({
   /** The one main action of its box, rather than a quiet bordered button. */
   primary?: boolean;
 }) {
-  const [state, formAction, pending] = useActionState(action, INITIAL);
-  const form = useRef<HTMLFormElement>(null);
-  useEffect(() => {
-    if (state.status === "ok") form.current?.reset();
-  }, [state]);
-  // React empties a form whose action it runs itself, even when the save was refused.
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
-    startTransition(() => formAction(data));
-  }
+  const { state, pending, form } = useKeptForm(action, INITIAL);
   return (
-    <form ref={form} action={formAction} onSubmit={submit} aria-label={label} className={className ?? "flex flex-col gap-3 text-sm"}>
+    <form {...form} aria-label={label} className={className ?? "flex flex-col gap-3 text-sm"}>
       {children}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" disabled={pending} className={primary ? "btn-primary" : "min-h-11 rounded border border-border px-4 text-sm font-semibold"}>

@@ -51,7 +51,7 @@ export async function refreshAction(_prev: TemplateState, form: FormData): Promi
   const id = z.uuid().safeParse(form.get("versionId"));
   if (!id.success) return { status: "error", message: "That research version was not found." };
   const view = await researchRepository(db, user.id).getVersion(id.data);
-  if (!view || view.version.status !== "published") return { status: "error", message: "Only published research can be refreshed." };
+  if (!view || view.version.status !== "published") return { status: "error", message: "Only accepted research can be refreshed." };
   const exchange = z.enum(["ASX", "NASDAQ", "NYSE"]).safeParse(view.security.exchange);
   if (!exchange.success) return { status: "error", message: `Research on ${view.security.exchange} companies cannot be refreshed yet.` };
   const conclusion = Conclusion.safeParse(view.version.assessment);

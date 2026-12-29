@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { savePreferencesAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -14,10 +14,10 @@ export interface PreferencesFormProps {
 }
 
 export function PreferencesForm({ current, currencies, timeZones }: PreferencesFormProps) {
-  const [state, action, pending] = useActionState(savePreferencesAction, INITIAL);
+  const { state, pending, form } = useKeptForm(savePreferencesAction, INITIAL, { clear: false });
   const values = state.values ?? current;
   return (
-    <form key={JSON.stringify(state)} action={action} className="card flex flex-col gap-4 p-4">
+    <form {...form} className="card flex flex-col gap-4 p-4">
       <label className={label}>
         Your name (optional)
         <input name="displayName" maxLength={80} autoComplete="name" defaultValue={values.displayName} className={input} />

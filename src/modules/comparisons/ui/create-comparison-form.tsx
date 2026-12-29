@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { createComparisonAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -13,13 +14,13 @@ export interface CompanyChoice {
 }
 
 export function CreateComparisonForm({ choices = [] }: { choices?: CompanyChoice[] }) {
-  const [state, action, pending] = useActionState(createComparisonAction, INITIAL);
+  const { state, pending, form } = useKeptForm(createComparisonAction, INITIAL, { clear: false });
   const groups = [
     { name: "You hold", items: choices.filter((c) => c.held) },
     { name: "On your watchlists", items: choices.filter((c) => !c.held) },
   ].filter((g) => g.items.length > 0);
   return (
-    <form key={state.message} action={action} className="flex max-w-xl flex-col gap-5">
+    <form {...form} className="flex max-w-xl flex-col gap-5">
       <label className="flex flex-col gap-1 text-sm">
         Comparison name
         <input name="name" required maxLength={80} defaultValue={state.values?.name} placeholder="e.g. Copper miners" className={FIELD} />
@@ -42,7 +43,7 @@ export function CreateComparisonForm({ choices = [] }: { choices?: CompanyChoice
       ))}
       <label className="flex flex-col gap-1 text-sm">
         Companies
-        <input name="companies" maxLength={400} defaultValue={state.values?.companies} placeholder="e.g. BHP, RIO, NYSE:FCX" className={FIELD} />
+        <input name="companies" {...codeKeys} maxLength={400} defaultValue={state.values?.companies} placeholder="e.g. BHP, RIO, NYSE:FCX" className={FIELD} />
         <span className="text-xs text-muted">Two to ten in all, tapped or typed. A bare code is ASX; put NYSE: or NASDAQ: before a US one. The first company sets the financial years.</span>
       </label>
       <label className="flex flex-col gap-1 text-sm">

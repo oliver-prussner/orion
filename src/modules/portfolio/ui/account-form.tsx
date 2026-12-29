@@ -1,14 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { createAccountAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
 
 export function AccountForm() {
-  const [state, action, pending] = useActionState(createAccountAction, INITIAL);
+  const { state, pending, form } = useKeptForm(createAccountAction, INITIAL);
   return (
-    <form action={action} className="fields">
+    <form {...form} className="fields">
       <label className="flex flex-col gap-1 text-sm wide">
         Account name
         <input name="name" required maxLength={80} placeholder="e.g. CommSec trading" className="rounded border border-border bg-transparent px-2 py-1.5" />

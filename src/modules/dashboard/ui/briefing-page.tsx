@@ -378,7 +378,7 @@ function Picks({ picks, newFinds }: { picks: NonNullable<WeeklyBriefing["picks"]
                     {p.atOrBelowBuyBelow === false && " (wait)"}
                   </Fact>
                   <Fact label="Why">{p.topReason}</Fact>
-                  <Fact label="Against">{p.bearCase ?? "No case against has been published"}</Fact>
+                  <Fact label="Against">{p.bearCase ?? "No case against has been accepted"}</Fact>
                   <Fact label="Proven wrong if">{p.provenWrongIf ?? "Not written yet"}</Fact>
                   <Fact label="How sure">
                     Confidence {p.confidence}, risk {p.riskRating === null ? "not rated" : `${p.riskRating} out of 5`}

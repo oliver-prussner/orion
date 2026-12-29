@@ -85,11 +85,11 @@ async function DebateContent({
         back={{ href: `/research/bear-case/${d.bearCaseId}#debates`, label: bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back" }}
         title={`Debate ${d.versionNumber}`}
       >
-        {d.status === "published" ? `Published ${fullDate(savedDay(d.publishedAt!))}` : "Draft, not yet published"}, as of {fullDate(d.asOf)}.
+        {d.status === "published" ? `Accepted ${fullDate(savedDay(d.publishedAt!))}` : "Draft, not yet accepted"}, as of {fullDate(d.asOf)}.
       </PageTitle>
 
       {d.status === "draft" && (
-        <WaitingLink to="publish">Check each side against its sources, then publish.</WaitingLink>
+        <WaitingLink to="publish">Check each side against its sources, then accept it.</WaitingLink>
       )}
 
       <div className="flex flex-col gap-2">
@@ -146,8 +146,8 @@ async function DebateContent({
       ))}
 
       {d.status === "draft" && (
-        <WaitingCard id="publish" title="Publish this debate">
-          <p className="text-[0.9375rem] text-muted">Once published it can no longer be changed. You can then add its open points to your reasons for owning it.</p>
+        <WaitingCard id="publish" title="Accept this debate">
+          <p className="text-[0.9375rem] text-muted">Once accepted it can no longer be changed. You can then add its open points to your reasons for owning it.</p>
           <PublishDebateForm debateId={d.id} />
           <form action={deleteDebateDraftAction}>
             <input type="hidden" name="debateId" value={d.id} />

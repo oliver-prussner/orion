@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, type FormEvent } from "react";
+import { startTransition, type FormEvent } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { importAction, type ImportState } from "./actions";
 
 const INITIAL: ImportState = { status: "idle", message: "" };
@@ -11,7 +12,7 @@ const INITIAL: ImportState = { status: "idle", message: "" };
  * trusting anything from the preview.
  */
 export function ImportForm({ accountId }: { accountId: string }) {
-  const [state, action, pending] = useActionState(importAction, INITIAL);
+  const [state, action, pending] = useSafeAction(importAction, INITIAL);
 
   // Submit by hand rather than with <form action>: React resets a form after an
   // action, which would clear the chosen file between preview and confirm.

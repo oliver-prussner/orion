@@ -109,9 +109,9 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   }
 
   // How much of the research was checked. None at all is unknown, not a score of zero: nobody has looked yet.
-  if (!claims) gaps.claims_checked = "No published research yet.";
-  else if (claims.sourced === 0) gaps.claims_checked = "The published research has no claims that cite a source.";
-  else if (claims.looked === 0) gaps.claims_checked = `None of the ${claims.sourced} sourced claims in the published research has been checked against its source yet.`;
+  if (!claims) gaps.claims_checked = "No accepted research yet.";
+  else if (claims.sourced === 0) gaps.claims_checked = "The accepted research has no claims that cite a source.";
+  else if (claims.looked === 0) gaps.claims_checked = `None of the ${claims.sourced} sourced claims in the accepted research has been checked against its source yet.`;
   else {
     inputs.claims_checked = {
       kind: "metric",
