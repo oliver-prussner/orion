@@ -118,6 +118,23 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
       const same = judged.filter((c) => profit.get(c)!.dividedBy(f.get(c)!).greaterThan(5) === profit.get(c)!.dividedBy(expense(c)!).greaterThan(5)).length;
       console.log(`    ${tag}: reaches ${more.length} more; both given by ${both.length}: within 10% ${within("0.9", "1.1")}, within 25% ${within("0.75", "1.25")}, under half ${within("0", "0.5")}; cover on the same side of 5 for ${same} of ${judged.length}`);
     }
+
+    // Write-downs: which tags give them, and does the depreciation line already hold them (then adding them back counts twice)?
+    const [ebit, before, ...depreciation] = [profit, await frame("DepreciationDepletionAndAmortization", "USD", `CY${YEAR - 1}`), await frame("DepreciationDepletionAndAmortization", "USD", year), await frame("DepreciationAndAmortization", "USD", year), await frame("DepreciationAmortizationAndAccretionNet", "USD", year)];
+    const seen = new Set<string>();
+    for (const tag of ["GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss", "AssetImpairmentCharges", "ImpairmentOfLongLivedAssetsHeldForUse", "ImpairmentOfIntangibleAssetsExcludingGoodwill", "ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", "ImpairmentOfIntangibleAssetsFinitelived", "OperatingLeaseImpairmentLoss", "RestructuringSettlementAndImpairmentProvisions", "DepreciationAmortizationAndImpairment"]) {
+      const f = await frame(tag, "USD", year);
+      const has = companies.filter((c) => f.get(c)?.greaterThan(0));
+      const more = has.filter((c) => !seen.has(c));
+      for (const c of more) seen.add(c);
+      const da = (c: string) => depreciation.map((d) => d.get(c)).find((v) => v !== undefined);
+      const flips = has.filter((c) => da(c) && ebit.get(c) && !ebit.get(c)!.plus(da(c)!).greaterThan(0) && ebit.get(c)!.plus(da(c)!).plus(f.get(c)!).greaterThan(0));
+      // Large enough to show in the depreciation line: at least 30% of last year's.
+      const large = has.filter((c) => before.get(c)?.greaterThan(0) && depreciation[0]!.get(c) && f.get(c)!.greaterThan(before.get(c)!.times("0.3")));
+      const inside = large.filter((c) => depreciation[0]!.get(c)!.greaterThanOrEqualTo(before.get(c)!.times("0.9").plus(f.get(c)!.times("0.9"))));
+      const loss = large.filter((c) => ebit.get(c)?.isNegative());
+      console.log(`    write-down ${tag}: ${has.length} companies, ${more.length} not reached above; turns EBITDA from below zero to above for ${flips.length}; of ${large.length} large ones the depreciation line rose by as much in ${inside.length}; operating loss in ${loss.length}`);
+    }
     expect(companies.length).toBeGreaterThan(0);
   });
 });
