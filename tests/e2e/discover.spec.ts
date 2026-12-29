@@ -140,7 +140,7 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await expect(row).toContainText(/Goes badly\s*US\$4\.00\s*As expected\s*US\$9\.00\s*Goes well\s*US\$15\.00/);
   await expect(row).toContainText("Its price was US$10.00 on");
   await expect(row.getByText("Made up: sales are flat.")).toBeVisible();
-  await expect(row).toContainText("Look again: at US$6.50 or less.");
+  await expect(row).toContainText("Look again at US$6.50 or less.");
   // SEC's late close comes in at the price worth another look (D-156).
   const later = postgres(process.env.DATABASE_URL!, { max: 1 });
   await later`insert into universe_companies (provider, cik, name, ticker, exchange, retrieved_at, close, close_on) values ('sec-edgar', ${`97${suffix}`}, ${name}, ${`F7${suffix}`}, 'NYSE', now(), 6.4, current_date - 1)`;

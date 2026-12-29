@@ -45,8 +45,10 @@ export const cameDownLine = (later: LaterClose, currency: string, today: PlainDa
 
 /** When it is worth another look, in one sentence; null when nothing was said. */
 export function lookAgainLine(look: FirstLook): string | null {
-  const parts = [look.lookAgainBelow && `at ${money(look.lookAgainBelow, look.currency)} or less`, look.lookAgainWhen].filter(Boolean);
-  return parts.length ? `Look again: ${parts.join(", or ")}.`.replace(/\.\.$/, ".") : null;
+  const at = look.lookAgainBelow && `at ${money(look.lookAgainBelow, look.currency)} or less`;
+  // Claude writes the event as a phrase or a whole sentence, with a capital: a colon suits both.
+  const on = look.lookAgainWhen && `on this news: ${look.lookAgainWhen.replace(/\.$/, "")}`;
+  return at || on ? `Look again ${[at, on].filter(Boolean).join(", or ")}.` : null;
 }
 
 /** Why a company Orion found is not being researched. */

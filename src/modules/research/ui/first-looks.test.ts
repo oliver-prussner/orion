@@ -28,7 +28,7 @@ describe("first look sentences", () => {
   });
 
   it("says when to look again, or nothing", () => {
-    expect(lookAgainLine(look)).toBe("Look again: at $0.70 or less, or results in February.");
+    expect(lookAgainLine(look)).toBe("Look again at $0.70 or less, or on this news: results in February.");
     expect(lookAgainLine({ ...look, lookAgainBelow: null, lookAgainWhen: null })).toBeNull();
   });
 });
