@@ -919,3 +919,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** One press for every company at once (too much accepted unread); include reasons for owning (those are ollie's own words to approve, one at a time).
 - **Trade-offs:** To accept only part of a company's work, open that part from its link and save it there. When a newer report waits too, the draft score shown leaves it out, and the card says so.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-132 A foreign company's share count is not multiplied by its US price
+- **Decision:** When the share count comes from a 20-F, Orion shows no price-to-profit figure for the company, leaves it out of peer comparisons with the reason, and tells whoever researches it to read the ratio on the cover of the 20-F and divide the share count by it. Canadian companies (40-F) list their ordinary shares and are treated like US ones.
+- **Why:** The share traded in New York can be a depositary share that stands for several ordinary shares, while the accounts count the ordinary ones. Multiplying the two makes the company look several times too dear, or too cheap when a traded share is part of an ordinary one. SEC's figures do not give the ratio.
+- **Alternatives:** Guess from the ticker (not reliable); a table of ratios kept by hand (goes stale without a sign).
+- **Trade-offs:** Foreign companies that list their ordinary shares lose the quick figure too. A foreign company that files a 10-K is not caught.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

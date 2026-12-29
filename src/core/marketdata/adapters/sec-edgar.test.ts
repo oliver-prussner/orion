@@ -1,3 +1,4 @@
+import { FOREIGN_SHARE_LABEL } from "@/core/finance";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
@@ -193,6 +194,15 @@ describe("parseSecCompanyFacts", () => {
     expect(parseSecCompanyFacts({ body: undated })).toHaveLength(0);
     // A foreign company's half-year report is not an annual one.
     expect(parseSecCompanyFacts({ body: body(1, "6-K") })).toHaveLength(0);
+  });
+
+  it("marks the share count of a foreign company, whose US-listed share may stand for several", () => {
+    const label = (form: string) =>
+      parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE PLC", facts: { "us-gaap": { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [{ start: "2025-01-01", end: "2025-12-31", val: 500, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-04-20" }] } } } } }) })[0]!.lineItems.map((l) => l.label);
+    expect(label("20-F")).toEqual([FOREIGN_SHARE_LABEL]);
+    expect(label("10-K")).toEqual(["Diluted weighted average shares"]);
+    // Canadian companies file 40-F and list their ordinary shares.
+    expect(label("40-F")).toEqual(["Diluted weighted average shares"]);
   });
 
   it("rejects a response of the wrong shape", () => {

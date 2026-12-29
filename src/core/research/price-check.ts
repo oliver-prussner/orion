@@ -6,7 +6,7 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import type * as schema from "@/core/db/schema";
 import { fxLookupFromRates } from "@/core/portfolio/lookups";
 import { COMPANY_REPORT_PROVIDER } from "@/core/statements/file";
-import { addDays, mergeStatements, priceMultiples, toDecimal, type Decimal, type PlainDate, type PriceMultiples } from "@/core/finance";
+import { addDays, countsForeignShares, FOREIGN_SHARE_REASON, mergeStatements, priceMultiples, toDecimal, type Decimal, type PlainDate, type PriceMultiples } from "@/core/finance";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -43,6 +43,7 @@ export async function loadPriceChecks(db: Database, securityIds: readonly string
     const split = actions.some((a) => a.securityId === id && a.type === "split" && a.exDate > latest.periodEnd);
     if (split || (factor && (factor.lessThan(SPLIT_LOW) || factor.greaterThan(SPLIT_HIGH)))) return { missing: "Its shares were split since its last annual accounts, so the price can't be compared with them." };
     if (!factor) return { missing: "Orion can't tell yet whether its shares were split since its last annual accounts." };
+    if (countsForeignShares(annual, latest.periodEnd)) return { missing: FOREIGN_SHARE_REASON };
     // Only an ASX share whose accounts were copied from its own report is converted. A US-listed share of a foreign
     // company, or an ASX receipt over a US one, can stand for several or part of an ordinary share, which the accounts count.
     const ownReport = annual.some((s) => s.periodEnd === latest.periodEnd && s.provider === COMPANY_REPORT_PROVIDER);

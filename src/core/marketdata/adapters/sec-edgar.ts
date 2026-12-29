@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, plainDate, SEC_REVENUE_TAGS, toDecimal, totalRevenueTag, type Decimal, type StandardLineCode } from "@/core/finance";
+import { daysBetween, FOREIGN_SHARE_LABEL, plainDate, SEC_REVENUE_TAGS, toDecimal, totalRevenueTag, type Decimal, type StandardLineCode } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T10:15:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T15:20:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -303,6 +303,13 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!value || value.isNegative() || cash.plus(value).greaterThan(current)) continue;
     const code = "short_term_investments";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value });
+  }
+
+  // A foreign company's count is of ordinary shares, which its US-listed share may not equal (foreign-shares.ts).
+  for (const [end, period] of periods.get("income") ?? []) {
+    const shares = period.items.get("diluted_shares");
+    const facts = SEC_LINES.filter((l) => l.code === "diluted_shares").flatMap((l) => l.concepts.flat().flatMap((c) => annualFacts(c, "income", "shares"))).filter((f) => f.end === end);
+    if (shares && facts.some((f) => f.form === "20-F")) period.items.set("diluted_shares", { ...shares, label: FOREIGN_SHARE_LABEL });
   }
 
   const statements: FinancialStatement[] = [];

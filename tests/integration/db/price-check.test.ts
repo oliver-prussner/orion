@@ -4,7 +4,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { plainDate, toDecimal } from "@/core/finance";
+import { FOREIGN_SHARE_LABEL, plainDate, toDecimal } from "@/core/finance";
 import type { FinancialStatement } from "@/core/marketdata";
 import { loadPriceChecks, priceCheckLine } from "@/core/research/price-check";
 import { createTestDatabase } from "./test-database";
@@ -14,7 +14,7 @@ let client: PGlite;
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 const at = { provider: "test", licence: "personal" as const, retrievedAt: new Date("2026-12-31T00:00:00Z") };
 
-async function company(ticker: string, options: { accounts?: boolean; yearEnd?: { close: string; adjusted: string } | null } = {}): Promise<string> {
+async function company(ticker: string, options: { accounts?: boolean; yearEnd?: { close: string; adjusted: string } | null; sharesLabel?: string } = {}): Promise<string> {
   const row = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $1 || ' Inc (made-up)', 'stock', 'USD' from exchanges where code = 'NYSE' returning id`, [ticker]);
   const id = row.rows[0]!.id;
   const bar = (date: string, close: string, adjusted: string) => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: toDecimal(adjusted), volume: null, currency: "USD" as const });
@@ -24,7 +24,7 @@ async function company(ticker: string, options: { accounts?: boolean; yearEnd?: 
     const line = (code: string, value: string) => ({ label: code, code, value: toDecimal(value) });
     const base = { fiscalPeriod: "FY2025", periodStart: plainDate("2025-01-01"), accountingStandard: "us_gaap" as const, periodEnd: plainDate("2025-12-31"), periodLength: "annual" as const, currency: "USD" as const, unit: toDecimal(1_000_000) };
     const statements: FinancialStatement[] = [
-      { ...base, type: "income", lineItems: [line("net_income", "100"), line("diluted_shares", "50")] },
+      { ...base, type: "income", lineItems: [line("net_income", "100"), { ...line("diluted_shares", "50"), label: options.sharesLabel ?? "diluted_shares" }] },
       { ...base, type: "cash_flow", lineItems: [line("operating_cash_flow", "150"), line("capital_expenditure", "30")] },
     ];
     await financialStatementsRepository(db).upsert(id, statements, at);
@@ -49,6 +49,10 @@ describe("price check on found companies", () => {
     const recorded = await company("PCC");
     await corporateActionsRepository(db).upsert(recorded, [{ type: "split", exDate: plainDate("2026-06-01"), from: toDecimal(1), to: toDecimal(2) }], at);
     expect(await line(recorded)).toContain("split since");
+  });
+
+  it("gives no figure when the accounts count a foreign company's ordinary shares", async () => {
+    expect(await line(await company("PCJ", { sharesLabel: FOREIGN_SHARE_LABEL }))).toContain("may stand for several ordinary shares");
   });
 
   it("turns an Australian price into the currency of a report copied from the company, and leaves other shares alone", async () => {
