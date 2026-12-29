@@ -1,4 +1,4 @@
-import { computeScore, OPPORTUNITY_V1, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
 import { verdictFor, type OpportunityGatesInput } from "@/core/research/opportunity-facts";
 import { OPPORTUNITY_MEASURED_KEYS, type OpportunityFacts } from "@/core/research/opportunity-inputs";
 import { addFormInputs, describeTemplate, type Judgement, type ManualMetric, type TemplateDescription } from "./quality-score";
@@ -12,10 +12,10 @@ export { loadOpportunityFacts } from "@/core/research/opportunity-facts";
  * thesis and the portfolio-fit judgement.
  */
 
-export const OPPORTUNITY_TEMPLATE = OPPORTUNITY_V1;
+export const OPPORTUNITY_TEMPLATE = OPPORTUNITY_CURRENT;
 
 export function describeOpportunityTemplate(): TemplateDescription {
-  return describeTemplate(OPPORTUNITY_V1, (key) => (OPPORTUNITY_MEASURED_KEYS.has(key) ? "worked out by Orion from your valuation, prices and track record" : null));
+  return describeTemplate(OPPORTUNITY_CURRENT, (key) => (OPPORTUNITY_MEASURED_KEYS.has(key) ? "worked out by Orion from your valuation, prices and track record" : null));
 }
 
 export interface OpportunityScore {
@@ -34,8 +34,8 @@ export function buildOpportunityScore(args: {
 }): OpportunityScore {
   const { facts, judgements, metrics, gates, today } = args;
   const inputs: Record<string, SubFactorInput> = { ...facts.inputs };
-  addFormInputs(OPPORTUNITY_V1, inputs, judgements, metrics, today, "is worked out by Orion from your valuation and prices");
-  const result = computeScore(OPPORTUNITY_V1, inputs, today);
+  addFormInputs(OPPORTUNITY_CURRENT, inputs, judgements, metrics, today, "is worked out by Orion from your valuation and prices");
+  const result = computeScore(OPPORTUNITY_CURRENT, inputs, today);
   const verdict = verdictFor(result, inputs, facts, gates);
   return { result, inputs, verdict, gaps: facts.gaps };
 }

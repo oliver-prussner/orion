@@ -5,7 +5,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { OPPORTUNITY_V1, plainDate, QUALITY_STANDARD_V1, toDecimal, type ScoreTemplate } from "@/core/finance";
+import { OPPORTUNITY_CURRENT, plainDate, QUALITY_STANDARD_V1, toDecimal, type ScoreTemplate } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -63,7 +63,7 @@ it("goes from found to one of Orion's picks with nothing but the connector's dra
   await call("save_valuation_draft", { security: "NASDAQ:FNDX", inputs: { ...exampleValuationInputs, currency: "USD" }, notes: "Made-up." });
   await call("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security: ref }) });
   await call("save_score_draft", { security: "NASDAQ:FNDX", kind: "quality", templateId: QUALITY_STANDARD_V1.id, judgements: judge(QUALITY_STANDARD_V1, 7.5) });
-  await call("save_score_draft", { security: "NASDAQ:FNDX", kind: "opportunity", templateId: "opportunity", judgements: judge(OPPORTUNITY_V1, 7.5) });
+  await call("save_score_draft", { security: "NASDAQ:FNDX", kind: "opportunity", templateId: "opportunity", judgements: judge(OPPORTUNITY_CURRENT, 7.5) });
 
   const found = await only();
   expect(found.next).toMatchObject({ step: "review_drafts", who: "ollie" });

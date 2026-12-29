@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { scoreRunsRepository, ScoreRunError } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, toDecimal, type InputEvidence, type RubricScore, type ScoreInputs } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, toDecimal, type InputEvidence, type RubricScore, type ScoreInputs } from "@/core/finance";
 import { createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";
@@ -41,8 +41,8 @@ describe("score runs", () => {
   it("stores the opportunity verdict and keeps the newest run of each kind as current", async () => {
     const repo = scoreRunsRepository(db, ALICE);
     const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
-    const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), price_to_bear: metric("1.2"), growth_gap: metric("0"), claims_checked: metric("0.5"), surprise_record: judged(5) };
-    const opp = computeScore(OPPORTUNITY_V1, oppInputs, asOf);
+    const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), growth_gap: metric("0"), claims_checked: metric("0.5"), surprise_record: judged(5) };
+    const opp = computeScore(OPPORTUNITY_CURRENT, oppInputs, asOf);
     const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade });
     const run = await repo.record({ securityId, result: opp, inputs: oppInputs, verdict, trigger: "job:score-refresh" });
     expect(run.verdict).toEqual({ score: verdict.score?.toString() ?? null, capped: verdict.capped, action: verdict.action, reasons: [...verdict.reasons] });

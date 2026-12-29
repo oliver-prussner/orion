@@ -34,7 +34,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_V1, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -1285,7 +1285,7 @@ const getScoreInstructions = defineTool({
   input: z.object({ kind: ScoreKindInput.default("quality") }),
   readOnly: true,
   async run(_ctx, { kind }) {
-    const templates = kind === "quality" ? QUALITY_TEMPLATES : [OPPORTUNITY_V1];
+    const templates = kind === "quality" ? QUALITY_TEMPLATES : [OPPORTUNITY_CURRENT];
     return {
       kind,
       templates: templates.map((t) => describeForProposal(kind, t)),

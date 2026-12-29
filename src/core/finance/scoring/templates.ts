@@ -6,7 +6,7 @@ import type { RubricSubFactor, ScoreTemplate } from "./types";
  * them (PRODUCT_SPEC §20). A change is a new version, never an edit to a published one.
  */
 
-const rubric = (key: string, label: string, levels: RubricSubFactor["levels"]): RubricSubFactor => ({ key, label, kind: "rubric", levels });
+const rubric = (key: string, label: string, levels: RubricSubFactor["levels"], share?: number): RubricSubFactor => ({ key, label, kind: "rubric", levels, ...(share ? { share } : {}) });
 
 export const QUALITY_STANDARD_V1: ScoreTemplate = {
   id: "quality-standard",
@@ -469,7 +469,85 @@ export const OPPORTUNITY_V1: ScoreTemplate = {
   ],
 };
 
-export const SCORE_TEMPLATES: readonly ScoreTemplate[] = [QUALITY_STANDARD_V1, QUALITY_EXPLORER_V1, OPPORTUNITY_V1];
+/**
+ * Version 2 (D-079): the same questions, tilted towards big upside. A loss to the bear value was counted three
+ * times (upside to downside, loss, and price over bear value, which is the loss written another way), so a share that
+ * could be worth four times its price or half of it scored below a safe one worth 1.4 times. It now counts twice, larger
+ * gains keep earning points, and having already risen counts half as much.
+ */
+export const OPPORTUNITY_V2: ScoreTemplate = {
+  id: "opportunity",
+  version: 2,
+  kind: "opportunity",
+  label: "Opportunity: is buying now likely to reward the risk?",
+  pillars: [
+    {
+      key: "expected_return",
+      label: "Risk-adjusted expected return",
+      weight: 35,
+      why: "The point of investing; it already folds in the probability of each scenario.",
+      subFactors: [
+        { key: "excess_return_3y", label: "Expected return a year over 3 years, minus required return", kind: "metric", unit: "fraction a year", anchors: [{ at: "-0.05", score: 0 }, { at: "0", score: 4 }, { at: "0.10", score: 7 }, { at: "0.25", score: 10 }] },
+        { key: "upside_to_downside", label: "Upside to bull value / downside to bear value", kind: "metric", unit: "times", anchors: [{ at: "0.5", score: 0 }, { at: "1", score: 2.5 }, { at: "2", score: 5 }, { at: "4", score: 8 }, { at: "8", score: 10 }] },
+      ],
+    },
+    {
+      key: "downside",
+      label: "Downside protection",
+      weight: 10,
+      why: "Avoiding large losses matters more than catching every gain.",
+      subFactors: [
+        { key: "bear_loss", label: "Loss to bear-case value", kind: "metric", unit: "fraction (0.3 = 30% loss)", anchors: [{ at: "0.1", score: 10 }, { at: "0.35", score: 5 }, { at: "0.6", score: 0 }] },
+      ],
+    },
+    {
+      key: "expectation_gap",
+      label: "Expectation gap",
+      weight: 20,
+      why: "Returns come from the market being wrong; this measures how far the evidence differs from what the price implies.",
+      subFactors: [
+        { key: "growth_gap", label: "Orion base-case growth minus growth implied by the price (reverse DCF)", kind: "metric", unit: "fraction a year", anchors: [{ at: "-0.05", score: 0 }, { at: "0", score: 5 }, { at: "0.05", score: 10 }] },
+        rubric("surprise_record", "Recent results against guidance and forecasts", ["Repeated misses", "Recent miss", "In line", "Recent beat", "Repeated beats"]),
+        rubric("revisions", "Direction of estimates and guidance", ["Cut sharply", "Cut", "Unchanged or unknown", "Raised", "Raised repeatedly"]),
+      ],
+    },
+    {
+      key: "catalysts",
+      label: "Catalysts and timing",
+      weight: 15,
+      why: "A gap closes faster when something forces the market to look.",
+      subFactors: [
+        rubric("catalyst_strength", "Dated catalysts in the next 12 months", ["None", "Vague or distant", "One likely, modest", "One likely, material", "Several likely and material"], 2),
+        { key: "price_to_200d", label: "Price / 200-day average (confirmation only)", kind: "metric", unit: "times", anchors: [{ at: "0.8", score: 2.5 }, { at: "1", score: 5 }, { at: "1.2", score: 7.5 }] },
+      ],
+    },
+    {
+      key: "evidence",
+      label: "Evidence strength",
+      weight: 10,
+      why: "A thesis on thin or unverified evidence should rank below one built on filings.",
+      subFactors: [
+        { key: "claims_checked", label: "Share of research claims checked against sources", kind: "metric", unit: "fraction", anchors: [{ at: "0", score: 0 }, { at: "0.5", score: 5 }, { at: "0.9", score: 10 }] },
+        rubric("independent_confirmation", "Independent confirmation", ["Single promotional source", "Company only", "Company plus one other", "Several independent sources", "Filings and independent data agree"]),
+      ],
+    },
+    {
+      key: "fit",
+      label: "Tradability and portfolio fit",
+      weight: 10,
+      why: "An opportunity you cannot buy in size, or that worsens concentration, is worth less to you.",
+      subFactors: [
+        { key: "liquidity_multiple", label: "Average daily value traded / intended position", kind: "metric", unit: "times", anchors: [{ at: "1", score: 0 }, { at: "5", score: 5 }, { at: "20", score: 10 }] },
+        rubric("portfolio_fit", "Portfolio fit", ["Breaks a policy limit", "Adds to the largest exposure", "Neutral", "Adds a new sector or currency", "Adds a new sector, currency and risk type"]),
+      ],
+    },
+  ],
+};
+
+/** The version every new opportunity score uses. Older runs keep the version they were made with. */
+export const OPPORTUNITY_CURRENT = OPPORTUNITY_V2;
+
+export const SCORE_TEMPLATES: readonly ScoreTemplate[] = [QUALITY_STANDARD_V1, QUALITY_EXPLORER_V1, OPPORTUNITY_V1, OPPORTUNITY_V2];
 
 /** A stored score names its template id and version; this finds that exact template. */
 export function findTemplate(id: string, version: number): ScoreTemplate | undefined {
