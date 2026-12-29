@@ -1,4 +1,4 @@
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
@@ -28,7 +28,7 @@ export async function ChecklistSection({ db, userId }: { db: Db; userId: string 
       {current ? (
         <div className="flex flex-col gap-1 text-sm">
           <p className="text-xs text-muted">
-            Version {current.versionNumber} · {fullDate(current.createdAt.toISOString().slice(0, 10))}
+            Version {current.versionNumber} · {fullDate(savedDay(current.createdAt))}
           </p>
           {current.items.length === 0 ? (
             <p className="text-muted">The checklist is empty.</p>
@@ -52,7 +52,7 @@ export async function ChecklistSection({ db, userId }: { db: Db; userId: string 
               return (
                 <li key={v.id}>
                   <span className="text-xs text-muted">
-                    Version {v.versionNumber} · {fullDate(v.createdAt.toISOString().slice(0, 10))} · {v.items.length} item{v.items.length === 1 ? "" : "s"}
+                    Version {v.versionNumber} · {fullDate(savedDay(v.createdAt))} · {v.items.length} item{v.items.length === 1 ? "" : "s"}
                   </span>
                   <p>{v.changeSummary}</p>
                   {lesson && (

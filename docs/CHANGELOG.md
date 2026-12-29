@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The day something was saved, published or proposed is the Sydney day, not the UTC one, which was a day behind every morning (`savedDay`); and a valuation with a price date in the future is refused, from the form and from Claude (`futureDateProblem`).
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
 - 2026-12-29 Once you accept a new company's case on Discover, its card also says whether it is good enough to be one of Orion's picks at today's price, or the price at which it would be.
 - 2026-12-29 The weekly briefing, on screen and through the connector, gives the prices to wait for when there are no picks, as Today does (`loadWaitFor`).

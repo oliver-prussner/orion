@@ -20,6 +20,7 @@ import { ClaimList } from "./claim-list";
 import { DebateSides } from "./debate-sides";
 import { fullDate, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { savedDay } from "@/lib/ui/dates";
 
 const OUTCOME_STYLE: Record<DebateOutcome, string> = {
   answered: "text-positive",
@@ -84,7 +85,7 @@ async function DebateContent({
         back={{ href: `/research/bear-case/${d.bearCaseId}#debates`, label: bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back" }}
         title={`Debate ${d.versionNumber}`}
       >
-        {d.status === "published" ? `Published ${fullDate(d.publishedAt!.toISOString().slice(0, 10))}` : "Draft, not yet published"}, as of {fullDate(d.asOf)}.
+        {d.status === "published" ? `Published ${fullDate(savedDay(d.publishedAt!))}` : "Draft, not yet published"}, as of {fullDate(d.asOf)}.
       </PageTitle>
 
       {d.status === "draft" && (
