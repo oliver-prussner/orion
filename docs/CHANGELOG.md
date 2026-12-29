@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 The day something was saved, published or proposed is the Sydney day, not the UTC one, which was a day behind every morning (`savedDay`); and a valuation with a price date in the future is refused, from the form and from Claude (`futureDateProblem`).
+- 2026-12-29 A company's Scores tab opens about five times faster (2.6 s to 0.5 s on a test build). The price at which it becomes a pick tries up to 16 prices, and each one worked the whole valuation out again; `reverseDcfSolver` now keeps what does not depend on the price. Same answers. Trades and How you're doing read an account's trades once.
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
 - 2026-12-29 Once you accept a new company's case on Discover, its card also says whether it is good enough to be one of Orion's picks at today's price, or the price at which it would be.
 - 2026-12-29 The weekly briefing, on screen and through the connector, gives the prices to wait for when there are no picks, as Today does (`loadWaitFor`).

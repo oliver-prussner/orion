@@ -1,4 +1,4 @@
-import { cagr, computeRatios, daysBetween, reverseDcf, toDecimal, ValuationError, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
+import { cagr, computeRatios, daysBetween, reverseDcfSolver, toDecimal, ValuationError, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
 import { scenarioSet, type ValuationInputs } from "./inputs";
 
 /**
@@ -38,6 +38,9 @@ export interface MarketImplied {
   readonly growthSentence: string;
 }
 
+/** The growth half alone, all the opportunity score reads. */
+export type ImpliedGrowth = Pick<MarketImplied, "priceDate" | "growth" | "growthSentence">;
+
 const pct = (d: Decimal) => `${d.times(100).toFixed(1)}%`;
 const yearsWord = (n: number) => `${n} year${n === 1 ? "" : "s"}`;
 
@@ -69,9 +72,9 @@ export function companyHistory(periods: readonly ReportedPeriod[]): CompanyHisto
   return { revenueGrowth, ebitMargin };
 }
 
-function solve(inputs: ValuationInputs, price: Decimal, assumption: "revenue_growth" | "ebit_margin"): Implied {
+function solve(solver: ReturnType<typeof reverseDcfSolver>, price: Decimal): Implied {
   try {
-    const r = reverseDcf(scenarioSet(inputs).base, price, assumption);
+    const r = solver(price);
     return { implied: r.implied, base: r.entered, monotonic: r.monotonic };
   } catch (error) {
     if (!(error instanceof ValuationError)) throw error;
@@ -79,20 +82,27 @@ function solve(inputs: ValuationInputs, price: Decimal, assumption: "revenue_gro
   }
 }
 
-export function marketImpliedExpectations(inputs: ValuationInputs, price: Decimal, priceDate: PlainDate, history: CompanyHistory): MarketImplied {
-  const years = scenarioSet(inputs).base.years.length;
-  const growth = solve(inputs, price, "revenue_growth");
-  const margin = solve(inputs, price, "ebit_margin");
-  const at = `At ${price.toString()} (${priceDate})`;
-
-  let growthSentence: string;
-  if ("error" in growth) growthSentence = `${at} no revenue growth fits the price: ${growth.error}`;
-  else {
+/** What revenue growth a price assumes, for as many prices of one valuation as are asked. */
+export function impliedGrowthReader(inputs: ValuationInputs, history: CompanyHistory): (price: Decimal, priceDate: PlainDate) => ImpliedGrowth {
+  const { base } = scenarioSet(inputs);
+  const solver = reverseDcfSolver(base, "revenue_growth");
+  return (price, priceDate) => {
+    const growth = solve(solver, price);
+    const at = `At ${price.toString()} (${priceDate})`;
+    if ("error" in growth) return { priceDate, growth, growthSentence: `${at} no revenue growth fits the price: ${growth.error}` };
     const past = history.revenueGrowth
       ? `; the company grew revenue ${pct(history.revenueGrowth.value)} a year over the last ${yearsWord(history.revenueGrowth.years)} (${history.revenueGrowth.span})`
       : "; no stored history to compare with";
-    growthSentence = `${at} the price assumes ${pct(growth.implied)} revenue growth a year for ${yearsWord(years)}, against ${pct(growth.base)} in your base case${past}.`;
-  }
+    const growthSentence = `${at} the price assumes ${pct(growth.implied)} revenue growth a year for ${yearsWord(base.years.length)}, against ${pct(growth.base)} in your base case${past}.`;
+    return { priceDate, growth, growthSentence };
+  };
+}
+
+export function marketImpliedExpectations(inputs: ValuationInputs, price: Decimal, priceDate: PlainDate, history: CompanyHistory): MarketImplied {
+  const { base } = scenarioSet(inputs);
+  const years = base.years.length;
+  const { growth, growthSentence } = impliedGrowthReader(inputs, history)(price, priceDate);
+  const margin = solve(reverseDcfSolver(base, "ebit_margin"), price);
 
   let marginSentence: string;
   if ("error" in margin) marginSentence = `No EBIT margin fits the price with your growth: ${margin.error}`;

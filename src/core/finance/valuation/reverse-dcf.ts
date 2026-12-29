@@ -42,12 +42,31 @@ function withAssumption(inputs: DcfInputs, assumption: ReverseDcfAssumption, val
 }
 
 export function reverseDcf(inputs: DcfInputs, price: DecimalInput, assumption: ReverseDcfAssumption): ReverseDcfResult {
+  return reverseDcfSolver(inputs, assumption)(price);
+}
+
+/**
+ * The same answer for many prices of one company. What the company is worth at
+ * a given assumption does not depend on the price, so each value worked out for
+ * one price is kept for the next.
+ */
+export function reverseDcfSolver(inputs: DcfInputs, assumption: ReverseDcfAssumption): (price: DecimalInput) => ReverseDcfResult {
+  const values = new Map<string, Decimal>();
+  const valueAt = (x: Decimal) => {
+    const key = x.toString();
+    let value = values.get(key);
+    if (!value) values.set(key, (value = discountedCashFlow(withAssumption(inputs, assumption, x)).valuePerShare));
+    return value;
+  };
+  return (price) => solveFor(inputs, price, assumption, valueAt);
+}
+
+function solveFor(inputs: DcfInputs, price: DecimalInput, assumption: ReverseDcfAssumption, valueAt: (x: Decimal) => Decimal): ReverseDcfResult {
   const p = toDecimal(price);
   if (!p.greaterThan(0)) throw new ValuationError("Price must be above zero.");
   if (inputs.years.length === 0) throw new ValuationError("Add at least one forecast year.");
   const field = assumption === "revenue_growth" ? "revenueGrowth" : "ebitMargin";
   const entered = inputs.years.reduce((s, y) => s.plus(toDecimal(y[field])), toDecimal(0)).dividedBy(inputs.years.length);
-  const valueAt = (x: Decimal) => discountedCashFlow(withAssumption(inputs, assumption, x)).valuePerShare;
 
   const range = REVERSE_DCF_RANGES[assumption];
   let low = toDecimal(range.low);
