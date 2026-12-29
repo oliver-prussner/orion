@@ -62,7 +62,7 @@ function NewsRow({ event: e, today }: { event: OrionEvent; today: string }) {
         <>
           {e.securities.map((s) => (
             <span key={s.id}>
-              <Link href={companyHref(s.id)} className="font-semibold text-accent">
+              <Link href={companyHref(s.id)} className="tap font-semibold text-accent">
                 {s.ticker}
               </Link>
               {" · "}

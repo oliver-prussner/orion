@@ -208,7 +208,7 @@ function FoundByOrion({
       {closed > 0 && (
         <p className="mt-3 text-[0.9375rem] text-muted">
           {closed} {closed === 1 ? "company you have" : "companies you have"} decided on or turned down {closed === 1 ? "is" : "are"} not shown here.{" "}
-          <Link className="font-semibold text-accent" href="/research/discover?show=ideas">
+          <Link className="tap font-semibold text-accent" href="/research/discover?show=ideas">
             See every idea
           </Link>
         </p>

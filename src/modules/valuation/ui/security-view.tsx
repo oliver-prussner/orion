@@ -137,7 +137,7 @@ export async function SecurityView({
       <PageTitle title={<CompanyGlide id={securityId} part="name" text={security.name} />} back={{ href: "/valuation", label: "Valuations" }}>
         <p>
           {security.exchangeCode}:{security.ticker}. {shown ? `Version ${shown.versionNumber}, valued ${dated(shown.asOf)}.` : "Not valued yet."}{" "}
-          <Link href={companyHref(securityId)} className="font-semibold text-accent">
+          <Link href={companyHref(securityId)} className="tap font-semibold text-accent">
             Company page
           </Link>
         </p>

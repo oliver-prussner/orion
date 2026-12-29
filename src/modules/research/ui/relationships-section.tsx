@@ -94,7 +94,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
                   <form action={removeRelationshipAction}>
                     <input type="hidden" name="securityId" value={securityId} />
                     <input type="hidden" name="relationshipId" value={r.id} />
-                    <button type="submit" className="text-xs text-muted underline hover:text-negative">
+                    <button type="submit" className="tap text-xs text-muted underline hover:text-negative">
                       Delete (entered by mistake)
                     </button>
                   </form>

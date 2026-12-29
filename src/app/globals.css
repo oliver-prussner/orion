@@ -89,6 +89,16 @@
   }
 }
 
+/* A text link or button with a thumb-sized press area (about 44 px tall) that takes no extra room. */
+@utility tap {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.25rem;
+  }
+}
+
 /* A white box on the tinted page. Add your own padding. */
 @utility card {
   background: var(--card);

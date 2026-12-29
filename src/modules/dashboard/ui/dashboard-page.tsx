@@ -33,7 +33,7 @@ export function DashboardPage() {
       <PageTitle
         title={dashboardModule.label}
         action={
-          <Link className="text-[0.9375rem] font-semibold text-accent" href="/briefing">
+          <Link className="tap text-[0.9375rem] font-semibold text-accent" href="/briefing">
             Weekly briefing
           </Link>
         }
@@ -190,7 +190,7 @@ function Changes({ data }: { data: DashboardData }) {
       id="changes"
       action={
         data.changes.length > 0 && (
-          <Link className="font-semibold text-accent" href="/briefing">
+          <Link className="tap font-semibold text-accent" href="/briefing">
             See it all
           </Link>
         )
@@ -199,7 +199,7 @@ function Changes({ data }: { data: DashboardData }) {
       {data.followed === 0 ? (
         <Empty
           action={
-            <Link className="font-semibold text-accent" href="/watchlists">
+            <Link className="tap font-semibold text-accent" href="/watchlists">
               Make a watchlist
             </Link>
           }
@@ -247,7 +247,7 @@ function BuyPrices({ data }: { data: DashboardData }) {
       {data.buyPrices.length === 0 ? (
         <Empty
           action={
-            <Link className="font-semibold text-accent" href="/valuation">
+            <Link className="tap font-semibold text-accent" href="/valuation">
               Value a company
             </Link>
           }
@@ -297,7 +297,7 @@ function Picks({ data }: { data: DashboardData }) {
       <Section title="Orion's picks" id="top-opportunities">
         <Empty
           action={
-            <Link className="font-semibold text-accent" href={data.waitingScores > 0 ? "/research/waiting#score-drafts" : "/research"}>
+            <Link className="tap font-semibold text-accent" href={data.waitingScores > 0 ? "/research/waiting#score-drafts" : "/research"}>
               {data.waitingScores > 0 ? "See the proposed scores" : "Open Companies"}
             </Link>
           }
@@ -363,7 +363,7 @@ function Picks({ data }: { data: DashboardData }) {
               <ul aria-label="Other scored companies" className="mt-1 flex flex-col text-sm">
                 {others.map((c) => (
                   <li key={c.securityId}>
-                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
+                    <Link className="flex min-h-11 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
                       <span>
                         <span className="font-medium">{c.ticker}</span>
                         {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
@@ -402,7 +402,7 @@ async function ClosestPicks({ cards, asOf }: { cards: readonly OpportunityCard[]
       {devices?.length === 0 && (
         <span className="mt-2 block text-muted">
           Orion can tell you when one becomes a pick.{" "}
-          <Link className="font-semibold text-accent" href="/automations?show=watching#on-your-phone">
+          <Link className="tap font-semibold text-accent" href="/automations?show=watching#on-your-phone">
             Turn on phone alerts
           </Link>
         </span>
@@ -418,7 +418,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <Link className="font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
+        <Link className="tap font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
           Open {c.ticker}
         </Link>
         <span className="text-xs text-muted">{FOLLOWED_WORDS[c.followed]}</span>
@@ -499,7 +499,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
               ))}
             </ul>
           )}
-          <Link className="block text-xs underline" href="/portfolio/fit">
+          <Link className="tap block text-xs underline" href="/portfolio/fit">
             Try an amount in Portfolio fit
           </Link>
         </dd>
@@ -563,7 +563,7 @@ function ArrangeToday({ layout }: { layout: WidgetSetting[] }) {
       </ol>
       <form action={layoutAction} className="mt-3">
         <input type="hidden" name="op" value="reset" />
-        <button type="submit" className="text-muted underline">
+        <button type="submit" className="tap text-muted underline">
           Reset to the usual order
         </button>
       </form>

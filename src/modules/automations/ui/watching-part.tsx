@@ -148,7 +148,7 @@ function Phones({ devices, publicKey }: { devices: readonly PushSubscriptionRow[
         devices.length > 0 &&
         publicKey !== null && (
           <form action={sendTestPushAction}>
-            <button type="submit" className="min-h-8 font-semibold text-accent">
+            <button type="submit" className="tap min-h-8 font-semibold text-accent">
               Send a test
             </button>
           </form>

@@ -12,7 +12,7 @@ export function WaitForLine({ looked, waiting }: { looked: number; waiting: read
       {waiting.map((w, i) => (
         <span key={w.securityId}>
           {i > 0 && "; "}
-          <Link className="font-semibold text-accent" href={companyHref(w.securityId, "scores")}>
+          <Link className="tap font-semibold text-accent" href={companyHref(w.securityId, "scores")}>
             {w.code}
           </Link>{" "}
           at about {w.price} ({w.percentLower}% lower)

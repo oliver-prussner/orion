@@ -182,7 +182,7 @@ export async function CompanyOverview({
         title="Latest news"
         action={
           news.length > NEWS_SHOWN && (
-            <Link href={companyHref(securityId, "what-changed")} className="font-semibold text-accent">
+            <Link href={companyHref(securityId, "what-changed")} className="tap font-semibold text-accent">
               See all
             </Link>
           )
@@ -275,7 +275,7 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
       <Section title={title}>
         <Empty
           action={
-            <Link href={href} className="font-semibold text-accent">
+            <Link href={href} className="tap font-semibold text-accent">
               Value this company
             </Link>
           }

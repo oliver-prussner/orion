@@ -16,7 +16,7 @@ export function EndRelationshipForm({ securityId, relationshipId, today }: { sec
         Ended on
         <input name="validTo" type="date" defaultValue={today} className="rounded border border-border bg-transparent px-1 py-0.5" />
       </label>
-      <button type="submit" disabled={pending} className="underline disabled:opacity-60">
+      <button type="submit" disabled={pending} className="tap underline disabled:opacity-60">
         End
       </button>
       {state.status === "error" && <span className="text-negative">{state.message}</span>}
@@ -34,7 +34,7 @@ export function LinkDraftDecision({ securityId, draftId }: { securityId: string;
       <button type="submit" name="decision" value="accept" disabled={pending} className="rounded border border-border px-2 py-0.5 disabled:opacity-60">
         Accept
       </button>
-      <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
+      <button type="submit" name="decision" value="discard" disabled={pending} className="tap text-muted underline disabled:opacity-60">
         Discard
       </button>
       {state.status === "error" && <span className="text-negative">{state.message}</span>}

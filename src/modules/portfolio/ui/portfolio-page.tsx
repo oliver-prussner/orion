@@ -187,7 +187,7 @@ async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatab
     <Section
       title="Health check"
       action={
-        <Link className="font-semibold text-accent" href="/portfolio/policy">
+        <Link className="tap font-semibold text-accent" href="/portfolio/policy">
           Your limits
         </Link>
       }

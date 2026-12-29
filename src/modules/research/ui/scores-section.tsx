@@ -217,7 +217,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
       {draft.notes && <p className="text-muted">{draft.notes}</p>}
       <form action={discardScoreDraftAction}>
         <input type="hidden" name="draftId" value={draft.id} />
-        <button type="submit" className="underline">
+        <button type="submit" className="tap underline">
           Discard the proposal
         </button>
       </form>
