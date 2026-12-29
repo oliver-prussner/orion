@@ -531,3 +531,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Give these industries their own pre-screen (their key figures are not in the free data Orion stores); leave them for ollie to reject (each takes one of 15 places).
 - **Trade-offs:** Stock exchanges and asset managers share these codes, so they are passed over too. They can still be added by hand.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-048).
+
+## D-077 Research starts with the found companies that earned most for their price
+- **Decision:** Among the companies Orion's search found, Claude starts new research on the ones whose last yearly profit or spare cash, whichever is less, was the largest share of their price. Those ollie asked for still come first, and a company already under way is finished before a new one is started. Companies with a figure missing come after those with one. The search itself, and the order on Discover, stay by quality (D-048).
+- **Why:** A pick has to be good and cheap enough. The search brings back up to 15 companies that all passed the same quality check, and researching one takes several Claude sessions, so quality order alone could spend the first weeks on expensive ones.
+- **Alternatives:** Rank the search itself by price (free prices for thousands of companies are not available); leave each session to choose (it would differ from run to run).
+- **Trade-offs:** One year's profit flatters a company at the top of its cycle, such as a miner or gas producer. It only orders the work: the valuation decides.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-048).
