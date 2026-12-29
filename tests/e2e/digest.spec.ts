@@ -31,6 +31,7 @@ test("the daily digest lists act-now and review-today alerts and clears them whe
   await item.getByRole("button", { name: "Done" }).click();
   // The card closes to one line and can be taken back.
   await item.getByRole("button", { name: "Undo" }).click();
+  await expect(item.getByRole("button", { name: "Undo" })).toBeHidden();
   await item.getByRole("button", { name: "Done" }).click();
   await expect(item.getByRole("button", { name: "Undo" })).toBeVisible();
   await page.reload();

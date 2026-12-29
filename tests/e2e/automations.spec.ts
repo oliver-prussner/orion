@@ -53,7 +53,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
 
   await page.goto("/automations");
   const alert = page.getByRole("list", { name: "New alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above AUD 10` });
-  await expect(alert).toContainText("Closed at AUD 10.5 on 2026-01-06, above your level of AUD 10 (5.00% above).");
+  await expect(alert).toContainText(/Closed at AUD 10\.5 on 6 Jan( 2026)?, above your level of AUD 10 \(5\.00% above\)\./);
   await expect(alert).toContainText("Review today");
   await alert.getByRole("button", { name: "Done", exact: true }).click();
   await expect(alert.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -162,7 +162,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
   await expect(row).toContainText("1 met the rule, 1 new alert.");
   await page.goto("/automations");
   await expect(page.getByRole("list", { name: "New alerts" })).toContainText(
-    "Closed at AUD 12 on 2026-01-06, 30.67% below your intrinsic value of AUD 17.31",
+    /Closed at AUD 12 on 6 Jan( 2026)?, 30\.67% below your intrinsic value of AUD 17\.31/,
   );
   row = await openRule(page, `${code} margin`);
   await row.getByRole("button", { name: `Delete ${code} margin` }).click();

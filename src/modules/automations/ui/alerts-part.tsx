@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { ALERT_LEVEL_LABELS } from "@/core/automations";
+import { ALERT_LEVEL_LABELS, automationsToday } from "@/core/automations";
 import type { AlertRow } from "@/core/db/repositories/automations";
 import { companyHref } from "@/lib/company-links";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { Turning } from "@/lib/ui/disclosure";
 import { Empty, Section } from "@/lib/ui/kit";
@@ -80,7 +81,7 @@ function AlertCard({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
           fields={{ id: a.id }}
           other={open}
         >
-          <p>{a.reason}</p>
+          <p>{datesInWords(a.reason, automationsToday())}</p>
           <p className="text-sm text-muted">{sydneyTime(a.createdAt)}</p>
           <More alert={a} ticker={ticker} />
         </Approval>
@@ -90,7 +91,7 @@ function AlertCard({ alert: a, ticker }: { alert: AlertRow; ticker?: string }) {
   return (
     <li className="card px-4 pt-4 pb-1 text-[0.9375rem]">
       <h3 className="font-semibold text-muted">{a.title}</h3>
-      <p className="mt-1 text-muted">{a.reason}</p>
+      <p className="mt-1 text-muted">{datesInWords(a.reason, automationsToday())}</p>
       <p className="mt-1 text-sm text-muted">{sydneyTime(a.createdAt)}</p>
       <More alert={a} ticker={ticker} />
       {open}
@@ -164,7 +165,7 @@ function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) 
           </li>
         ) : (
           <li key={i}>
-            {r.ticker ?? ticker ?? "Security"} closed at {r.currency} {r.close} on {r.date} (stored price from {r.provider})
+            {r.ticker ?? ticker ?? "Security"} closed at {r.currency} {r.close} on {shortDate(r.date, automationsToday())} (stored price from {r.provider})
           </li>
         ),
       )}

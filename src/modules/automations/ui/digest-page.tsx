@@ -2,8 +2,9 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { DIGEST_DAYS, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
+import { DIGEST_DAYS, automationsToday, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
 import { companyHref } from "@/lib/company-links";
+import { datesInWords } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/states";
@@ -64,7 +65,7 @@ function Digest({ d }: { d: DailyDigest }) {
           >
             <List label="Research that may be out of date">
               {d.needsReResearch.map((s) => (
-                <LinkRow key={s.securityId} href={companyHref(s.securityId)} title={s.code} detail={`${s.reason}.`} />
+                <LinkRow key={s.securityId} href={companyHref(s.securityId)} title={s.code} detail={`${datesInWords(s.reason, automationsToday())}.`} />
               ))}
             </List>
           </Section>
@@ -104,7 +105,7 @@ function Group({ title, items }: { title: string; items: readonly DigestItem[] }
                 )
               }
             >
-              <p>{i.reason}</p>
+              <p>{datesInWords(i.reason, automationsToday())}</p>
               <p className="text-sm text-muted">
                 {sydneyTime(new Date(i.raisedAt))}
                 {i.pushed && ", sent to your phone"}

@@ -34,7 +34,7 @@ type Part = (typeof PARTS)[number]["id"];
 export function AutomationsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <PageTitle title="Alerts" />
+      <PageTitle title="Alerts" back={{ href: "/more", label: "More" }} />
       <Suspense fallback={<LoadingScreen lists={[3, 4]} />}>
         <Content searchParams={searchParams} />
       </Suspense>

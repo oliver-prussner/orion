@@ -6,7 +6,7 @@ import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { BriefingMove, WeeklyBriefing } from "@/core/briefing/weekly";
 import { Decimal, dateInTimeZone } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
-import { shortDate } from "@/lib/ui/dates";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
@@ -18,7 +18,7 @@ import { PicksTrackRecord } from "./picks-track-record";
 export function BriefingPage() {
   return (
     <section className="page">
-      <PageTitle title="Weekly briefing" back={{ href: "/", label: "Today" }} />
+      <PageTitle title="Weekly briefing" back={{ href: "/more", label: "More" }} />
       <Suspense fallback={<LoadingScreen lists={[2, 5, 4]} />}>
         <Content />
       </Suspense>
@@ -89,7 +89,7 @@ function Reasons({ b }: { b: WeeklyBriefing }) {
               href={companyHref(t.securityId, "thesis")}
               tag={<Tag tone={t.health === "broken" ? "attention" : "plain"}>{t.health === "broken" ? "Failed" : "Watch"}</Tag>}
               title={t.code}
-              detail={t.detail}
+              detail={datesInWords(t.detail, b.to)}
             />
           ))}
         </List>
@@ -328,7 +328,7 @@ function Ideas({ b }: { b: WeeklyBriefing }) {
           {b.ideas.recent.length > 0 && (
             <List label="Idea steps this week">
               {b.ideas.recent.map((i) => (
-                <Row key={`${i.code}-${i.on}-${i.stage}`} title={i.code} detail={i.reason} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
+                <Row key={`${i.code}-${i.on}-${i.stage}`} title={i.code} detail={i.reason && datesInWords(i.reason, b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
               ))}
             </List>
           )}

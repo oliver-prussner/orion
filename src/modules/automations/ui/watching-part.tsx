@@ -1,7 +1,8 @@
 import Link from "next/link";
-import { WEEKLY_PUSH_CAP, describeSchedule } from "@/core/automations";
+import { WEEKLY_PUSH_CAP, automationsToday, describeSchedule } from "@/core/automations";
 import type { AutomationRow, AutomationRunRow } from "@/core/db/repositories/automations";
 import type { PushSubscriptionRow } from "@/core/db/repositories/push-subscriptions";
+import { datesInWords } from "@/lib/ui/dates";
 import { Turning } from "@/lib/ui/disclosure";
 import { Empty, Fold, List, Row, Section } from "@/lib/ui/kit";
 import { Switch } from "@/lib/ui/switch";
@@ -63,7 +64,7 @@ function Rule({ automation: a, target, lastRun, runs }: { automation: Automation
             {describeRule(a)}. {target}. {describeSchedule(a)}.
           </p>
           <p className={`mt-1 text-[0.84375rem] ${failed ? "text-negative" : "text-muted"}`}>
-            {!lastRun ? "Not run yet" : lastRun.status === "running" ? "Running now" : `${failed ? "Failed" : "Checked"} ${sydneyTime(lastRun.startedAt)}. ${lastRun.error ?? lastRun.summary ?? ""}`}
+            {!lastRun ? "Not run yet" : lastRun.status === "running" ? "Running now" : `${failed ? "Failed" : "Checked"} ${sydneyTime(lastRun.startedAt)}. ${datesInWords(lastRun.error ?? lastRun.summary ?? "", automationsToday())}`}
           </p>
         </div>
         <Switch on={a.enabled} label={`${a.name}, on`} id={a.id} action={toggleAutomationAction} />
@@ -110,7 +111,7 @@ function History({ runs }: { runs: readonly AutomationRunRow[] }) {
             </span>
           </div>
           <p className="mt-0.5 text-muted">
-            {r.error ?? r.summary}
+            {datesInWords(r.error ?? r.summary ?? "", automationsToday())}
             {r.trigger !== "schedule" && " You started it."}
             {Number(r.costUsd) !== 0 && ` Cost US$${r.costUsd}.`}
           </p>
@@ -127,7 +128,7 @@ function Details({ results }: { results: unknown }) {
   return (
     <ul className="mt-1 list-disc pl-5 text-muted">
       {entries.map((t, i) => (
-        <li key={i}>{t.reason}</li>
+        <li key={i}>{datesInWords(t.reason, automationsToday())}</li>
       ))}
     </ul>
   );

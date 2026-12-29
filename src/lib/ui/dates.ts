@@ -14,3 +14,8 @@ export function shortDate(date: string, today?: string): string {
 export function longDate(date: string): string {
   return LONG.format(at(date)).replace(",", "");
 }
+
+/** A stored sentence with its dates in words: "Closed on 2026-12-28" -> "Closed on 28 Dec". Leaves anything else alone. */
+export function datesInWords(text: string, today: string): string {
+  return text.replace(/\b\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\b(?![-/\w])/g, (d) => shortDate(d, today));
+}
