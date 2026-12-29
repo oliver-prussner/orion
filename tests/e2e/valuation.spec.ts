@@ -110,7 +110,7 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByRole("region", { name: "Versions" }).getByRole("listitem")).toHaveCount(2);
 
   await page.goto("/valuation");
-  await expect(page.getByRole("list", { name: "Latest valuation of each company" }).getByRole("listitem").filter({ hasText: code })).toContainText("version 2");
+  await expect(page.getByRole("region", { name: "Your valuations" }).locator("li").filter({ hasText: code })).toContainText("version 2");
 });
 
 test("choose a company's peers with reasons", async ({ page }) => {

@@ -1,5 +1,6 @@
 import { companyHref } from "@/lib/company-links";
 import { CompanyGlide } from "@/lib/ui/company-glide";
+import { Folded } from "@/lib/ui/folded";
 import { LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
@@ -147,7 +148,7 @@ function VersionView({
   const isDraft = version.status === "draft";
 
   return (
-    <article className="flex flex-col gap-7">
+    <article className="flex max-w-3xl flex-col gap-7">
       <PageTitle
         back={{ href: companyHref(security.id, "research"), label: security.ticker }}
         title={
@@ -245,9 +246,11 @@ function VersionView({
       </Section>
 
       <Section title="Sources" id="sources">
-        <ol className="card divide-y divide-border px-4 text-[0.9375rem]">
-          {[...sources.values()].map((s) => (
-            <li key={s.id} className="py-3">
+        <Folded
+          label="Sources"
+          shown={5}
+          items={[...sources.values()].map((s) => (
+            <li key={s.id} className="py-3 text-[0.9375rem]">
               <a href={s.url ?? "#"} className="font-semibold underline" target="_blank" rel="noreferrer noopener">
                 {s.title}
               </a>
@@ -259,7 +262,7 @@ function VersionView({
               <SourceCheckNote check={sourceChecks.get(s.id)} />
             </li>
           ))}
-        </ol>
+        />
       </Section>
 
       {isDraft && (

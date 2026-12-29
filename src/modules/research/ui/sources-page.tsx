@@ -1,4 +1,5 @@
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
+import { Folded } from "@/lib/ui/folded";
 import { PartsBar } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -38,7 +39,7 @@ async function SourcesContent() {
   const rated = records.filter((r) => r.forecasts.hitRate).sort((a, b) => b.forecasts.hitRate!.comparedTo(a.forecasts.hitRate!));
   const settled = records.filter((r) => !r.forecasts.hitRate);
   return (
-    <div className="mt-5 flex flex-col gap-6">
+    <div className={`mt-5 grid grid-cols-1 items-start gap-7 ${rated.length > 0 ? "lg:grid-cols-2" : ""}`}>
       {rated.length > 0 && (
         <Section title="Rated, best first">
           <Publishers label="Rated publishers" records={rated} />
@@ -60,8 +61,10 @@ async function SourcesContent() {
 function Publishers({ label, records }: { label: string; records: readonly PublisherRecord[] }) {
   if (records.length === 0) return <p className="text-[0.9375rem] text-muted">Every publisher has a rate.</p>;
   return (
-    <ul aria-label={label} className="card divide-y divide-border px-4">
-      {records.map((r) => {
+    <Folded
+      label={label}
+      shown={8}
+      items={records.map((r) => {
         const f = r.forecasts;
         const settled = f.right + f.partly + f.wrong;
         const reviewed = r.reviews.checked + r.reviews.outdated + r.reviews.conflicting;
@@ -94,6 +97,6 @@ function Publishers({ label, records }: { label: string; records: readonly Publi
           </li>
         );
       })}
-    </ul>
+    />
   );
 }

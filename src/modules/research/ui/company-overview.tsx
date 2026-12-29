@@ -14,7 +14,7 @@ import type { TimelineKind } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
-import { BackLink, Empty, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
+import { BackLink, Empty, Halves, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
 import { opening, priceWords } from "../services/company-overview";
 
 type Db = ReturnType<typeof getDb>;
@@ -111,7 +111,8 @@ export async function CompanyOverview({
   ] as const;
 
   return (
-    <>
+    <Halves flush>
+      <>
       {(draftVersionId || drafts.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
@@ -143,9 +144,9 @@ export async function CompanyOverview({
                   run && (
                     <LinkRow
                       key={label}
-                      href={companyHref(securityId, "scores")}
+                      href={companyHref(securityId, run.total ? "scores" : "evidence-gaps")}
                       title={label}
-                      detail={run.total ? (label === "Quality" ? "How good the business is" : "Whether now is a good time to buy") : "Not enough evidence for a score yet"}
+                      detail={run.total ? (label === "Quality" ? "How good the business is" : "Whether now is a good time to buy") : "Not enough evidence for a score yet. See what's missing"}
                       right={run.total ? `${run.total.toFixed(0)} of 100` : undefined}
                     />
                   ),
@@ -155,6 +156,8 @@ export async function CompanyOverview({
         )}
       </Section>
 
+      </>
+      <>
       <Section
         title="Latest news"
         action={
@@ -210,7 +213,8 @@ export async function CompanyOverview({
           </Empty>
         )}
       </Section>
-    </>
+      </>
+    </Halves>
   );
 }
 

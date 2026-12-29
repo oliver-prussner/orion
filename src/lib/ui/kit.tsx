@@ -37,9 +37,9 @@ export function PageTitle({ title, back, action, children }: { title: ReactNode;
  * A screen's sections: one under the other on a phone, two columns on a computer.
  * Each column stacks on its own, so a short section never leaves a hole beside a long one.
  */
-export function Halves({ children: [first, second] }: { children: [ReactNode, ReactNode] }) {
+export function Halves({ flush = false, children: [first, second] }: { /** Already spaced by what holds it. */ flush?: boolean; children: [ReactNode, ReactNode] }) {
   return (
-    <div className="mt-6 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+    <div className={`${flush ? "" : "mt-6"} grid grid-cols-1 items-start gap-7 lg:grid-cols-2`}>
       <div className="flex min-w-0 flex-col gap-7">{first}</div>
       <div className="flex min-w-0 flex-col gap-7">{second}</div>
     </div>
@@ -289,8 +289,8 @@ export function Topics({ children }: { children: ReactNode }) {
 
 /**
  * One topic in `Topics`. `answer` is what most visits need; `waits` marks an
- * answer that wants ollie. An address ending in `#id` opens it (`OpenPart` on
- * the company screen). No client JavaScript of its own.
+ * answer that wants ollie. An address ending in `#id` opens it where
+ * the screen has `OpenTopic` (`OpenPart` on the company screen). No client JavaScript of its own.
  */
 export function Topic({ id, title, answer, waits = false, children }: { id: string; title: string; answer: ReactNode; waits?: boolean; children: ReactNode }) {
   return (

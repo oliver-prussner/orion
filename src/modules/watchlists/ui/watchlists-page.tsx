@@ -15,7 +15,7 @@ import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { CompanyGlide } from "@/lib/ui/company-glide";
-import { Empty, Fold, List, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, List, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { sydneyDate, watchlistsRepository, type WatchlistRow, type WatchlistSummary } from "@/core/db/repositories/watchlists";
 import { databaseConfigured, getDb } from "@/core/db/server";
 import { addDays, plainDate, priceScale, priceText, signedPercent, toDecimal, type Decimal } from "@/core/finance";
@@ -145,6 +145,8 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
     <article aria-label={list.name} className="flex flex-col gap-6">
       {list.description && <p className="text-[0.9375rem] text-muted">{list.description}</p>}
       {rows.length === 0 && <Empty>Nothing on this watchlist yet. Add a company below and Orion checks its price and news every day.</Empty>}
+      <Halves flush>
+      <>
       {rows.length > 1 && <SortLinks listId={list.id} sort={sort} />}
 
       {sort !== "buy-below" && rows.length > 0 && <List label="Companies">{items(ordered)}</List>}
@@ -169,6 +171,8 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
         </>
       )}
 
+      </>
+      <>
       {rows.length > 0 && <Announcements listId={list.id} events={news} alerting={alerting} />}
 
       <Section title="Add a company" id="add-company">
@@ -216,6 +220,8 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
         )}
         <DeleteWatchlist list={list} />
       </div>
+      </>
+      </Halves>
     </article>
   );
 }

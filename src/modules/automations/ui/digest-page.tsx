@@ -85,7 +85,7 @@ function Digest({ d }: { d: DailyDigest }) {
 function Group({ title, items }: { title: string; items: readonly DigestItem[] }) {
   return (
     <Section title={title}>
-      <ul className="flex flex-col gap-2.5" aria-label={title}>
+      <ul className="grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2" aria-label={title}>
         {items.map((i) => (
           <li key={i.id}>
             <Approval

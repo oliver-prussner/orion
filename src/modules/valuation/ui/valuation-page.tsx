@@ -112,6 +112,36 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
   // The widest margin first; companies that can't be compared go last.
   rows.sort((a, b) => (a.margin && b.margin ? b.margin.comparedTo(a.margin) : a.margin ? -1 : b.margin ? 1 : 0));
 
+  const compared = rows.filter((r) => r.margin);
+  const valuationRow = ({ v, close, comparable, margin, marks }: (typeof rows)[number]) => (
+              <li key={v.id}>
+                <Link href={`/valuation?version=${v.id}`} className="-mx-2 block rounded-lg px-2 py-3.5 text-[0.9375rem] leading-snug hover:bg-surface/60">
+                  <span className="flex items-start justify-between gap-3">
+                    <span className="min-w-0">
+                      <span className="block font-semibold">
+                        <CompanyGlide id={v.securityId} part="name" text={v.securityName} />
+                      </span>
+                      <span className="mt-0.5 block text-[0.84375rem] text-muted">
+                        {v.exchangeCode}:{v.ticker}, version {v.versionNumber}, {shortDate(v.asOf)} {v.asOf.slice(0, 4)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-right tabular-nums">
+                      <span className="block font-semibold">{shareText(v.baseValuePerShare, v.currency)}</span>
+                      <span className="mt-0.5 block text-[0.84375rem] text-muted">{close ? `price ${shareText(close.close, close.currency)}` : "no price yet"}</span>
+                    </span>
+                  </span>
+                  {marks && (
+                    <span className="mt-3 block">
+                      <PriceScale marks={marks} small />
+                    </span>
+                  )}
+                  <span className="mt-2 block text-[0.84375rem]">
+                    <Standing margin={margin} comparable={comparable} priced={close !== null} />
+                  </span>
+                </Link>
+              </li>
+            );
+
   return (
     <div className="flex flex-col gap-7">
       <PageTitle title="What companies are worth" back={{ href: "/more", label: "More" }}>What each company is worth, and how far its price is from that.</PageTitle>
@@ -143,36 +173,19 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
         {rows.length === 0 ? (
           <Empty>No valuations yet. Start one below.</Empty>
         ) : (
-          <ul aria-label="Latest valuation of each company" className="card divide-y divide-border px-4">
-            {rows.map(({ v, close, comparable, margin, marks }) => (
-              <li key={v.id}>
-                <Link href={`/valuation?version=${v.id}`} className="-mx-2 block rounded-lg px-2 py-3.5 text-[0.9375rem] leading-snug hover:bg-surface/60">
-                  <span className="flex items-start justify-between gap-3">
-                    <span className="min-w-0">
-                      <span className="block font-semibold">
-                        <CompanyGlide id={v.securityId} part="name" text={v.securityName} />
-                      </span>
-                      <span className="mt-0.5 block text-[0.84375rem] text-muted">
-                        {v.exchangeCode}:{v.ticker}, version {v.versionNumber}, {shortDate(v.asOf)} {v.asOf.slice(0, 4)}
-                      </span>
-                    </span>
-                    <span className="shrink-0 text-right tabular-nums">
-                      <span className="block font-semibold">{shareText(v.baseValuePerShare, v.currency)}</span>
-                      <span className="mt-0.5 block text-[0.84375rem] text-muted">{close ? `price ${shareText(close.close, close.currency)}` : "no price yet"}</span>
-                    </span>
-                  </span>
-                  {marks && (
-                    <span className="mt-3 block">
-                      <PriceScale marks={marks} small />
-                    </span>
-                  )}
-                  <span className="mt-2 block text-[0.84375rem]">
-                    <Standing margin={margin} comparable={comparable} priced={close !== null} />
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <>
+            <ul aria-label="Latest valuation of each company" className="card divide-y divide-border px-4">
+              {(compared.length > 0 ? compared : rows).map(valuationRow)}
+            </ul>
+            {compared.length > 0 && compared.length < rows.length && (
+              <details className="mt-2">
+                <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{rows.length - compared.length} with no price to compare</summary>
+                <ul aria-label="Valuations with no price to compare" className="card divide-y divide-border px-4">
+                  {rows.filter((r) => !r.margin).map(valuationRow)}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </Section>
       <Section title="Value a company">

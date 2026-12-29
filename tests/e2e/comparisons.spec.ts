@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { axeBuilder } from "./axe";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 /** The form is folded away once there is a comparison. */
 async function openForm(page: Page) {
@@ -47,10 +48,8 @@ test("tick a held company, add another by code, and see them side by side", asyn
   const account = `Compare ${Date.now()}`;
 
   // Hold 10 of a made-up company so it can be ticked.
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(account);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const article = page.getByRole("article", { name: new RegExp(account) });
+  const article = await addAccount(page, account);
+  await openByHand(article);
   await article.getByLabel("Type").selectOption("buy");
   await article.getByLabel("Date", { exact: true }).fill("2026-01-05");
   await article.getByLabel("ASX code").fill(code);

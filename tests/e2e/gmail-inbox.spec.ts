@@ -1,6 +1,7 @@
 import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { buildPdf, syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
+import { addAccount } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up contract note only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -11,9 +12,7 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
   const name = `Gmail ${stamp}`;
 
   // An account to import into.
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await addAccount(page, name);
   await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();
 
   // Create a key; the script shown carries it and this site's address.

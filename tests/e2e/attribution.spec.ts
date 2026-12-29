@@ -2,6 +2,7 @@ import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and prices only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -13,10 +14,8 @@ test("see where an account's return came from, by holding and by sector", async 
   const code = securityCode("AT");
 
   // 100 units bought at 10.00 five days ago, with no brokerage.
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   await account.getByLabel("Type").selectOption("buy");
   await account.getByLabel("Date", { exact: true }).fill(daysAgo(5));
   await account.getByLabel("ASX code").fill(code);

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up securities only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -8,10 +9,8 @@ test("enter a capital return and a demerger by hand and see the cost base move",
   const suffix = String(Date.now() % 1000).padStart(3, "0");
   const parent = `P${suffix}`;
   const child = `K${suffix}`;
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
 
   // Buy 400 at 10.00 = 4,000 cost.
   await account.getByLabel("Type").selectOption("buy");

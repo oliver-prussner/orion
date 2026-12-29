@@ -10,7 +10,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Topic, Topics } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import type { StaleItem } from "@/core/research/staleness";
@@ -41,21 +41,61 @@ export function ResearchPage() {
           Search
         </button>
       </form>
+      {/* The rest waits with the list: shown first, it would jump when the list turned out shorter than its loading shape. */}
       <Suspense fallback={<LoadingScreen parts={[10]} className="mt-6" />}>
-        <ResearchContent />
+        <Halves>
+          <ResearchContent />
+          <>
+            <AddResearch />
+            <Section title="More about companies">
+              <List label="More about companies">
+                <LinkRow opens href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
+                <LinkRow opens href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
+                <LinkRow opens href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
+                <LinkRow opens href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
+              </List>
+            </Section>
+          </>
+        </Halves>
       </Suspense>
-      <div className="mt-6">
-        <Section title="More about companies">
-          <List label="More about companies">
-            <LinkRow opens href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
-            <LinkRow opens href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
-            <LinkRow opens href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
-            <LinkRow opens href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
-          </List>
-        </Section>
-      </div>
     </section>
   );
+}
+
+function AddResearch() {
+  return (
+    <Section title="Add research">
+      <div className="flex flex-col gap-3">
+        <Fold summary="Make instructions for Claude">
+          <p className="mb-3 text-sm text-muted">Paste these into a Claude chat to have a company researched, at no extra cost. They hold Orion&apos;s template and evidence rules, plus your own checklist.</p>
+          <TemplateForm />
+        </Fold>
+        <Fold summary="Import a research file">
+          <p className="mb-3 text-sm text-muted">Orion checks every section, claim and source. It stays a draft until you publish it.</p>
+          <ImportForm />
+        </Fold>
+        <Fold summary="Your research checklist">
+          <Suspense>
+            <Checklist />
+          </Suspense>
+        </Fold>
+      </div>
+      <p className="mt-3 px-1 text-sm text-muted">
+        No financial statements for an ASX company?{" "}
+        <Link href="/research/statements" className="underline">
+          Import them from its annual report
+        </Link>
+        .
+      </p>
+    </Section>
+  );
+}
+
+async function Checklist() {
+  await connection();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Notice>{ctx.message}</Notice>;
+  return <ChecklistSection db={ctx.db} userId={ctx.user.id} />;
 }
 
 /** How long the page keeps showing scores and theses saved from proposals. */
@@ -94,7 +134,7 @@ async function ResearchContent() {
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
-    <div className="mt-6 flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       {(thesisDrafts.length > 0 || scoreDrafts.length > 0) && (
         <Section title="Waiting for you">
           <div className="flex flex-col gap-3">
@@ -114,31 +154,15 @@ async function ResearchContent() {
           </List>
         )}
       </Section>
-      <SavedTheses drafts={savedTheses} labels={labels} />
-      <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
+      {(savedTheses.length > 0 || savedDrafts.length > 0) && (
+        <Section title="Saved this week">
+          <Topics>
+            <SavedTheses drafts={savedTheses} labels={labels} />
+            <SavedScores drafts={savedDrafts} labels={labels} scores={scores} />
+          </Topics>
+        </Section>
+      )}
       <StaleQueue items={stale} today={today} checks={new Map(newsChecks.map((c) => [c.securityId, c]))} />
-      <Section title="Add research">
-        <div className="flex flex-col gap-3">
-          <Fold summary="Make instructions for Claude">
-            <p className="mb-3 text-sm text-muted">Paste these into a Claude chat to have a company researched, at no extra cost. They hold Orion&apos;s template and evidence rules, plus your own checklist.</p>
-            <TemplateForm />
-          </Fold>
-          <Fold summary="Import a research file">
-            <p className="mb-3 text-sm text-muted">Orion checks every section, claim and source. It stays a draft until you publish it.</p>
-            <ImportForm />
-          </Fold>
-          <Fold summary="Your research checklist">
-            <ChecklistSection db={db} userId={user.id} />
-          </Fold>
-        </div>
-        <p className="mt-3 px-1 text-sm text-muted">
-          No financial statements for an ASX company?{" "}
-          <Link href="/research/statements" className="underline">
-            Import them from its annual report
-          </Link>
-          .
-        </p>
-      </Section>
     </div>
   );
 }
@@ -270,14 +294,12 @@ function SavedScores({ drafts, labels, scores }: { drafts: readonly ScoreDraft[]
   const rows = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", ...scores.get(id) })).sort((a, b) => a.label.localeCompare(b.label));
   const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? "not enough evidence yet" : `${run.total.toFixed(1)} of 100`);
   return (
-    <Section title="Scores you saved this week">
-      <Folded
-        label="Scores you saved this week"
-        shown={3}
-        items={rows.map((r) => (
+    <Topic id="saved-scores" title="Your scores" answer={`${rows.length} ${rows.length === 1 ? "company" : "companies"} scored`}>
+      <ul aria-label="Scores you saved this week" className="divide-y divide-border">
+        {rows.map((r) => (
           <LinkRow key={r.id} href={companyHref(r.id, "scores")} title={r.label} detail={`Opportunity: ${text(r.opportunity)}. Business quality: ${text(r.quality)}`} />
         ))}
-      />
-    </Section>
+      </ul>
+    </Topic>
   );
 }
