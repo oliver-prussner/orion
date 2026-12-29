@@ -1,12 +1,12 @@
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
-import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { ValuationError, type PlainDate, type ScoreResult } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
-import { readOpportunity, type ProposedEvidence } from "@/core/research/opportunity-facts";
+import { readOpportunity, type OpportunityReading, type ProposedEvidence } from "@/core/research/opportunity-facts";
+import { statementsWithDrafts } from "@/core/research/proposed-statements";
 import { newestDraft } from "@/core/research/waiting";
 import { runValuation } from "@/core/valuation/inputs";
 import { buildOpportunityScore } from "@/core/research/opportunity-score";
@@ -33,30 +33,36 @@ function proposedValuation(draft: ValuationDraft, close: { close: { toString(): 
   return { method: "dcf", versionNumber: 1, asOf: today, currency: inputs.currency, inputs, outputs: runValuation(inputs) };
 }
 
-/** Reads one company's waiting drafts and scores it as accepting them would (`acceptCase`), saving nothing (D-096). */
+/** What the opportunity score would read if ollie accepted everything drafted for this company. */
+export async function proposedOpportunity(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, from: { statements: ProposedEvidence["statements"]; quality: ScoreResult | null; versions?: ReportListItem["versions"] }): Promise<OpportunityReading> {
+  const [valuations, bears, closes, versions] = await Promise.all([
+    valuationDraftsRepository(db, userId).pending(securityId),
+    bearCasesRepository(db, userId).list(securityId),
+    pricesRepository(db).latestCloses([securityId], today),
+    from.versions ?? researchRepository(db, userId).listReports().then((all) => all.find((r) => r.security.id === securityId)?.versions ?? []),
+  ]);
+  const draft = newestDraft(versions);
+  const [valuation] = valuations;
+  return readOpportunity(db, userId, securityId, today, {
+    // An update to published research needs its own yes, so it does not count here.
+    researchVersionId: draft?.first ? draft.draft.id : null,
+    valuation: valuation ? attempt(() => proposedValuation(valuation, closes.get(securityId), today)) : null,
+    bearCase: bears[0]?.status === "draft" ? bears[0] : null,
+    quality: from.quality,
+    statements: from.statements,
+  });
+}
+
+/** Reads one company's waiting drafts, copied accounts included, and scores it as accepting them would (`acceptCase`), saving nothing (D-096). */
 export async function loadProposedScores(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, report?: Pick<ReportListItem, "versions">): Promise<ProposedScores> {
   const drafts = await scoreDraftsRepository(db, userId).pending(securityId);
   const qualityDraft = drafts.find((d) => d.kind === "quality");
   const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
   if (!qualityDraft && !opportunityDraft) return { quality: null, opportunity: null };
-  const [statements, valuations, bears, closes, versions] = await Promise.all([
-    financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
-    valuationDraftsRepository(db, userId).pending(securityId),
-    bearCasesRepository(db, userId).list(securityId),
-    pricesRepository(db).latestCloses([securityId], today),
-    report ? report.versions : researchRepository(db, userId).listReports().then((all) => all.find((r) => r.security.id === securityId)?.versions ?? []),
-  ]);
+  const { statements } = await statementsWithDrafts(db, userId, securityId);
   const template = QUALITY_TEMPLATES.find((t) => t.id === qualityDraft?.templateId);
   const quality = qualityDraft && template ? attempt(() => buildQualityScore({ template, statements, judgements: qualityDraft.judgements, metrics: qualityDraft.metrics, today }).result) : null;
   if (!opportunityDraft) return { quality, opportunity: null };
-  const draft = newestDraft(versions);
-  const [valuation] = valuations;
-  const { facts, gates } = await readOpportunity(db, userId, securityId, today, {
-    // An update to published research needs its own yes, so it does not count here.
-    researchVersionId: draft?.first ? draft.draft.id : null,
-    valuation: valuation ? attempt(() => proposedValuation(valuation, closes.get(securityId), today)) : null,
-    bearCase: bears[0]?.status === "draft" ? bears[0] : null,
-    quality,
-  });
+  const { facts, gates } = await proposedOpportunity(db, userId, securityId, today, { statements, quality, versions: report?.versions });
   return { quality, opportunity: attempt(() => buildOpportunityScore({ facts, gates, judgements: opportunityDraft.judgements, metrics: opportunityDraft.metrics, today }).result) };
 }

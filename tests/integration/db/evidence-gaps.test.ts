@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { plainDate } from "@/core/finance";
 import { loadCompanyEvidence, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
+import { loadProposedScores } from "@/core/research/proposed-scores";
+import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -36,21 +39,29 @@ beforeAll(async () => {
 describe("what a score lacks (D-084)", () => {
   it("points ollie at accounts and a valuation already waiting, for their own company only", async () => {
     const before = await loadCompanyEvidence(db, ALICE, securityId, today);
-    expect(gap(before, "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    expect(gap(before, "quality", "current_ratio")).toEqual(["claude_report", undefined]);
     expect(gap(before, "opportunity", "bear_loss")).toEqual(["claude_research", undefined]);
 
-    const accounts = { companyName: "Made-up", periods: ["FY2026"], body: "{}", source: "test" };
+    const accounts = { companyName: "Made-up", periods: ["FY2026"], body: JSON.stringify({ ...exampleStatementsFile(), company: { exchange: "ASX", code: "GAP", name: "Made-up" } }), source: "test" };
     await statementDraftsRepository(db, ALICE).create({ ...accounts, exchange: "ASX", code: "OTHER" });
-    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "current_ratio")).toEqual(["claude_report", undefined]);
     const draft = await statementDraftsRepository(db, ALICE).create({ ...accounts, exchange: "ASX", code: "GAP" });
     await valuationDraftsRepository(db, ALICE).create({ securityId, inputs: exampleValuationInputs, source: "test" });
     const after = await loadCompanyEvidence(db, ALICE, securityId, today);
-    expect(gap(after, "quality", "roic_5y")).toEqual(["ollie", "accounts"]);
+    expect(gap(after, "quality", "current_ratio")).toEqual(["ollie", "accounts"]);
     expect(gap(after, "opportunity", "bear_loss")).toEqual(["ollie", "valuation"]);
-    expect(gap(await loadCompanyEvidence(db, BOB, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    expect(gap(await loadCompanyEvidence(db, BOB, securityId, today), "quality", "current_ratio")).toEqual(["claude_report", undefined]);
+
+    // What the evidence becomes is what the draft scores rest on, and nothing was stored.
+    const proposed = await loadProposedScores(db, ALICE, securityId, today);
+    for (const kind of ["quality", "opportunity"] as const) {
+      expect(after[kind]!.next.toDecimalPlaces(4).toString()).toBe(proposed[kind]!.coverage.toDecimalPlaces(4).toString());
+      expect(after[kind]!.next.greaterThan(before[kind]!.next)).toBe(true);
+    }
+    expect(await financialStatementsRepository(db).listForSecurity(securityId)).toEqual([]);
 
     // Decided either way, it no longer waits.
     await statementDraftsRepository(db, ALICE).discard(draft.id);
-    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "current_ratio")).toEqual(["claude_report", undefined]);
   });
 });

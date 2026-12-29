@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 What a score would rest on once saved, and draft scores, now count everything waiting for ollie: copied accounts, valuation, research and case against, not only the score proposal (D-099).
 - 2026-12-29 Term deposits and short-term investments count as cash in net debt, working capital, return on invested capital and the cash a new valuation starts from (D-098). They are read from printed labels in stored accounts and from SEC tags for US companies, which are read once more by the next daily job.
 - 2026-12-29 Profit leaves out gains and losses on investments when Orion judges how dear a company is, how fast its earnings grow and how well it turns profit into cash (`businessProfit`, D-097). A revalued shareholding had made one company look half as dear as its business is.
 - 2026-12-29 "How dear it is" now works for ASX companies whose accounts are in another currency, such as Aroa in New Zealand dollars: the price is turned into the accounts' currency at the last stored rate first (`price-check.ts`). US-listed shares of foreign companies are still left out, because one traded share may stand for several in the accounts.

@@ -684,3 +684,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Widen the cash line itself (no longer matches the report); count every financial asset (includes stakes that cannot be sold quickly).
 - **Trade-offs:** An unusual label, such as "Financial assets", is missed until its file gives it the code. A US company that uses its own tag shows none. The cash runway (Appendix 4C and 5B) and the monthly search over all US companies are unchanged. Scores move at the next daily refresh; saved valuations do not change.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).
+
+## D-099 "Once saved" and draft scores count everything that waits, copied accounts included
+- **Decision:** What a score would rest on once ollie accepts what waits (`backedOnceSaved`, "That becomes ...% once everything ready is saved") is worked out from all of it: the score proposal, copied accounts, valuation, research and bear case. Draft scores (D-096) read the waiting accounts too, by the import's own rule that the newest report to give a year wins. A figure still missing with everything accepted says what is left to do, not "import the accounts".
+- **Why:** Only the score proposal was counted, so a company with its valuation and accounts ready still read as "not enough evidence", and its draft score left out figures that pressing the button would add.
+- **Alternatives:** Keep a rough count (sends Claude and ollie after evidence that is already there).
+- **Trade-offs:** The company page does a little more work while something waits. Nothing is stored.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-084 and D-096).

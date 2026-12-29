@@ -61,13 +61,18 @@ describe("scoreEvidence (D-084)", () => {
   it("sends ollie to what Claude has already prepared, so nobody prepares it twice", () => {
     const quality = { template: QUALITY_STANDARD_V1, run: null, draft: null, measured: { inputs: {}, gaps: { interest_cover: "Interest expense not reported for FY2025.", eps_cagr_5y: "EPS growth needs at least 3 years of figures; 2 available." } } };
     const waitsOn = (e: ScoreEvidence, key: string) => e.gaps.find((g) => g.key === key)?.waitsOn;
-    const accounts = scoreEvidence({ ...quality, waiting: new Set(["accounts"]) });
+    const read = { inputs: stored(["interest_cover"]), gaps: { eps_cagr_5y: "EPS growth needs at least 3 years of figures; 2 available.", roic_5y: "Borrowings not reported for FY2025." } };
+    const accounts = scoreEvidence({ ...quality, waiting: new Set(["accounts"]), accepted: read });
+    // Interest cover is 4 of 100, and counts in what the score becomes.
+    expect([accounts.now.toString(), accounts.next.toString()]).toEqual(["0", "0.04"]);
+    // A line the waiting copy leaves out too is still Claude's to find.
+    expect(filler(accounts, "roic_5y")).toBe("claude_report");
     expect([filler(accounts, "interest_cover"), waitsOn(accounts, "interest_cover")]).toEqual(["ollie", "accounts"]);
     expect([filler(accounts, "eps_cagr_5y"), filler(accounts, "governance")]).toEqual(["nobody", "claude_research"]);
     expect(filler(scoreEvidence({ ...quality, waiting: new Set(["valuation", "research"]) }), "interest_cover")).toBe("claude_report");
 
     const opportunity = { template: OPPORTUNITY_CURRENT, run: null, draft: null, measured: { inputs: {}, gaps: { bear_loss: "No valuation yet.", growth_gap: "Explorer valuations have no revenue forecast to compare with the price.", claims_checked: "No published research yet." } } };
-    const both = scoreEvidence({ ...opportunity, waiting: new Set(["valuation", "research"]) });
+    const both = scoreEvidence({ ...opportunity, waiting: new Set(["valuation", "research"]), accepted: { inputs: stored(["bear_loss", "claims_checked"]), gaps: opportunity.measured.gaps } });
     expect(["bear_loss", "claims_checked", "growth_gap"].map((k) => waitsOn(both, k))).toEqual(["valuation", "research", undefined]);
     expect(filler(scoreEvidence(opportunity), "bear_loss")).toBe("claude_research");
   });

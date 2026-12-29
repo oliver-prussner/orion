@@ -4,7 +4,7 @@ import { portfolioSnapshot } from "@/core/portfolio/snapshot";
 import { fxLookupFromRates } from "@/core/portfolio/lookups";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
-import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { financialStatementsRepository, type StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -62,6 +62,8 @@ export interface ProposedEvidence {
   readonly valuation: Pick<Extract<ValuationVersion, { method: "dcf" }>, "method" | "versionNumber" | "asOf" | "currency" | "inputs" | "outputs"> | null;
   readonly bearCase: { readonly asOf: string } | null;
   readonly quality: ScoreResult | null;
+  /** Annual accounts with the waiting copies in them. */
+  readonly statements: readonly StoredFinancialStatement[];
 }
 
 /** Calendar days of closes to read for a 200-trading-day average (with holidays to spare). */
@@ -138,7 +140,7 @@ export async function readOpportunity(db: PortfolioDatabase, userId: string, sec
     bearCasesRepository(db, userId).latestPublished(securityId),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, [securityId]),
     scoreRunsRepository(db, userId).history(securityId, "quality", 1),
-    financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
+    proposed ? proposed.statements : financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
     readClaims(db, userId, securityId, today, proposed?.researchVersionId ?? null),
   ]);
   const latest = proposed?.valuation ?? saved;
