@@ -33,7 +33,7 @@ test("create a watchlist, add securities, edit an item, remove one, delete the l
   await expect(row).toContainText("Example Watch Holdings");
   await expect(row).toContainText("No price yet");
   await expect(row).toContainText("Cheap on reserves");
-  await expect(row).toContainText("Your entry 1.25");
+  await expect(row).toContainText("Your entry $1.25");
   await expect(row).toContainText("Not valued yet");
   await expect(list).toContainText("No announcements or filings stored for these companies");
   await list.getByRole("button", { name: "Alert me about notable announcements" }).click();
@@ -54,7 +54,7 @@ test("create a watchlist, add securities, edit an item, remove one, delete the l
   await page.reload();
   const reloaded = page.getByRole("article", { name }).getByRole("list", { name: "No buy price yet" });
   await expect(reloaded).toContainText("Waiting for the feasibility study");
-  await expect(reloaded).toContainText("Your entry 1.25, target 2.50");
+  await expect(reloaded).toContainText("Your entry $1.25, target $2.50");
 
   // Search finds securities already in Orion; a second list can add it from the results.
   const second = `${name} B`;
@@ -104,8 +104,8 @@ test("import a CommSec watchlist CSV and a pasted list", async ({ page }) => {
   await expect(list.getByRole("status")).toHaveText("Added 2 securities; sector set for 2 securities from the file.");
 
   const rows = list.getByRole("list", { name: "No buy price yet" }).getByRole("listitem");
-  await expect(rows.filter({ hasText: a })).toContainText("Your entry 1.20");
-  await expect(rows.filter({ hasText: b })).toContainText("target 3.00");
+  await expect(rows.filter({ hasText: a })).toContainText("Your entry $1.20");
+  await expect(rows.filter({ hasText: b })).toContainText("target $3.00");
   await list.getByText("Change or remove companies").click();
   await expect(list.getByRole("list", { name: "Change or remove" }).getByRole("listitem", { name: a })).toContainText("Added 28 Oct");
 

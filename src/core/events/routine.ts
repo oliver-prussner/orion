@@ -63,23 +63,29 @@ function readableWording(title: string): string {
   return `${form} ${how} (${shared})${note ? `; ${note}` : ""}`;
 }
 
-/** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...". */
-export function readableTitle(e: Pick<OrionEvent, "title" | "details">): string {
+/** Where the headline starts after its own company's name: "NEXTDC Limited: Class Action" is "Class Action". */
+function withoutOwnName(title: string, securities: Repeatable["securities"]): string {
+  const colon = title.indexOf(":");
+  const prefix = colon > 0 ? normaliseCompanyName(title.slice(0, colon)) : "";
+  const own = prefix !== "" && securities.some((s) => normaliseCompanyName(s.name) === prefix || s.ticker.toLowerCase() === prefix);
+  return (own && title.slice(colon + 1).trim()) || title;
+}
+
+/** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...", and the company's own name is left off, since every list names the company beside it. */
+export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial<Pick<OrionEvent, "securities">>): string {
   if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
   const form = typeof e.details.form === "string" ? e.details.form : null;
   const title = readableWording(readableOwner(e.title, e.details));
-  return form && /^\d/.test(form) && title.startsWith(`${form}:`) ? `Form ${title}` : title;
+  if (form && /^\d/.test(form) && title.startsWith(`${form}:`)) return `Form ${title}`;
+  // Several companies in one headline: the name says which.
+  return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }
 
 type Repeatable = Pick<OrionEvent, "source" | "title" | "url" | "occurredOn" | "securities">;
 
 /** "NEXTDC Limited: Class Action" and "Class Action" are the same headline for that company. */
 function headline(e: Repeatable): string {
-  const title = e.title.trim();
-  const colon = title.indexOf(":");
-  const prefix = colon > 0 ? normaliseCompanyName(title.slice(0, colon)) : "";
-  const own = prefix !== "" && e.securities.some((s) => normaliseCompanyName(s.name) === prefix || s.ticker.toLowerCase() === prefix);
-  return (own ? title.slice(colon + 1) : title).trim().toLowerCase().replace(/\s+/g, " ");
+  return withoutOwnName(e.title.trim(), e.securities).trim().toLowerCase().replace(/\s+/g, " ");
 }
 
 const unread = (title: string) => /notice not read:/i.test(title);

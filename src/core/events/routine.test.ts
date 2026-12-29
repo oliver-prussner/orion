@@ -33,6 +33,10 @@ describe("readableTitle", () => {
     expect(readableTitle(e)).toBe("Form 4: Madeup Anna J (director) bought 1,000 shares");
     expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("Form 4: McMade Anna (CEO) sold");
     expect(readableTitle({ title: "CSL enters an agreement", details: {} })).toBe("CSL enters an agreement");
+    const own = { title: "Made-up Mining Limited: Class Action", details: {}, securities: [sec] };
+    expect(readableTitle(own)).toBe("Class Action");
+    expect(readableTitle({ ...own, securities: [sec, { ...sec, id: "s2", name: "OTHER LTD", ticker: "OTH" }] })).toBe(own.title);
+    expect(readableTitle({ ...own, title: "Update: Class Action" })).toBe("Update: Class Action");
   });
 });
 

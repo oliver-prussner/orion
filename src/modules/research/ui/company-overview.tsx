@@ -30,6 +30,8 @@ type Db = ReturnType<typeof getDb>;
 /** A close older than this is not shown as today's price. */
 const PRICE_DAYS = 14;
 const NEWS_SHOWN = 4;
+/** A longer name is set smaller on a phone, where the price beside it leaves room for about 14 letters a line. */
+const LONG_NAME = 20;
 const NEWS_KINDS: ReadonlySet<TimelineKind> = new Set(["event", "price", "insider_trade", "promise"]);
 
 async function recentCloses(db: Db, securityId: string, today: PlainDate) {
@@ -63,7 +65,7 @@ export async function CompanyHeader({
       <BackLink href="/research" label="Companies" />
       <div className="flex items-start justify-between gap-4">
       <div className="min-w-0">
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
+        <h1 className={`${name.length > LONG_NAME ? "text-[1.375rem]" : "text-[1.6875rem]"} leading-tight font-bold tracking-tight sm:text-[1.6875rem]`}>
           <CompanyGlide id={security.id} part="name" text={name} />
         </h1>
         <p className="mt-1 text-[0.9375rem] text-muted">
@@ -122,7 +124,7 @@ export async function CompanyOverview({
     loadProposedScores(db, userId, securityId, today),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
-  const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind));
+  const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind) && !i.routine);
   const scores = [
     ["Quality", quality[0], proposed.quality],
     ["Opportunity", opportunity[0], proposed.opportunity],

@@ -23,9 +23,9 @@ export const MANUAL_SOURCE = "manual";
 const SOURCE_NAMES: Record<string, string> = {
   "sec-edgar": "SEC EDGAR",
   "asic-short-selling": "ASIC short position reports",
-  "financial-filings": "ASX announcement (via FinancialFilings)",
+  "financial-filings": "ASX, via FinancialFilings",
   "rba-cash-rate": "Reserve Bank of Australia",
-  "asx-notices": "ASX notice (via FinancialFilings), read by Orion",
+  "asx-notices": "ASX, via FinancialFilings, read by Orion",
   "sec-wording": "SEC EDGAR, compared by Orion:",
   austender: "AusTender, Commonwealth of Australia (CC BY 3.0 AU)",
   usaspending: "USAspending.gov",
