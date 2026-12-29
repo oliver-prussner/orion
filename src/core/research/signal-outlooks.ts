@@ -61,6 +61,9 @@ function ownResults(records: readonly SignalKindRecord[]): Map<string, Map<Outlo
   return out;
 }
 
+/** The monthly figures hold share counts as filed, some in thousands or millions (D-149); fewer shares than this is most likely one of those. */
+const FEWEST_SHARES = 1_000_000;
+
 /**
  * How big each US company with a waiting signal is: the diluted shares of its
  * last annual report, after any split since, at its last stored close. A
@@ -79,7 +82,7 @@ async function companySizes(db: Database, waiting: readonly SignalWithoutOutlook
   for (const w of us) {
     const count = shares.get(secTicker(w.ticker));
     const last = [...(facts.closes.get(w.securityId) ?? [])].sort((a, b) => compareDates(b.date, a.date))[0];
-    if (!count || !last || last.currency !== "USD") continue;
+    if (!count || count.value.lessThan(FEWEST_SHARES) || !last || last.currency !== "USD") continue;
     const splits = (facts.splits.get(w.securityId) ?? []).filter((s) => compareDates(s.exDate, count.periodEnd) > 0 && compareDates(s.exDate, last.date) <= 0);
     const now = splits.reduce((n, s) => n.times(s.to).dividedBy(s.from), count.value);
     out.set(w.securityId, sizeBand(now.times(last.close)));
