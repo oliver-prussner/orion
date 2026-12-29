@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
@@ -58,6 +59,29 @@ function runner(options: { anyDay?: boolean; callsPerRun?: number } = {}) {
 }
 
 describe("sync-corporate-actions job", () => {
+  it("also reads splits for an untraded company whose price jumped with nothing to explain it, after the traded ones (D-119)", async () => {
+    const quality = dataQualityRepository(db);
+    const jump = { securityId: ids.get("WAT")!, check: "price_jump" as const, subjectDate: plainDate("2020-08-31"), detail: "Made up" };
+    await quality.reconcile(ids.get("WAT")!, [jump], new Date());
+    const t = runner();
+    const { job } = await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/div/HLD.AU", "/api/splits/HLD.AU", "/api/div/WAT.AU", "/api/splits/WAT.AU"]);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ results: { "WAT.AU": { status: "stored", from: "2020-08-24" } } });
+    const actions = await corporateActionsRepository(db).listForSecurities([ids.get("WAT")!]);
+    expect(actions.filter((a) => a.type === "split").map((a) => a.exDate)).toEqual(["2020-08-31"]);
+    // Nobody owns it, so its dividends are not said to be fully read.
+    expect(await corporateActionsRepository(db).checkedAmong([ids.get("WAT")!])).toEqual(new Set());
+    await quality.reconcile(ids.get("WAT")!, [], new Date());
+    expect((await corporateActionsRepository(db).syncTargets("eodhd")).map((x) => x.ticker)).toEqual(["HLD"]);
+  });
+
+  it("includes shares received in a takeover, from that day", async () => {
+    const [account] = await portfolioRepository(db, ALICE).listAccounts();
+    await portfolioRepository(db, ALICE).addTransaction({ accountId: account!.id, type: "takeover", tradeDate: "2026-06-01", currency: "AUD", fees: "0", securityId: ids.get("HLD")!, relatedSecurityId: ids.get("WAT")!, quantity: "1", relatedQuantity: "2" });
+    expect((await corporateActionsRepository(db).syncTargets("eodhd")).map((t) => [t.ticker, t.firstTradeDate, t.traded])).toEqual([["HLD", "2025-01-02", true], ["WAT", "2026-06-01", true]]);
+  });
+
   it("runs on Sundays only, for traded securities, and stores dividends within the range", async () => {
     expect(isSunday(plainDate("2026-12-13"))).toBe(true);
     const t = runner();
