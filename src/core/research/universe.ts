@@ -55,7 +55,7 @@ export function universeDataSetConcepts(): { metric: StandardLineCode; tag: stri
 const REVENUE_HISTORY = UNIVERSE_CONCEPTS.filter((c) => c.metric === "revenue");
 
 /** Interest a company paid or owed, under any tag. Read only to tell "no borrowings" from "borrowings not found" (D-147). */
-const INTEREST: UniverseConcept = { metric: "interest_expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "InterestPaidNet", "InterestPaid"], instant: false };
+export const INTEREST: UniverseConcept = { metric: "interest_expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "InterestPaidNet", "InterestPaid"], instant: false };
 /** Interest up to this share of total assets is the fee for a facility nobody has drawn on. */
 const NO_DEBT_INTEREST_TO_ASSETS = "0.001";
 
