@@ -1,7 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
-import { toDecimal } from "@/core/finance";
-import { ideasRepository } from "@/core/db/repositories/ideas";
+import { dateInTimeZone, plainDate, toDecimal } from "@/core/finance";
+import { ideasRepository, lastDiscoveryDay } from "@/core/db/repositories/ideas";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository, type NewUniverseFigure } from "@/core/db/repositories/universe";
 import { allUserIds } from "@/core/db/repositories/users";
@@ -86,8 +86,10 @@ beforeAll(async () => {
   await watchlistsRepository(db, ALICE).addItem({ watchlistId: list.id, securityId: second.id });
 });
 
-const handler = (inflectionCandidates = 10) =>
+const handler = (inflectionCandidates = 10, anyDay = false) =>
   rankUniverseHandler({
+    anyDay,
+    lastFoundOn: () => lastDiscoveryDay(db),
     inflectionCandidates,
     universe: universeRepository(db),
     users: () => allUserIds(db),
@@ -99,13 +101,25 @@ const handler = (inflectionCandidates = 10) =>
   });
 
 describe("rank-universe", () => {
-  it("waits for the first Saturday of the month", async () => {
-    expect(await handler()(ctx("2026-12-06"))).toMatchObject({ skipped: expect.stringContaining("first Saturday") });
+  it("runs monthly once it has found someone, and not twice within three weeks", async () => {
+    const after = (last: string) => rankUniverseHandler({
+      lastFoundOn: async () => plainDate(last),
+      universe: universeRepository(db),
+      users: async () => [],
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+    });
+    expect(await after("2026-11-07")(ctx("2026-12-06"))).toMatchObject({ skipped: expect.stringContaining("first Saturday") });
+    // A first run on 30 December is not followed by another batch on Saturday 2 January, but February's goes ahead.
+    expect(await after("2026-12-30")(ctx("2027-01-02"))).toMatchObject({ skipped: expect.stringContaining("2026-12-30") });
+    expect(await after("2026-12-30")(ctx("2027-02-06"))).toMatchObject({ listed: 2 });
   });
 
   it("fails, so it is retried, when no pre-screened company has a ticker", async () => {
     const real = universeRepository(db);
     const noTickers = rankUniverseHandler({
+      lastFoundOn: () => lastDiscoveryDay(db),
       universe: { figures: real.figures, companies: async () => (await real.companies()).map((c) => ({ ...c, ticker: null, exchange: null })) },
       users: async () => [],
       ideasFor: (userId) => ideasRepository(db, userId),
@@ -118,6 +132,7 @@ describe("rank-universe", () => {
   it("leaves the inflection screen off by default (D-050 backtest)", async () => {
     let lookups = 0;
     const off = rankUniverseHandler({
+      lastFoundOn: () => lastDiscoveryDay(db),
       universe: universeRepository(db),
       // No users, so this run records nothing and the next test starts clean.
       users: async () => [],
@@ -133,6 +148,19 @@ describe("rank-universe", () => {
     expect(await off(ctx("2026-12-05"))).toMatchObject({ turning: 1, recorded: 0 });
     expect(lookups).toBe(0);
     expect(INFLECTION_CANDIDATES).toBe(0);
+  });
+
+  it("does not wait for a Saturday while it has never found anyone", async () => {
+    expect(await lastDiscoveryDay(db)).toBeNull();
+    const first = rankUniverseHandler({
+      lastFoundOn: () => lastDiscoveryDay(db),
+      universe: universeRepository(db),
+      users: async () => [],
+      ideasFor: (userId) => ideasRepository(db, userId),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+    });
+    expect(await first(ctx("2026-12-01"))).toMatchObject({ day: "2026-12-01", listed: 2 });
   });
 
   it("opens the best listed companies each user does not follow as spotted ideas, once per figures year", async () => {
@@ -155,7 +183,8 @@ describe("rank-universe", () => {
     const [signal] = (await ideasRepository(db, BOB).signals()).filter((s) => s.summary.includes("Ranked 1 of 2"));
     expect(signal).toMatchObject({ kind: "discovery_prescreen", direction: "opportunity", reference: "prescreen:CY2025" });
 
+    expect(await lastDiscoveryDay(db)).toBe(dateInTimeZone(new Date(), "Australia/Sydney"));
     // A second run in the same figures year adds nothing.
-    expect(await handler()(ctx("2026-12-05"))).toMatchObject({ recorded: 0, opened: 0 });
+    expect(await handler(10, true)(ctx("2026-12-05"))).toMatchObject({ recorded: 0, opened: 0 });
   });
 });
