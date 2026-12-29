@@ -2,11 +2,12 @@ import { companyHref } from "@/lib/company-links";
 import type { DailyDigest } from "@/core/automations";
 import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, type PlainDate, type ReportedAction } from "@/core/finance";
+import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
 
-/** A close older than this many days (weekends and holidays included) is flagged as stale. */
-export const STALE_PRICE_DAYS = 5;
+/** The market whose trading days a holding's price follows: Orion holds ASX (AUD) and US (USD) shares. */
+const marketOf = (security: SecurityRow | undefined) => (security?.currency === "USD" ? "NYSE" : "ASX");
 
 /** What ollie is asked to do. "Check" rows are about Orion's own data and jobs. */
 export type AttentionTag = "Decide" | "Fix" | "Read" | "Update" | "Check";
@@ -50,7 +51,7 @@ export function attentionItems(snapshot: PortfolioSnapshot): AttentionItem[] {
   for (const a of snapshot.accounts) {
     for (const h of a.valuation?.holdings ?? []) {
       if (h.price === null) missing.add(h.securityId);
-      else if (daysBetween(h.price.date, snapshot.asOf) > STALE_PRICE_DAYS) stale.set(h.securityId, h.price.date);
+      else if (closesMissed(marketOf(snapshot.securities.get(h.securityId)), h.price.date, snapshot.asOf) >= STALE_AFTER_CLOSES) stale.set(h.securityId, h.price.date);
     }
   }
   const tickers = (ids: Iterable<string>) => [...ids].map((id) => label(snapshot.securities, id)).sort();

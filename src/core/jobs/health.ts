@@ -1,4 +1,5 @@
 import { dateInTimeZone, daysBetween, type PlainDate } from "@/core/finance";
+import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 
 /**
  * Job health and data freshness. A scheduled job can fail every morning
@@ -12,8 +13,6 @@ import { dateInTimeZone, daysBetween, type PlainDate } from "@/core/finance";
 export const FAILURES_IN_A_ROW = 2;
 /** A scheduled job with no success for this many hours is flagged as overdue (it runs daily). */
 export const OVERDUE_HOURS = 48;
-/** Reference data whose latest date is more than this many days old is flagged (weekends and holidays included). */
-export const SOURCE_STALE_DAYS = 5;
 /** Days of job history read for the check. */
 export const HISTORY_DAYS = 14;
 /** Dates are counted in Sydney, where the scheduler's day starts. */
@@ -176,7 +175,8 @@ export function jobHealth(input: JobHealthInput): JobHealth {
         continue;
       }
       const age = daysBetween(source.latestDate as PlainDate, today);
-      if (age > SOURCE_STALE_DAYS) {
+      // Prices and the RBA's rates both skip Sydney's weekends and public holidays.
+      if (closesMissed("ASX", source.latestDate as PlainDate, today) >= STALE_AFTER_CLOSES) {
         problems.push({
           kind: "source-stale",
           subject: source.name,

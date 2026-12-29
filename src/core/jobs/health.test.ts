@@ -60,6 +60,15 @@ describe("jobHealth", () => {
     );
   });
 
+  it("does not call data out of date after a run of public holidays", () => {
+    // 09:00 on Wednesday 30 Dec 2026, Sydney: nothing to read on 25 and 28 Dec, and Tuesday's data comes this morning.
+    const at = new Date("2026-12-29T22:00:00Z");
+    const ok = run("sync-fx", "succeeded", "2026-12-28T22:00:00Z");
+    const check = (latestDate: string) => jobHealth({ scheduled: ["sync-fx"], runs: [ok], outcomes: [outcome("sync-fx", "2026-12-28T22:00:00Z")], sources: [{ name: "Exchange rates (RBA)", latestDate }], now: at }).problems.map((p) => p.kind);
+    expect(check("2026-12-24")).toEqual([]);
+    expect(check("2026-12-22")).toEqual(["source-stale"]);
+  });
+
   it("does not flag a single failure", () => {
     const h = jobHealth({
       scheduled: ["sync-fx"],

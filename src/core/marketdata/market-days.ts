@@ -1,4 +1,4 @@
-import { addDays, dateFromParts, dateParts, type PlainDate } from "@/core/finance";
+import { addDays, dateFromParts, dateParts, isBefore, type PlainDate } from "@/core/finance";
 
 /**
  * Days the share markets Orion prices are closed, worked out from the
@@ -73,6 +73,20 @@ export function isMarketOpen(exchangeCode: string, day: PlainDate): boolean {
   if (isWeekend(day)) return false;
   return !HOLIDAYS[exchangeCode]?.(dateParts(day).year).has(day);
 }
+
+/**
+ * How many daily closes are missing between the last one stored and `today`:
+ * the days the exchange traded after `latest`, up to yesterday. Today's own
+ * close is not counted, and a morning before the price job has run counts one.
+ */
+export function closesMissed(exchangeCode: string, latest: PlainDate, today: PlainDate): number {
+  let missed = 0;
+  for (let d = addDays(latest, 1); isBefore(d, today); d = addDays(d, 1)) if (isMarketOpen(exchangeCode, d)) missed++;
+  return missed;
+}
+
+/** Three closes missed in a row means a price has stopped updating; fewer is a run that was late or cut short. */
+export const STALE_AFTER_CLOSES = 3;
 
 /** The exchange's last trading day before `day`: the newest close that can exist on that day's morning. */
 export function lastTradingDayBefore(day: PlainDate, exchangeCode: string): PlainDate {
