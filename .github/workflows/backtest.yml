@@ -78,7 +78,7 @@ jobs:
         env:
           RUN_SEARCH_REHEARSAL: "1"
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: npx vitest run scripts/backtest/search-rehearsal.test.ts --reporter=verbose
+        run: npx vitest run scripts/backtest/search-rehearsal.test.ts scripts/backtest/search-tools.test.ts --reporter=verbose
 
   returns:
     # Share returns (D-048): paced to the free Tiingo plan, prices kept in memory only (never cached or uploaded: the repository is public).

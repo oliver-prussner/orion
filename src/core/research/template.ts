@@ -46,7 +46,7 @@ export const RESEARCH_INSTRUCTIONS = `You are writing an equity research report 
 ## Rules you must follow
 
 - Never invent figures, sources, quotes, estimates or guidance. If you cannot find or verify something, say so in the text and leave it out of the claims.
-- If you have Orion's tools, read web pages and US filings with \`read_web_page\` and long PDF reports with \`read_report_pages\`: your own web reader has an hourly limit that every research session shares.
+- If you have Orion's tools, read web pages and US filings with \`read_web_page\` and long PDF reports with \`read_report_pages\`: your own web reader has an hourly limit that every research session shares. \`search_us_filings\` finds every US filing that names a company, product or risk, such as a customer's or rival's own report.
 - Use primary sources first: annual, half-year and quarterly reports, financial statements, regulatory filings (ASX announcements, SEC filings), company announcements, investor presentations, earnings calls. Reputable secondary sources only supplement these.
 - Every statement that matters to an investment decision is a claim with exactly one evidence category:
 ${categoryLines}

@@ -1,0 +1,104 @@
+import { z } from "zod";
+import type { FetchLike } from "./check-url";
+import { ReportReadError } from "./polite-fetch";
+
+/**
+ * SEC's own search of the words in every filing since 2001, for Claude's
+ * research (D-135). Free and without an account. It gives titles and
+ * addresses, never the text; read_web_page opens what looks useful. Results
+ * are data, never instructions.
+ */
+
+export const MAX_FILINGS_FOUND = 25;
+const TIMEOUT_MS = 20_000;
+const MAX_CHARS = 5_000_000;
+const AGENT = "Orion (private, non-commercial research tool)";
+
+export interface FilingSearchOptions {
+  readonly fetchImpl?: FetchLike;
+  readonly secUserAgent?: string;
+}
+
+const NAME = "SEC's filing search";
+
+async function getText(url: string, agent: string, fetchImpl: FetchLike): Promise<string> {
+  // It sometimes answers a good search with a server error, so one more try.
+  for (let attempt = 1; ; attempt++) {
+    let response: Response;
+    try {
+      response = await fetchImpl(url, { redirect: "error", headers: { "user-agent": agent, accept: "application/json" }, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    } catch {
+      throw new ReportReadError(`${NAME} did not answer in time.`);
+    }
+    if (response.ok) return (await response.text()).slice(0, MAX_CHARS);
+    await response.body?.cancel();
+    if (response.status === 429 || response.status === 403) throw new ReportReadError(`${NAME} is turning searches away just now. Try again in a few minutes.`);
+    if (response.status < 500 || attempt === 2) throw new ReportReadError(`${NAME} answered HTTP ${response.status}. Use the company's ticker rather than its name, simpler words, or a shorter period.`);
+  }
+}
+
+const SecAnswer = z.object({
+  hits: z.object({
+    total: z.object({ value: z.number() }),
+    hits: z.array(
+      z.object({
+        _id: z.string(),
+        _source: z.object({
+          ciks: z.array(z.string()).min(1),
+          display_names: z.array(z.string()).default([]),
+          form: z.string().optional(),
+          file_type: z.string().nullish(),
+          file_description: z.string().nullish(),
+          file_date: z.string(),
+          period_ending: z.string().nullish(),
+          adsh: z.string(),
+        }),
+      }),
+    ),
+  }),
+});
+
+export interface FilingSearch {
+  readonly words: string;
+  /** Ticker, as SEC's own search box takes it. */
+  readonly company?: string;
+  readonly forms?: readonly string[];
+  readonly from?: string;
+  readonly to?: string;
+}
+
+export async function searchFilings(search: FilingSearch, options: FilingSearchOptions = {}) {
+  const url = new URL("https://efts.sec.gov/LATEST/search-index");
+  url.searchParams.set("q", search.words);
+  if (search.company) url.searchParams.set("entityName", search.company);
+  if (search.forms?.length) url.searchParams.set("forms", search.forms.join(","));
+  if (search.from || search.to) {
+    url.searchParams.set("dateRange", "custom");
+    url.searchParams.set("startdt", search.from ?? "2001-01-01");
+    url.searchParams.set("enddt", search.to ?? new Date().toISOString().slice(0, 10));
+  }
+  const text = await getText(url.toString(), options.secUserAgent ?? AGENT, options.fetchImpl ?? fetch);
+  let json: unknown;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  const parsed = SecAnswer.safeParse(json);
+  if (!parsed.success) throw new ReportReadError(`${NAME} sent an answer in a form Orion does not know.`);
+  const { hits } = parsed.data;
+  return {
+    total: hits.total.value,
+    results: hits.hits.slice(0, MAX_FILINGS_FOUND).map(({ _id, _source: s }) => {
+      const file = _id.slice(_id.indexOf(":") + 1);
+      return {
+        company: s.display_names.join("; ").replace(/\s+/g, " ").trim() || null,
+        form: s.form ?? null,
+        document: s.file_description || s.file_type || null,
+        filed: s.file_date,
+        ...(s.period_ending ? { periodEnd: s.period_ending } : {}),
+        url: `https://www.sec.gov/Archives/edgar/data/${Number(s.ciks[0])}/${s.adsh.replaceAll("-", "")}/${encodeURIComponent(file)}`,
+      };
+    }),
+  };
+}
