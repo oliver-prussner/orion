@@ -13,6 +13,7 @@ import { ValuationError } from "./errors";
  *   its required return), and zero for bear (method 2, D-034: a bear outcome is
  *   not assumed to keep earning the required return); and
  * - the price reaches that value by the end of the horizon.
+ * - a value per share below zero is a share worth nothing (D-100).
  * The expected wealth multiple is the probability-weighted value at h over
  * today's price; the annual return is its h-th root minus 1. The shorter the
  * horizon, the more the answer depends on the market closing the gap quickly,
@@ -38,6 +39,11 @@ export interface HorizonReturn {
 
 export const EXPECTED_RETURN_HORIZONS = [1, 3, 5] as const;
 
+/** Shareholders can lose no more than they paid, so a value below zero is a share worth nothing (D-100). */
+export function worthToHolder(valuePerShare: DecimalInput): Decimal {
+  return Decimal.max(toDecimal(valuePerShare), 0);
+}
+
 export function expectedReturns(outcomes: readonly ScenarioOutcome[], price: DecimalInput, horizons: readonly number[] = EXPECTED_RETURN_HORIZONS): HorizonReturn[] {
   const p = toDecimal(price);
   if (!p.greaterThan(0)) throw new ValuationError("Price must be above zero.");
@@ -46,13 +52,12 @@ export function expectedReturns(outcomes: readonly ScenarioOutcome[], price: Dec
   if (probabilities.some((q) => q.isNegative())) throw new ValuationError("Scenario probabilities cannot be negative.");
   if (!probabilities.reduce((s, q) => s.plus(q), toDecimal(0)).equals(1)) throw new ValuationError("Scenario probabilities must add up to 100%.");
   for (const o of outcomes) {
-    if (toDecimal(o.valuePerShare).isNegative()) throw new ValuationError("A scenario value per share below zero cannot be held as a share price.");
     if (!toDecimal(o.growthRate).greaterThan(-1)) throw new ValuationError("Growth rates must be above -100%.");
   }
   return horizons.map((years) => {
     if (!Number.isInteger(years) || years < 1 || years > 30) throw new ValuationError("Horizons are whole years from 1 to 30.");
     const expectedValue = outcomes.reduce(
-      (sum, o, i) => sum.plus(toDecimal(o.valuePerShare).times(toDecimal(1).plus(toDecimal(o.growthRate)).pow(years)).times(probabilities[i]!)),
+      (sum, o, i) => sum.plus(worthToHolder(o.valuePerShare).times(toDecimal(1).plus(toDecimal(o.growthRate)).pow(years)).times(probabilities[i]!)),
       toDecimal(0),
     );
     const multiple = expectedValue.dividedBy(p);
@@ -73,8 +78,7 @@ export interface DownsideToUpside {
 export function downsideToUpside(bearValue: DecimalInput, bullValue: DecimalInput, price: DecimalInput): DownsideToUpside {
   const p = toDecimal(price);
   if (!p.greaterThan(0)) throw new ValuationError("Price must be above zero.");
-  // Shareholders can lose no more than they paid, so a bear value below zero is a share worth nothing.
-  const bear = Decimal.max(toDecimal(bearValue), 0);
+  const bear = worthToHolder(bearValue);
   const bull = toDecimal(bullValue);
   const downside = bear.lessThan(p) ? p.minus(bear).dividedBy(p) : toDecimal(0);
   const upside = bull.greaterThan(p) ? bull.minus(p).dividedBy(p) : toDecimal(0);

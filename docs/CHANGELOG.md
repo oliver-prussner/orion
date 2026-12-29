@@ -4,6 +4,8 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Today shows the best new finds under Orion's picks, with their draft scores, and Discover says how many companies Claude researched; both had said nothing was found. A company ollie neither owns nor watches can be put on a watchlist from its own page (`watch-form.tsx`).
+- 2026-12-29 EBITDA adds back write-downs of assets, so net debt to EBITDA has a figure in a year of heavy write-downs (D-101).
+- 2026-12-29 A valuation whose worst case is below zero now gets expected returns and a full opportunity score, counting such a share as worth nothing (D-100).
 - 2026-12-29 What a score would rest on once saved, and draft scores, now count everything waiting for ollie: copied accounts, valuation, research and case against, not only the score proposal (D-099).
 - 2026-12-29 Term deposits and short-term investments count as cash in net debt, working capital, return on invested capital and the cash a new valuation starts from (D-098). They are read from printed labels in stored accounts and from SEC tags for US companies, which are read once more by the next daily job.
 - 2026-12-29 A company whose work is all drafts reads the same on every tab: Scores shows the draft score part by part with Claude's reasons, Value shows what it is worth, and one link on the overview leads to accepting it (D-096). A saved score says what a waiting draft would make it.

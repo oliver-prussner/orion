@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { daysBetween, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
+import { ebitda as ebitdaOf, isImpairment } from "./ebitda";
 import { isShortTermInvestment, liquidFunds } from "./liquid-funds";
 import { capitalSpending as capitalSpendingOf, isOtherCapitalSpending } from "./cash-flow";
 import type { PeriodLength, StandardLineCode } from "./statement-lines";
@@ -66,11 +67,12 @@ export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decima
  * for software, mines and other lasting assets that were stored only as printed
  * are added up into other_capital_expenditure (D-095), unless a line carries
  * that code: then whoever copied the report has decided. Term deposits and
- * short-term investments are read the same way (D-098).
+ * short-term investments are read the same way (D-098), and so are write-downs of assets (D-101).
  */
 export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
   const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
   const deposits = new Map<string, Decimal>();
+  const writeDowns = new Map<string, { income?: Decimal; cash_flow?: Decimal }>();
   for (const s of statements) {
     const key = `${s.periodLength}:${s.periodEnd}`;
     const period = byKey.get(key) ?? { fiscalPeriod: s.fiscalPeriod, periodEnd: s.periodEnd, periodLength: s.periodLength, currency: s.currency, lines: {} };
@@ -81,6 +83,10 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
     for (const li of s.lineItems) {
       if (li.code === null) {
         if (readsDeposits && li.label && isShortTermInvestment(li.label)) deposits.set(key, (deposits.get(key) ?? toDecimal(0)).plus(li.value.times(s.unit)));
+        if (s.type !== "balance_sheet" && li.label && isImpairment(li.label)) {
+          const seen = writeDowns.get(key) ?? {};
+          writeDowns.set(key, { ...seen, [s.type]: (seen[s.type] ?? toDecimal(0)).plus(li.value.abs().times(s.unit)) });
+        }
         if (readsLabels && li.label && isOtherCapitalSpending(li.label)) {
           period.lines.other_capital_expenditure = (period.lines.other_capital_expenditure ?? toDecimal(0)).plus(li.value.abs().times(s.unit));
         }
@@ -95,6 +101,11 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
     // More than current assets can hold beside the cash means part of it is not short-term, so none is counted.
     if (lines.short_term_investments || !lines.cash || !lines.current_assets || amount.isNegative() || lines.cash.plus(amount).greaterThan(lines.current_assets)) continue;
     lines.short_term_investments = amount;
+  }
+  for (const [key, seen] of writeDowns) {
+    // Both statements can print the same write-down; the cash flow statement adds back all of it.
+    const { lines } = byKey.get(key)!;
+    lines.impairment ??= seen.cash_flow ?? seen.income;
   }
   return [...byKey.values()].map((p): ReportedPeriod => {
     const ebit = p.lines.operating_income ? null : workedOutOperatingIncome(p.lines);
@@ -136,6 +147,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   revenue: "Revenue",
   cost_of_revenue: "Cost of revenue",
   operating_income: "Operating income",
+  impairment: "Write-downs of assets",
   interest_expense: "Interest expense",
   interest_income: "Interest income",
   investment_gains: "Gains and losses outside operations",
@@ -225,7 +237,11 @@ const capitalSpending = (p: ReportedPeriod): Decimal => {
   return spending;
 };
 const freeCashFlow = (p: ReportedPeriod): Decimal => line(p, "operating_cash_flow").minus(capitalSpending(p));
-const ebitda = (p: ReportedPeriod) => line(p, "operating_income").plus(line(p, "depreciation_amortization"));
+const ebitda = (p: ReportedPeriod): Decimal => {
+  line(p, "operating_income");
+  line(p, "depreciation_amortization");
+  return ebitdaOf(p.lines)!;
+};
 
 const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Outcome })[] = [
   { code: "revenue_growth", label: "Revenue growth", measure: "ratio", definition: "Revenue / prior-year revenue - 1.", compute: (c) => {
@@ -240,7 +256,7 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
   { code: "net_margin", label: "Net margin", measure: "ratio", definition: "Net income attributable to shareholders / revenue.", compute: ({ current: p }) =>
     divide(line(p, "net_income"), line(p, "revenue"), "Revenue") },
   { code: "effective_tax_rate", label: "Effective tax rate", measure: "ratio", definition: "Income tax expense / profit before tax (only when profit before tax is positive).", compute: ({ current: p }) => taxRate(p) },
-  { code: "ebitda", label: "EBITDA", measure: "money", definition: "Operating income + depreciation and amortisation.", compute: ({ current: p }) => ebitda(p) },
+  { code: "ebitda", label: "EBITDA", measure: "money", definition: "Operating income + depreciation, amortisation and write-downs of assets.", compute: ({ current: p }) => ebitda(p) },
   { code: "free_cash_flow", label: "Free cash flow", measure: "money", definition: "Operating cash flow - capital expenditure, including payments for software, capitalised development and mines.", compute: ({ current: p }) => freeCashFlow(p) },
   { code: "fcf_margin", label: "Free cash flow margin", measure: "ratio", definition: "Free cash flow / revenue.", compute: ({ current: p }) =>
     divide(freeCashFlow(p), line(p, "revenue"), "Revenue") },

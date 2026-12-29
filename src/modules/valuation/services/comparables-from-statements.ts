@@ -1,4 +1,4 @@
-import { freeCashFlow, liquidFunds, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
+import { ebitda, freeCashFlow, liquidFunds, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
 import type { ComparablesCompanyInput, ComparablesInputs } from "@/core/valuation/comparables-inputs";
 
 /**
@@ -27,7 +27,6 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
   const l = latest.lines;
   if (!l.diluted_shares || !l.diluted_shares.greaterThan(0)) return { ok: false, reason: `No share count in the ${latest.fiscalPeriod} statements.` };
   const zero = toDecimal(0);
-  const ebitda = l.operating_income && l.depreciation_amortization ? l.operating_income.plus(l.depreciation_amortization) : null;
   const fcf = freeCashFlow(l);
   const providers = [...new Set(annual.filter((s) => s.periodEnd === latest.periodEnd).map((s) => s.provider).filter(Boolean))];
   return {
@@ -44,7 +43,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
       debt: (l.current_debt ?? zero).plus(l.long_term_debt ?? zero).toString(),
       cash: (liquidFunds(l) ?? zero).toString(),
       revenue: str(l.revenue),
-      ebitda: str(ebitda),
+      ebitda: str(ebitda(l)),
       ebit: str(l.operating_income),
       netIncome: str(l.net_income),
       bookEquity: str(l.shareholders_equity),

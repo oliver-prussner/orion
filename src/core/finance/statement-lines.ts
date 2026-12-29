@@ -27,6 +27,7 @@ export const STANDARD_LINES = [
   { code: "revenue", statement: "income", label: "Revenue", measure: "money", definition: "Revenue from customers, net of sales taxes collected." },
   { code: "cost_of_revenue", statement: "income", label: "Cost of revenue", measure: "money", definition: "Direct cost of goods and services sold (positive)." },
   { code: "operating_income", statement: "income", label: "Operating income (EBIT)", measure: "money", definition: "Profit from operations before interest and tax." },
+  { code: "impairment", statement: "income", label: "Write-downs of assets (impairment)", measure: "money", definition: "Write-downs of the company's own goodwill, brands, software, plant or mines charged before operating profit (positive). Not customers' unpaid bills, stock, or stakes in other companies." },
   { code: "interest_expense", statement: "income", label: "Interest expense", measure: "money", definition: "Interest on borrowings (positive)." },
   { code: "interest_income", statement: "income", label: "Interest income", measure: "money", definition: "Interest earned on cash and deposits (positive); 0 when the report shows none." },
   { code: "investment_gains", statement: "income", label: "Gains and losses outside operations", measure: "money", definition: "Gains (positive) and losses (negative) included in profit before tax that do not come from running the business: fair value changes and disposals of investments or businesses, and shares of associates' profits; 0 when the report shows none." },

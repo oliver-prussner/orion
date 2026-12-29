@@ -18,6 +18,7 @@ import {
   wacc,
   type DcfInputs,
   type DcfResult,
+  type DecimalInput,
   type ReverseDcfAssumption,
   type ScenarioName,
   type ScenarioSet,
@@ -231,7 +232,7 @@ export interface PriceOutput {
   readonly downsideToUpside?: { readonly downside: string; readonly upside: string; readonly ratio: string | null };
   /** Probability-weighted expected annual returns over 1, 3 and 5 years; only when probabilities were given. */
   readonly expectedReturns?: { readonly years: number; readonly expectedValue: string; readonly annualReturn: string }[];
-  /** Why expected returns could not be worked out, e.g. a scenario value below zero. */
+  /** Why expected returns could not be worked out. */
   readonly expectedReturnsError?: string;
   /** Method of the expected returns (D-034); absent on versions saved with method 1, which grew the bear value too. */
   readonly expectedReturnsMethod?: number;
@@ -239,7 +240,7 @@ export interface PriceOutput {
 
 function expectedReturnsOutput(
   inputs: ValuationInputs,
-  results: Record<ScenarioName, DcfResult>,
+  results: Record<ScenarioName, { readonly valuePerShare: DecimalInput }>,
   price: ReturnType<typeof toDecimal>,
 ): Pick<PriceOutput, "expectedReturns" | "expectedReturnsError" | "expectedReturnsMethod"> {
   if (!inputs.weights) return {};
@@ -253,6 +254,27 @@ function expectedReturnsOutput(
     if (!(error instanceof ValuationError)) throw error;
     return { expectedReturnsError: error.message };
   }
+}
+
+/**
+ * A saved version's outputs as they are read. Versions with a scenario value
+ * below zero were saved without expected returns, and some with a loss of more
+ * than the price; both are worked out again from the saved values, counting
+ * such a share as worth nothing (D-100). What is stored never changes.
+ */
+export function readOutputs(inputs: ValuationInputs, outputs: ValuationOutputs): ValuationOutputs {
+  const { price, scenarios } = outputs;
+  if (!price || !SCENARIO_NAMES.some((n) => toDecimal(scenarios[n].valuePerShare).isNegative())) return outputs;
+  const d = downsideToUpside(scenarios.bear.valuePerShare, scenarios.bull.valuePerShare, price.price);
+  return {
+    ...outputs,
+    price: {
+      ...price,
+      expectedReturnsError: undefined,
+      ...expectedReturnsOutput(inputs, scenarios, toDecimal(price.price)),
+      downsideToUpside: { downside: s(d.downside), upside: s(d.upside), ratio: d.ratio ? s(d.ratio) : null },
+    },
+  };
 }
 
 export type ReverseOutput = { readonly implied: string; readonly entered: string; readonly gap: string; readonly monotonic: boolean } | { readonly error: string };

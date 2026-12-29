@@ -691,3 +691,18 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep a rough count (sends Claude and ollie after evidence that is already there).
 - **Trade-offs:** The company page does a little more work while something waits. Nothing is stored.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-084 and D-096).
+
+## D-100 A case worth less than nothing counts as a share worth nothing
+- **Decision:** Expected yearly returns, the fall to the worst case and the opportunity score count a value per share below zero as zero. Saved versions with such a case are read the same way, worked out from their own saved values; nothing stored changes. The value itself is still shown as it came out, with a caution.
+- **Why:** A company that owes more than it is worth can wipe its shareholders out, but they owe nothing more. Orion refused to work out an expected return for such a company, so 17.5 of its opportunity score's 100 points counted as average. That flattered the riskiest companies.
+- **Alternatives:** Keep refusing (hides the worst cases from the score); use the negative value (a loss no shareholder can make).
+- **Trade-offs:** In practice such a company usually sells new shares cheaply before it fails, which the forecast should show as more shares. The probability-weighted value on the valuation page still includes the negative value.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-034, the same rule risked-project values already follow).
+
+## D-101 EBITDA adds back write-downs of assets
+- **Decision:** EBITDA is operating income plus depreciation, amortisation and write-downs (impairments) of the company's own goodwill, brands, software, plant and mines. They have their own line, `impairment`. Net debt to EBITDA and the EBITDA in comparable companies use it. Operating income, profit, returns on capital and interest cover stay as reported.
+- **Why:** EBITDA is used to judge how much debt a company can carry, and a write-down is not paid in cash. One large company's EBITDA came out negative in a year of heavy write-downs, although its operations brought in billions, so Orion could not say how much debt it carries.
+- **How it is read:** As in D-095, stored accounts are recognised by their printed label, and a line that carries the code decides. When both the income and the cash flow statement print the write-down, it counts once. A line that mixes it with restructuring or depreciation is not used.
+- **Alternatives:** Keep it out (no figure in the years it matters most); take write-downs out of profit and returns too (hides money that was wasted).
+- **Trade-offs:** Write-downs still show a price paid too high; the capital allocation judgement is where that counts. US accounts from the SEC do not get this line, because their depreciation total can already include it. Saved scores move at the next daily refresh.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).

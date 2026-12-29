@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleValuationInputs } from "./example-inputs";
-import { forecastRows, parseValuationInputs, runValuation, valuationInputsSchema, withMedianWeights } from "./inputs";
+import { forecastRows, parseValuationInputs, readOutputs, runValuation, valuationInputsSchema, withMedianWeights } from "./inputs";
 
 const fixed = (s: string, dp = 6) => Number.parseFloat(s).toFixed(dp);
 
@@ -47,12 +47,16 @@ describe("runValuation", () => {
     expect(three!.years).toBe(3);
   });
 
-  it("explains instead of failing when a scenario value is below zero", () => {
+  it("counts a scenario value below zero as a share worth nothing, in versions saved without returns too", () => {
     // Debt 110 instead of 30: the bear equity is negative, the base still positive.
     const bad = runValuation({ ...exampleValuationInputs, debt: "110" });
     expect(Number(bad.scenarios.bear.valuePerShare)).toBeLessThan(0);
-    expect(bad.price!.expectedReturns).toBeUndefined();
-    expect(bad.price!.expectedReturnsError).toMatch(/below zero/);
+    expect(bad.price!.expectedReturns).toHaveLength(3);
+    expect(bad.price!.downsideToUpside!.downside).toBe("1");
+    const saved = { ...bad, price: { ...bad.price!, expectedReturns: undefined, expectedReturnsMethod: undefined, downsideToUpside: { downside: "1.5", upside: "0.1", ratio: "15" }, expectedReturnsError: "An older version's message." } };
+    expect(readOutputs(parseValuationInputs({ ...exampleValuationInputs, debt: "110" }), saved)).toEqual(bad);
+    const fine = runValuation(exampleValuationInputs);
+    expect(readOutputs(parseValuationInputs(exampleValuationInputs), fine)).toBe(fine);
   });
 
   it("requires a reason with a risk tier", () => {
