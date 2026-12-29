@@ -143,6 +143,7 @@ function Phones({ devices, publicKey }: { devices: readonly PushSubscriptionRow[
   return (
     <Section
       title="On your phone"
+      id="on-your-phone"
       action={
         devices.length > 0 &&
         publicKey !== null && (
@@ -174,14 +175,18 @@ function Phones({ devices, publicKey }: { devices: readonly PushSubscriptionRow[
         )}
         {publicKey === null ? (
           <Empty>Push notifications are not set up on the server yet, so alerts only appear here.</Empty>
-        ) : (
-          <Fold summary={devices.length > 0 ? "Add this device" : "Turn on notifications"}>
+        ) : devices.length > 0 ? (
+          <Fold summary="Add this device">
             <EnableNotifications publicKey={publicKey} />
           </Fold>
+        ) : (
+          <div className="card p-4">
+            <EnableNotifications publicKey={publicKey} />
+          </div>
         )}
       </div>
       <p className="mt-2 px-1 text-[0.84375rem] text-muted">
-        Only &ldquo;Act now&rdquo; alerts are sent, at most {WEEKLY_PUSH_CAP} in any seven days: a reason for owning that failed, a takeover, capital raising or guidance change at a company you own, or a price that reached your level.
+        Only &ldquo;Act now&rdquo; alerts are sent, at most {WEEKLY_PUSH_CAP} in any seven days: a reason for owning that failed, a takeover, capital raising or guidance change at a company you own, a price that reached your level, or a company that became one of Orion&apos;s picks.
       </p>
     </Section>
   );

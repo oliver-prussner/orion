@@ -13,6 +13,8 @@ import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type Her
 import { LoadingScreen } from "@/lib/ui/states";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
+import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
+import { vapidConfigFromEnv } from "@/core/notifications/push";
 import { loadWaitFor } from "@/core/research/pick-price";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
@@ -383,8 +385,23 @@ function Picks({ data }: { data: DashboardData }) {
 async function ClosestPicks({ cards, asOf }: { cards: readonly OpportunityCard[]; asOf: DashboardData["asOf"] }) {
   const ctx = await requireUserDb();
   if (!ctx.ok) return null;
-  const { looked, waiting } = await loadWaitFor(ctx.db, ctx.user.id, cards, asOf);
-  return <WaitForLine looked={looked} waiting={waiting} />;
+  const [{ looked, waiting }, devices] = await Promise.all([
+    loadWaitFor(ctx.db, ctx.user.id, cards, asOf),
+    vapidConfigFromEnv() ? pushSubscriptionsRepository(ctx.db, ctx.user.id).list() : null,
+  ]);
+  return (
+    <>
+      <WaitForLine looked={looked} waiting={waiting} />
+      {devices?.length === 0 && (
+        <span className="mt-2 block text-muted">
+          Orion can tell you when one becomes a pick.{" "}
+          <Link className="font-semibold text-accent" href="/automations?show=watching#on-your-phone">
+            Turn on phone alerts
+          </Link>
+        </span>
+      )}
+    </>
+  );
 }
 
 const FOLLOWED_WORDS = { held: "You hold it", watched: "On a watchlist", found: "Found by Orion (not held or watched)" } as const;
