@@ -21,7 +21,7 @@ export function NewsCheckNote({ id, code, note, sourceUrl, coversThrough }: { id
         <button type="submit" name="decision" value="agreed" disabled={pending} className="btn-primary disabled:opacity-60">
           Agree, nothing changes
         </button>
-        <button type="submit" name="decision" value="dismissed" disabled={pending} className="px-1 py-1.5 text-muted underline disabled:opacity-60">
+        <button type="submit" name="decision" value="dismissed" disabled={pending} className="tap px-1 py-1.5 text-muted underline disabled:opacity-60">
           Dismiss this note
         </button>
         {state.status === "error" && (

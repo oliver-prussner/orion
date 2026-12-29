@@ -60,7 +60,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
                 <ResolvePromiseForm id={p.id} statement={p.statement} />
                 <form action={deletePromiseAction}>
                   <input type="hidden" name="id" value={p.id} />
-                  <button type="submit" className="text-xs text-muted underline">
+                  <button type="submit" className="tap text-xs text-muted underline">
                     Delete (entered by mistake)
                   </button>
                 </form>

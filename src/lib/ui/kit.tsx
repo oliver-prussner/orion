@@ -11,7 +11,7 @@ import { Glide, tabGlide, titleGlide } from "./glide";
 /** The screen's name, with where it sits above it and its main action beside it. */
 export function BackLink({ href, label }: { href: string; label: string }) {
   return (
-    <Link href={href} className="-ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
+    <Link href={href} className="tap -ml-1.5 mb-1 inline-flex min-h-8 items-center gap-0.5 text-sm font-semibold text-accent">
       <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
         <path d="M15 5l-7 7 7 7" />
       </svg>

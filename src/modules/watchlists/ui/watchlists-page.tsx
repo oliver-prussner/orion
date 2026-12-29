@@ -204,14 +204,14 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
           <Fold summary="Change or remove companies">
             <ul aria-label="Change or remove" className="divide-y divide-border">
               {rows.map((r) => (
-                <li key={r.itemId} className="flex flex-col gap-2 py-3" aria-label={r.ticker}>
+                <li key={r.itemId} className="flex flex-col gap-3 py-3" aria-label={r.ticker}>
                   <p>
                     <span className="font-semibold">{r.ticker}</span> <span className="text-sm text-muted">Added {shortDate(r.addedOn, today)}</span>
                   </p>
                   <ItemEditForm id={r.itemId} ticker={r.ticker} note={r.note} entryPrice={r.entryPrice} targetPrice={r.targetPrice} />
                   <form action={removeItemAction}>
                     <input type="hidden" name="id" value={r.itemId} />
-                    <button type="submit" className="text-sm text-muted underline hover:text-negative">
+                    <button type="submit" className="tap text-sm text-muted underline hover:text-negative">
                       Remove <span className="sr-only">{r.ticker} </span>from this list
                     </button>
                   </form>
@@ -308,7 +308,7 @@ function Announcements({ listId, events, alerting }: { listId: string; events: W
           {main.length > 0 ? <div className="card px-4 py-1"><AnnouncementList events={main} /></div> : <p className="text-sm text-muted">Only routine notices in that time.</p>}
           {routine.length > 0 && (
             <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-muted">
+              <summary className="flex min-h-11 cursor-pointer items-center text-muted">
                 {routine.length} routine {routine.length === 1 ? "notice" : "notices"} (paperwork, share grants, small short positions)
               </summary>
               <div className="mt-2">
@@ -343,16 +343,16 @@ function SearchResults({ listId, query, results }: { listId: string; query: stri
     );
   }
   return (
-    <ul aria-label="Search results" className="mt-2 flex flex-col gap-1 text-sm">
+    <ul aria-label="Search results" className="mt-2 divide-y divide-border text-sm">
       {results.map((s) => (
-        <li key={s.id} className="flex items-center gap-3">
+        <li key={s.id} className="flex items-center justify-between gap-3">
           <span>
             <span className="font-medium">{s.ticker}</span> <span className="text-muted">{s.exchangeCode}</span> {s.name}
           </span>
           <form action={addSearchResultAction}>
             <input type="hidden" name="watchlistId" value={listId} />
             <input type="hidden" name="securityId" value={s.id} />
-            <button type="submit" className="text-xs underline" aria-label={`Add ${s.ticker}`}>
+            <button type="submit" className="min-h-11 px-3 font-semibold text-accent" aria-label={`Add ${s.ticker}`}>
               Add
             </button>
           </form>

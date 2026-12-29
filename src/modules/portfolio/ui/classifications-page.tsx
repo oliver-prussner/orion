@@ -124,7 +124,7 @@ function SplitList({ tree, companies }: { tree: ClassificationTree; companies: A
           <li key={h.securityId}>
             <details className="text-[0.9375rem]">
               <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3">
-                <span className="min-w-0 truncate">
+                <span className="min-w-0 flex-1 truncate">
                   <span className="font-semibold">{h.ticker}</span> <span className="text-muted">{h.name}</span>
                 </span>
                 <span className="shrink-0 text-right text-[0.84375rem] text-muted">{parts.length > 0 ? parts.map((p) => `${pct(p.weight)}% ${p.category}`).join(", ") : "Sort it"}</span>

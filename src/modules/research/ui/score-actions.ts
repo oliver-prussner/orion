@@ -6,7 +6,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { dateInTimeZone, OPPORTUNITY_CURRENT, type ScoreTemplate } from "@/core/finance";
-import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
+import { verdictWords } from "@/core/research/opportunity-words";
 import { buildOpportunityScore, loadOpportunityFacts } from "@/core/research/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "@/core/research/quality-score";
 import { refreshAfterQuality, saveScoreDraft } from "../services/save-score-draft";
@@ -138,7 +138,7 @@ export async function scoreOpportunityAction(_prev: JournalState, form: FormData
     revalidatePath("/");
     return {
       status: "ok",
-      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${OPPORTUNITY_ACTION_WORDS[verdict.action]}.`,
+      message: verdict.score === null ? "Saved. Not enough evidence for a score yet." : `Saved: ${verdict.score.toFixed(1)} out of 100, grade ${result.grade}, ${verdictWords(verdict)}.`,
     };
   } catch (error) {
     if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return { status: "error", message: error.message };

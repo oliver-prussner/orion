@@ -186,7 +186,7 @@ function FitTables({ fit, code, amount, suggestedPolicy }: { fit: FitResult; cod
         <Section
           title="Your rules"
           action={
-            <Link href="/portfolio/policy" className="font-semibold text-accent">
+            <Link href="/portfolio/policy" className="tap font-semibold text-accent">
               {suggestedPolicy ? "Review Orion's suggestion" : "Change them"}
             </Link>
           }

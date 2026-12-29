@@ -53,7 +53,7 @@ async function Content() {
       <div className="mt-6">
         <Empty
           action={
-            <Link href="/" className="font-semibold text-accent">
+            <Link href="/" className="tap font-semibold text-accent">
               Back to Today
             </Link>
           }

@@ -99,7 +99,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
               </span>,
               <form key="delete" action={deleteCashFlowReportAction}>
                 <input type="hidden" name="id" value={r.id} />
-                <button type="submit" className="font-sans text-xs underline" aria-label={`Delete the quarter ended ${fullDate(r.quarterEnded)}`}>
+                <button type="submit" className="tap font-sans text-xs underline" aria-label={`Delete the quarter ended ${fullDate(r.quarterEnded)}`}>
                   Delete
                 </button>
               </form>,
