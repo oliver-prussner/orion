@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
@@ -12,7 +13,7 @@ import { addDays, mergeStatements, opportunityVerdict, plainDate, type Opportuni
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { brokenSummary, currentThesisStates } from "@/core/theses/current";
-import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
+import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
 import { MOVING_AVERAGE_DAYS, opportunityFacts, type OpportunityFacts } from "./opportunity-inputs";
 
@@ -62,8 +63,8 @@ export interface OpportunityReading {
   readonly factsAt: (price: Decimal) => OpportunityFacts;
 }
 
-/** Loads everything the measured half and the hard rules need for one security. */
-export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> {
+/** Loads everything the measured half and the hard rules need for one security, once per screen. */
+export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => {
   const prices = pricesRepository(db);
   const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements] = await Promise.all([
     valuationsRepository(db, userId).listVersions(securityId),
@@ -79,11 +80,11 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
   ]);
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
-  const history = companyHistory(mergeStatements(statements));
+  const growthAt = latest?.method === "dcf" ? impliedGrowthReader(latest.inputs, companyHistory(mergeStatements(statements))) : null;
   const priceAt = (close: typeof latestClose) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
   const factsFor = (close: typeof latestClose): OpportunityFacts => {
     const now = priceAt(close);
-    const marketImplied = latest?.method === "dcf" && now ? marketImpliedExpectations(latest.inputs, now.price, now.date, history) : null;
+    const marketImplied = growthAt && now ? growthAt(now.price, now.date) : null;
     return opportunityFacts({ ...measured, latestClose: close, marketImplied });
   };
   const measured = {
@@ -121,4 +122,4 @@ export async function loadOpportunityFacts(db: PortfolioDatabase, userId: string
       quality: quality[0] ?? null,
     },
   };
-}
+});
