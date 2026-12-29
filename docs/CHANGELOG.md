@@ -8,6 +8,8 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 - 2026-12-29 On "Waiting for you", long lists of checked claims show five rows and fold the rest, and claims whose source says otherwise come first. "Accept all" takes more than 1,000 claims, and claims made only in a report or bear case that a newer one replaced no longer wait.
 - 2026-12-29 Accepting a newer report no longer starts from an empty box: "What changed" is filled in with the report's own words when its summary says what it replaces, and can be edited (`proposedChange`).
 - 2026-12-29 "Waiting for you" loads about 30% faster with a slow database: the new companies' cases are read beside the rest, and only a report's summary is read instead of the whole report (`loadCases`, `versionSummary`).
+- 2026-12-29 Comparing your returns with an index fund counts the fund's dividends once Orion has read them, and says "before dividends" until then (D-121).
+- 2026-12-29 Dividends and splits are also read for every company with a forecast, pick or decision to measure, so Orion's track record counts them (D-120).
 - 2026-12-29 Dividends and splits are also read for shares received in a takeover or demerger, not only for shares bought.
 - 2026-12-29 When a share price jumps 25% or more with nothing to explain it, Orion looks up on Sunday whether the shares were split, so its track record doesn't count a split as a loss (D-119).
 - 2026-12-29 Shares that came only from a takeover or demerger now count in returns, in "This week" on Today, in the daily portfolio summary and in the check for missing dividends. Their prices were never read there, so Performance said prices were missing and named the company "?" (`eventSecurityIds`).
