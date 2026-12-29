@@ -11,12 +11,12 @@ const LINES = [
 ] as const;
 
 /** Key figures, one column per period as the annual report prints them, to compare before importing. */
-export function PreviewTable({ rows, unitNote }: { rows: readonly PreviewRow[]; unitNote: string }) {
+export function PreviewTable({ rows, unitNote, code }: { rows: readonly PreviewRow[]; unitNote: string; /** Tells tables apart when several wait. */ code?: string }) {
   return (
     <div>
       <p className="mb-2 text-sm text-muted">Compare these with the report ({unitNote}).</p>
       <PhoneTable
-        label="Key figures to compare with the report"
+        label={`Key figures${code ? ` for ${code}` : ""} to compare with the report`}
         columns={[
           "Key figure",
           ...rows.map((r) => (

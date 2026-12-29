@@ -1,6 +1,7 @@
 import { axeBuilder } from "./axe";
 import { expect, test, type Locator } from "@playwright/test";
 import postgres from "postgres";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up securities and prices only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -21,10 +22,8 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
   const stamp = String(Date.now()).slice(-4);
   const [big, small, unpriced] = [`A${stamp}`, `B${stamp}`, `C${stamp}`];
 
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   await buy(account, big, "ALLOC BIG LTD");
   await buy(account, small, "ALLOC SMALL LTD");
   await buy(account, unpriced, "ALLOC UNPRICED LTD");

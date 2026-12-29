@@ -2,6 +2,7 @@ import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and price only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -11,10 +12,8 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   const code = securityCode("X");
 
   // 100 units bought at 10.00.
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const holdingsAccount = page.getByRole("article", { name: new RegExp(name) });
+  const holdingsAccount = await addAccount(page, name);
+  await openByHand(holdingsAccount);
   await holdingsAccount.getByLabel("Type").selectOption("buy");
   await holdingsAccount.getByLabel("Date", { exact: true }).fill("2025-01-02");
   await holdingsAccount.getByLabel("ASX code").fill(code);

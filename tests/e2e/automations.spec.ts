@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
+import { addAccount } from "./trades-form";
 
 /** A rule under Watching, with its buttons unfolded. */
 async function openRule(page: Page, name: string): Promise<Locator> {
@@ -91,9 +92,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
 
 test("set up a daily portfolio summary for an account", async ({ page }) => {
   const name = `Summary ${Date.now()}`;
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
+  await addAccount(page, name);
   await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();
 
   const form = await openNewRule(page);

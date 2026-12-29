@@ -1,15 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("a trade goes on the second tap, not the first", async ({ page }) => {
   const name = `Delete ${Date.now()}`;
   const code = securityCode("DT");
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   await account.getByLabel("Type").selectOption("buy");
   await account.getByLabel("Date", { exact: true }).fill("2026-12-01");
   await account.getByLabel("ASX code").fill(code);

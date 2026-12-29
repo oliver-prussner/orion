@@ -2,6 +2,7 @@ import { fullDate, savedDay } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { ThesisDraft } from "@/core/db/repositories/thesis-drafts";
+import { Topic } from "@/lib/ui/kit";
 import { Approval } from "@/lib/ui/approval";
 import { saveAllThesisDraftsAction } from "./thesis-draft-actions";
 import { ThesisDraftDecision } from "./thesis-draft-form";
@@ -87,12 +88,9 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
 export function SavedTheses({ drafts, labels }: { drafts: readonly ThesisDraft[]; labels: ReadonlyMap<string, string> }) {
   if (drafts.length === 0) return null;
   return (
-    <section aria-labelledby="saved-theses">
-      <h2 id="saved-theses" className="text-lg font-semibold">
-        Reasons you saved this week
-      </h2>
-      <p className="mt-1 text-sm">
-        Done. Orion now tests news and results against{" "}
+    <Topic id="saved-theses" title="Your reasons for owning" answer={`${drafts.length} ${drafts.length === 1 ? "company" : "companies"}, now tested against the news`}>
+      <p className="text-sm">
+        Orion now tests news and results against{" "}
         {drafts.map((d, i) => (
           <span key={d.id}>
             {i > 0 && ", "}
@@ -103,6 +101,6 @@ export function SavedTheses({ drafts, labels }: { drafts: readonly ThesisDraft[]
         ))}
         .
       </p>
-    </section>
+    </Topic>
   );
 }

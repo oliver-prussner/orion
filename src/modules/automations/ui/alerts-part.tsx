@@ -11,12 +11,16 @@ import { alertDoneAction, alertNotDoneAction, dismissAlertAction, markAllReadAct
 
 const LEVEL_ORDER: Record<AlertRow["level"], number> = { act_now: 0, review_today: 1, for_record: 2 };
 /** Read alerts shown before the rest fold away. */
-const READ_SHOWN = 5;
+const READ_SHOWN = 4;
+const ALERTS = "grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2";
 
 /** What Orion found: unread alerts first, the urgent ones at the top (D-041), then the ones already read. */
 export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; tickers: ReadonlyMap<string, string> }) {
   const unread = alerts.filter((a) => !a.readAt).sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
   const read = alerts.filter((a) => a.readAt);
+  const routine = unread.filter((a) => a.level === "for_record");
+  // Routine ones stand aside while something wants a look; alone, they are the list.
+  const shown = routine.length === unread.length ? unread : unread.filter((a) => a.level !== "for_record");
   const row = (a: AlertRow) => <AlertCard key={a.id} alert={a} ticker={a.securityId ? tickers.get(a.securityId) : undefined} />;
   return (
     <div className="flex flex-col gap-7">
@@ -35,20 +39,30 @@ export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; t
         {unread.length === 0 ? (
           <Empty>You&apos;re all caught up. Orion checks every day and puts anything it finds here.</Empty>
         ) : (
-          <ul className="flex flex-col gap-2.5" aria-label="New alerts">
-            {unread.map(row)}
-          </ul>
+          <>
+            <ul className={ALERTS} aria-label="New alerts">
+              {shown.map(row)}
+            </ul>
+            {shown.length < unread.length && (
+              <details className="mt-2">
+                <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{routine.length} just for the record</summary>
+                <ul className={ALERTS} aria-label="Routine alerts">
+                  {routine.map(row)}
+                </ul>
+              </details>
+            )}
+          </>
         )}
       </Section>
       {read.length > 0 && (
         <Section title="Done">
-          <ul className="flex flex-col gap-2.5" aria-label="Done alerts">
+          <ul className={ALERTS} aria-label="Done alerts">
             {read.slice(0, READ_SHOWN).map(row)}
           </ul>
           {read.length > READ_SHOWN && (
             <details className="mt-2">
               <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">Show {read.length - READ_SHOWN} more</summary>
-              <ul className="flex flex-col gap-2.5" aria-label="Done alerts, continued">
+              <ul className={ALERTS} aria-label="Done alerts, continued">
                 {read.slice(READ_SHOWN).map(row)}
               </ul>
             </details>

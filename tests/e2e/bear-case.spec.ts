@@ -64,5 +64,5 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await page.getByLabel(/^Buy anyway/).fill("Small top-up of an index-like holding.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByText("Decision recorded with the buy checks overridden.")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Decisions, newest first" })).toContainText("Buy checks overridden: Small top-up of an index-like holding.");
+  await expect(page.getByRole("list", { name: "Decisions, newest first" })).toContainText("Buy checks overridden: Small top-up of an index-like holding.");
 });

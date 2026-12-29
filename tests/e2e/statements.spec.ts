@@ -68,6 +68,7 @@ test("statements Claude saved through the connector wait as drafts until importe
   const drafts = page.getByRole("list", { name: "Accounts to import" }).locator(":scope > li");
   const draft = drafts.filter({ hasText: `(ASX: ${code}):` });
   await expect(draft).toContainText("From Orion connector");
+  await draft.getByText("Check the figures").click();
   await expect(draft.getByRole("table", { name: /Key figures/ }).getByRole("row", { name: /Revenue/ })).toContainText("41,230");
   await draft.getByRole("button", { name: `Import ${code}`, exact: true }).click();
   await expect(draft.locator("p:not([role=status])").filter({ hasText: `${code} accounts imported.` })).toBeVisible();
