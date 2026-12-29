@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 The page size check measures the page itself (760 KB) apart from the previews of linked screens fetched in the background (300 KB), whose number changed from run to run, so the same code passed and failed.
+- 2026-12-29 The search for new US companies passes over banks, insurers and property, whose cash and margins it cannot judge, and any company with more profit or cash than revenue, and takes the next one instead (D-076).
 - 2026-12-29 A company with no debt is no longer marked down for it (D-075): interest cover counts as nothing to cover when its accounts state no borrowings, and Claude may give the two debt figures from the annual report when the accounts leave them out. A test now takes a made-up US company all the way from found to one of Orion's picks.
 - 2026-12-29 Turning on phone alerts is one press, with the device named for you (`deviceName`); Today links to it beside the prices to wait for while no device has them.
 - 2026-12-29 Early warnings also tell you, on your phone if alerts are on, when the daily scoring turns a company into one of Orion's picks (signal `new_pick`, `loadNewPicks`). A score you save yourself raises none.

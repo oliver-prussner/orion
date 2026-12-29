@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal, type StandardLineCode } from "@/core/finance";
-import { prescreenCompany, rankPrescreens } from "./prescreen";
+import { prescreenCompany, prescreenFitsIndustry, rankPrescreens } from "./prescreen";
 import { prescreenSignal } from "./signals";
 import { universeCompanyFigures, type UniverseFigure } from "./universe";
 
@@ -55,6 +55,21 @@ describe("prescreenCompany", () => {
     const strong = company("4", ["1000000000", "1250000000"], "375000000", "300000000", "400000000", "50000000", ["900000000", "1100000000"], "220000000");
     expect(prescreenCompany(strong, plainDate("2025-11-30"), "test")).toBeNull();
     expect(prescreenCompany(strong, plainDate("2025-12-31"), "test")).not.toBeNull();
+  });
+
+  it("leaves out a company that makes more than it sells: its stored revenue is only part of the business (D-076)", () => {
+    const strong = { rev: ["1000000000", "1250000000"] as [string, string], eq: ["900000000", "1100000000"] as [string, string] };
+    // Operating profit, net profit and operating cash in turn just above revenue of 1,250m; equal to it still counts.
+    expect(prescreenCompany(company("5", strong.rev, "1250000001", "300000000", "400000000", "50000000", strong.eq, "0"), asOf, "test")).toBeNull();
+    expect(prescreenCompany(company("5", strong.rev, "375000000", "1250000001", "400000000", "50000000", strong.eq, "0"), asOf, "test")).toBeNull();
+    expect(prescreenCompany(company("5", strong.rev, "375000000", "300000000", "1250000001", "50000000", strong.eq, "0"), asOf, "test")).toBeNull();
+    expect(prescreenCompany(company("5", strong.rev, "1250000000", "300000000", "400000000", "50000000", strong.eq, "0"), asOf, "test")).not.toBeNull();
+  });
+
+  it("does not judge banks, insurers, blank-cheque companies or property (D-076)", () => {
+    for (const sic of ["6022", "6199", "6211", "6331", "6411", "6512", "6770", "6798"]) expect(prescreenFitsIndustry(sic), sic).toBe(false);
+    // Copper, medicines, software, business services, and royalty owners, which report ordinary margins.
+    for (const sic of ["1000", "2834", "7372", "7389", "6794"]) expect(prescreenFitsIndustry(sic), sic).toBe(true);
   });
 
   it("ranks highest first, larger company on a tie", () => {

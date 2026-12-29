@@ -116,6 +116,26 @@ describe("rank-universe", () => {
     expect(await after("2026-12-30")(ctx("2027-02-06"))).toMatchObject({ listed: 2 });
   });
 
+  it("passes over a bank or insurer and opens the next company; an unread industry is kept (D-076)", async () => {
+    const recorded: string[] = [];
+    const asked: string[] = [];
+    const run = rankUniverseHandler({
+      anyDay: true,
+      lastFoundOn: async () => null,
+      universe: universeRepository(db),
+      users: async () => [ALICE, BOB],
+      // Records nothing, so the next tests start clean.
+      ideasFor: () => ({ pipeline: async () => [], recordSignal: async (id: string) => (recorded.push(id), { recorded: true, openedIdea: true }) }) as never,
+      followed: async () => new Set(),
+      securities: { findActive: async () => new Map(), ensure: async (s: { ticker: string }) => ({ id: s.ticker }) } as never,
+      industryOf: async (cik) => (asked.push(cik), cik === "11" ? "6331" : null),
+    });
+    expect(await run(ctx("2026-12-05"))).toMatchObject({ listed: 2, wrongIndustry: 1, opened: 2 });
+    expect(recorded).toEqual(["SECX", "SECX"]);
+    // Asked once each, not once per user.
+    expect(asked).toEqual(["11", "12"]);
+  });
+
   it("fails, so it is retried, when no pre-screened company has a ticker", async () => {
     const real = universeRepository(db);
     const noTickers = rankUniverseHandler({
@@ -167,7 +187,7 @@ describe("rank-universe", () => {
     const result = await handler()(ctx("2026-12-05"));
     // Three companies pass the revenue floor; the OTC one cannot be followed, so two are listed.
     // One more company is turning up (inflection screen) without passing the pre-screen.
-    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, turning: 1, recorded: 5, opened: 5 });
+    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, turning: 1, wrongIndustry: 0, recorded: 5, opened: 5 });
 
     const tickers = async (userId: string) => {
       const steps = await ideasRepository(db, userId).pipeline();
