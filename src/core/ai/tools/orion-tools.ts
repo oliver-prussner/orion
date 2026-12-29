@@ -14,7 +14,7 @@ import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { loadPortfolioReview } from "@/core/briefing/portfolio-review";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
-import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { claimHomePath, evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -458,11 +458,15 @@ const getResearchInstructions = defineTool({
   },
 });
 
+/** ollie's rule (D-094): no claim stays unchecked, so saving claims always ends in checking them. */
+const checkNext = (home: string) =>
+  `Not finished yet: ollie wants every claim checked. Call list_claims_to_check with ${home}, open each source again (not from memory), and save a verdict on every claim with save_claim_checks before you stop.`;
+
 const saveResearchDraft = defineTool({
   name: "save_research_draft",
   title: "Save research as a draft",
   description:
-    "Saves a research file (the JSON described by get_research_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews and publishes drafts in Orion.",
+    "Saves a research file (the JSON described by get_research_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews and publishes drafts in Orion. The work is finished only when its claims are checked: list_claims_to_check, then save_claim_checks.",
   input: z.object({ file: z.string().min(2).describe("The research file as JSON text.") }),
   readOnly: false,
   async run(ctx, { file }) {
@@ -479,6 +483,7 @@ const saveResearchDraft = defineTool({
         versionId: result.version.id,
         versionNumber: result.version.versionNumber,
         warnings: result.warnings.map((w) => w.message),
+        nextStep: checkNext(`versionId ${result.version.id}`),
         reviewAt: `${ctx.origin}/research/${result.version.id}`,
       };
     } catch (error) {
@@ -575,7 +580,7 @@ const saveBearCase = defineTool({
   name: "save_bear_case",
   title: "Save a bear case as a draft",
   description:
-    "Saves a bear case file (the JSON described by get_bear_case_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews the draft in Orion, and only a published bear case counts for a buy decision.",
+    "Saves a bear case file (the JSON described by get_bear_case_instructions) as a draft in Orion. Orion checks it first and returns any problems to fix. Nothing is published: ollie reviews the draft in Orion, and only a published bear case counts for a buy decision. The work is finished only when its claims are checked: list_claims_to_check, then save_claim_checks.",
   input: z.object({
     file: z.string().min(2).describe("The bear case file as JSON text."),
   }),
@@ -610,6 +615,7 @@ const saveBearCase = defineTool({
         versionNumber: bearCase.versionNumber,
         verdict: bearCase.verdict,
         warnings,
+        nextStep: checkNext(`bearCaseId ${bearCase.id}`),
         reviewAt: `${ctx.origin}/research/bear-case/${bearCase.id}`,
       };
     } catch (error) {
@@ -1105,24 +1111,54 @@ async function chooseVersion(ctx: ToolContext, security: string | undefined, ver
 
 const MAX_CLAIMS_PER_CALL = 40;
 
+async function versionClaims(ctx: ToolContext, id: string) {
+  const view = await researchRepository(ctx.db, ctx.userId).getVersion(id);
+  if (!view) throw new ToolInputError("That research version was not found.");
+  return { security: label(view.security), id: { versionId: id }, at: { kind: "research" as const, versionId: id }, claims: view.sections.flatMap((s) => s.claims) };
+}
+
+async function bearCaseClaims(ctx: ToolContext, id: string) {
+  const view = await bearCasesRepository(ctx.db, ctx.userId).get(id);
+  if (!view) throw new ToolInputError("That bear case was not found.");
+  const security = (await securityMasterRepository(ctx.db).findByIdsWithExchange([view.bearCase.securityId])).get(view.bearCase.securityId)!;
+  return { security: label(security), id: { bearCaseId: id }, at: { kind: "bear_case" as const, versionId: id }, claims: view.arguments.flatMap((a) => a.claims) };
+}
+
+/** Everything in use that still has claims nobody checked, so a sweep can empty it (D-094). */
+async function uncheckedEverywhere(ctx: ToolContext) {
+  const open = await evidenceChecksRepository(ctx.db, ctx.userId).uncheckedClaims();
+  const names = await securityMasterRepository(ctx.db).findByIdsWithExchange([...new Set(open.map((o) => o.securityId))]);
+  return {
+    unchecked: open.reduce((n, o) => n + o.unchecked, 0),
+    reports: open
+      .map((o) => ({
+        security: label(names.get(o.securityId)!),
+        what: `${o.kind === "bear_case" ? "bear case" : "research"} version ${o.versionNumber}, ${o.status}`,
+        ...(o.kind === "bear_case" ? { bearCaseId: o.versionId } : { versionId: o.versionId }),
+        unchecked: o.unchecked,
+      }))
+      .sort((a, b) => a.security.localeCompare(b.security)),
+    nextStep: open.length === 0 ? "Every sourced claim has been checked." : "Call list_claims_to_check again with each versionId or bearCaseId, read the sources, and save every verdict with save_claim_checks.",
+  };
+}
+
 const listClaimsToCheck = defineTool({
   name: "list_claims_to_check",
   title: "Claims waiting to be checked against their sources",
   description:
-    "The claims of one research version that cite a source and that neither ollie nor an earlier check has dealt with: each with its id, text, the quoted excerpt and page, and the source (title, publisher, URL, dates). Read each source yourself and report what it says with save_claim_checks. Give a security for its latest published version (or latest draft), or a versionId.",
-  input: z.object({ security: SecurityRef.optional(), versionId: z.uuid().optional() }),
+    "The claims of one research version that cite a source and that neither ollie nor an earlier check has dealt with: each with its id, text, the quoted excerpt and page, and the source (title, publisher, URL, dates). Read each source yourself and report what it says with save_claim_checks. Give a security for its latest published version (or latest draft), a versionId, or a bearCaseId for a bear case. With none of these: every research version and bear case in use that still has unchecked claims, drafts included, so nothing stays unchecked.",
+  input: z.object({ security: SecurityRef.optional(), versionId: z.uuid().optional(), bearCaseId: z.uuid().optional() }),
   readOnly: true,
-  async run(ctx, { security, versionId }) {
-    const id = await chooseVersion(ctx, security, versionId);
-    const view = await researchRepository(ctx.db, ctx.userId).getVersion(id);
-    if (!view) throw new ToolInputError("That research version was not found.");
-    const all = view.sections.flatMap((s) => s.claims).filter((c) => c.source !== null);
+  async run(ctx, { security, versionId, bearCaseId }) {
     const checks = evidenceChecksRepository(ctx.db, ctx.userId);
+    if (!security && !versionId && !bearCaseId) return uncheckedEverywhere(ctx);
+    const home = bearCaseId ? await bearCaseClaims(ctx, bearCaseId) : await versionClaims(ctx, await chooseVersion(ctx, security, versionId));
+    const all = home.claims.filter((c) => c.source !== null);
     const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(all.map((c) => c.id)), checks.latestClaimChecks(all.map((c) => c.id))]);
     const waiting = all.filter((c) => !reviews.has(c.id) && !earlier.has(c.id));
     return {
-      security: label(view.security),
-      versionId: view.version.id,
+      security: home.security,
+      ...home.id,
       claimsWithSources: all.length,
       waiting: waiting.length,
       claims: waiting.slice(0, MAX_CLAIMS_PER_CALL).map((c) => ({
@@ -1136,8 +1172,8 @@ const listClaimsToCheck = defineTool({
         source: { title: c.source!.title, publisher: c.source!.publisher, url: c.source!.url, publishedOn: c.source!.publishedOn },
       })),
       howToCheck:
-        "Open each source and find the passage the claim rests on. supported: the source says what the claim says (same figure, period and unit). contradicted: the source says something different; quote what it says. not_found: the source does not contain it, or you could not open it (say which in the note). Quote the passage exactly as excerpt. Do not judge whether the claim is wise, only whether the source backs it.",
-      link: `${ctx.origin}/research/${view.version.id}`,
+        "Open each source and find the passage the claim rests on. supported: the source says what the claim says (same figure, period and unit). contradicted: the source says something different; quote what it says. not_found: the source does not contain it, or you could not open it (say which in the note). Quote the passage exactly as excerpt. Do not judge whether the claim is wise, only whether the source backs it. Never open asx.com.au, whose terms forbid automated reading: use the company's own copy of the document and say so in the note. A live price page moves on: if it no longer shows the claim's date, the verdict is not_found. For guidance, forecasts and the latest results, also look for a newer company announcement; if one replaces the figure, keep the verdict on the cited source, give the new figure, its date and its address in the note, and tell ollie the research needs a refresh.",
+      link: `${ctx.origin}${claimHomePath(home.at)}`,
     };
   },
 });

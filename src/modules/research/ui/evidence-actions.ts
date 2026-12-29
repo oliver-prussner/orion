@@ -14,6 +14,12 @@ import type { ApprovalResult } from "@/lib/ui/approval";
 /** At most this many sources are fetched per click, in parallel, to stay inside a request's time. */
 const MAX_SOURCES_PER_CHECK = 15;
 
+/** Claims are read on a research version's page or a bear case's; the id belongs to one of them. */
+function revalidateClaims(id: string): void {
+  revalidatePath(`/research/${id}`);
+  revalidatePath(`/research/bear-case/${id}`);
+}
+
 /** Fetches every cited source of a version once and records what came back (I1, D-038). */
 export async function checkSourcesAction(form: FormData): Promise<void> {
   const user = await signedInUser();
@@ -52,7 +58,7 @@ export async function reviewClaimAction(form: FormData): Promise<void> {
   const parsed = Review.safeParse(Object.fromEntries(form));
   if (!user || !parsed.success) return;
   await evidenceChecksRepository(getDb(), user.id).reviewClaim(parsed.data.claimId, parsed.data.verdict);
-  revalidatePath(`/research/${parsed.data.versionId}`);
+  revalidateClaims(parsed.data.versionId);
 }
 
 const Decide = z.object({ versionId: z.uuid(), checkId: z.uuid(), decision: z.enum(["accept", "dismiss"]) });
@@ -65,7 +71,7 @@ export async function decideClaimCheckAction(form: FormData): Promise<void> {
   const repo = evidenceChecksRepository(getDb(), user.id);
   if (parsed.data.decision === "accept") await repo.acceptClaimCheck(parsed.data.checkId);
   else await repo.dismissClaimCheck(parsed.data.checkId);
-  revalidatePath(`/research/${parsed.data.versionId}`);
+  revalidateClaims(parsed.data.versionId);
 }
 
 /** At most this many checks are accepted per press. */
@@ -105,7 +111,7 @@ export async function recordClaimOutcomeAction(_prev: OutcomeState, form: FormDa
     if (error instanceof ClaimOutcomeError) return { status: "error", message: error.message };
     throw error;
   }
-  revalidatePath(`/research/${versionId}`);
+  revalidateClaims(versionId);
   revalidatePath("/research/sources");
   return { status: "ok", message: "Outcome recorded." };
 }
