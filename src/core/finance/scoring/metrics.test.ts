@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate, type PlainDate } from "../dates";
 import { toDecimal } from "../decimal";
 import type { ReportedPeriod } from "../ratios";
-import { computeScore, NO_INTEREST_COVER, QUALITY_PRODUCER_V1, QUALITY_REIT_V1, qualityMetricInputs, QUALITY_STANDARD_V1, scoreFromAnchors } from "./index";
+import { computeScore, DEBT_WITHOUT_EARNINGS, NO_INTEREST_COVER, QUALITY_PRODUCER_V1, QUALITY_REIT_V1, qualityMetricInputs, QUALITY_STANDARD_V1, scoreFromAnchors } from "./index";
 
 const d = toDecimal;
 /** Five June years, revenue 100 growing 10% a year, simple round numbers worked by hand. */
@@ -87,6 +87,26 @@ describe("qualityMetricInputs", () => {
     expect(gaps.revenue_cagr_5y).toBe("Revenue growth is left out: FY2021 is reported in AUD and FY2026 in USD, so the change would include the exchange rate.");
     expect(gaps.eps_cagr_5y).toContain("is left out");
     expect(v(inputs.share_growth_3y)).toBe("0.0000");
+  });
+
+  it("scores a fall into loss and debt without earnings at the bottom, not as unknown (D-105)", () => {
+    const with_ = (i: number, lines: Record<string, ReturnType<typeof d>>) => periods.map((p, n) => (n === (i + periods.length) % periods.length ? { ...p, lines: { ...p.lines, ...lines } } : p));
+    const loss = { net_income: d("-5"), operating_income: d("-12"), pretax_income: d("-6"), income_tax: d("-1"), operating_cash_flow: d("-3") };
+    // EBITDA -12 + 10 = -2; net debt 80 - 50 = 30.
+    const fell = qualityMetricInputs(with_(-1, { ...loss, long_term_debt: d("80") }), source).inputs;
+    for (const key of ["eps_cagr_5y", "fcf_ps_cagr_5y"] as const) {
+      expect(v(fell[key])).toBe("-1.0000");
+      expect(fell[key]!.evidence.source).toBe("Annual reports: positive in FY2021 and not in FY2026, scored at the bottom");
+    }
+    expect(v(fell.net_debt_to_ebitda)).toBe("12.0000");
+    for (const t of [QUALITY_STANDARD_V1, QUALITY_PRODUCER_V1]) {
+      for (const f of t.pillars.flatMap((p) => p.subFactors)) {
+        if (f.kind === "metric" && f.key === "net_debt_to_ebitda") expect(scoreFromAnchors(d(DEBT_WITHOUT_EARNINGS), f.anchors).toString()).toBe("0");
+      }
+    }
+    // Net cash (30 - 50) with a loss, and a loss in the first year, still say nothing.
+    expect(qualityMetricInputs(with_(-1, loss), source).gaps.net_debt_to_ebitda).toBe("EBITDA is not positive in FY2026.");
+    expect(qualityMetricInputs(with_(0, loss), source).gaps.eps_cagr_5y).toMatch(/first year is zero or negative/);
   });
 
   it("counts interest cover as nothing to cover only when the accounts state no borrowings (D-075)", () => {

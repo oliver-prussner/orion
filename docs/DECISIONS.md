@@ -729,3 +729,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Use the country's tax rate (invents a tax benefit the company may never get); keep loss years out (flatters them).
 - **Trade-offs:** A large write-down pulls the average down for as long as it is inside the five years. That is meant: the money was spent and lost (D-101 adds write-downs back only to judge debt).
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041).
+
+## D-105 A fall into loss scores at the bottom, not as unknown
+- **Decision:** In the quality score, growth in earnings or free cash flow per share from a positive first year to a zero or negative last year scores 0. So does net debt to EBITDA when a company owes more than its cash and its EBITDA is zero or negative. The score says why. Growth from a loss to a profit, and net cash with negative EBITDA, stay missing.
+- **Why:** These were left missing, and a missing factor counts as average (5 of 10) with a wider range. A company that went from profit to loss scored better on growth than one that grew 5% a year.
+- **Alternatives:** Compare averages of several years (smoother, but hides the newest year, and most companies have only four years stored); keep them missing.
+- **Trade-offs:** One bad final year gives the lowest growth score, even when a write-down caused it. The next good year repairs it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041, with D-104).
