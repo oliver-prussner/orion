@@ -1,4 +1,4 @@
-import { rebaseYearlyReturn, toDecimal, worthToHolder, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
+import { exactPriceText, priceText, rebaseYearlyReturn, toDecimal, worthToHolder, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
 import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
@@ -87,7 +87,7 @@ export interface OpportunityFacts {
 }
 
 const pct = (d: Decimal, places = 1) => `${d.times(100).toFixed(places)}%`;
-const money = (d: Decimal, currency: string) => `${currency} ${d.toFixed(d.abs().lessThan(1) ? 4 : 2)}`;
+const money = (d: Decimal, currency: string) => (d.abs().lessThan(1) ? exactPriceText(d, currency) : priceText(d, currency));
 
 export function opportunityFacts({ valuation: v, latestClose, closes, requiredReturnPercent, adjustment, marketImplied, claims, trading }: OpportunityFactsInput): OpportunityFacts {
   const inputs: Record<string, SubFactorInput> = {};
@@ -148,7 +148,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   const useClose = now.fromClose;
   const price = now.price;
   const priceDate: PlainDate = now.date;
-  const priceText = `price ${money(price, v.currency)} on ${priceDate}`;
+  const pricedAt = `price ${money(price, v.currency)} on ${priceDate}`;
   const label = `Valuation version ${v.versionNumber} (${METHOD_LABELS[v.method]}, ${v.asOf})`;
   if (!price.greaterThan(0)) {
     for (const key of VALUATION_KEYS) gaps[key] = "The price is not above zero.";
@@ -162,10 +162,10 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   const upside = bull.greaterThan(price) ? bull.minus(price).dividedBy(price) : toDecimal(0);
   const values = `bear ${toDecimal(v.bearValue).isNegative() ? "below zero, counted as nothing" : money(bear, v.currency)}, bull ${money(bull, v.currency)}`;
 
-  inputs.bear_loss = { kind: "metric", value: downside, evidence: evidence(`${label}: ${values}; ${priceText}`) };
+  inputs.bear_loss = { kind: "metric", value: downside, evidence: evidence(`${label}: ${values}; ${pricedAt}`) };
   inputs.upside_to_downside = downside.isZero()
-    ? { kind: "metric", value: toDecimal(NO_DOWNSIDE_RATIO), evidence: evidence(`${label}: the ${priceText} is at or below the bear value, so there is no downside to it; scored at the top anchor`) }
-    : { kind: "metric", value: upside.dividedBy(downside), evidence: evidence(`${label}: upside ${pct(upside)} to bull against downside ${pct(downside)} to bear; ${values}; ${priceText}`) };
+    ? { kind: "metric", value: toDecimal(NO_DOWNSIDE_RATIO), evidence: evidence(`${label}: the ${pricedAt} is at or below the bear value, so there is no downside to it; scored at the top anchor`) }
+    : { kind: "metric", value: upside.dividedBy(downside), evidence: evidence(`${label}: upside ${pct(upside)} to bull against downside ${pct(downside)} to bear; ${values}; ${pricedAt}`) };
 
   // Probability-weighted value in 3 years, against today's price, read through the record.
   const atHorizon = v.price.expectedReturns?.find((h) => h.years === HORIZON_YEARS);
@@ -187,7 +187,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
         kind: "metric",
         value: adjusted.minus(required),
         evidence: evidence(
-          `${label}: probability-weighted value in ${HORIZON_YEARS} years ${money(toDecimal(atHorizon.expectedValue), v.currency)} against the ${priceText}, ${pct(raw)} a year. ${record} Less your required return of ${requiredReturnPercent.toString()}%.`,
+          `${label}: probability-weighted value in ${HORIZON_YEARS} years ${money(toDecimal(atHorizon.expectedValue), v.currency)} against the ${pricedAt}, ${pct(raw)} a year. ${record} Less your required return of ${requiredReturnPercent.toString()}%.`,
         ),
       };
     }

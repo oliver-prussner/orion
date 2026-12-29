@@ -1,3 +1,4 @@
+import { exactPriceText, toDecimal } from "@/core/finance";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ALERT_LEVEL_LABELS, automationsToday } from "@/core/automations";
@@ -208,7 +209,7 @@ function Evidence({ evidence, ticker }: { evidence: unknown; ticker?: string }) 
           </li>
         ) : (
           <li key={i}>
-            {r.ticker ?? ticker ?? "Security"} closed at {r.currency} {r.close} on {shortDate(r.date, automationsToday())} (stored price from {r.provider})
+            {r.ticker ?? ticker ?? "Security"} closed at {exactPriceText(toDecimal(r.close), r.currency)} on {shortDate(r.date, automationsToday())} (stored price from {r.provider})
           </li>
         ),
       )}
