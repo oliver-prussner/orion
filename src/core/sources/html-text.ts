@@ -45,6 +45,8 @@ export function htmlText(html: string, baseUrl: string): HtmlText {
   let row: string[] | null = null;
   let buffer: string[] = [];
   let link: { url: string; from: number } | null = null;
+  /** How much was read when the last link closed: a link right behind it is a menu's next item. */
+  let linkClosedAt = -1;
 
   const text = () => {
     const t = tidy(buffer.join(""));
@@ -115,6 +117,8 @@ export function htmlText(html: string, baseUrl: string): HtmlText {
         if (words !== "" && !links.has(link.url)) links.set(link.url, words.slice(0, 200));
         link = null;
       }
+      if (ending) linkClosedAt = buffer.length;
+      else if (buffer.length > 0 && linkClosedAt === buffer.length) buffer.push(" ");
       const href = ending ? null : /\shref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(html.slice(open, Math.min(close, open + 4000)));
       if (href) {
         try {

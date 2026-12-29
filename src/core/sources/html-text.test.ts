@@ -28,6 +28,10 @@ describe("htmlText", () => {
     ]);
   });
 
+  it("keeps a menu's items apart", () => {
+    expect(read('<nav><a href="/a">Results</a><a href="/b">News</a> <a href="/c">Calls</a></nav><p>(<a href="/d">note</a>).</p>').lines).toEqual(["Results News Calls", "(note)."]);
+  });
+
   it("reads character codes and leaves unknown ones alone", () => {
     expect(decodeEntities("A&#36;5 &#x2013; &euro;3 &bogus; &#0;&#xD800;")).toBe("A$5 – €3 &bogus;   ");
   });
