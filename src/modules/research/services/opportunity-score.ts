@@ -1,6 +1,6 @@
 import { computeScore, OPPORTUNITY_CURRENT, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
 import { verdictFor, type OpportunityGatesInput } from "@/core/research/opportunity-facts";
-import { OPPORTUNITY_MEASURED_KEYS, type OpportunityFacts } from "@/core/research/opportunity-inputs";
+import { ONCE_GIVEN_KEYS, OPPORTUNITY_MEASURED_KEYS, type OpportunityFacts } from "@/core/research/opportunity-inputs";
 import { addFormInputs, describeTemplate, type Judgement, type ManualMetric, type TemplateDescription } from "./quality-score";
 
 export { loadOpportunityFacts } from "@/core/research/opportunity-facts";
@@ -15,7 +15,7 @@ export { loadOpportunityFacts } from "@/core/research/opportunity-facts";
 export const OPPORTUNITY_TEMPLATE = OPPORTUNITY_CURRENT;
 
 export function describeOpportunityTemplate(): TemplateDescription {
-  return describeTemplate(OPPORTUNITY_CURRENT, (key) => (OPPORTUNITY_MEASURED_KEYS.has(key) ? "worked out by Orion from your valuation, prices and track record" : null));
+  return describeTemplate(OPPORTUNITY_CURRENT, (key) => (OPPORTUNITY_MEASURED_KEYS.has(key) ? "worked out by Orion from its own records" : null));
 }
 
 export interface OpportunityScore {
@@ -34,7 +34,8 @@ export function buildOpportunityScore(args: {
 }): OpportunityScore {
   const { facts, judgements, metrics, gates, today } = args;
   const inputs: Record<string, SubFactorInput> = { ...facts.inputs };
-  addFormInputs(OPPORTUNITY_CURRENT, inputs, judgements, metrics, today, "is worked out by Orion from your valuation and prices");
+  const given = Object.fromEntries(Object.entries(metrics).filter(([k]) => !ONCE_GIVEN_KEYS.has(k)));
+  addFormInputs(OPPORTUNITY_CURRENT, inputs, judgements, given, today, "is worked out by Orion from its own records");
   const result = computeScore(OPPORTUNITY_CURRENT, inputs, today);
   const verdict = verdictFor(result, inputs, facts, gates);
   return { result, inputs, verdict, gaps: facts.gaps };

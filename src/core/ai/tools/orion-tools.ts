@@ -47,7 +47,8 @@ import { SIGNAL_LABELS } from "@/core/research/signals";
 import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
 import { loadPriceChecks, priceCheckLine, researchOrder } from "@/core/research/price-check";
-import { ENOUGH_EVIDENCE, type ScoreEvidence } from "@/core/research/evidence-gaps";
+import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
+import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/research/evidence-gaps";
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -1167,7 +1168,7 @@ const saveClaimChecks = defineTool({
       count: saved.length,
       verdicts: counts,
       unknownClaims,
-      nextStep: "ollie accepts or dismisses each check on the research version page. Until then the claims stay unreviewed.",
+      nextStep: "ollie accepts or dismisses each check on the research version page. Until then the claims stay unreviewed, but the ones their source supports count in the opportunity score from its next daily run.",
     };
   },
 });
@@ -1378,6 +1379,13 @@ const GAP_FILLERS = {
   nobody: "nobody yet",
 } as const;
 
+/** Who fills a gap and with which tool; figures Orion works out from claims or a valuation need those, not a score proposal. */
+function whoFills(g: EvidenceGap): string {
+  if (g.filler === "claude_research" && g.key === "claims_checked") return /published research yet/.test(g.why) ? "claude: research the company first with save_research_draft" : "claude: read the sources with list_claims_to_check and save_claim_checks";
+  if (g.filler === "claude_research" && OPPORTUNITY_MEASURED_KEYS.has(g.key)) return "claude: a new valuation with save_valuation_draft, where one can fix it";
+  return GAP_FILLERS[g.filler];
+}
+
 const listMissingEvidence = defineTool({
   name: "list_missing_evidence",
   title: "What each score still lacks",
@@ -1394,7 +1402,7 @@ const listMissingEvidence = defineTool({
         backedNow: e.now.toDecimalPlaces(3).toString(),
         backedOnceSaved: e.next.toDecimalPlaces(3).toString(),
         enoughForAScore: e.next.greaterThanOrEqualTo(ENOUGH_EVIDENCE),
-        missing: e.gaps.map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: GAP_FILLERS[g.filler], why: g.why })),
+        missing: e.gaps.map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: whoFills(g), why: g.why })),
       };
     const forClaude = (c: CompanyEvidence) => [...(c.quality?.gaps ?? []), ...(c.opportunity?.gaps ?? [])].filter((g) => g.filler === "claude_report" || g.filler === "claude_research");
     const doNext = all.find((c) => forClaude(c).length > 0);
@@ -1402,7 +1410,7 @@ const listMissingEvidence = defineTool({
       doNext: doNext
         ? {
             ...name(doNext.securityId),
-            fill: forClaude(doNext).map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: GAP_FILLERS[g.filler], why: g.why })),
+            fill: forClaude(doNext).map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: whoFills(g), why: g.why })),
             extend: { quality: proposalToExtend(doNext.runs.quality, doNext.drafts.quality), opportunity: proposalToExtend(doNext.runs.opportunity, doNext.drafts.opportunity) },
           }
         : null,
@@ -1426,7 +1434,7 @@ const getScoreInstructions = defineTool({
       choosingATemplate:
         kind === "quality"
           ? "quality-standard for most companies; quality-explorer for a miner or energy company with no revenue yet; quality-producer for one that produces; quality-biotech for a pre-revenue drug developer; quality-bank for a bank; quality-reit for a property trust."
-          : "There is one opportunity template. Orion measures the price-based factors from ollie's latest valuation and stored prices when ollie saves; judge the rest. Score quality first: the opportunity verdict reads the latest quality score.",
+          : "There is one opportunity template. Orion measures the price-based factors from ollie's latest valuation and stored prices, how easily the shares trade, and how many of the research's claims were checked against their sources, when ollie saves; judge the rest. Claims count once you have read their sources: use list_claims_to_check and save_claim_checks. Score quality first: the opportunity verdict reads the latest quality score.",
       rules: [
         "Judge only from evidence you can cite: Orion's published research, its claims and sources, or the company's own reports. Each judgement needs a reason that names the evidence.",
         "Leave a factor out when you have not checked it. Missing factors lower the confidence grade instead of guessing; never fill a gap with a middle score.",

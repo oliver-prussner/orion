@@ -242,8 +242,8 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
         <div className="flex flex-col gap-3">
           <DraftNote draft={opportunityDraft} />
           <p className="text-muted">
-            Orion works out {OPPORTUNITY_MEASURED_KEYS.size - gaps.length} of the {OPPORTUNITY_MEASURED_KEYS.size} measured factors from your latest valuation, stored prices and its
-            own forecast track record when you save; give the judgements below. Choosing &quot;Breaks a policy limit&quot; for portfolio fit blocks a buy-candidate label.
+            Orion works out {OPPORTUNITY_MEASURED_KEYS.size - gaps.length} of the {OPPORTUNITY_MEASURED_KEYS.size} measured factors from your latest valuation, checked claims, stored
+            prices and its own forecast track record when you save; give the judgements below. Choosing &quot;Breaks a policy limit&quot; for portfolio fit blocks a buy-candidate label.
           </p>
           {gaps.length > 0 && (
             <ul aria-label="Factors Orion cannot measure yet" className="list-disc pl-5 text-xs text-muted">

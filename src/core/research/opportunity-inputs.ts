@@ -17,8 +17,13 @@ import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
  */
 
 /** Sub-factors this module fills; the form asks only for the rest. */
-export const OPPORTUNITY_MEASURED_KEYS: ReadonlySet<string> = new Set(["excess_return_3y", "upside_to_downside", "bear_loss", "growth_gap", "price_to_200d"]);
+const VALUATION_KEYS = ["excess_return_3y", "upside_to_downside", "bear_loss", "growth_gap"] as const;
+/** Measured since D-087; a proposal saved before then may still give a figure, which Orion's own replaces. */
+export const ONCE_GIVEN_KEYS: ReadonlySet<string> = new Set(["claims_checked", "liquidity_multiple"]);
+export const OPPORTUNITY_MEASURED_KEYS: ReadonlySet<string> = new Set([...VALUATION_KEYS, "price_to_200d", ...ONCE_GIVEN_KEYS]);
 
+/** Trading days whose traded value is averaged: about a month. */
+export const LIQUIDITY_DAYS = 20;
 /** Closes needed for the 200-day average. */
 export const MOVING_AVERAGE_DAYS = 200;
 /** Score given to upside-to-downside when the price is at or below the bear value (the template's top anchor). */
@@ -44,6 +49,31 @@ export interface OpportunityFactsInput {
   readonly adjustment: ReturnAdjustment | null;
   /** What today's price assumes (DCF versions only), worked out at the same price as priceNow gives. */
   readonly marketImplied?: ImpliedGrowth | null;
+  readonly claims: ClaimsRead | null;
+  readonly trading: TradingRead;
+}
+
+/** The claims of the latest published research and how many were held against their sources (D-044). */
+export interface ClaimsRead {
+  readonly publishedOn: PlainDate;
+  /** Claims that cite a source. */
+  readonly sourced: number;
+  /** Confirmed by ollie. */
+  readonly confirmed: number;
+  /** Found to be supported by Claude, not yet accepted or dismissed. */
+  readonly awaiting: number;
+  /** Looked at with any outcome, by either. */
+  readonly looked: number;
+  /** The latest day one was looked at; null when none was. */
+  readonly lookedOn: PlainDate | null;
+}
+
+export interface TradingRead {
+  /** Closes with the day's volume, all in one currency; only the newest LIQUIDITY_DAYS by date are used. */
+  readonly days: readonly { readonly date: PlainDate; readonly close: Decimal; readonly volume: Decimal }[];
+  readonly currency: string | null;
+  /** The largest single holding ollie's policy allows, in that currency; or why it is not known. */
+  readonly position: { readonly value: Decimal; readonly how: string } | { readonly gap: string };
 }
 
 export interface OpportunityFacts {
@@ -59,7 +89,7 @@ export interface OpportunityFacts {
 const pct = (d: Decimal, places = 1) => `${d.times(100).toFixed(places)}%`;
 const money = (d: Decimal, currency: string) => `${currency} ${d.toFixed(d.abs().lessThan(1) ? 4 : 2)}`;
 
-export function opportunityFacts({ valuation: v, latestClose, closes, requiredReturnPercent, adjustment, marketImplied }: OpportunityFactsInput): OpportunityFacts {
+export function opportunityFacts({ valuation: v, latestClose, closes, requiredReturnPercent, adjustment, marketImplied, claims, trading }: OpportunityFactsInput): OpportunityFacts {
   const inputs: Record<string, SubFactorInput> = {};
   const gaps: Record<string, string> = {};
   let expectedReturn3y: Decimal | null = null;
@@ -78,9 +108,38 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
     };
   }
 
+  // How much of the research was checked. None at all is unknown, not a score of zero: nobody has looked yet.
+  if (!claims) gaps.claims_checked = "No published research yet.";
+  else if (claims.sourced === 0) gaps.claims_checked = "The published research has no claims that cite a source.";
+  else if (claims.looked === 0) gaps.claims_checked = `None of the ${claims.sourced} sourced claims in the published research has been checked against its source yet.`;
+  else {
+    inputs.claims_checked = {
+      kind: "metric",
+      value: toDecimal(claims.confirmed + claims.awaiting).dividedBy(claims.sourced),
+      evidence: {
+        asOf: claims.lookedOn ?? claims.publishedOn,
+        category: 7,
+        source: `${claims.confirmed + claims.awaiting} of ${claims.sourced} sourced claims hold up against their source: ${claims.confirmed} confirmed by you, ${claims.awaiting} read by Claude and waiting for you (research published ${claims.publishedOn})`,
+      },
+    };
+  }
+
+  // How easily the shares trade, against the most ollie's policy lets them put in one company.
+  const month = [...trading.days].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, LIQUIDITY_DAYS);
+  if (month.length < LIQUIDITY_DAYS) gaps.liquidity_multiple = `Only ${month.length} stored closes with the day's volume; ${LIQUIDITY_DAYS} needed.`;
+  else if ("gap" in trading.position) gaps.liquidity_multiple = trading.position.gap;
+  else {
+    const daily = month.reduce((s, d) => s.plus(d.close.times(d.volume)), toDecimal(0)).dividedBy(LIQUIDITY_DAYS);
+    inputs.liquidity_multiple = {
+      kind: "metric",
+      value: daily.dividedBy(trading.position.value),
+      evidence: { asOf: month[0]!.date, category: 1, source: `About ${trading.currency} ${daily.toFixed(0)} traded a day over the last ${LIQUIDITY_DAYS} trading days, against ${trading.position.how}` },
+    };
+  }
+
   if (!v || !v.price) {
     const why = v ? `Valuation version ${v.versionNumber} has no price to compare with.` : "No valuation yet.";
-    for (const key of OPPORTUNITY_MEASURED_KEYS) if (key !== "price_to_200d") gaps[key] = why;
+    for (const key of VALUATION_KEYS) gaps[key] = why;
     return { inputs, gaps, expectedReturn3y, belowRequiredReturn };
   }
 
@@ -92,7 +151,7 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   const priceText = `price ${money(price, v.currency)} on ${priceDate}`;
   const label = `Valuation version ${v.versionNumber} (${METHOD_LABELS[v.method]}, ${v.asOf})`;
   if (!price.greaterThan(0)) {
-    for (const key of OPPORTUNITY_MEASURED_KEYS) if (key !== "price_to_200d") gaps[key] = "The price is not above zero.";
+    for (const key of VALUATION_KEYS) gaps[key] = "The price is not above zero.";
     return { inputs, gaps, expectedReturn3y, belowRequiredReturn };
   }
   const evidence = (source: string) => ({ asOf: priceDate, category: 7, source });

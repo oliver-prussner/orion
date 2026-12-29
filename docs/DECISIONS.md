@@ -590,3 +590,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Lower the half that a score needs (hides the gap); count a missing factor as average without saying so (a guess that looks like a fact).
 - **Trade-offs:** The list says who can fill a gap, not whether the fact was ever published. Some gaps stay open.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-041).
+
+## D-086 New accounts are counted in a saved quality score without saving it again
+- **Decision:** The daily job `refresh-scores` now works out each company's quality score first, then its opportunity score (D-073). Figures from the stored accounts are read again; ollie's judgements and hand-given figures keep their values and dates. A run is added only when the grade or the share backed by evidence changes, or the total moves by a point or more. Importing accounts does the same at once for that company. The re-research queue goes by the day ollie last judged the score, so a refresh never hides a company from it.
+- **Why:** Six companies had no quality score for lack of evidence, and importing their accounts did nothing until someone saved the score again. An approval that changes nothing on screen looks broken.
+- **Alternatives:** Ask ollie to save each score again (a press that adds no judgement); work the score out when a page opens (no history, and the record would not show what was known when).
+- **Trade-offs:** A score can change without ollie pressing anything. The card says Orion worked it out again and from when the judgements are, and the audit log names the job.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-073).
+
+## D-087 Orion measures how much research was checked and how easily a share trades
+- **Decision:** Two opportunity factors that had to be typed in are now worked out by Orion. *Claims checked* is the share of the latest published research's sourced claims that hold up against their source: confirmed by ollie, or read and supported by Claude and not yet accepted or dismissed (D-044). ollie's verdict decides over Claude's. When nobody has looked at any claim it stays unknown, never zero. *Liquidity* is the average value traded a day over the last 20 trading days against the most ollie's policy lets them hold in one company, from today's portfolio value.
+- **Why:** Both were missing for all ten companies scored so far, and both can be worked out from what Orion stores.
+- **Alternatives:** Count only claims ollie confirmed (every company would wait on a long list of presses for five points); a typed-in position size (goes out of date as the portfolio grows).
+- **Trade-offs:** A check by Claude counts before ollie has seen it, in this one factor only; the source line says how many of each. Average traded value says little about a day of bad news, when a small share can stop trading.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041 and D-044).

@@ -45,7 +45,7 @@ beforeEach(async () => {
   const score = buildOpportunityScore({
     facts,
     judgements: { catalyst_strength: { score: 5, reason: "Results in February (made-up)." }, portfolio_fit: { score: 7.5, reason: "Fits (made-up)." } },
-    metrics: { liquidity_multiple: { value: "30", source: "Made-up turnover", category: 1 } },
+    metrics: {},
     gates,
     today: scoredOn,
   });
@@ -81,7 +81,7 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(now!.asOf).toBe(later);
     expect(now!.rawTotal.greaterThan(before!.rawTotal)).toBe(true);
     expect(now!.inputs.bear_loss?.asOf).toBe(later);
-    for (const key of ["catalyst_strength", "portfolio_fit", "liquidity_multiple"]) expect(now!.inputs[key]).toEqual(before!.inputs[key]);
+    for (const key of ["catalyst_strength", "portfolio_fit"]) expect(now!.inputs[key]).toEqual(before!.inputs[key]);
     expect(judgedOn(now!)).toBe(scoredOn);
     expect(await refreshOpportunityScore(db, ALICE, securityId, later)).toBeNull();
     const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'score_runs' and entity_id = $1", [now!.id]);
