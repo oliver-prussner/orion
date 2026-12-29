@@ -9,7 +9,6 @@ import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { CompanyGlide } from "@/lib/ui/company-glide";
-import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Topic, Topics } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";

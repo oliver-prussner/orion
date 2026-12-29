@@ -1,5 +1,6 @@
 import { fullDate } from "@/lib/ui/dates";
 import { Fold, Topic } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
 import { compareDates, credibility, type PlainDate } from "@/core/finance";
@@ -70,29 +71,22 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
       )}
 
       {resolved.length > 0 && (
-        <table className="text-sm" aria-label="Resolved promises">
-          <thead>
-            <tr className="text-left text-muted">
-              <th className="py-1 pr-3 font-normal">Promise</th>
-              <th className="py-1 pr-3 font-normal">Due</th>
-              <th className="py-1 pr-3 font-normal">Outcome</th>
-              <th className="py-1 pr-3 font-normal">Shown in</th>
-            </tr>
-          </thead>
-          <tbody>
-            {resolved.map((p) => (
-              <tr key={p.id} className="border-t border-border">
-                <td className="py-1 pr-3">{p.statement}</td>
-                <td className="py-1 pr-3">{fullDate(p.dueBy)}</td>
-                <td className="py-1 pr-3">
-                  {OUTCOME_TEXT[p.outcome!]} on {fullDate(p.resolvedOn!)}
-                  {p.resolutionNote ? ` (${p.resolutionNote})` : ""}
-                </td>
-                <td className="py-1 pr-3">{p.resolutionSource}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PhoneTable
+          label="Resolved promises"
+          columns={["Promise", "Due", "Outcome", "Shown in"]}
+          rows={resolved.map((p) => ({
+            id: p.id,
+            cells: [
+              <span key="promise" className="block min-w-36">{p.statement}</span>,
+              fullDate(p.dueBy),
+              <span key="outcome" className="block min-w-44 text-left font-sans whitespace-normal">
+                {OUTCOME_TEXT[p.outcome!]} on {fullDate(p.resolvedOn!)}
+                {p.resolutionNote ? ` (${p.resolutionNote})` : ""}
+              </span>,
+              <span key="source" className="block min-w-44 text-left font-sans whitespace-normal">{p.resolutionSource}</span>,
+            ],
+          }))}
+        />
       )}
 
       <Fold summary="Record a promise">

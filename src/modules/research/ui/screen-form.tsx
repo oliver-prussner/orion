@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { parseCriterion, MAX_SCREEN_CRITERIA, ScreenError, type ScreenCriterion } from "@/core/research/discovery";
+import { storedToTyped, typedToStored } from "../services/screen-units";
 import { FIELD } from "./field";
 
 /** The rules of a screen: read from the address, and the form that writes them. Shared by Discover and the US market scan. */
@@ -7,19 +8,21 @@ import { FIELD } from "./field";
 export type Params = Record<string, string | string[] | undefined>;
 export const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
 
-export function readCriteria(params: Params, known: (field: string) => boolean): { criteria: ScreenCriterion[]; problems: string[] } {
+/** The form sends `at`, typed the way people write it (15 for 15%). Links carry `min`, in stored units. */
+export function readCriteria(params: Params, fieldOf: (code: string) => Pick<Field, "measure"> | undefined): { criteria: ScreenCriterion[]; problems: string[] } {
   const fields = all(params.field);
   const operators = all(params.op);
+  const typed = all(params.at);
   const thresholds = all(params.min);
   const criteria: ScreenCriterion[] = [];
   const problems: string[] = [];
   for (let i = 0; i < Math.min(fields.length, MAX_SCREEN_CRITERIA); i++) {
     const field = fields[i]!;
-    const threshold = (thresholds[i] ?? "").trim();
+    const threshold = typed.length > 0 ? typedToStored((typed[i] ?? "").trim(), fieldOf(field)?.measure) : (thresholds[i] ?? "").trim();
     if (!field || threshold === "") continue;
     try {
       const c = parseCriterion(`${field}:${operators[i] ?? "at_least"}:${threshold}`);
-      if (!known(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
+      if (!fieldOf(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
       criteria.push(c);
     } catch (e) {
       problems.push(e instanceof ScreenError ? e.message : "That criterion could not be read.");
@@ -94,6 +97,7 @@ interface Field {
   readonly code: string;
   readonly label: string;
   readonly definition: string;
+  readonly measure: string;
 }
 
 function Rule({ i, fields, criterion }: { i: number; fields: readonly Field[]; criterion: ScreenCriterion | undefined }) {
@@ -120,7 +124,7 @@ function Rule({ i, fields, criterion }: { i: number; fields: readonly Field[]; c
       </label>
       <label className="flex min-w-0 flex-col gap-1">
         Threshold {i + 1}
-        <input name="min" inputMode="decimal" defaultValue={criterion?.threshold.toString() ?? ""} maxLength={20} className={FIELD} />
+        <input name="at" inputMode="decimal" defaultValue={criterion ? storedToTyped(criterion.threshold, fields.find((f) => f.code === criterion.field)?.measure) : ""} maxLength={20} className={FIELD} />
       </label>
     </fieldset>
   );

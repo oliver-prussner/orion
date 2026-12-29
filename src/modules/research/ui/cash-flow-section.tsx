@@ -1,5 +1,6 @@
 import { fullDate } from "@/lib/ui/dates";
 import { Fold, Topic } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -76,50 +77,35 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
         </div>
       )}
       {reports.length > 0 && (
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Saved quarterly cash flow reports</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Quarter ended</th>
-              <th className="py-1 pr-3 font-normal">Report</th>
-              <th className="py-1 pr-3 text-right font-normal">Cash</th>
-              <th className="py-1 pr-3 text-right font-normal">Operating</th>
-              <th className="py-1 pr-3 text-right font-normal">Investing</th>
-              <th className="py-1 pr-3 font-normal">Source</th>
-              <th className="py-1 font-normal">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {reports.map((r) => (
-              <tr key={r.id}>
-                <td className="py-1 pr-3">{fullDate(r.quarterEnded)}</td>
-                <td className="py-1 pr-3">Appendix {r.form}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{money(r.cash)}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{money(r.operating)}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{money(r.investing)}</td>
-                <td className="py-1 pr-3">
-                  {r.sourceUrl ? (
-                    <a href={r.sourceUrl} className="underline" rel="noreferrer" target="_blank">
-                      {r.sourceDescription}
-                    </a>
-                  ) : (
-                    r.sourceDescription
-                  )}
-                </td>
-                <td className="py-1">
-                  <form action={deleteCashFlowReportAction}>
-                    <input type="hidden" name="id" value={r.id} />
-                    <button type="submit" className="text-xs underline" aria-label={`Delete the quarter ended ${fullDate(r.quarterEnded)}`}>
-                      Delete
-                    </button>
-                  </form>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PhoneTable
+          label="Saved quarterly cash flow reports"
+          columns={["Quarter ended", "Cash", "Operating", "Investing", "Report", "Source", <span key="actions" className="sr-only">Actions</span>]}
+          rows={reports.map((r) => ({
+            id: r.id,
+            cells: [
+              <span key="quarter" className="whitespace-nowrap">{fullDate(r.quarterEnded)}</span>,
+              money(r.cash),
+              money(r.operating),
+              money(r.investing),
+              <span key="report" className="font-sans">Appendix {r.form}</span>,
+              <span key="source" className="block min-w-44 text-left font-sans whitespace-normal">
+                {r.sourceUrl ? (
+                  <a href={r.sourceUrl} className="underline" rel="noreferrer" target="_blank">
+                    {r.sourceDescription}
+                  </a>
+                ) : (
+                  r.sourceDescription
+                )}
+              </span>,
+              <form key="delete" action={deleteCashFlowReportAction}>
+                <input type="hidden" name="id" value={r.id} />
+                <button type="submit" className="font-sans text-xs underline" aria-label={`Delete the quarter ended ${fullDate(r.quarterEnded)}`}>
+                  Delete
+                </button>
+              </form>,
+            ],
+          }))}
+        />
       )}
       <Fold summary="Add a quarter">
         <CashFlowForm securityId={securityId} currency={currency} />
