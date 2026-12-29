@@ -167,6 +167,23 @@ describe("parseSecCompanyFacts", () => {
     expect(interest({})).toBeUndefined();
   });
 
+  it("reads the largest write-down, unless the depreciation line already holds it (D-107)", () => {
+    const year = (y: number, val: number) => ({ start: `${y}-01-01`, end: `${y}-12-31`, val, accn: `a${y}`, fy: y, fp: "FY", form: "10-K", filed: `${y + 1}-02-20` });
+    const impairment = (tags: Record<string, ReturnType<typeof year>[]>) =>
+      parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ OperatingIncomeLoss: [year(2024, 90), year(2025, -300)], ...tags }).map(([tag, f]) => [tag, { units: { USD: f } }])) } }) })
+        .find((s) => s.type === "income" && s.periodEnd === "2025-12-31")?.lineItems.find((l) => l.code === "impairment")?.value.toString();
+    const depreciation = (now: number) => ({ DepreciationDepletionAndAmortization: [year(2024, 100), year(2025, now)] });
+    // 400 of goodwill is part of the 450 in all.
+    const writeDown = { GoodwillImpairmentLoss: [year(2025, 400)], AssetImpairmentCharges: [year(2025, 450)] };
+    expect(impairment({ ...depreciation(105), ...writeDown })).toBe("450");
+    expect(impairment(writeDown)).toBe("450");
+    // Depreciation rose from 100 to 540: the write-down is in it.
+    expect(impairment({ ...depreciation(540), ...writeDown })).toBeUndefined();
+    expect(impairment({ ...depreciation(105), GoodwillImpairmentLoss: [year(2025, 0)] })).toBeUndefined();
+    // Another year's write-down is not this year's.
+    expect(impairment({ GoodwillImpairmentLoss: [year(2024, 400)] })).toBeUndefined();
+  });
+
   it("reads newer companies, whose CIK is text, and foreign annual reports", () => {
     const body = (cik: number | string, form: string) =>
       JSON.stringify({ cik, entityName: "EXAMPLE INC", facts: { "us-gaap": { NetIncomeLoss: { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val: 7, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-02-20" }] } } } } });
