@@ -1,4 +1,4 @@
-import { rebaseYearlyReturn, toDecimal, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
+import { rebaseYearlyReturn, toDecimal, worthToHolder, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
 import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
@@ -156,11 +156,11 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   }
   const evidence = (source: string) => ({ asOf: priceDate, category: 7, source });
 
-  const bear = toDecimal(v.bearValue);
+  const bear = worthToHolder(v.bearValue);
   const bull = toDecimal(v.bullValue);
   const downside = bear.lessThan(price) ? price.minus(bear).dividedBy(price) : toDecimal(0);
   const upside = bull.greaterThan(price) ? bull.minus(price).dividedBy(price) : toDecimal(0);
-  const values = `bear ${money(bear, v.currency)}, bull ${money(bull, v.currency)}`;
+  const values = `bear ${toDecimal(v.bearValue).isNegative() ? "below zero, counted as nothing" : money(bear, v.currency)}, bull ${money(bull, v.currency)}`;
 
   inputs.bear_loss = { kind: "metric", value: downside, evidence: evidence(`${label}: ${values}; ${priceText}`) };
   inputs.upside_to_downside = downside.isZero()

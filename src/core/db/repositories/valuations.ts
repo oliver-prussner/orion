@@ -2,7 +2,7 @@ import { and, asc, desc, eq, inArray, max } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { currency, plainDate, toDecimal, type CurrencyCode, type Decimal, type PlainDate } from "@/core/finance";
 import { parseExplorerInputs, runExplorerValuation, type ExplorerInputs, type ExplorerOutputs } from "@/core/valuation/explorer-inputs";
-import { forecastRows, parseValuationInputs, runValuation, type RiskTier, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
+import { forecastRows, parseValuationInputs, readOutputs, runValuation, type RiskTier, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities, valuationForecasts, valuationVersions } from "../schema";
 
@@ -122,9 +122,9 @@ function toVersion(r: Row): ValuationVersion {
     changeSummary: v.changeSummary,
     createdAt: v.createdAt,
   };
-  return v.method === "risked_nav"
-    ? { ...common, method: "risked_nav", inputs: parseExplorerInputs(v.inputs), outputs: v.outputs as ExplorerOutputs }
-    : { ...common, method: "dcf", inputs: parseValuationInputs(v.inputs), outputs: v.outputs as ValuationOutputs };
+  if (v.method === "risked_nav") return { ...common, method: "risked_nav", inputs: parseExplorerInputs(v.inputs), outputs: v.outputs as ExplorerOutputs };
+  const inputs = parseValuationInputs(v.inputs);
+  return { ...common, method: "dcf", inputs, outputs: readOutputs(inputs, v.outputs as ValuationOutputs) };
 }
 
 /** Parses and values either method's inputs; explorer inputs carry `method: "risked_nav"`. */
@@ -282,6 +282,7 @@ export function valuationsRepository(db: Database, userId: string) {
           versionId: valuationVersions.id,
           versionNumber: valuationVersions.versionNumber,
           asOf: valuationVersions.asOf,
+          method: valuationVersions.method,
           currency: valuationVersions.currency,
           inputs: valuationVersions.inputs,
           outputs: valuationVersions.outputs,
@@ -294,7 +295,7 @@ export function valuationsRepository(db: Database, userId: string) {
         if (result.has(r.securityId)) continue;
         // Both methods store riskTier on the inputs and the same price shape on the outputs.
         const inputs = r.inputs as Partial<Pick<ValuationInputs, "riskTier" | "riskTierReason">>;
-        const price = (r.outputs as Pick<ValuationOutputs, "price">).price;
+        const price = (r.method === "dcf" ? readOutputs(parseValuationInputs(r.inputs), r.outputs as ValuationOutputs) : (r.outputs as Pick<ValuationOutputs, "price">)).price;
         const d = price?.downsideToUpside;
         result.set(r.securityId, {
           securityId: r.securityId,

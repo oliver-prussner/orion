@@ -691,3 +691,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep a rough count (sends Claude and ollie after evidence that is already there).
 - **Trade-offs:** The company page does a little more work while something waits. Nothing is stored.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-084 and D-096).
+
+## D-100 A case worth less than nothing counts as a share worth nothing
+- **Decision:** Expected yearly returns, the fall to the worst case and the opportunity score count a value per share below zero as zero. Saved versions with such a case are read the same way, worked out from their own saved values; nothing stored changes. The value itself is still shown as it came out, with a caution.
+- **Why:** A company that owes more than it is worth can wipe its shareholders out, but they owe nothing more. Orion refused to work out an expected return for such a company, so 17.5 of its opportunity score's 100 points counted as average. That flattered the riskiest companies.
+- **Alternatives:** Keep refusing (hides the worst cases from the score); use the negative value (a loss no shareholder can make).
+- **Trade-offs:** In practice such a company usually sells new shares cheaply before it fails, which the forecast should show as more shares. The probability-weighted value on the valuation page still includes the negative value.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-034, the same rule risked-project values already follow).

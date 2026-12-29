@@ -39,6 +39,13 @@ describe("expectedReturns", () => {
     expect(fixed(one!.annualReturn)).toBe("0.105000");
   });
 
+  it("counts a value below zero as a share worth nothing (hand-worked)", () => {
+    // Bear -6 at 25% is 0. One year: (7.5 + 5) x 1.1 = 13.75, from 14 = -1.7857%.
+    const [one] = expectedReturns([{ ...outcomes[0]!, valuePerShare: "-6" }, outcomes[1]!, outcomes[2]!], "14", [1]);
+    expect(fixed(one!.expectedValue)).toBe("13.750000");
+    expect(fixed(one!.annualReturn)).toBe("-0.017857");
+  });
+
   it("does not grow the bear scenario (method 2)", () => {
     expect(scenarioGrowthRate("bear", "0.1").toString()).toBe("0");
     expect(scenarioGrowthRate("bull", "0.1").toString()).toBe("0.1");
