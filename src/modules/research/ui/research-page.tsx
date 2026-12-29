@@ -41,22 +41,23 @@ export function ResearchPage() {
           Search
         </button>
       </form>
-      <Halves>
-        <Suspense fallback={<LoadingScreen parts={[10]} />}>
+      {/* The rest waits with the list: shown first, it would jump when the list turned out shorter than its loading shape. */}
+      <Suspense fallback={<LoadingScreen parts={[10]} className="mt-6" />}>
+        <Halves>
           <ResearchContent />
-        </Suspense>
-        <>
-        <AddResearch />
-        <Section title="More about companies">
-          <List label="More about companies">
-            <LinkRow opens href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
-            <LinkRow opens href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
-            <LinkRow opens href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
-            <LinkRow opens href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
-          </List>
-        </Section>
-        </>
-      </Halves>
+          <>
+            <AddResearch />
+            <Section title="More about companies">
+              <List label="More about companies">
+                <LinkRow opens href="/research/discover" title="Discover" detail="Companies Orion found, and screens you can set" />
+                <LinkRow opens href="/research/scorecard" title="How good are Orion's calls?" detail="How past predictions turned out" />
+                <LinkRow opens href="/research/sources" title="Which sources have been right" detail="Publishers and commentators, against what happened" />
+                <LinkRow opens href="/research/proof-gate" title="Is Orion worth paying for?" detail="The checks it has to pass first" />
+              </List>
+            </Section>
+          </>
+        </Halves>
+      </Suspense>
     </section>
   );
 }
