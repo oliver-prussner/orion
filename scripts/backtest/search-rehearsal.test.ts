@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { dateInTimeZone, mergeStatements, qualityMetricInputs, STANDARD_LINES } from "@/core/finance";
+import { computeRatios, dateInTimeZone, mergeStatements, qualityMetricInputs, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
@@ -87,14 +87,19 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     const found = await statements.securitiesWithAnnualStatements();
     const given = new Map<string, number>();
     const gaps = new Map<string, number>();
+    const roicGaps = new Map<string, number>();
     for (const id of found) {
       const periods = mergeStatements(await statements.listForSecurity(id, { periodLength: "annual" }));
       const r = qualityMetricInputs(periods, { knownAt: (end) => end, category: 2, source: "SEC" });
+      const lastFive = new Set(periods.map((p) => p.periodEnd).sort().slice(-5));
+      const reasons = new Set(computeRatios(periods).flatMap((x) => (x.metric === "roic" && x.reason && lastFive.has(x.fiscalPeriodEnd) ? [x.reason.replace(/FY\d{4}/g, "a year")] : [])));
+      for (const why of reasons) roicGaps.set(why, (roicGaps.get(why) ?? 0) + 1);
       for (const key of Object.keys(r.inputs)) given.set(key, (given.get(key) ?? 0) + 1);
       for (const [key, why] of Object.entries(r.gaps)) gaps.set(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`, (gaps.get(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`) ?? 0) + 1);
     }
     console.log(`  Quality figures from the accounts, of ${found.length}: ${[...given].map(([k, n]) => `${k} ${n}`).join(", ")}`);
     for (const [why, n] of gaps) console.log(`  gap (${n}) ${why}`);
+    for (const [why, n] of roicGaps) console.log(`  return on capital missing in one of the last five years (${n}) ${why}`);
     expect(Number(opened)).toBeGreaterThan(0);
   });
 });
