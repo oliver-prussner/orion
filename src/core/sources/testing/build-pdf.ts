@@ -5,19 +5,29 @@ export interface PlacedText {
   y: number;
 }
 
-/**
- * Builds a minimal one-page PDF (Helvetica, A4) that draws each text at its
- * position. Enough for pdf.js to read back; not a general PDF writer.
- */
+/** Builds a minimal one-page PDF; see buildPdfPages. */
 export function buildPdf(texts: readonly PlacedText[]): Uint8Array {
+  return buildPdfPages([texts]);
+}
+
+/**
+ * Builds a minimal PDF (Helvetica, A4) that draws each text at its position,
+ * one list of texts a page. Enough for pdf.js to read back; not a general PDF writer.
+ */
+export function buildPdfPages(pages: readonly (readonly PlacedText[])[]): Uint8Array {
   const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
-  const stream = texts.map((t) => `BT /F1 9 Tf ${t.x} ${t.y} Td (${escape(t.text)}) Tj ET`).join("\n");
+  const pageId = (i: number) => 4 + i * 2;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
-    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    ...pages.flatMap((texts, i) => {
+      const stream = texts.map((t) => `BT /F1 9 Tf ${t.x} ${t.y} Td (${escape(t.text)}) Tj ET`).join("\n");
+      return [
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId(i) + 1} 0 R >>`,
+        `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+      ];
+    }),
   ];
   let body = "%PDF-1.4\n";
   const offsets: number[] = [];
