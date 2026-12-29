@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Every plain line that opens more now has an arrow that turns (one rule for `summary.flex` in `globals.css`); on iPhones they had no sign that they opened. The small ones, and share codes in the Trades table, are 44 px tall.
 - 2026-12-29 The back link on every inner screen and the small text links and buttons have a press area about 44 px tall or more, without taking extra room (`tap` in `globals.css`). It was 32 px for the back link and about 20 px for some links.
 - 2026-12-29 With an iPhone held sideways, both menus and the page stay clear of the camera cutout. A missing page no longer marks Today in the bottom menu. A Watchlist screen with no lists shows one main button, "Create watchlist", instead of an "Add" that led nowhere.
 - 2026-12-29 Screens say "your reasons" where a few still said "thesis" (the company timeline, alerts, saving Claude's proposals, bias checks, Settings). Recording a decision asks why the buy checks do not fit only when the decision is to buy.

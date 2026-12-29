@@ -45,7 +45,7 @@ export async function ChecklistSection({ db, userId }: { db: Db; userId: string 
       )}
       {history.length > 0 && (
         <details className="text-sm">
-          <summary className="cursor-pointer text-muted">Checklist history ({history.length})</summary>
+          <summary className="flex min-h-11 cursor-pointer items-center text-muted">Checklist history ({history.length})</summary>
           <ol aria-label="Checklist versions, newest first" className="mt-2 flex flex-col gap-2">
             {history.map((v) => {
               const lesson = v.retrospectiveId ? lessons.find((l) => l.id === v.retrospectiveId) : null;

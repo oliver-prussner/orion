@@ -272,7 +272,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               {proposedThesis && <ProposedThesis draft={proposedThesis} />}
               {theses.length > 1 && (
                 <details className="text-sm">
-                  <summary className="cursor-pointer text-muted">Earlier versions ({theses.length - 1})</summary>
+                  <summary className="flex min-h-11 cursor-pointer items-center text-muted">Earlier versions ({theses.length - 1})</summary>
                   <ol className="mt-2 flex flex-col gap-2">
                     {theses.slice(1).map((t) => (
                       <li key={t.id}>

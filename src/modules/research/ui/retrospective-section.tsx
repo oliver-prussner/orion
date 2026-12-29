@@ -56,7 +56,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
             </div>
           ) : (
             <details key={v.versionId} className="text-sm">
-              <summary className="cursor-pointer text-muted">
+              <summary className="flex min-h-11 cursor-pointer items-center text-muted">
                 Valuation v{v.versionNumber} (as of {fullDate(v.asOf)}){summary ? `: ${summary}` : ""}
               </summary>
               <div className="mt-2">{table}</div>

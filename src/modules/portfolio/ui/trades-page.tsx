@@ -139,8 +139,8 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
         <tbody>
           {state.holdings.map((h) => (
             <tr key={h.securityId} className="border-t border-border">
-              <td className="py-1.5">
-                <Link className="font-medium text-accent" href={`/research/security/${h.securityId}`}>
+              <td>
+                <Link className="flex min-h-11 items-center font-medium text-accent" href={`/research/security/${h.securityId}`}>
                   {securities.get(h.securityId)?.ticker ?? "?"}
                 </Link>
               </td>

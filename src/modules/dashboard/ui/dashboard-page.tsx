@@ -334,7 +334,7 @@ function Picks({ data }: { data: DashboardData }) {
             <li key={c.securityId} aria-label={`${i + 1}. ${c.ticker}`}>
               <details>
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-3">
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block font-semibold">
                       {i + 1}. {c.ticker}
                     </span>

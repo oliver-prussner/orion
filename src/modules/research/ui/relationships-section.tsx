@@ -106,7 +106,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
       )}
       {ended.length > 0 && (
         <details className="text-sm">
-          <summary>Ended links ({ended.length})</summary>
+          <summary className="flex min-h-11 items-center">Ended links ({ended.length})</summary>
           <ul className="mt-2 flex flex-col gap-2">
             {ended.map((r) => {
               const { words, other } = describeLink(r, securityId);

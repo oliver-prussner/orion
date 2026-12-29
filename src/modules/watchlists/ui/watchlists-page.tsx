@@ -308,7 +308,7 @@ function Announcements({ listId, events, alerting }: { listId: string; events: W
           {main.length > 0 ? <div className="card px-4 py-1"><AnnouncementList events={main} /></div> : <p className="text-sm text-muted">Only routine notices in that time.</p>}
           {routine.length > 0 && (
             <details className="mt-3 text-sm">
-              <summary className="cursor-pointer text-muted">
+              <summary className="flex min-h-11 cursor-pointer items-center text-muted">
                 {routine.length} routine {routine.length === 1 ? "notice" : "notices"} (paperwork, share grants, small short positions)
               </summary>
               <div className="mt-2">
