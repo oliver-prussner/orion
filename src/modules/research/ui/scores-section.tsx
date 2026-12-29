@@ -1,5 +1,5 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
-import { Empty, Fold, Section, Unfolds } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, Section, Unfolds } from "@/lib/ui/kit";
 import { ShareBar } from "@/lib/ui/share-bar";
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
@@ -206,6 +206,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
   const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
   return (
     <section id="scores" aria-label="Scores" className="flex scroll-mt-4 flex-col gap-7">
+      <Halves flush>
       <ScoreCard
         title="Quality"
         id="quality-score"
@@ -214,6 +215,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
         previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)}
       />
       <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} />
+      </Halves>
       <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>

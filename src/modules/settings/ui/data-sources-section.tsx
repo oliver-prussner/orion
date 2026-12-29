@@ -8,7 +8,7 @@ import { dateInTimeZone, type PlainDate } from "@/core/finance";
 import { DAILY_JOBS, loadJobHealth, type JobState } from "@/core/jobs";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
-import { Empty, Fold, List, Row, Section, Tag } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, List, Row, Section, Tag, Topic, Topics } from "@/lib/ui/kit";
 import { configurationStatus, freshness, jobName, KNOWN_PROVIDERS, monthStart, providerName } from "../services/data-sources";
 
 const JOB_STATE_TEXT: Record<JobState, string> = {
@@ -43,8 +43,13 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
   const jobs = [...health.jobs].sort((a, b) => Number(isFine(a.state)) - Number(isFine(b.state)));
   const neverRan = jobs.every((j) => j.state === "waiting");
 
+  const settings = configurationStatus(process.env);
+  const missing = settings.filter((c) => c.required && !c.present).length;
+  const read = raw.reduce<Date | null>((latest, r) => (r.lastRetrievedAt && (!latest || r.lastRetrievedAt > latest) ? r.lastRetrievedAt : latest), null);
+
   return (
-    <>
+    <Halves flush>
+      <>
       {health.problems.length > 0 && (
         <Section title="Needs fixing">
           <List label="Job and data problems">
@@ -87,6 +92,8 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         </Section>
       </Anchor>
 
+      </>
+      <>
       <Anchor id="job-health">
         <Section title="Scheduled jobs">
           {neverRan ? (
@@ -103,8 +110,10 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
         </Section>
       </Anchor>
 
-      <Section title="Where the data comes from">
-        <ul aria-label="Data providers" className="card divide-y divide-border px-4">
+      <Section title="Behind the scenes">
+      <Topics>
+      <Topic id="data-providers" title="Where the data comes from" answer={`${providerIds.length} sources, last read ${read ? formatTime(read, timeZone) : "never"}`}>
+        <ul aria-label="Data providers" className="divide-y divide-border">
           {providerIds.map((id) => {
             const info = KNOWN_PROVIDERS.find((p) => p.id === id);
             const r = rawByProvider.get(id);
@@ -127,24 +136,27 @@ export async function DataSourcesSection({ userId, timeZone }: { userId: string;
           })}
         </ul>
         <Note>Orion keeps each response exactly as it arrived, so every figure can be traced back.</Note>
-      </Section>
+      </Topic>
 
-      <Section title="AI and spending">
-        <List label="AI and spending">
+      <Topic id="ai-spending" title="AI and spending" answer={`Paid AI is switched off. US$${spend} this month`}>
+        <ul aria-label="AI and spending" className="divide-y divide-border">
           <Row title="Paid AI" detail="Orion makes no paid Claude calls. Research is written in your own Claude chats and brought in for you to check." right="Switched off" />
           <Row title="Spent this month" detail={`Limits: US$${NO_SPEND_BUDGET.perRunUsd.toString()} a run, US$${NO_SPEND_BUDGET.monthlyUsd.toString()} a month`} right={`US$${spend}`} />
-        </List>
-      </Section>
+        </ul>
+      </Topic>
 
-      <Section title="Server settings">
-        <List label="Server settings">
-          {configurationStatus(process.env).map((c) => (
+      <Topic id="server-settings" title="Server settings" waits={missing > 0} answer={missing > 0 ? `${missing} needed ${missing === 1 ? "one is" : "ones are"} not set` : "Everything needed is set"}>
+        <ul aria-label="Server settings" className="divide-y divide-border">
+          {settings.map((c) => (
             <Row key={c.name} title={c.name} detail={c.purpose} right={<span className={`text-sm ${c.present ? "text-positive" : c.required ? "text-negative" : "font-normal text-muted"}`}>{c.present ? "Set" : "Not set"}</span>} />
           ))}
-        </List>
+        </ul>
         <Note>Only whether each one is set is shown. The secrets themselves never leave the server.</Note>
+      </Topic>
+      </Topics>
       </Section>
-    </>
+      </>
+    </Halves>
   );
 }
 

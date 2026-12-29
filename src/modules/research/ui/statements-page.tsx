@@ -103,10 +103,10 @@ async function Drafts() {
   const ready = checked.filter(({ check }) => check.file).reverse();
   const refused = checked.filter(({ check }) => !check.file);
   const cards = ready.length > 0 && (
-    <ul className="flex flex-col gap-3" aria-label="Accounts to import">
+    <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2" aria-label="Accounts to import">
       {ready.map(({ draft, check }) => (
         <li key={draft.id}>
-          <ReadyDraft draft={draft} file={check.file!} />
+          <ReadyDraft draft={draft} file={check.file!} folded={ready.length > 1} />
         </li>
       ))}
     </ul>
@@ -176,7 +176,9 @@ function Discard({ draft }: { draft: StatementDraftRow }) {
   );
 }
 
-function ReadyDraft({ draft, file: { file, statements, warnings } }: { draft: StatementDraftRow; file: CheckedFile }) {
+/** Among several, each one's figures stay folded so the list can be read at a glance. */
+function ReadyDraft({ draft, file: { file, statements, warnings }, folded }: { draft: StatementDraftRow; file: CheckedFile; folded: boolean }) {
+  const figures = <PreviewTable code={draft.code} rows={preview(statements)} unitNote={`${file.currency}, in ${file.unit}`} />;
   return (
     <Approval
       tag="Import"
@@ -199,7 +201,14 @@ function ReadyDraft({ draft, file: { file, statements, warnings } }: { draft: St
           </>
         )}
       </p>
-      <PreviewTable rows={preview(statements)} unitNote={`${file.currency}, in ${file.unit}`} />
+      {folded ? (
+        <details className="w-full">
+          <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Check the figures</summary>
+          {figures}
+        </details>
+      ) : (
+        figures
+      )}
       {warnings.length > 0 && (
         <div className="text-sm">
           <p className="font-medium">Worth checking against the report:</p>

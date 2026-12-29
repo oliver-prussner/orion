@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { connection } from "next/server";
-import { Suspense, type ReactNode } from "react";
+import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
@@ -9,7 +9,7 @@ import { LedgerError, toDecimal } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
-import { Empty, PageTitle } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, PageTitle, Section, Topic, Topics } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { stateOf, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
@@ -48,19 +48,17 @@ async function Content() {
       {accounts.map((account) => (
         <AccountTrades key={account.id} account={account} db={db} userId={user.id} />
       ))}
-      <Part title={accounts.length === 0 ? "Add your account" : "Add another account"} level={2}>
-        <AccountForm />
-      </Part>
-    </div>
-  );
-}
-
-function Part({ title, level = 3, children }: { title: string; level?: 2 | 3; children: ReactNode }) {
-  const Heading = level === 2 ? "h2" : "h3";
-  return (
-    <div>
-      <Heading className="mb-2.5 text-lg font-semibold">{title}</Heading>
-      <div className="card p-4">{children}</div>
+      {accounts.length === 0 ? (
+        <Section title="Add your account">
+          <div className="card p-4">
+            <AccountForm />
+          </div>
+        </Section>
+      ) : (
+        <Fold summary="Add another account">
+          <AccountForm />
+        </Fold>
+      )}
     </div>
   );
 }
@@ -92,21 +90,33 @@ async function AccountTrades({ account, db, userId }: { account: AccountRow; db:
           Holdings cannot be worked out until this is fixed: {problem}
         </p>
       )}
-      <Part title="Import from CommSec">
-        <ImportForm accountId={account.id} />
-      </Part>
-      <Part title="Add one by hand">
-        <TransactionForm accountId={account.id} />
-      </Part>
-      {state && (
-        <Part title="What these add up to">
-          <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />
-        </Part>
-      )}
-      <Part title="Check against CommSec">
-        <HoldingsCheckForm accountId={account.id} />
-      </Part>
-      {transactions.length > 0 && <TradeList transactions={transactions} securities={securities} />}
+      <Halves flush>
+        <>
+          <div>
+          <h3 className="mb-2.5 text-lg font-semibold">Add or check trades</h3>
+          <Topics>
+            <Topic id={`import-${account.id}`} title="Import from CommSec" answer="A statement, contract note or trades file">
+              <ImportForm accountId={account.id} />
+            </Topic>
+            <Topic id={`by-hand-${account.id}`} title="Add one by hand" answer="A trade, dividend, split or takeover">
+              <TransactionForm accountId={account.id} />
+            </Topic>
+            <Topic id={`check-${account.id}`} title="Check against CommSec" answer="Compare units with your CommSec holdings file">
+              <HoldingsCheckForm accountId={account.id} />
+            </Topic>
+          </Topics>
+          </div>
+          {state && (
+            <div>
+              <h3 className="mb-2.5 text-lg font-semibold">What these add up to</h3>
+              <div className="card p-4">
+                <HoldingsTable state={state} securities={securities} currency={account.baseCurrency} />
+              </div>
+            </div>
+          )}
+        </>
+        {transactions.length > 0 && <TradeList transactions={transactions} securities={securities} />}
+      </Halves>
     </article>
   );
 }
@@ -153,7 +163,7 @@ function tradeTitle(t: TransactionRow, ticker: (id: string) => string): string {
 }
 
 /** Shown before the rest fold away. */
-const TRADES_SHOWN = 10;
+const TRADES_SHOWN = 8;
 
 function TradeList({ transactions, securities }: { transactions: TransactionRow[]; securities: Map<string, SecurityRow> }) {
   const ticker = (id: string) => securities.get(id)?.ticker ?? "?";

@@ -53,13 +53,16 @@ test("the activity log lists changes by day and filters by kind", async ({ page 
 
 test("data sources show providers, stores, the AI switch and server settings without values", async ({ page }) => {
   await page.goto("/settings?show=data");
+  await page.getByRole("heading", { name: "Where the data comes from" }).click();
   const providers = page.getByRole("list", { name: "Data providers" });
   await expect(providers).toContainText("Reserve Bank of Australia");
   await expect(providers).toContainText("SEC EDGAR");
   await expect(providers).toContainText("EODHD (free plan)");
   await expect(providers).toContainText("ASX listed companies");
+  await page.getByRole("heading", { name: "AI and spending" }).click();
   await expect(page.getByRole("list", { name: "AI and spending" })).toContainText("Switched off");
   await expect(page.getByRole("heading", { name: "Data quality" })).toBeVisible();
+  await page.getByRole("heading", { name: "Server settings" }).click();
   const database = page.getByRole("list", { name: "Server settings" }).getByRole("listitem").filter({ hasText: "Database connection" });
   await expect(database).toContainText(/Set$/);
   // The database URL itself must never appear on the page.

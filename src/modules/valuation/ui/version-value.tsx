@@ -6,7 +6,7 @@ import { adjustedReturn, type ReturnAdjustment } from "@/core/predictions";
 import type { ReverseOutput } from "@/core/valuation/inputs";
 import type { MarketImplied } from "@/core/valuation/market-implied";
 import { shortDate } from "@/lib/ui/dates";
-import { List, PriceScale, Row, Section } from "@/lib/ui/kit";
+import { Halves, List, PriceScale, Row, Section, SmallPrint } from "@/lib/ui/kit";
 import { RISK_TIER_OPTIONS, SCENARIO_LABELS } from "../services/form-fields";
 import { CaseSwitch, type CaseView } from "./case-switch";
 import { percent, shareText } from "./format";
@@ -92,13 +92,17 @@ export function VersionValue({
   }
 
   return (
-    <>
-      <CaseSwitch cases={cases} scale={marks ? <PriceScale marks={marks} /> : null} />
-      <Cautions version={v} />
+    <Halves flush>
+      <>
+        <CaseSwitch cases={cases} scale={marks ? <PriceScale marks={marks} /> : null} />
+        <Cautions version={v} />
+      </>
+      <>
       {o.price && <AgainstPrice version={v} requiredReturnPercent={requiredReturnPercent} buy={buy} />}
       {o.price && <Returns version={v} adjustment={adjustment} />}
       {v.method === "dcf" && <PriceAssumes version={v} marketImplied={marketImplied} />}
-    </>
+      </>
+    </Halves>
   );
 }
 
@@ -208,11 +212,11 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
         ))}
         {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
       </List>
-      <p className="mt-2.5 text-sm text-muted">
-        These are not returns to expect: they assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
+      <SmallPrint summary="Not returns to expect">
+        They assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
         The bear value is held flat and base and bull grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
         {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.
-      </p>
+      </SmallPrint>
       {adjustment && (
         <p className="mt-2 text-[0.9375rem]" role="note" aria-label="Forecast track record">
           {adjustment.note}{" "}
@@ -240,14 +244,15 @@ function PriceAssumes({ version: v, marketImplied }: { version: DcfValuationVers
         </>
       )}
       {marketImplied && (
-        <div className="mt-4 text-[0.9375rem]" role="note" aria-label="What today's price assumes">
-          <h3 className="font-semibold">Against the company&apos;s own record, at the latest price</h3>
+        <div className="mt-1" role="note" aria-label="What today's price assumes">
+          <SmallPrint summary="Against its own record, at the latest price">
           {marketImplied.sentences.map((line) => (
-            <p key={line} className="mt-1.5">
+            <p key={line} className="mb-2 text-foreground">
               {line}
             </p>
           ))}
-          <p className="mt-1.5 text-sm text-muted">Every other base-case input is unchanged; history is from stored annual statements. This feeds the opportunity score&apos;s expectation gap.</p>
+          <p>Every other base-case input is unchanged; history is from stored annual statements. This feeds the opportunity score&apos;s expectation gap.</p>
+          </SmallPrint>
         </div>
       )}
     </Section>

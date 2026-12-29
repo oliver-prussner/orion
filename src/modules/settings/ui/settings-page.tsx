@@ -46,7 +46,7 @@ async function Content({ searchParams, passkeys, connections }: { searchParams: 
       <div className="mt-3">
         <TabBar label="Parts of Settings" tabs={PARTS.map((p) => ({ href: p.id === "you" ? "/settings" : `/settings?show=${p.id}`, label: p.label, current: p.id === part }))} />
       </div>
-      <div className="mt-6 flex max-w-2xl flex-col gap-7">
+      <div className={`mt-6 flex flex-col gap-7 ${part === "data" ? "" : "max-w-2xl"}`}>
         {part === "connections" ? (
           connections
         ) : (

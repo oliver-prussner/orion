@@ -40,7 +40,7 @@ import { CompanyWaiting } from "@/lib/ui/company-glide";
 import { fullDate, savedDay, shortDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, Fold, LinkRow, List, Section, TabBar, Topics } from "@/lib/ui/kit";
+import { Empty, Fold, Halves, LinkRow, List, Section, TabBar, Topics } from "@/lib/ui/kit";
 import { CompanyHeader, CompanyOverview } from "./company-overview";
 import { OpenPart } from "./open-part";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -144,7 +144,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
       )}
 
       {part === "research" && (
-        <>
+        <Halves flush>
+          <>
           <Section title="The case for it" id="research">
             {versions.length === 0 ? (
               <Empty>
@@ -200,7 +201,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           </Section>
 
           <TimelineSection db={db} userId={user.id} securityId={securityId} today={today} />
-
+          </>
+          <>
           <Section title="About the business">
             <Topics>
               <CredibilitySection db={db} userId={user.id} securityId={securityId} today={today} />
@@ -212,13 +214,17 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           <Section title="How closely Orion follows it" id="coverage">
             <CoverageLine securityId={securityId} coverage={coverage} />
           </Section>
-        </>
+          </>
+        </Halves>
       )}
 
       {part === "value" && (
-        <>
+        <Halves flush>
+          <>
           <ValuationLink securityId={securityId} />
           <PriceSection db={db} userId={user.id} security={security} today={today} />
+          </>
+          <>
           <Section title="Track record">
             <Topics>
             <RetrospectiveSection
@@ -232,13 +238,15 @@ async function SecurityContent({ params, searchParams }: PageProps) {
             <PredictionsSection db={db} userId={user.id} securityId={securityId} />
             </Topics>
           </Section>
-        </>
+          </>
+        </Halves>
       )}
 
       {part === "scores" && <ScoresSection db={db} userId={user.id} securityId={securityId} />}
 
       {part === "notes" && (
-        <>
+        <Halves flush>
+          <>
             <section aria-labelledby="thesis" className="flex flex-col gap-3">
               <h2 id="thesis" className="text-lg font-semibold">
                 Your reasons for owning it
@@ -294,41 +302,40 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               {decisions.length === 0 ? (
                 <p className="text-sm text-muted">No decisions recorded.</p>
               ) : (
-                <table className="w-full text-left text-sm">
-                  <caption className="sr-only">Decisions, newest first</caption>
-                  <thead className="text-muted">
-                    <tr>
-                      <th className="py-1 pr-3 font-normal">Date</th>
-                      <th className="py-1 pr-3 font-normal">Decision</th>
-                      <th className="py-1 pr-3 font-normal">Reasons</th>
-                      <th className="py-1 font-normal">Relied on</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {decisions.map((d) => (
-                      <tr key={d.id} className="border-t border-border align-top">
-                        <td className="py-1 pr-3 whitespace-nowrap">{fullDate(d.decidedOn)}</td>
-                        <td className="py-1 pr-3">{ACTION_LABELS[d.action]}</td>
-                        <td className="py-1 pr-3 whitespace-pre-wrap">
-                          {d.reasons}
-                          {d.changedByOrion && <span className="mt-1 block text-xs text-muted">Orion changed this: {d.changedByOrion}</span>}
-                          {d.gateOverrideReason && <span className="mt-1 block text-xs text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
-                        </td>
-                        <td className="py-1 text-muted">
-                          {versionLabel(d.researchVersionId)}
-                          {d.thesisId ? ` thesis v${theses.find((t) => t.id === d.thesisId)?.versionNumber ?? "?"}` : ""}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <Folded
+                  label="Decisions, newest first"
+                  shown={3}
+                  items={decisions.map((d) => {
+                    const thesisVersion = theses.find((t) => t.id === d.thesisId)?.versionNumber;
+                    return (
+                      <li key={d.id} className="flex flex-col gap-1 py-3 text-[0.9375rem] leading-snug">
+                        <span className="flex items-baseline justify-between gap-3">
+                          <span className="font-semibold">{ACTION_LABELS[d.action]}</span>
+                          <span className="shrink-0 text-sm text-muted">{fullDate(d.decidedOn)}</span>
+                        </span>
+                        <span className="whitespace-pre-wrap">{d.reasons}</span>
+                        {d.changedByOrion && <span className="text-sm text-muted">Orion changed this: {d.changedByOrion}</span>}
+                        {d.gateOverrideReason && <span className="text-sm text-muted">Buy checks overridden: {d.gateOverrideReason}</span>}
+                        {(d.researchVersionId || d.thesisId) && (
+                          <span className="text-sm text-muted">
+                            Relied on {versionLabel(d.researchVersionId)}
+                            {d.researchVersionId && d.thesisId && " and "}
+                            {d.thesisId && `reasons version ${thesisVersion ?? "?"}`}
+                          </span>
+                        )}
+                      </li>
+                    );
+                  })}
+                />
               )}
               <Fold summary="Record a decision">
               <DecisionForm links={links} thesisId={current?.id ?? null} today={today} />
             </Fold>
             </section>
 
-            <section aria-labelledby="notes" className="flex flex-col gap-3">
+            </>
+          <>
+          <section aria-labelledby="notes" className="flex flex-col gap-3">
               <h2 id="notes" className="text-lg font-semibold">
                 Notes
               </h2>
@@ -360,7 +367,8 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           <BiasSection db={db} userId={user.id} securityId={securityId} today={today} />
             </Topics>
           </Section>
-        </>
+          </>
+        </Halves>
       )}
     </article>
   );

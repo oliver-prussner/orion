@@ -89,6 +89,7 @@ test("score proposals from the connector can all be saved with one button from R
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion's picks now use (it|them)\.$/ }).last()).toBeInViewport();
   await page.reload();
   await expect(proposals.getByRole("listitem").filter({ hasText: `ASX:${code}` })).toHaveCount(0);
+  await page.getByRole("heading", { name: "Your scores" }).click();
   await expect(page.getByRole("list", { name: "Scores you saved this week" })).toContainText("quality");
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });

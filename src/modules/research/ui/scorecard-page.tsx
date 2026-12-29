@@ -7,7 +7,8 @@ import { dateInTimeZone, signedPercent, type Decimal } from "@/core/finance";
 import { CORRECTION_DAYS, CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type Scorecard, type TrackRecordGroup } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { companyHref } from "@/lib/company-links";
-import { Empty, Fold, HeroValue, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { OpenTopic } from "@/lib/ui/open-topic";
+import { Empty, Fold, Halves, HeroValue, LinkRow, PageTitle, Section, SmallPrint, Topic, Topics } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { ShareBar } from "@/lib/ui/share-bar";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
@@ -18,7 +19,7 @@ import { PredictionList } from "./predictions-section";
 import { fullDate } from "./reading";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
-const NOTE = "text-[0.9375rem] text-muted";
+const NOTE = "text-sm text-muted";
 
 /** Prediction scorecard (issue #196): how good ollie's probabilities and expected returns have been. */
 export function ScorecardPage() {
@@ -53,26 +54,33 @@ async function ScorecardContent() {
   const accuracy = describeAccuracy(forecasts.overall);
 
   return (
-    <div className="flex flex-col gap-8">
+    <>
+    <OpenTopic />
+    <Halves flush>
       <Summary scorecard={scorecard} notCounted={predictions.filter((p) => corrected.has(p.valuationVersionId)).length} />
-      <Calibration scorecard={scorecard} />
-      <Returns scorecard={scorecard} />
-      <Decisions scores={decisions} />
-      <TrackRecord record={record} />
-      <Section title="Forecast figures against reported results">
-        <p className={NOTE}>{accuracy ?? "Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports. No forecast year has a reported result yet."}</p>
-        {forecasts.rows.length > 0 && (
-          <div className="mt-3">
-            <List label="Forecasts by company">
-              {forecasts.rows.map((r) => (
-                <LinkRow key={r.securityId} href={companyHref(r.securityId, "forecasts-vs-results")} title={r.security} detail={describeAccuracy(r.summary)} />
-              ))}
-            </List>
-          </div>
-        )}
-      </Section>
-      <Ledger predictions={predictions} corrected={corrected} />
-    </div>
+      <>
+        <Section title="Each kind of call">
+          <Topics>
+            <Calibration scorecard={scorecard} />
+            <Returns scorecard={scorecard} />
+            <Decisions scores={decisions} />
+            <Topic id="forecast-figures" title="Forecast figures against reported results" answer={accuracy ?? "No forecast year has a reported result yet"}>
+              <p className={NOTE}>Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports.</p>
+              {forecasts.rows.length > 0 && (
+                <ul aria-label="Forecasts by company" className="divide-y divide-border">
+                  {forecasts.rows.map((r) => (
+                    <LinkRow key={r.securityId} href={companyHref(r.securityId, "forecasts-vs-results")} title={r.security} detail={describeAccuracy(r.summary)} />
+                  ))}
+                </ul>
+              )}
+            </Topic>
+            <TrackRecord record={record} />
+          </Topics>
+        </Section>
+        <Ledger predictions={predictions} corrected={corrected} />
+      </>
+    </Halves>
+    </>
   );
 }
 
@@ -93,7 +101,9 @@ function Summary({ scorecard, notCounted }: { scorecard: Scorecard; notCounted: 
           note="Lower is better, and 0 is perfect. Always saying 25% bear, 50% base and 25% bull scores 0.375 when the base case happens."
         />
       </div>
-      <div className={`mt-3 flex flex-col gap-2 text-sm text-muted`}>
+      <div className="mt-1">
+      <SmallPrint summary="What these scores mean">
+        <div className="flex flex-col gap-2">
         <p>
           The first score is the one that counts: it judges your forecast of the business. The price score measures the market, so it is kept out of everything below. Predictions recorded before
           19 December 2026 were only scored on price.
@@ -109,6 +119,8 @@ function Summary({ scorecard, notCounted }: { scorecard: Scorecard; notCounted: 
             passes.
           </p>
         )}
+        </div>
+      </SmallPrint>
       </div>
     </Section>
   );
@@ -120,12 +132,16 @@ const range = (from: Decimal, to: Decimal) => `${from.times(100).toFixed(0)}% to
 function Calibration({ scorecard }: { scorecard: Scorecard }) {
   const buckets = scorecard.calibration.filter((b) => b.meanProbability && b.observedFrequency);
   return (
-    <Section title="When you say 30%, does it happen 30% of the time?" id="calibration">
+    <Topic
+      id="calibration"
+      title="When you say 30%, does it happen 30% of the time?"
+      answer={buckets.length === 0 ? "Nothing scored on reported results yet" : `${scorecard.probabilities.count} scored, average ${score(scorecard.probabilities.meanBrier)}`}
+    >
       {buckets.length === 0 ? (
-        <Empty>Nothing has been scored on reported results yet. The first bars appear once a company reports a year you forecast.</Empty>
+        <p className={NOTE}>The first bars appear once a company reports a year you forecast.</p>
       ) : (
         <>
-          <ul aria-label="Odds given against how often it happened" className="card flex flex-col gap-4 p-4">
+          <ul aria-label="Odds given against how often it happened" className="flex flex-col gap-4">
             {buckets.map((b) => (
               <li key={b.from.toString()}>
                 <ShareBar
@@ -141,16 +157,16 @@ function Calibration({ scorecard }: { scorecard: Scorecard }) {
               </li>
             ))}
           </ul>
-          <p className="mt-2.5 text-sm text-muted">The bright bar is how often it happened; the pale one behind it is the odds you gave. The closer their ends, the better.</p>
+          <p className={NOTE}>The bright bar is how often it happened; the pale one behind it is the odds you gave. The closer their ends, the better.</p>
         </>
       )}
       {(scorecard.byRiskTier.length > 0 || scorecard.bySector.length > 0) && (
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4">
           <Groups title="By risk tier" rows={scorecard.byRiskTier} label={(g) => TIER_LABELS[g] ?? g} />
           <Groups title="By sector" rows={scorecard.bySector} label={(g) => (g === "none" ? "No sector set" : g)} />
         </div>
       )}
-    </Section>
+    </Topic>
   );
 }
 
@@ -161,10 +177,15 @@ function Groups({ title, rows, label }: { title: string; rows: readonly GroupSco
 
 function Returns({ scorecard }: { scorecard: Scorecard }) {
   const scored = scorecard.returnsByHorizon.filter((h) => h.count > 0);
+  const [soonest] = scored;
   return (
-    <Section title="Expected against realised yearly returns" id="returns">
+    <Topic
+      id="returns"
+      title="Expected against realised yearly returns"
+      answer={soonest ? `After ${soonest.horizonYears} ${soonest.horizonYears === 1 ? "year" : "years"}, ${soonest.count} scored, out by ${signed(soonest.meanError)} on average` : "No expected return has reached its date yet"}
+    >
       {scored.length === 0 ? (
-        <Empty>No expected return has reached its date yet. Each is checked after {scorecard.returnsByHorizon.map((h) => h.horizonYears).join(", ").replace(/, (\d+)$/, " and $1")} years.</Empty>
+        <p className={NOTE}>Each is checked after {scorecard.returnsByHorizon.map((h) => h.horizonYears).join(", ").replace(/, (\d+)$/, " and $1")} years.</p>
       ) : (
         <>
           <PhoneTable
@@ -175,10 +196,10 @@ function Returns({ scorecard }: { scorecard: Scorecard }) {
               cells: [`${h.horizonYears} year${h.horizonYears === 1 ? "" : "s"}`, h.count, signed(h.meanError), h.meanAbsoluteError ? percent(h.meanAbsoluteError) : "none yet"],
             }))}
           />
-          <p className="mt-2.5 text-sm text-muted">Error is what happened minus what was expected, so below zero means expectations were too high. Dividends count only where Orion has them stored.</p>
+          <p className={NOTE}>Error is what happened minus what was expected, so below zero means expectations were too high. Dividends count only where Orion has them stored.</p>
         </>
       )}
-    </Section>
+    </Topic>
   );
 }
 
@@ -225,9 +246,19 @@ function DecisionDetail({ row }: { row: DecisionScoreRow }) {
 function Decisions({ scores }: { scores: DecisionScores }) {
   const { summary } = scores;
   return (
-    <Section title="Decisions against the benchmark" id="decisions-vs-benchmark">
+    <Topic
+      id="decisions-vs-benchmark"
+      title="Decisions against the benchmark"
+      answer={
+        scores.rows.length === 0
+          ? "No decisions recorded yet"
+          : summary.scored === 0
+            ? `${scores.rows.length} recorded, none can be scored yet`
+            : `${summary.helped} of ${summary.scored} with a verdict helped (${percent(summary.hitRate!)})`
+      }
+    >
       {!scores.benchmark && (
-        <p className={`mb-3 ${NOTE}`}>
+        <p className={NOTE}>
           No benchmark yet. Set one under{" "}
           <Link href="/portfolio/performance" className="underline">
             How you&apos;re doing
@@ -236,14 +267,14 @@ function Decisions({ scores }: { scores: DecisionScores }) {
         </p>
       )}
       {scores.rows.length === 0 ? (
-        <Empty>No decisions recorded yet. Record why you bought, held or sold on a company&apos;s screen, and Orion checks later whether it helped.</Empty>
+        <p className={NOTE}>Record why you bought, held or sold on a company&apos;s screen, and Orion checks later whether it helped.</p>
       ) : (
         <>
-          <p className="mb-3 text-[0.9375rem]">
-            {summary.scored === 0
-              ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}). After costs, ${summary.helpedNet}${summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""}.`}
-          </p>
+          {summary.scored > 0 && (
+            <p className={NOTE}>
+              After costs, {summary.helpedNet} helped{summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""}.
+            </p>
+          )}
           <PhoneTable
             label="Each decision and its result"
             columns={["Decision", "Result", "Company", scores.benchmark ?? "Benchmark"]}
@@ -268,8 +299,11 @@ function Decisions({ scores }: { scores: DecisionScores }) {
               detail: <DecisionDetail row={r} />,
             }))}
           />
-          <div className="mt-2.5 flex flex-col gap-2 text-sm text-muted">
+          <div className={NOTE}>
             <OverrideSummary rows={scores.rows} />
+          </div>
+          <SmallPrint>
+            <div className="flex flex-col gap-2">
             <p>
               Total returns since the decision, dividends included. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
               did worse.
@@ -281,10 +315,11 @@ function Decisions({ scores }: { scores: DecisionScores }) {
                 : "Tax is not counted: add your marginal tax rate to your investment policy to see sells after capital gains tax (a calculation, not tax advice)."}
               {scores.taxNotWorkedOut.length > 0 && ` Tax could not be worked out for ${scores.taxNotWorkedOut.join(", ")}: its ledger has a problem shown on the portfolio page.`}
             </p>
-          </div>
+            </div>
+          </SmallPrint>
         </>
       )}
-    </Section>
+    </Topic>
   );
 }
 
@@ -297,10 +332,8 @@ function groupLabel(g: TrackRecordGroup): string {
 /** What Orion has learned from its resolved forecasts, by method and sector. */
 function TrackRecord({ record }: { record: readonly TrackRecordGroup[] }) {
   return (
-    <Section title="What Orion has learned from its forecasts" id="track-record">
-      {record.length === 0 ? (
-        <Empty>Nothing has resolved yet, so there is no record to learn from.</Empty>
-      ) : (
+    <Topic id="track-record" title="What Orion has learned from its forecasts" answer={record.length === 0 ? "Nothing has resolved yet" : `By method and sector, from ${record.find((g) => g.key === "all")?.scenarios.count ?? 0} checked`}>
+      {record.length > 0 && (
         <PhoneTable
           label="Forecast track record by method and sector"
           columns={["Forecasts", "Bias", "Average miss", "Returns checked", "Likeliest case won"]}
@@ -316,11 +349,11 @@ function TrackRecord({ record }: { record: readonly TrackRecordGroup[] }) {
           }))}
         />
       )}
-      <p className="mt-2.5 text-sm text-muted">
+      <p className={NOTE}>
         Bias is what happened minus what was expected each year, so below zero means the forecasts were too high. The last column counts how often the case given the best odds came closest to the
         reported result. After {MIN_RESOLVED_FOR_ADJUSTMENT} checked returns in a group, new valuations in it show their returns adjusted for this record, by n ÷ (n + {CREDIBILITY_K}).
       </p>
-    </Section>
+    </Topic>
   );
 }
 

@@ -1,6 +1,7 @@
 import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security and trades only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -11,10 +12,8 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   const name = `CGT ${Date.now()}`;
   const code = securityCode("CG");
 
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   const trade = async (type: "buy" | "sell", date: string, units: string, price: string, company?: string) => {
     await account.getByLabel("Type").selectOption(type);
     await account.getByLabel("Date", { exact: true }).fill(date);

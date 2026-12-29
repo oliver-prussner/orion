@@ -4,17 +4,15 @@ import { syntheticHoldingsCsv } from "@/modules/portfolio/import/fixtures/synthe
 import { syntheticStatement } from "@/modules/portfolio/import/fixtures/synthetic-statement";
 import { syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
 import { securityCode } from "./codes";
+import { addAccount, openByHand, openImport } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Synthetic documents only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("add an account, import a contract note and a statement, see holdings", async ({ page }) => {
   const name = `E2E ${Date.now()}`;
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
-  await expect(account).toBeVisible();
+  const account = await addAccount(page, name);
+  await openImport(account);
 
   // Contract note: preview, then confirm.
   await account.getByLabel("Document").selectOption("contract_note");
@@ -38,6 +36,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   const returns = page.getByRole("article", { name });
   await expect(returns.getByText(/Returns need a closing price for every holding/)).toBeVisible();
   await page.goto("/portfolio/trades");
+  await openImport(account);
 
   // A statement whose sell has no earlier buy: imported as printed, and the page explains why holdings cannot be worked out.
   await account.getByLabel("Document").selectOption("statement");
@@ -50,6 +49,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(4);
 
   // Enter the earlier ABC buy by hand; the ledger then works out again.
+  await openByHand(account);
   await account.getByLabel("Type").selectOption("buy");
   await account.getByLabel("Date", { exact: true }).fill("2024-08-01");
   await account.getByLabel("ASX code").fill("ABC");
@@ -60,6 +60,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await expect(account.getByRole("list", { name: "Trades, newest first" }).getByRole("listitem")).toHaveCount(5);
 
   // Compare with a CommSec holdings download: XYZ matches (50 + 1,000 + 120); ABC was sold in Orion but is still listed at the "broker".
+  await account.getByRole("heading", { name: "Check against CommSec" }).click();
   await account.getByLabel("CommSec holdings CSV").setInputFiles({ name: "holdings.csv", mimeType: "text/csv", buffer: Buffer.from(syntheticHoldingsCsv()) });
   await account.getByRole("button", { name: "Check holdings" }).click();
   await expect(account.getByText("1 holding differs from CommSec as of 2025-06-30.")).toBeVisible();

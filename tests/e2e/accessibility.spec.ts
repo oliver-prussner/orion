@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { buildPdf } from "@/core/sources/testing/build-pdf";
 import { syntheticNote } from "@/modules/portfolio/import/fixtures/synthetic-trade-confirmation";
 import { MODULES } from "@/app/_shell/modules";
+import { addAccount, openImport } from "./trades-form";
 
 // WCAG 2.2 level A and AA rules (issue #107). Every module page and the sign-in
 // page must load with no violations; a new module is covered automatically.
@@ -41,10 +42,8 @@ for (const colorScheme of ["light", "dark"] as const) {
 test("portfolio with an account and an import preview has no violations", async ({ page }) => {
   test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
   const name = `A11y ${Date.now()}`;
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openImport(account);
   await account.getByLabel("Document").selectOption("contract_note");
   await account
     .getByLabel("File")

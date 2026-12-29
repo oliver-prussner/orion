@@ -2,6 +2,7 @@ import { axeBuilder } from "./axe";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { securityCode } from "./codes";
+import { addAccount, openByHand } from "./trades-form";
 
 // Needs the e2e database (scripts/e2e/setup-database.sh). Made-up security, price and dividend only.
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
@@ -13,10 +14,8 @@ test("see dividends expected over the next 12 months, with franking and yields",
   const code = securityCode("IN");
 
   // 100 units bought at 10.00.
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   await account.getByLabel("Type").selectOption("buy");
   await account.getByLabel("Date", { exact: true }).fill(daysFromNow(-10));
   await account.getByLabel("ASX code").fill(code);
@@ -67,10 +66,8 @@ test("record dividends the ledger is missing with one button", async ({ page }) 
   const name = `Missing ${Date.now()}`;
   const code = securityCode("MD");
   await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto("/portfolio/trades");
-  await page.getByLabel("Account name").fill(name);
-  await page.getByRole("button", { name: "Add account" }).click();
-  const account = page.getByRole("article", { name: new RegExp(name) });
+  const account = await addAccount(page, name);
+  await openByHand(account);
   await account.getByLabel("Type").selectOption("buy");
   await account.getByLabel("Date", { exact: true }).fill(daysFromNow(-200));
   await account.getByLabel("ASX code").fill(code);
