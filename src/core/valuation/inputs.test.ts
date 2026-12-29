@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { exampleValuationInputs } from "./example-inputs";
-import { forecastRows, parseValuationInputs, readOutputs, runValuation, scenarioValues, valuationInputsSchema, withMedianWeights } from "./inputs";
+import { forecastRows, parseValuationInputs, readOutputs, runValuation, scenarioValues, valuationInputsSchema, withMedianWeights, wrongUnitProblem } from "./inputs";
 
 const fixed = (s: string, dp = 6) => Number.parseFloat(s).toFixed(dp);
 
@@ -116,5 +116,21 @@ describe("scenarioValues", () => {
     const quick = scenarioValues(exampleValuationInputs);
     for (const c of ["bear", "base", "bull"] as const) expect(quick[c].toString()).toBe(full[c].valuePerShare);
     expect(quick.base.toFixed(2)).toBe("17.31");
+  });
+});
+
+describe("wrongUnitProblem (D-142)", () => {
+  const problem = (change: Partial<typeof exampleValuationInputs>) => {
+    const inputs = parseValuationInputs({ ...exampleValuationInputs, ...change });
+    return wrongUnitProblem(inputs, runValuation(inputs));
+  };
+
+  it("catches a share count in millions and a price in cents, and lets a cheap or dear share through", () => {
+    // Base 17.309091 and bull 19.880519 a share on 10,000,000 shares.
+    expect(problem({})).toBeNull();
+    expect(problem({ sharesOutstanding: "10" })).toMatch(/base value of 17310000 a share .* At 10 shares the whole company costs 120 AUD/);
+    expect(problem({ price: "1200" })).toMatch(/bull value of 19\.88 a share is more than 50 times below the price of 1200/);
+    expect([problem({ price: "0.35" }), problem({ price: "990" })]).toEqual([null, null]);
+    expect(problem({ price: "0.34" })).toMatch(/wrong unit/);
   });
 });

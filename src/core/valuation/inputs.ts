@@ -170,6 +170,26 @@ export function scenarioSet(inputs: ValuationInputs): ScenarioSet {
   };
 }
 
+/** A value this many times away from the share price says a figure is in the wrong unit, not that the shares are cheap. */
+const WRONG_UNIT_TIMES = 50;
+
+/**
+ * Why a valuation cannot be right, or null (D-142). The accounts are entered in
+ * millions and the shares as a full count, so 10 for 10,000,000 shares values
+ * each at a million times its worth without any formula failing.
+ */
+export function wrongUnitProblem(inputs: ValuationInputs, outputs: ValuationOutputs): string | null {
+  if (!outputs.price) return null;
+  const price = toDecimal(outputs.price.price);
+  const base = toDecimal(outputs.scenarios.base.valuePerShare);
+  const bull = toDecimal(outputs.scenarios.bull.valuePerShare);
+  const high = base.greaterThan(price.times(WRONG_UNIT_TIMES));
+  const low = bull.greaterThan(0) && bull.times(WRONG_UNIT_TIMES).lessThan(price);
+  if (!high && !low) return null;
+  const marketValue = price.times(toDecimal(inputs.sharesOutstanding));
+  return `The ${high ? "base" : "bull"} value of ${(high ? base : bull).toSignificantDigits(4).toFixed()} a share is more than ${WRONG_UNIT_TIMES} times ${high ? "above" : "below"} the price of ${price.toString()}, so a figure is probably in the wrong unit. At ${inputs.sharesOutstanding} shares the whole company costs ${marketValue.toDecimalPlaces(0).toFixed()} ${outputs.currency}: give sharesOutstanding as the full number of shares, the accounts in units of ${inputs.unit}, and the price in ${outputs.currency}, not cents.`;
+}
+
 /** Outputs stored with a version; all numbers as decimal strings (full precision). */
 export interface ValuationOutputs {
   readonly currency: string;

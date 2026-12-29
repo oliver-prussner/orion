@@ -988,3 +988,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Leave it in the proposal's notes (nobody reads them by factor); fill the gap with a middle score (invents evidence).
 - **Trade-offs:** A source that appears within the 120 days is noticed only if someone happens on it. 120 days covers the next half-year report for most companies.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-084).
+
+## D-142 A valuation 50 times away from the share price is refused
+- **Decision:** Claude's proposed valuation is not saved when the base value is more than 50 times the share price, or the bull value less than a fiftieth of it. The message shows what the whole company would cost at the shares given and names the usual causes.
+- **Why:** Accounts are entered in millions and shares as a full count. One proposal gave its share count in millions and valued a share at about 1.5 million times its price. Nothing failed, and only the author's own second look caught it.
+- **Alternatives:** Compare with the share count in the stored accounts (missing for the new, small companies where the mistake is likeliest).
+- **Trade-offs:** A mistake of less than 50 times passes. The other 28 valuations waiting at the time all put the base value between 0.35 and 1.8 times the price.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

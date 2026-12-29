@@ -1,6 +1,7 @@
 import { and, desc, eq, lte } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { parseValuationInputs, runValuation, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
+import { ValuationError } from "@/core/finance";
+import { parseValuationInputs, runValuation, wrongUnitProblem, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
 import { auditLog, valuationDrafts, valuationVersions } from "../schema";
 
@@ -60,6 +61,8 @@ export function valuationDraftsRepository(db: Database, userId: string) {
     async create(input: NewValuationDraft): Promise<{ draft: ValuationDraft; outputs: ValuationOutputs }> {
       const inputs = parseValuationInputs(input.inputs);
       const outputs = runValuation(inputs);
+      const wrongUnit = wrongUnitProblem(inputs, outputs);
+      if (wrongUnit) throw new ValuationError(wrongUnit);
       const draft = await db.transaction(async (tx) => {
         const at = new Date();
         await setAsideOlder(tx, input.securityId, at, at);
