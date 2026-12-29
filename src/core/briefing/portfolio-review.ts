@@ -131,7 +131,8 @@ export async function loadPortfolioReview(db: Database, userId: string, today: P
     ...holdings.flatMap((h) => (h.thesis?.broken ?? []).map((b) => `${h.security}: one of your reasons no longer holds. ${b}`)),
     ...(limits.checked ? limits.rules.filter((r) => r.level === "over").map((r) => r.text) : []),
     ...holdings.filter((h) => !h.isFund && !h.thesis).map((h) => `${h.security}: held with no written reasons, so nothing says when to sell.`),
-    ...trades.filter((t) => t.reason === null).map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`),
+    // One order often fills as several trades on a day; one written reason covers them all.
+    ...new Set(trades.filter((t) => t.reason === null).map((t) => `${t.code}: no reason recorded for the ${t.side} on ${t.date}.`)),
     ...holdings.flatMap((h) => (h.outOfDate ? [`${h.security}: ${h.outOfDate}`] : [])),
   ];
 

@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 An opportunity score with no verdict says why: the company's quality score does not have enough evidence. The company page showed only the number, and Claude was told "not enough evidence to score this opportunity" beside a score of 37 (`opportunityVerdict`, `scores-section.tsx`). Each such score is stored once more with the new reason at the next daily refresh.
+- 2026-12-29 Dates in reasons, score cards, the trades list and saved comparisons read "24 Dec 2026", not "2026-12-24". The portfolio review lists a missing reason once when one order filled as several trades. `explain_score` explains a draft score when no saved one exists, and calls it a draft.
 - 2026-12-29 Director forms titled "Appendix 3Y" are read as routine like the other director forms, so they no longer mark research as out of date.
 - 2026-12-29 Orion warns when an ASX company announces that its founders or directors sold shares, such as Pro Medicus on 23 December (D-126).
 - 2026-12-29 A Claude session that researches a company again is given the versions Orion already holds, so a finding is not lost when a new version replaces the report, and is asked to say what changed (D-125).

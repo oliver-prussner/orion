@@ -1,5 +1,6 @@
 "use server";
 
+import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
@@ -233,8 +234,8 @@ export async function checkHoldingsAction(_prev: HoldingsCheckState, form: FormD
       status: "checked",
       asOf: check.asOf,
       message: check.allUnitsMatch
-        ? `Every holding matches CommSec as of ${check.asOf}.`
-        : `${differ} holding${differ === 1 ? " differs" : "s differ"} from CommSec as of ${check.asOf}.`,
+        ? `Every holding matches CommSec as of ${fullDate(check.asOf)}.`
+        : `${differ} holding${differ === 1 ? " differs" : "s differ"} from CommSec as of ${fullDate(check.asOf)}.`,
       rows: check.rows.map((r) => ({
         code: r.code,
         status: r.status,

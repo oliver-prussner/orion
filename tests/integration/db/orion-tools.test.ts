@@ -204,6 +204,13 @@ describe("Orion connector tools", () => {
     expect(ranked).toMatchObject({ result: { opportunities: [{ pickPrice: expect.stringMatching(/pick|Not known/) }] } });
     expect(await call(ALICE, "explain_score", { security: "EGX", kind: "opportunity" })).toMatchObject({ ok: true, result: { pickPrice: expect.any(String) } });
     expect(explained.result).not.toHaveProperty("pickPrice");
+    expect(explained.result).not.toHaveProperty("draft");
+
+    // With only a draft waiting, the draft is explained and called one.
+    expect(await call(BOB, "explain_score", { security: "EGX" })).toMatchObject({ ok: false, message: "ASX:EGX has no quality score yet, and no draft of one." });
+    await call(BOB, "save_score_draft", { security: "EGX", kind: "quality", templateId: "quality-standard", judgements: [{ key: "governance", score: 5, reason: "Made-up." }] });
+    const drafted = await call(BOB, "explain_score", { security: "EGX" });
+    expect(drafted).toMatchObject({ ok: true, result: { security: "ASX:EGX", draft: expect.stringContaining("draft score"), pillars: expect.any(Array) } });
     const other = verdict.action === "buy_candidate" ? "not_now" : "buy_candidate";
     expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
   });

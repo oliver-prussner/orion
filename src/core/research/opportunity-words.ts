@@ -17,6 +17,7 @@ export function verdictWords(verdict: { readonly action: StoredVerdict["action"]
   const reasons = verdict.reasons ?? [];
   if (reasons.some((r) => r.startsWith("On hold until the valuation is updated"))) return "on hold until its valuation is updated";
   if (reasons.some((r) => r.startsWith("Not a buy candidate yet"))) return "scores well, but not a buy yet";
+  if (reasons.some((r) => r.startsWith("No verdict yet"))) return "no verdict until its quality score has enough evidence";
   return ACTION_WORDS[verdict.action];
 }
 

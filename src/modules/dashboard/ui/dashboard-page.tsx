@@ -1,4 +1,3 @@
-import { fullDate } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -8,7 +7,7 @@ import { findUser } from "@/core/db/repositories/users";
 import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
-import { longDate, shortDate } from "@/lib/ui/dates";
+import { datesInWords, fullDate, longDate, shortDate } from "@/lib/ui/dates";
 import { Empty, Halves, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { dashboardModule } from "../index";
@@ -450,10 +449,10 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         <dd>{c.risk ? riskWords(c.risk) : "Not rated: under a month of prices stored"}</dd>
         <dt className="text-muted">Confidence</dt>
         <dd>
-          {c.confidence} · scored {c.asOf}
+          {c.confidence} · scored {fullDate(c.asOf)}
         </dd>
         <dt className="text-muted">Top reason</dt>
-        <dd>{c.reasons[0]}</dd>
+        <dd>{c.reasons[0] && datesInWords(c.reasons[0], c.asOf)}</dd>
         <dt className="text-muted">Bear case</dt>
         <dd>
           {c.bearCase ? (

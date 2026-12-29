@@ -76,7 +76,7 @@ async function AccountTrades({ account, db, userId }: { account: AccountRow; db:
   } catch (error) {
     if (!(error instanceof LedgerError)) throw error;
     const t = transactions.find((row) => row.id === error.eventId);
-    const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${t.tradeDate}`.replace(/\s+/g, " ") : "a transaction";
+    const what = t ? `the ${t.type} of ${t.quantity ?? ""} ${t.securityId ? (securities.get(t.securityId)?.ticker ?? "") : ""} on ${fullDate(t.tradeDate)}`.replace(/\s+/g, " ") : "a transaction";
     problem = `${what}: ${error.message.replace(/^Transaction \S+: /, "")}. If the units came from a takeover, transfer or a trade before your first statement, enter that first.`;
   }
 

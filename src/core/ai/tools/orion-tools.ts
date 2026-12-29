@@ -997,7 +997,7 @@ const explainScore = defineTool({
   name: "explain_score",
   title: "Why a score is what it is",
   description:
-    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, the sub-factors that would move the total most and, for a current opportunity score, the share price at which the company would become one of Orion's picks. Give a security (and kind) for the current score, or a runId from get_scores.",
+    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, the sub-factors that would move the total most and, for a current opportunity score, the share price at which the company would become one of Orion's picks. Give a security (and kind) for the current score (a company with only a draft waiting gets the draft, marked as one), or a runId from get_scores.",
   input: z.object({
     security: SecurityRef.optional(),
     kind: z.enum(["quality", "opportunity"]).default("quality"),
@@ -1007,6 +1007,7 @@ const explainScore = defineTool({
   async run(ctx, { security, kind, runId }) {
     const repo = scoreRunsRepository(ctx.db, ctx.userId);
     let run: ScoreRun | null | undefined;
+    let draft = false;
     if (runId) {
       run = await repo.get(runId);
       if (!run) throw new ToolInputError("That score run was not found.");
@@ -1014,7 +1015,11 @@ const explainScore = defineTool({
       if (!security) throw new ToolInputError("Give a security or a runId.");
       const sec = await resolveSecurity(ctx, security);
       run = (await repo.history(sec.id, kind, 1))[0];
-      if (!run) throw new ToolInputError(`${label(sec)} has no ${kind} score yet.`);
+      if (!run) {
+        run = (await loadProposedScores(ctx.db, ctx.userId, sec.id, today(ctx))).runs[kind];
+        draft = true;
+      }
+      if (!run) throw new ToolInputError(`${label(sec)} has no ${kind} score yet, and no draft of one.`);
     }
     const name = await scoredLabels(ctx, [run.securityId]);
     // The pick price is about today, so it goes only with the current opportunity score.
@@ -1025,6 +1030,7 @@ const explainScore = defineTool({
     return {
       ...name(run.securityId),
       ...scoreSummary(run),
+      ...(draft ? { runId: undefined, draft: "What the score would be if ollie accepted the draft waiting now. It is not saved and does not count yet: always call it a draft score." } : {}),
       pillars: run.pillars.map((p) => ({
         label: p.label,
         weight: p.weight,
