@@ -1,4 +1,4 @@
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { signalOutlooksRepository } from "@/core/db/repositories/signal-outlooks";
@@ -65,7 +65,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
         {card ? (
           <>
             <p className="mt-1 text-sm text-muted">
-              Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {fullDate(card.createdAt.toISOString().slice(0, 10))}: {answeredCount(card.answers)} of{" "}
+              Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {fullDate(savedDay(card.createdAt))}: {answeredCount(card.answers)} of{" "}
               {IDEA_CARD_FIELDS.length} questions answered
               {judgementAnswers(card.answers).length > 0 ? `, ${judgementAnswers(card.answers).length} resting on judgement rather than a source` : ""}.
               {card.firstAvailableOn ? ` First available ${fullDate(card.firstAvailableOn)}.` : ""}

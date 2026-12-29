@@ -1,5 +1,6 @@
 import { cache } from "react";
 import { pickSummaries } from "@/core/research/opportunity-cards";
+import { loadWaitFor } from "@/core/research/pick-price";
 import { loadPicksTrackRecord, loadWeeklyPicks, picksTrackRecordSummary, trackRecordLine } from "@/core/research/picks";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { loadCalendar } from "@/core/catalysts/load";
@@ -63,11 +64,12 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
   const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked });
   const items = pickSummaries(picks);
+  const waitFor = items.length === 0 && cards.length > 0 ? await loadWaitFor(db, userId, cards, today) : undefined;
   const trackRecord = picksTrackRecordSummary(record);
   // No headline when nothing has an opportunity score yet: a quiet week stays one line.
   const pickLine =
     cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];
   const recordLine = trackRecordLine(trackRecord);
   if (recordLine) pickLine.push(recordLine);
-  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items }, picksTrackRecord: trackRecord };
+  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, picksTrackRecord: trackRecord };
 }

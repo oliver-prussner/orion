@@ -10,9 +10,11 @@ import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalIn
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
+import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
 import { runValuation } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
 import { Tag } from "@/lib/ui/kit";
+import { PickPriceLine } from "./pick-price-line";
 import { AcceptCaseForm } from "./ready-case-form";
 
 const PART_LINK = "inline-flex min-h-11 items-center underline";
@@ -32,6 +34,7 @@ interface CaseView {
   readonly price: string | null;
   readonly bear: { id: string; verdict: keyof typeof BEAR_WORDS; summary: string } | null;
   readonly scores: string | null;
+  readonly pick: CompanyPickPrice | null;
 }
 
 async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompany, now: Date): Promise<CaseView> {
@@ -61,6 +64,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
   }
   const bear = bears.find((b) => (company.draftIds.bearCase ? b.id === company.draftIds.bearCase : b.status === "published")) ?? null;
   const run = runs.get(id);
+  const decided = company.next.step === "decide" ? run?.opportunity : undefined;
   const outOf100 = (total: { toFixed(n: number): string } | null | undefined) => (total ? `${total.toFixed(1)} of 100` : "not enough evidence");
   return {
     company,
@@ -70,9 +74,10 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     price: close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null,
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
-      company.next.step === "decide" && run?.opportunity
-        ? `Orion's verdict: ${OPPORTUNITY_ACTION_WORDS[run.opportunity.verdict?.action ?? "insufficient_evidence"]}. Quality ${outOf100(run.quality?.total)}, opportunity ${outOf100(run.opportunity.total)}.`
+      decided
+        ? `Orion's verdict: ${OPPORTUNITY_ACTION_WORDS[decided.verdict?.action ?? "insufficient_evidence"]}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(decided.total)}.`
         : null,
+    pick: decided ? await loadPickPrice(db, userId, id, today, decided) : null,
   };
 }
 
@@ -98,6 +103,11 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
               <span className="block text-[0.84375rem] font-normal text-muted">{c.security}</span>
             </h3>
             {v.scores && <p className="mt-2 font-semibold">{v.scores}</p>}
+            {v.pick && (
+              <div className="mt-1">
+                <PickPriceLine pick={v.pick} />
+              </div>
+            )}
             {v.value && (
               <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-border py-3">
                 {(

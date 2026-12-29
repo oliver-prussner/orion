@@ -1,4 +1,4 @@
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import type { getDb } from "@/core/db/server";
 import type { PlainDate } from "@/core/finance";
 import { KNOWLEDGE_LABELS, labelCounts, sinceSummary, type TimelineItem } from "@/core/research/timeline";
@@ -39,7 +39,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
       </p>
 
       <div className="card px-4 py-3 text-sm" aria-label="Since you last looked">
-        <p className="font-medium">Since you last looked{t.seenAt ? ` (${fullDate(t.seenAt.toISOString().slice(0, 10))})` : ""}</p>
+        <p className="font-medium">Since you last looked{t.seenAt ? ` (${fullDate(savedDay(t.seenAt))})` : ""}</p>
         {summary.total === 0 ? (
           <p className="mt-1">Nothing new.</p>
         ) : (

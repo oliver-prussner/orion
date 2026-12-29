@@ -6,7 +6,7 @@ import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { addDays, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
-import { loadPickPrice } from "@/core/research/pick-price";
+import { loadPickPrice, loadWaitFor } from "@/core/research/pick-price";
 import { judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -80,6 +80,11 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(pick).toMatchObject({ priceDate: scoredOn, currency: "AUD" });
     expect(pick!.price.toFixed(2)).toBe("15.00");
     if (pick!.result.kind !== "at") throw new Error(JSON.stringify(pick!.result));
+    // Today and the weekly briefing show the same price.
+    expect(await loadWaitFor(db, ALICE, [{ securityId, ticker: "RF" }], scoredOn)).toEqual({
+      looked: 1,
+      waiting: [{ securityId, code: "RF", price: `${pick!.result.price.toFixed(2)} AUD`, percentLower: pick!.result.fall.times(100).toFixed(0) }],
+    });
     const later = addDays(scoredOn, 1);
     await close(later, pick!.result.price.toFixed(4, 1));
     const run = await refreshOpportunityScore(db, ALICE, securityId, later);

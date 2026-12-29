@@ -120,6 +120,7 @@ describe("Orion connector tools", () => {
     const bad = structuredClone(exampleValuationInputs);
     bad.scenarios.base.discountRate = "0.01";
     expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: bad })).toMatchObject({ ok: false, message: expect.stringContaining("cannot be valued") });
+    expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { ...exampleValuationInputs, priceDate: "2099-01-01" } })).toMatchObject({ ok: false, message: expect.stringContaining("is in the future") });
     expect(await call(ALICE, "save_valuation_draft", { security: "EGX", inputs: { format: 1 } })).toMatchObject({ ok: false, message: "The input is not valid." });
 
     // Three independent passes at the odds (issue #242): Orion sets the weights to their median and returns the spread.

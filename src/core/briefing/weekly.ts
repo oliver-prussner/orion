@@ -1,5 +1,6 @@
 import { shortDate } from "@/lib/ui/dates";
 import type { PickSummary } from "@/core/research/opportunity-cards";
+import type { WaitFor } from "@/core/research/pick-price";
 import type { PicksTrackRecordSummary } from "@/core/research/picks";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
@@ -92,7 +93,7 @@ export interface WeeklyBriefing {
   /** Plain sentences for the top of the page and for a scheduled session to start from. */
   readonly headlines: readonly string[];
   /** Orion's picks this week (up to five above the opportunity cut-off); empty means no strong ideas. Set by the loader. */
-  readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[] };
+  readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[]; /** With no picks: the best-scored companies' prices to wait for. */ readonly waitFor?: { readonly looked: number; readonly waiting: readonly WaitFor[] } };
   /** How past picks did after 3, 6 and 12 months (D-052). Set by the loader. */
   readonly picksTrackRecord?: PicksTrackRecordSummary;
 }

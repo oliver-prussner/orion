@@ -5,7 +5,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import { dateInTimeZone, type Decimal, type RatioDefinition } from "@/core/finance";
 import type { CriterionResult, ScreenCriterion, ScreenValue } from "@/core/research/discovery";
 import { orionExchange } from "@/core/research/universe";
-import { shortDate } from "@/lib/ui/dates";
+import { shortDate, savedDay } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/states";
@@ -73,7 +73,7 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
   const scan = await loadMarketScan(db, today, criteria);
   const passing = scan.rows.filter((r) => r.result.passedAll);
-  const refreshed = scan.lastRefreshed?.toISOString().slice(0, 10);
+  const refreshed = scan.lastRefreshed ? savedDay(scan.lastRefreshed) : undefined;
 
   return (
     <>

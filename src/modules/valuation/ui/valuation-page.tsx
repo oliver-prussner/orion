@@ -11,7 +11,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type { getDb } from "@/core/db/server";
 import { priceScale, type Decimal } from "@/core/finance";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
-import { shortDate } from "@/lib/ui/dates";
+import { shortDate, savedDay } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/states";
 import { percent, shareText } from "./format";
@@ -130,7 +130,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
                     <span className="block font-semibold">{sec?.name ?? "A company"}</span>
                     <span className="mt-0.5 block text-[0.84375rem] text-muted">
                       {sec && `${sec.exchangeCode}:${sec.ticker}. `}
-                      {d.source}, {shortDate(d.createdAt.toISOString().slice(0, 10))}
+                      {d.source}, {shortDate(savedDay(d.createdAt))}
                     </span>
                   </Link>
                 </li>

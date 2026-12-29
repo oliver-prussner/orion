@@ -44,6 +44,7 @@ import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS } from "@/core/research/signals";
+import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
 import { loadPriceChecks, priceCheckLine } from "@/core/research/price-check";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -716,6 +717,8 @@ const saveValuationDraft = defineTool({
   readOnly: false,
   async run(ctx, { security, inputs, notes }) {
     const sec = await resolveSecurity(ctx, security);
+    const future = futureDateProblem({ priceDate: inputs.priceDate }, today(ctx));
+    if (future) throw new ToolInputError(future);
     let saved;
     try {
       saved = await valuationDraftsRepository(ctx.db, ctx.userId).create({ securityId: sec.id, inputs, notes: notes || null, source: "Claude via the Orion connector" });
