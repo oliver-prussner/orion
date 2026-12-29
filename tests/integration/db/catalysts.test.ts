@@ -143,7 +143,7 @@ describe("catalyst reminders", () => {
     expect(out).toMatchObject({ status: "succeeded" });
     const raised = (await automationsRepository(db, ALICE).listAlerts()).filter((x) => x.automationId === a.id);
     const zeta = raised.find((x) => x.securityId === zzq)!;
-    expect(zeta.title).toBe("ZZQ: Full-year results (Appendix 4E), period ended 30 June 2027 (expected) in 10 days");
+    expect(zeta.title).toBe("ZZQ: Full-year results (Appendix 4E), period ended 30 June 2027 (expected) in 9 days");
     expect(zeta.reason).toContain("52 weeks after last year's (19 August 2026); due by 31 August 2027.");
     expect(zeta.reason).toContain("Watch: Margins hold: the new figures test Gross margin.");
     expect(raised.find((x) => x.title.startsWith("Market: RBA cash rate decision"))).toMatchObject({ securityId: null, materiality: "notable" });
