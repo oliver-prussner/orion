@@ -53,7 +53,7 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
 
 /** One score: the number, what it means, then a bar for each part it is made of. A part opens to the factors behind it. */
 function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: string; id: string; asks: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null; draft: ScoreRun | null }) {
-  if (!run && draft) return <DraftCard title={title} id={id} asks={asks} draft={draft} />;
+  if (!run && draft) return <DraftCard securityId={draft.securityId} title={title} id={id} asks={asks} draft={draft} />;
   if (!run)
     return (
       <Section title={title} id={id}>
@@ -106,7 +106,7 @@ function ScoreCard({ title, id, asks, run, previous, pick, draft }: { title: str
 }
 
 /** What Claude's draft would score, laid out like a saved score, before ollie has saved any. */
-function DraftCard({ title, id, asks, draft }: { title: string; id: string; asks: string; draft: ScoreRun }) {
+function DraftCard({ securityId, title, id, asks, draft }: { securityId: string; title: string; id: string; asks: string; draft: ScoreRun }) {
   return (
     <Section title={title} id={id}>
       <div className="flex flex-col gap-3">
@@ -123,7 +123,7 @@ function DraftCard({ title, id, asks, draft }: { title: string; id: string; asks
           <p className="text-sm text-muted">
             {draft.total ? "Could be anywhere from" : "Somewhere from"} {draft.low.toFixed(0)} to {draft.high.toFixed(0)}, with {draft.coverage.times(100).toFixed(0)}% of it backed by evidence.
           </p>
-          <Link href="/research/waiting" className="-mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
+          <Link href={`/research/waiting#company-${securityId}`} className="-mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
             Check what Claude prepared
           </Link>
         </div>

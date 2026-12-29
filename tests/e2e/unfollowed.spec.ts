@@ -59,10 +59,17 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("A draft valuation");
   await expect(page.getByRole("region", { name: "In short" })).toContainText("Draft report");
   await expect(page.getByRole("list", { name: "Scores" })).toContainText(/\d{2} of 100/);
-  await expect(page.getByRole("link", { name: /Check what Claude prepared/ })).toHaveAttribute("href", "/research/waiting");
+  await expect(page.getByRole("link", { name: /Check what Claude prepared/ })).toHaveAttribute("href", /^\/research\/waiting#company-/);
+
+  // Its waiting work opens at this company, however many others wait.
+  const companyUrl = page.url();
+  await page.getByRole("link", { name: /Check what Claude prepared/ }).click();
+  const waiting = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
+  await expect(waiting.getByRole("heading", { name, exact: true })).toBeInViewport();
+  await expect(waiting).toContainText(/\d{2}\s*Draft score/);
+  await expect(waiting.getByRole("button", { name: "Accept all 3 as mine" })).toBeVisible();
 
   // Today and Discover lead to the same finds.
-  const companyUrl = page.url();
   await page.goto("/");
   await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText("Best new finds");
   await page.goto("/research/discover");
