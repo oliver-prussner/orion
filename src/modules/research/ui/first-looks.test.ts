@@ -23,12 +23,12 @@ const look: FirstLook = {
 describe("first look sentences", () => {
   it("says the rough value against the price then", () => {
     // 1.0855 / 0.835 - 1 = 0.3
-    expect(lookValueLine(look, TODAY)).toBe("Rough value A$0.50 to A$2.00, middle A$1.09: 30% above its price of A$0.835 on 8 Jan.");
-    expect(lookValueLine({ ...look, values: null }, TODAY)).toBe("Not valued. Its price was A$0.835 on 8 Jan.");
+    expect(lookValueLine(look, TODAY)).toBe("Rough value $0.50 to $2.00, middle $1.09: 30% above its price of $0.835 on 8 Jan.");
+    expect(lookValueLine({ ...look, values: null }, TODAY)).toBe("Not valued. Its price was $0.835 on 8 Jan.");
   });
 
   it("says when to look again, or nothing", () => {
-    expect(lookAgainLine(look)).toBe("Look again: at A$0.70 or less, or results in February.");
+    expect(lookAgainLine(look)).toBe("Look again: at $0.70 or less, or results in February.");
     expect(lookAgainLine({ ...look, lookAgainBelow: null, lookAgainWhen: null })).toBeNull();
   });
 });

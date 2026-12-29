@@ -133,7 +133,11 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await page.getByRole("button", { name: "Find" }).click();
   const row = page.getByRole("list", { name: "Set aside" }).getByRole("listitem");
   await expect(row).toHaveCount(1);
-  await expect(row).toContainText("Rough value US$4.00 to US$15.00, middle US$9.00: 10% below its price of US$10.00");
+  // 9 / 10 - 1 = -10%; a search with one answer shows it opened.
+  await expect(row).toContainText("\u221210%");
+  await expect(row).toContainText(/Goes badly\s*US\$4\.00\s*As expected\s*US\$9\.00\s*Goes well\s*US\$15\.00/);
+  await expect(row).toContainText("Its price was US$10.00 on");
+  await expect(row.getByText("Made up: sales are flat.")).toBeVisible();
   await expect(row).toContainText("Look again: at US$6.50 or less.");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
