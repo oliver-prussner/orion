@@ -1,51 +1,51 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireUserDb } from "@/core/auth/require-user-db";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
 import { checkStatementsFile, StatementsImportError } from "@/core/statements";
+import { Approval } from "@/lib/ui/approval";
+import { Empty, Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
 import { preview } from "../services/statements-preview";
-import { discardStatementsDraftAction, importAllStatementsDraftsAction, importStatementsDraftAction } from "./statements-actions";
+import { QUIET_BUTTON } from "./field";
+import { ReadingSkeleton } from "./reading";
+import { discardStatementsDraftAction, importStatementsDraftsAction } from "./statements-actions";
 import { StatementsImportForm, StatementsTemplateForm } from "./statements-forms";
+import { ImportAll } from "./statements-import-all";
 import { PreviewTable } from "./statements-preview-table";
-import { requireUserDb } from "@/core/auth/require-user-db";
 
 /**
  * Importing a company's financial statements from its annual report (issue
  * #188). No free source gives ASX statements (D-030), so they are copied in a
- * Claude chat and checked here before Orion stores them.
+ * Claude chat and checked here before Orion stores them. What waits for ollie
+ * comes first; doing one by hand is folded below.
  */
 export function StatementsPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Financial statements from annual reports</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        For companies Orion has no statements source for, such as ASX listings. Claude copies the income statement, balance sheet and cash flow from the company&apos;s annual report;
-        Orion checks them and stores them as company-reported figures, which ratios, valuations, comparisons and forecast checks then use. US companies get theirs from the SEC
-        automatically.
-      </p>
-      <div className="mt-8 flex flex-col gap-10">
-        <Suspense fallback={null}>
+      <PageTitle title="Company accounts" back={{ href: "/research", label: "Companies" }}>
+        Figures copied from annual reports, for companies with no free feed such as those on the ASX. US companies get theirs from the SEC by themselves.
+      </PageTitle>
+      <div className="mt-6 flex flex-col gap-8">
+        <Suspense fallback={<ReadingSkeleton />}>
           <Drafts />
         </Suspense>
-        <div>
-          <h2 className="text-lg font-semibold">1. Make the instructions</h2>
-          <p className="mb-3 mt-1 text-sm text-muted">One file per annual report: the year it covers and the comparative year printed beside it.</p>
-          <StatementsTemplateForm />
-        </div>
-        <div>
-          <h2 className="text-lg font-semibold">2. Check and import the file</h2>
-          <p className="mb-3 mt-1 text-sm text-muted">
-            Orion refuses a balance sheet that does not balance, subtotals larger than their totals, and periods that are not a full year, half or quarter. Compare the key figures with
-            the report before you import. Importing a corrected file replaces those periods.
-          </p>
-          <StatementsImportForm />
-        </div>
+        <Section title="Copy a report yourself">
+          <div className="flex flex-col gap-3">
+            <Fold summary="1. Make the instructions">
+              <p className="mb-3 text-sm text-muted">One file per annual report: the year it covers and the comparative year printed beside it.</p>
+              <StatementsTemplateForm />
+            </Fold>
+            <Fold summary="2. Check and import the file">
+              <p className="mb-3 text-sm text-muted">
+                Orion refuses a balance sheet that does not balance, subtotals larger than their totals, and periods that are not a full year, half or quarter. Importing a corrected file replaces
+                those periods.
+              </p>
+              <StatementsImportForm />
+            </Fold>
+          </div>
+        </Section>
       </div>
     </section>
   );
@@ -65,24 +65,24 @@ function Imported({ drafts, waitingScores }: { drafts: readonly StatementDraftRo
   const batch = gap === -1 ? drafts : drafts.slice(0, gap);
   const names = (rows: readonly StatementDraftRow[]) => [...new Set(rows.map((d) => d.code))].sort().join(", ");
   return (
-    <div role="status" className="mb-4 rounded-xl border border-positive bg-card px-4 py-3 text-sm">
-      <p className="text-base font-semibold">
+    <section aria-label="Imported lately" className="card p-4 text-[0.9375rem]">
+      <p className="font-semibold text-positive">
         Done: {batch.length} {batch.length === 1 ? "file" : "files"} of accounts imported
       </p>
-      <p className="mt-1">
-        {names(batch)}, on {sydney(latest)} (Sydney time). They leave the list below once imported; Orion&apos;s ratios and valuations now use them.
+      <p className="mt-1.5">
+        {names(batch)}, on {sydney(latest)} (Sydney time). Ratios and valuations now use them.
         {drafts.length > batch.length && ` ${drafts.length} files imported in the last week.`}
       </p>
       {waitingScores > 0 && (
-        <p className="mt-1">
+        <p className="mt-1.5">
           Next:{" "}
           <Link href="/research#score-drafts" className="underline">
-            save the {waitingScores} score {waitingScores === 1 ? "proposal" : "proposals"} waiting in Research
+            save the {waitingScores} score {waitingScores === 1 ? "proposal" : "proposals"} waiting on Companies
           </Link>
           .
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -90,7 +90,7 @@ function Imported({ drafts, waitingScores }: { drafts: readonly StatementDraftRo
 async function Drafts() {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return null;
+  if (!ctx.ok) return <Empty>{ctx.message}</Empty>;
   const { db, user } = ctx;
   const repo = statementDraftsRepository(db, user.id);
   const [drafts, imported, scores] = await Promise.all([
@@ -98,118 +98,135 @@ async function Drafts() {
     repo.importedSince(new Date(new Date().getTime() - IMPORTED_SHOWN_MS)),
     scoreDraftsRepository(db, user.id).pending(),
   ]);
-  if (drafts.length === 0) {
-    return (
-      <div id="drafts">
-        <h2 className="mb-3 text-lg font-semibold">Waiting for you</h2>
-        <Imported drafts={imported} waitingScores={scores.length} />
-        <p className="text-sm text-muted">Nothing is waiting to be imported. Accounts Claude copies for you appear here.</p>
-      </div>
-    );
-  }
-  const importable = drafts.filter((d) => passesChecks(d.body)).reverse();
+  const checked = drafts.map((draft) => ({ draft, check: checkDraft(draft.body) }));
+  // Oldest first, so a later report's figures replace an earlier one's.
+  const ready = checked.filter(({ check }) => check.file).reverse();
+  const refused = checked.filter(({ check }) => !check.file);
+  const cards = ready.length > 0 && (
+    <ul className="flex flex-col gap-3" aria-label="Accounts to import">
+      {ready.map(({ draft, check }) => (
+        <li key={draft.id}>
+          <ReadyDraft draft={draft} file={check.file!} />
+        </li>
+      ))}
+    </ul>
+  );
   return (
-    <div id="drafts">
-      <h2 className="text-lg font-semibold">Waiting for you</h2>
-      <p className="mb-3 mt-1 text-sm text-muted">
-        Statements Claude saved through the Orion connector. Nothing is stored as figures until you compare the key figures with the annual report and import them.
-      </p>
+    <>
+      <div id="drafts" className="scroll-mt-4">
+        <Section title="Waiting for you">
+          {drafts.length === 0 ? (
+            <Empty>Nothing is waiting to be imported. Accounts Claude copies for you appear here.</Empty>
+          ) : (
+            <div className="flex flex-col gap-3">
+              {ready.length > 1 ? (
+                <ImportAll
+                  ids={ready.map(({ draft }) => draft.id)}
+                  action={importStatementsDraftsAction}
+                  list={
+                    <>
+                      <p className="text-muted">Compare each one below with its report first, or import them together.</p>
+                      <ul className="flex flex-col gap-1">
+                        {ready.map(({ draft }) => (
+                          <li key={draft.id}>{draftName(draft)}</li>
+                        ))}
+                      </ul>
+                    </>
+                  }
+                >
+                  {cards}
+                </ImportAll>
+              ) : (
+                cards
+              )}
+              {refused.map(({ draft, check }) => (
+                <RefusedDraft key={draft.id} draft={draft} problems={check.problems} />
+              ))}
+            </div>
+          )}
+        </Section>
+      </div>
       <Imported drafts={imported} waitingScores={scores.length} />
-      {importable.length > 1 && (
-        <form action={importAllStatementsDraftsAction} aria-label="Import all statements drafts" className="mb-4 card px-4 py-3 text-sm">
-          <p className="font-medium">Import all {importable.length} drafts that pass Orion&apos;s checks, oldest first:</p>
-          <ul className="mt-1 list-disc pl-5">
-            {importable.map((d) => (
-              <li key={d.id}>
-                {d.companyName} ({d.exchange}: {d.code}): {d.periods.join(", ")}
-                <input type="hidden" name="id" value={d.id} />
-              </li>
-            ))}
-          </ul>
-          <button type="submit" className="mt-2 rounded border border-border px-3 py-1.5">
-            Import all {importable.length}
-          </button>
-        </form>
-      )}
-      <ul className="flex flex-col gap-4" aria-label="Statements drafts">
-        {drafts.map((d) => (
-          <Draft key={d.id} draft={d} />
-        ))}
-      </ul>
-    </div>
+    </>
   );
 }
 
 const sydney = (at: Date) => at.toLocaleString("en-AU", { timeZone: "Australia/Sydney", dateStyle: "medium", timeStyle: "short" });
+const draftName = (d: StatementDraftRow) => `${d.companyName} (${d.exchange}: ${d.code}): ${d.periods.join(", ")}`;
 
-function passesChecks(body: string): boolean {
+type CheckedFile = ReturnType<typeof checkStatementsFile>;
+
+function checkDraft(body: string): { file: CheckedFile | null; problems: readonly string[] } {
   try {
-    checkStatementsFile(body);
-    return true;
+    return { file: checkStatementsFile(body), problems: [] };
   } catch (error) {
     if (!(error instanceof StatementsImportError)) throw error;
-    return false;
+    return { file: null, problems: error.problems.length ? error.problems : [error.message] };
   }
 }
 
-function Draft({ draft }: { draft: StatementDraftRow }) {
-  let checked: ReturnType<typeof checkStatementsFile> | null = null;
-  let problems: readonly string[] = [];
-  try {
-    checked = checkStatementsFile(draft.body);
-  } catch (error) {
-    if (!(error instanceof StatementsImportError)) throw error;
-    problems = error.problems.length ? error.problems : [error.message];
-  }
-  const button = "rounded border border-border px-3 py-1.5 text-sm";
+function Discard({ draft }: { draft: StatementDraftRow }) {
   return (
-    <li className="card px-4 py-3">
-      <p className="font-medium">
-        {draft.companyName} ({draft.exchange}: {draft.code}): {draft.periods.join(", ")}
-      </p>
-      <p className="text-xs text-muted">
-        From {draft.source}, {sydney(draft.createdAt)}
-        {checked ? `. Source: ${checked.file.source.title}` : ""}
-        {checked?.file.source.url && (
+    <form action={discardStatementsDraftAction}>
+      <input type="hidden" name="id" value={draft.id} />
+      <button type="submit" className={QUIET_BUTTON} aria-label={`Discard ${draft.code} accounts`}>
+        Discard
+      </button>
+    </form>
+  );
+}
+
+function ReadyDraft({ draft, file: { file, statements, warnings } }: { draft: StatementDraftRow; file: CheckedFile }) {
+  return (
+    <Approval
+      tag="Import"
+      title={draftName(draft)}
+      label={`Import ${draft.code}`}
+      doneLabel="Imported"
+      doneText={`${draft.code} accounts imported. Ratios and valuations now use them.`}
+      action={importStatementsDraftsAction}
+      fields={{ id: draft.id }}
+      other={<Discard draft={draft} />}
+    >
+      <p className="text-sm text-muted">
+        From {draft.source}, {sydney(draft.createdAt)}. Source: {file.source.title}
+        {file.source.url && (
           <>
             {" "}
-            <a href={checked.file.source.url} className="underline" target="_blank" rel="noreferrer">
+            <a href={file.source.url} className="underline" target="_blank" rel="noreferrer">
               open the report
             </a>
           </>
         )}
       </p>
-      {checked && <PreviewTable rows={preview(checked.statements)} unitNote={`${checked.file.currency}, in ${checked.file.unit}`} />}
-      {checked && checked.warnings.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-attention">
-          {checked.warnings.map((w) => (
-            <li key={w}>{w}</li>
-          ))}
-        </ul>
+      <PreviewTable rows={preview(statements)} unitNote={`${file.currency}, in ${file.unit}`} />
+      {warnings.length > 0 && (
+        <div className="text-sm">
+          <p className="font-medium">Worth checking against the report:</p>
+          <ul className="mt-1 list-disc pl-5 text-muted">
+            {warnings.map((w) => (
+              <li key={w}>{w}</li>
+            ))}
+          </ul>
+        </div>
       )}
-      {problems.length > 0 && (
-        <ul className="mt-2 list-disc pl-5 text-sm text-negative">
-          {problems.map((p) => (
-            <li key={p}>{p}</li>
-          ))}
-        </ul>
-      )}
-      <div className="mt-3 flex gap-2">
-        {checked && (
-          <form action={importStatementsDraftAction}>
-            <input type="hidden" name="id" value={draft.id} />
-            <button type="submit" className={button} aria-label={`Import ${draft.code} statements`}>
-              Import
-            </button>
-          </form>
-        )}
-        <form action={discardStatementsDraftAction}>
-          <input type="hidden" name="id" value={draft.id} />
-          <button type="submit" className={button} aria-label={`Discard ${draft.code} statements`}>
-            Discard
-          </button>
-        </form>
-      </div>
-    </li>
+    </Approval>
+  );
+}
+
+/** Accounts that fail the checks can only be thrown away; Claude copies them again. */
+function RefusedDraft({ draft, problems }: { draft: StatementDraftRow; problems: readonly string[] }) {
+  return (
+    <article aria-label={draftName(draft)} className="card flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">
+      <Tag tone="attention">Refused</Tag>
+      <h3 className="text-[1.0625rem] leading-snug font-semibold">{draftName(draft)}</h3>
+      <p>Orion cannot import these accounts. Discard them, then ask Claude to copy the report again.</p>
+      <ul className="list-disc pl-5 text-sm text-negative">
+        {problems.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+      <Discard draft={draft} />
+    </article>
   );
 }

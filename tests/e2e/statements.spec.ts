@@ -13,12 +13,14 @@ test("make statements instructions, check a file, import it and open the company
   await page.goto("/research/statements");
 
   // Step 1: the instructions to paste into a Claude chat.
+  await page.getByText("1. Make the instructions").click();
   await page.getByLabel("Code").fill("zzx");
   await page.getByLabel("Company name").fill("Example Ltd");
   await page.getByRole("button", { name: "Make instructions" }).click();
   await expect(page.getByLabel("Statements instructions", { exact: true })).toHaveValue(/Example Ltd \(ASX:ZZX\)/);
 
   // An unbalanced balance sheet is refused with the period named.
+  await page.getByText("2. Check and import the file").click();
   const broken = exampleStatementsFile();
   broken.periods[0]!.balanceSheet.find((l) => l.code === "total_assets")!.value = "1";
   await page.getByLabel("Or paste the file's contents").fill(JSON.stringify(broken));
@@ -31,8 +33,9 @@ test("make statements instructions, check a file, import it and open the company
   await page.getByRole("button", { name: "Check", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("The file is valid: 6 statements for Example Ltd");
   const preview = page.getByRole("table", { name: /Key figures/ });
-  await expect(preview).toContainText("AUD, in thousands");
-  await expect(preview.getByRole("row", { name: /FY2026/ })).toContainText("41230");
+  await expect(page.getByText("Compare these with the report (AUD, in thousands).")).toBeVisible();
+  await expect(preview.getByRole("columnheader").nth(1)).toContainText("FY2026");
+  await expect(preview.getByRole("row", { name: /Revenue/ }).getByRole("cell").first()).toHaveText("41,230");
   // WCAG A/AA (issue #107), with the preview showing.
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
@@ -62,15 +65,15 @@ test("statements Claude saved through the connector wait as drafts until importe
   }
 
   await page.goto("/research/statements");
-  const drafts = page.getByRole("list", { name: "Statements drafts" });
-  const draft = drafts.getByRole("listitem").filter({ hasText: `(ASX: ${code}):` });
+  const drafts = page.getByRole("list", { name: "Accounts to import" }).locator(":scope > li");
+  const draft = drafts.filter({ hasText: `(ASX: ${code}):` });
   await expect(draft).toContainText("From Orion connector");
-  await expect(draft.getByRole("table", { name: /Key figures/ }).getByRole("row", { name: /FY2026/ })).toContainText("41230");
-  await draft.getByRole("button", { name: `Import ${code} statements` }).click();
-  await expect(draft).toHaveCount(0);
+  await expect(draft.getByRole("table", { name: /Key figures/ }).getByRole("row", { name: /Revenue/ })).toContainText("41,230");
+  await draft.getByRole("button", { name: `Import ${code}`, exact: true }).click();
+  await expect(draft.locator("p:not([role=status])").filter({ hasText: `${code} accounts imported.` })).toBeVisible();
 
-  const second = drafts.getByRole("listitem").filter({ hasText: `(ASX: ${other.company.code}):` });
-  await second.getByRole("button", { name: `Discard ${other.company.code} statements` }).click();
+  const second = drafts.filter({ hasText: `(ASX: ${other.company.code}):` });
+  await second.getByRole("button", { name: `Discard ${other.company.code} accounts` }).click();
   await expect(second).toHaveCount(0);
 
   // The imported draft's company now has statements; the discarded one was never created.
@@ -107,13 +110,19 @@ test("import all waiting statements drafts with one button, after seeing which",
 
   await page.setViewportSize({ width: 390, height: 664 }); // a phone, where the message used to be off the screen
   await page.goto("/research/statements");
-  const all = page.getByRole("form", { name: "Import all statements drafts" });
+  const all = page.getByRole("group", { name: "Import all accounts" });
   for (const f of files) await expect(all).toContainText(`Example Ltd (ASX: ${f.company.code}): FY2026, FY2025`);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await all.getByRole("button", { name: "Import all 2" }).click();
-  await expect(page.getByRole("list", { name: "Statements drafts" })).toHaveCount(0);
-  const done = page.getByRole("status").filter({ hasText: "Done: 2 files of accounts imported" });
+  // The card says so where it was pressed, and the separate cards fold away.
+  await expect(all.locator("p:not([role=status])").filter({ hasText: "2 sets of accounts imported." })).toBeInViewport();
+  await expect(page.getByRole("list", { name: "Accounts to import" })).toBeHidden();
+  await expect(all.getByRole("button", { name: "Imported" })).toBeHidden();
+
+  // Next time the page opens, it still says what was imported.
+  await page.reload();
+  const done = page.getByRole("region", { name: "Imported lately" }).filter({ hasText: "Done: 2 files of accounts imported" });
   await expect(done).toContainText(files[0]!.company.code);
-  await expect(done).toBeInViewport();
   await expect(page.getByText("Nothing is waiting to be imported.")).toBeVisible();
 
   const check = postgres(process.env.DATABASE_URL!, { max: 1 });

@@ -41,8 +41,8 @@ test("a new company's whole case is read on one card and accepted with one butto
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/research/discover");
   const card = page.getByRole("list", { name: "New companies ready for you" }).getByRole("listitem").filter({ hasText: code });
-  await expect(card).toContainText("Worth per shareAUD 17.31 in the base case");
-  await expect(card).toContainText("Last price AUD 7.50");
+  await expect(card).toContainText("Most likely$17.31");
+  await expect(card).toContainText("Last price $7.50");
   await expect(card).toContainText("The case against it (moderate)");
   const axe = await (await axeBuilder(page)).include('ul[aria-labelledby="ready-cases"]').analyze();
   expect(axe.violations).toEqual([]);
