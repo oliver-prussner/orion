@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState } from "react";
-import { addCashFlowReportAction, readCashFlowPdfAction, type CashFlowReadState, type CashFlowState } from "./cash-flow-actions";
+import { ResultForm } from "@/lib/ui/result-form";
+import { addCashFlowReportAction, readCashFlowPdfAction, type CashFlowReadState } from "./cash-flow-actions";
 
-const INITIAL: CashFlowState = { status: "idle", message: "" };
 const READ_INITIAL: CashFlowReadState = { status: "idle", message: "" };
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
@@ -40,10 +40,9 @@ export function CashFlowForm({ securityId, currency }: { securityId: string; cur
 }
 
 function EntryForm({ securityId, currency, draft }: { securityId: string; currency: string; draft: CashFlowReadState["draft"] }) {
-  const [state, action, pending] = useActionState(addCashFlowReportAction, INITIAL);
   const source = draft ? `Appendix ${draft.form}, ${quarterLabel(draft.quarterEnded)} (figures read from the lodged PDF)` : undefined;
   return (
-    <form action={action} aria-label="Add a quarterly cash flow report" className="flex flex-col gap-3">
+    <ResultForm action={addCashFlowReportAction} label="Add a quarterly cash flow report" className="flex flex-col gap-3" button="Save quarter">
       <input type="hidden" name="securityId" value={securityId} />
       <div className="flex flex-wrap items-end gap-3">
         <label className={label}>
@@ -104,15 +103,7 @@ function EntryForm({ securityId, currency, draft }: { securityId: string; curren
           Link (optional)
           <input name="sourceUrl" type="url" placeholder="https://" className={`${input} w-64`} />
         </label>
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
-          Save quarter
-        </button>
       </div>
-      {state.message && (
-        <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>
-          {state.message}
-        </p>
-      )}
-    </form>
+    </ResultForm>
   );
 }

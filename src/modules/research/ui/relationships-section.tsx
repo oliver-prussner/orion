@@ -7,7 +7,8 @@ import { relationshipsRepository, RELATIONSHIP_WORDING, type LinkEnd, type Relat
 import { EvidenceLabel } from "./evidence-label";
 import { removeRelationshipAction } from "./relationship-actions";
 import { ENTITY_KIND_LABELS } from "./relationship-choices";
-import { AddRelationshipForm, EndRelationshipForm, LinkDraftDecision } from "./relationship-forms";
+import { AddRelationshipForm } from "./add-relationship-form";
+import { EndRelationshipForm, LinkDraftDecision } from "./relationship-forms";
 
 /** Where a link end goes: a security page or an entity page. */
 export function LinkEndLink({ end }: { end: LinkEnd }) {
