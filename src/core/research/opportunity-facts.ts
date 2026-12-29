@@ -23,6 +23,7 @@ import { brokenSummary, currentThesisStates, type CurrentThesis } from "@/core/t
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
 import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type OpportunityFacts, type OpportunityFactsInput, type TradingRead } from "./opportunity-inputs";
+import { newsLikeFall } from "./news-like-fall";
 import { newsSince } from "./staleness";
 
 /**
@@ -138,15 +139,28 @@ async function largestPosition(db: PortfolioDatabase, userId: string, today: Pla
   return { value: total.times(limitPercent).dividedBy(100), how: `the most your ${limitPercent.toString()}% limit for one holding allows today` };
 }
 
-/** News that came out after each valuation, as "2027-02-20: Half year results"; companies without any are absent. */
-export async function newsAfterValuations(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate): Promise<Map<string, string>> {
+/** Days of closes before a valuation that show the usual trading. */
+const USUAL_TRADING_WINDOW_DAYS = 45;
+
+/**
+ * News that came out after each valuation, as "2027-02-20: Half year results",
+ * or else a fall that traded like news (D-116); companies without either are
+ * absent. `closes` is oldest first within each company; read here when not given.
+ */
+export async function newsAfterValuations(db: PortfolioDatabase, userId: string, valuedOn: ReadonlyMap<string, PlainDate>, today: PlainDate, closes?: readonly StoredClose[]): Promise<Map<string, string>> {
   const ids = [...valuedOn.keys()];
   if (ids.length === 0) return new Map();
   const first = [...valuedOn.values()].reduce((a, b) => (a < b ? a : b));
-  const [events, agreed] = await Promise.all([eventsRepository(db, userId).between(addDays(first, 1), today, ids), newsChecksRepository(db, userId).agreedThrough(ids)]);
+  const [events, agreed, prices] = await Promise.all([
+    eventsRepository(db, userId).between(addDays(first, 1), today, ids),
+    newsChecksRepository(db, userId).agreedThrough(ids),
+    closes ?? pricesRepository(db).closesBetween(ids, addDays(first, -USUAL_TRADING_WINDOW_DAYS), today),
+  ]);
   return new Map(
     ids.flatMap((id) => {
-      const news = newsSince(valuedOn.get(id)!, events.filter((e) => e.securities.some((s) => s.id === id)), agreed.get(id) ?? null);
+      const valued = valuedOn.get(id)!;
+      const through = agreed.get(id) ?? null;
+      const news = newsSince(valued, events.filter((e) => e.securities.some((s) => s.id === id)), through) ?? newsLikeFall(prices.filter((c) => c.securityId === id), through && through > valued ? through : valued);
       return news ? [[id, `${news.on}: ${news.text}`] as const] : [];
     }),
   );
@@ -188,7 +202,7 @@ export async function readOpportunities(db: PortfolioDatabase, userId: string, c
     const v = proposed?.valuation ?? valuations.get(securityId);
     return v ? [[securityId, v.asOf] as const] : [];
   }));
-  const news = await newsAfterValuations(db, userId, valuedOn, today);
+  const news = await newsAfterValuations(db, userId, valuedOn, today, closes);
   const closesOf = new Map<string, StoredClose[]>(ids.map((id) => [id, []]));
   for (const c of closes) closesOf.get(c.securityId)?.push(c);
   const positions = new Map<string | null, Promise<TradingRead["position"]>>();

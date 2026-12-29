@@ -806,3 +806,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Lower the score (a made-up amount); show a warning on the card only (the alert about a new pick would still go out).
 - **Trade-offs:** A real bargain waits until Claude has redone the valuation. News Orion cannot read, such as announcements of ASX companies ollie does not follow, does not hold a pick back.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-041 and D-073).
+
+## D-116 A heavy one-day fall counts as news Orion has not read
+- **Decision:** For the hold in D-115, a fall of 10% or more in one day on at least three times the usual trading counts as news when Orion holds no announcement to explain it. A new valuation clears it, or ollie agreeing to Claude's note on what happened.
+- **Why:** Announcements of ASX companies ollie does not follow are not read (the free allowance is small), and those are the smaller companies the research threads find. Their bad news still shows in the price and the trading.
+- **Alternatives:** Read every found company's announcements (uses up the free allowance); hold on any 10% fall (small shares drift that far on nothing, and a lower price is what a buyer waits for).
+- **Trade-offs:** Bad news that leaks out over several days is missed. Closes without a stored volume say nothing.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-115).
