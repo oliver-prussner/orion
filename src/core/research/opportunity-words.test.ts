@@ -3,7 +3,7 @@ import { opportunityVerdict, toDecimal, type ScoreResult } from "@/core/finance"
 import { verdictTitle, verdictWords } from "./opportunity-words";
 
 const total = (n: number) => ({ total: toDecimal(n) }) as ScoreResult;
-const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null };
+const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null, oldPriceFrom: null };
 
 // Built with the real verdict function, so a change to its sentences fails here instead of bringing the wrong label back.
 describe("verdictWords", () => {
@@ -12,6 +12,7 @@ describe("verdictWords", () => {
     expect(verdictWords(held)).toBe("on hold until its valuation is updated");
     expect(verdictWords(opportunityVerdict(total(80), total(20), { ...gates, newsSinceValuation: "2027-02-20: Results (made-up)" }))).toBe("on hold until its valuation is updated");
     expect(verdictWords(opportunityVerdict(total(80), total(80), { ...gates, hasBearCase: false }))).toBe("scores well, but not a buy yet");
+    expect(verdictWords(opportunityVerdict(total(80), total(80), { ...gates, oldPriceFrom: "2027-01-04" }))).toBe("scores well, but not a buy yet");
   });
 
   it("keeps the plain words for the rest", () => {
