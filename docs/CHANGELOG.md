@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Turning on phone alerts is one press, with the device named for you (`deviceName`); Today links to it beside the prices to wait for while no device has them.
+- 2026-12-29 Early warnings also tell you, on your phone if alerts are on, when the daily scoring turns a company into one of Orion's picks (signal `new_pick`, `loadNewPicks`). A score you save yourself raises none.
 - 2026-12-29 The day something was saved, published or proposed is the Sydney day, not the UTC one, which was a day behind every morning (`savedDay`); and a valuation with a price date in the future is refused, from the form and from Claude (`futureDateProblem`).
 - 2026-12-29 A company's Scores tab opens about five times faster (2.6 s to 0.5 s on a test build). The price at which it becomes a pick tries up to 16 prices, and each one worked the whole valuation out again; `reverseDcfSolver` now keeps what does not depend on the price. Same answers. Trades and How you're doing read an account's trades once.
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).

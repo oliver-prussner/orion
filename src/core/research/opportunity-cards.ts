@@ -159,15 +159,20 @@ export function riskWords(risk: PriceRisk): string {
  * stretch goes back past the runs given.
  */
 export function pickSince(runs: readonly Pick<ScoreRun, "asOf" | "verdict">[], complete: boolean): string | null {
-  const clears = (r: Pick<ScoreRun, "verdict">) => r.verdict !== null && clearsPicksBar({ score: r.verdict.score === null ? null : toDecimal(r.verdict.score), action: r.verdict.action });
+  return pickStart(runs, complete)?.asOf ?? null;
+}
+
+/** The run that made a company one of Orion's picks: see `pickSince`. */
+export function pickStart<R extends Pick<ScoreRun, "verdict">>(runs: readonly R[], complete: boolean): R | null {
+  const clears = (r: R) => r.verdict !== null && clearsPicksBar({ score: r.verdict.score === null ? null : toDecimal(r.verdict.score), action: r.verdict.action });
   const end = runs.findIndex((r) => !clears(r));
   if (end === 0 || runs.length === 0) return null;
-  if (end === -1) return complete ? runs.at(-1)!.asOf : null;
-  return runs[end - 1]!.asOf;
+  if (end === -1) return complete ? runs.at(-1)! : null;
+  return runs[end - 1]!;
 }
 
 /** Runs read per pick to find when it became one. */
-const PICK_HISTORY = 30;
+export const PICK_HISTORY = 30;
 
 /** For each pick, the day it became one; null when it has been one for longer than its last runs show. */
 export async function loadPickDays(db: Database, userId: string, picks: readonly OpportunityCard[]): Promise<Map<string, string | null>> {

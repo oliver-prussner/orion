@@ -41,6 +41,10 @@ describe("alertLevel", () => {
     expect(alertLevel({ kind: "risk_signals", materiality: "notable", held: true, signal: "shorts_rising" })).toBe("for_record");
     expect(alertLevel({ kind: "risk_signals", materiality: "material", held: true, signal: "shorts_rising" })).toBe("review_today");
   });
+
+  it("makes a company becoming one of Orion's picks act now, held or not", () => {
+    expect(alertLevel({ kind: "risk_signals", materiality: "material", held: false, signal: "new_pick" })).toBe("act_now");
+  });
 });
 
 describe("alertsToPush", () => {
