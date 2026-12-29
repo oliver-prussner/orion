@@ -5,38 +5,28 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { COMPANY_TAX_RATE, dateInTimeZone, type Decimal, type IncomeView } from "@/core/finance";
 import { loadIncome, loadMissingDividends, recentlyRecordedDividends, type MissingDividend } from "@/core/portfolio";
+import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { recordDividendsAction } from "./dividend-actions";
+import { shortDate } from "@/lib/ui/dates";
+import { Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
+import { incomeMonths } from "../services/income-months";
 import { grouped, Notice } from "./exposure-table";
+import { IncomeMonths } from "./income-months";
+import { IncomeTotal } from "./income-total";
 
-const cell = "py-1 pr-3 text-right tabular-nums";
-const head = "py-1 pr-3 text-right font-normal";
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-function percent(value: Decimal | null): string {
-  return value === null ? "–" : `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
-}
-
-function monthName(month: string): string {
-  const [y, m] = month.split("-");
-  return `${MONTHS[Number(m) - 1]} ${y}`;
-}
+const percent = (value: Decimal | null) => (value === null ? "–" : `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`);
+const dollars = (value: Decimal) => `$${grouped(value, 0)}`;
 
 /** Dividend income: received, expected, franking, yields and a 12-month calendar. */
 export function IncomePage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/portfolio" className="underline">
-          Portfolio
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Income</h1>
-      <p className="mt-2 text-muted">
-        Dividends received over the last 12 months and expected over the next 12, with franking credits, grossed-up yield and yield on cost.
-        Expected payments are either declared by the company or estimated from last year&apos;s dividends, and each one says which.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Income" back={{ href: "/portfolio", label: "Portfolio" }}>
+        What your dividends paid, and what should come next.
+      </PageTitle>
+      <Suspense fallback={<PageLoading />}>
         <IncomeContent />
       </Suspense>
     </section>
@@ -62,18 +52,18 @@ async function IncomeContent() {
   const ticker = (id: string) => securities.get(id)?.ticker ?? "?";
 
   return (
-    <div className="mt-8 flex flex-col gap-12">
+    <div className="mt-6 flex flex-col gap-10">
       {report.accountsWithProblems.length > 0 && (
         <Notice>Left out until the trade that does not add up is fixed in Trades: {report.accountsWithProblems.join(", ")}.</Notice>
       )}
       {recorded.count > 0 && (
-        <p id="recorded-dividends" role="status" className="rounded-xl border border-positive bg-card px-4 py-3 text-sm">
-          <strong className="text-base">
+        <p id="recorded-dividends" role="status" className="card border-positive px-4 py-3 text-sm">
+          <strong className="text-base text-positive">
             Done: {recorded.count} {recorded.count === 1 ? "dividend" : "dividends"} recorded this week
           </strong>
           , {recorded.cash.map((c) => `${c.currency} ${grouped(c.amount, 2)}`).join(" and ")} in all. Your income and returns now include {recorded.count === 1 ? "it" : "them"}. Each is on the{" "}
-          <Link href="/portfolio" className="underline">
-            Portfolio
+          <Link href="/portfolio/trades" className="underline">
+            Trades
           </Link>{" "}
           page, where you can delete one that is wrong.
         </p>
@@ -88,12 +78,14 @@ async function IncomeContent() {
       {report.views.map(({ baseCurrency, accountNames, view }) => (
         <IncomeSection key={baseCurrency} title={accountNames.join(", ")} currency={baseCurrency} view={view} ticker={ticker} />
       ))}
-      <p className="text-xs text-muted">
+      <Fold summary="How this is worked out">
+        <p className="max-w-prose text-sm text-muted">
         Franking credits on expected dividends assume the {COMPANY_TAX_RATE.times(100).toString()}% company tax rate; companies on the 25% base
         rate frank at 25%, so their credits are a little lower. Received franking credits are as entered from your statements. Expected amounts
         are before any foreign withholding tax. Declared dividends and dividend history come from EODHD (checked weekly) where Orion has them,
         otherwise from your own ledger.
-      </p>
+        </p>
+      </Fold>
     </div>
   );
 }
@@ -106,28 +98,28 @@ function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
   if (rows.length === 0) return null;
   const several = new Set(rows.map((r) => r.accountId)).size > 1;
   return (
-    <section aria-labelledby="missing-dividends">
-      <h2 id="missing-dividends" className="text-xl font-semibold">
-        Dividends not recorded yet
+    <section aria-labelledby="missing-dividends" className="card p-4">
+      <Tag tone="attention">Waiting for you</Tag>
+      <h2 id="missing-dividends" className="mt-2 text-lg font-semibold">
+        {rows.length === 1 ? "1 dividend to add" : `${rows.length} dividends to add`}
       </h2>
-      <p className="mb-3 mt-1 text-sm text-muted">
-        These were paid on shares you held, but trade files from CommSec do not include dividends. Orion worked out each amount from the units you held and the dividend a share. Untick any you
-        did not get as cash, such as one reinvested in new shares.
-      </p>
-      <form action={recordDividendsAction} aria-label="Record dividends" className="text-sm">
-        <ul className="flex flex-col gap-2">
+      <p className="mt-1 text-sm text-muted">Paid on shares you held, but CommSec&apos;s files leave dividends out. Untick any you didn&apos;t get as cash, such as one reinvested in new shares.</p>
+      <form action={recordDividendsAction} aria-label="Record dividends" className="mt-2">
+        <ul className="divide-y divide-border">
           {rows.map((r) => (
             <li key={r.key}>
-              <label className="flex items-start gap-2">
-                <input type="checkbox" name="key" value={r.key} defaultChecked className="mt-1" />
-                <span>
-                  <span className="font-medium">
-                    {r.ticker}: {r.currency} {grouped(r.cash, 2)}
-                  </span>{" "}
-                  paid {r.payDate}
-                  <span className="block text-xs text-muted">
-                    {grouped(r.units, 0)} units x {r.currency} {r.perShare.toFixed()}
-                    {r.frankingCredit && `, franking credit ${grouped(r.frankingCredit, 2)}`}
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5 text-[0.9375rem]">
+                <input type="checkbox" name="key" value={r.key} defaultChecked className="mt-0.5" />
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold">{r.ticker}</span>
+                    <span className="figure">
+                      {r.currency} {grouped(r.cash, 2)}
+                    </span>
+                  </span>
+                  <span className="block text-[0.84375rem] text-muted">
+                    {shortDate(r.payDate)} {r.payDate.slice(0, 4)}: {grouped(r.units, 0)} units at {r.perShare.toFixed()}
+                    {r.frankingCredit && !r.frankingCredit.isZero() && `, franking credit ${grouped(r.frankingCredit, 2)}`}
                     {several && `, ${r.accountName}`}
                   </span>
                 </span>
@@ -135,8 +127,8 @@ function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
             </li>
           ))}
         </ul>
-        <button type="submit" className="mt-3 rounded border border-border px-3 py-1.5">
-          Record the ticked dividends
+        <button type="submit" className="btn-primary mt-3 w-full sm:w-auto">
+          Add the ticked dividends
         </button>
       </form>
     </section>
@@ -146,154 +138,77 @@ function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
 function IncomeSection({ title, currency, view, ticker }: { title: string; currency: string; view: IncomeView; ticker: (id: string) => string }) {
   const headingId = `income-${currency}`;
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-8">
-      <h2 id={headingId} className="text-xl font-semibold">
+    <article aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="text-lg font-semibold">
         {title} <span className="text-sm font-normal text-muted">{currency}</span>
       </h2>
-
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Income summary</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal"><span className="sr-only">Period</span></th>
-              <th className={head}>Cash ({currency})</th>
-              <th className={head}>Franking credits</th>
-              <th className={head}>Grossed up</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="row" className="py-1 pr-3 text-left font-normal">
-                Received, last 12 months
-              </th>
-              <td className={cell}>{grouped(view.received.cash, 2)}</td>
-              <td className={cell}>{grouped(view.received.franking, 2)}</td>
-              <td className={cell}>{grouped(view.received.grossedUp, 2)}</td>
-            </tr>
-            <tr>
-              <th scope="row" className="py-1 pr-3 text-left font-normal">
-                Expected, next 12 months
-              </th>
-              <td className={cell}>{grouped(view.expected.cash, 2)}</td>
-              <td className={cell}>{grouped(view.expected.franking, 2)}</td>
-              <td className={cell}>{grouped(view.expected.grossedUp, 2)}</td>
-            </tr>
-          </tbody>
-        </table>
-        <p className="mt-2 text-sm">
-          Of the expected cash, {grouped(view.expected.declared, 2)} is declared and {grouped(view.expected.estimated, 2)} is an estimate. Yield{" "}
-          {percent(view.yield)}, grossed up {percent(view.grossedUpYield)}, on cost {percent(view.yieldOnCost)} (expected income over today&apos;s
-          value or over what you paid).
-        </p>
-        {view.notes.map((n) => (
-          <p key={n} className="text-sm text-muted">
-            {n}
-          </p>
-        ))}
-      </div>
-
-      <div className="overflow-x-auto">
-        <h3 className="mb-2 font-medium">By holding</h3>
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Income by holding</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Holding</th>
-              <th className={head}>Received</th>
-              <th className={head}>Expected</th>
-              <th className={head}>Franking (expected)</th>
-              <th className={head}>Yield</th>
-              <th className={head}>Grossed-up yield</th>
-              <th className={head}>Yield on cost</th>
-              <th className="py-1 font-normal">Basis</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.holdings.map((h) => (
-              <tr key={h.securityId}>
-                <td className="py-1 pr-3 font-medium">{ticker(h.securityId)}</td>
-                <td className={cell}>{grouped(h.received, 2)}</td>
-                <td className={cell}>{grouped(h.expected, 2)}</td>
-                <td className={cell}>{grouped(h.expectedFranking, 2)}</td>
-                <td className={cell}>{percent(h.yield)}</td>
-                <td className={cell}>{percent(h.grossedUpYield)}</td>
-                <td className={cell}>{percent(h.yieldOnCost)}</td>
-                <td className="py-1 text-muted">{h.note ?? (h.estimated ? "Includes estimates" : "Declared")}</td>
-              </tr>
+      <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <IncomeTotal
+            unit={currency}
+            periods={[
+              {
+                id: "next",
+                label: "Next 12 months",
+                heading: "Expected in cash",
+                cash: dollars(view.expected.cash),
+                franking: dollars(view.expected.franking),
+                grossedUp: dollars(view.expected.grossedUp),
+                note: `${dollars(view.expected.declared)} is declared by the companies. ${dollars(view.expected.estimated)} is an estimate from last year's dividends.`,
+              },
+              {
+                id: "last",
+                label: "Last 12 months",
+                heading: "Received in cash",
+                cash: dollars(view.received.cash),
+                franking: dollars(view.received.franking),
+                grossedUp: dollars(view.received.grossedUp),
+                note: "From the dividends recorded in your trades.",
+              },
+            ]}
+          />
+          <dl aria-label="Yields" className="card grid grid-cols-3 divide-x divide-border py-3 text-center">
+            {[
+              { label: "Yield", value: view.yield },
+              { label: "With credits", value: view.grossedUpYield },
+              { label: "On what you paid", value: view.yieldOnCost },
+            ].map((y) => (
+              <div key={y.label} className="flex flex-col-reverse justify-end px-2">
+                <dt className="text-xs text-muted">{y.label}</dt>
+                <dd className="figure text-lg font-medium">{percent(y.value)}</dd>
+              </div>
             ))}
-          </tbody>
-        </table>
+          </dl>
+          {view.notes.map((n) => (
+            <p key={n} className="text-sm text-muted">
+              {n}
+            </p>
+          ))}
+        </div>
+        <Section title="When it arrives">
+          <IncomeMonths months={incomeMonths(view, ticker)} />
+        </Section>
       </div>
-
-      <div className="overflow-x-auto">
-        <h3 className="mb-2 font-medium">Next 12 months by month paid</h3>
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Income calendar</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Month</th>
-              <th className={head}>Declared</th>
-              <th className={head}>Estimated</th>
-              <th className={head}>Franking credits</th>
-            </tr>
-          </thead>
-          <tbody>
-            {view.calendar.map((m, i) => (
-              <tr key={m.month}>
-                <td className="py-1 pr-3">
-                  {monthName(m.month)}
-                  {i === 0 ? " (from tomorrow)" : i === view.calendar.length - 1 ? " (to the same day)" : ""}
-                </td>
-                <td className={cell}>{grouped(m.declared, 2)}</td>
-                <td className={cell}>{grouped(m.estimated, 2)}</td>
-                <td className={cell}>{grouped(m.franking, 2)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="overflow-x-auto">
-        <h3 className="mb-2 font-medium">Expected payments</h3>
-        {view.payments.length === 0 ? (
-          <p className="text-sm text-muted">No dividends expected from the dividends Orion knows about.</p>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <caption className="sr-only">Expected dividend payments</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3 font-normal">Paid</th>
-                <th className="py-1 pr-3 font-normal">Holding</th>
-                <th className="py-1 pr-3 font-normal">Ex-date</th>
-                <th className={head}>Per share</th>
-                <th className={head}>Units</th>
-                <th className={head}>Cash ({currency})</th>
-                <th className={head}>Franking</th>
-                <th className="py-1 font-normal">Basis and source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {view.payments.map((p) => (
-                <tr key={`${p.securityId}-${p.exDate}-${p.basis}`}>
-                  <td className="py-1 pr-3">
-                    {p.payDate}
-                    {p.payDateUnknown ? " (ex-date; pay date not published)" : ""}
-                  </td>
-                  <td className="py-1 pr-3 font-medium">{ticker(p.securityId)}</td>
-                  <td className="py-1 pr-3">{p.exDate}</td>
-                  <td className={cell}>
-                    {grouped(p.perShare, 4)} {p.currency}
-                  </td>
-                  <td className={cell}>{grouped(p.units, 0)}</td>
-                  <td className={cell}>{grouped(p.cash, 2)}</td>
-                  <td className={cell}>{grouped(p.frankingCredit, 2)}</td>
-                  <td className={p.basis === "estimate" ? "py-1 italic text-muted" : "py-1"}>{p.source}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+      <div className="mt-4">
+        <Section title="By holding">
+          <PhoneTable
+            label="Income by holding"
+            columns={["Holding", "Expected", "Yield", "With credits", "On cost", "Received", "Credits"]}
+            rows={view.holdings.map((h) => ({
+              id: h.securityId,
+              cells: [
+                ticker(h.securityId),
+                dollars(h.expected),
+                percent(h.yield),
+                percent(h.grossedUpYield),
+                percent(h.yieldOnCost),
+                dollars(h.received),
+                dollars(h.expectedFranking),
+              ],
+              detail: h.note ?? (h.estimated ? "Includes estimates from last year's dividends." : "All of it is declared by the company."),
+            }))}
+          />
+        </Section>
       </div>
     </article>
   );

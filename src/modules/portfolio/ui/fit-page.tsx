@@ -4,34 +4,31 @@ import { Suspense } from "react";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { dateInTimeZone, portfolioFit, type Exposure, type FitResult } from "@/core/finance";
+import { dateInTimeZone, portfolioFit, type Decimal, type Exposure, type FitResult, type PolicyRuleResult } from "@/core/finance";
 import { expectedReturnsNow, portfolioSnapshot } from "@/core/portfolio";
 import { fitPositions, parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
 import { countryOfExchange } from "../services/stress-test";
+import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { ShareBar } from "@/lib/ui/share-bar";
 import { grouped, marketName, Notice } from "./exposure-table";
+import { Verdict } from "./verdict";
+import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
 const EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
-const input = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
+const input = "w-full min-w-0 rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 
 /** Portfolio fit (Stage C decision quality, issue #190): what the portfolio would look like after a purchase. */
 export function FitPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/portfolio" className="underline">
-          Portfolio
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">What if I add this?</h1>
-      <p className="mt-2 text-muted">
-        How a purchase would change your weights, exposures, concentration and investment policy limits, using today&apos;s values. A great company can still be a poor
-        addition if it piles onto what you already own.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="What if I buy this?" back={{ href: "/portfolio", label: "Portfolio" }}>
+        Try an amount and see what it does to your mix and your rules. A great company can still be a poor addition if you already own plenty like it.
+      </PageTitle>
+      <Suspense fallback={<PageLoading />}>
         <FitContent searchParams={searchParams} />
       </Suspense>
     </section>
@@ -49,12 +46,12 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
   const parsedAmount = parseFitAmount(first(params.amount));
 
   const form = (
-    <form method="get" aria-label="Try a purchase" className="flex flex-wrap items-end gap-3">
-      <label className="flex flex-col gap-1 text-sm">
+    <form method="get" aria-label="Try a purchase" className="card grid grid-cols-2 items-end gap-3 p-4 sm:grid-cols-[1fr_1fr_1fr_auto]">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Code
-        <input name="code" required maxLength={8} defaultValue={code} className={input} />
+        <input name="code" required maxLength={8} defaultValue={code} placeholder="e.g. BHP" autoCapitalize="characters" autoComplete="off" className={`${input} uppercase`} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Exchange
         <select name="exchange" defaultValue={exchange} className={input}>
           {EXCHANGES.map((e) => (
@@ -62,16 +59,16 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
           ))}
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="col-span-2 flex min-w-0 flex-col gap-1 text-sm sm:col-span-1">
         Amount to add
-        <input name="amount" required inputMode="decimal" defaultValue={first(params.amount) ?? ""} className={input} />
+        <input name="amount" required inputMode="decimal" defaultValue={first(params.amount) ?? ""} placeholder="e.g. 2000" className={`${input} figure`} />
       </label>
-      <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+      <button type="submit" className="btn-primary col-span-2 sm:col-span-1">
         Check
       </button>
     </form>
   );
-  if (!code || !parsedAmount) return <div className="mt-8">{form}</div>;
+  if (!code || !parsedAmount) return <div className="mt-6">{form}</div>;
   if ("error" in parsedAmount) return <Result form={form}><Notice>{parsedAmount.error}</Notice></Result>;
 
   const master = securityMasterRepository(db);
@@ -120,91 +117,156 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
 
 function Result({ form, children }: { form: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="mt-8 flex flex-col gap-8">
+    <div className="mt-6 flex flex-col gap-7">
       {form}
       {children}
     </div>
   );
 }
 
-const pct = (v: { toString(): string } & Parameters<typeof grouped>[0]) => `${grouped(v, 1)}%`;
+const pct = (v: Decimal) => `${grouped(v, 1).replace("-", "\u2212")}%`;
 
 function FitTables({ fit, code, amount, suggestedPolicy }: { fit: FitResult; code: string; amount: string; suggestedPolicy: boolean }) {
-  const rows: [string, Exposure][] = [[`${code} weight`, fit.weight], ...(fit.sector ? ([[`Sector: ${fit.sector.key}`, fit.sector]] as [string, Exposure][]) : []), [`Market: ${marketName(fit.country.key)}`, fit.country], [`Currency: ${fit.currency.key}`, fit.currency]];
+  const rows: [string, Exposure][] = [
+    [code, fit.weight],
+    ...(fit.sector ? ([[fit.sector.key, fit.sector]] as [string, Exposure][]) : []),
+    [marketName(fit.country.key), fit.country],
+    [`Held in ${fit.currency.key}`, fit.currency],
+  ];
+  const largest = fit.concentrationBefore?.largest.times(100) ?? null;
   return (
-    <div className="flex flex-col gap-8">
-      <div>
-        <h2 className="mb-2 text-xl font-semibold">Adding {amount} of {code}</h2>
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Weights and exposures before and after</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Share of the portfolio</th>
-              <th className="py-1 pr-3 text-right font-normal">Now</th>
-              <th className="py-1 text-right font-normal">After</th>
-            </tr>
-          </thead>
-          <tbody>
+    <div className="grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-3">
+        <h2 className="text-lg font-semibold">
+          Adding {amount} of {code}
+        </h2>
+        <div className="card p-4">
+          <Headline fit={fit} />
+          <ul aria-label="Share of your portfolio, before and after" className="mt-4 flex flex-col gap-4">
             {rows.map(([label, e]) => (
-              <tr key={label} className="border-t border-border">
-                <td className="py-1 pr-3">{label}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{pct(e.before)}</td>
-                <td className="py-1 text-right tabular-nums">{pct(e.after)}</td>
-              </tr>
+              <li key={label}>
+                <ShareBar label={<span className="font-semibold">{label}</span>} value={<Change before={pct(e.before)} after={pct(e.after)} />} share={e.after.toNumber()} was={e.before.toNumber()} />
+              </li>
             ))}
-            <tr className="border-t border-border">
-              <td className="py-1 pr-3">Largest holding</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{fit.concentrationBefore ? pct(fit.concentrationBefore.largest.times(100)) : "–"}</td>
-              <td className="py-1 text-right tabular-nums">{pct(fit.concentrationAfter.largest.times(100))}</td>
-            </tr>
-            <tr className="border-t border-border">
-              <td className="py-1 pr-3">Effective number of holdings</td>
-              <td className="py-1 pr-3 text-right tabular-nums">{fit.concentrationBefore ? grouped(fit.concentrationBefore.effectiveHoldings, 1) : "–"}</td>
-              <td className="py-1 text-right tabular-nums">{grouped(fit.concentrationAfter.effectiveHoldings, 1)}</td>
-            </tr>
-          </tbody>
-        </table>
-        {!fit.sector ? (
-          <p className="mt-2 text-sm text-muted">No sector is recorded for {code}; set one on the Allocation page to see the sector change.</p>
-        ) : fit.sector.before.isZero() ? (
-          <p className="mt-2 text-sm">Adds a sector you don&apos;t own yet ({fit.sector.key}), which your policy&apos;s aim of spreading across sectors favours.</p>
-        ) : (
-          <p className="mt-2 text-sm">Adds to {fit.sector.key}, a sector you already own ({pct(fit.sector.before)} of the portfolio now).</p>
-        )}
-      </div>
-      <div>
-        <h2 className="mb-2 text-xl font-semibold">Investment policy</h2>
-        {suggestedPolicy && (
-          <p className="mb-2 text-sm text-muted">
-            Checked against Orion&apos;s suggested policy. <Link href="/portfolio/policy" className="underline">Review or change it</Link>.
-          </p>
-        )}
-        {fit.policyAfter.length === 0 ? (
-          <p className="text-sm text-muted">Your policy sets no position, sector or speculative limits.</p>
-        ) : (
-          <ul className="flex flex-col gap-1 text-sm">
-            {fit.policyAfter.map((r) => {
-              const before = fit.policyBefore.find((b) => b.rule === r.rule);
-              const newly = fit.newlyBroken.includes(r.rule);
-              return (
-                <li key={r.rule} className={newly ? "text-negative" : undefined}>
-                  {RULE_LABELS[r.rule]} (limit {pct(r.limitPercent)}):{" "}
-                  {r.status === "holds" ? "within the limit after this purchase" : r.status === "breaks" ? `${newly ? "this purchase would break it" : "already over the limit"} (${r.offenders.join(", ")})` : `unknown (${r.offenders.join(", ")} not classified)`}
-                  {before && before.status === "breaks" && r.status === "holds" ? ", and back within it" : ""}
-                </li>
-              );
-            })}
           </ul>
-        )}
+          <dl className="mt-4 divide-y divide-border border-t border-border text-[0.9375rem]">
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <dt className="text-muted">Largest holding</dt>
+              <dd className="figure">
+                <Change before={largest ? pct(largest) : "–"} after={pct(fit.concentrationAfter.largest.times(100))} />
+              </dd>
+            </div>
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <dt className="text-muted">Spreads risk like this many equal holdings</dt>
+              <dd className="figure shrink-0">
+                <Change before={fit.concentrationBefore ? grouped(fit.concentrationBefore.effectiveHoldings, 1) : "–"} after={grouped(fit.concentrationAfter.effectiveHoldings, 1)} />
+              </dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-sm text-muted">
+            {!fit.sector ? (
+              <>
+                No sector is recorded for {code}. Set one in{" "}
+                <Link href="/portfolio/allocation" className="underline">
+                  Allocation
+                </Link>{" "}
+                to see that change too.
+              </>
+            ) : fit.sector.before.isZero() ? (
+              `Adds a sector you don't own yet (${fit.sector.key}), which your rules favour.`
+            ) : (
+              `You already own ${fit.sector.key}: ${pct(fit.sector.before)} of the portfolio now.`
+            )}
+          </p>
+        </div>
       </div>
-      <div>
-        <h2 className="mb-2 text-xl font-semibold">Expected return</h2>
-        <p className="text-sm text-muted">
-          {fit.returns.status === "unknown_candidate"
-            ? "No expected return is recorded for this security yet, so it cannot be compared with what you already own. Expected returns come from valuations with bear, base and bull probabilities."
-            : `Expected ${pct(fit.returns.candidate.times(100))} a year.`}
-        </p>
+
+      <div className="flex min-w-0 flex-col gap-7">
+        <Section
+          title="Your rules"
+          action={
+            <Link href="/portfolio/policy" className="font-semibold text-accent">
+              {suggestedPolicy ? "Review Orion's suggestion" : "Change them"}
+            </Link>
+          }
+        >
+          {fit.policyAfter.length === 0 ? (
+            <Empty>Your rules set no limits on one company, one sector or speculative ideas.</Empty>
+          ) : (
+            <ul aria-label="Your rules after this purchase" className="card divide-y divide-border px-4">
+              {fit.policyAfter.map((r) => (
+                <li key={r.rule} className="flex items-start justify-between gap-3 py-3 text-[0.9375rem]">
+                  <span>
+                    <span className="block font-semibold">{RULE_LABELS[r.rule]}</span>
+                    <span className="block text-[0.84375rem] text-muted">{ruleDetail(fit, r)}</span>
+                  </span>
+                  {r.status === "holds" ? <Verdict tone="good">Fine</Verdict> : r.status === "breaks" ? <Verdict tone="bad">{fit.newlyBroken.includes(r.rule) ? "Would break" : "Already over"}</Verdict> : <Verdict tone="plain">Not known</Verdict>}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title="Expected return">
+          <Returns fit={fit} code={code} />
+        </Section>
       </div>
+    </div>
+  );
+}
+
+function Headline({ fit }: { fit: FitResult }) {
+  const broken = fit.newlyBroken.length;
+  const over = fit.policyAfter.filter((r) => r.status === "breaks").length - broken;
+  const unknown = fit.policyAfter.filter((r) => r.status === "unknown").length;
+  const [text, tone] =
+    broken > 0
+      ? [`Would break ${broken} of your rules`, "text-negative"]
+      : over > 0
+        ? [`Breaks nothing new, but you are already over ${over === 1 ? "a limit" : `${over} limits`}`, "text-negative"]
+        : unknown > 0
+          ? ["Breaks no rule Orion can check", ""]
+          : fit.policyAfter.length > 0
+            ? ["Fits all of your rules", "text-positive"]
+            : ["You have no limits to check this against", ""];
+  return <p className={`text-xl leading-snug font-semibold ${tone}`}>{text}</p>;
+}
+
+function Change({ before, after }: { before: string; after: string }) {
+  return (
+    <>
+      <span className="sr-only">from </span>
+      <span className="text-muted">{before}</span>
+      <span aria-hidden className="mx-1.5 text-muted">
+        →
+      </span>
+      <span className="sr-only"> to </span>
+      <span className="font-medium">{after}</span>
+    </>
+  );
+}
+
+function ruleDetail(fit: FitResult, r: PolicyRuleResult): string {
+  const limit = `Limit ${pct(r.limitPercent)}`;
+  if (r.status === "unknown") return `${limit}. Not recorded for ${r.offenders.join(", ")}`;
+  if (r.status === "breaks") return `${limit}. ${r.offenders.join(", ")}${r.actualPercent ? ` would be ${pct(r.actualPercent)}` : ""}`;
+  const back = fit.policyBefore.some((b) => b.rule === r.rule && b.status === "breaks");
+  return back ? `${limit}. This brings you back within it` : `${limit}${r.actualPercent ? `, at ${pct(r.actualPercent)} after this` : ""}`;
+}
+
+function Returns({ fit, code }: { fit: FitResult; code: string }) {
+  const r = fit.returns;
+  if (r.status === "unknown_candidate") return <Empty>Not known yet. {code} needs a valuation with bad, middle and good cases before it can be compared with what you own.</Empty>;
+  return (
+    <div className="card p-4">
+      <p>
+        <span className="figure text-[1.75rem] font-medium">{pct(r.candidate.times(100))}</span> <span className="text-muted">a year</span>
+      </p>
+      <p className="mt-1 text-sm text-muted">
+        An estimate from the latest valuation.
+        {r.holdings && ` What you own averages ${pct(r.holdings.times(100))}, counting the ${grouped(r.coveredPercent, 0)}% of it that has a valuation.`}
+        {r.meetsRequired !== null && (r.meetsRequired ? " It clears the return you require." : " It falls short of the return you require.")}
+      </p>
+      {r.worseHoldings.length > 0 && <p className="mt-2 text-sm">Expected to beat {r.worseHoldings.map((h) => `${h.label} (${pct(h.expectedReturn.times(100))})`).join(", ")}, which you already own.</p>}
     </div>
   );
 }

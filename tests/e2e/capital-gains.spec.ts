@@ -37,12 +37,15 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await page.getByRole("link", { name: "Tax: capital gains" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Capital gains" })).toBeVisible();
   await expect(page.getByRole("note")).toContainText("not tax advice");
-  const sale = page.getByRole("table", { name: "Parcels sold in FY2025" }).getByRole("row", { name: new RegExp(code) });
-  await expect(sale).toContainText("80.00");
-  await expect(sale).toContainText("Yes");
-  const nearing = page.getByRole("table", { name: "Parcels nearing the 12-month discount" }).getByRole("row", { name: new RegExp(code) });
-  await expect(nearing).toContainText(daysAgo(330));
-  await expect(page.getByRole("table", { name: "Capital gains by financial year" })).toContainText("FY2025");
+  // The year switch only shows once there are sales in more than one year, so wait for the figures first.
+  await expect(page.getByRole("heading", { name: "Worth waiting for" })).toBeVisible();
+  const year = page.getByRole("group", { name: "Financial year" });
+  if (await year.count()) await year.getByText("FY2025").click();
+  const sale = page.getByRole("table", { name: "Sales in FY2025" }).getByRole("row", { name: new RegExp(code) });
+  await expect(sale).toContainText("$80");
+  const nearing = page.getByRole("list", { name: "Nearing the 12-month discount" }).getByRole("listitem").filter({ hasText: code });
+  await expect(nearing).toContainText("days to go");
+  await expect(nearing).toContainText("10 units");
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

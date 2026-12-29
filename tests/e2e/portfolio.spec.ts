@@ -87,22 +87,27 @@ test("add an account, import a contract note and a statement, see holdings", asy
 test("weighted classifications: add one, set targets, remove it (issue #240)", async ({ page }) => {
   await page.goto("/portfolio/classifications");
   const name = `Region ${Date.now()}`;
-  const add = page.getByRole("form", { name: "Add a classification" });
+  const adding = page.locator("details", { hasText: "Add a way to group" });
+  if ((await adding.getAttribute("open")) === null) await adding.locator("summary").click();
+  const add = page.getByRole("form", { name: "Add a way to group" });
   await add.getByLabel("Name").fill(name);
-  await add.getByLabel("Categories, separated by commas").fill("Australia, Overseas");
-  await add.getByRole("button", { name: "Add" }).click();
+  await add.getByLabel("Groups, separated by commas").fill("Australia, Overseas");
+  await add.getByRole("button", { name: "Add it" }).click();
   await expect(page.getByRole("heading", { name, level: 2 })).toBeVisible();
 
+  const group = page.getByRole("region", { name });
+  await group.getByText("Set your targets").click();
   const targets = page.getByRole("form", { name: `Targets for ${name}` });
-  await targets.getByLabel("Australia target %").fill("60");
-  await targets.getByLabel("Overseas target %").fill("50");
+  await targets.getByLabel("Australia").fill("60");
+  await targets.getByLabel("Overseas").fill("50");
   await targets.getByRole("button", { name: "Save targets" }).click();
   await expect(targets.getByRole("status")).toHaveText("The targets add up to more than 100%.");
-  await targets.getByLabel("Overseas target %").fill("40");
+  await targets.getByLabel("Overseas").fill("40");
   await targets.getByRole("button", { name: "Save targets" }).click();
   await expect(targets.getByRole("status")).toHaveText("Targets saved.");
 
   const remove = page.getByRole("form", { name: `Remove ${name}` });
-  await remove.getByRole("button", { name: `Remove ${name}` }).click();
+  await group.locator("summary", { hasText: `Remove ${name}` }).click();
+  await remove.getByRole("button", { name: "Remove for good" }).click();
   await expect(page.getByRole("heading", { name, level: 2 })).toHaveCount(0);
 });

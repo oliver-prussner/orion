@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
-import { investmentPolicyRepository, PolicyVersionError } from "@/core/db/repositories/investment-policy";
+import { investmentPolicyRepository, PolicyVersionError, SUGGESTED_POLICY } from "@/core/db/repositories/investment-policy";
 import { inboxRepository } from "@/core/db/repositories/inbox";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { isSector, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
-import { LedgerError } from "@/core/finance";
+import { LedgerError, type Decimal } from "@/core/finance";
+import type { ApprovalResult } from "@/lib/ui/approval";
 import { PdfTextError } from "@/core/sources/pdf-text";
 import { StatementError } from "../import/commsec-statement";
 import { TradeConfirmationError } from "../import/commsec-trade-confirmation";
@@ -311,11 +312,33 @@ export async function savePolicyAction(_prev: FormState, form: FormData): Promis
   try {
     const saved = await investmentPolicyRepository(db, user.id).saveVersion(parsed.data);
     revalidatePath("/portfolio/policy");
-    return { status: "ok", message: `Saved as policy version ${saved.versionNumber}.` };
+    return { status: "ok", message: `Saved as version ${saved.versionNumber}.` };
   } catch (error) {
     if (error instanceof PolicyVersionError) return { status: "error", message: error.message };
     throw error;
   }
+}
+
+/** Says yes to Orion's suggested rules as they stand. The card on the screen shows the result, so nothing is reloaded here. */
+export async function acceptSuggestedRulesAction(): Promise<ApprovalResult> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const { db, user } = ctx;
+  const repo = investmentPolicyRepository(db, user.id);
+  if (await repo.current()) return { status: "error", message: "You already saved your own rules. Reload the page to see them." };
+  const text = (v: Decimal | null) => v?.toString() ?? null;
+  const s = SUGGESTED_POLICY;
+  await repo.saveVersion({
+    goals: s.goals,
+    horizonYears: s.horizonYears,
+    maxPositionPercent: text(s.maxPositionPercent),
+    maxSectorPercent: text(s.maxSectorPercent),
+    maxSpeculativePercent: text(s.maxSpeculativePercent),
+    requiredReturnPercent: text(s.requiredReturnPercent),
+    otherRules: s.otherRules,
+    changeSummary: "Accepted Orion's suggested rules",
+  });
+  return { status: "done", message: "Your rules are saved" };
 }
 
 export type InboxNoteState = { status: "idle" | "ok" | "error"; message: string };
