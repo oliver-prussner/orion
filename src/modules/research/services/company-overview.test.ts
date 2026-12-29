@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { toDecimal } from "@/core/finance";
-import { opening, orderByOpportunity, priceWords, standingWords } from "./company-overview";
+import { opening, priceWords, standingWords } from "./company-overview";
+import { orderByOpportunity } from "@/core/research/unfollowed";
 
 const d = (v: string) => toDecimal(v);
 const cases = { low: d("6"), base: d("17"), high: d("27") };

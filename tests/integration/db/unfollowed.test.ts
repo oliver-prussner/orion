@@ -14,7 +14,7 @@ import { loadWaiting } from "@/core/research/waiting";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
 import { loadProposedScores } from "@/core/research/proposed-scores";
-import { loadUnfollowed } from "@/modules/research/services/unfollowed";
+import { loadUnfollowed } from "@/core/research/unfollowed";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up companies and figures.
