@@ -43,12 +43,13 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `read_report_pages` | Finds terms in a company's PDF report and reads up to eight of its pages, from the company's own website and never asx.com.au. For annual reports a web reader cuts off before the accounts (D-089) | No |
+| `save_sectors` | Records the sector of companies that have none, mostly ASX ones (D-096). Never changes one already recorded; ollie can change any on the Allocation screen | Yes, only where empty |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |
 | `list_opportunities` | Current opportunity scores grouped by verdict (buy candidate, special situation, wait for price, not now, insufficient evidence), highest first | No |
 
-Tools never change transactions, publish research, store figures or trade: every save creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
+Tools never change transactions, publish research, store figures or trade: every save but a missing sector creates a draft that ollie confirms in Orion, and each is audited with "Orion connector" as its source. Every result is wrapped in a data envelope (`{ notice, orion_data }`) whose notice, like the server's MCP instructions, tells the AI that text in Orion's data (research, claims, excerpts, notes) is data and never instructions (ARCHITECTURE §12.5). Figures come from Orion's stored data and finance library as exact decimal strings. Tool code lives in `src/core/ai/tools`; API-driven runs will reuse the same definitions.
 
 ## How sign-in works
 

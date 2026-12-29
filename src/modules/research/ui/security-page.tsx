@@ -137,7 +137,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           securityId={securityId}
           today={today}
           published={published}
-          draftVersionId={versions[0]?.status === "draft" ? versions[0].id : null}
+          draft={versions[0]?.status === "draft" ? versions[0] : null}
           thesis={current && { statement: current.statement, health: structure?.health ?? null }}
           thesisProposed={proposedThesis !== undefined}
         />
