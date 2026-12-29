@@ -1002,3 +1002,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Discard each draft through its own table (reports and cases against have no such status, so one press would have deleted them for good); hide for a set time (they would come back unasked).
 - **Trade-offs:** A dismissed draft still counts in the draft score shown on Companies. Accepting without opening makes it easier to accept unread, so the card names the case against and the worst case beside the button.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-144 Not on your watchlist shows the newest research first
+- **Decision:** The list on Companies is ordered by when the newest report, valuation or score proposal was saved, and each row says the day beside the sector. Changes only the order set in D-096. Today, Discover and the weekly briefing still name the best score.
+- **Why:** Claude researches companies around the clock, so the question on opening the list is what is new. Under best-first, new work that had no score yet sat at the bottom, folded away.
+- **Alternatives:** Keep best first with a "new" label (new rows stay folded); a switch between the two orders (one more thing to press; add it if ollie misses the old order).
+- **Trade-offs:** The best score is no longer at the top of this list.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
