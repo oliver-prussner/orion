@@ -88,7 +88,7 @@ export function impliedGrowthReader(inputs: ValuationInputs, history: CompanyHis
   const solver = reverseDcfSolver(base, "revenue_growth");
   return (price, priceDate) => {
     const growth = solve(solver, price);
-    const at = `At ${price.toString()} (${priceDate})`;
+    const at = `At ${inputs.currency} ${price.decimalPlaces() < 2 ? price.toFixed(2) : price.toString()} (${priceDate})`;
     if ("error" in growth) return { priceDate, growth, growthSentence: `${at} no revenue growth fits the price: ${growth.error}` };
     const past = history.revenueGrowth
       ? `; the company grew revenue ${pct(history.revenueGrowth.value)} a year over the last ${yearsWord(history.revenueGrowth.years)} (${history.revenueGrowth.span})`
