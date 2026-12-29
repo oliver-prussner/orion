@@ -13,7 +13,7 @@ import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type Her
 import { LoadingScreen } from "@/lib/ui/states";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
-import { loadPickPrice } from "@/core/research/pick-price";
+import { loadWaitFor } from "@/core/research/pick-price";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
 import { riskWords, weeklyPicks, type OpportunityCard } from "../services/opportunities";
@@ -21,6 +21,7 @@ import { todaySentence } from "../services/today";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
 import { PicksTrackRecord } from "./picks-track-record";
+import { WaitForLine } from "./wait-for-line";
 
 /** Today: what to do, what changed, and how the portfolio is going, in that order of need (D-069). */
 export function DashboardPage() {
@@ -315,7 +316,7 @@ function Picks({ data }: { data: DashboardData }) {
           </span>
           {others.length > 0 && (
             <Suspense fallback={null}>
-              <ClosestPicks cards={others.slice(0, CLOSEST_SHOWN)} asOf={data.asOf} />
+              <ClosestPicks cards={others} asOf={data.asOf} />
             </Suspense>
           )}
         </p>
@@ -378,33 +379,12 @@ function Picks({ data }: { data: DashboardData }) {
   );
 }
 
-/** How many of the best-scored companies "what to wait for" looks at. */
-const CLOSEST_SHOWN = 3;
-
 /** With no picks today: the share price at which each of the best-scored companies would become one. Worked out after the page shows, as it scores each company at many prices. */
 async function ClosestPicks({ cards, asOf }: { cards: readonly OpportunityCard[]; asOf: DashboardData["asOf"] }) {
   const ctx = await requireUserDb();
   if (!ctx.ok) return null;
-  const found = await Promise.all(cards.map(async (card) => ({ card, pick: await loadPickPrice(ctx.db, ctx.user.id, card.securityId, asOf) })));
-  const waiting = found
-    .flatMap(({ card, pick }) => (pick?.result.kind === "at" ? [{ card, currency: pick.currency, price: pick.result.price, fall: pick.result.fall }] : []))
-    .sort((a, b) => a.fall.comparedTo(b.fall));
-  if (waiting.length === 0) return <span className="mt-2 block text-muted">A lower price alone would not make a pick of the best {cards.length === 1 ? "one" : cards.length}, so the next pick is more likely to be a new company.</span>;
-  return (
-    <span className="mt-2 block">
-      What to wait for, if nothing else changes:{" "}
-      {waiting.map((w, i) => (
-        <span key={w.card.securityId}>
-          {i > 0 && "; "}
-          <Link className="font-semibold text-accent" href={companyHref(w.card.securityId, "scores")}>
-            {w.card.ticker}
-          </Link>{" "}
-          at about {w.price.toFixed(2)} {w.currency} ({w.fall.times(100).toFixed(0)}% lower)
-        </span>
-      ))}
-      .
-    </span>
-  );
+  const { looked, waiting } = await loadWaitFor(ctx.db, ctx.user.id, cards, asOf);
+  return <WaitForLine looked={looked} waiting={waiting} />;
 }
 
 const FOLLOWED_WORDS = { held: "You hold it", watched: "On a watchlist", found: "Found by Orion (not held or watched)" } as const;

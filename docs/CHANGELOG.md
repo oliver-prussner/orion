@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
+- 2026-12-29 The weekly briefing, on screen and through the connector, gives the prices to wait for when there are no picks, as Today does (`loadWaitFor`).
 - 2026-12-29 Claude can say at what share price a company becomes one of Orion's picks: `explain_score` and `list_opportunities` return `pickPrice`.
 - 2026-12-29 The morning jobs look for new companies first, so a company Orion finds has its price and accounts the same morning, not the next (`DAILY_JOBS`).
 - 2026-12-29 Screens wait less on the database. Today asks it 69 questions in place of 190 on a large test portfolio, and the weekly briefing 48 in place of 203: all accounts, all watchlists and all bear cases are each read in one go, the portfolio is worked out once per screen, and questions that don't depend on each other go together. With 20 ms of delay to the database, Today went from 2.5 s to 0.65 s and the briefing from 3.7 s to 0.5 s.
