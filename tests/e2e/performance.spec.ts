@@ -12,20 +12,24 @@ import { MODULES } from "@/app/_shell/modules";
 // fetches the code of every linked screen in the background once the page works, so a tap opens it at once.
 // Raised again from 620 the same day: Alerts now links back to More and Settings has three parts, so more
 // linked screens are fetched ahead. Their forms are left out (later-forms.tsx). None of this holds up the page.
-const BUDGET_KB = { javascript: 640, total: 900 };
+// The total was 900 until 2026-12-29 and counted the previews of linked screens Next.js fetches in the background.
+// How many arrive before the page goes quiet depends on timing and on how many companies the other specs made (each
+// linked company is one more), so the same code passed and failed. They are now counted apart, and the total covers
+// what the page itself needs: 734 KB on /portfolio, the heaviest.
+const BUDGET_KB = { javascript: 640, total: 760, ahead: 300 };
 
 test.skip(!process.env.CI, "Budgets are measured on the production build in CI");
 
 const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name: "Sign in", path: "/login" }];
 
 async function pageWeight(page: Page, path: string) {
-  const sizes: Promise<{ script: boolean; document: boolean; bytes: number }>[] = [];
+  const sizes: Promise<{ script: boolean; document: boolean; ahead: boolean; bytes: number }>[] = [];
   page.on("response", (response) => {
     sizes.push(
       response
         .body()
-        .then((body) => ({ script: response.request().resourceType() === "script", document: response.request().resourceType() === "document", bytes: body.length }))
-        .catch(() => ({ script: false, document: false, bytes: 0 })), // redirects have no body
+        .then((body) => ({ script: response.request().resourceType() === "script", document: response.request().resourceType() === "document", ahead: "next-router-prefetch" in response.request().headers(), bytes: body.length }))
+        .catch(() => ({ script: false, document: false, ahead: false, bytes: 0 })), // redirects have no body
     );
   });
   await page.goto(path);
@@ -34,7 +38,8 @@ async function pageWeight(page: Page, path: string) {
   const kb = (bytes: number) => Math.round(bytes / 1024);
   return {
     javascript: kb(all.filter((s) => s.script).reduce((sum, s) => sum + s.bytes, 0)),
-    total: kb(all.filter((s) => !s.document).reduce((sum, s) => sum + s.bytes, 0)),
+    total: kb(all.filter((s) => !s.document && !s.ahead).reduce((sum, s) => sum + s.bytes, 0)),
+    ahead: kb(all.filter((s) => s.ahead).reduce((sum, s) => sum + s.bytes, 0)),
     document: kb(all.filter((s) => s.document).reduce((sum, s) => sum + s.bytes, 0)),
   };
 }
@@ -42,9 +47,10 @@ async function pageWeight(page: Page, path: string) {
 for (const { name, path } of PAGES) {
   test(`${name} page stays within its size budget`, async ({ page }) => {
     const weight = await pageWeight(page, path);
-    test.info().annotations.push({ type: "weight", description: `${weight.javascript} KB JavaScript, ${weight.total} KB total without the ${weight.document} KB document` });
+    test.info().annotations.push({ type: "weight", description: `${weight.javascript} KB JavaScript, ${weight.total} KB total without the ${weight.document} KB document and ${weight.ahead} KB fetched ahead` });
     expect(weight.javascript, `JavaScript on ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.javascript);
-    expect(weight.total, `Everything but the HTML document on ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.total);
+    expect(weight.ahead, `Linked screens fetched ahead from ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.ahead);
+    expect(weight.total, `Everything but the HTML document and screens fetched ahead on ${path} (KB)`).toBeLessThanOrEqual(BUDGET_KB.total);
   });
 }
 
