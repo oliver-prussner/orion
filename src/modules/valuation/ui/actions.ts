@@ -88,7 +88,7 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
 export async function savePeersAction(form: FormData): Promise<void> {
   const securityId = String(form.get("securityId") ?? "");
   if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
-  const back = (error?: string) => `/valuation?security=${securityId}${error ? `&peersError=${encodeURIComponent(error)}` : ""}#peers`;
+  const back = (error?: string) => `/valuation?security=${securityId}&show=peers${error ? `&peersError=${encodeURIComponent(error)}` : ""}#peers`;
   const ctx = await requireUserDb();
   if (!ctx.ok) redirect(back(ctx.message));
   const { db, user } = ctx;
@@ -122,7 +122,7 @@ export async function savePeersAction(form: FormData): Promise<void> {
 export async function saveComparablesAction(form: FormData): Promise<void> {
   const securityId = String(form.get("securityId") ?? "");
   if (!z.uuid().safeParse(securityId).success) redirect("/valuation");
-  const back = (error?: string) => `/valuation?security=${securityId}${error ? `&comparablesError=${encodeURIComponent(error)}` : ""}#comparables`;
+  const back = (error?: string) => `/valuation?security=${securityId}&show=peers${error ? `&comparablesError=${encodeURIComponent(error)}` : ""}#comparables`;
   const ctx = await requireUserDb();
   if (!ctx.ok) redirect(back(ctx.message));
   const { db, user } = ctx;

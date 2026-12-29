@@ -2,6 +2,7 @@ import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
+import { judgedOn, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/opportunity-score";
 import { describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, suggestQualityTemplate } from "../services/quality-score";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
@@ -58,6 +59,7 @@ function ScoreCard({ title, run, previous }: { title: string; run: ScoreRun | un
         Range {run.low.toFixed(1)} to {run.high.toFixed(1)} · {run.coverage.times(100).toFixed(0)}% of points backed by current evidence
         {change && !change.isZero() ? ` · ${change.greaterThan(0) ? "up" : "down"} ${change.abs().toFixed(1)} since ${previous!.asOf}` : ""}
       </p>
+      {run.trigger === SCORE_REFRESH_TRIGGER && <p className="text-muted">Orion worked this out again with the latest price, valuation and quality score. Your judgements are from {judgedOn(run)}.</p>}
       {run.verdict && (
         <p>
           <span className="font-medium">{ACTION_LABELS[run.verdict.action]}</span>

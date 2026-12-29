@@ -131,7 +131,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
     }
   }
   await page.getByRole("button", { name: "Value and save version" }).click();
-  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+  await expect(page.getByText(/Version 1, valued/)).toBeVisible();
 
   // Close 12 against 17.31 is a 30.67% margin, above the default 25%.
   await page.goto("/automations");

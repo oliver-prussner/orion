@@ -33,7 +33,7 @@ test("check a valuation's forecasts against a reported result and write a retros
     }
   }
   await page.getByRole("button", { name: "Value and save version" }).click();
-  await expect(page.getByRole("heading", { name: /Version 1, as of/ })).toBeVisible();
+  await expect(page.getByText(/Version 1, valued/)).toBeVisible();
 
   await page.goto(`/research/security/${securityId}?show=value`);
   await page.getByText("Every year of the forecast").click();

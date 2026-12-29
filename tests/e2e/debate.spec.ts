@@ -42,8 +42,8 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   const rounds = page.getByRole("region", { name: "Bull, bear and judge rounds" });
   await expect(rounds).toContainText("Publish the bear case to run the rounds on it.");
   await page.getByRole("button", { name: "Publish bear case" }).click();
-  await expect(rounds.getByRole("button", { name: "Make debate instructions" })).toBeVisible();
 
+  await rounds.getByText("Run a debate").click();
   await rounds.getByRole("button", { name: "Make debate instructions" }).click();
   const instructions = rounds.getByRole("textbox", { name: "Debate instructions" });
   await expect(instructions).toHaveValue(new RegExp(`ASX: ${code}`));
@@ -61,12 +61,20 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
 
   await expect(page.getByRole("heading", { level: 1, name: "Debate 1" })).toBeVisible();
   await expect(page.getByText("1 unanswered, 1 partly answered, 0 answered")).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Price assumptions look generous Unanswered/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Price assumptions look generous/ })).toBeVisible();
   await expect(page.getByText("No binding debt facility signed by 30 June 2027.")).toBeVisible();
+  // On a phone the two sides slide; a tap and a swipe land in the same place.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const sides = page.getByRole("group", { name: "Both sides of point 1" });
+  await sides.getByRole("button", { name: "Bear reply" }).click();
+  await expect(sides.getByRole("button", { name: "Bear reply" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("A non-binding term sheet is not funding")).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
   await page.getByRole("button", { name: "Publish debate" }).click();
-  await expect(page.getByRole("article").getByText(/^Published \d{4}-\d{2}-\d{2} · as of/)).toBeVisible();
+  await expect(page.getByRole("article").getByText(/Published \d+ \w+ \d{4}, as of/)).toBeVisible();
 
 
   // An open point becomes a kill criterion in a new thesis version.

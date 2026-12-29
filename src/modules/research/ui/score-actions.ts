@@ -9,7 +9,7 @@ import { dateInTimeZone, OPPORTUNITY_V1, type ScoreTemplate } from "@/core/finan
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
-import { saveScoreDraft } from "../services/save-score-draft";
+import { refreshAfterQuality, saveScoreDraft } from "../services/save-score-draft";
 
 import type { ApprovalResult } from "@/lib/ui/approval";
 import type { JournalState } from "./journal-actions";
@@ -39,6 +39,7 @@ export async function scoreQualityAction(_prev: JournalState, form: FormData): P
     const { result, inputs } = buildQualityScore({ template, statements, judgements, metrics, today });
     const run = await scoreRunsRepository(db, user.id).record({ securityId: parsed.data.securityId, result, inputs, trigger: "user" });
     await markDraftUsed(db, user.id, form, run.id);
+    await refreshAfterQuality(db, user.id, parsed.data.securityId, today);
     revalidatePath("/research", "layout");
     revalidatePath("/watchlists", "layout");
     return { status: "ok", message: result.total === null ? "Saved. Not enough evidence for a total yet (grade D)." : `Saved: ${result.total.toFixed(1)} out of 100, grade ${result.grade}.` };
