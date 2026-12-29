@@ -36,6 +36,7 @@ describe("sectorForSic", () => {
   it("gives no sector for unclassifiable codes or bad input", () => {
     expect(sectorForSic("9995")).toBeNull();
     expect(sectorForSic("8900")).toBeNull();
+    expect(sectorForSic("7389")).toBeNull(); // business services not elsewhere classified: card networks, call centres
     expect(sectorForSic("")).toBeNull();
     expect(sectorForSic("abc")).toBeNull();
   });
