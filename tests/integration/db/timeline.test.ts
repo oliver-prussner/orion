@@ -6,7 +6,7 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { timelineRepository } from "@/core/db/repositories/timeline";
-import { plainDate } from "@/core/finance";
+import { addDays, plainDate } from "@/core/finance";
 import { buildTimeline } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { createTestDatabase, createUser } from "./test-database";
@@ -65,11 +65,15 @@ describe("What changed timeline", () => {
     expect(await timelineRepository(db, BOB).rows([securityId], new Date("2026-01-01T00:00:00Z"))).toMatchObject({ theses: [], thesisChecks: [], claimReviews: [], promises: [] });
   });
 
-  it("counts everything as new until marked as read, then only later changes; marking is audited", async () => {
+  it("counts the last week as new until marked as read, then only later changes; marking is audited", async () => {
     const today = plainDate(new Date().toISOString().slice(0, 10));
     const before = await loadCompanyTimeline(db, ALICE, securityId, today);
     expect(before.seenAt).toBeNull();
     expect(before.fresh.length).toBe(before.items.length);
+    // Seen a month later, never marked: what was recorded a month ago is no longer new.
+    const later = await loadCompanyTimeline(db, ALICE, securityId, addDays(today, 30));
+    expect(later.items.length).toBeGreaterThan(0);
+    expect(later.fresh).toEqual([]);
 
     const repo = timelineRepository(db, ALICE);
     await repo.markSeen(securityId, new Date(Date.now() + 1000));

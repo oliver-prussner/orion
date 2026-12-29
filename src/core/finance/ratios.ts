@@ -197,15 +197,24 @@ function debt(p: ReportedPeriod): Decimal {
   return (current ?? toDecimal(0)).plus(longTerm ?? toDecimal(0));
 }
 
-function taxRate(p: ReportedPeriod): Outcome {
+function rawTaxRate(p: ReportedPeriod): Outcome {
   const pretax = line(p, "pretax_income");
   if (!pretax.greaterThan(0)) return `Profit before tax is not positive in ${p.fiscalPeriod}, so the tax rate is not meaningful.`;
   return line(p, "income_tax").dividedBy(pretax);
 }
 
+/** The rate to show and to start a forecast from. A credit on a profit, or tax above the whole profit, comes from one-offs and says nothing about next year. */
+function taxRate(p: ReportedPeriod): Outcome {
+  const rate = rawTaxRate(p);
+  if (typeof rate === "string") return rate;
+  if (rate.isNegative()) return `Tax was a credit in ${p.fiscalPeriod} although the company made a profit, so the tax rate is not meaningful.`;
+  if (rate.greaterThan(1)) return `Tax was more than the whole profit before tax in ${p.fiscalPeriod}, so the tax rate is not meaningful.`;
+  return rate;
+}
+
 /** Operating income after tax. A loss before tax gives no tax rate, so that year counts the tax charged and no tax benefit (D-104). */
 function nopat(p: ReportedPeriod): Outcome {
-  const rate = taxRate(p);
+  const rate = rawTaxRate(p);
   if (typeof rate === "string") {
     const tax = line(p, "income_tax");
     return line(p, "operating_income").minus(tax.greaterThan(0) ? tax : toDecimal(0));
@@ -259,7 +268,7 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     divide(line(p, "operating_income"), line(p, "revenue"), "Revenue") },
   { code: "net_margin", label: "Net margin", measure: "ratio", definition: "Net income attributable to shareholders / revenue.", compute: ({ current: p }) =>
     divide(line(p, "net_income"), line(p, "revenue"), "Revenue") },
-  { code: "effective_tax_rate", label: "Effective tax rate", measure: "ratio", definition: "Income tax expense / profit before tax (only when profit before tax is positive).", compute: ({ current: p }) => taxRate(p) },
+  { code: "effective_tax_rate", label: "Effective tax rate", measure: "ratio", definition: "Income tax expense / profit before tax (only when profit before tax is positive and the tax is between nothing and all of it).", compute: ({ current: p }) => taxRate(p) },
   { code: "ebitda", label: "EBITDA", measure: "money", definition: "Operating income + depreciation, amortisation and write-downs of assets.", compute: ({ current: p }) => ebitda(p) },
   { code: "free_cash_flow", label: "Free cash flow", measure: "money", definition: "Operating cash flow - capital expenditure, including payments for software, capitalised development and mines.", compute: ({ current: p }) => freeCashFlow(p) },
   { code: "fcf_margin", label: "Free cash flow margin", measure: "ratio", definition: "Free cash flow / revenue.", compute: ({ current: p }) =>

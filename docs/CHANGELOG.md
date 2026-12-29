@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 "New since you last looked" no longer counts the first reading of a small short position (0.04% of an index fund) or a bare US form 6-K as news; both stay folded under paperwork. A company never marked as read counts the last week as new, as the weekly briefing does, not a year of price moves.
+- 2026-12-29 A tax credit on a profit, or tax above the whole profit, no longer shows as a tax rate (NEXTDC showed -188%) or starts a forecast; return on capital is unchanged. A company that lost money before gains on investments says so plainly.
 - 2026-12-29 Waiting for you has one card a company: accounts, report, valuation, case against and scores are read together and accepted with one press (D-131).
 - 2026-12-29 A share split no longer reads as new shares sold, nor a consolidation as a buyback, in the quality score, the cheap-company search and the turnaround check (D-130).
 - 2026-12-29 "Which sources have been right" counts each publisher once: copies of one company's documents ("(ASX release)", "(SEC EDGAR)") are that company, and a claim repeated in a later version of a report counts once and keeps the answer recorded on the older copy.

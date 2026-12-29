@@ -36,7 +36,7 @@ export async function TimelineSection({ db, userId, securityId, today }: { db: D
           <div className="flex items-center justify-between gap-3 text-sm" role="group" aria-label="Since you last looked">
             <div className="min-w-0 text-muted">
               {summary.total === 0 ? (
-                <p>Nothing new{t.seenAt ? ` since ${shortDate(savedDay(t.seenAt), today)}` : ""}.</p>
+                <p>Nothing new{t.seenAt ? ` since ${shortDate(savedDay(t.seenAt), today)}` : " in the last week"}.</p>
               ) : (
                 <p>
                   {summary.total} new: {labelCounts(summary.byLabel)}.

@@ -32,10 +32,17 @@ const NO_TRADE = /(grant, option exercise or tax withholding only|director's int
 /** A report compared with last year's and found worded much the same, with no new warning. */
 const SAME_WORDING = /^10-[KQ] wording changed little or as usual from a year earlier \([^)]*\)$/;
 
+/** The first reading of a small short position, such as 0.04% of an index fund: where Orion started counting, not a change. */
+const FIRST_SHORT_POSITION = /^Short position [\d.]+% of shares$/;
+
+/** A US form filed by an ASX company under the form's own name: it repeats what the company told the ASX and says nothing itself. */
+const BARE_US_FORM = /^6-K - \S/;
+
 /** Whether an event is only paperwork: lists fold it away so it does not bury what matters. */
 export function isPaperwork(e: Pick<OrionEvent, "source" | "title" | "materiality" | "kind">): boolean {
   if (e.materiality === "material") return false;
-  return (e.source === ASX_ANNOUNCEMENTS && PAPERWORK.test(e.title)) || (e.kind === "filing" && SAME_WORDING.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
+  if (e.kind === "short_position") return e.materiality === "info" && FIRST_SHORT_POSITION.test(e.title);
+  return (e.source === ASX_ANNOUNCEMENTS && (PAPERWORK.test(e.title) || BARE_US_FORM.test(e.title))) || (e.kind === "filing" && SAME_WORDING.test(e.title)) || (e.kind === "insider_trade" && NO_TRADE.test(e.title.trim()));
 }
 
 /** SEC gives insiders in capitals, surname first: "SMITH ANNA J" reads "Smith Anna J". */
@@ -58,6 +65,7 @@ function readableWording(title: string): string {
 
 /** The headline as people read it: "4: SMITH ANNA J sold..." is "Form 4: Smith Anna J sold...". */
 export function readableTitle(e: Pick<OrionEvent, "title" | "details">): string {
+  if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
   const form = typeof e.details.form === "string" ? e.details.form : null;
   const title = readableWording(readableOwner(e.title, e.details));
   return form && /^\d/.test(form) && title.startsWith(`${form}:`) ? `Form ${title}` : title;

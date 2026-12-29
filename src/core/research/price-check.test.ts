@@ -61,6 +61,7 @@ describe("priceCheckLine", () => {
     expect(priceCheckLine({ ...check, reportedPe: toDecimal("106") })).toContain("197 times its FY2025 profit (106 times with gains and losses on investments counted)");
     expect(priceCheckLine({ ...check, reportedPe: toDecimal("197.2") })).not.toContain("counted");
     expect(priceCheckLine({ ...check, reportedPe: null })).toContain("(a loss with gains and losses on investments counted)");
-    expect(priceCheckLine({ ...check, pe: null, lossMaking: true, reportedPe: toDecimal("106") })).toContain("Made a loss in FY2025 (106 times with");
+    expect(priceCheckLine({ ...check, pe: null, lossMaking: true, reportedPe: toDecimal("106") })).toContain("Made a loss in FY2025 before gains on investments (106 times its profit with them counted), and");
+    expect(priceCheckLine({ ...check, pe: null, lossMaking: true, reportedPe: null })).toContain("Made a loss in FY2025, and");
   });
 });
