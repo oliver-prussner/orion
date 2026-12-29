@@ -85,6 +85,22 @@ describe("computeRatios (hand-worked, FY2026)", () => {
     expect(v("roic")).toBe("0.1551724138");
   });
 
+  it("counts a loss year in return on invested capital, with the tax charged and no tax benefit (D-104)", () => {
+    const roic = (ebit: string, pretax: string, tax: string) => {
+      // Invested capital 100 + 30 - 10 = 120 and 80 + 30 - 30 = 80, average 100.
+      const rows = computeRatios(mergeStatements([
+        statement("balance_sheet", "FY2025", "2025-06-30", { shareholders_equity: "100", long_term_debt: "30", cash: "10" }),
+        statement("income", "FY2026", "2026-06-30", { operating_income: ebit, pretax_income: pretax, income_tax: tax }),
+        statement("balance_sheet", "FY2026", "2026-06-30", { shareholders_equity: "80", long_term_debt: "30", cash: "30" }),
+      ]));
+      return rows.find((r) => r.metric === "roic" && r.fiscalPeriod === "FY2026")!.value?.toFixed(2);
+    };
+    expect(roic("-20", "-25", "-7")).toBe("-0.20"); // the 7 of tax benefit is not counted
+    expect(roic("-20", "-25", "3")).toBe("-0.23"); // -20 - 3
+    expect(roic("5", "-2", "1")).toBe("0.04"); // 5 - 1
+    expect(roic("20", "0", "0")).toBe("0.20");
+  });
+
   it("computes leverage and liquidity", () => {
     expect(v("net_debt", 0)).toBe("40000000"); // 5 + 55 - 20
     expect(v("net_debt_to_ebitda")).toBe("1.1111111111"); // 40 / 36
