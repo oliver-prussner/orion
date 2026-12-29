@@ -55,6 +55,23 @@ test.describe("phone width", () => {
       }
     });
 
+    test(`${path} keeps the spaces between its words`, async ({ page }) => {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      // Spacing set on a big number is handed down as a fixed length and closed up the small words beside it ("0 of 47").
+      const squashed = await page.evaluate(() => {
+        const found: string[] = [];
+        const texts = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+        for (let t = texts.nextNode(); t; t = texts.nextNode()) {
+          if (!/\S\s+\S/.test(t.textContent ?? "")) continue;
+          const style = getComputedStyle(t.parentElement!);
+          if (parseFloat(style.wordSpacing) / parseFloat(style.fontSize) < -0.31) found.push(t.textContent!.trim().slice(0, 40));
+        }
+        return found;
+      });
+      expect(squashed).toEqual([]);
+    });
+
     test(`${path} can be scrolled by keyboard wherever it scrolls`, async ({ page }) => {
       await page.goto(path);
       await page.waitForLoadState("networkidle");
@@ -85,7 +102,7 @@ test.describe("phone width", () => {
   });
 });
 
-test("a company page has jump links to its sections and to its valuation", async ({ page }) => {
+test("a company page opens at the section in its address and links to its valuation", async ({ page }) => {
   const code = securityCode("PL");
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let id: string;
@@ -101,10 +118,14 @@ test("a company page has jump links to its sections and to its valuation", async
   const parts = page.getByRole("navigation", { name: "Parts of this company" });
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("there is no valuation");
   await parts.getByRole("link", { name: "Research" }).click();
-  await page.getByRole("navigation", { name: "On this page" }).getByRole("link", { name: "Case against" }).click();
-  await expect(page).toHaveURL(/#bear-case$/);
-  await expect(page.getByRole("heading", { name: "The case against" })).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "The case against it" })).toBeVisible();
   await expect(page.getByText("No research yet.").getByRole("link", { name: "Research page" })).toHaveAttribute("href", "/research");
+  // A topic is folded to one line, and an address that names it unfolds it.
+  await expect(page.getByText("No promises recorded yet")).toBeVisible();
+  await expect(page.getByText("Record a promise")).toBeHidden();
+  await page.goto(`/research/security/${id}?show=research#credibility`);
+  await expect(page.getByText("Record a promise")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Does management keep its word?" })).toBeInViewport();
   // An address from before the screen was split still opens at its section.
   await page.goto(`/research/security/${id}#notes`);
   await expect(parts.getByRole("link", { name: "My notes" })).toHaveAttribute("aria-current", "page");

@@ -69,6 +69,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           <Risk risk={b.risk} />
           <Reviews b={b} />
           <Ideas b={b} />
+          <Quiet b={b} />
           {b.picksTrackRecord && (
             <div className="card px-4 pb-4">
               <PicksTrackRecord record={b.picksTrackRecord} heading="h2" />
@@ -82,11 +83,9 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
 }
 
 function Reasons({ b }: { b: WeeklyBriefing }) {
+  if (b.theses.length === 0) return null;
   return (
     <Section title="Your reasons for owning">
-      {b.theses.length === 0 ? (
-        <Empty>Nothing here needs you. When a reason you wrote down fails, it shows here.</Empty>
-      ) : (
         <List label="Your reasons for owning">
           {b.theses.map((t) => (
             <LinkRow
@@ -98,7 +97,6 @@ function Reasons({ b }: { b: WeeklyBriefing }) {
             />
           ))}
         </List>
-      )}
     </Section>
   );
 }
@@ -156,11 +154,9 @@ function Moves({ moves }: { moves: readonly BriefingMove[] }) {
 }
 
 function News({ b }: { b: WeeklyBriefing }) {
+  if (b.events.length === 0) return null;
   return (
     <Section title="News and filings">
-      {b.events.length === 0 ? (
-        <Empty>No news this week for your companies.</Empty>
-      ) : (
         <Folded
           label="News and filings"
           shown={6}
@@ -183,17 +179,14 @@ function News({ b }: { b: WeeklyBriefing }) {
             />
           ))}
         />
-      )}
     </Section>
   );
 }
 
 function ComingUp({ b }: { b: WeeklyBriefing }) {
+  if (b.upcoming.length === 0) return null;
   return (
     <Section title="Coming up next week">
-      {b.upcoming.length === 0 ? (
-        <Empty>No dates in the next seven days.</Empty>
-      ) : (
         <List label="Dates in the next seven days">
           {b.upcoming.map((u) => (
             <Row
@@ -210,20 +203,19 @@ function ComingUp({ b }: { b: WeeklyBriefing }) {
             />
           ))}
         </List>
-      )}
     </Section>
   );
 }
 
 function NewSince({ b }: { b: WeeklyBriefing }) {
+  if (b.sinceLastLooked.length === 0) return null;
   return (
     <Section title="New since you last looked">
-      {b.sinceLastLooked.length === 0 ? (
-        <Empty>Nothing new on the companies you own or watch.</Empty>
-      ) : (
-        <ul aria-label="New since you last looked" className="card divide-y divide-border px-4 text-[0.9375rem]">
-          {b.sinceLastLooked.map((s) => (
-            <li key={s.securityId}>
+        <Folded
+          label="New since you last looked"
+          shown={4}
+          items={b.sinceLastLooked.map((s) => (
+            <li key={s.securityId} className="text-[0.9375rem]">
               <Disclosure
                 summary={
                   <>
@@ -254,8 +246,7 @@ function NewSince({ b }: { b: WeeklyBriefing }) {
               </Disclosure>
             </li>
           ))}
-        </ul>
-      )}
+        />
     </Section>
   );
 }
@@ -289,56 +280,73 @@ function Risk({ risk }: { risk: WeeklyBriefing["risk"] }) {
 }
 
 function Reviews({ b }: { b: WeeklyBriefing }) {
+  if (b.reviewsDue.length === 0) return null;
   return (
     <Section title="Research to look at again">
-      {b.reviewsDue.length === 0 ? (
-        <Empty>None due.</Empty>
-      ) : (
         <List label="Research to look at again">
           {b.reviewsDue.map((r) => (
             <LinkRow key={r.securityId} href={companyHref(r.securityId, "research")} title={r.code} detail={`Due ${shortDate(r.dueOn, b.to)}`} />
           ))}
         </List>
+    </Section>
+  );
+}
+
+/** The parts with nothing in them this week, in one place instead of an empty card each. */
+function Quiet({ b }: { b: WeeklyBriefing }) {
+  const quiet = [
+    b.theses.length === 0 && "None of the reasons you wrote down has failed",
+    b.events.length === 0 && "No news on your companies",
+    b.upcoming.length === 0 && "No dates in the next seven days",
+    b.sinceLastLooked.length === 0 && "Nothing new since you last looked",
+    b.reviewsDue.length === 0 && "No research due for another look",
+    noIdeas(b) && "No ideas in progress",
+  ].filter((q) => q !== false);
+  if (quiet.length === 0) return null;
+  return (
+    <Section title="Nothing to do here">
+      <ul aria-label="Nothing to do here" className="flex flex-col gap-1.5 text-[0.9375rem] text-muted">
+        {quiet.map((q) => (
+          <li key={q}>{q}.</li>
+        ))}
+      </ul>
+      {noIdeas(b) && (
+        <Link className="inline-flex min-h-11 items-center font-semibold text-accent" href="/research/discover">
+          Find ideas
+        </Link>
       )}
     </Section>
   );
 }
 
+const noIdeas = (b: WeeklyBriefing) => Object.keys(b.ideas.open).length === 0 && b.ideas.recent.length === 0;
+
 function Ideas({ b }: { b: WeeklyBriefing }) {
+  if (noIdeas(b)) return null;
   const open = Object.entries(b.ideas.open);
   return (
     <Section title="Ideas in progress">
-      {open.length === 0 && b.ideas.recent.length === 0 ? (
-        <Empty
-          action={
-            <Link className="font-semibold text-accent" href="/research/discover">
-              Find ideas
-            </Link>
-          }
-        >
-          No ideas in progress.
-        </Empty>
-      ) : (
         <div className="flex flex-col gap-2">
           {open.length > 0 && (
             <dl className="card grid grid-cols-2 gap-4 p-4">
               {open.map(([stage, n]) => (
                 <div key={stage}>
                   <dt className="text-sm text-muted">{stage}</dt>
-                  <dd className="figure text-xl font-semibold">{n}</dd>
+                  <dd className="figure-lg text-xl font-semibold">{n}</dd>
                 </div>
               ))}
             </dl>
           )}
           {b.ideas.recent.length > 0 && (
-            <List label="Idea steps this week">
-              {b.ideas.recent.map((i) => (
+            <Folded
+              label="Idea steps this week"
+              shown={3}
+              items={b.ideas.recent.map((i) => (
                 <Row key={`${i.code}-${i.on}-${i.stage}`} title={i.code} detail={i.reason && datesInWords(i.reason, b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
               ))}
-            </List>
+            />
           )}
         </div>
-      )}
     </Section>
   );
 }

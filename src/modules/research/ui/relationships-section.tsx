@@ -1,5 +1,5 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
-import { Fold } from "@/lib/ui/kit";
+import { Fold, Topic } from "@/lib/ui/kit";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
 import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
@@ -63,10 +63,18 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
   const ended = links.filter((r) => r.validTo);
 
   return (
-    <section aria-labelledby="relationships" className="flex flex-col gap-3">
-      <h2 id="relationships" className="text-lg font-semibold">
-        Links to other companies and themes
-      </h2>
+    <Topic
+      id="relationships"
+      title="Links to other companies and themes"
+      waits={proposed.length > 0}
+      answer={
+        proposed.length > 0
+          ? `${proposed.length} proposed ${proposed.length === 1 ? "link" : "links"} to check`
+          : current.length > 0
+            ? `${current.length} ${current.length === 1 ? "link" : "links"}: ${current.slice(0, 3).map((r) => describeLink(r, securityId).other.label).join(", ")}${current.length > 3 ? " and more" : ""}`
+            : "No competitors, suppliers or customers linked yet"
+      }
+    >
       {links.length === 0 ? (
         <p className="text-sm text-muted">No links yet. Add competitors, suppliers, customers, themes it depends on and its directors, with where you read it.</p>
       ) : (
@@ -171,6 +179,6 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
       <Fold summary="Add a link">
         <AddRelationshipForm securityId={securityId} label={label} />
       </Fold>
-    </section>
+    </Topic>
   );
 }

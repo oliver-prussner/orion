@@ -49,7 +49,7 @@ export function CompanyWaiting() {
         )}
         {known?.price && (
           <Glide id={securityId} part="price">
-            <span className="figure inline-block shrink-0 text-xl font-bold">{known.price}</span>
+            <span className="figure-lg inline-block shrink-0 text-xl font-bold">{known.price}</span>
           </Glide>
         )}
       </div>

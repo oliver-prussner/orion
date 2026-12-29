@@ -9,6 +9,7 @@ import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { CompanyGlide } from "@/lib/ui/company-glide";
+import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -267,23 +268,16 @@ function ScoreDraftsWaiting({ drafts, labels }: { drafts: readonly ScoreDraft[];
 function SavedScores({ drafts, labels, scores }: { drafts: readonly ScoreDraft[]; labels: ReadonlyMap<string, string>; scores: ReadonlyMap<string, { quality?: ScoreRun; opportunity?: ScoreRun }> }) {
   if (drafts.length === 0) return null;
   const rows = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, label: labels.get(id) ?? "Unknown security", ...scores.get(id) })).sort((a, b) => a.label.localeCompare(b.label));
-  const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? `not enough evidence yet (grade ${run.grade})` : `${run.total.toFixed(1)} of 100 (grade ${run.grade})`);
+  const text = (run: ScoreRun | undefined) => (!run ? "not scored" : run.total === null ? "not enough evidence yet" : `${run.total.toFixed(1)} of 100`);
   return (
-    <section aria-labelledby="saved-scores">
-      <h2 id="saved-scores" className="text-lg font-semibold">
-        Scores you saved this week
-      </h2>
-      <p className="mb-3 mt-1 text-sm text-muted">Quality asks whether it is a good company; opportunity asks whether buying now is likely to reward the risk. A pick needs both.</p>
-      <ul className="list-disc pl-5 text-sm" aria-labelledby="saved-scores">
-        {rows.map((r) => (
-          <li key={r.id}>
-            <Link href={companyHref(r.id, "scores")} className="underline">
-              {r.label}
-            </Link>
-            : quality {text(r.quality)}, opportunity {text(r.opportunity)}
-          </li>
+    <Section title="Scores you saved this week">
+      <Folded
+        label="Scores you saved this week"
+        shown={3}
+        items={rows.map((r) => (
+          <LinkRow key={r.id} href={companyHref(r.id, "scores")} title={r.label} detail={`Opportunity: ${text(r.opportunity)}. Business quality: ${text(r.quality)}`} />
         ))}
-      </ul>
-    </section>
+      />
+    </Section>
   );
 }

@@ -1,5 +1,5 @@
 import { fullDate } from "@/lib/ui/dates";
-import { Fold } from "@/lib/ui/kit";
+import { Fold, Topic } from "@/lib/ui/kit";
 import type { Db } from "@/core/db/client";
 import { describeAccuracy, loadRetrospective, metricLabel, millions, signedPercent } from "../services/retrospective";
 import { OutcomeForm, RecordFromStatements, RetrospectiveForm, type Choice } from "./retrospective-forms";
@@ -17,10 +17,11 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
 
   return (
     <>
-      <section aria-labelledby="forecasts-vs-results" className="flex flex-col gap-3">
-        <h2 id="forecasts-vs-results" className="text-lg font-semibold">
-          Forecasts against results
-        </h2>
+      <Topic
+        id="forecasts-vs-results"
+        title="Forecasts against results"
+        answer={view.versions.length === 0 ? "No valuation yet" : (describeAccuracy(view.versions[0]!.summary) ?? "No results reported yet for the years forecast")}
+      >
         {view.versions.length === 0 && <p className="text-sm text-muted">No valuation yet. Forecasts come from saved valuations.</p>}
         {view.versions.map((v, i) => {
           const summary = describeAccuracy(v.summary);
@@ -56,7 +57,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           return i === 0 ? (
             <div key={v.versionId} className="flex flex-col gap-2">
               <p className="text-sm">
-                Valuation v{v.versionNumber} (as of {fullDate(v.asOf)}), {v.currency}. {summary ?? "No results reported yet for its forecast years."}
+                From valuation v{v.versionNumber}, as of {fullDate(v.asOf)}, in {v.currency}.
               </p>
               <Fold summary="Every year of the forecast">{table}</Fold>
             </div>
@@ -72,12 +73,9 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
         <p className="text-xs text-muted">
           Reported free cash flow is operating cash flow less capital expenditure, after interest; valuation forecasts are before interest, so compare with care. A positive difference means the company did better than the base case.
         </p>
-      </section>
+      </Topic>
 
-      <section aria-labelledby="reported-results" className="flex flex-col gap-3">
-        <h2 id="reported-results" className="text-lg font-semibold">
-          Reported results
-        </h2>
+      <Topic id="reported-results" title="Reported results" answer={view.outcomes.length === 0 ? "None recorded yet" : `${view.outcomes.length} recorded, up to ${view.outcomes.at(-1)!.fiscalPeriod}`}>
         {view.outcomes.length === 0 ? (
           <p className="text-sm text-muted">No results recorded yet.</p>
         ) : (
@@ -109,18 +107,12 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           </table>
         )}
         {view.statementProviders.length > 0 && <RecordFromStatements securityId={securityId} providers={view.statementProviders} />}
-        <details className="text-sm">
-          <summary className="cursor-pointer text-muted">Type a result from a report</summary>
-          <div className="mt-2">
-            <OutcomeForm securityId={securityId} currency={currency} />
-          </div>
-        </details>
-      </section>
+        <Fold summary="Type a result from a report">
+          <OutcomeForm securityId={securityId} currency={currency} />
+        </Fold>
+      </Topic>
 
-      <section aria-labelledby="lessons" className="flex flex-col gap-3">
-        <h2 id="lessons" className="text-lg font-semibold">
-          What you learned
-        </h2>
+      <Topic id="lessons" title="What you learned" answer={view.retrospectives.length === 0 ? "Nothing written yet" : `${view.retrospectives.length} written, latest ${fullDate(view.retrospectives[0]!.writtenOn)}`}>
         {view.retrospectives.length === 0 ? (
           <p className="text-sm text-muted">Nothing written yet. Looking back at a decision is how the next one gets better.</p>
         ) : (
@@ -142,7 +134,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
         <Fold summary="Look back at a decision">
           <RetrospectiveForm securityId={securityId} today={today} decisions={decisions} valuations={valuations} />
         </Fold>
-      </section>
+      </Topic>
     </>
   );
 }

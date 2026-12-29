@@ -103,6 +103,36 @@
   letter-spacing: -0.035em;
   /* A space as wide as a digit reads as a gap: "1 of 4". */
   word-spacing: -0.3em;
+  /*
+   * Spacing is handed down as a fixed length. From a big number it would close the
+   * spaces of the small words beside it ("0 of 47" ran together), so words set
+   * inside a figure get their own.
+   */
+  & .font-sans {
+    letter-spacing: normal;
+    word-spacing: normal;
+  }
+}
+
+/*
+ * The one big number of a card, from about 20 px up: the letters' own face with even
+ * digits. The figures' face has a line through its zero, which is loud at this size.
+ */
+@utility figure-lg {
+  &,
+  & .figure {
+    font-family: var(--font-sans);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.03em;
+    word-spacing: normal;
+  }
+  /* What stands beside it, such as the currency, is ordinary text. */
+  & .unit {
+    font-size: 1rem;
+    font-weight: 500;
+    letter-spacing: normal;
+    color: var(--muted);
+  }
 }
 
 /*
@@ -413,6 +443,13 @@ input.uppercase::placeholder {
   height: 1lh;
   overflow: hidden;
 }
+/* A comma as wide as a digit leaves a hole in the figures' face; in the letters' face it already fits. */
+.digit-comma {
+  margin-inline: -0.13em;
+}
+.figure-lg .digit-comma {
+  margin-inline: 0;
+}
 .digit > span {
   display: flex;
   flex-direction: column;
@@ -422,7 +459,14 @@ input.uppercase::placeholder {
 .digit > span > span {
   height: 1lh;
 }
-[data-still] .digit > span {
+[data-still] /* A comma as wide as a digit leaves a hole in the figures' face; in the letters' face it already fits. */
+.digit-comma {
+  margin-inline: -0.13em;
+}
+.figure-lg .digit-comma {
+  margin-inline: 0;
+}
+.digit > span {
   transition: none;
 }
 
@@ -521,6 +565,10 @@ input.uppercase::placeholder {
   /* A space as wide as a digit reads as a gap: "1 of 4". */
   word-spacing: -0.3em;
 }
+.phone-table td .font-sans {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
 /* The best figure of a row stands on its own wash, so the winner shows before the numbers are read. */
 .phone-table td:has([data-leads]) {
   background: color-mix(in srgb, var(--positive) 9%, transparent);
@@ -570,6 +618,7 @@ input.uppercase::placeholder {
   border: 0;
   font-family: inherit;
   letter-spacing: normal;
+  word-spacing: normal;
   text-align: left;
   white-space: normal;
 }
