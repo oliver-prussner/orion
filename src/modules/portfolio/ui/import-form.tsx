@@ -51,7 +51,8 @@ export function ImportForm({ accountId }: { accountId: string }) {
 
       {state.status === "preview" && (
         <div className="flex flex-col gap-3">
-          <div className="overflow-x-auto">
+          {/* Focusable so a keyboard can scroll the table where it is wider than its column. */}
+          <div className="overflow-x-auto" role="region" aria-label="Trades found in the file, scrolls sideways" tabIndex={0}>
             <table className="w-full text-left text-sm">
               <caption className="sr-only">Trades found in the file</caption>
               <thead className="text-muted">

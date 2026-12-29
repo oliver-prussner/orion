@@ -647,3 +647,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep them beside what they belong to (nobody finds them all); accept everything on the screen with one button (too easy to accept unread).
 - **Trade-offs:** A long list when a lot is waiting; the biggest things come first and single accounts are folded.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-094 Claims are always checked, bear cases included
+- **Decision:** ollie's rule (2026-12-29): no research claim is left unchecked. Saving a research or bear case draft through the connector ends with an instruction to check its claims before stopping. `list_claims_to_check` with no company lists every research version and bear case in use, drafts included, that still has unchecked claims, and a daily scheduled Claude task works that list down. Checks of bear case claims are saved, shown and accepted the same way as research claims. The checker also looks for newer company figures that replace a claim, and names them in the note.
+- **Why:** 140 claims were waiting, most of them in new drafts: only the monthly refresh had a check step. A claim can also match its source and still be out of date, as NEXTDC's guidance was.
+- **Alternatives:** Block publishing until every claim is checked (stops ollie over a source that has gone offline); a paid API job (no money is spent until Orion is proven).
+- **Trade-offs:** Each new report costs a session about one page read per source. Verdicts stay drafts until ollie accepts them (D-035, D-091). The session that wrote a claim often checks it too, so it is told to open the source again. A claim whose check ollie dismissed is not raised by the daily task again.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-044 and D-091).

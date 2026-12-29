@@ -101,6 +101,7 @@ export function ClaimList({
 }: {
   claims: ClaimView[];
   verdicts?: ReadonlyMap<string, ClaimVerdict>;
+  /** The research version or bear case the claims belong to; without it they are read only. */
   versionId?: string;
   claimChecks?: ReadonlyMap<string, ClaimCheckRow>;
   outcomes?: ReadonlyMap<string, ClaimOutcomeRow>;
