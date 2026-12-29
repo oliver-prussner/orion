@@ -28,10 +28,10 @@ export async function decideThesisDraftAction(_prev: ThesisDraftState, form: For
   } else {
     const result = await repo.save(parsed.data.draftId);
     if (result.status === "decided") return { status: "error", message: "That proposal was already decided." };
-    if (result.status === "newer_thesis") return { status: "error", message: "You wrote a thesis after this was proposed, so it was not replaced. Discard this one, or copy what you want into a new version." };
+    if (result.status === "newer_thesis") return { status: "error", message: "You wrote your own reasons after this was proposed, so it was not replaced. Discard this one, or copy what you want into a new version." };
   }
   refresh();
-  return { status: "ok", message: parsed.data.decision === "save" ? "Saved as your thesis." : "Proposal discarded." };
+  return { status: "ok", message: parsed.data.decision === "save" ? "Saved as your reasons." : "Proposal discarded." };
 }
 
 /** Saves every proposed thesis the page showed. One that ollie has since overtaken stays waiting. */

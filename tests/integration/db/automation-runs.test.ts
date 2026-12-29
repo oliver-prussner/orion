@@ -262,7 +262,7 @@ describe("running automations", () => {
     let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-04-06") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
-    expect(alert.title).toBe("BBB: Thesis rewritten after a price fall");
+    expect(alert.title).toBe("BBB: Reasons rewritten after a price fall");
     expect(alert.reason).toContain("fell 25.0% (10 to 7.5)");
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-04-13") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });

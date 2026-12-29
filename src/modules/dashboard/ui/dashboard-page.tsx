@@ -479,7 +479,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         <dt className="text-muted">Proven wrong if</dt>
         <dd>
           {c.provenWrong.length === 0 ? (
-            <span className="text-muted">Not written yet: answer &quot;What would invalidate it&quot; on the idea card or add kill criteria to the thesis</span>
+            <span className="text-muted">Not written yet: answer &quot;What would invalidate it&quot; on the idea card, or say in your reasons what would make you give it up</span>
           ) : (
             <ul className="list-disc pl-4">
               {c.provenWrong.map((w) => (

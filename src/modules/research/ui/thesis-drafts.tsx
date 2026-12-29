@@ -43,9 +43,9 @@ function DraftText({ draft }: { draft: ThesisDraft }) {
 /** On the company page: the thesis proposed for it, with Save and Discard. */
 export function ProposedThesis({ draft }: { draft: ThesisDraft }) {
   return (
-    <div role="group" aria-label="Proposed thesis" className="flex flex-col gap-3 card p-4">
+    <div role="group" aria-label="Proposed reasons" className="flex flex-col gap-3 card p-4">
       <p className="text-xs text-muted">
-        Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from research you accepted. It is not your thesis until you save it.
+        Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from research you accepted. They are not yours until you save them.
       </p>
       <DraftText draft={draft} />
       <ThesisDraftDecision draftId={draft.id} />
@@ -62,7 +62,7 @@ export function ThesisDraftsWaiting({ drafts, labels }: { drafts: readonly Thesi
       <Approval
         tag="Decide"
         title={n === 1 ? `Your reasons for owning ${name(drafts[0]!)}` : `Your reasons for owning ${n} companies`}
-        label={n === 1 ? "Save as my thesis" : `Save all ${n} as my theses`}
+        label={n === 1 ? "Save as my reasons" : `Save all ${n} as my reasons`}
         doneLabel="Saved"
         doneText={n === 1 ? "Your reasons are saved. Orion now tests news against them." : `${n} sets of reasons saved. Orion now tests news against them.`}
         action={saveAllThesisDraftsAction}

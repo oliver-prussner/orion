@@ -31,8 +31,9 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export function WatchlistsPage({ searchParams }: { searchParams: SearchParams }) {
   return (
-    <section className="page">
-      <PageTitle title="Watchlist" action={<a href="#add-company" className="btn-primary">Add</a>}>
+    <section className="page group">
+      {/* With no watchlist yet there is nothing to add to: making one is the only step. */}
+      <PageTitle title="Watchlist" action={<a href="#add-company" className="btn-primary group-has-[#first-watchlist]:hidden">Add</a>}>
         Companies you follow, closest to your buy price first.
       </PageTitle>
       <Suspense fallback={<LoadingScreen parts={["pills", 8]} className="mt-5 flex flex-col gap-6" />}>
@@ -86,8 +87,8 @@ async function WatchlistsContent({ searchParams }: { searchParams: SearchParams 
       {selected && <WatchlistSection list={selected} userId={user.id} query={first(params.q)?.trim() ?? ""} sort={parseWatchlistSort(first(params.sort))} />}
 
       {lists.length === 0 ? (
-        <div className="card p-4">
-          <CreateWatchlistForm />
+        <div id="first-watchlist" className="card p-4">
+          <CreateWatchlistForm first />
         </div>
       ) : (
         <Fold summary="Make another watchlist">

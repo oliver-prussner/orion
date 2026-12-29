@@ -73,7 +73,7 @@ async function Consent({ searchParams }: { searchParams: PageProps<"/oauth/conse
         title="It can"
         yes
         items={[
-          "Read your portfolio, research, valuations, theses, decisions and watchlists",
+          "Read your portfolio, research, valuations, reasons, decisions and watchlists",
           "Save research and company accounts as drafts for you to check",
           ...scopes.map((s) => SCOPE_WORDS[s] ?? s),
         ]}

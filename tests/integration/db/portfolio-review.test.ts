@@ -71,9 +71,9 @@ describe("portfolio review", () => {
       { code: "RV2", side: "buy", date: "2026-10-01", reason: "Cheap against its assets." },
     ]);
     expect(review.toDecide).toContain("RV2: no reason recorded for the sell on 2026-11-02.");
-    expect(review.toDecide).toContain("RV1: held with no thesis, so nothing says when to sell.");
+    expect(review.toDecide).toContain("RV1: held with no written reasons, so nothing says when to sell.");
     // Funds need no thesis, and trades before the period are not listed.
-    expect(review.toDecide.join("\n")).not.toContain("RVF: held with no thesis");
+    expect(review.toDecide.join("\n")).not.toContain("RVF: held with no written reasons");
     // RV1 is 1,200 of 1,725, well over the suggested limit for one company.
     expect(review.limits).toMatchObject({ checked: true, suggestedPolicy: true });
     expect(review.toDecide.some((t) => t.includes("over the") && t.includes("RV1"))).toBe(true);

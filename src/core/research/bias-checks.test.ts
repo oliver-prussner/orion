@@ -24,7 +24,7 @@ describe("biasChecks", () => {
       {
         kind: "thesis_after_fall",
         on: "2026-04-01",
-        message: "Thesis v2 was written after the price fell 21.0% (10 to 7.9) since v1, with no new research, bear case or valuation in between.",
+        message: "Version 2 of your reasons was written after the price fell 21.0% (10 to 7.9) since v1, with no new research, bear case or valuation in between.",
         records: ["t1", "t2"],
       },
     ]);

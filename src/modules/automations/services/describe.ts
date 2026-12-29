@@ -16,11 +16,11 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
     case "events":
       return `${c.materialOnly === true || c.materialOnly === "true" ? "Big news" : "News"} (announcements, filings) in the last ${c.lookbackDays} day${Number(c.lookbackDays) === 1 ? "" : "s"}`;
     case "thesis_broken":
-      return "A thesis pillar breaks (an indicator fails)";
+      return "One of your reasons stops holding";
     case "catalyst_reminder":
       return Number(c.daysBefore) === 0 ? "Calendar events on the day" : `Calendar events up to ${c.daysBefore} day${Number(c.daysBefore) === 1 ? "" : "s"} ahead`;
     case "bias_review":
-      return "Bias checks on securities with your theses or decisions";
+      return "Bias checks on companies with your reasons or decisions";
     case "risk_signals":
       return "Risk signals: research review due, aged research evidence, over the policy limit, short position rising, insiders or directors selling, results within 7 days, late reports, auditor changes, withdrawn accounts, class actions, news at quiet times, news at linked companies, a company becoming one of Orion's picks";
   }

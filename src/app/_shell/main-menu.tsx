@@ -35,13 +35,19 @@ export function BottomBar() {
   const pathname = usePathname();
   if (hidesMenu(pathname)) return null;
   const active = activePlace(pathname);
+  const at = PLACES.findIndex((p) => p.id === active);
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/85 px-1.5 backdrop-blur-lg pb-[env(safe-area-inset-bottom)] md:hidden">
+    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 flex border-t border-border bg-card/85 pr-[calc(0.375rem+env(safe-area-inset-right))] pl-[calc(0.375rem+env(safe-area-inset-left))] backdrop-blur-lg pb-[env(safe-area-inset-bottom)] md:hidden">
       {/* The marker slides to the place you tapped. */}
       <span
         aria-hidden
-        className="absolute top-1 left-1.5 -z-10 h-12 rounded-lg bg-surface transition-transform duration-(--move) ease-(--ease-snap)"
-        style={{ width: `calc((100% - 0.75rem) / ${PLACES.length})`, transform: `translateX(${100 * PLACES.findIndex((p) => p.id === active)}%)` }}
+        className="absolute top-1 left-[calc(0.375rem+env(safe-area-inset-left))] -z-10 h-12 rounded-lg bg-surface transition-transform duration-(--move) ease-(--ease-snap)"
+        style={{
+          width: `calc((100% - 0.75rem - env(safe-area-inset-left) - env(safe-area-inset-right)) / ${PLACES.length})`,
+          // A screen outside the five, such as "There's nothing here", marks none of them.
+          transform: at < 0 ? undefined : `translateX(${100 * at}%)`,
+          opacity: at < 0 ? 0 : 1,
+        }}
       />
       {PLACES.map((p) => (
         <Link
@@ -67,7 +73,7 @@ export function SideMenu() {
   const listed = MORE.some((g) => g.links.some((l) => pathname === l.href || pathname.startsWith(`${l.href}/`)));
   const item = (on: boolean) => `flex items-center gap-3 rounded-lg px-3 py-2 text-sm ${on ? "bg-surface font-semibold text-foreground" : "font-medium text-muted hover:bg-surface hover:text-foreground"}`;
   return (
-    <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-border bg-card px-3 py-6 md:block">
+    <aside className="sticky top-0 hidden h-dvh w-[calc(15rem+env(safe-area-inset-left))] shrink-0 overflow-y-auto border-r border-border bg-card py-6 pr-3 pl-[calc(0.75rem+env(safe-area-inset-left))] md:block">
       <Link href="/" className="block px-3 pb-5 text-lg font-bold tracking-tight">
         Orion
       </Link>
