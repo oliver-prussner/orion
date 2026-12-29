@@ -25,7 +25,7 @@ export function CaseSwitch({ cases, scale }: { cases: readonly CaseView[]; scale
     <section aria-label="What a share is worth" className="card p-4">
       <div aria-live="polite">
         <p className="text-[0.9375rem] text-muted">{shown.label}</p>
-        <p className="mt-0.5 text-[2.375rem] leading-tight font-semibold">
+        <p className="figure-lg mt-0.5 text-[2.375rem] leading-tight font-semibold">
           <RollingNumber text={shown.value} />
         </p>
         {shown.versus && <p className={`mt-0.5 text-[0.9375rem] font-medium ${shown.tone === "up" ? "text-positive" : shown.tone === "down" ? "text-negative" : "text-muted"}`}>{shown.versus}</p>}

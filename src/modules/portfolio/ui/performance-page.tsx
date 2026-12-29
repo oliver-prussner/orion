@@ -8,7 +8,7 @@ import { databaseConfigured } from "@/core/db/server";
 import { addMonths, dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
 import { accountPerformanceReport, SP500_AUD, type PortfolioDatabase } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
-import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { Empty, Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
@@ -107,9 +107,9 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
         </Section>
       )}
       <Section title="Compare with">
-        <div className="card p-4">
+        <Fold summary={benchmark ? `Compared with ${benchmark}` : "Choose an index fund"}>
           <BenchmarkForm accountId={account.id} current={benchmark} />
-        </div>
+        </Fold>
       </Section>
       {(state.realisedGains.length > 0 || state.income.length > 0) && (
         <Section title="By financial year">
@@ -150,11 +150,13 @@ function PerformanceSummary({
   const r = outcome.result;
   const fall = r.risk?.maxDrawdown;
   const rows: [string, string][] = [
-    ["Measured from", `${shortDate(r.from, today)}, ${r.shortened ? "the first day with a price for every holding" : "the day before your first trade"}`],
     [`Value now (${currency})`, grouped(r.endValue, 2)],
     [`Net money in (${currency})`, grouped(r.netFlows, 2)],
     [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
     ["Return so far", percent(r.timeWeighted)],
+  ];
+  const more: [string, string][] = [
+    ["Measured from", `${shortDate(r.from, today)}, ${r.shortened ? "the first day with a price for every holding" : "the day before your first trade"}`],
     ["Return per year", r.timeWeightedAnnualised ? percent(r.timeWeightedAnnualised) : (r.notes.timeWeightedAnnualised ?? "Not available")],
     ["Your own money's return, per year", r.moneyWeighted ? percent(r.moneyWeighted) : (r.notes.moneyWeighted ?? "Not available")],
     ["How much it swings in a year", r.risk ? percent(r.risk.volatility) : (r.notes.risk ?? "Not available")],
@@ -170,8 +172,8 @@ function PerformanceSummary({
   if (benchmark) {
     const rel = r.risk?.relative;
     const missing = r.notes.relative ?? "Not available";
-    rows.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
-    rows.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
+    more.push([`Beta to ${benchmark}`, rel ? rel.beta.toDecimalPlaces(2, 4).toFixed(2) : missing]);
+    more.push([`Tracking error to ${benchmark}, per year`, rel ? percent(rel.trackingError) : missing]);
   }
   return (
     <>
@@ -188,18 +190,29 @@ function PerformanceSummary({
         </div>
       )}
       <GrowthChart result={r} currency={currency} today={today} />
-      <dl className="mt-5 divide-y divide-border text-[0.9375rem]">
-        {rows.map(([label, value]) => (
-          <div key={label} className="flex items-baseline justify-between gap-4 py-2 first:pt-0 last:pb-0">
-            <dt className="text-muted">{label}</dt>
-            <dd className="max-w-[60%] text-right tabular-nums text-pretty">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="mt-3 text-xs text-muted">
+      <Figures rows={rows} />
+      <SmallPrint summary="Yearly rates and swings">
+        <div className="text-foreground">
+          <Figures rows={more} />
+        </div>
+        <p className="mt-3">
         Return so far ignores when you added money (time-weighted), so it can be compared with an index. Your own money&apos;s return counts the timing too (money-weighted, XIRR). Swings are the yearly volatility.
-      </p>
+        </p>
+      </SmallPrint>
     </>
+  );
+}
+
+function Figures({ rows }: { rows: readonly (readonly [string, string])[] }) {
+  return (
+    <dl className="mt-3 divide-y divide-border text-[0.9375rem]">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex items-baseline justify-between gap-4 py-2">
+          <dt className="text-muted">{label}</dt>
+          <dd className="max-w-[60%] text-right tabular-nums text-pretty">{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -272,7 +285,7 @@ function YearTable({ state }: { state: AccountState }) {
             `FY${y.financialYear}`,
             <Fragment key="net">
               {grouped(y.netCapitalGain, 2)}
-              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
+              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block font-sans text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
             </Fragment>,
             grouped(y.dividends, 2),
             grouped(y.frankingCredits, 2),
@@ -283,10 +296,10 @@ function YearTable({ state }: { state: AccountState }) {
           ],
         }))}
       />
-      <p className="mt-2 text-xs text-muted">
+      <SmallPrint>
         Estimate for this account only. Net capital gain applies the 50% discount for individuals after this year&apos;s losses; it does not know about losses
         carried forward or your other assets. Check with your tax adviser. <Link href="/portfolio/capital-gains" className="underline">Capital gains</Link> combines your accounts and carries losses forward.
-      </p>
+      </SmallPrint>
     </>
   );
 }

@@ -45,10 +45,10 @@ async function ProofGateContent() {
     <div className="mt-5 flex flex-col gap-6">
       <div className="card flex flex-col gap-3 p-4">
         <p>
-          <span className="figure text-[2rem] leading-tight font-semibold tabular-nums">
+          <span className="figure-lg text-[2rem] leading-tight font-semibold">
             {met} of {counted.length}
           </span>{" "}
-          <span className="text-muted">counted measures met</span>
+          <span className="ml-0.5 text-muted">counted measures met</span>
         </p>
         <PartsBar parts={[{ share: total ? (total - gate.daysLeft) / total : 1, tone: "plain" }]} />
         <p className="text-[0.9375rem] text-muted">

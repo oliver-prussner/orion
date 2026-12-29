@@ -184,7 +184,7 @@ function AllocationSection({
             <div className="card p-4">
               <p className="text-sm text-muted">Largest holding</p>
               <p className="mt-1 flex items-baseline gap-2 font-semibold">
-                <span className="font-mono text-[2rem] leading-tight tracking-tight tabular-nums">{percent(c.largest)}</span> <span className="text-base text-muted">in {byHolding[0]!.key}</span>
+                <span className="figure-lg text-[2rem] leading-tight">{percent(c.largest)}</span> <span className="text-base text-muted">in {byHolding[0]!.key}</span>
               </p>
               <div aria-hidden data-motion="grow" className="mt-4 flex h-3 gap-0.5 overflow-hidden rounded-sm">
                 {byHolding.map((r, i) => (
@@ -290,7 +290,7 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
   return (
     <div>
       <dt className="text-muted">{label}</dt>
-      <dd className="mt-0.5 font-mono text-xl font-medium tabular-nums">{value}</dd>
+      <dd className="mt-0.5 figure-lg text-xl font-medium">{value}</dd>
       <dd className="text-muted">{note}</dd>
     </div>
   );

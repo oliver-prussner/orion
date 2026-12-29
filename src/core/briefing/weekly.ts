@@ -188,7 +188,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
       highlights: s.summary.highlights.map((h) => ({ date: h.date, title: h.title, label: KNOWLEDGE_LABELS[h.label], source: h.source, important: h.important })),
     }))
     .sort((a, b) => b.total - a.total || a.code.localeCompare(b.code));
-  if (sinceLastLooked.length > 0) headlines.push(`New since you last looked: ${sinceLastLooked.map((s) => `${s.code} (${s.total})`).join(", ")}.`);
+  if (sinceLastLooked.length > 0) headlines.push(newSinceHeadline(sinceLastLooked));
   const stress = input.stress ?? null;
   if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
     headlines.push(
@@ -200,4 +200,11 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
   return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, headlines };
+}
+
+/** Names the five with the most new; a longer list is no headline. */
+function newSinceHeadline(items: readonly { code: string; total: number }[]): string {
+  const more = items.length - 5;
+  const named = items.slice(0, 5).map((s) => `${s.code} (${s.total})`);
+  return `New since you last looked: ${named.join(", ")}${more > 0 ? ` and ${more} more ${more === 1 ? "company" : "companies"}` : ""}.`;
 }

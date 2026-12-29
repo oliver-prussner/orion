@@ -27,7 +27,7 @@ test("a thesis rewritten after a price fall is flagged on the research page", as
     await sql.end();
   }
 
-  await page.goto(`/research/security/${securityId}?show=notes`);
+  await page.goto(`/research/security/${securityId}?show=notes#bias-checks`);
   const section = page.getByRole("region", { name: "Bias checks" });
   await expect(section).toContainText("Thesis rewritten after a price fall");
   await expect(section).toContainText("Thesis v2 was written after the price fell 25.0% (10 to 7.5) since v1");
