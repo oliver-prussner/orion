@@ -43,7 +43,6 @@ describe("opportunityFacts", () => {
     // Downside to 8 is 20%, upside to 16 is 60%: 3 times.
     expect(value(f.inputs.bear_loss)).toBe("0.200000");
     expect(value(f.inputs.upside_to_downside)).toBe("3.000000");
-    expect(value(f.inputs.price_to_bear)).toBe("1.250000");
     // Base growth 10% against 8% implied.
     expect(value(f.inputs.growth_gap)).toBe("0.020000");
     // The newest 200 closes are all 8 (the ten oldest, at 50, fall outside): 10 / 8.
@@ -63,7 +62,7 @@ describe("opportunityFacts", () => {
   it("scores upside at the top when the price is at or below the bear value", () => {
     const f = opportunityFacts({ ...base, latestClose: { date: plainDate("2026-12-01"), close: toDecimal(7), currency: "AUD" } });
     expect(value(f.inputs.bear_loss)).toBe("0.000000");
-    expect(value(f.inputs.upside_to_downside)).toBe("4.000000");
+    expect(value(f.inputs.upside_to_downside)).toBe("8.000000");
   });
 
   it("says why factors are left out", () => {

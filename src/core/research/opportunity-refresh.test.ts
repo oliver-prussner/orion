@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StoredInput, StoredVerdict } from "@/core/finance";
-import { computeScore, OPPORTUNITY_V1, plainDate, restoreInput, storeInput, storeVerdict, toDecimal, type OpportunityVerdict } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, plainDate, restoreInput, storeInput, storeVerdict, toDecimal, type OpportunityVerdict } from "@/core/finance";
 import { judgedInputs, judgedOn, scoreMoved } from "./opportunity-refresh";
 
 const rubric = (asOf: string): StoredInput => ({ kind: "rubric", score: 7.5, reason: "Made-up.", period: null, asOf, category: 7, source: "ollie's judgement" });
@@ -26,7 +26,7 @@ describe("judgedInputs and judgedOn", () => {
 });
 
 describe("scoreMoved", () => {
-  const result = computeScore(OPPORTUNITY_V1, {}, plainDate("2026-12-29"));
+  const result = computeScore(OPPORTUNITY_CURRENT, {}, plainDate("2026-12-29"));
   const verdict: OpportunityVerdict = { score: toDecimal(40), capped: false, action: "not_now", reasons: [] };
   const same = { grade: result.grade, rawTotal: result.rawTotal, verdict: storeVerdict(verdict) as StoredVerdict };
 
