@@ -200,6 +200,14 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   if (v.method !== "dcf") gaps.growth_gap = "Explorer valuations have no revenue forecast to compare with the price.";
   else if (atToday && !("error" in atToday)) {
     inputs.growth_gap = { kind: "metric", value: atToday.base.minus(atToday.implied), evidence: { asOf: marketImplied!.priceDate, category: 7, source: `${label}: ${marketImplied!.growthSentence}` } };
+  } else if (atToday && "error" in atToday && atToday.priceBeyond) {
+    // No growth from -50% to 100% a year explains the price: the widest gap there is, not an unknown (D-106).
+    const above = atToday.priceBeyond === "above";
+    inputs.growth_gap = {
+      kind: "metric",
+      value: toDecimal(above ? -1 : 1),
+      evidence: { asOf: marketImplied!.priceDate, category: 7, source: `${label}: ${marketImplied!.growthSentence} The price is ${above ? "higher" : "lower"} than the value at any of them, so this is scored at the ${above ? "bottom" : "top"}.` },
+    };
   } else if (atToday && "error" in atToday) gaps.growth_gap = atToday.error;
   else if (!reverse) gaps.growth_gap = `${label} was saved before the reverse DCF existed.`;
   else if ("error" in reverse) gaps.growth_gap = reverse.error;
