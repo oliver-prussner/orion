@@ -510,6 +510,10 @@ input.uppercase::placeholder {
   /* A space as wide as a digit reads as a gap: "1 of 4". */
   word-spacing: -0.3em;
 }
+/* The best figure of a row stands on its own wash, so the winner shows before the numbers are read. */
+.phone-table td:has([data-leads]) {
+  background: color-mix(in srgb, var(--positive) 9%, transparent);
+}
 .phone-table thead th {
   height: 2.5rem;
   border-top: 0;

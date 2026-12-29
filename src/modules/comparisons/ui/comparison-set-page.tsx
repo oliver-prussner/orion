@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type Conclusion, type Decimal, type Dimension } from "@/core/finance";
+import { dateInTimeZone, DEFAULT_ASSESSMENT_RULES, MATERIAL_FISCAL_GAP_MONTHS, RATIO_DEFINITIONS, type AlignmentFlag, type ComparisonAssessment, type Decimal, type Dimension } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
@@ -70,7 +70,7 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
       <PageTitle title={<Glide name={`comparison-${view.set.id}`}>{view.set.name}</Glide>} back={{ href: "/comparisons", label: "Compare" }}>
         {view.set.purpose}
       </PageTitle>
-      <ConclusionCard conclusion={result.assessment.conclusion} names={new Map(companies.map((c) => [c.securityId, c.name]))} />
+      <ConclusionCard assessment={result.assessment} companies={companies} />
       <Section title="Side by side">
         <SideBySideTable companies={shown} columns={columns} today={today} />
         {companies.length > SIDE_BY_SIDE_MAX && <p className="mt-2 text-sm text-muted">This table has the first {SIDE_BY_SIDE_MAX} companies; the reported figures below have all of them.</p>}
@@ -99,14 +99,20 @@ async function SetContent({ params }: { params: Promise<{ id: string }> }) {
   );
 }
 
-function ConclusionCard({ conclusion: c, names }: { conclusion: Conclusion; names: Map<string, string> }) {
+interface Named {
+  readonly securityId: string;
+  readonly name: string;
+}
+
+function ConclusionCard({ assessment, companies }: { assessment: ComparisonAssessment; companies: readonly Named[] }) {
+  const c = assessment.conclusion;
   return (
     <section aria-label="Conclusion" className="card p-4 text-[0.9375rem]">
       <div role="status">
         {c.kind === "strongest" && (
           <>
             <p className="text-sm text-muted">The figures favour</p>
-            <p className="mt-0.5 text-[1.375rem] leading-snug font-semibold">{names.get(c.companyId)}</p>
+            <p className="mt-0.5 text-[1.375rem] leading-snug font-semibold">{companies.find((x) => x.securityId === c.companyId)?.name}</p>
             <p className="mt-1">
               It leads {c.dimensionsLed} of the {c.dimensionsCovered} areas that can be compared.
             </p>
@@ -129,6 +135,7 @@ function ConclusionCard({ conclusion: c, names }: { conclusion: Conclusion; name
           </>
         )}
       </div>
+      {c.kind !== "insufficient-evidence" && <AreasLed assessment={assessment} companies={companies} />}
       <details className="mt-2">
         <summary className="flex min-h-11 items-center font-semibold">How Orion decides</summary>
         <p className="text-sm text-muted">
@@ -140,6 +147,42 @@ function ConclusionCard({ conclusion: c, names }: { conclusion: Conclusion; name
     </section>
   );
 }
+
+/** Each company with the areas it leads, most first: one block for every area they can be compared on. */
+function AreasLed({ assessment, companies }: { assessment: ComparisonAssessment; companies: readonly Named[] }) {
+  const covered = assessment.dimensions.filter((d) => d.comparableMetrics > 0);
+  if (covered.length === 0) return null;
+  const rows = companies
+    .map((c) => ({ ...c, led: covered.filter((d) => d.leader === c.securityId).map((d) => DIMENSION_LABELS[d.dimension]) }))
+    .sort((a, b) => b.led.length - a.led.length);
+  const most = rows[0]!.led.length;
+  const tied = covered.filter((d) => d.leader === null).map((d) => DIMENSION_LABELS[d.dimension]);
+  return (
+    <div className="mt-4 border-t border-border pt-4">
+      <ul aria-label="Areas each company leads" className="flex flex-col gap-4">
+        {rows.map((r) => (
+          <li key={r.securityId}>
+            <p className="flex items-baseline justify-between gap-4">
+              <span className="min-w-0 font-semibold">{r.name}</span>
+              <span className="shrink-0 text-sm text-muted">
+                <span className="figure text-foreground">{r.led.length}</span> of {covered.length}
+              </span>
+            </p>
+            <div aria-hidden data-motion="grow" className="mt-2 flex h-2 gap-0.5 overflow-hidden rounded-sm">
+              {covered.map((d, i) => (
+                <span key={d.dimension} className={`flex-1 ${i >= r.led.length ? "bg-surface" : r.led.length === most ? "bg-positive" : "bg-muted"}`} />
+              ))}
+            </div>
+            <p className="mt-1.5 text-sm text-muted">{r.led.length > 0 ? sentence(r.led) : "Leads none of them."}</p>
+          </li>
+        ))}
+      </ul>
+      {tied.length > 0 && <p className="mt-4 text-sm text-muted">Too close to call: {tied.join(", ").toLowerCase()}.</p>}
+    </div>
+  );
+}
+
+const sentence = (areas: readonly string[]) => `${areas[0]}${areas.slice(1).map((a) => `, ${a.toLowerCase()}`).join("")}.`;
 
 function flagText(flag: AlignmentFlag, label: Map<string, string>): string {
   switch (flag.kind) {
@@ -217,7 +260,7 @@ function Metrics({ result, short }: { result: ComparisonResult; short: Map<strin
                 const v = result.values.get(c.securityId)?.get(m.key);
                 if (!v || v.value === null) return "none";
                 return leaders.includes(c.securityId) ? (
-                  <strong key={c.securityId} className="text-positive">
+                  <strong key={c.securityId} data-leads className="text-positive">
                     {formatMetric(m.key, v.value)}
                     <span className="sr-only"> leads</span>
                   </strong>
