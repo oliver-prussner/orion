@@ -7,13 +7,13 @@ name: Backtest
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts"]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/revenue-tags.test.ts"]
   workflow_dispatch:
     inputs:
       part:
-        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) or signals (signal rules on US history, SEC data only, about an hour)"
+        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about an hour) or revenue (which SEC revenue tag is the total, two minutes)"
         type: choice
-        options: [prescreen, returns, signals]
+        options: [prescreen, returns, signals, revenue]
         default: prescreen
 
 permissions:
@@ -41,6 +41,25 @@ jobs:
           RUN_BACKTEST: "1"
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: npx vitest run scripts/backtest/prescreen.test.ts --reporter=verbose
+
+  revenue:
+    # Which SEC revenue tag is a company's total (D-078). Counts only.
+    name: Revenue tag check
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'revenue'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Compare the tags
+        env:
+          RUN_REVENUE_TAGS: "1"
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: npx vitest run scripts/backtest/revenue-tags.test.ts --reporter=verbose
 
   returns:
     # Share returns (D-048): paced to the free Tiingo plan, prices kept in memory only (never cached or uploaded: the repository is public).

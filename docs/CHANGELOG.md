@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Sales of US companies are their total revenue (`totalRevenueTag`, D-078, migration 0074). Orion took contract revenue first, which leaves out rent, interest and trading gains: about 210 companies had understated sales for 2025. About 315 more had no sales stored, because they file only a third tag. The search reads every figure again on its next morning run. New "Backtest" part `revenue` checks which tag is the total.
 - 2026-12-29 Figures Orion has only just learned to read for all US companies arrive the next morning, not on the first Saturday of the month (`sync-universe`, `storedFrames`). About half of the best-ranked companies had no capital spending figure; a second tag for it was added on 28 December, after the figures were loaded.
 - 2026-12-29 Claude starts new research with the found companies that earned most for their price last year (`researchOrder`, `researchFirst` in `list_new_companies`, D-077), since a pick has to be good and cheap enough. Those ollie asked for still come first.
 - 2026-12-29 The page size check measures the page itself (760 KB) apart from the previews of linked screens fetched in the background (300 KB), whose number changed from run to run, so the same code passed and failed.

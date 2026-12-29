@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { daysBetween, plainDate, toDecimal, type Decimal, type StandardLineCode } from "@/core/finance";
+import { daysBetween, plainDate, SEC_REVENUE_TAGS, toDecimal, totalRevenueTag, type Decimal, type StandardLineCode } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { fetchProviderText, type HttpOptions } from "../http";
 import { fetchRawFirst, type RawResponseStore } from "../raw-store";
@@ -52,7 +52,7 @@ interface LineDefinition {
 export const SEC_LINES_CHANGED_AT = new Date("2026-12-28T22:00:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
-  { statement: "income", code: "revenue", label: "Revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet"] },
+  { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
   { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
   { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
   { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"] },
@@ -194,6 +194,17 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
         }
       }
     }
+  }
+
+  // A company can file two revenue tags for a year; the total is not always the first (D-078).
+  for (const [end, period] of periods.get("income") ?? []) {
+    const filed = (tag: string) => {
+      const facts = annualFacts(tag).filter((f) => f.end === end);
+      return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
+    };
+    const tag = totalRevenueTag(filed);
+    const item = period.items.get("revenue");
+    if (tag && item) period.items.set("revenue", { ...item, value: filed(tag)! });
   }
 
   const statements: FinancialStatement[] = [];

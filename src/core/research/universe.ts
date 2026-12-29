@@ -1,4 +1,4 @@
-import { computeRatios, daysBetween, plainDate, type Decimal, type PlainDate, type RatioValue, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
+import { computeRatios, daysBetween, plainDate, SEC_REVENUE_TAGS, totalRevenueTag, type Decimal, type PlainDate, type RatioValue, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
 
 /**
  * The discovery universe (issue #203, recommendations step 1). SEC's free
@@ -17,7 +17,7 @@ import { computeRatios, daysBetween, plainDate, type Decimal, type PlainDate, ty
 
 export interface UniverseConcept {
   readonly metric: StandardLineCode;
-  /** Tried in order for each company; the first with a value wins. */
+  /** Tried in order for each company; revenue goes by totalRevenueTag. A tag held for both of the two newest years comes before one that is not. */
   readonly concepts: readonly string[];
   /** A balance at the year end (frame period CY2025Q4I) rather than a total for the year (CY2025). */
   readonly instant: boolean;
@@ -26,7 +26,7 @@ export interface UniverseConcept {
 }
 
 export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
-  { metric: "revenue", concepts: ["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"], instant: false },
+  { metric: "revenue", concepts: SEC_REVENUE_TAGS, instant: false },
   { metric: "operating_income", concepts: ["OperatingIncomeLoss"], instant: false },
   { metric: "net_income", concepts: ["NetIncomeLoss"], instant: false },
   { metric: "operating_cash_flow", concepts: ["NetCashProvidedByUsedInOperatingActivities"], instant: false },
@@ -41,8 +41,7 @@ export const UNIVERSE_CONCEPTS: readonly UniverseConcept[] = [
 ];
 
 /**
- * The universe concepts as tags to keep from SEC's quarterly data sets (#241),
- * in priority order: within one filing a metric takes the first tag listed.
+ * The universe concepts as tags to keep from SEC's quarterly data sets (#241).
  */
 export function universeDataSetConcepts(): { metric: StandardLineCode; tag: string; instant: boolean; unit: "USD" | "shares" }[] {
   return UNIVERSE_CONCEPTS.flatMap((c) => c.concepts.map((tag) => ({ metric: c.metric, tag, instant: c.instant, unit: c.unit ?? "USD" })));
@@ -116,17 +115,24 @@ export interface UniverseCompanyFigures {
 export function universeCompanyFigures(cik: string, figures: readonly UniverseFigure[], years: readonly number[]): UniverseCompanyFigures {
   const periods: ReportedPeriod[] = [];
   const skipped: string[] = [];
+  const byKey = new Map(figures.map((f) => [`${f.metric} ${f.concept} ${f.period}`, f]));
+  const newest = Math.max(...years);
+  const choose = (c: UniverseConcept, year: number, tags: readonly string[]): UniverseFigure | undefined => {
+    const at = (tag: string) => (tags.includes(tag) ? byKey.get(`${c.metric} ${tag} ${framePeriod(c, year)}`) : undefined);
+    const tag = c.metric === "revenue" ? totalRevenueTag((x) => at(x)?.value) : tags.find((x) => at(x));
+    return tag ? at(tag) : undefined;
+  };
+  // When some tag is held for both of the newest years, one tag is used throughout: growth never compares two kinds of revenue.
+  const steadyTag = new Map(
+    UNIVERSE_CONCEPTS.map((c) => {
+      const both = c.concepts.filter((tag) => [newest - 1, newest].every((y) => byKey.has(`${c.metric} ${tag} ${framePeriod(c, y)}`)));
+      return [c.metric, choose(c, newest, both)?.concept];
+    }),
+  );
   for (const year of [...years].sort((a, b) => a - b)) {
     const lines: Partial<Record<StandardLineCode, Decimal>> = {};
     const yearly = UNIVERSE_CONCEPTS.filter((c) => !c.instant);
-    const pick = (c: UniverseConcept) => {
-      const period = framePeriod(c, year);
-      for (const concept of c.concepts) {
-        const f = figures.find((x) => x.metric === c.metric && x.concept === concept && x.period === period);
-        if (f) return f;
-      }
-      return undefined;
-    };
+    const pick = (c: UniverseConcept) => byKey.get(`${c.metric} ${steadyTag.get(c.metric)} ${framePeriod(c, year)}`) ?? choose(c, year, c.concepts);
     const durations = yearly.map((c) => ({ c, f: pick(c) })).filter((x) => x.f);
     if (durations.length === 0) continue;
     const end = (durations.find((x) => x.c.metric === "revenue") ?? durations[0]!).f!.periodEnd;
