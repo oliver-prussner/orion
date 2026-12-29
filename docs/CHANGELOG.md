@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Insider trades in the briefing and in alerts say "Form 4" and write the person's name normally, not "4: SMITH ANNA J" (`readableTitle`).
 - 2026-12-29 Company names that came in capitals only read normally: "Step One Clothing Limited", not "STEP ONE CLOTHING LIMITED" (`readableCompanyName`). New names are tidied when stored and older ones by the daily listings job (`tidyNames`); only capitals change.
 - 2026-12-29 "What changed" and "New since you last looked" list an announcement once when the source sent it twice, as News already did.
 - 2026-12-29 The "Update - Notification of buy-back" form that a company buying back its shares files most days is routine: it no longer asks for a valuation to be redone or holds a pick back. The first notice of a buy-back still counts (`readMateriality`).
