@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { alerts, auditLog, automationRuns, automations } from "../schema";
@@ -240,6 +240,22 @@ export function automationsRepository(db: Database, userId: string) {
       return db.select().from(alerts).where(where).orderBy(desc(alerts.createdAt)).limit(options.limit ?? 100);
     },
 
+    /**
+     * What the Alerts screen shows: new ones with the urgent first, however
+     * old, how many there are of each level in all, and the latest done ones.
+     */
+    async alertsForScreen(limits: { unread: number; read: number }): Promise<{ unread: AlertRow[]; unreadByLevel: Record<AlertRow["level"], number>; read: AlertRow[] }> {
+      const kept = and(eq(alerts.userId, userId), isNull(alerts.dismissedAt));
+      const [unread, counts, read] = await Promise.all([
+        // The level's own order in the database runs from the most urgent down.
+        db.select().from(alerts).where(and(kept, isNull(alerts.readAt))).orderBy(asc(alerts.level), desc(alerts.createdAt)).limit(limits.unread),
+        db.select({ level: alerts.level, n: count() }).from(alerts).where(and(kept, isNull(alerts.readAt))).groupBy(alerts.level),
+        db.select().from(alerts).where(and(kept, isNotNull(alerts.readAt))).orderBy(desc(alerts.createdAt)).limit(limits.read),
+      ]);
+      const of = (level: AlertRow["level"]) => Number(counts.find((c) => c.level === level)?.n ?? 0);
+      return { unread, unreadByLevel: { act_now: of("act_now"), review_today: of("review_today"), for_record: of("for_record") }, read };
+    },
+
     async getAlert(id: string): Promise<AlertRow | null> {
       const [row] = await db.select().from(alerts).where(and(eq(alerts.userId, userId), eq(alerts.id, id)));
       return row ?? null;
@@ -289,6 +305,15 @@ export function automationsRepository(db: Database, userId: string) {
         }
         return rows.length;
       });
+    },
+
+    /** Marks every new alert raised up to a moment as read; later ones ollie has not seen stay new. Returns how many changed. */
+    async markAllRead(raisedUpTo: Date, at: Date = new Date()): Promise<number> {
+      const rows = await db
+        .select({ id: alerts.id })
+        .from(alerts)
+        .where(and(eq(alerts.userId, userId), isNull(alerts.readAt), isNull(alerts.dismissedAt), lte(alerts.createdAt, raisedUpTo)));
+      return this.markRead(rows.map((r) => r.id), at);
     },
 
     /** Puts a read alert back among the new ones (the Undo beside "Done"). Dismissed alerts stay dismissed. */

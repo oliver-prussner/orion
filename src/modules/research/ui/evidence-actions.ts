@@ -74,14 +74,18 @@ export async function decideClaimCheckAction(form: FormData): Promise<void> {
   revalidateClaims(parsed.data.versionId);
 }
 
-/** At most this many checks are accepted per press. */
-const MAX_CHECKS_PER_PRESS = 1000;
+/** At most this many checks are accepted per press; one company's report and bear case have about 80. */
+const MAX_CHECKS_PER_PRESS = 20_000;
+const ShownChecks = z
+  .string()
+  .transform((s) => s.split(","))
+  .pipe(z.array(z.uuid()).min(1).max(MAX_CHECKS_PER_PRESS));
 
 /** Accepts every waiting check on the card that found its claim in the source (D-091). */
 export async function acceptMatchingChecksAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
   const ctx = await requireUserDb();
   if (!ctx.ok) return { status: "error", message: ctx.message };
-  const ids = z.array(z.uuid()).min(1).max(MAX_CHECKS_PER_PRESS).safeParse(form.getAll("checkId"));
+  const ids = ShownChecks.safeParse(form.get("checkIds"));
   if (!ids.success) return { status: "error", message: "Reload the page and try again." };
   const accepted = await evidenceChecksRepository(ctx.db, ctx.user.id).acceptSupportedChecks(ids.data);
   if (accepted < ids.data.length) return { status: "error", message: `${accepted} accepted. The other ${ids.data.length - accepted} changed since this page opened. Reload it to see them.` };

@@ -78,8 +78,9 @@ async function tickersOf(db: Db, ids: readonly (string | null)[]) {
 }
 
 async function Alerts({ db, userId }: { db: Db; userId: string }) {
-  const alerts = await automationsRepository(db, userId).listAlerts();
-  return <AlertsPart alerts={alerts} tickers={await tickersOf(db, alerts.map((a) => a.securityId))} />;
+  const openedAt = new Date();
+  const alerts = await automationsRepository(db, userId).alertsForScreen({ unread: 100, read: 50 });
+  return <AlertsPart {...alerts} openedAt={openedAt} tickers={await tickersOf(db, [...alerts.unread, ...alerts.read].map((a) => a.securityId))} />;
 }
 
 async function Watching({ db, userId, selectedId }: { db: Db; userId: string; selectedId: string | null }) {

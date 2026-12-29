@@ -88,7 +88,9 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
   ]);
   const s = status.get(id);
   const researchId = s && s.status !== "none" ? s.versionId : null;
-  const version = researchId ? await research.getVersion(researchId) : null;
+  const run = runs.get(id);
+  const decided = company.next.step === "decide" ? run?.opportunity : undefined;
+  const [summary, pick] = await Promise.all([researchId ? research.versionSummary(researchId) : null, decided ? loadPickPrice(db, userId, id, today, decided) : null]);
   const close = closes.get(id);
   const draft = drafts.find((d) => d.id === company.draftIds.valuation);
   const saved = values.get(id);
@@ -99,12 +101,10 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     value = { bear: perShare(saved.low, saved.currency), base: perShare(saved.valuePerShare, saved.currency), bull: perShare(saved.high, saved.currency) };
   }
   const bear = bears.find((b) => (company.draftIds.bearCase ? b.id === company.draftIds.bearCase : b.status === "published")) ?? null;
-  const run = runs.get(id);
-  const decided = company.next.step === "decide" ? run?.opportunity : undefined;
   const outOf100 = (total: { toFixed(n: number): string } | null | undefined) => (total ? `${total.toFixed(1)} of 100` : "not enough evidence");
   return {
     company,
-    summary: version?.version.summary ?? null,
+    summary,
     researchId,
     value,
     price: lastPrice(close, today),
@@ -113,13 +113,17 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
       decided
         ? `Orion's verdict: ${verdictWords(decided.verdict ?? { action: "insufficient_evidence" })}. Quality ${outOf100(run?.quality?.total)}, opportunity ${outOf100(decided.total)}.`
         : null,
-    pick: decided ? await loadPickPrice(db, userId, id, today, decided) : null,
+    pick,
   };
 }
 
+/** What ReadyCases shows, loaded apart so that a screen can read it beside its other parts. */
+export function loadCases(db: PortfolioDatabase, userId: string, companies: readonly NewCompany[], now: Date): Promise<CaseView[]> {
+  return Promise.all(companies.map((c) => loadCase(db, userId, c, now)));
+}
+
 /** New companies whose whole case is written: read it, accept it with one button, then see Orion's verdict (D-071). */
-export async function ReadyCases({ db, userId, companies, now }: { db: PortfolioDatabase; userId: string; companies: readonly NewCompany[]; now: Date }) {
-  const cases = await Promise.all(companies.map((c) => loadCase(db, userId, c, now)));
+export function ReadyCases({ cases }: { cases: readonly CaseView[] }) {
   return (
     <section aria-labelledby="ready-cases" className="min-w-0">
       <h2 id="ready-cases" className="text-lg font-semibold">
