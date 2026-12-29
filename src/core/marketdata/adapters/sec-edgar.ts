@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-28T22:00:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T03:00:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -66,7 +66,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
     ],
   },
   { statement: "income", code: "income_tax", label: "Income taxes", concepts: ["IncomeTaxExpenseBenefit"] },
-  { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss"] },
+  { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss", "ProfitLoss"] },
   { statement: "income", code: "diluted_shares", label: "Diluted weighted average shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], unit: "shares" },
   { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
   { statement: "balance_sheet", code: "current_assets", label: "Total current assets", concepts: ["AssetsCurrent"] },
@@ -90,7 +90,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
     label: "Shareholders' equity",
     concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   },
-  { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities"] },
+  { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] },
   {
     statement: "cash_flow",
     code: "depreciation_amortization",
@@ -103,7 +103,7 @@ export const SEC_LINES: readonly LineDefinition[] = [
       ["Depreciation", "AmortizationOfIntangibleAssets"],
     ],
   },
-  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"] },
+  { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
 
@@ -120,19 +120,22 @@ const fact = z.object({
 type Fact = z.infer<typeof fact>;
 
 const companyFacts = z.object({
-  cik: z.number(),
+  // SEC writes newer companies' CIK as text with leading zeros.
+  cik: z.union([z.number(), z.string().regex(/^\d{1,10}$/)]),
   entityName: z.string(),
   facts: z.object({
     "us-gaap": z.record(z.string(), z.object({ units: z.record(z.string(), z.array(fact)) })).optional(),
   }),
 });
 
+/** Annual reports: US companies file 10-K, foreign ones 20-F or, from Canada, 40-F. Only figures in US dollars and US GAAP are read. */
+const ANNUAL_FORMS: ReadonlySet<string> = new Set(["10-K", "20-F", "40-F"]);
 const ANNUAL_MIN_DAYS = 350;
 const ANNUAL_MAX_DAYS = 380;
 
-function isAnnual(f: Fact): boolean {
-  if (f.form !== "10-K" || f.fp !== "FY") return false;
-  if (f.start === undefined) return true; // Balance sheet instant.
+function isAnnual(f: Fact, balance: boolean): boolean {
+  if (!ANNUAL_FORMS.has(f.form) || f.fp !== "FY") return false;
+  if (f.start === undefined) return balance; // A balance is on a date; a year's total has a start.
   const days = daysBetween(plainDate(f.start), plainDate(f.end));
   return days >= ANNUAL_MIN_DAYS && days <= ANNUAL_MAX_DAYS;
 }
@@ -156,11 +159,11 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   try {
     parsed = companyFacts.parse(JSON.parse(raw.body));
   } catch (error) {
-    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", "company facts did not match the expected shape", { cause: error });
+    throw new ProviderError(SEC_PROVIDER_ID, "invalid_response", `company facts did not match the expected shape: ${error instanceof z.ZodError ? error.issues.slice(0, 2).map((i) => `${i.path.join(".")} ${i.message}`).join("; ") : "not JSON"}`, { cause: error });
   }
   const gaap = parsed.facts["us-gaap"] ?? {};
-  const annualFacts = (concept: string, unit: "USD" | "shares" = "USD") => (gaap[concept]?.units[unit] ?? []).filter(isAnnual);
-  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flat().flatMap((c) => annualFacts(c, line.unit))));
+  const annualFacts = (concept: string, statement: StatementType, unit: "USD" | "shares" = "USD") => (gaap[concept]?.units[unit] ?? []).filter((f) => isAnnual(f, statement === "balance_sheet"));
+  const labels = fiscalYearLabels(SEC_LINES.flatMap((line) => line.concepts.flat().flatMap((c) => annualFacts(c, line.statement, line.unit))));
 
   // statement type -> period end -> { start, items by code }
   const periods = new Map<StatementType, Map<string, { start: string; items: Map<string, StatementLineItem> }>>();
@@ -173,7 +176,7 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
       const sums = new Map<string, { start: string; value: Decimal }>();
       for (const concept of parts) {
         const latestByPeriod = new Map<string, Fact>();
-        for (const f of annualFacts(concept, line.unit)) {
+        for (const f of annualFacts(concept, line.statement, line.unit)) {
           const previous = latestByPeriod.get(f.end);
           if (!previous || f.filed > previous.filed) latestByPeriod.set(f.end, f);
         }
@@ -183,7 +186,7 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
           sums.set(end, { start: current?.start ?? f.start ?? end, value: current ? current.value.plus(value) : value });
         }
       }
-      const anchored = [...sums].filter(([end]) => annualFacts(parts[0]!, line.unit).some((f) => f.end === end));
+      const anchored = [...sums].filter(([end]) => annualFacts(parts[0]!, line.statement, line.unit).some((f) => f.end === end));
       for (const [end, sum] of anchored) {
         const byEnd = periods.get(line.statement) ?? new Map();
         periods.set(line.statement, byEnd);
@@ -196,15 +199,23 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     }
   }
 
+  const filed = (tag: string, statement: StatementType, end: string) => {
+    const facts = annualFacts(tag, statement).filter((f) => f.end === end);
+    return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
+  };
   // A company can file two revenue tags for a year; the total is not always the first (D-078).
   for (const [end, period] of periods.get("income") ?? []) {
-    const filed = (tag: string) => {
-      const facts = annualFacts(tag).filter((f) => f.end === end);
-      return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
-    };
-    const tag = totalRevenueTag(filed);
+    const tag = totalRevenueTag((x) => filed(x, "income", end));
     const item = period.items.get("revenue");
-    if (tag && item) period.items.set("revenue", { ...item, value: filed(tag)! });
+    if (tag && item) period.items.set("revenue", { ...item, value: filed(tag, "income", end)! });
+  }
+  // Some give long-term debt only with the part due within a year in it (D-081). That part is current debt, so it comes off.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const total = filed("LongTermDebt", "balance_sheet", end);
+    if (!total || period.items.has("long_term_debt")) continue;
+    const dueWithinYear = filed("LongTermDebtCurrent", "balance_sheet", end) ?? filed("LongTermDebtAndCapitalLeaseObligationsCurrent", "balance_sheet", end) ?? toDecimal(0);
+    if (dueWithinYear.greaterThan(total)) continue;
+    period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: total.minus(dueWithinYear) });
   }
 
   const statements: FinancialStatement[] = [];

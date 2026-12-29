@@ -1,12 +1,13 @@
 import type { Decimal, ReportedPeriod } from "@/core/finance";
 
 /**
- * Second discovery search: smaller US companies whose price looks too low for
- * what they could become. The pre-screen (D-048) never sees a price, so it
+ * Rules for a second discovery search, tested and not used (D-082): smaller US
+ * companies whose price looks too low for
+ * what they could become. None picked winners reliably, so none opens an idea.
+ * The pre-screen (D-048) never sees a price, so it
  * finds good businesses, not mispriced ones. These rules add one: the market
  * value from the share price and the reported share count. Each rule is a
- * candidate to be tested on past share returns (mispriced-backtest.ts) before
- * any of them may open an idea. Pure.
+ * candidate, tested on past share returns (mispriced-backtest.ts). Pure.
  */
 
 /** Company size searched, by market value in US dollars. Below it shares barely trade; above it few are overlooked. */

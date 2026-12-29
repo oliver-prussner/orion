@@ -110,7 +110,7 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
         if (!t || t.filedOn < addDays(buy, -TICKER_DAYS)) continue;
         const series = book.find(t.symbol, day);
         const float = lastBy(floats.get(cik), (x) => x.end, buy);
-        const priced = priceCompany({ cik, figures: own, series, on: buy, year: latestCompleteYear(buy), publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null, price: "next" });
+        const priced = priceCompany({ cik, figures: own, series, on: buy, year: latestCompleteYear(buy), publicFloat: float && float.end >= addDays(buy, -TICKER_DAYS) ? float.value : null });
         if (typeof priced === "string") {
           if (priced !== "accounts") dropped[priced] += 1;
           continue;

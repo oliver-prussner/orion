@@ -7,13 +7,13 @@ name: Backtest
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/mispriced.test.ts", "!scripts/backtest/revenue-tags.test.ts", "!scripts/backtest/tag-coverage.test.ts"]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/mispriced.test.ts", "!scripts/backtest/revenue-tags.test.ts", "!scripts/backtest/tag-coverage.test.ts", "!scripts/backtest/search-rehearsal.test.ts"]
   workflow_dispatch:
     inputs:
       part:
-        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about 15 minutes) mispriced (search rules for smaller companies on past share returns, SEC data only, about 15 minutes) or revenue (which SEC revenue tag is the total, and how many companies each tag reaches, five minutes)"
+        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about 15 minutes) mispriced (search rules for smaller companies on past share returns, SEC data only, about 15 minutes) or revenue (which SEC revenue tag is the total, and how many companies each tag reaches, five minutes) or search (tomorrow's search for new companies, start to finish, ten minutes)"
         type: choice
-        options: [prescreen, returns, signals, mispriced, revenue]
+        options: [prescreen, returns, signals, mispriced, revenue, search]
         default: prescreen
 
 permissions:
@@ -60,6 +60,25 @@ jobs:
           RUN_REVENUE_TAGS: "1"
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
         run: npx vitest run scripts/backtest/revenue-tags.test.ts scripts/backtest/tag-coverage.test.ts --reporter=verbose
+
+  search:
+    # The morning search for new companies on real SEC data and an in-memory database. Counts only.
+    name: Search rehearsal
+    if: github.event_name == 'workflow_dispatch' && inputs.part == 'search'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Rehearse the search
+        env:
+          RUN_SEARCH_REHEARSAL: "1"
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: npx vitest run scripts/backtest/search-rehearsal.test.ts --reporter=verbose
 
   returns:
     # Share returns (D-048): paced to the free Tiingo plan, prices kept in memory only (never cached or uploaded: the repository is public).
