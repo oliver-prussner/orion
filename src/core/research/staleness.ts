@@ -80,14 +80,16 @@ function trigger(e: StaleEvent): StaleTrigger | null {
 }
 
 /**
- * The newest results or big announcement after a waiting draft was written, or
- * null. A price move does not count: a draft's values do not depend on the
- * price, and it is accepted at the newest one.
+ * The newest results or big announcement after a piece of work was done, or
+ * null. ollie can agree that announcements up to `agreedThrough` change
+ * nothing (D-068), never results. A price move does not count: values do not
+ * depend on the price, and scores read the newest one.
  */
-export function newsSinceDraft(draftedOn: PlainDate, events: readonly StaleEvent[]): StaleTrigger | null {
+export function newsSince(doneOn: PlainDate, events: readonly StaleEvent[], agreedThrough: PlainDate | null = null): StaleTrigger | null {
+  const readTo = agreedThrough && agreedThrough > doneOn ? agreedThrough : doneOn;
   return events
     .map(trigger)
-    .filter((t): t is StaleTrigger => t !== null && t.on > draftedOn)
+    .filter((t): t is StaleTrigger => t !== null && t.on > (t.kind === "results" ? doneOn : readTo))
     .reduce<StaleTrigger | null>((newest, t) => (newest === null || t.on > newest.on ? t : newest), null);
 }
 

@@ -12,6 +12,7 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
+import { newsAfterValuations } from "@/core/research/opportunity-facts";
 import { loadNewPicks } from "@/core/research/picks";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
@@ -38,6 +39,7 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
   const portfolio = portfolioRepository(db, userId);
   const fxRates = fxRatesRepository(db);
   const vapid = vapidConfigFromEnv();
+  const newsSince = async (id: string, valuedOn: PlainDate, today: PlainDate) => (await newsAfterValuations(db, userId, new Map([[id, valuedOn]]), today)).get(id) ?? null;
   return {
     catalysts: catalystsRepository(db, userId),
     calendar: (today, to, ids) => loadCalendar(db, userId, today, today, to, { securityIds: ids }),
@@ -108,15 +110,15 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
       return new Map([...rows].map(([id, s]) => [id, { id, ticker: s.ticker, name: s.name }]));
     },
     // Base-case value per share from the security's latest published valuation version.
-    async intrinsicValue(securityId) {
+    async intrinsicValue(securityId, runDate) {
       const v = (await valuationsRepository(db, userId).latestIntrinsicValues([securityId])).get(securityId);
-      return v ? { perShare: v.valuePerShare, currency: v.currency, valuationVersionId: v.versionId, valuedOn: v.asOf } : null;
+      return v ? { perShare: v.valuePerShare, currency: v.currency, valuationVersionId: v.versionId, valuedOn: v.asOf, newsSince: await newsSince(securityId, v.asOf, runDate) } : null;
     },
-    async buyBelowValue(securityId) {
+    async buyBelowValue(securityId, runDate) {
       const [expected, policy] = await Promise.all([valuationsRepository(db, userId).latestExpectedReturns([securityId]), investmentPolicyRepository(db, userId).effective()]);
       const e = expected.get(securityId);
       const b = e ? buyBelowFromExpected(e, policy.requiredReturnPercent) : null;
-      return e && b ? { perShare: b.price, currency: b.currency, valuationVersionId: e.versionId, valuedOn: e.asOf } : null;
+      return e && b ? { perShare: b.price, currency: b.currency, valuationVersionId: e.versionId, valuedOn: e.asOf, newsSince: await newsSince(securityId, e.asOf, runDate) } : null;
     },
     portfolio: {
       account: (accountId) => portfolio.getAccount(accountId),

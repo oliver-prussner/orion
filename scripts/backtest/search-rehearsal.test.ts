@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { computeRatios, dateInTimeZone, mergeStatements, qualityMetricInputs, quarterTrends, quarterTurn, STANDARD_LINES } from "@/core/finance";
+import { computeRatios, dateInTimeZone, lastFourQuarters, mergeStatements, qualityMetricInputs, quarterTrends, quarterTurn, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
@@ -115,10 +115,12 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     for (const [why, n] of gaps) console.log(`  gap (${n}) ${why}`);
     for (const [why, n] of roicGaps) console.log(`  return on capital missing in one of the last five years (${n}) ${why}`);
     // Single quarters (D-109): how many each company has, how fresh, and how many fourth quarters could be worked out.
-    const quarters = await Promise.all(found.map(async (id) => ({ stored: await statements.listForSecurity(id, { periodLength: "quarter" }), trends: quarterTrends(mergeStatements(await statements.listForSecurity(id))) })));
+    const quarters = await Promise.all(found.map(async (id) => ({ stored: await statements.listForSecurity(id, { periodLength: "quarter" }), ...(await statements.listForSecurity(id).then((all) => ({ trends: quarterTrends(mergeStatements(all)), lastFour: lastFourQuarters(mergeStatements(all)) }))) })));
     const count = (pred: (q: (typeof quarters)[number]) => boolean) => quarters.filter(pred).length;
     console.log(`  quarters stored per company: ${quarters.map((q) => q.stored.length).sort((a, b) => a - b).join(", ")}; unlabelled ${quarters.flatMap((q) => q.stored).filter((s) => !/^Q\d FY\d{4}$/.test(s.fiscalPeriod)).length} of ${quarters.flatMap((q) => q.stored).length}`);
     console.log(`  newest quarter: growth known ${count((q) => !!q.trends.at(-1)?.revenueGrowth)}, margin change known ${count((q) => !!q.trends.at(-1)?.marginChange)}; fourth quarters worked out ${quarters.flatMap((q) => q.trends).filter((t) => t.derived).length}; turned ${JSON.stringify(quarters.flatMap((q) => quarterTurn(q.trends, day)?.direction ?? []))}`);
+    const change = (key: "revenueChange" | "operatingChange") => quarters.flatMap((q) => q.lastFour?.[key]?.toFixed(2) ?? []).sort((a, b) => Number(a) - Number(b)).join(", ");
+    console.log(`  last four quarters past the full year: ${count((q) => !!q.lastFour)}; sales change ${change("revenueChange")}; operating profit change ${change("operatingChange")}`);
     const odd = quarters.flatMap((q) =>
       q.trends.filter((t, i) => {
         const before = q.trends[i - 1]?.lines.revenue;

@@ -55,9 +55,9 @@ export interface AutomationRunDeps {
   readonly watchlistSecurities: (watchlistId: string) => Promise<string[]>;
   readonly securityLabels: (ids: readonly string[]) => Promise<Map<string, SecurityLabel>>;
   /** Latest published intrinsic value per share, or null (until the valuation store exists, always null). */
-  readonly intrinsicValue: (securityId: string) => Promise<IntrinsicValue | null>;
+  readonly intrinsicValue: (securityId: string, runDate: PlainDate) => Promise<IntrinsicValue | null>;
   /** The buy-below price (D-041) from the latest valuation's expected returns and the policy's required return, shaped as a value. */
-  readonly buyBelowValue: (securityId: string) => Promise<IntrinsicValue | null>;
+  readonly buyBelowValue: (securityId: string, runDate: PlainDate) => Promise<IntrinsicValue | null>;
   /** Data for the daily portfolio summary. */
   readonly portfolio: PortfolioSummaryDeps;
   /** Dates ollie typed in, for the risk signal "results within 7 days". */
@@ -146,7 +146,7 @@ async function evaluate(deps: AutomationRunDeps, rule: AlertRule, ids: readonly 
     if (rule.kind === "price_threshold") {
       results.set(id, safely(() => evaluatePriceThreshold(rule, close)));
     } else {
-      const value = rule.basis === "buy_below" ? await deps.buyBelowValue(id) : await deps.intrinsicValue(id);
+      const value = rule.basis === "buy_below" ? await deps.buyBelowValue(id, runDate) : await deps.intrinsicValue(id, runDate);
       results.set(id, safely(() => evaluateMarginOfSafety(rule, close, value)));
     }
   }

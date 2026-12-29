@@ -124,3 +124,37 @@ export function quarterTurn(trends: readonly QuarterTrend[], day: PlainDate): Qu
   if (change.lt(0) && latest.marginChange.lte(QUARTER_MARGIN_POINTS.neg())) return { direction: "down", latest, previous };
   return null;
 }
+
+export interface LastFourQuarters {
+  readonly periodEnd: PlainDate;
+  readonly currency: string;
+  /** Sums of the four quarters; a line missing from any of them is left out. */
+  readonly lines: Partial<Record<QuarterLine, Decimal>>;
+  readonly year: { readonly fiscalPeriod: string; readonly periodEnd: PlainDate };
+  /** Sales against the last full year, as a fraction. */
+  readonly revenueChange: Decimal | null;
+  /** Operating profit against the last full year, as a fraction; null when that year made none. */
+  readonly operatingChange: Decimal | null;
+}
+
+/**
+ * The last four quarters added up, when they run past the last full year
+ * (D-114). Null when they are the year itself, or when one is missing.
+ */
+export function lastFourQuarters(periods: readonly ReportedPeriod[]): LastFourQuarters | null {
+  const year = periods.filter((p) => p.periodLength === "annual").reduce<ReportedPeriod | null>((a, b) => (a && a.periodEnd >= b.periodEnd ? a : b), null);
+  const four = withFourthQuarters(periods).slice(-4);
+  const last = four.at(-1);
+  if (!year || !last || four.length < 4 || last.periodEnd <= year.periodEnd) return null;
+  // More than a year on, the accounts are missing a year, so the comparison would skip one.
+  if (daysBetween(year.periodEnd, last.periodEnd) > YEAR_GAP[0]) return null;
+  if (four.some((q, i) => q.currency !== year.currency || (i > 0 && !apart(four[i - 1]!.periodEnd, q.periodEnd, QUARTER_GAP)))) return null;
+  const lines: Partial<Record<QuarterLine, Decimal>> = {};
+  for (const code of QUARTER_LINES) {
+    const parts = four.map((q) => q.lines[code]);
+    if (parts.some((v) => v === undefined)) continue;
+    lines[code] = parts.reduce<Decimal>((sum, v) => sum.plus(v!), toDecimal(0));
+  }
+  const change = (code: QuarterLine) => (lines[code] && year.lines[code]?.gt(0) ? lines[code].div(year.lines[code]).minus(1) : null);
+  return { periodEnd: last.periodEnd, currency: last.currency, lines, year: { fiscalPeriod: year.fiscalPeriod, periodEnd: year.periodEnd }, revenueChange: change("revenue"), operatingChange: change("operating_income") };
+}

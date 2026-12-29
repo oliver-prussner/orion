@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FinancialStatement } from "@/core/marketdata";
-import { latestQuarterLine, loadLatestQuarters } from "@/core/research/latest-quarter";
+import { lastFourLine, latestQuarterLine, loadLatestQuarters, profitKept } from "@/core/research/latest-quarter";
 import { createTestDatabase } from "./test-database";
 
 // Made-up companies and figures.
@@ -19,7 +19,7 @@ async function company(ticker: string, quarters: readonly [start: string, end: s
     fiscalPeriod: `Quarter to ${end}`,
     periodStart: plainDate(start),
     periodEnd: plainDate(end),
-    periodLength: "quarter",
+    periodLength: end.endsWith("12-31") ? "annual" : "quarter",
     accountingStandard: "us_gaap",
     currency: "USD",
     unit: toDecimal(1),
@@ -55,5 +55,19 @@ describe("the newest quarter of a found company", () => {
     expect(await line(await company("LQC", before))).toBeNull();
     expect(await line(await company("LQD", [["2026-07-01", "2026-09-30", "118", "11.8"]]))).toBeNull();
     expect(await line(await company("LQE", []))).toBeNull();
+  });
+
+  it("compares its last four quarters with its last full year (D-114)", async () => {
+    // Fourth quarter: 400 - 300 = 100 sales, 40 - 30 = 10 profit. Last four: 100 + 100 + 80 + 80 = 360 and 10 + 10 + 2 + 2 = 24.
+    const year = [["2025-01-01", "2025-03-31", "100", "10"], ...before, ["2025-01-01", "2025-12-31", "400", "40"]] as typeof before;
+    const id = await company("LQF", [...year, ["2026-01-01", "2026-03-31", "100", "10"], ["2026-04-01", "2026-06-30", "80", "2"], ["2026-07-01", "2026-09-30", "80", "2"]]);
+    const loss = await company("LQG", [...year, ["2026-01-01", "2026-03-31", "100", "10"], ["2026-04-01", "2026-06-30", "101", "-20"], ["2026-07-01", "2026-09-30", "100", "-20"]]);
+    const found = await loadLatestQuarters(db, [id, loss], DAY);
+    expect(lastFourLine(found.get(id))).toBe("Its last four quarters against Quarter to 2025-12-31: sales down 10% and operating profit down 40%.");
+    expect(profitKept(found.get(id)).toString()).toBe("0.6");
+    expect(lastFourLine(found.get(loss))).toBe("Its last four quarters against Quarter to 2025-12-31: sales level and an operating loss instead of a profit.");
+    expect(profitKept(found.get(loss)).toString()).toBe("0");
+    expect(lastFourLine(undefined)).toBeNull();
+    expect(profitKept(undefined).toString()).toBe("1");
   });
 });

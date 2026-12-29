@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { currency } from "./currency";
 import { plainDate as d } from "./dates";
 import { toDecimal } from "./decimal";
-import { quarterTrends, quarterTurn, withFourthQuarters } from "./quarters";
+import { lastFourQuarters, quarterTrends, quarterTurn, withFourthQuarters } from "./quarters";
 import type { ReportedPeriod } from "./ratios";
 
 // Made-up company with a December year.
@@ -75,5 +75,28 @@ describe("quarterTrends and quarterTurn", () => {
     expect(quarterTurn(turned, d("2026-10-09"))).toBeNull();
     expect(quarterTurn(turned.filter((q) => q.periodEnd !== "2026-03-31"), d("2026-08-15"))).toBeNull();
     expect(quarterTurn([], d("2026-08-15"))).toBeNull();
+  });
+});
+
+describe("lastFourQuarters (D-114)", () => {
+  const next = [period("quarter", "Q1 FY2026", "2026-03-31", "90", "5"), period("quarter", "Q2 FY2026", "2026-06-30", "81", "1")];
+
+  it("adds up the four quarters that run past the last full year", () => {
+    // 100 + 120 (420 less 300) + 90 + 81 = 391, 6.9% below 420; 10 + 15 + 5 + 1 = 31 against 45.
+    const four = lastFourQuarters([...year2025, ...next])!;
+    expect(four).toMatchObject({ periodEnd: "2026-06-30", year: { fiscalPeriod: "FY2025" } });
+    expect([four.lines.revenue, four.lines.operating_income, four.revenueChange?.toFixed(4), four.operatingChange?.toFixed(4)].map(String)).toEqual(["391", "31", "-0.0690", "-0.3111"]);
+    expect(four.lines.net_income).toBeUndefined();
+  });
+
+  it("is null when they are the year itself, one is missing, or a year of accounts is", () => {
+    expect(lastFourQuarters(year2025)).toBeNull();
+    expect(lastFourQuarters([...year2025, next[1]!])).toBeNull();
+    expect(lastFourQuarters([...year2025, ...next, period("quarter", "Q3 FY2026", "2026-09-30", "80", "1"), period("quarter", "Q4 FY2026", "2026-12-31", "80", "1")])).toBeNull();
+  });
+
+  it("gives no profit change against a year that made none", () => {
+    const lossYear = [...year2025.slice(0, 3), period("annual", "FY2025", "2025-12-31", "420", "-5")];
+    expect(lastFourQuarters([...lossYear, ...next])).toMatchObject({ operatingChange: null });
   });
 });
