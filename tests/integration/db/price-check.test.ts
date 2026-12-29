@@ -2,6 +2,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { plainDate, toDecimal } from "@/core/finance";
 import type { FinancialStatement } from "@/core/marketdata";
@@ -48,6 +49,35 @@ describe("price check on found companies", () => {
     const recorded = await company("PCC");
     await corporateActionsRepository(db).upsert(recorded, [{ type: "split", exDate: plainDate("2026-06-01"), from: toDecimal(1), to: toDecimal(2) }], at);
     expect(await line(recorded)).toContain("split since");
+  });
+
+  it("turns an Australian price into the currency of a report copied from the company, and leaves other shares alone", async () => {
+    const foreign = async (ticker: string, exchange: string, price: "AUD" | "USD", provider: "company-report" | "sec-edgar") => {
+      const row = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $1 || ' Ltd (made-up)', 'stock', $3 from exchanges where code = $2 returning id`, [ticker, exchange, price]);
+      const id = row.rows[0]!.id;
+      const bar = (date: string, close: string) => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: toDecimal(close), volume: null, currency: price });
+      await pricesRepository(db).upsert(id, [bar("2026-01-02", "40"), bar("2026-12-30", "40")], at);
+      const line = (code: string, value: string) => ({ label: code, code, value: toDecimal(value) });
+      const base = { fiscalPeriod: "FY2025", periodStart: plainDate("2025-01-01"), accountingStandard: "ifrs" as const, periodEnd: plainDate("2025-12-31"), periodLength: "annual" as const, currency: "NZD" as const, unit: toDecimal(1) };
+      await financialStatementsRepository(db).upsert(
+        id,
+        [
+          { ...base, type: "income", lineItems: [line("net_income", "100"), line("diluted_shares", "50")] },
+          { ...base, type: "cash_flow", lineItems: [line("operating_cash_flow", "150"), line("capital_expenditure", "30")] },
+        ],
+        { ...at, provider },
+      );
+      return id;
+    };
+    const own = await foreign("PCF", "ASX", "AUD", "company-report");
+    const rate = (date: string) => fxRatesRepository(db).upsert([{ base: "AUD", quote: "NZD", date: plainDate(date), rate: toDecimal("1.25") }], at);
+    await rate("2026-12-01");
+    expect(await line(own)).toContain("no recent exchange rate from AUD to NZD");
+    await rate("2026-12-29");
+    // A$40 at 1.25 = NZ$50; x 50 shares = 2,500: 25 times 100, and 120 is 4.8% of it.
+    expect(await line(own)).toBe("Priced at 25 times its FY2025 profit, and it made 4.8% of its price in spare cash.");
+    expect(await line(await foreign("PCG", "ASX", "AUD", "sec-edgar"))).toContain("one traded share may not equal one share");
+    expect(await line(await foreign("PCH", "NYSE", "USD", "sec-edgar"))).toContain("one traded share may not equal one share");
   });
 
   it("says what is still missing", async () => {
