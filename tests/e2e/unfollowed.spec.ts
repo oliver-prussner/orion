@@ -61,6 +61,14 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(page.getByRole("list", { name: "Scores" })).toContainText(/\d{2} of 100/);
   await expect(page.getByRole("link", { name: /Check what Claude prepared/ })).toHaveAttribute("href", "/research/waiting");
 
+  // Today and Discover lead to the same finds.
+  const companyUrl = page.url();
+  await page.goto("/");
+  await expect(page.getByRole("region", { name: "Orion's picks" })).toContainText("Best new finds");
+  await page.goto("/research/discover");
+  await expect(page.getByRole("link", { name: /Claude researched/ })).toHaveAttribute("href", "/research#not-on-your-watchlist");
+  await page.goto(companyUrl);
+
   const tabs = page.getByRole("navigation", { name: "Parts of this company" });
   await tabs.getByRole("link", { name: "Value" }).click();
   await expect(page.getByRole("region", { name: "What it is worth" })).toContainText("$17.31");
@@ -71,4 +79,12 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(scored).toContainText("Claude's judgement: Made-up.");
   await expect(page.getByRole("region", { name: "What's missing" })).toContainText("That becomes 85% once everything ready is saved.");
   expect((await (await axeBuilder(page)).analyze()).violations).toEqual([]);
+
+  // One press puts it on a watchlist, and it moves out of the section.
+  await tabs.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("button", { name: "Add to watchlist" }).click();
+  await expect(page.getByRole("form", { name: "Add to a watchlist" }).getByRole("status")).toHaveText("Added.");
+  await page.goto("/research");
+  await expect(page.getByRole("list", { name: "Your companies" }).getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  await expect(section.getByRole("link", { name: new RegExp(name) })).toHaveCount(0);
 });

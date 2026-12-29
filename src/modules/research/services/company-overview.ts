@@ -32,11 +32,3 @@ export function opening(text: string, sentences = 2): string {
   const plain = text.replace(/\s*\[C\d{1,4}\]/g, "").replace(/\s+/g, " ").trim();
   return plain.split(/(?<=[.!?])\s+(?=[A-Z])/).slice(0, sentences).join(" ");
 }
-
-/** Highest opportunity score first; companies without one keep their order, after the rest. */
-export function orderByOpportunity<T>(items: readonly T[], score: (item: T) => Decimal | null): T[] {
-  return items
-    .map((item, i) => ({ item, i, k: score(item) }))
-    .sort((a, b) => (a.k && b.k ? b.k.comparedTo(a.k) || a.i - b.i : a.k ? -1 : b.k ? 1 : a.i - b.i))
-    .map((x) => x.item);
-}

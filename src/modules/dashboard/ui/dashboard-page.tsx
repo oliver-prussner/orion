@@ -305,6 +305,7 @@ function Picks({ data }: { data: DashboardData }) {
             ? `No picks yet. ${data.waitingScores} proposed ${data.waitingScores === 1 ? "score is" : "scores are"} waiting for you, and Orion picks from the ones you save.`
             : "No picks yet. Orion picks the best companies once some have scores."}
         </Empty>
+        <NewFinds finds={data.newFinds} />
       </Section>
     );
   }
@@ -351,6 +352,7 @@ function Picks({ data }: { data: DashboardData }) {
           ))}
         </ol>
       )}
+      <NewFinds finds={data.newFinds} />
       <details className="mt-2">
         <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">How the scores look and past picks did</summary>
         <div className="card p-4">
@@ -382,6 +384,21 @@ function Picks({ data }: { data: DashboardData }) {
         </div>
       </details>
     </Section>
+  );
+}
+
+/** The best new finds, which cannot be picks until ollie accepts their drafts. */
+function NewFinds({ finds }: { finds: DashboardData["newFinds"] }) {
+  if (finds.length === 0) return null;
+  return (
+    <div className="mt-3">
+      <p className="mb-2.5 text-sm text-muted">Best new finds. A draft score counts, and can become a pick, once you accept it.</p>
+      <List label="Best new finds">
+        {finds.map((c) => (
+          <LinkRow key={c.id} href={companyHref(c.id)} title={c.name} detail={c.sector ? `${c.code} · ${c.sector}` : c.code} right={c.score!.total!.toFixed(0)} rightDetail="Draft score" />
+        ))}
+      </List>
+    </div>
   );
 }
 

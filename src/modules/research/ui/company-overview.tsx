@@ -1,3 +1,4 @@
+import { WatchCompany } from "./watch-form";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import Link from "next/link";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
@@ -176,6 +177,7 @@ export async function CompanyOverview({
 
       </>
       <>
+      <WatchCompany db={db} userId={userId} securityId={securityId} />
       <Section
         title="Latest news"
         action={
