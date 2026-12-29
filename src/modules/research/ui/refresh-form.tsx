@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { refreshAction, type TemplateState } from "./actions";
 
 const INITIAL: TemplateState = { status: "idle", message: "" };
 
 /** Refreshing published research (issue #106): instructions for a new Claude session, then import as a new draft. */
 export function RefreshForm({ versionId }: { versionId: string }) {
-  const [state, action, pending] = useActionState(refreshAction, INITIAL);
+  const [state, action, pending] = useSafeAction(refreshAction, INITIAL);
   const [copied, setCopied] = useState(false);
 
   async function copy() {

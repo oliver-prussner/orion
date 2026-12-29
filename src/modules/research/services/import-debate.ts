@@ -35,7 +35,7 @@ export async function importDebateFile(
   bearCase: BearCaseView,
   security: { id: string; ticker: string; exchangeCode: string },
 ): Promise<{ debate: DebateRow; warnings: string[] }> {
-  if (bearCase.bearCase.status !== "published") throw new ResearchImportError("Publish the bear case before importing a debate on it.");
+  if (bearCase.bearCase.status !== "published") throw new ResearchImportError("Accept the bear case before importing a debate on it.");
   if (bearCase.bearCase.securityId !== security.id) throw new ResearchImportError("That bear case is about another company.");
   const { file, warnings } = checkDebateFile(raw, bearCase, security);
   const fileSha256 = await sha256Hex(raw);

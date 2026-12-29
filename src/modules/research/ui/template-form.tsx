@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { useState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { PLAYBOOKS } from "@/core/research/playbooks";
 import { templateAction, type TemplateState } from "./actions";
 
@@ -8,7 +10,7 @@ const INITIAL: TemplateState = { status: "idle", message: "" };
 
 /** Step 1: build the instructions to paste into a Claude session (D-018). */
 export function TemplateForm() {
-  const [state, action, pending] = useActionState(templateAction, INITIAL);
+  const { state, pending, form } = useKeptForm(templateAction, INITIAL, { clear: false });
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -19,7 +21,7 @@ export function TemplateForm() {
 
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="fields" onSubmit={() => setCopied(false)}>
+      <form {...form} className="fields" onSubmit={(e) => (setCopied(false), form.onSubmit(e))}>
         <label className="flex flex-col gap-1 text-sm">
           Exchange
           <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
@@ -30,7 +32,7 @@ export function TemplateForm() {
         </label>
         <label className="flex flex-col gap-1 text-sm">
           Code
-          <input name="code" required maxLength={10} placeholder="WA1" className="w-24 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
+          <input name="code" {...codeKeys} required maxLength={10} placeholder="WA1" className="w-24 rounded border border-border bg-transparent px-2 py-1.5 uppercase" />
         </label>
         <label className="flex flex-col gap-1 text-sm wide">
           Company name

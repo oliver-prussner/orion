@@ -77,7 +77,7 @@ export function thesisDraftsRepository(db: Database, userId: string) {
       const checked = PillarsSchema.safeParse(input.pillars.map((p) => ({ ...p, indicators: p.indicators.map((i) => ({ ...i, key: randomUUID() })) })));
       if (!checked.success) throw new ThesisDraftError(checked.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join(" "));
       const research = (await researchRepository(db, userId).statusBySecurity([input.securityId], today)).get(input.securityId);
-      if (research?.status !== "published" && research?.status !== "review_due") throw new ThesisDraftError("This company has no published research for a thesis to rest on. Research it first.");
+      if (research?.status !== "published" && research?.status !== "review_due") throw new ThesisDraftError("This company has no accepted research for a thesis to rest on. Research it first.");
       return db.transaction(async (tx) => {
         const replaced = await tx
           .update(thesisDrafts)

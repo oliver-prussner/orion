@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { decideLinkDraftAction, endRelationshipAction, type RelationshipState } from "./relationship-actions";
 
 const INITIAL: RelationshipState = { status: "idle", message: "" };
 
 /** Ends a link that no longer holds, keeping it in the history. */
 export function EndRelationshipForm({ securityId, relationshipId, today }: { securityId: string; relationshipId: string; today: string }) {
-  const [state, action, pending] = useActionState(endRelationshipAction, INITIAL);
+  const [state, action, pending] = useSafeAction(endRelationshipAction, INITIAL);
   return (
     <form action={action} aria-label="End this link" className="flex items-center gap-2 text-xs">
       <input type="hidden" name="securityId" value={securityId} />
@@ -26,7 +26,7 @@ export function EndRelationshipForm({ securityId, relationshipId, today }: { sec
 
 /** Accept or discard buttons for one proposed link. */
 export function LinkDraftDecision({ securityId, draftId }: { securityId: string; draftId: string }) {
-  const [state, action, pending] = useActionState(decideLinkDraftAction, INITIAL);
+  const [state, action, pending] = useSafeAction(decideLinkDraftAction, INITIAL);
   return (
     <form action={action} aria-label="Decide on this proposed link" className="flex items-center gap-3 text-xs">
       <input type="hidden" name="securityId" value={securityId} />

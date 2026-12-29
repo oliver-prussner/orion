@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { setBenchmarkAction, type FormState } from "./actions";
 
 const INITIAL: FormState = { status: "idle", message: "" };
@@ -8,13 +9,13 @@ const input = "rounded border border-border bg-transparent px-2 py-1.5";
 
 /** Chooses the security the account's risk is compared with. */
 export function BenchmarkForm({ accountId, current }: { accountId: string; current: string | null }) {
-  const [state, action, pending] = useActionState(setBenchmarkAction, INITIAL);
+  const { state, pending, form } = useKeptForm(setBenchmarkAction, INITIAL);
   return (
-    <form action={action} className="flex flex-wrap items-end gap-3">
+    <form {...form} className="flex flex-wrap items-end gap-3">
       <input type="hidden" name="accountId" value={accountId} />
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark code
-        <input name="code" maxLength={6} defaultValue={current ?? ""} placeholder="e.g. IOZ" className={input} />
+        <input name="code" {...codeKeys} maxLength={6} defaultValue={current ?? ""} placeholder="e.g. IOZ" className={input} />
       </label>
       <label className="flex flex-col gap-1 text-sm max-sm:w-full">
         Benchmark name

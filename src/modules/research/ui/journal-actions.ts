@@ -76,7 +76,7 @@ async function run<T>(schema: z.ZodType<T>, form: FormData, save: (userId: strin
     await save(user.id, parsed.data);
   } catch (error) {
     console.error(error);
-    return { status: "error", message: "That could not be saved. Theses and decisions can only rely on published research on this company." };
+    return { status: "error", message: "That could not be saved. Theses and decisions can only rely on research about this company that you have accepted." };
   }
   revalidatePath("/research", "layout");
   return { status: "ok", message: done };

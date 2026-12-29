@@ -194,7 +194,7 @@ describe("running automations", () => {
     await price(ccc, "2026-12-14", "12.00");
     let out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-14") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 0 });
-    expect(JSON.stringify((await repo().listRuns(a.id))[0]!.results)).toContain("No published valuation yet.");
+    expect(JSON.stringify((await repo().listRuns(a.id))[0]!.results)).toContain("No accepted valuation yet.");
 
     // Example inputs give a base-case value of AUD 17.309091 per share.
     const version = await valuationsRepository(db, ALICE).saveVersion({

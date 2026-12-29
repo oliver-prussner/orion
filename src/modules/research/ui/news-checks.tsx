@@ -1,13 +1,13 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { decideNewsCheckAction, type NewsCheckState } from "./news-check-actions";
 
 const INITIAL: NewsCheckState = { status: "idle", message: "" };
 
 /** Claude's note that the news changes nothing, under a company on the re-research list. */
 export function NewsCheckNote({ id, code, note, sourceUrl, coversThrough }: { id: string; code: string; note: string; sourceUrl: string; coversThrough: string }) {
-  const [state, action, pending] = useActionState(decideNewsCheckAction, INITIAL);
+  const [state, action, pending] = useSafeAction(decideNewsCheckAction, INITIAL);
   return (
     <div className="pb-3.5 text-[0.9375rem]">
       <p>

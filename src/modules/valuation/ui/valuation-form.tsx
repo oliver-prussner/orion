@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import { SCENARIO_LABELS, YEARLY_FIELDS } from "../services/form-fields";
 import { saveValuationAction, type ValuationFormState } from "./actions";
 import { Area, Choice, Field, Fields, RiskTier, SaveVersion, UNIT_OPTIONS, type FormValues } from "./form-parts";
@@ -17,11 +17,11 @@ export function ValuationForm(props: {
   draftId?: string;
 }) {
   const initial: ValuationFormState = { status: "idle", message: "" };
-  const [state, action, pending] = useActionState(saveValuationAction, initial);
+  const { state, pending, form } = useKeptForm(saveValuationAction, initial, { clear: false });
   const values = state.values ?? { ...props.defaults, asOf: props.asOf };
 
   return (
-    <form key={JSON.stringify(state)} action={action} className="flex flex-col gap-8">
+    <form {...form} className="flex flex-col gap-8">
       <input type="hidden" name="securityId" value={props.securityId} />
       <input type="hidden" name="dataSnapshot" value={props.dataSnapshot} />
       {props.draftId && <input type="hidden" name="draftId" value={props.draftId} />}

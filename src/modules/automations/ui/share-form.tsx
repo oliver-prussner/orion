@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
+import { codeKeys } from "@/lib/ui/code-keys";
+import { useKeptForm } from "@/lib/ui/kept-form";
 import type { FormState } from "./actions";
 import { shareLinkAction } from "./event-actions";
 
@@ -10,13 +11,13 @@ const label = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 
 /** Form for a link shared into Orion (issue #199). Prefilled from what the other app sent. */
 export function ShareForm({ title, url, today }: { title: string; url: string; today: string }) {
-  const [state, action, pending] = useActionState(shareLinkAction, INITIAL);
+  const { state, pending, form } = useKeptForm(shareLinkAction, INITIAL);
   return (
-    <form action={action} className="card flex flex-col gap-4 p-4" aria-label="Save a shared link">
+    <form {...form} className="card flex flex-col gap-4 p-4" aria-label="Save a shared link">
       <div className="grid grid-cols-2 gap-3">
         <label className={label}>
           Code
-          <input name="code" required maxLength={8} autoComplete="off" autoCapitalize="characters" placeholder="e.g. BHP" className={`${input} uppercase`} />
+          <input name="code" {...codeKeys} required maxLength={8} placeholder="e.g. BHP" className={`${input} uppercase`} />
         </label>
         <label className={label}>
           Exchange

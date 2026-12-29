@@ -11,11 +11,11 @@ describe("coverageTier", () => {
 
   it("monitors a held or watched security and says what full coverage needs", () => {
     expect(coverageTier({ ...none, held: true, publishedResearch: true })).toEqual({ tier: "monitored", missing: ["a valuation"] });
-    expect(coverageTier({ ...none, watched: true }).missing).toEqual(["published research", "a valuation"]);
+    expect(coverageTier({ ...none, watched: true }).missing).toEqual(["accepted research", "a valuation"]);
   });
 
   it("leaves everything else in the universe", () => {
-    expect(coverageTier({ ...none, valued: true })).toEqual({ tier: "universe", missing: ["a place on a watchlist", "published research"] });
+    expect(coverageTier({ ...none, valued: true })).toEqual({ tier: "universe", missing: ["a place on a watchlist", "accepted research"] });
   });
 });
 

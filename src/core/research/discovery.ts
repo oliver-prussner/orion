@@ -18,8 +18,8 @@ import { toDecimal, type Decimal } from "@/core/finance";
 export type CoverageTier = "covered" | "monitored" | "universe";
 
 export const COVERAGE_TIERS: readonly { tier: CoverageTier; label: string; meaning: string }[] = [
-  { tier: "covered", label: "Covered", meaning: "Published research and a valuation." },
-  { tier: "monitored", label: "Monitored", meaning: "Held or on a watchlist, without both published research and a valuation." },
+  { tier: "covered", label: "Covered", meaning: "Accepted research and a valuation." },
+  { tier: "monitored", label: "Monitored", meaning: "Held or on a watchlist, without both accepted research and a valuation." },
   { tier: "universe", label: "Universe", meaning: "Known to Orion, not held, watched or researched." },
 ];
 
@@ -38,7 +38,7 @@ export interface Coverage {
 }
 
 export function coverageTier(facts: CoverageFacts): Coverage {
-  const missing = [...(facts.publishedResearch ? [] : ["published research"]), ...(facts.valued ? [] : ["a valuation"])];
+  const missing = [...(facts.publishedResearch ? [] : ["accepted research"]), ...(facts.valued ? [] : ["a valuation"])];
   if (missing.length === 0) return { tier: "covered", missing };
   if (facts.held || facts.watched) return { tier: "monitored", missing };
   return { tier: "universe", missing: ["a place on a watchlist", ...missing] };
