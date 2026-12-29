@@ -236,7 +236,7 @@ function VersionView({
         </section>
       ))}
 
-      <AnalystSection analyst={version.analyst} versionId={version.id} calendarTitles={calendarTitles} />
+      <AnalystSection analyst={version.analyst} versionId={version.id} published={version.status === "published"} calendarTitles={calendarTitles} />
 
       <Section title="Evidence" id="evidence">
         <div className="flex flex-col gap-3">

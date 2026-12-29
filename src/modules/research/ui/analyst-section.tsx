@@ -18,7 +18,7 @@ const Ref = ({ refs }: { refs: readonly (string | undefined)[] }) => {
 };
 
 /** The structured analyst fields of a research version (issue #248), or nothing when the file had none. */
-export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst: unknown; versionId: string; calendarTitles: ReadonlySet<string> }) {
+export function AnalystSection({ analyst, versionId, published, calendarTitles }: { analyst: unknown; published: boolean; versionId: string; calendarTitles: ReadonlySet<string> }) {
   const parsed = AnalystFieldsSchema.safeParse(analyst);
   if (!parsed.success) return null;
   const a: AnalystFields = parsed.data;
@@ -66,6 +66,8 @@ export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst
                   </p>
                   {calendarTitles.has(`${c.date} ${c.description}`) ? (
                     <span className="text-[0.84375rem] text-positive">In the catalyst calendar</span>
+                  ) : published ? (
+                    <span className="text-[0.84375rem] text-muted">On your calendar while this is your latest accepted report</span>
                   ) : (
                     <form action={addAnalystCatalystAction}>
                       <input type="hidden" name="versionId" value={versionId} />

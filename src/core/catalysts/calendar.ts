@@ -19,6 +19,9 @@ import type { ThesisPillar } from "@/core/theses/structure";
  *   Otherwise it is the latest date the rules allow. These are always expected
  *   dates, never confirmed.
  * - Ex-dividend and payment dates the price provider has published (confirmed).
+ * - Dates in the newest report ollie accepted, such as a trial result or a
+ *   court date (D-138). A results date the company has announced replaces the
+ *   expected one, and one the research worked out replaces a bare legal deadline.
  * - Dates ollie typed in (catalyst_events), which win over an expected date of
  *   the same kind within a month.
  * - Market-wide: RBA cash rate decisions (the RBA's published schedule) and
@@ -58,6 +61,8 @@ export interface CalendarEntry {
   readonly sourceUrl: string | null;
   /** True for a date ollie typed in. */
   readonly manual: boolean;
+  /** True when an expected date is only the last day the rules allow. */
+  readonly atDeadline?: boolean;
   /** Thesis pillars to watch on the day, with why (empty when none apply). */
   readonly watch: readonly string[];
 }
@@ -218,6 +223,7 @@ export function expectedCompanyDates(c: CompanyInput, from: PlainDate, to: Plain
         sourceDescription: `${basis}.${assumed}`,
         sourceUrl: null,
         manual: false,
+        ...(date === deadline ? { atDeadline: true } : {}),
         watch: watchFor(kind, c.pillars),
       });
     }
@@ -308,7 +314,28 @@ const REPLACES: Record<ManualCatalyst["kind"], readonly CalendarKind[]> = {
   other: [],
 };
 
+/** A dated event in the newest report ollie accepted (AnalystFields catalysts). */
+export interface ResearchDate {
+  readonly securityId: string;
+  readonly ticker: string;
+  readonly date: PlainDate;
+  readonly confirmed: boolean;
+  readonly description: string;
+  readonly whatToWatch?: string;
+  /** The day the report reflects. */
+  readonly asOf: PlainDate;
+}
+
+const REPORTS_RESULTS = /\bresults?\b/i;
+/** "Results of a trial" move a share too, but are not the company's accounts. */
+const NOT_ACCOUNTS = /\b(trial|study|drill|assay|vote|review|appeal|auction|tender)/i;
+const isResults = (r: ResearchDate) => REPORTS_RESULTS.test(r.description) && !NOT_ACCOUNTS.test(r.description);
+/** The research format gives the first of the month when only the month is known. */
+const onlyMonthKnown = (r: ResearchDate) => !r.confirmed && r.date.endsWith("-01");
+
 export interface CalendarInput {
+  /** Dates from accepted research. */
+  readonly research?: readonly ResearchDate[];
   readonly from: PlainDate;
   readonly to: PlainDate;
   readonly companies: readonly CompanyInput[];
@@ -326,12 +353,35 @@ export function buildCalendar(input: CalendarInput): CalendarEntry[] {
     .map((m) => ({ ...m, manual: true, watch: watchFor(m.kind, pillars.get(m.securityId) ?? []) }));
   const replaced = (e: CalendarEntry) =>
     input.manual.some((m) => m.securityId === e.securityId && REPLACES[m.kind].includes(e.kind) && Math.abs(new Date(`${m.eventDate}T00:00:00Z`).getTime() - new Date(`${e.eventDate}T00:00:00Z`).getTime()) <= REPLACE_WINDOW_DAYS * 86_400_000);
+  const days = (a: PlainDate, b: PlainDate) => Math.abs(new Date(`${a}T00:00:00Z`).getTime() - new Date(`${b}T00:00:00Z`).getTime()) / 86_400_000;
+  // Reports are expected in the ordinary way when research only knows the month.
+  const research = (input.research ?? []).filter((r) => !(isResults(r) && onlyMonthKnown(r)));
+  const REPORT_KINDS = REPLACES.results;
+  const betterKnown = (e: CalendarEntry) => REPORT_KINDS.includes(e.kind) && research.some((r) => r.securityId === e.securityId && isResults(r) && days(r.date, e.eventDate) <= REPLACE_WINDOW_DAYS && (r.confirmed || e.atDeadline === true));
   const generated = [
     ...input.companies.flatMap((c) => expectedCompanyDates(c, input.from, input.to)),
     ...dividendDates(input.dividends, pillars, input.from, input.to),
     ...(input.market ? marketDates(input.from, input.to) : []),
-  ].filter((e) => !replaced(e));
-  return [...manual, ...generated].sort((a, b) => (a.eventDate < b.eventDate ? -1 : a.eventDate > b.eventDate ? 1 : Number(a.ticker === null) - Number(b.ticker === null) || (a.ticker ?? "").localeCompare(b.ticker ?? "") || a.id.localeCompare(b.id)));
+  ].filter((e) => !replaced(e) && !betterKnown(e));
+  const fromResearch: CalendarEntry[] = research
+    .filter((r) => r.date >= input.from && r.date <= input.to)
+    .filter((r) => !input.manual.some((m) => m.securityId === r.securityId && m.eventDate === r.date && m.title === r.description))
+    .map((r) => ({
+      id: `research:${r.securityId}:${r.date}:${r.description.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60)}`,
+      securityId: r.securityId,
+      ticker: r.ticker,
+      kind: isResults(r) ? ("results" as const) : ("other" as const),
+      eventDate: r.date,
+      confirmed: r.confirmed,
+      title: r.confirmed || /expected|likely|estimate/i.test(r.description) ? r.description : `${r.description} (expected)`,
+      sourceDescription: `Your accepted research of ${fmt(r.asOf)}${onlyMonthKnown(r) ? "; the day may not be known, only the month" : ""}`,
+      sourceUrl: null,
+      manual: false,
+      watch: [...(r.whatToWatch ? [r.whatToWatch] : []), ...watchFor(isResults(r) ? "results" : "other", pillars.get(r.securityId) ?? [])],
+    }))
+    // Last year's pattern stands unless the company has announced the day; a typed-in date always does.
+    .filter((e) => !replaced(e) && !(e.kind === "results" && !e.confirmed && generated.some((g) => g.securityId === e.securityId && REPORT_KINDS.includes(g.kind) && days(g.eventDate, e.eventDate) <= REPLACE_WINDOW_DAYS)));
+  return [...manual, ...generated, ...fromResearch].sort((a, b) => (a.eventDate < b.eventDate ? -1 : a.eventDate > b.eventDate ? 1 : Number(a.ticker === null) - Number(b.ticker === null) || (a.ticker ?? "").localeCompare(b.ticker ?? "") || a.id.localeCompare(b.id)));
 }
 
 const FULL_YEAR = /appendix\s*4e|full[- ]year (results|report|financial)|annual results|preliminary final/i;

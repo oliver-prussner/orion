@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The dates in a report you have accepted (court dates, trial results, announced results days) go on Coming up, reminders and the briefing by themselves, instead of one press each (D-138).
 - 2026-12-29 Waiting notes say "no price from the 10 days up to 30 Dec 2026" instead of "no stored close", with no doubled full stop; the watchlist's order links, names on the waiting screen and "See the decision" are easier to hit with a thumb.
 - 2026-12-29 Claude sees a company's coming results, meetings and dividend dates beside its figures (`get_company_figures`, `comingDates`), marked expected or confirmed, for forecasts and scores.
 - 2026-12-29 Coming up shows when a US company is expected to announce results, not the legal deadline weeks later, and expects every company on the same weekday as last year (D-137, `sec-report-dates.ts`).

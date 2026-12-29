@@ -1,5 +1,7 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { loadCalendar } from "@/core/catalysts/load";
+import { plainDate } from "@/core/finance";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -115,7 +117,13 @@ describe("publishing and immutability", () => {
     const reports = await repo.listReports();
     const egx = reports.find((r) => r.security.ticker === "EGX")!;
     const first = egx.versions.find((v) => v.versionNumber === 1)!;
+    const { security } = (await repo.getVersion(first.id))!;
+    const coming = (userId: string) => loadCalendar(db, userId, plainDate("2026-12-20"), plainDate("2027-03-01"), plainDate("2027-03-01"), { securityIds: [security.id] });
+    // A draft's dates stay off the calendar until ollie accepts it (D-138).
+    expect(await coming(ALICE)).toEqual([]);
     const published = await repo.publish(first.id, { reviewDueOn: "2027-06-30", now: new Date("2026-12-16T09:00:00Z") });
+    expect(await coming(ALICE)).toMatchObject([{ kind: "other", eventDate: "2027-03-01", confirmed: false, manual: false, sourceDescription: expect.stringMatching(/^Your accepted research of/) }]);
+    expect(await coming(BOB)).toEqual([]);
     expect(published).toMatchObject({ status: "published", reviewDueOn: "2027-06-30", changeSummary: null });
     await expect(repo.publish(first.id, {})).rejects.toThrow("already accepted");
 
