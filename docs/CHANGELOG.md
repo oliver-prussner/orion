@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Claude sees a company's coming results, meetings and dividend dates beside its figures (`get_company_figures`, `comingDates`), marked expected or confirmed, for forecasts and scores.
 - 2026-12-29 Coming up shows when a US company is expected to announce results, not the legal deadline weeks later, and expects every company on the same weekday as last year (D-137, `sec-report-dates.ts`).
 - 2026-12-29 Each morning Orion looks for other companies' US filings that name a company you hold or watch, ASX companies included, and lists who named it and their words under "What changed" (`find-filing-mentions`, D-136). No signal or alert comes from it.
 - 2026-12-29 Screens hold together with Safari's text size at 150%: evidence labels and claim buttons wrap instead of pushing reports and bear cases sideways, the big figure stays inside its card, a loss keeps its minus sign on the same line, and the right side of a row moves underneath when the name beside it would be squeezed.
