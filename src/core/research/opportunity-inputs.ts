@@ -37,7 +37,7 @@ export interface OpportunityValuation {
 
 export interface OpportunityFactsInput {
   readonly valuation: OpportunityValuation | null;
-  readonly latestClose: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string } | null;
+  readonly latestClose: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string; readonly assumed?: boolean } | null;
   /** Recent closes in the valuation's currency, any order; only the newest 200 by date are used. */
   readonly closes: readonly { readonly date: PlainDate; readonly close: Decimal }[];
   readonly requiredReturnPercent: Decimal | null;

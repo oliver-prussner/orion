@@ -20,6 +20,8 @@ export interface NewCompany {
   readonly security: string;
   readonly name: string;
   readonly stage: IdeaStage | null;
+  /** Orion's own search found it, rather than a signal or ollie's note. */
+  readonly foundByOrion: boolean;
   readonly why: string;
   readonly foundOn: string;
   readonly evidence: DiscoveryEvidence;
@@ -39,6 +41,7 @@ export interface CaseDrafts {
 /**
  * Companies Orion found or ollie noted as ideas that are not decided yet: the
  * discovery candidates in rank order, then the other open ideas, newest first.
+ * Those ollie asked to have researched next come before both.
  */
 export async function loadNewCompanies(db: Database, userId: string, now: Date): Promise<NewCompany[]> {
   const ideas = ideasRepository(db, userId);
@@ -50,7 +53,9 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
   };
   for (const s of foundByOrion(signals, now)) add(s.securityId, s.summary, s.createdAt);
   for (const s of pipeline) add(s.securityId, s.reason, s.createdAt);
-  const ids = [...open.keys()];
+  const discovered = new Set(foundByOrion(signals, now).map((s) => s.securityId));
+  const asked = (id: string) => (steps.get(id)?.stage === "triaged" ? 0 : 1);
+  const ids = [...open.keys()].sort((a, b) => asked(a) - asked(b));
   if (ids.length === 0) return [];
 
   const today = dateInTimeZone(now, "Australia/Sydney");
@@ -85,6 +90,6 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
       qualityScore: draftIds.qualityScore !== null,
       opportunityScore: draftIds.opportunityScore !== null,
     }, { quality: Boolean(runs.get(id)?.quality), opportunity: Boolean(runs.get(id)?.opportunity) });
-    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage: steps.get(id)?.stage ?? null, why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next, draftIds }];
+    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage: steps.get(id)?.stage ?? null, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next, draftIds }];
   });
 }

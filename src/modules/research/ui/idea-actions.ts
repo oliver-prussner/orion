@@ -3,9 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { ideasRepository } from "@/core/db/repositories/ideas";
-import { plainDate } from "@/core/finance";
+import { dateInTimeZone, plainDate } from "@/core/finance";
 import { IDEA_CARD_FIELDS, IdeaCardAnswersSchema, type IdeaCardAnswers } from "@/core/research/idea-card";
-import { IDEA_STAGES } from "@/core/research/ideas";
+import { IDEA_CHOICES, IDEA_STAGES, type IdeaChoice } from "@/core/research/ideas";
 import type { JournalState } from "./journal-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -29,6 +29,26 @@ export async function addIdeaStepAction(_prev: JournalState, form: FormData): Pr
     const saved = await ideasRepository(db, user.id).addStep(securityId, { ...step, occurredOn: plainDate(occurredOn) });
     revalidatePath("/research", "layout");
     return { status: "ok", message: `Recorded: ${saved.stage}.` };
+  } catch (error) {
+    if (error instanceof Error && error.name === "IdeaStepError") return { status: "error", message: error.message };
+    console.error(error);
+    return { status: "error", message: "That could not be saved." };
+  }
+}
+
+const IdeaChoiceInput = z.object({ securityId: z.uuid(), choice: z.enum(Object.keys(IDEA_CHOICES) as [IdeaChoice, ...IdeaChoice[]]) });
+
+/** "Research next" or "Not for me" on a company Orion found: one press, recorded as a pipeline step. */
+export async function chooseIdeaAction(_prev: JournalState, form: FormData): Promise<JournalState> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const parsed = IdeaChoiceInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return { status: "error", message: "That could not be saved." };
+  try {
+    await ideasRepository(ctx.db, ctx.user.id).addStep(parsed.data.securityId, { ...IDEA_CHOICES[parsed.data.choice], occurredOn: dateInTimeZone(new Date(), "Australia/Sydney") });
+    revalidatePath("/research", "layout");
+    revalidatePath("/");
+    return { status: "ok", message: "Saved." };
   } catch (error) {
     if (error instanceof Error && error.name === "IdeaStepError") return { status: "error", message: error.message };
     console.error(error);

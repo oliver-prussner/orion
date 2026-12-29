@@ -1,0 +1,58 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeAll, describe, expect, it } from "vitest";
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { pricesRepository } from "@/core/db/repositories/prices";
+import { plainDate, toDecimal } from "@/core/finance";
+import type { FinancialStatement } from "@/core/marketdata";
+import { loadPriceChecks, priceCheckLine } from "@/core/research/price-check";
+import { createTestDatabase } from "./test-database";
+
+// Made-up companies and figures, in millions: profit 100, operating cash 150, investment 30, 50m shares.
+let client: PGlite;
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+const at = { provider: "test", licence: "personal" as const, retrievedAt: new Date("2026-12-31T00:00:00Z") };
+
+async function company(ticker: string, options: { accounts?: boolean; yearEnd?: { close: string; adjusted: string } | null } = {}): Promise<string> {
+  const row = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, $1 || ' Inc (made-up)', 'stock', 'USD' from exchanges where code = 'NYSE' returning id`, [ticker]);
+  const id = row.rows[0]!.id;
+  const bar = (date: string, close: string, adjusted: string) => ({ date: plainDate(date), open: null, high: null, low: null, close: toDecimal(close), adjustedClose: toDecimal(adjusted), volume: null, currency: "USD" as const });
+  const yearEnd = options.yearEnd === undefined ? { close: "30", adjusted: "29.5" } : options.yearEnd;
+  await pricesRepository(db).upsert(id, [...(yearEnd ? [bar("2026-01-02", yearEnd.close, yearEnd.adjusted)] : []), bar("2026-12-30", "40", "40")], at);
+  if (options.accounts !== false) {
+    const line = (code: string, value: string) => ({ label: code, code, value: toDecimal(value) });
+    const base = { fiscalPeriod: "FY2025", periodStart: plainDate("2025-01-01"), accountingStandard: "us_gaap" as const, periodEnd: plainDate("2025-12-31"), periodLength: "annual" as const, currency: "USD" as const, unit: toDecimal(1_000_000) };
+    const statements: FinancialStatement[] = [
+      { ...base, type: "income", lineItems: [line("net_income", "100"), line("diluted_shares", "50000000")] },
+      { ...base, type: "cash_flow", lineItems: [line("operating_cash_flow", "150"), line("capital_expenditure", "30")] },
+    ];
+    await financialStatementsRepository(db).upsert(id, statements, at);
+  }
+  return id;
+}
+const line = async (id: string) => priceCheckLine((await loadPriceChecks(db, [id])).get(id));
+
+beforeAll(async () => {
+  ({ client, db } = await createTestDatabase());
+});
+
+describe("price check on found companies", () => {
+  it("sets the latest price against last year's profit and cash", async () => {
+    // 40 x 50m = 2,000m: 20 times 100m, and (150m - 30m) is 6.0% of it.
+    expect(await line(await company("PCA"))).toBe("Priced at 20 times its FY2025 profit, and it made 6.0% of its price in spare cash.");
+  });
+
+  it("gives no figure when the shares were split since the accounts, seen in the adjusted price or the recorded split", async () => {
+    const priced = await company("PCB", { yearEnd: { close: "80", adjusted: "40" } });
+    expect(await line(priced)).toContain("split since");
+    const recorded = await company("PCC");
+    await corporateActionsRepository(db).upsert(recorded, [{ type: "split", exDate: plainDate("2026-06-01"), from: toDecimal(1), to: toDecimal(2) }], at);
+    expect(await line(recorded)).toContain("split since");
+  });
+
+  it("says what is still missing", async () => {
+    expect(await line(await company("PCD", { accounts: false }))).toBe("How dear it is: not known yet. Orion has no accounts for it yet.");
+    expect(await line(await company("PCE", { yearEnd: null }))).toContain("can't tell yet whether its shares were split");
+    expect(priceCheckLine({ missing: "Its price arrives overnight." })).toContain("arrives overnight");
+  });
+});

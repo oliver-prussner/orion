@@ -44,6 +44,8 @@ import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS } from "@/core/research/signals";
+import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
+import { loadPriceChecks, priceCheckLine } from "@/core/research/price-check";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -810,7 +812,7 @@ const explainScore = defineTool({
   name: "explain_score",
   title: "Why a score is what it is",
   description:
-    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, and the sub-factors that would move the total most. Give a security (and kind) for the current score, or a runId from get_scores.",
+    "One stored score in full: each pillar and sub-factor with its points, every input with its value or rubric reason, period, evidence category and source, what is missing, the opportunity verdict's reasons, the sub-factors that would move the total most and, for a current opportunity score, the share price at which the company would become one of Orion's picks. Give a security (and kind) for the current score, or a runId from get_scores.",
   input: z.object({
     security: SecurityRef.optional(),
     kind: z.enum(["quality", "opportunity"]).default("quality"),
@@ -830,6 +832,9 @@ const explainScore = defineTool({
       if (!run) throw new ToolInputError(`${label(sec)} has no ${kind} score yet.`);
     }
     const name = await scoredLabels(ctx, [run.securityId]);
+    // The pick price is about today, so it goes only with the current opportunity score.
+    const current = run.kind === "opportunity" && (await repo.history(run.securityId, "opportunity", 1))[0]?.id === run.id;
+    const pickPrice = current ? pickPriceSentence(await loadPickPrice(ctx.db, ctx.userId, run.securityId, today(ctx), run)) : null;
     // scoreMovers reads only each sub-factor's points and maximum, so the stored pillars are enough.
     const movers = scoreMovers({ pillars: run.pillars.map((p) => ({ ...p, subFactors: p.subFactors.map((f) => ({ ...f, points: toDecimal(f.points), maxPoints: toDecimal(f.maxPoints) })) })) } as unknown as ScoreResult, 3);
     return {
@@ -844,6 +849,7 @@ const explainScore = defineTool({
       })),
       missing: run.missing,
       whatWouldMoveIt: movers.map((m) => ({ subFactor: m.label, ifItWentTo10: `+${m.up.toString()} points`, ifItWentTo0: `${m.down.toString()} points` })),
+      ...(pickPrice ? { pickPrice } : {}),
       trigger: run.trigger,
       note: `${SCORE_NOTE} Evidence categories (PRODUCT_SPEC §3): 1 verified fact, 2 company-reported history, 3 company guidance, 4 analyst consensus, 5 external research or opinion, 6 Orion assumption, 7 analytical inference, 8 speculation.`,
       link: `${ctx.origin}${companyHref(run.securityId, "scores")}`,
@@ -853,11 +859,14 @@ const explainScore = defineTool({
 
 const ACTION_ORDER = ["buy_candidate", "special_situation", "wait_for_price", "not_now", "insufficient_evidence"] as const;
 
+/** Each pick price scores the company at up to 16 prices, so only the best-placed companies get one. */
+const PICK_PRICES_SHOWN = 10;
+
 const listOpportunities = defineTool({
   name: "list_opportunities",
   title: "Opportunities ranked",
   description:
-    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it. Optionally only one verdict.",
+    "Every scored company's current opportunity score with its verdict (buy candidate, special situation, wait for price, not now, insufficient evidence) and the reasons, grouped by verdict and then by score, highest first. Shows the quality score beside it and, for the first ten, the share price at which each would become one of Orion's picks. Optionally only one verdict.",
   input: z.object({ action: z.enum(ACTION_ORDER).optional() }),
   readOnly: true,
   async run(ctx, { action }) {
@@ -866,12 +875,16 @@ const listOpportunities = defineTool({
     const name = await scoredLabels(ctx, rows.map(([id]) => id));
     const rank = (r: ScoreRun) => ACTION_ORDER.indexOf((r.verdict?.action ?? "insufficient_evidence") as (typeof ACTION_ORDER)[number]);
     rows.sort(([, a], [, b]) => rank(a.opportunity!) - rank(b.opportunity!) || (b.opportunity!.total ?? toDecimal(-1)).comparedTo(a.opportunity!.total ?? toDecimal(-1)));
+    const pickPrices = new Map(
+      await Promise.all(rows.slice(0, PICK_PRICES_SHOWN).map(async ([id, r]) => [id, pickPriceSentence(await loadPickPrice(ctx.db, ctx.userId, id, today(ctx), r.opportunity))] as const)),
+    );
     return {
       opportunities: rows.map(([id, r]) => ({
         ...name(id),
         verdict: r.opportunity!.verdict?.action ?? "insufficient_evidence",
         reasons: r.opportunity!.verdict?.reasons ?? [],
         opportunity: scoreSummary(r.opportunity!),
+        ...(pickPrices.has(id) ? { pickPrice: pickPrices.get(id) } : {}),
         quality: r.quality ? { total: r.quality.total?.toString() ?? null, grade: r.quality.grade, asOf: r.quality.asOf } : null,
         link: `${ctx.origin}${companyHref(id, "scores")}`,
       })),
@@ -960,12 +973,13 @@ const listNewCompanies = defineTool({
   name: "list_new_companies",
   title: "New companies to research",
   description:
-    "Companies Orion found (or ollie noted) that ollie has not decided on: the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {
     const all = await loadNewCompanies(ctx.db, ctx.userId, ctx.now);
-    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, next, link: `${ctx.origin}/research/security/${securityId}` });
+    const checks = await loadPriceChecks(ctx.db, all.map((c) => c.securityId));
+    const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), next, link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
     const doNext = forClaude.find((c) => c.next.step !== "research") ?? forClaude[0];

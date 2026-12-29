@@ -44,6 +44,13 @@ export function nextIdeaStages(current: IdeaStage | null): readonly IdeaStage[] 
   }
 }
 
+/** What ollie can choose with one press on a company Orion found, and the step each records. */
+export const IDEA_CHOICES = {
+  research_next: { stage: "triaged", reason: "Chosen on Discover to be researched next." },
+  not_for_me: { stage: "dropped", reason: "Marked \"Not for me\" on Discover." },
+} as const satisfies Record<string, { stage: IdeaStage; reason: string }>;
+export type IdeaChoice = keyof typeof IDEA_CHOICES;
+
 export class IdeaStepError extends Error {
   constructor(message: string) {
     super(message);

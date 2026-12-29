@@ -75,6 +75,38 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await expect(board).toContainText("Made-up: worth a look if margins hold.");
 });
 
+test("a company Orion found is sent to be researched next, or turned down, with one press", async ({ page }) => {
+  const suffix = String(Date.now()).slice(-5);
+  const user = process.env.ORION_E2E_USER_ID ?? "00000000-0000-4000-8000-0000000000e2";
+  const names = [`Found First ${suffix} Inc`, `Found Second ${suffix} Inc`] as const;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    for (const [i, name] of names.entries()) {
+      const [row] = await sql<{ id: string }[]>`
+        insert into securities (exchange_id, ticker, name, type, currency)
+        select id, ${`F${i}${suffix}`}, ${name}, 'stock', 'USD' from exchanges where code = 'NYSE' returning id`;
+      await sql`insert into idea_signals (user_id, security_id, kind, direction, reference, summary, first_available_on)
+        values (${user}, ${row!.id}, 'discovery_prescreen', 'opportunity', 'prescreen:CY2025', 'Made up: ranked near the top.', '2025-12-31')`;
+      await sql`insert into idea_steps (user_id, security_id, stage, reason, source, occurred_on) values (${user}, ${row!.id}, 'spotted', 'Made up', 'Orion signal: test', current_date - 1)`;
+    }
+  } finally {
+    await sql.end();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/research/discover");
+  const found = page.getByRole("list", { name: "Found by Orion" }).getByRole("listitem");
+  const [first, second] = [found.filter({ hasText: names[0] }), found.filter({ hasText: names[1] })];
+  await first.getByRole("button", { name: "Research next" }).click();
+  await expect(first).toContainText("You asked for this one next.");
+  await expect(first.getByRole("button", { name: "Research next" })).toHaveCount(0);
+  await second.getByRole("button", { name: "Not for me" }).click();
+  await expect(second).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Found by Orion" })).toContainText("turned down");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+});
+
 test("a theme lists its member companies and which links lack a source (#203)", async ({ page }) => {
   const suffix = String(Date.now()).slice(-4);
   const theme = `Made-up theme ${suffix}`;

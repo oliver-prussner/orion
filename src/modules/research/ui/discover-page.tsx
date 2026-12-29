@@ -9,9 +9,10 @@ import type { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
 import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
+import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/research/price-check";
 import { loadFoundEvidence } from "@/core/research/found-evidence";
-import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
-import { foundByOrion } from "@/core/research/new-companies";
+import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
+import { foundByOrion, isOpenIdea } from "@/core/research/new-companies";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
@@ -22,6 +23,8 @@ import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar } from "@/lib/ui
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/states";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
+import { ResultForm } from "@/lib/ui/result-form";
+import { chooseIdeaAction } from "./idea-actions";
 import { ReadyCases } from "./ready-cases";
 import { FIELD } from "./field";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
@@ -106,12 +109,21 @@ async function Found({ db, userId, today }: PartProps) {
   const [ideas, signals, newCompanies] = await Promise.all([ideasRepo.pipeline(), ideasRepo.signals(), loadNewCompanies(db, userId, now)]);
   const found = foundByOrion(signals, now);
   const ids = found.map((s) => s.securityId);
-  const [securities, evidence] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today)]);
+  const [securities, evidence, checks] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids)]);
   return (
     <>
       <ReadyCases db={db} userId={userId} companies={newCompanies} now={now} />
-      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} />
+      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} />
     </>
+  );
+}
+
+function Choice({ securityId, choice, button, name }: { securityId: string; choice: IdeaChoice; button: string; name: string }) {
+  return (
+    <ResultForm action={chooseIdeaAction} button={button} label={`${button}: ${name}`} className="text-sm">
+      <input type="hidden" name="securityId" value={securityId} />
+      <input type="hidden" name="choice" value={choice} />
+    </ResultForm>
   );
 }
 
@@ -120,20 +132,24 @@ function FoundByOrion({
   securities,
   stageOf,
   evidence,
+  checks,
 }: {
   signals: readonly IdeaSignal[];
   securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>;
   stageOf: ReadonlyMap<string, IdeaStage>;
   evidence: ReadonlyMap<string, DiscoveryEvidence>;
+  checks: ReadonlyMap<string, PriceCheck>;
 }) {
+  const shown = signals.filter((s) => isOpenIdea(stageOf.get(s.securityId) ?? null));
+  const closed = signals.length - shown.length;
   return (
     <Section title="Found by Orion" id="found-by-orion">
       <p className="mb-3 text-[0.9375rem] text-muted">Companies that looked best on their last two years of figures. It is a first look, not a quality score: no price, valuation or judgement is in it.</p>
       {signals.length === 0 ? (
         <Empty>Nothing found yet. Orion looks each morning until it finds its first companies, then on the first Saturday of each month.</Empty>
       ) : (
-        <ol className="card divide-y divide-border px-4">
-          {signals.map((s) => {
+        <ol aria-label="Found by Orion" className="card divide-y divide-border px-4 empty:hidden">
+          {shown.map((s) => {
             const sec = securities.get(s.securityId);
             const stage = stageOf.get(s.securityId);
             return (
@@ -145,15 +161,31 @@ function FoundByOrion({
                     {stage && `, ${IDEA_STAGE_LABELS[stage].toLowerCase()}`}
                   </span>
                 </Link>
+                <p className="mt-1.5">{priceCheckLine(checks.get(s.securityId))}</p>
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <p className="pb-1">{s.summary}</p>
                 </details>
                 {evidence.has(s.securityId) && <p className="text-[0.84375rem] text-muted">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</p>}
+                {stage === "triaged" && evidence.get(s.securityId)?.research === "none" && <p className="mt-1 text-[0.84375rem] font-semibold">You asked for this one next.</p>}
+                {(stage === "spotted" || stage === "triaged") && (
+                  <div className="mt-2 flex flex-wrap gap-3 pb-1">
+                    {stage === "spotted" && <Choice securityId={s.securityId} choice="research_next" button="Research next" name={sec?.name ?? "this company"} />}
+                    <Choice securityId={s.securityId} choice="not_for_me" button="Not for me" name={sec?.name ?? "this company"} />
+                  </div>
+                )}
               </li>
             );
           })}
         </ol>
+      )}
+      {closed > 0 && (
+        <p className="mt-3 text-[0.9375rem] text-muted">
+          {closed} {closed === 1 ? "company you have" : "companies you have"} decided on or turned down {closed === 1 ? "is" : "are"} not shown here.{" "}
+          <Link className="font-semibold text-accent" href="/research/discover?show=ideas">
+            See every idea
+          </Link>
+        </p>
       )}
       <div className="mt-4 flex flex-col gap-3">
         <Fold summary="How Orion looks">
