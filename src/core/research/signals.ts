@@ -1,4 +1,5 @@
 import { addDays, compareDates, daysBetween, toDecimal, type DecimalInput, type PlainDate } from "@/core/finance";
+import { tradedLikeNews, type DayTraded } from "@/core/marketdata/quality";
 import type { EvidenceCategory } from "@/core/sources/evidence";
 import type { IdeaCardAnswers } from "./idea-card";
 
@@ -45,6 +46,9 @@ export const SIGNAL_THRESHOLDS = {
   redFlagDays: 14,
   /** Price below the bear case counts only for companies with at least this quality score, once scores exist. */
   bearCaseMinQuality: 65,
+  /** Results or guidance: a one-day move of at least this share on at least this many times the usual trading, on the day of the notice or the next trading day. */
+  resultsMove: "0.08",
+  resultsTurnover: 2,
 } as const;
 
 export const SIGNAL_KINDS = [
@@ -71,6 +75,7 @@ export const SIGNAL_KINDS = [
   "cautious_tone",
   "class_action",
   "director_selling",
+  "results_reaction",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -98,6 +103,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   cautious_tone: "Report tone more cautious",
   class_action: "Class action announced (ASX)",
   director_selling: "Directors selling (ASX)",
+  results_reaction: "Strong reaction to results or guidance",
 };
 
 export interface Signal {
@@ -616,6 +622,54 @@ export function priceBelowBearCaseSignal(p: PriceAgainstBearCase): Signal | null
       evidence: answer(`Closing price ${p.priceOn}; bear value from ${p.valuationLabel}.`, "orion_assumption"),
       first_available: firstAvailable(p.priceOn, "the close that went below the bear-case value", "verified_fact"),
       priced_in: answer(`The price is below Orion's own bear case (${p.valuationLabel}), so the market prices in worse than that scenario, or the bear case is too kind.`, "analytical_inference"),
+    },
+  };
+}
+
+// --- Reaction to results ------------------------------------------------------
+
+export interface ResultsNotice {
+  readonly title: string;
+  readonly releasedOn: PlainDate;
+}
+
+/**
+ * The market moved the share a lot, on heavy trading, when results or guidance
+ * came out (D-108). Notices can come before the open or after the close, so
+ * the day of the notice and the next trading day both count, and nothing is
+ * said until both closes are stored. `days` is oldest first, one per day. The
+ * reaction's day is returned so two notices about one reaction give one signal.
+ */
+export function resultsReactionSignal(notice: ResultsNotice, days: readonly DayTraded[], currency: string): { readonly signal: Signal; readonly reactedOn: PlainDate } | null {
+  const next = days.findIndex((d) => compareDates(d.date, notice.releasedOn) > 0);
+  // No later close yet, or no close from before the notice to measure from.
+  if (next < 1) return null;
+  const sessions = days[next - 1]!.date === notice.releasedOn ? [next - 1, next] : [next];
+  const moves = sessions.flatMap((i) => {
+    const before = days[i - 1];
+    // A long halt or a hole in the prices is not one day's reaction.
+    if (!before || before.close.lte(0) || daysBetween(before.date, days[i]!.date) > 7) return [];
+    return [{ i, before, move: days[i]!.close.div(before.close).minus(1) }];
+  });
+  if (moves.length === 0) return null;
+  const top = moves.reduce((a, b) => (b.move.abs().gt(a.move.abs()) ? b : a));
+  if (top.move.abs().lt(SIGNAL_THRESHOLDS.resultsMove) || !tradedLikeNews(days, top.i, SIGNAL_THRESHOLDS.resultsTurnover)) return null;
+  const up = top.move.gt(0);
+  const day = days[top.i]!;
+  const what = `The share ${up ? "rose" : "fell"} ${pct(top.move.abs().times(100))} on ${day.date}, on at least ${SIGNAL_THRESHOLDS.resultsTurnover} times its usual trading, around "${notice.title.slice(0, 200)}" (${notice.releasedOn})`;
+  return {
+    reactedOn: day.date,
+    signal: {
+      kind: "results_reaction",
+      direction: up ? "opportunity" : "warning",
+      summary: `${what}. The market was surprised; read what changed. The whole market's move that day is not taken out.`,
+      firstAvailableOn: day.date,
+      card: {
+        what_happened: answer(`${what}.`, "verified_fact"),
+        evidence: answer(`Closing prices ${currency} ${top.before.close.toFixed(2)} (${top.before.date}) and ${currency} ${day.close.toFixed(2)} (${day.date}), and shares traded.`, "verified_fact"),
+        first_available: firstAvailable(day.date, "the first close that shows the reaction", "verified_fact"),
+        priced_in: answer("The news is public and the move above is already in the price. Whether more follows is not known.", "analytical_inference"),
+      },
     },
   };
 }

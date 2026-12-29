@@ -750,3 +750,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Add the tags together (counts goodwill twice where a total is given); keep US accounts out (wrong far more often).
 - **Trade-offs:** When a company writes down several kinds and gives no total, only the largest is added back, so EBITDA is a little low. `AssetImpairmentCharges` can include a write-down that is not in operating income.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; replaces the US exception in D-101).
+
+## D-108 A strong reaction to results is a signal, with no edge claimed
+- **Decision:** When a company Orion has prices for reports results or guidance and its share moves 8% or more in one day on at least twice its usual trading, on the day of the notice or the next trading day, Orion records a signal: an opportunity when it rose, a warning when it fell. The estimate of what follows is centred on zero. Two notices about the same day's reaction give one signal.
+- **Why:** The design asked for "volume with a reason" and "post-result drift". A big surprise means something in the accounts changed, which is a reason to read them. Studies up to 2004 found shares kept moving the same way; later work found that gone by 2006, except in the smallest companies.
+- **Alternatives:** Use the old studies' gain (promises something that has probably disappeared); compare with the market's move that day (better, but needs an index price for every exchange first; at 8% it seldom matters).
+- **Trade-offs:** Other news on the same day can cause the move, and on a day the whole market falls hard it can fire wrongly. The signal says so.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).

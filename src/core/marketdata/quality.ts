@@ -34,7 +34,7 @@ export const BALANCE_TOLERANCE = toDecimal("0.1");
 
 const pct = (d: Decimal) => `${d.times(100).toFixed(0)}%`;
 
-interface DayTraded {
+export interface DayTraded {
   readonly date: PlainDate;
   readonly close: Decimal;
   readonly volume?: Decimal | null;
@@ -51,7 +51,7 @@ const median = (values: readonly Decimal[]): Decimal => {
  * money traded must be far above usual: an unrecorded split multiplies the
  * shares but not the money, and a mistyped price the money but not the shares.
  */
-function tradedLikeNews(days: readonly DayTraded[], i: number): boolean {
+export function tradedLikeNews(days: readonly DayTraded[], i: number, times: number = REAL_MOVE_TURNOVER): boolean {
   const { close, volume } = days[i]!;
   if (!volume || volume.isZero()) return false;
   const before = days
@@ -61,7 +61,7 @@ function tradedLikeNews(days: readonly DayTraded[], i: number): boolean {
   if (before.length < USUAL_TRADING_MIN_DAYS) return false;
   const shares = median(before.map((d) => d.volume));
   const money = median(before.map((d) => d.volume.times(d.close)));
-  return volume.gte(shares.times(REAL_MOVE_TURNOVER)) && volume.times(close).gte(money.times(REAL_MOVE_TURNOVER));
+  return volume.gte(shares.times(times)) && volume.times(close).gte(money.times(times));
 }
 
 /** Jumps with neither a split nor the heavy trading of real news, and gaps between closes. `closes` oldest first, one per day. */

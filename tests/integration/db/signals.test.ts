@@ -146,6 +146,26 @@ describe("signals", () => {
     expect(found.map((s) => [s.direction, s.reference])).toEqual([["warning", "class-action:2026-12"]]);
   });
 
+  it("records one signal when results filed twice met one strong reaction", async () => {
+    const added = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'SGD', 'Made-up', 'stock', 'AUD' from exchanges where code = 'ASX' returning id`);
+    const id = added.rows[0]!.id;
+    const results = (eventId: string, on: string, form: string, title: string) => ({ id: eventId, kind: "filing", category: "results", title, source: "sec-edgar", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details: { form }, securities: [{ id: id }] });
+    const rows = [results("r1", "2026-12-14", "8-K", "8-K: results of operations"), results("r2", "2026-12-15", "10-Q", "10-Q: quarterly report"), results("r3", "2026-12-15", "10-Q/A", "10-Q/A: quarterly report (amended)")];
+    const close = (date: string, price: string, volume: string) => ({ securityId: id, date: plainDate(date), close: toDecimal(price), currency: "AUD" as never, provider: "test", volume: toDecimal(volume) });
+    const closes = [...["01", "02", "03", "04", "07", "08", "09", "10", "11"].map((d) => close(`2026-12-${d}`, "10.00", "1000")), close("2026-12-14", "10.00", "1000"), close("2026-12-15", "8.50", "5000"), close("2026-12-16", "8.60", "2000")];
+    const handler = scanSignalsHandler({
+      users: async () => [BOB],
+      valuationsFor: (u) => valuationsRepository(db, u),
+      ideasFor: (u) => ideasRepository(db, u),
+      prices: { latestCloses: async () => new Map(), closesBetween: async () => closes as never },
+      eventsFor: () => ({ between: async () => rows as never }),
+    });
+    expect(await handler(ctx("2026-12-17"))).toMatchObject({ recorded: 1, opened: 0 });
+    expect(await handler(ctx("2026-12-18"))).toMatchObject({ recorded: 0 });
+    const found = (await ideasRepository(db, BOB).signals(id)).filter((x) => x.kind === "results_reaction");
+    expect(found.map((x) => [x.direction, x.reference])).toEqual([["warning", "results-reaction:2026-12-15"]]);
+  });
+
   it("turns ASX notices into director-buying, director-selling and new-holder signals, leaving out index funds and unread notices", async () => {
     const notice = (id: string, on: string, details: object) => ({ id, kind: "insider_trade", source: "asx-notices", occurredOn: plainDate(on), retrievedAt: new Date(`${on}T10:00:00Z`), details, securities: [{ id: ids.SGB! }] });
     const trade = (director: string, side: string, valueAud: string | null) => ({ directors: [{ status: "read", director, side, valueAud, nature: "On-market trade" }] });

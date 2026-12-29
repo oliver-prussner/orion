@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainDate as d } from "@/core/finance";
+import { plainDate as d, toDecimal } from "@/core/finance";
 import {
   directorBuyingSignal,
   directorSellingSignal,
@@ -10,6 +10,7 @@ import {
   priceBelowBearCaseSignal,
   redFlagSignal,
   receiptsAcceleratingSignal,
+  resultsReactionSignal,
   shortInterestSignal,
   substantialHolderSignal,
   type QuarterReceipts,
@@ -187,5 +188,36 @@ describe("redFlagSignal", () => {
       summary: 'Said a financial report will be late ("NT 10-K: made-up")',
     });
     expect(redFlagSignal("restatement", { title: "x", releasedOn: d("2026-12-18") }).kind).toBe("figures_unreliable");
+  });
+});
+
+describe("resultsReactionSignal", () => {
+  // Made-up prices: 20 quiet days, then the notice on 2 November.
+  const quiet = Array.from({ length: 20 }, (_, i) => ({ date: d(`2026-10-${String(i + 12).padStart(2, "0")}`), close: toDecimal("10.00"), volume: toDecimal("1000") }));
+  const day = (date: string, close: string, volume: string) => ({ date: d(date), close: toDecimal(close), volume: toDecimal(volume) });
+  const notice = { title: "Made-up results", releasedOn: d("2026-11-02") };
+
+  it("fires on a big move the day after an after-hours notice, up or down", () => {
+    const up = resultsReactionSignal(notice, [...quiet, day("2026-11-02", "10.10", "1100"), day("2026-11-03", "11.11", "4000")], "USD");
+    expect(up).toMatchObject({ reactedOn: "2026-11-03", signal: { kind: "results_reaction", direction: "opportunity", firstAvailableOn: "2026-11-03" } });
+    expect(up!.signal.summary).toContain("rose 10% on 2026-11-03");
+    const down = resultsReactionSignal(notice, [...quiet, day("2026-11-02", "8.00", "4000"), day("2026-11-03", "8.10", "3000")], "USD");
+    expect(down).toMatchObject({ reactedOn: "2026-11-02", signal: { direction: "warning" } });
+    expect(down!.signal.summary).toContain("fell 20% on 2026-11-02");
+  });
+
+  it("stays quiet on a small move, ordinary trading, an unrecorded split, or before the next close is in", () => {
+    const at = (close: string, volume: string) => resultsReactionSignal(notice, [...quiet, day("2026-11-02", "10.00", "1000"), day("2026-11-03", close, volume)], "USD");
+    expect(at("10.79", "4000")).toBeNull();
+    expect(at("10.80", "1900")).toBeNull();
+    expect(at("10.80", "2000")).not.toBeNull();
+    // Ten for one: ten times the shares, the same money.
+    expect(at("1.00", "10000")).toBeNull();
+    expect(resultsReactionSignal(notice, [...quiet, day("2026-11-02", "12.00", "9000")], "USD")).toBeNull();
+    expect(resultsReactionSignal(notice, [], "USD")).toBeNull();
+  });
+
+  it("ignores a move measured across a long gap in the prices", () => {
+    expect(resultsReactionSignal(notice, [...quiet, day("2026-11-20", "15.00", "9000")], "USD")).toBeNull();
   });
 });
