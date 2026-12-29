@@ -154,11 +154,11 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
       tag: "Check",
       title: `Prices for ${[...new Set(dataProblems.map((p) => p.ticker))].join(", ")} look odd`,
       detail: `${dataProblems.length} possible ${dataProblems.length === 1 ? "problem" : "problems"} in the stored data, so check before relying on ${dataProblems.length === 1 ? "it" : "them"}.`,
-      href: "/settings#data-quality",
+      href: "/settings?show=data#data-quality",
     });
   }
   const healthLine = healthSummary(health.problems);
-  if (healthLine) attention.push({ kind: "job-health", tag: "Check", title: "Some of Orion's data is late", detail: healthLine, href: "/settings#job-health" });
+  if (healthLine) attention.push({ kind: "job-health", tag: "Check", title: "Some of Orion's data is late", detail: healthLine, href: "/settings?show=data#job-health" });
 
   const buyBelow = new Map(
     [...expected].flatMap(([id, e]) => {

@@ -8,7 +8,7 @@ import { Empty, Fold, List, Row, Section } from "@/lib/ui/kit";
 import { Switch } from "@/lib/ui/switch";
 import { describeRule, sydneyTime } from "../services/describe";
 import { deleteAutomationAction, removePushSubscriptionAction, runNowAction, sendTestPushAction, toggleAutomationAction } from "./actions";
-import { NewAutomationForm } from "./forms";
+import { NewAutomationForm } from "./later-forms";
 import { EnableNotifications } from "./notifications";
 
 const quiet = "inline-flex min-h-11 items-center rounded border border-border px-3.5 text-sm font-semibold";

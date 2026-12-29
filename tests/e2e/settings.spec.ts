@@ -26,7 +26,7 @@ test("profile shows the sign-in email and preferences save", async ({ page }) =>
   await expect(prefs.getByRole("status")).toHaveText("Saved your name and time zone.");
 });
 
-test("the audit log lists changes and filters by record type", async ({ page }) => {
+test("the activity log lists changes by day and filters by kind", async ({ page }) => {
   // Make a change so the log has at least one profile entry.
   await page.goto("/settings");
   const prefs = page.getByRole("region", { name: "Preferences" });
@@ -34,17 +34,16 @@ test("the audit log lists changes and filters by record type", async ({ page }) 
   await prefs.getByRole("button", { name: "Save preferences" }).click();
   await expect(prefs.getByRole("status")).toHaveText("Saved your name.");
 
-  await page.getByRole("link", { name: "Open the audit log" }).click();
-  await expect(page.getByRole("heading", { name: "Audit log" })).toBeVisible();
-  await page.getByLabel("Record type").selectOption("users");
+  await page.getByRole("link", { name: "Activity log" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Activity log" })).toBeVisible();
+  await page.getByLabel("Show changes to").selectOption("users");
   await page.getByRole("button", { name: "Show" }).click();
   await expect(page).toHaveURL(/type=users/);
-  const table = page.getByRole("table", { name: "Audit log entries" });
-  const latest = table.getByRole("row").nth(1);
+  const latest = page.getByRole("list", { name: /^Changes on/ }).first().getByRole("listitem").first();
   await expect(latest).toContainText("Changed profile");
   await expect(latest).toContainText("settings: preferences");
-  await latest.getByText("1 field").click();
-  await expect(latest).toContainText("displayName");
+  await latest.getByText("Changed profile").click();
+  await expect(latest.getByText("Display name", { exact: true })).toBeVisible();
 
   await page.goto("/settings");
   await prefs.getByLabel("Your name (optional)").fill("");
@@ -53,24 +52,24 @@ test("the audit log lists changes and filters by record type", async ({ page }) 
 });
 
 test("data sources show providers, stores, the AI switch and server settings without values", async ({ page }) => {
-  await page.goto("/settings");
-  const sources = page.getByRole("region", { name: "Data sources" });
-  const providers = sources.getByRole("table", { name: "Data providers" });
+  await page.goto("/settings?show=data");
+  const providers = page.getByRole("list", { name: "Data providers" });
   await expect(providers).toContainText("Reserve Bank of Australia");
   await expect(providers).toContainText("SEC EDGAR");
   await expect(providers).toContainText("EODHD (free plan)");
   await expect(providers).toContainText("ASX listed companies");
-  await expect(sources).toContainText("Switched off");
-  await expect(sources.getByRole("heading", { name: "Data quality" })).toBeVisible();
-  const settings = sources.getByRole("list", { name: "Server settings" });
-  await expect(settings).toContainText("Set: Database connection");
+  await expect(page.getByRole("list", { name: "AI and spending" })).toContainText("Switched off");
+  await expect(page.getByRole("heading", { name: "Data quality" })).toBeVisible();
+  const database = page.getByRole("list", { name: "Server settings" }).getByRole("listitem").filter({ hasText: "Database connection" });
+  await expect(database).toContainText(/Set$/);
   // The database URL itself must never appear on the page.
   await expect(page.locator("body")).not.toContainText("postgres://");
 });
 
 test("the Claude connector section gives this site's connector address", async ({ page }) => {
-  await page.goto("/settings");
+  await page.goto("/settings?show=connections");
   const connector = page.getByRole("region", { name: "Claude connector" });
+  await connector.getByText("Connect Claude", { exact: true }).click();
   await expect(connector).toContainText(/https?:\/\/[^ ]+\/api\/mcp/);
   await expect(connector).toContainText("cannot publish, change transactions or trade");
 });
@@ -87,7 +86,7 @@ test("links into Settings land on their section", async ({ page }) => {
     ["data-quality", "Data quality"],
     ["job-health", "Scheduled jobs"],
   ] as const) {
-    await page.goto(`/settings#${anchor}`);
+    await page.goto(`/settings?show=data#${anchor}`);
     await expect(page.locator(`#${anchor}`)).toBeAttached();
     await expect(page.locator(`#${anchor}`)).toContainText(heading);
   }

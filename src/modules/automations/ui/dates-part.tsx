@@ -6,7 +6,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Row, Section, Tag } from "@/lib/ui/kit";
 import { deleteCatalystAction } from "./catalyst-actions";
-import { NewCatalystForm } from "./catalyst-form";
+import { NewCatalystForm } from "./later-forms";
 import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 
 /** Dates that may move a share price, soonest first. */

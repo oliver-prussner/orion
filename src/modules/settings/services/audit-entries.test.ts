@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, actorLabel, entityLabel, fieldChanges, parsePage } from "./audit-entries";
+import { actionLabel, actorLabel, entityLabel, fieldChanges, fieldName, parsePage } from "./audit-entries";
 
 describe("audit entry labels", () => {
+  it("turns stored field names into words", () => {
+    expect(fieldName("displayName")).toBe("Display name");
+    expect(fieldName("reporting_currency")).toBe("Reporting currency");
+  });
+
   it("uses plain names and falls back to the stored text", () => {
     expect(entityLabel("watchlist_items")).toBe("Watchlist item");
     expect(entityLabel("new_things")).toBe("new things");

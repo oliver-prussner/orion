@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
-import { configurationStatus, freshness, monthStart, providerName } from "./data-sources";
+import { configurationStatus, freshness, jobName, monthStart, providerName } from "./data-sources";
+
+describe("jobName", () => {
+  it("reads as words", () => {
+    expect(jobName("sync-prices")).toBe("Sync prices");
+  });
+});
 
 describe("freshness", () => {
   const today = plainDate("2026-12-16"); // a Wednesday
