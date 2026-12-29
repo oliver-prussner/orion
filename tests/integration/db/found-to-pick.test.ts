@@ -59,6 +59,10 @@ beforeAll(async () => {
 
 it("hands Claude the stored accounts and the base year of a valuation, and invents none of the future", async () => {
   const f = (await call("get_company_figures", { security: "NASDAQ:FNDX" })).result as { accounts: { fiscalPeriod: string; lines: Record<string, string> }[]; ratios: { values: Record<string, string> }[]; valuationStart: { inputs: Record<string, unknown>; lastYearRatios: Record<string, string | null>; firstForecastYear: string; toSet: string[] } };
+  // Its next reports are listed, marked as worked out rather than announced.
+  const { comingDates } = f as unknown as { comingDates: { date: string; status: string; what: string; basis: string }[] };
+  expect(comingDates.length).toBeGreaterThan(0);
+  expect(comingDates.every((c) => c.status === "expected" && c.basis !== "")).toBe(true);
   expect(f).toMatchObject({ price: { close: "9", currency: "USD", date: "2027-01-08" }, source: { provider: "sec_edgar" } });
   expect(f.accounts.map((a) => a.fiscalPeriod)).toEqual(["FY2022", "FY2023", "FY2024", "FY2025"]);
   expect(f.accounts.at(-1)!.lines).toMatchObject({ revenue: "100000000", capital_expenditure: "3000000" });
