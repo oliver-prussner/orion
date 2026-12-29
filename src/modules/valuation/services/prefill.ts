@@ -1,4 +1,5 @@
 import { computeRatios, mergeStatements, SCENARIO_NAMES, toDecimal, type Decimal, type StatementInput } from "@/core/finance";
+import { startingFigures } from "@/core/valuation/starting-figures";
 import type { FormValues } from "./form-inputs";
 
 /**
@@ -23,39 +24,29 @@ const HISTORY_METRICS = ["revenue_growth", "operating_margin", "effective_tax_ra
 export function prefillFromStatements(statements: readonly (StatementInput & { provider?: string; retrievedAt?: Date })[]): Prefill | null {
   const annual = statements.filter((s) => s.periodLength === "annual");
   const periods = mergeStatements(annual);
-  const latest = periods.at(-1);
-  if (!latest) return null;
   const ratios = computeRatios(periods);
-  const r = (metric: string) => ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === latest.periodEnd)?.value ?? null;
-  const l = latest.lines;
+  const start = startingFigures(periods, ratios);
+  if (!start) return null;
 
-  const values: FormValues = { currency: latest.currency, unit: "1000000", years: "5", firstYear: `FY${Number(latest.periodEnd.slice(0, 4)) + 1}` };
-  if (/^FY\d{4}$/.test(latest.fiscalPeriod)) values.firstYear = `FY${Number(latest.fiscalPeriod.slice(2)) + 1}`;
-  if (l.revenue) values.baseRevenue = millions(l.revenue);
-  const nwc = r("net_working_capital");
-  if (nwc) values.baseNetWorkingCapital = millions(nwc);
-  if (l.current_debt || l.long_term_debt) values.debt = millions((l.current_debt ?? toDecimal(0)).plus(l.long_term_debt ?? toDecimal(0)));
-  if (l.cash) values.cash = millions(l.cash);
-  if (l.diluted_shares) values.sharesOutstanding = l.diluted_shares.toString();
+  const values: FormValues = { currency: start.currency, unit: "1000000", years: "5", firstYear: start.firstYear };
+  if (start.revenue) values.baseRevenue = millions(start.revenue);
+  if (start.netWorkingCapital) values.baseNetWorkingCapital = millions(start.netWorkingCapital);
+  if (start.debt) values.debt = millions(start.debt);
+  if (start.cash) values.cash = millions(start.cash);
+  if (start.shares) values.sharesOutstanding = start.shares.toString();
 
   // Last year's ratios as a visible starting point for every scenario; ollie changes them.
-  const starting: Record<string, Decimal | null> = {
-    margin: r("operating_margin"),
-    tax: r("effective_tax_rate"),
-    da: r("depreciation_to_revenue"),
-    capex: r("capex_to_revenue"),
-    nwc: r("nwc_to_revenue"),
-  };
+  const { ebitMargin: margin, taxRate: tax, depreciationToRevenue: da, capexToRevenue: capex, netWorkingCapitalToRevenue: nwc } = start.ratios;
   for (const s of SCENARIO_NAMES) {
-    for (const [key, v] of Object.entries(starting)) if (v) values[`${s}.${key}`] = pct(v);
+    for (const [key, v] of Object.entries({ margin, tax, da, capex, nwc })) if (v) values[`${s}.${key}`] = pct(v);
   }
 
   const sources = annual
-    .filter((s) => s.periodEnd === latest.periodEnd)
+    .filter((s) => s.periodEnd === periods.at(-1)!.periodEnd)
     .map((s) => ({ type: s.type, fiscalPeriod: s.fiscalPeriod, periodEnd: s.periodEnd, provider: s.provider ?? null, retrievedAt: s.retrievedAt?.toISOString() ?? null }));
   return {
     values,
-    snapshot: { statements: sources, baseYear: latest.fiscalPeriod, note: "Base-year figures and starting ratios from stored statements; forecasts entered by ollie." },
+    snapshot: { statements: sources, baseYear: start.baseYear, note: "Base-year figures and starting ratios from stored statements; forecasts entered by ollie." },
     history: ratios.filter((x) => HISTORY_METRICS.includes(x.metric)).map((x) => ({ fiscalPeriod: x.fiscalPeriod, metric: x.metric, value: x.value ? pct(x.value) : null })),
   };
 }

@@ -66,7 +66,7 @@ export interface SavedScores {
 export function nextResearchStep(e: DiscoveryEvidence, drafts: PendingDrafts, saved: SavedScores = { quality: e.qualityScore, opportunity: e.opportunityScore }): NextStep {
   if (e.research === "none") return { step: "research", who: "claude", what: "Research the company and save the research as a draft." };
   if (!e.hasPrice) return { step: "wait_for_data", who: "orion", what: "Orion collects its price, and its accounts if it is a US company, in the next morning run. Nothing to do until then." };
-  if (!e.valuation && !drafts.valuation) return { step: "valuation", who: "claude", what: "Propose valuation inputs from the stored accounts and the research, and save them as a draft." };
+  if (!e.valuation && !drafts.valuation) return { step: "valuation", who: "claude", what: "Propose valuation inputs from the stored accounts (get_company_figures) and the research, and save them as a draft." };
   if (!e.bearCase && !drafts.bearCase) return { step: "bear_case", who: "claude", what: "Write the independent bear case in a session that has not read Orion's research on this company, and save it as a draft." };
   if (!saved.quality && !drafts.qualityScore) return { step: "quality_score", who: "claude", what: "Propose the quality score judgements as a draft." };
   if (!saved.opportunity && !drafts.opportunityScore) return { step: "opportunity_score", who: "claude", what: "Propose the opportunity score judgements as a draft." };
