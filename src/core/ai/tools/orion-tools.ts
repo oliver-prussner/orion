@@ -46,7 +46,7 @@ import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core
 import { SIGNAL_LABELS } from "@/core/research/signals";
 import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
-import { loadPriceChecks, priceCheckLine } from "@/core/research/price-check";
+import { loadPriceChecks, priceCheckLine, researchOrder } from "@/core/research/price-check";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -972,11 +972,14 @@ const listResearchToRefresh = defineTool({
   },
 });
 
+/** How many companies to start next the list names. */
+const RESEARCH_FIRST = 5;
+
 const listNewCompanies = defineTool({
   name: "list_new_companies",
   title: "New companies to research",
   description:
-    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, how its price compares with last year's profit and cash (howDear), and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); `researchFirst` is the order to start new ones in: those ollie asked for, then the found companies that earned most for their price last year, since a pick has to be good and cheap enough. Do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {
@@ -985,11 +988,13 @@ const listNewCompanies = defineTool({
     const item = ({ securityId, security, name, stage, why, foundOn, evidence, next }: (typeof all)[number]) => ({ security, name, stage, why, foundOn, evidence, howDear: priceCheckLine(checks.get(securityId)), next, link: `${ctx.origin}/research/security/${securityId}` });
     // Finish a company that is under way before starting another, so ollie gets whole cases to decide on.
     const forClaude = all.filter((c) => c.next.who === "claude");
-    const doNext = forClaude.find((c) => c.next.step !== "research") ?? forClaude[0];
+    const toResearch = researchOrder(forClaude.filter((c) => c.next.step === "research"), checks);
+    const doNext = forClaude.find((c) => c.next.step !== "research") ?? toResearch[0];
     return {
       count: all.length,
       waitingForOllie: all.filter((c) => c.next.who === "ollie").length,
       doNext: doNext ? item(doNext) : null,
+      researchFirst: toResearch.slice(0, RESEARCH_FIRST).map((c) => c.security),
       companies: all.slice(0, limit).map(item),
       link: `${ctx.origin}/research/discover#found-by-orion`,
     };
