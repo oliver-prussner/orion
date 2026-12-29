@@ -1,219 +1,188 @@
-import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { dateInTimeZone, type Decimal } from "@/core/finance";
-import { CORRECTION_DAYS, CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type TrackRecordGroup } from "@/core/predictions";
+import { requireUserDb } from "@/core/auth/require-user-db";
+import type { StoredPrediction } from "@/core/db/repositories/predictions";
+import { dateInTimeZone, signedPercent, type Decimal } from "@/core/finance";
+import { CORRECTION_DAYS, CREDIBILITY_K, METHOD_LABELS, MIN_RESOLVED_FOR_ADJUSTMENT, type GroupScore, type Scorecard, type TrackRecordGroup } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
-import { loadDecisionScores, type DecisionScores } from "../services/decision-scores";
+import { companyHref } from "@/lib/company-links";
+import { Empty, Fold, HeroValue, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
+import { ShareBar } from "@/lib/ui/share-bar";
+import { loadDecisionScores, type DecisionScoreRow, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";
-import { PredictionTable } from "./predictions-section";
-import { requireUserDb } from "@/core/auth/require-user-db";
+import { PredictionList } from "./predictions-section";
+import { fullDate, ReadingSkeleton } from "./reading";
 
 const TIER_LABELS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative", none: "No tier" };
+const NOTE = "text-[0.9375rem] text-muted";
 
 /** Prediction scorecard (issue #196): how good ollie's probabilities and expected returns have been. */
 export function ScorecardPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Prediction scorecard</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Every valuation with a price and scenario probabilities is a prediction. Scenario odds are scored on the company&apos;s reported results for the forecast year, once you record
-        them; returns are checked against the stored price, with splits and stored dividends counted. Nothing here can be edited afterwards.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
-        <ScorecardContent />
-      </Suspense>
+      <PageTitle title="Prediction scorecard" back={{ href: "/research", label: "Companies" }}>
+        Every valuation predicts something. This is how those predictions turned out. Nothing here can be edited afterwards.
+      </PageTitle>
+      <div className="mt-6">
+        <Suspense fallback={<ReadingSkeleton />}>
+          <ScorecardContent />
+        </Suspense>
+      </div>
     </section>
   );
 }
 
-const score = (d: Decimal | null) => (d === null ? "–" : d.toFixed(3));
+const score = (d: Decimal | null) => (d === null ? "none yet" : d.toFixed(3));
+const signed = (d: Decimal | null) => (d === null ? "none yet" : signedPercent(d));
 
 async function ScorecardContent() {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  if (!ctx.ok) return <Empty>{ctx.message}</Empty>;
   const { db, user } = ctx;
-  const [{ predictions, corrected, scorecard }, decisions, forecasts] = await Promise.all([
+  const [{ predictions, corrected, scorecard }, decisions, forecasts, record] = await Promise.all([
     loadScorecard(db, user.id),
     loadDecisionScores(db, user.id, dateInTimeZone(new Date(), "Australia/Sydney")),
     loadForecastAccuracy(db, user.id),
+    loadTrackRecord(db, user.id),
   ]);
-  const record = await loadTrackRecord(db, user.id);
-  const notCounted = predictions.filter((p) => corrected.has(p.valuationVersionId)).length;
+  const accuracy = describeAccuracy(forecasts.overall);
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
-      <section aria-labelledby="summary">
-        <h2 id="summary" className="text-lg font-semibold">
-          Summary
-        </h2>
-        <p className="mt-2 text-sm">
-          {scorecard.total} predictions: {scorecard.resolved} scored, {scorecard.pending} still open.
-          {notCounted > 0 && (
-            <span className="text-muted">
-              {" "}
-              {notCounted} more came from valuations corrected within {CORRECTION_DAYS} days. They stay in the list below, but only the corrected valuation counts.
-            </span>
-          )}
-        </p>
-        <p className="mt-1 text-sm">
-          Average Brier score for scenario probabilities, scored on reported results: <strong>{score(scorecard.probabilities.meanBrier)}</strong> over{" "}
-          {scorecard.probabilities.count} scored.{" "}
-          <span className="text-muted">0 is perfect; always saying 25% bear, 50% base, 25% bull scores 0.375 when the base case happens.</span>
-        </p>
-        <p className="mt-1 text-sm">
-          Scored on where the share price went instead: <strong>{score(scorecard.priceConvergence.meanBrier)}</strong> over {scorecard.priceConvergence.count}.{" "}
-          <span className="text-muted">
-            This measures the market, not your forecast, so it is kept out of the tables below. Predictions recorded before 19 December 2026 (method 1) were only scored this way.
-          </span>
-        </p>
-        {scorecard.medianOfPasses.count > 0 && (
-          <p className="mt-1 text-sm">
-            Odds taken as the median of three independent passes: <strong>{score(scorecard.medianOfPasses.meanMedianBrier)}</strong> over {scorecard.medianOfPasses.count}, against{" "}
-            <strong>{score(scorecard.medianOfPasses.meanPassBrier)}</strong> for the single passes. <span className="text-muted">Lower is better; a lower median score means taking the median helped.</span>
-          </p>
-        )}
-      </section>
-
-      <div className="grid gap-8 md:grid-cols-2">
-        <GroupTable title="By risk tier" rows={scorecard.byRiskTier} label={(g) => TIER_LABELS[g] ?? g} />
-        <GroupTable title="By sector" rows={scorecard.bySector} label={(g) => (g === "none" ? "No sector set" : g)} />
-      </div>
-
-      <section aria-labelledby="calibration">
-        <h2 id="calibration" className="text-lg font-semibold">
-          Calibration
-        </h2>
-        <p className="mt-1 text-sm text-muted">Each scenario probability, grouped: well calibrated means scenarios given about 30% come closest about 30% of the time.</p>
-        <table className="mt-3 w-full max-w-xl text-left text-sm">
-          <caption className="sr-only">Probability given against how often it happened</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Probability given</th>
-              <th className="py-1 pr-3 text-right font-normal">Count</th>
-              <th className="py-1 pr-3 text-right font-normal">Average given</th>
-              <th className="py-1 text-right font-normal">Happened</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scorecard.calibration.map((b) => (
-              <tr key={b.from.toString()} className="border-t border-border">
-                <td className="py-1 pr-3">
-                  {percent(b.from).replace(".0", "")} to {percent(b.to).replace(".0", "")}
-                </td>
-                <td className="py-1 pr-3 text-right">{b.count}</td>
-                <td className="py-1 pr-3 text-right">{b.meanProbability ? percent(b.meanProbability) : "–"}</td>
-                <td className="py-1 text-right">{b.observedFrequency ? percent(b.observedFrequency) : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </section>
-
-      <section aria-labelledby="returns">
-        <h2 id="returns" className="text-lg font-semibold">
-          Expected against realised yearly returns
-        </h2>
-        <table className="mt-3 w-full max-w-xl text-left text-sm">
-          <caption className="sr-only">Expected return errors by holding period</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Holding period</th>
-              <th className="py-1 pr-3 text-right font-normal">Scored</th>
-              <th className="py-1 pr-3 text-right font-normal">Average error</th>
-              <th className="py-1 text-right font-normal">Average size of error</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scorecard.returnsByHorizon.map((h) => (
-              <tr key={h.horizonYears} className="border-t border-border">
-                <td className="py-1 pr-3">
-                  {h.horizonYears} year{h.horizonYears === 1 ? "" : "s"}
-                </td>
-                <td className="py-1 pr-3 text-right">{h.count}</td>
-                <td className="py-1 pr-3 text-right">{h.meanError ? percent(h.meanError) : "–"}</td>
-                <td className="py-1 text-right">{h.meanAbsoluteError ? percent(h.meanAbsoluteError) : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="mt-2 text-sm text-muted">Error is realised minus expected: below zero means the expected returns were too high. Dividends count only where Orion has stored them.</p>
-      </section>
-
-      <TrackRecordSection record={record} />
-
-      <DecisionsTable scores={decisions} />
-
-      <section aria-labelledby="forecast-figures">
-        <h2 id="forecast-figures" className="text-lg font-semibold">
-          Forecast figures against reported results
-        </h2>
-        <p className="mt-1 text-sm text-muted">Revenue, EBIT and free cash flow forecasts from every valuation, against what the companies later reported.</p>
-        <p className="mt-2 text-sm">{describeAccuracy(forecasts.overall) ?? "No forecast year has a reported result yet."}</p>
+    <div className="flex flex-col gap-8">
+      <Summary scorecard={scorecard} notCounted={predictions.filter((p) => corrected.has(p.valuationVersionId)).length} />
+      <Calibration scorecard={scorecard} />
+      <Returns scorecard={scorecard} />
+      <Decisions scores={decisions} />
+      <TrackRecord record={record} />
+      <Section title="Forecast figures against reported results">
+        <p className={NOTE}>{accuracy ?? "Orion compares each revenue, EBIT and free cash flow forecast with what the company later reports. No forecast year has a reported result yet."}</p>
         {forecasts.rows.length > 0 && (
-          <ul className="mt-2 flex flex-col gap-1 text-sm">
-            {forecasts.rows.map((r) => (
-              <li key={r.securityId}>
-                <Link href={companyHref(r.securityId, "forecasts-vs-results")} className="underline">
-                  {r.security}
-                </Link>
-                : {describeAccuracy(r.summary)}
-              </li>
-            ))}
-          </ul>
+          <div className="mt-3">
+            <List label="Forecasts by company">
+              {forecasts.rows.map((r) => (
+                <LinkRow key={r.securityId} href={companyHref(r.securityId, "forecasts-vs-results")} title={r.security} detail={describeAccuracy(r.summary)} />
+              ))}
+            </List>
+          </div>
         )}
-      </section>
-
-      <section aria-labelledby="ledger">
-        <h2 id="ledger" className="mb-3 text-lg font-semibold">
-          All predictions
-        </h2>
-        {predictions.length === 0 ? <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and scenario probabilities.</p> : <PredictionTable predictions={predictions} showSecurity />}
-      </section>
+      </Section>
+      <Ledger predictions={predictions} corrected={corrected} />
     </div>
   );
 }
 
-function GroupTable({ title, rows, label }: { title: string; rows: readonly GroupScore[]; label: (group: string) => string }) {
+/** The state of play, then what the scores mean in words. */
+function Summary({ scorecard, notCounted }: { scorecard: Scorecard; notCounted: number }) {
+  const { probabilities, priceConvergence, medianOfPasses } = scorecard;
   return (
-    <section aria-label={title}>
-      <h2 className="text-lg font-semibold">{title}</h2>
-      {rows.length === 0 ? (
-        <p className="mt-1 text-sm text-muted">Nothing scored yet.</p>
+    <Section title="Summary">
+      <div className="card p-4">
+        <HeroValue
+          label="Predictions checked so far"
+          value={scorecard.resolved.toLocaleString("en-AU")}
+          unit={`of ${scorecard.total.toLocaleString("en-AU")}`}
+          figures={[
+            { label: "Your odds, on reported results", text: score(probabilities.meanBrier), detail: `${probabilities.count} scored`, tone: probabilities.meanBrier ? undefined : "unknown" },
+            { label: "On where the price went", text: score(priceConvergence.meanBrier), detail: `${priceConvergence.count} scored`, tone: priceConvergence.meanBrier ? undefined : "unknown" },
+          ]}
+          note="Lower is better, and 0 is perfect. Always saying 25% bear, 50% base and 25% bull scores 0.375 when the base case happens."
+        />
+      </div>
+      <div className={`mt-3 flex flex-col gap-2 text-sm text-muted`}>
+        <p>
+          The first score is the one that counts: it judges your forecast of the business. The price score measures the market, so it is kept out of everything below. Predictions recorded before
+          19 December 2026 were only scored on price.
+        </p>
+        {notCounted > 0 && (
+          <p>
+            {notCounted} more came from valuations corrected within {CORRECTION_DAYS} days. Only the corrected valuation counts.
+          </p>
+        )}
+        {medianOfPasses.count > 0 && (
+          <p>
+            Taking the middle of three independent passes scored {score(medianOfPasses.meanMedianBrier)} over {medianOfPasses.count}, against {score(medianOfPasses.meanPassBrier)} for single
+            passes.
+          </p>
+        )}
+      </div>
+    </Section>
+  );
+}
+
+const range = (from: Decimal, to: Decimal) => `${from.times(100).toFixed(0)}% to ${to.times(100).toFixed(0)}%`;
+
+/** What was given against what happened, one bar for each group that has a result, then the same score by tier and sector. */
+function Calibration({ scorecard }: { scorecard: Scorecard }) {
+  const buckets = scorecard.calibration.filter((b) => b.meanProbability && b.observedFrequency);
+  return (
+    <Section title="When you say 30%, does it happen 30% of the time?" id="calibration">
+      {buckets.length === 0 ? (
+        <Empty>Nothing has been scored on reported results yet. The first bars appear once a company reports a year you forecast.</Empty>
       ) : (
-        <table className="mt-2 w-full text-left text-sm">
-          <caption className="sr-only">{`Average Brier score ${title.toLowerCase()}`}</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Group</th>
-              <th className="py-1 pr-3 text-right font-normal">Scored</th>
-              <th className="py-1 text-right font-normal">Average Brier</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((g) => (
-              <tr key={g.group} className="border-t border-border">
-                <td className="py-1 pr-3">{label(g.group)}</td>
-                <td className="py-1 pr-3 text-right">{g.count}</td>
-                <td className="py-1 text-right">{score(g.meanBrier)}</td>
-              </tr>
+        <>
+          <ul aria-label="Odds given against how often it happened" className="card flex flex-col gap-4 p-4">
+            {buckets.map((b) => (
+              <li key={b.from.toString()}>
+                <ShareBar
+                  label={
+                    <>
+                      You said {range(b.from, b.to)} <span className="text-sm text-muted">({b.count === 1 ? "once" : `${b.count} times`})</span>
+                    </>
+                  }
+                  value={`${percent(b.observedFrequency!)} happened`}
+                  share={b.observedFrequency!.times(100).toNumber()}
+                  was={b.meanProbability!.times(100).toNumber()}
+                />
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+          <p className="mt-2.5 text-sm text-muted">The bright bar is how often it happened; the pale one behind it is the odds you gave. The closer their ends, the better.</p>
+        </>
       )}
-    </section>
+      {(scorecard.byRiskTier.length > 0 || scorecard.bySector.length > 0) && (
+        <div className="mt-4 grid gap-4 md:grid-cols-2">
+          <Groups title="By risk tier" rows={scorecard.byRiskTier} label={(g) => TIER_LABELS[g] ?? g} />
+          <Groups title="By sector" rows={scorecard.bySector} label={(g) => (g === "none" ? "No sector set" : g)} />
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function Groups({ title, rows, label }: { title: string; rows: readonly GroupScore[]; label: (group: string) => string }) {
+  if (rows.length === 0) return null;
+  return <PhoneTable label={`Score ${title.toLowerCase()}`} columns={[title, "Scored", "Score"]} rows={rows.map((g, i) => ({ id: `g${i}`, cells: [label(g.group), g.count, score(g.meanBrier)] }))} />;
+}
+
+function Returns({ scorecard }: { scorecard: Scorecard }) {
+  const scored = scorecard.returnsByHorizon.filter((h) => h.count > 0);
+  return (
+    <Section title="Expected against realised yearly returns" id="returns">
+      {scored.length === 0 ? (
+        <Empty>No expected return has reached its date yet. Each is checked after {scorecard.returnsByHorizon.map((h) => h.horizonYears).join(", ").replace(/, (\d+)$/, " and $1")} years.</Empty>
+      ) : (
+        <>
+          <PhoneTable
+            label="Expected return errors by holding period"
+            columns={["Held for", "Scored", "Average error", "Average miss"]}
+            rows={scored.map((h) => ({
+              id: `y${h.horizonYears}`,
+              cells: [`${h.horizonYears} year${h.horizonYears === 1 ? "" : "s"}`, h.count, signed(h.meanError), h.meanAbsoluteError ? percent(h.meanAbsoluteError) : "none yet"],
+            }))}
+          />
+          <p className="mt-2.5 text-sm text-muted">Error is what happened minus what was expected, so below zero means expectations were too high. Dividends count only where Orion has them stored.</p>
+        </>
+      )}
+    </Section>
   );
 }
 
 const ACTION_LABELS: Record<string, string> = { buy: "Buy", hold: "Hold", sell: "Sell", pass: "Pass", watch: "Watch" };
+const verdict = (helped: boolean | null) => (helped === null ? "No verdict" : helped ? "Helped" : "Hurt");
 
 /** How often the buy checks were overridden and how those buys did (issue #252), so overrides stay visible rather than becoming a habit. */
 function OverrideSummary({ rows }: { rows: DecisionScores["rows"] }) {
@@ -222,27 +191,42 @@ function OverrideSummary({ rows }: { rows: DecisionScores["rows"] }) {
   const scored = overridden.filter((r) => r.status === "scored" && r.score.helped !== null);
   const helped = scored.filter((r) => r.status === "scored" && r.score.helped).length;
   return (
-    <p className="mt-1 text-sm">
+    <p>
       {overridden.length} {overridden.length === 1 ? "buy was" : "buys were"} recorded with the buy checks overridden
       {scored.length > 0 ? `; ${helped} of ${scored.length} with a verdict helped.` : "; none can be scored yet."}
     </p>
   );
 }
 
-function DecisionsTable({ scores }: { scores: DecisionScores }) {
+function DecisionDetail({ row }: { row: DecisionScoreRow }) {
+  const { decision } = row;
+  return (
+    <div className="flex flex-col gap-1.5 text-sm">
+      <p>
+        Decided {fullDate(decision.decidedOn)}.{" "}
+        {row.status === "waiting"
+          ? `Waiting: ${row.reason}.`
+          : `Measured to ${fullDate(row.to)}. ${
+              row.costs.brokerage === null && row.costs.tax === null
+                ? "No matching trade, so no costs."
+                : `Costs: ${[row.costs.brokerage && `${percent(row.costs.brokerage)} brokerage`, row.costs.tax && `${percent(row.costs.tax)} tax`].filter(Boolean).join(" and ")}.`
+            }`}
+      </p>
+      {row.status === "scored" && row.score.friction && row.score.helpedNet !== row.score.helped && <p>{verdict(row.score.helpedNet)} once costs are counted.</p>}
+      {decision.gateOverrideReason && <p>Buy checks overridden: {decision.gateOverrideReason}</p>}
+      <Link href={companyHref(decision.securityId, "decisions")} className="self-start font-semibold underline">
+        See the decision
+      </Link>
+    </div>
+  );
+}
+
+function Decisions({ scores }: { scores: DecisionScores }) {
   const { summary } = scores;
   return (
-    <section aria-labelledby="decisions-vs-benchmark">
-      <h2 id="decisions-vs-benchmark" className="text-lg font-semibold">
-        Decisions against the benchmark
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Each decision&apos;s total return since the decision date (splits and stored dividends) against{" "}
-        {scores.benchmark ? <strong>{scores.benchmark}</strong> : "the account benchmark"} over the same days. A buy or hold helped when the security did better; a sell or pass
-        helped when it did worse.
-      </p>
+    <Section title="Decisions against the benchmark" id="decisions-vs-benchmark">
       {!scores.benchmark && (
-        <p className="mt-2 text-sm">
+        <p className={`mb-3 ${NOTE}`}>
           No benchmark yet. Set one under{" "}
           <Link href="/portfolio/performance" className="underline">
             How you&apos;re doing
@@ -251,82 +235,55 @@ function DecisionsTable({ scores }: { scores: DecisionScores }) {
         </p>
       )}
       {scores.rows.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No decisions recorded yet.</p>
+        <Empty>No decisions recorded yet. Record why you bought, held or sold on a company&apos;s screen, and Orion checks later whether it helped.</Empty>
       ) : (
         <>
-          <p className="mt-2 text-sm">
+          <p className="mb-3 text-[0.9375rem]">
             {summary.scored === 0
               ? "No decision can be scored yet."
-              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}); net of costs, ${summary.helpedNet}${
-                  summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""
-                }.`}
+              : `${summary.helped} of ${summary.scored} decisions with a verdict helped (${percent(summary.hitRate!)}). After costs, ${summary.helpedNet}${summary.hitRateNet ? ` (${percent(summary.hitRateNet)})` : ""}.`}
           </p>
-          <p className="mt-1 text-xs text-muted">
-            Net of costs: a buy or sell is matched to your trades in that security within 14 days, and their brokerage counts against it.{" "}
-            {scores.taxRatePercent !== null
-              ? `A sell also counts the capital gains tax it crystallised at your ${scores.taxRatePercent.toString()}% marginal rate (from your investment policy), with gains on shares held over 12 months halved and losses counted as nothing. A calculation, not tax advice.`
-              : "Tax is not counted: add your marginal tax rate to your investment policy to see sells after capital gains tax (a calculation, not tax advice)."}
-            {scores.taxNotWorkedOut.length > 0 && ` Tax could not be worked out for ${scores.taxNotWorkedOut.join(", ")}: its ledger has a problem shown on the portfolio page.`}
-          </p>
-          <OverrideSummary rows={scores.rows} />
-          <table className="mt-3 w-full text-left text-sm">
-            <caption className="sr-only">Decisions against the benchmark</caption>
-            <thead className="text-muted">
-              <tr>
-                <th className="py-1 pr-3 font-normal">Decided</th>
-                <th className="py-1 pr-3 font-normal">Security</th>
-                <th className="py-1 pr-3 font-normal">Decision</th>
-                <th className="py-1 pr-3 text-right font-normal">Security</th>
-                <th className="py-1 pr-3 text-right font-normal">Benchmark</th>
-                <th className="py-1 pr-3 text-right font-normal">Brokerage and tax</th>
-                <th className="py-1 font-normal">Result</th>
-              </tr>
-            </thead>
-            <tbody>
-              {scores.rows.map((r) => (
-                <tr key={r.decision.id} className="border-t border-border">
-                  <td className="py-1 pr-3 whitespace-nowrap">{r.decision.decidedOn}</td>
-                  <td className="py-1 pr-3">
-                    <Link href={companyHref(r.decision.securityId, "decisions")} className="underline">
-                      {r.security}
-                    </Link>
-                  </td>
-                  <td className="py-1 pr-3">
-                    {ACTION_LABELS[r.decision.action] ?? r.decision.action}
-                    {r.decision.gateOverrideReason && (
-                      <span className="block text-xs text-muted" title={r.decision.gateOverrideReason}>
-                        Buy checks overridden: {r.decision.gateOverrideReason}
-                      </span>
-                    )}
-                  </td>
-                  {r.status === "scored" ? (
-                    <>
-                      <td className="py-1 pr-3 text-right">{percent(r.score.securityReturn)}</td>
-                      <td className="py-1 pr-3 text-right">{percent(r.score.benchmarkReturn)}</td>
-                      <td className="py-1 pr-3 text-right">
-                        {r.costs.brokerage === null && r.costs.tax === null
-                          ? "none matched"
-                          : [r.costs.brokerage && `${percent(r.costs.brokerage)} brokerage`, r.costs.tax && `${percent(r.costs.tax)} tax`].filter(Boolean).join(" + ")}
-                      </td>
-                      <td className="py-1">
-                        {r.score.helped === null ? "No verdict" : r.score.helped ? "Helped" : "Hurt"} (to {r.to})
-                        {r.score.friction && r.score.helpedNet !== r.score.helped && (
-                          <span className="block text-xs">{r.score.helpedNet === null ? "No verdict" : r.score.helpedNet ? "Helped" : "Hurt"} net of costs</span>
-                        )}
-                      </td>
-                    </>
-                  ) : (
-                    <td className="py-1 text-muted" colSpan={4}>
-                      Waiting: {r.reason}
-                    </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <PhoneTable
+            label="Each decision and its result"
+            columns={["Decision", "Result", "Company", scores.benchmark ?? "Benchmark"]}
+            rows={scores.rows.map((r) => ({
+              id: r.decision.id,
+              cells: [
+                <span key="d" className="block">
+                  {r.security.replace(/^.*:/, "")} <span className="block text-sm font-normal text-muted">{ACTION_LABELS[r.decision.action] ?? r.decision.action}</span>
+                </span>,
+                r.status === "scored" ? (
+                  <span key="r" className={`font-sans ${r.score.helped === null ? "text-muted" : r.score.helped ? "text-positive" : "text-negative"}`}>
+                    {verdict(r.score.helped)}
+                  </span>
+                ) : (
+                  <span key="r" className="font-sans text-muted">
+                    Waiting
+                  </span>
+                ),
+                r.status === "scored" ? signedPercent(r.score.securityReturn) : "",
+                r.status === "scored" ? signedPercent(r.score.benchmarkReturn) : "",
+              ],
+              detail: <DecisionDetail row={r} />,
+            }))}
+          />
+          <div className="mt-2.5 flex flex-col gap-2 text-sm text-muted">
+            <OverrideSummary rows={scores.rows} />
+            <p>
+              Total returns since the decision, dividends included. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
+              did worse.
+            </p>
+            <p>
+              Costs: a buy or sell is matched to your trades in that company within 14 days, and their brokerage counts against it.{" "}
+              {scores.taxRatePercent !== null
+                ? `A sell also counts the capital gains tax at your ${scores.taxRatePercent.toString()}% marginal rate (from your investment policy), with gains on shares held over 12 months halved and losses counted as nothing. A calculation, not tax advice.`
+                : "Tax is not counted: add your marginal tax rate to your investment policy to see sells after capital gains tax (a calculation, not tax advice)."}
+              {scores.taxNotWorkedOut.length > 0 && ` Tax could not be worked out for ${scores.taxNotWorkedOut.join(", ")}: its ledger has a problem shown on the portfolio page.`}
+            </p>
+          </div>
         </>
       )}
-    </section>
+    </Section>
   );
 }
 
@@ -337,49 +294,56 @@ function groupLabel(g: TrackRecordGroup): string {
 }
 
 /** What Orion has learned from its resolved forecasts, by method and sector. */
-function TrackRecordSection({ record }: { record: readonly TrackRecordGroup[] }) {
+function TrackRecord({ record }: { record: readonly TrackRecordGroup[] }) {
   return (
-    <section aria-labelledby="track-record">
-      <h2 id="track-record" className="text-lg font-semibold">
-        What Orion has learned from its forecasts
-      </h2>
-      <p className="mt-2 text-sm text-muted">
-        Resolved forecasts grouped by valuation method and sector. Bias is realised minus expected yearly return: below zero means the forecasts were too high. &ldquo;Most
-        likely came closest&rdquo; counts scenario forecasts scored on reported results where the scenario given the highest probability was the nearest. Once a group has{" "}
-        {MIN_RESOLVED_FOR_ADJUSTMENT} resolved returns, new valuations in it show their returns read through this record, weighted by how much record there is (n ÷ (n +{" "}
-        {CREDIBILITY_K})).
-      </p>
+    <Section title="What Orion has learned from its forecasts" id="track-record">
       {record.length === 0 ? (
-        <p className="mt-2 text-sm">Nothing has resolved yet, so there is no record to learn from.</p>
+        <Empty>Nothing has resolved yet, so there is no record to learn from.</Empty>
       ) : (
-        <table className="mt-3 w-full text-left text-sm">
-          <caption className="sr-only">Forecast track record by method and sector</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Group</th>
-              <th className="py-1 pr-3 text-right font-normal">Returns resolved</th>
-              <th className="py-1 pr-3 text-right font-normal">Bias</th>
-              <th className="py-1 pr-3 text-right font-normal">Average miss</th>
-              <th className="py-1 pr-3 text-right font-normal">Scenario forecasts</th>
-              <th className="py-1 text-right font-normal">Most likely came closest</th>
-            </tr>
-          </thead>
-          <tbody>
-            {record.map((g) => (
-              <tr key={g.key} className="border-t border-border">
-                <th scope="row" className="py-1 pr-3 font-normal">
-                  {groupLabel(g)}
-                </th>
-                <td className="py-1 pr-3 text-right">{g.returns.count}</td>
-                <td className="py-1 pr-3 text-right">{g.returns.bias ? percent(g.returns.bias) : "–"}</td>
-                <td className="py-1 pr-3 text-right">{g.returns.meanAbsoluteError ? percent(g.returns.meanAbsoluteError) : "–"}</td>
-                <td className="py-1 pr-3 text-right">{g.scenarios.count}</td>
-                <td className="py-1 text-right">{g.scenarios.hitRate ? `${percent(g.scenarios.hitRate)} (${g.scenarios.hits} of ${g.scenarios.count})` : "–"}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <PhoneTable
+          label="Forecast track record by method and sector"
+          columns={["Forecasts", "Bias", "Average miss", "Returns checked", "Likeliest case won"]}
+          rows={record.map((g, i) => ({
+            id: `t${i}`,
+            cells: [
+              groupLabel(g),
+              signed(g.returns.bias),
+              g.returns.meanAbsoluteError ? percent(g.returns.meanAbsoluteError) : "none yet",
+              g.returns.count,
+              g.scenarios.hitRate ? `${g.scenarios.hits} of ${g.scenarios.count} (${percent(g.scenarios.hitRate)})` : "none yet",
+            ],
+          }))}
+        />
       )}
-    </section>
+      <p className="mt-2.5 text-sm text-muted">
+        Bias is what happened minus what was expected each year, so below zero means the forecasts were too high. The last column counts how often the case given the best odds came closest to the
+        reported result. After {MIN_RESOLVED_FOR_ADJUSTMENT} checked returns in a group, new valuations in it show their returns adjusted for this record, by n ÷ (n + {CREDIBILITY_K}).
+      </p>
+    </Section>
+  );
+}
+
+/** Every prediction, folded: the ones with a result first. */
+function Ledger({ predictions, corrected }: { predictions: readonly StoredPrediction[]; corrected: ReadonlyMap<string, number> }) {
+  const counted = predictions.filter((p) => !corrected.has(p.valuationVersionId));
+  const parts = [
+    { name: "Checked", rows: counted.filter((p) => p.resolution) },
+    { name: "Still open", rows: counted.filter((p) => !p.resolution) },
+    { name: "Not counted", rows: predictions.filter((p) => corrected.has(p.valuationVersionId)) },
+  ].filter((part) => part.rows.length > 0);
+  return (
+    <Section title="All predictions" id="ledger">
+      {parts.length === 0 ? (
+        <Empty>No predictions yet. Save a valuation with a price and odds for each case.</Empty>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {parts.map((part) => (
+            <Fold key={part.name} summary={`${part.name} (${part.rows.length.toLocaleString("en-AU")})`}>
+              <PredictionList label={part.name} predictions={part.rows} corrected={corrected} showSecurity />
+            </Fold>
+          ))}
+        </div>
+      )}
+    </Section>
   );
 }

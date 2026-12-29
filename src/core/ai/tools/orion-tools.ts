@@ -1225,7 +1225,7 @@ const saveSignalReview = defineTool({
       source: "Claude via the Orion connector",
     });
     if (!saved) throw new ToolInputError("That result already has a review.");
-    return { saved: true, security: `${mark.outlook.exchangeCode}:${mark.outlook.code}`, months, cause: REVIEW_CAUSES[cause], reviewAt: `${ctx.origin}/research/discover#signal-reviews` };
+    return { saved: true, security: `${mark.outlook.exchangeCode}:${mark.outlook.code}`, months, cause: REVIEW_CAUSES[cause], reviewAt: `${ctx.origin}/research/discover?show=signals#signal-reviews` };
   },
 });
 
