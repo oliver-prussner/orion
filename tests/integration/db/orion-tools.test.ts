@@ -48,7 +48,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_sectors", "withdraw_draft"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_first_looks", "save_sectors", "withdraw_draft"]);
   });
 
   it("keeps only the newest valuation draft, and lets the proposer take it back (D-129)", async () => {

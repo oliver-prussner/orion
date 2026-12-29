@@ -136,6 +136,27 @@ describe("rank-universe", () => {
     expect(new Set(recorded)).toEqual(new Set([BOB]));
   });
 
+  it("does not bring back a company Claude looked at and passed over (D-155)", async () => {
+    const opened = async (passedOver?: () => Promise<ReadonlySet<string>>) => {
+      const ids: string[] = [];
+      await rankUniverseHandler({
+        anyDay: true,
+        lastFoundOn: async () => null,
+        universe: universeRepository(db),
+        users: async () => [ALICE],
+        // Records nothing, so the next tests start clean.
+        ideasFor: (userId) => ({ ...ideasRepository(db, userId), recordSignal: async (id) => (ids.push(id), { recorded: false, openedIdea: false, wroteCard: false }) }),
+        followed: (userId) => followedSecurityIds(db, userId),
+        securities: securityMasterRepository(db),
+        passedOver,
+      })(ctx("2026-12-05"));
+      return ids;
+    };
+    const all = await opened();
+    const first = (await securityMasterRepository(db).findByIdsWithExchange(all)).get(all[0]!)!;
+    expect(await opened(async () => new Set([`${first.exchangeCode}:${first.ticker}`]))).toEqual(all.slice(1));
+  });
+
   it("passes over a bank or insurer and opens the next company; an unread industry is kept (D-076)", async () => {
     const recorded: string[] = [];
     const asked: string[] = [];

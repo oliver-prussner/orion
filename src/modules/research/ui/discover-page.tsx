@@ -16,6 +16,7 @@ import { lastFourLine, latestQuarterLine, loadLatestQuarters, type LatestQuarter
 import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/research/price-check";
 import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
+import type { FirstLook } from "@/core/research/first-looks";
 import { foundByOrion, isOpenIdea } from "@/core/research/new-companies";
 import { caseDismissed } from "@/core/research/waiting";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -34,6 +35,7 @@ import { ResultForm } from "@/lib/ui/result-form";
 import { chooseIdeaAction } from "./idea-actions";
 import { FIELD } from "./field";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
+import { FirstLooks, PassedOver } from "./first-looks";
 import { SignalBacktest, SignalRecord, SignalReviews } from "./signal-outlook";
 
 type Database = ReturnType<typeof getDb>;
@@ -43,6 +45,7 @@ const LIST_LIMIT = 40;
 
 const PARTS = [
   { id: "found", label: "Found" },
+  { id: "looks", label: "Looked at" },
   { id: "ideas", label: "Ideas" },
   { id: "screen", label: "Screen" },
   { id: "signals", label: "Signals" },
@@ -84,6 +87,7 @@ async function DiscoverContent({ searchParams }: { searchParams: Promise<Params>
     <>
       <TabBar label="Discover" tabs={PARTS.map((p) => ({ href: `/research/discover?show=${p.id}`, label: p.label, current: p.id === part }))} />
       {part === "found" && <Found db={db} userId={user.id} today={today} />}
+      {part === "looks" && <FirstLooks db={db} userId={user.id} today={today} query={all(params.q)[0] ?? ""} />}
       {part === "ideas" && <Ideas ideas={await ideasRepository(db, user.id).pipeline()} today={today} />}
       {part === "screen" && <Screen db={db} userId={user.id} today={today} params={params} />}
       {part === "signals" && <Signals db={db} userId={user.id} today={today} />}
@@ -140,7 +144,7 @@ async function Found({ db, userId, today }: PartProps) {
           <LinkRow href="/research/waiting#ready-cases" tag={<Tag tone="attention">Decide</Tag>} title={ready.length === 1 ? "A new company is ready for you" : `${ready.length} new companies are ready for you`} detail={`${new Intl.ListFormat("en-GB").format(ready.map((c) => c.name))}. The whole case is written.`} />
         </List>
       )}
-      <FoundByOrion today={today} signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} quarters={quarters} />
+      <FoundByOrion today={today} signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} quarters={quarters} looks={new Map(newCompanies.flatMap((c) => (c.next.step === "looked_at" && c.firstLook ? [[c.securityId, c.firstLook] as const] : [])))} />
     </>
   );
 }
@@ -161,6 +165,7 @@ function FoundByOrion({
   evidence,
   checks,
   quarters,
+  looks,
   today,
 }: {
   today: PlainDate;
@@ -170,8 +175,12 @@ function FoundByOrion({
   evidence: ReadonlyMap<string, DiscoveryEvidence>;
   checks: ReadonlyMap<string, PriceCheck>;
   quarters: ReadonlyMap<string, LatestQuarter>;
+  /** Those Claude looked at and passed over. */
+  looks: ReadonlyMap<string, FirstLook>;
 }) {
-  const shown = signals.filter((s) => isOpenIdea(stageOf.get(s.securityId) ?? null));
+  const open = signals.filter((s) => isOpenIdea(stageOf.get(s.securityId) ?? null));
+  // Still to be looked at first.
+  const shown = [...open.filter((s) => !looks.has(s.securityId)), ...open.filter((s) => looks.has(s.securityId))];
   const closed = signals.length - shown.length;
   return (
     <Section title="Found by Orion" id="found-by-orion">
@@ -210,6 +219,7 @@ function FoundByOrion({
                     ))}
                   </dl>
                 )}
+                {looks.has(s.securityId) && <PassedOver look={looks.get(s.securityId)!} today={today} />}
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <div className="flex flex-col gap-1.5 pb-2">
