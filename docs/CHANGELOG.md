@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 US accounts: when a company gives no interest expense, the interest it paid in cash stands in, labelled as such (D-103). It gives interest cover for about 1,270 more of the 2,850 larger US companies.
 - 2026-12-29 US accounts: long-term debt given only as one kind, such as convertible notes, is now read (D-102). 118 of 2,850 larger US companies report it only that way. US accounts are read again at the next morning run.
 - 2026-12-29 Today shows the best new finds under Orion's picks, with their draft scores, and Discover says how many companies Claude researched; both had said nothing was found. A company ollie neither owns nor watches can be put on a watchlist from its own page (`watch-form.tsx`).
 - 2026-12-29 EBITDA adds back write-downs of assets, so net debt to EBITDA has a figure in a year of heavy write-downs (D-101).
