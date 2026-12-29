@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Stress test no longer says "Other markets" beside each holding when every share falls (PR 448 follow-up).
 - 2026-12-29 New look for Settings, the activity log and Ask Claude (D-072). Settings is three parts (`/settings?show=connections`, `data`): you, what Orion is connected to, and how its data is doing, problems first. The audit log is called the activity log, grouped by day in plain words. Ask Claude says how to ask in your own Claude and what to ask.
 - 2026-12-29 New look for the weekly briefing, daily digest, alerts and saving a shared link (D-072). Alerts is four short parts, each with its own address (`/automations?show=watching`, `news`, `dates`). Pressing Done on an alert closes it to one line with Undo (`markUnread`). The digest no longer repeats job problems, which Today already shows. The briefing says things in plain words and draws each price move as a bar. No migration.
 - 2026-12-29 Pull down at the top of any screen to read it again when Orion is opened from the Home Screen (`src/app/_shell/pull-to-refresh.tsx`). It shows what Orion already holds, including CommSec emails that have arrived; it does not ask Gmail or CommSec for anything.
