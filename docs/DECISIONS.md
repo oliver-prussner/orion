@@ -613,6 +613,13 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A check by Claude counts before ollie has seen it, in this one factor only; the source line says how many of each. Average traded value says little about a day of bad news, when a small share can stop trading.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041 and D-044).
 
+## D-088 The search for new companies runs again when the research list runs low
+- **Decision:** The US search (D-048) still runs on the first Saturday of each month. It now also runs on any morning when fewer than 8 of the companies it found are waiting for research, and opens the next 15 best that ollie does not follow and has not passed on. Nobody has to ask for more.
+- **Why:** Claude now researches companies all day, so 15 a month would run out within days. Neither prices nor events pick big winners (D-082, D-085), so the way to find them is to research more companies.
+- **Alternatives:** A longer list each month (opens dozens of companies at once and spends the few free price calls on names nobody reads); a price filter first (failed its test).
+- **Trade-offs:** Later batches rank lower on quality than the first. Each found company costs one of the 18 free price calls a day, so a batch of 15 takes most of one morning's calls. Held companies still come first.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-048).
+
 ## D-089 Orion reads a company's report from the company's own website
 - **Decision:** A read-only connector tool, `read_report_pages`, opens a PDF report on the company's own website, finds terms in it and returns up to eight pages at a time with table columns kept apart. It opens one report when Claude asks, checks every address and redirect the way source checks do, respects the site's robots.txt, stops at 25 MB, and never opens asx.com.au. Nothing is stored; figures still reach Orion only through a statements file ollie imports.
 - **Why:** The figures most scores of Australian companies lack are in the notes of the annual report. Claude's web reader stops part-way through a long report, before the accounts, so copying them needed ollie's own computer to be on. The PDF reader (`unpdf`) was already in Orion for broker documents.
