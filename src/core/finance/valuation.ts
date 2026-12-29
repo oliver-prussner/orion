@@ -146,6 +146,14 @@ export function flowsBySecurityAndDate(baseCurrency: CurrencyCode, events: reado
 }
 
 /**
+ * Every security the events ever brought into the account, including shares
+ * received in a takeover or demerger, which may have no trade of their own.
+ */
+export function eventSecurityIds(events: readonly LedgerEvent[]): string[] {
+  return [...new Set(events.flatMap((e) => [...("securityId" in e && e.securityId ? [e.securityId] : []), ...("newSecurityId" in e ? [e.newSecurityId] : [])]))];
+}
+
+/**
  * Securities joined by a takeover or demerger (value moves between them with no
  * flow), so a return that leaves one out must leave out the others too.
  */
