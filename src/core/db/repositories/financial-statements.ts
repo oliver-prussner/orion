@@ -129,6 +129,13 @@ function sameFigures(
   });
 }
 
+/** Which stored statements to read; the current version of each unless `asOf` is given. */
+interface StatementFilter {
+  readonly periodLength?: PeriodLength;
+  readonly provider?: ProviderId;
+  readonly asOf?: Date;
+}
+
 /**
  * Financial statements as reported (roadmap B6, issue #38). Reference data
  * shared by all users, written only by server jobs. A restatement is a new
@@ -136,7 +143,7 @@ function sameFigures(
  * figures Orion held at that moment (point-in-time, review T5).
  */
 export function financialStatementsRepository(db: Database) {
-  return {
+  const repo = {
     /** Stores each statement for `securityId`; returns how many statements were written. */
     async upsert(
       securityId: string,
@@ -190,11 +197,15 @@ export function financialStatementsRepository(db: Database) {
     },
 
     /** The current version of every stored statement for a security (or the version held at `asOf`), oldest period first. */
-    async listForSecurity(
-      securityId: string,
-      options: { periodLength?: PeriodLength; provider?: ProviderId; asOf?: Date } = {},
-    ): Promise<StoredFinancialStatement[]> {
-      const conditions = [eq(financialReports.securityId, securityId)];
+    async listForSecurity(securityId: string, options: StatementFilter = {}): Promise<StoredFinancialStatement[]> {
+      return (await repo.listForSecurities([securityId], options)).get(securityId) ?? [];
+    },
+
+    /** The same for several securities in one read. A security with none is absent. */
+    async listForSecurities(securityIds: readonly string[], options: StatementFilter = {}): Promise<Map<string, StoredFinancialStatement[]>> {
+      const out = new Map<string, StoredFinancialStatement[]>();
+      if (securityIds.length === 0) return out;
+      const conditions = [inArray(financialReports.securityId, [...securityIds])];
       if (options.asOf) {
         conditions.push(lte(financialReports.knownAt, options.asOf));
         conditions.push(or(isNull(financialReports.supersededAt), gt(financialReports.supersededAt, options.asOf))!);
@@ -208,15 +219,19 @@ export function financialStatementsRepository(db: Database) {
         .from(financialReports)
         .where(and(...conditions))
         .orderBy(asc(financialReports.periodEnd), asc(financialReports.statementType));
-      if (reports.length === 0) return [];
+      if (reports.length === 0) return out;
       const lines = await db
         .select()
         .from(financialLineItems)
         .where(inArray(financialLineItems.reportId, reports.map((r) => r.id)))
         .orderBy(asc(financialLineItems.position));
       const byReport = new Map<string, (typeof lines)[number][]>();
-      for (const line of lines) byReport.set(line.reportId, [...(byReport.get(line.reportId) ?? []), line]);
-      return reports.map((r) => ({
+      for (const line of lines) {
+        const kept = byReport.get(line.reportId);
+        if (kept) kept.push(line);
+        else byReport.set(line.reportId, [line]);
+      }
+      const statements = reports.map((r) => ({
         id: r.id,
         securityId: r.securityId,
         type: r.statementType as StatementType,
@@ -233,6 +248,8 @@ export function financialStatementsRepository(db: Database) {
         knownAt: r.knownAt,
         lineItems: (byReport.get(r.id) ?? []).map((l) => ({ code: l.code, label: l.label, value: toDecimal(l.value) })),
       }));
+      for (const s of statements) out.set(s.securityId, [...(out.get(s.securityId) ?? []), s]);
+      return out;
     },
 
     /**
@@ -344,6 +361,7 @@ export function financialStatementsRepository(db: Database) {
       return new Map(rows.map((r) => [r.securityId, r.symbol]));
     },
   };
+  return repo;
 }
 
 export type FinancialStatementsRepository = ReturnType<typeof financialStatementsRepository>;

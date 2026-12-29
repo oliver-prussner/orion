@@ -49,7 +49,7 @@ export async function loadCompanyEvidence(db: PortfolioDatabase, userId: string,
     quality: template && scoreEvidence({ template, run: quality, draft: drafts.quality, waiting, measured: statementMetricInputs(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }), today), ...(waiting.has("accounts") ? { accepted: statementMetricInputs(statements, today) } : {}) }),
     opportunity:
       opportunity || drafts.opportunity
-        ? scoreEvidence({ template: OPPORTUNITY_CURRENT, run: opportunity, draft: drafts.opportunity, waiting, measured: (await loadOpportunityFacts(db, userId, securityId, today)).facts, ...(waiting.size > 0 ? { accepted: (await proposedOpportunity(db, userId, securityId, today, { statements, quality: null })).facts } : {}) })
+        ? scoreEvidence({ template: OPPORTUNITY_CURRENT, run: opportunity, draft: drafts.opportunity, waiting, measured: (await loadOpportunityFacts(db, userId, securityId, today)).facts, ...(waiting.size > 0 ? { accepted: (await proposedOpportunity(db, userId, { securityId, statements, quality: null }, today)).facts } : {}) })
         : null,
     runs: { quality, opportunity },
     drafts,

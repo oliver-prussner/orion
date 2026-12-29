@@ -7,7 +7,7 @@ import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks
 import { financialStatementsRepository, type StoredFinancialStatement } from "@/core/db/repositories/financial-statements";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { journalRepository } from "@/core/db/repositories/journal";
-import { pricesRepository } from "@/core/db/repositories/prices";
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
@@ -17,7 +17,7 @@ import { addDays, currency, dateInTimeZone, mergeStatements, opportunityVerdict,
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { companyStatements } from "@/core/statements/figures";
-import { brokenSummary, currentThesisStates } from "@/core/theses/current";
+import { brokenSummary, currentThesisStates, type CurrentThesis } from "@/core/theses/current";
 import { companyHistory, impliedGrowthReader, priceNow } from "@/core/valuation/market-implied";
 import { DEFAULT_BEAR_CASE_MAX_AGE_DAYS } from "./buy-checks";
 import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type OpportunityFacts, type OpportunityFactsInput, type TradingRead } from "./opportunity-inputs";
@@ -78,40 +78,48 @@ export interface OpportunityReading {
   readonly factsAt: (price: Decimal) => OpportunityFacts;
 }
 
-/** How much of the latest published research was held against its sources; null without published research. */
-async function readClaims(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, proposedVersionId: string | null): Promise<ClaimsRead | null> {
+/** How much of each company's latest published research was held against its sources; a company without published research is absent. */
+async function readClaims(db: PortfolioDatabase, userId: string, companies: readonly CompanyToRead[], today: PlainDate): Promise<Map<string, ClaimsRead>> {
   const research = researchRepository(db, userId);
-  const status = (await research.statusBySecurity([securityId], today)).get(securityId);
-  const published = status?.status === "published" || status?.status === "review_due" ? { versionId: status.versionId, on: dateInTimeZone(status.publishedAt, "Australia/Sydney") } : null;
-  const read = proposedVersionId ? { versionId: proposedVersionId, on: today } : published;
-  if (!read) return null;
-  const view = await research.getVersion(read.versionId);
-  const ids = [...new Set((view?.sections ?? []).flatMap((s) => s.claims).filter((c) => c.source !== null).map((c) => c.id))];
+  const statuses = await research.statusBySecurity(companies.map((c) => c.securityId), today);
+  const read = companies.flatMap(({ securityId, proposed }) => {
+    const status = statuses.get(securityId);
+    const published = status?.status === "published" || status?.status === "review_due" ? { versionId: status.versionId, on: dateInTimeZone(status.publishedAt, "Australia/Sydney") } : null;
+    const version = proposed?.researchVersionId ? { versionId: proposed.researchVersionId, on: today } : published;
+    return version ? [{ securityId, ...version }] : [];
+  });
+  const claimsOf = await research.sourcedClaimIds(read.map((r) => r.versionId));
+  const all = [...new Set([...claimsOf.values()].flat())];
   const checks = evidenceChecksRepository(db, userId);
-  const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(ids), checks.latestClaimChecks(ids)]);
-  let confirmed = 0;
-  let awaiting = 0;
-  const days: PlainDate[] = [];
-  for (const id of ids) {
-    const review = reviews.get(id);
-    const check = earlier.get(id);
-    if (review) {
-      if (review.verdict === "checked") confirmed += 1;
-      days.push(dateInTimeZone(review.reviewedAt, "Australia/Sydney"));
-    } else if (check) {
-      if (check.verdict === "supported") awaiting += 1;
-      days.push(plainDate(check.sourceReadOn));
+  const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(all), checks.latestClaimChecks(all)]);
+  const out = new Map<string, ClaimsRead>();
+  for (const { securityId, versionId, on } of read) {
+    const ids = claimsOf.get(versionId) ?? [];
+    let confirmed = 0;
+    let awaiting = 0;
+    const days: PlainDate[] = [];
+    for (const id of ids) {
+      const review = reviews.get(id);
+      const check = earlier.get(id);
+      if (review) {
+        if (review.verdict === "checked") confirmed += 1;
+        days.push(dateInTimeZone(review.reviewedAt, "Australia/Sydney"));
+      } else if (check) {
+        if (check.verdict === "supported") awaiting += 1;
+        days.push(plainDate(check.sourceReadOn));
+      }
     }
+    out.set(securityId, { publishedOn: on, sourced: ids.length, confirmed, awaiting, looked: days.length, lookedOn: days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : null });
   }
-  return { publishedOn: read.on, sourced: ids.length, confirmed, awaiting, looked: days.length, lookedOn: days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : null };
+  return out;
 }
 
 /** The most the policy lets ollie hold in one company today, in the share's currency; or why that is not known. */
 async function largestPosition(db: PortfolioDatabase, userId: string, today: PlainDate, shareCurrency: string | null, limitPercent: Decimal | null): Promise<TradingRead["position"]> {
   if (!limitPercent) return { gap: "Set a limit for one holding in your investment policy." };
-  const snapshot = await portfolioSnapshot(db, userId, today);
   const to = shareCurrency ? currency(shareCurrency) : null;
   if (!to) return { gap: "No stored price yet." };
+  const snapshot = await portfolioSnapshot(db, userId, today);
   const rate = fxLookupFromRates(snapshot.fxRates);
   let total = toDecimal(0);
   for (const { summary } of snapshot.accounts) {
@@ -127,25 +135,89 @@ async function largestPosition(db: PortfolioDatabase, userId: string, today: Pla
 /** Loads everything the measured half and the hard rules need for one security, once per screen. */
 export const loadOpportunityFacts = cache((db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => readOpportunity(db, userId, securityId, today));
 
+/** One company to read, with drafts to read as if they were saved. */
+export interface CompanyToRead {
+  readonly securityId: string;
+  readonly proposed?: ProposedEvidence;
+}
+
 /** The same, reading `proposed` drafts as if they were saved. */
 export async function readOpportunity(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, proposed?: ProposedEvidence): Promise<OpportunityReading> {
+  return (await readOpportunities(db, userId, [{ securityId, proposed }], today)).get(securityId)!;
+}
+
+/** Several companies at once. Every record is read once for all of them, so a long list costs about as many reads as one company. */
+export async function readOpportunities(db: PortfolioDatabase, userId: string, companies: readonly CompanyToRead[], today: PlainDate): Promise<Map<string, OpportunityReading>> {
+  const ids = companies.map((c) => c.securityId);
+  if (ids.length === 0) return new Map();
   const prices = pricesRepository(db);
-  const [[saved], policy, closes, latestCloses, trackRecord, sectors, savedBearCase, theses, quality, statements, claims] = await Promise.all([
-    valuationsRepository(db, userId).listVersions(securityId),
+  const [valuations, policy, closes, latestCloses, trackRecord, sectors, bearCases, theses, runs, statements, claims] = await Promise.all([
+    valuationsRepository(db, userId).latestOf(ids),
     investmentPolicyRepository(db, userId).effective(),
-    prices.closesBetween([securityId], addDays(today, -CLOSE_WINDOW_DAYS), today),
-    prices.latestCloses([securityId], today),
+    prices.closesBetween(ids, addDays(today, -CLOSE_WINDOW_DAYS), today),
+    prices.latestCloses(ids, today),
     loadTrackRecord(db, userId),
-    sectorsRepository(db, userId).forSecurities([securityId]),
-    bearCasesRepository(db, userId).latestPublished(securityId),
-    currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, [securityId]),
-    scoreRunsRepository(db, userId).history(securityId, "quality", 1),
-    proposed ? proposed.statements : financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
-    readClaims(db, userId, securityId, today, proposed?.researchVersionId ?? null),
+    sectorsRepository(db, userId).forSecurities(ids),
+    bearCasesRepository(db, userId).latestPublishedOf(ids),
+    currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
+    scoreRunsRepository(db, userId).latestBySecurity(ids),
+    financialStatementsRepository(db).listForSecurities(companies.flatMap((c) => (c.proposed ? [] : [c.securityId])), { periodLength: "annual" }),
+    readClaims(db, userId, companies, today),
   ]);
+  const closesOf = new Map<string, StoredClose[]>(ids.map((id) => [id, []]));
+  for (const c of closes) closesOf.get(c.securityId)?.push(c);
+  const positions = new Map<string | null, Promise<TradingRead["position"]>>();
+  const positionIn = (code: string | null) => {
+    const known = positions.get(code) ?? largestPosition(db, userId, today, code, policy?.maxPositionPercent ?? null);
+    positions.set(code, known);
+    return known;
+  };
+  const out = new Map<string, OpportunityReading>();
+  for (const { securityId, proposed } of companies) {
+    out.set(
+      securityId,
+      assemble({
+        today,
+        proposed,
+        policy,
+        trackRecord,
+        saved: valuations.get(securityId),
+        closes: closesOf.get(securityId) ?? [],
+        close: latestCloses.get(securityId) ?? null,
+        sector: sectors.get(securityId) ?? null,
+        savedBearCase: bearCases.get(securityId) ?? null,
+        thesis: theses.get(securityId),
+        quality: runs.get(securityId)?.quality ?? null,
+        statements: proposed?.statements ?? statements.get(securityId) ?? [],
+        claims: claims.get(securityId) ?? null,
+        position: await positionIn(latestCloses.get(securityId)?.currency ?? null),
+      }),
+    );
+  }
+  return out;
+}
+
+interface CompanyRecords {
+  readonly today: PlainDate;
+  readonly proposed: ProposedEvidence | undefined;
+  readonly policy: Awaited<ReturnType<ReturnType<typeof investmentPolicyRepository>["effective"]>>;
+  readonly trackRecord: Awaited<ReturnType<typeof loadTrackRecord>>;
+  readonly saved: ValuationVersion | undefined;
+  readonly closes: readonly StoredClose[];
+  readonly close: StoredClose | null;
+  readonly sector: string | null;
+  readonly savedBearCase: { readonly asOf: string } | null;
+  readonly thesis: CurrentThesis | undefined;
+  readonly quality: ScoreRun | null;
+  readonly statements: readonly StoredFinancialStatement[];
+  readonly claims: ClaimsRead | null;
+  readonly position: TradingRead["position"];
+}
+
+/** Puts one company's records together. Reads nothing. */
+function assemble({ today, proposed, policy, trackRecord, saved, closes, close, sector, savedBearCase, thesis, quality, statements, claims, position }: CompanyRecords): OpportunityReading {
   const latest = proposed?.valuation ?? saved;
   const bearCase = proposed?.bearCase ?? savedBearCase;
-  const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
   const growthAt = latest?.method === "dcf" ? impliedGrowthReader(latest.inputs, companyHistory(mergeStatements(companyStatements(statements)))) : null;
   const priceAt = (close: OpportunityFactsInput["latestClose"]) => (latest ? priceNow({ currency: latest.currency, asOf: latest.asOf, price: latest.outputs.price }, close) : null);
@@ -172,13 +244,12 @@ export async function readOpportunity(db: PortfolioDatabase, userId: string, sec
     trading: {
       days: closes.flatMap((c) => (c.volume && c.currency === close?.currency ? [{ date: c.date, close: c.close, volume: c.volume }] : [])),
       currency: close?.currency ?? null,
-      position: await largestPosition(db, userId, today, close?.currency ?? null, policy?.maxPositionPercent ?? null),
+      position,
     },
-    adjustment: latest ? returnAdjustment(trackRecord, latest.method, sectors.get(securityId) ?? null) : null,
+    adjustment: latest ? returnAdjustment(trackRecord, latest.method, sector) : null,
   };
   const now = priceAt(latestClose);
   const maxAge = policy?.bearCaseMaxAgeDays ?? DEFAULT_BEAR_CASE_MAX_AGE_DAYS;
-  const thesis = theses.get(securityId);
   return {
     facts: factsFor(latestClose),
     at: now && latest ? { price: now.price, date: now.date, currency: latest.currency } : null,
@@ -189,7 +260,7 @@ export async function readOpportunity(db: PortfolioDatabase, userId: string, sec
     gates: {
       hasBearCase: bearCase !== null && addDays(plainDate(bearCase.asOf), maxAge) >= today,
       killCriterionBroken: thesis ? brokenSummary(thesis.state).length > 0 : false,
-      quality: proposed?.quality ?? quality[0] ?? null,
+      quality: proposed?.quality ?? quality,
     },
   };
 }

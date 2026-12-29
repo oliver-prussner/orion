@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Quality score: going from a profit to a loss, or owing money with no earnings to pay it, now scores at the bottom instead of counting as unknown and so as average (D-105). Saved scores move at the next daily refresh.
+- 2026-12-29 Today, Companies and Discover work out the draft scores of all new finds together (`loadProposedScoresOf`, `readOpportunities`) instead of one company at a time. With 20 finds and a database slowed by 20 ms a read, each screen went from about 4.4 seconds to under 0.8.
 - 2026-12-29 Return on capital now counts loss-making years instead of leaving them out (D-104), so the five-year average in the quality score no longer flatters companies that had one. Saved scores move at the next daily refresh.
 - 2026-12-29 US accounts: when a company gives no interest expense, the interest it paid in cash stands in, labelled as such (D-103). It gives interest cover for about 1,270 more of the 2,850 larger US companies.
 - 2026-12-29 US accounts: long-term debt given only as one kind, such as convertible notes, is now read (D-102). 118 of 2,850 larger US companies report it only that way. US accounts are read again at the next morning run.
