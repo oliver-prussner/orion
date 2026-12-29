@@ -64,7 +64,7 @@ jobs:
         ports: ["5432:5432"]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Choose the database
         env:
           DEV_URL: ${{ secrets.SUPABASE_DEV_DATABASE_URL }}
@@ -85,7 +85,7 @@ jobs:
           fi
           [ "$SOURCE" = "self-test" ] || echo "::add-mask::$passphrase"
           printf '%s' "$passphrase" > "$RUNNER_TEMP/passphrase"
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Encode the password if needed
@@ -125,7 +125,7 @@ jobs:
           # Sunday (UTC) backups are kept longer.
           if [ "$(date -u +%u)" = "7" ]; then echo "retention=90" >> "$GITHUB_OUTPUT"; else echo "retention=30" >> "$GITHUB_OUTPUT"; fi
           echo "FILE=$RUNNER_TEMP/$name.tar.gz.gpg" >> "$GITHUB_ENV"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ steps.pack.outputs.artifact }}
           path: ${{ env.FILE }}
@@ -147,14 +147,14 @@ jobs:
     env:
       TARGET_URL: postgresql://postgres:postgres@localhost:5432/postgres
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - name: Install Postgres 17 client
         run: |
           sudo apt-get update -q && sudo apt-get install -yq postgresql-common
           sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -yq "$PGCLIENT"
           echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ needs.backup.outputs.artifact }}
           path: ${{ runner.temp }}/in
@@ -172,8 +172,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
       - name: Record
