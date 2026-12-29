@@ -61,6 +61,15 @@ describe("opportunityFacts", () => {
     expect(noPosition.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Orion has no priced holdings to size a position against." });
   });
 
+  it("scores a price beyond any believable growth at the bottom, and one below it at the top (D-106)", () => {
+    const at = (priceBeyond: "above" | "below" | null) => opportunityFacts({ ...base, marketImplied: { priceDate: plainDate("2026-12-01"), growth: { error: "No growth fits.", priceBeyond }, growthSentence: "At 10 no revenue growth fits the price." } });
+    expect(value(at("above").inputs.growth_gap)).toBe("-1.000000");
+    expect(at("above").inputs.growth_gap?.evidence.source).toContain("scored at the bottom");
+    expect(value(at("below").inputs.growth_gap)).toBe("1.000000");
+    expect(at(null).inputs.growth_gap).toBeUndefined();
+    expect(at(null).gaps.growth_gap).toBe("No growth fits.");
+  });
+
   it("measures each factor at today's price and reads the return through the record", () => {
     const f = opportunityFacts(base);
     // (13.31 / 10)^(1/3) - 1 = 10%; less 2 points from the record = 8%; less 9% required = -1%.
