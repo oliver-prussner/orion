@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T22:50:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T22:58:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -95,6 +95,8 @@ export const SEC_LINES: readonly LineDefinition[] = [
     label: "Shareholders' equity",
     concepts: ["StockholdersEquity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"],
   },
+  // Filled below: what is owed on finance leases, unless the debt lines already hold it (D-153).
+  { statement: "balance_sheet", code: "finance_leases", label: "Finance leases", concepts: [] },
   // Filled below: the tags for it add up (D-150).
   { statement: "balance_sheet", code: "other_equity_claims", label: "Minority interests and redeemable preferred shares", concepts: [] },
   { statement: "cash_flow", code: "operating_cash_flow", label: "Net cash from operating activities", concepts: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"] },
@@ -366,6 +368,18 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!value || value.isNegative() || cash.plus(value).greaterThan(current)) continue;
     const code = "short_term_investments";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value });
+  }
+
+  // Finance leases are owed like a loan (D-153). Debt lines read from a tag that holds leases already count them.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const at = (tag: string) => filed(tag, "balance_sheet", end);
+    const holdsLeases = (code: string, tag: string) => { const [stored, withLeases] = [period.items.get(code)?.value, at(tag)]; return stored !== undefined && withLeases !== undefined && stored.greaterThanOrEqualTo(withLeases) && !withLeases.isZero(); };
+    const later = holdsLeases("long_term_debt", "LongTermDebtAndCapitalLeaseObligations");
+    const soon = holdsLeases("current_debt", "LongTermDebtAndCapitalLeaseObligationsCurrent");
+    const [dueSoon, dueLater, total] = [at("FinanceLeaseLiabilityCurrent"), at("FinanceLeaseLiabilityNoncurrent"), at("FinanceLeaseLiability")];
+    const zero = toDecimal(0);
+    const owed = dueLater !== undefined || (dueSoon !== undefined && total === undefined) ? (soon ? zero : dueSoon ?? zero).plus(later ? zero : dueLater ?? zero) : later || soon ? undefined : total;
+    if (owed?.greaterThan(0)) period.items.set("finance_leases", { label: SEC_LINES.find((l) => l.code === "finance_leases")!.label, code: "finance_leases", value: owed });
   }
 
   // What outside owners and preferred holders have, between liabilities and the parent's equity (D-150).

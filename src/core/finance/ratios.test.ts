@@ -101,6 +101,15 @@ describe("computeRatios (hand-worked, FY2026)", () => {
     expect(roic("20", "0", "0")).toBe("0.20");
   });
 
+  it("counts finance leases with borrowings (D-153)", () => {
+    const rows = computeRatios(mergeStatements([
+      statement("balance_sheet", "FY2026", "2026-06-30", { shareholders_equity: "100", current_debt: "5", long_term_debt: "15", finance_leases: "60", cash: "10" }),
+    ]));
+    const of = (metric: string) => rows.find((r) => r.metric === metric)!.value?.toFixed(2);
+    expect(of("net_debt")).toBe("70000000.00"); // 5 + 15 + 60 - 10
+    expect(of("debt_to_equity")).toBe("0.80"); // 80 / 100
+  });
+
   it("computes leverage and liquidity", () => {
     expect(v("net_debt", 0)).toBe("40000000"); // 5 + 55 - 20
     expect(v("net_debt_to_ebitda")).toBe("1.1111111111"); // 40 / 36

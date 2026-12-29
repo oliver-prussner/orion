@@ -1059,3 +1059,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** EODHD's paid plan (no spending yet, D-018); FMP (its terms forbid storing the data, D-092).
 - **Trade-offs:** ollie has to open one more free account. The free plan is for personal use only, so a second user needs a key of their own. It covers no ASX shares.
 - **Date:** 2026-12-30. **Status:** Built; waits for ollie's free account (extends D-030 and D-117).
+
+## D-153 Finance leases of US companies count as borrowings
+- **Decision:** A new line, `finance_leases`, holds what a US company still owes on finance leases, read from SEC tags. Net debt, debt to equity, return on capital, the starting debt of a valuation and peer comparisons count it with borrowings. Operating leases, such as ordinary rent, stay out. ASX accounts are unchanged: they print one figure for all leases, which mixes the two.
+- **Why:** The cost of a finance lease sits in interest and depreciation, so EBITDA and free cash flow leave it out. Leaving out the debt as well made such a company look better than it is. On 30 December 2026 Nutex, second in the search, showed borrowings of US$43m and owed US$276m more on finance leases; Microsoft owed US$67bn.
+- **Alternatives:** Count every lease (operating lease costs are already in US profit and cash flow, so they would count twice). Show the line but leave the ratios (the score would still reward hidden debt).
+- **Trade-offs:** A company whose own debt line already holds its leases under the plain tag counts them twice; those using the tag made for that do not. ASX companies look a little better on this than US ones. The monthly search still reads borrowings alone; the full accounts correct it once a company is found. Valuations saved before this keep their own debt figure.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-081).

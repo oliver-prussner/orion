@@ -15,6 +15,7 @@ export interface StartingFigures {
   /** Whole currency units; null when the accounts lack the line. */
   readonly revenue: Decimal | null;
   readonly netWorkingCapital: Decimal | null;
+  /** Borrowings and finance leases (D-153). */
   readonly debt: Decimal | null;
   /** With term deposits and short-term investments (D-098). */
   readonly cash: Decimal | null;
@@ -38,7 +39,7 @@ export function startingFigures(periods: readonly ReportedPeriod[], ratios: read
     firstYear: `FY${Number(year) + 1}`,
     revenue: l.revenue ?? null,
     netWorkingCapital: r("net_working_capital"),
-    debt: l.current_debt || l.long_term_debt ? (l.current_debt ?? toDecimal(0)).plus(l.long_term_debt ?? toDecimal(0)) : null,
+    debt: l.current_debt || l.long_term_debt ? (l.current_debt ?? toDecimal(0)).plus(l.long_term_debt ?? toDecimal(0)).plus(l.finance_leases ?? toDecimal(0)) : null,
     cash: liquidFunds(l),
     otherClaims: l.other_equity_claims ?? null,
     shares: l.diluted_shares ?? null,

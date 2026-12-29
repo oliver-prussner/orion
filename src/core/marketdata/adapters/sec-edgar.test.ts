@@ -212,6 +212,21 @@ describe("parseSecCompanyFacts", () => {
     expect(shares(80_000, 160_000_000, 0)).toBe("80000");
   });
 
+  it("reads what is owed on finance leases once (D-153)", () => {
+    const leases = (balances: Record<string, number>) => {
+      const facts = Object.fromEntries(Object.entries({ Assets: 1000, ...balances }).map(([tag, val]) => [tag, { units: { USD: [{ end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }]));
+      return values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": facts } }) }).find((s) => s.type === "balance_sheet")).finance_leases;
+    };
+    const parts = { FinanceLeaseLiabilityCurrent: 7, FinanceLeaseLiabilityNoncurrent: 269 };
+    expect(leases({ ...parts, LongTermDebtNoncurrent: 29 })).toBe("276");
+    expect(leases({ ...parts, FinanceLeaseLiability: 276 })).toBe("276");
+    expect(leases({ FinanceLeaseLiability: 66 })).toBe("66");
+    // A debt tag that holds leases already counts them.
+    expect(leases({ ...parts, LongTermDebtAndCapitalLeaseObligations: 300 })).toBe("7");
+    expect(leases({ FinanceLeaseLiability: 66, LongTermDebtAndCapitalLeaseObligations: 300 })).toBeUndefined();
+    expect(leases({ OperatingLeaseLiabilityNoncurrent: 50, FinanceLeaseLiability: 0 })).toBeUndefined();
+  });
+
   it("adds up what outside owners and preferred holders have (D-150)", () => {
     const claims = (balances: Record<string, number>) => {
       const facts = Object.fromEntries(Object.entries({ Assets: 1000, ...balances }).map(([tag, val]) => [tag, { units: { USD: [{ end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }]));
