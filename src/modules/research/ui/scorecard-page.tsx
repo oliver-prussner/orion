@@ -10,7 +10,7 @@ import { companyHref } from "@/lib/company-links";
 import { Empty, Fold, HeroValue, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { ShareBar } from "@/lib/ui/share-bar";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { loadDecisionScores, type DecisionScoreRow, type DecisionScores } from "../services/decision-scores";
 import { loadScorecard, percent } from "../services/predictions";
 import { describeAccuracy, loadForecastAccuracy } from "../services/retrospective";

@@ -10,7 +10,7 @@ import { createClassificationAction, removeClassificationAction, setSplitAction,
 import { ResultForm } from "@/lib/ui/result-form";
 import { ClassifiedList } from "./classified-list";
 import { Empty, Fold, PageTitle, Tag } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { Notice } from "./exposure-table";
 
 const input = "figure w-full min-w-0 rounded border border-border bg-transparent px-2 py-1";

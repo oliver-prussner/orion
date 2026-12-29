@@ -38,41 +38,43 @@ export function CreateWatchlistForm() {
 export function AddItemForm({ watchlistId }: { watchlistId: string }) {
   const [state, action, pending] = useActionState(addItemAction, INITIAL);
   return (
-    <form key={JSON.stringify(state)} action={action} className="flex flex-wrap items-end gap-3">
+    <form key={JSON.stringify(state)} action={action} className="grid grid-cols-2 items-start gap-x-3 gap-y-4 lg:grid-cols-3">
       <input type="hidden" name="watchlistId" value={watchlistId} />
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Exchange
-        <select name="exchange" defaultValue={state.values?.exchange || "ASX"} className={input}>
+        <select name="exchange" defaultValue={state.values?.exchange || "ASX"} className={`${input} w-full`}>
           <option value="ASX">ASX</option>
           <option value="NASDAQ">NASDAQ</option>
           <option value="NYSE">NYSE</option>
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Code
-        <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-28 uppercase`} />
+        <input name="code" required maxLength={6} autoComplete="off" placeholder="e.g. BHP" defaultValue={state.values?.code} className={`${input} w-full uppercase`} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Company name
-        <input name="securityName" maxLength={120} defaultValue={state.values?.securityName} className={input} />
+        <input name="securityName" maxLength={120} defaultValue={state.values?.securityName} className={`${input} w-full`} />
         <span className="text-xs text-muted">Only needed if Orion has not seen the code before.</span>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Why you are watching it (optional)
-        <input name="note" maxLength={500} defaultValue={state.values?.note} className={`${input} w-72`} />
+        <input name="note" maxLength={500} defaultValue={state.values?.note} className={`${input} w-full`} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Entry price (optional)
-        <input name="entryPrice" inputMode="decimal" autoComplete="off" defaultValue={state.values?.entryPrice} className={`${input} w-28`} />
+        <input name="entryPrice" inputMode="decimal" autoComplete="off" defaultValue={state.values?.entryPrice} className={`${input} w-full`} />
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex min-w-0 flex-col gap-1 text-sm">
         Target price (optional)
-        <input name="targetPrice" inputMode="decimal" autoComplete="off" defaultValue={state.values?.targetPrice} className={`${input} w-28`} />
+        <input name="targetPrice" inputMode="decimal" autoComplete="off" defaultValue={state.values?.targetPrice} className={`${input} w-full`} />
       </label>
-      <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+      <button type="submit" disabled={pending} className="col-span-full rounded border border-border px-4 py-1.5 text-sm sm:justify-self-start disabled:opacity-60">
         {pending ? "Adding…" : "Add to watchlist"}
       </button>
-      <Status state={state} />
+      <div className="col-span-full empty:hidden">
+        <Status state={state} />
+      </div>
     </form>
   );
 }
@@ -125,7 +127,7 @@ export function ImportForm({ watchlistId }: { watchlistId: string }) {
   return (
     <form onSubmit={submit} className="flex flex-col gap-3">
       <input type="hidden" name="watchlistId" value={watchlistId} />
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <label className="flex flex-col gap-1 text-sm">
           Source
           <select name="source" value={source} onChange={(e) => setSource(e.target.value as "csv" | "paste")} className={input}>

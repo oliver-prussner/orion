@@ -6,6 +6,7 @@ import { BottomBar, SideMenu } from "./_shell/main-menu";
 import { Motion } from "./_shell/motion";
 import { PullToRefresh } from "./_shell/pull-to-refresh";
 import { ScrollRegions } from "./_shell/scroll-regions";
+import { SharedPieces } from "./_shell/shared-pieces";
 import { ServiceWorkerRegistration } from "./_shell/service-worker-registration";
 import "./globals.css";
 
@@ -50,6 +51,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         <PullToRefresh />
         <ScrollRegions />
+        <SharedPieces />
         <Suspense fallback={null}>
           <Motion />
         </Suspense>

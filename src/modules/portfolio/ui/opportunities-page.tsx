@@ -16,7 +16,7 @@ import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { returnMarks, type ReturnMarks } from "../services/return-scale";
 import { grouped, Notice } from "./exposure-table";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 const TIERS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative" };
 const HEALTH: Record<Health, string> = { intact: "Intact", watch: "On watch", broken: "Broken" };

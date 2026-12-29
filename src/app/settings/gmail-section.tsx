@@ -5,7 +5,7 @@ import { appOrigin } from "@/core/auth/origin";
 import { inboxRepository } from "@/core/db/repositories/inbox";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, Fold, List, Row, Section } from "@/lib/ui/kit";
-import { LoadingRows } from "@/lib/ui/states";
+import { LoadingRows } from "@/lib/ui/loading-screen";
 import { GmailKeyForm } from "@/modules/settings/ui/later-forms";
 import { revokeInboxKeyAction } from "@/modules/settings/ui/inbox-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";

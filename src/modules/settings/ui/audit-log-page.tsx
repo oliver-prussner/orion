@@ -5,7 +5,7 @@ import { auditLogRepository, type AuditEntryRow } from "@/core/db/repositories/a
 import { usersRepository } from "@/core/db/repositories/users";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { actionLabel, actorLabel, entityLabel, fieldChanges, fieldName, parsePage } from "../services/audit-entries";
 import { requireUserDb } from "@/core/auth/require-user-db";
 

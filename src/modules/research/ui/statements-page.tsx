@@ -7,7 +7,7 @@ import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/rep
 import { checkStatementsFile, StatementsImportError } from "@/core/statements";
 import { Approval } from "@/lib/ui/approval";
 import { Empty, Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { preview } from "../services/statements-preview";
 import { QUIET_BUTTON } from "./field";
 import { discardStatementsDraftAction, importStatementsDraftsAction } from "./statements-actions";

@@ -33,6 +33,19 @@ export function PageTitle({ title, back, action, children }: { title: ReactNode;
   );
 }
 
+/**
+ * A screen's sections: one under the other on a phone, two columns on a computer.
+ * Each column stacks on its own, so a short section never leaves a hole beside a long one.
+ */
+export function Halves({ children: [first, second] }: { children: [ReactNode, ReactNode] }) {
+  return (
+    <div className="mt-6 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-7">{first}</div>
+      <div className="flex min-w-0 flex-col gap-7">{second}</div>
+    </div>
+  );
+}
+
 /** A titled part of a screen. `id` is the heading's, for links and tests. */
 export function Section({ title, id, action, children }: { title: string; id?: string; action?: ReactNode; children: ReactNode }) {
   const own = useId();
@@ -178,7 +191,7 @@ export function HeroValue({ label, value, unit, figures, note }: { label: string
     <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
       <p className="text-sm text-muted">{label}</p>
       <p className="figure mt-1 text-[2.375rem] leading-tight font-semibold tracking-[-0.065em]">
-        <BigFigure text={value} /> <span className="font-sans text-base font-medium tracking-normal text-muted">{unit}</span>
+        <BigFigure text={value} /> <span className="font-sans text-base font-medium tracking-normal [word-spacing:normal] text-muted">{unit}</span>
       </p>
       <dl className="mt-4 grid grid-cols-2 gap-4 tabular-nums">
         {figures.map((f) => (

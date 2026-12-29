@@ -11,7 +11,7 @@ import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioCh
 import { currentThesisStates } from "@/core/theses/current";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, HeroValue, LinkRow, List, PageTitle, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { portfolioModule } from "../index";
 import { ownedHoldings, type Owned } from "../services/owned";
 import { grouped, Notice } from "./exposure-table";
