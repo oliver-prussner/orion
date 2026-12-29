@@ -1,8 +1,5 @@
 import {
   computeScore,
-  mergeStatements,
-  plainDate,
-  qualityMetricInputs,
   QUALITY_BANK_V1,
   QUALITY_BIOTECH_V1,
   QUALITY_EXPLORER_V1,
@@ -21,7 +18,7 @@ import {
   type SubFactorInput,
 } from "@/core/finance";
 import { QUALITY_TEMPLATES, GIVEN_WHEN_UNREPORTED, STATEMENT_METRICS } from "@/core/research/score-templates";
-import { companyStatements } from "@/core/statements/figures";
+import { statementMetricInputs } from "@/core/research/statement-metrics";
 
 /**
  * Builds a quality score (D-041) from stored annual statements plus ollie's
@@ -114,15 +111,7 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
 
   const keys = templateKeys(template);
   if ([...STATEMENT_METRICS].some((k) => keys.has(k))) {
-    const annual = companyStatements(statements.filter((s) => s.periodLength === "annual"));
-    // A period is known from the day its figures were first stored in Orion.
-    const known = new Map<string, PlainDate>();
-    for (const s of annual) {
-      const day = plainDate(s.retrievedAt.toISOString().slice(0, 10));
-      const prev = known.get(s.periodEnd);
-      if (!prev || day < prev) known.set(s.periodEnd, day);
-    }
-    const computed = qualityMetricInputs(mergeStatements(annual), { knownAt: (end) => known.get(end) ?? today, category: 2, source: "Stored annual statements" });
+    const computed = statementMetricInputs(statements, today);
     // Only the factors this template scores; the rest would be unknown to it.
     for (const [k, v] of Object.entries(computed.inputs)) if (keys.has(k)) inputs[k] = v;
     gaps = Object.fromEntries(Object.entries(computed.gaps).filter(([k]) => k === "all" || keys.has(k)));

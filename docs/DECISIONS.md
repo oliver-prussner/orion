@@ -583,3 +583,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read a missing line as zero (wrong for all three); add up other SEC debt tags (they hold parts of the debt, so the sum can be too low); let Claude give return on capital itself (arithmetic Orion should do).
 - **Trade-offs:** Someone has to read the report and ollie has to import it. A figure can combine lines from two sources; both come from the same company's report for the same year.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines B6 and D-075).
+
+## D-084 Every score says what it lacks and who fills it
+- **Decision:** For each score, Orion lists every factor without evidence, what it is worth out of 100, why it is missing and who can fill it: ollie (a proposal waits to be saved), Orion (it has the figure now), Claude (a line to copy from the annual report, or something to research) or nobody yet (too few years, or a figure with no meaning for this company). It also says how much of the score is backed by evidence now and once everything ready is saved. The company page shows the list under Scores; Claude reads the same list with `list_missing_evidence`, which puts the company furthest from a score first.
+- **Why:** ollie asked how to find more evidence when a score says "not enough evidence". Six of the first ten companies had no quality score for that reason, and nothing said what to do about it.
+- **Alternatives:** Lower the half that a score needs (hides the gap); count a missing factor as average without saying so (a guess that looks like a fact).
+- **Trade-offs:** The list says who can fill a gap, not whether the fact was ever published. Some gaps stay open.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-041).

@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 "What's missing" on a company's Scores: every fact its scores lack, what each is worth, why, and who fills it (`core/research/evidence-gaps.ts`, D-084). Claude reads the same list with `list_missing_evidence`, the company furthest from a score first, and starts from the judgements already made.
 - 2026-12-29 Claude reads a company's stored accounts, ratios, price and the base year of its valuation in one call (`get_company_figures`, `startingFigures`). Until now no connector tool returned the accounts, so each valuation began by copying figures from filings Orion already held.
 - 2026-12-29 Shorter screens: the weekly briefing lists its empty parts in one place and folds long lists, Best use of new money folds what can't be ranked, How you're doing keeps four figures out and the rest behind a tap (`SmallPrint` in `src/lib/ui/kit.tsx`).
 - 2026-12-29 Company page split under headings: each tab now has a few plain headings, a one-line answer under each and the detail on tap (`Topics` and `Topic` in `src/lib/ui/kit.tsx`). Scores shows a bar per part instead of a table of every factor, What changed shows the latest three. Addresses such as `#credibility` unfold their topic.

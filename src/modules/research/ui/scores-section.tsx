@@ -5,6 +5,7 @@ import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
+import { loadCompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
 import { judgedOn, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { describeOpportunityTemplate, loadOpportunityFacts } from "../services/opportunity-score";
@@ -14,6 +15,7 @@ import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { proposalFormValues } from "@/core/research/score-templates";
 import { discardScoreDraftAction } from "./score-actions";
+import { EvidenceGaps } from "./evidence-gaps";
 import { PickPriceLine } from "./pick-price-line";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
 
@@ -185,13 +187,14 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
 export async function ScoresSection({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
   const repo = scoreRunsRepository(db, userId);
   const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const [quality, opportunity, drafts, sectors, statements, { facts }] = await Promise.all([
+  const [quality, opportunity, drafts, sectors, statements, { facts }, evidence] = await Promise.all([
     repo.history(securityId, "quality", 10),
     repo.history(securityId, "opportunity", 2),
     scoreDraftsRepository(db, userId).pending(securityId),
     sectorsRepository(db, userId).forSecurities([securityId]),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
     loadOpportunityFacts(db, userId, securityId, today),
+    loadCompanyEvidence(db, userId, securityId, today),
   ]);
   // Newest pending proposal of each kind; older ones stay listed until discarded or used.
   const qualityDraft = drafts.find((d) => d.kind === "quality");
@@ -214,6 +217,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
         previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)}
       />
       <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} />
+      <EvidenceGaps scores={[evidence.quality, evidence.opportunity]} />
       <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>

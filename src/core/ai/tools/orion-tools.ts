@@ -25,7 +25,7 @@ import { statementDraftsRepository } from "@/core/db/repositories/statement-draf
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
-import { scoreDraftsRepository, ScoreDraftError } from "@/core/db/repositories/score-drafts";
+import { scoreDraftsRepository, ScoreDraftError, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { LinkDraftError, linkDraftsRepository, type NewLinkDraft } from "@/core/db/repositories/link-drafts";
 import { OTHER_KINDS, RELATION_CHOICES } from "@/core/research/relation-choices";
 import { automaticKeys, GIVEN_WHEN_UNREPORTED, PROPOSAL_CATEGORIES, QUALITY_TEMPLATES, scoreTemplate } from "@/core/research/score-templates";
@@ -47,6 +47,9 @@ import { SIGNAL_LABELS } from "@/core/research/signals";
 import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
 import { loadPriceChecks, priceCheckLine, researchOrder } from "@/core/research/price-check";
+import { ENOUGH_EVIDENCE, type ScoreEvidence } from "@/core/research/evidence-gaps";
+import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
+import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -1353,6 +1356,61 @@ const describeForProposal = (kind: "quality" | "opportunity", t: (typeof QUALITY
   };
 };
 
+/** The judgements and figures a new proposal must repeat to keep them: the waiting proposal's, else the saved score's. */
+function proposalToExtend(run: ScoreRun | null, draft: ScoreDraft | null) {
+  if (draft) return { from: "the proposal waiting for ollie", templateId: draft.templateId, judgements: Object.entries(draft.judgements).map(([key, j]) => ({ key, ...j })), metrics: Object.entries(draft.metrics).map(([key, m]) => ({ key, ...m })) };
+  if (!run) return null;
+  const automatic = automaticKeys(run.kind);
+  const inputs = Object.entries(run.inputs);
+  return {
+    from: "ollie's saved score",
+    templateId: run.templateId,
+    judgements: inputs.flatMap(([key, i]) => (i.kind === "rubric" ? [{ key, score: i.score, reason: i.reason }] : [])),
+    metrics: inputs.flatMap(([key, i]) => (i.kind === "metric" && (!automatic.has(key) || (GIVEN_WHEN_UNREPORTED.has(key) && i.source !== STORED_STATEMENTS_SOURCE)) ? [{ key, value: i.value, source: i.source, category: i.category }] : [])),
+  };
+}
+
+const GAP_FILLERS = {
+  ollie: "ollie: save what is waiting",
+  orion: "Orion: nothing to do",
+  claude_report: "claude: copy the missing line from the annual report with save_statements",
+  claude_research: "claude: look it up and add it with save_score_draft",
+  nobody: "nobody yet",
+} as const;
+
+const listMissingEvidence = defineTool({
+  name: "list_missing_evidence",
+  title: "What each score still lacks",
+  description:
+    "For every scored company: how much of each score is backed by evidence now and once ollie saves what waits (a score needs half), and every factor without evidence, what it is worth out of 100, why it is missing and who can fill it. Companies furthest from a quality score come first. `doNext` is the company Claude can help most, with `extend`: the judgements already made. A new proposal replaces the waiting one, so save_score_draft must repeat all of `extend` and add what you found. Fill only what you can cite, and leave a factor out when you cannot find it.",
+  input: z.object({ security: SecurityRef.optional() }),
+  readOnly: true,
+  async run(ctx, { security }) {
+    const only = security ? await resolveSecurity(ctx, security) : null;
+    const all = only ? [await loadCompanyEvidence(ctx.db, ctx.userId, only.id, today(ctx))] : await loadEvidenceGaps(ctx.db, ctx.userId, today(ctx));
+    const name = await scoredLabels(ctx, all.map((c) => c.securityId));
+    const describe = (e: ScoreEvidence | null) =>
+      e && {
+        backedNow: e.now.toDecimalPlaces(3).toString(),
+        backedOnceSaved: e.next.toDecimalPlaces(3).toString(),
+        enoughForAScore: e.next.greaterThanOrEqualTo(ENOUGH_EVIDENCE),
+        missing: e.gaps.map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: GAP_FILLERS[g.filler], why: g.why })),
+      };
+    const forClaude = (c: CompanyEvidence) => [...(c.quality?.gaps ?? []), ...(c.opportunity?.gaps ?? [])].filter((g) => g.filler === "claude_report" || g.filler === "claude_research");
+    const doNext = all.find((c) => forClaude(c).length > 0);
+    return {
+      doNext: doNext
+        ? {
+            ...name(doNext.securityId),
+            fill: forClaude(doNext).map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: GAP_FILLERS[g.filler], why: g.why })),
+            extend: { quality: proposalToExtend(doNext.runs.quality, doNext.drafts.quality), opportunity: proposalToExtend(doNext.runs.opportunity, doNext.drafts.opportunity) },
+          }
+        : null,
+      companies: all.map((c) => ({ ...name(c.securityId), quality: describe(c.quality), opportunity: describe(c.opportunity), link: `${ctx.origin}${companyHref(c.securityId, "evidence-gaps")}` })),
+    };
+  },
+});
+
 const getScoreInstructions = defineTool({
   name: "get_score_instructions",
   title: "How to propose a score",
@@ -1635,6 +1693,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveValuationDraft,
   getScores,
   explainScore,
+  listMissingEvidence,
   listOpportunities,
   getScoreInstructions,
   saveScoreDraft,

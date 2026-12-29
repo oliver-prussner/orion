@@ -68,7 +68,9 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     put("roic_5y", mean(roic.map((r) => r.value)), roic.at(-1)!.end, span);
     put("roic_stability", sampleSd(roic.map((r) => r.value)), roic.at(-1)!.end, span);
   } else {
-    gaps.roic_5y = gaps.roic_stability = `ROIC needs at least 3 annual periods; ${roic.length} available.`;
+    // The newest year without one says what to look for, e.g. a borrowings line; the first year stored never has one, for want of a year before it.
+    const why = [...last5].reverse().flatMap((end) => ratios.find((x) => x.metric === "roic" && x.fiscalPeriodEnd === end)?.reason ?? []).find((r) => !r.startsWith("No prior-year"));
+    gaps.roic_5y = gaps.roic_stability = `ROIC needs at least 3 annual periods; ${roic.length} available.${why ? ` ${why}` : ""}`;
   }
 
   for (const [key, metric] of [["net_debt_to_ebitda", "net_debt_to_ebitda"], ["interest_cover", "interest_cover"], ["current_ratio", "current_ratio"]] as const) {

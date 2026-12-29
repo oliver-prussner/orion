@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { QUALITY_STANDARD_V1, OPPORTUNITY_CURRENT, toDecimal } from "@/core/finance";
+import { scoreEvidence, type ScoreEvidence } from "./evidence-gaps";
+
+const none = { inputs: {}, gaps: {} };
+const filler = (e: ScoreEvidence, key: string) => e.gaps.find((g) => g.key === key)?.filler;
+const stored = (keys: readonly string[]) => Object.fromEntries(keys.map((k) => [k, {} as never]));
+const judgement = { score: 5, reason: "Made-up." };
+
+describe("scoreEvidence (D-084)", () => {
+  it("says who can fill each gap, the largest first, and what the score would rest on", () => {
+    const e = scoreEvidence({
+      template: QUALITY_STANDARD_V1,
+      run: { templateId: "quality-standard", coverage: toDecimal("0.09"), inputs: stored(["moat_rubric", "current_ratio"]) },
+      draft: { templateId: "quality-standard", judgements: { moat_rubric: judgement, pricing_power: judgement }, metrics: {} },
+      measured: { inputs: stored(["current_ratio", "interest_cover"]), gaps: { roic_5y: "ROIC needs at least 3 annual periods; 0 available. Borrowings not reported for FY2025.", eps_cagr_5y: "EPS growth needs at least 3 years of figures; 2 available." } },
+    });
+    expect(filler(e, "moat_rubric")).toBeUndefined();
+    expect(filler(e, "pricing_power")).toBe("ollie");
+    expect(filler(e, "interest_cover")).toBe("orion");
+    expect(filler(e, "roic_5y")).toBe("claude_report");
+    expect(filler(e, "eps_cagr_5y")).toBe("nobody");
+    expect(filler(e, "governance")).toBe("claude_research");
+    expect(e.gaps.map((g) => g.points.toNumber())).toEqual([...e.gaps.map((g) => g.points.toNumber())].sort((a, b) => b - a));
+    // Moat 25 / 5 = 5 each for two judgements, financial strength 20 / 5 = 4 each for two figures: 18 of 100.
+    expect([e.now.toString(), e.next.toString()]).toEqual(["0.09", "0.18"]);
+  });
+
+  it("counts only what a proposal holds, since saving it replaces the judgements before it", () => {
+    const e = scoreEvidence({
+      template: QUALITY_STANDARD_V1,
+      run: { templateId: "quality-standard", coverage: toDecimal("0.05"), inputs: stored(["moat_rubric"]) },
+      draft: { templateId: "quality-standard", judgements: { governance: judgement }, metrics: {} },
+      measured: none,
+    });
+    expect(e.next.toString()).toBe("0.0375");
+  });
+
+  it("starts from nothing when the saved score used another template, and gives one reason for accounts not stored", () => {
+    const e = scoreEvidence({
+      template: QUALITY_STANDARD_V1,
+      run: { templateId: "quality-producer", coverage: toDecimal("0.8"), inputs: stored(["roic_5y"]) },
+      draft: null,
+      measured: { inputs: {}, gaps: { all: "No annual statements stored." } },
+    });
+    expect(e.now.toString()).toBe("0");
+    expect(e.gaps).toHaveLength(24);
+    expect(filler(e, "roic_5y")).toBe("claude_report");
+  });
+
+  it("reads why a price-based factor is missing", () => {
+    const e = scoreEvidence({
+      template: OPPORTUNITY_CURRENT,
+      run: null,
+      draft: null,
+      measured: { inputs: {}, gaps: { excess_return_3y: "Set a required return in your investment policy.", price_to_200d: "Only 40 stored closes; 200 needed for the average.", bear_loss: "No valuation yet." } },
+    });
+    expect([filler(e, "excess_return_3y"), filler(e, "price_to_200d"), filler(e, "bear_loss")]).toEqual(["ollie", "orion", "claude_research"]);
+  });
+});
