@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 "Waiting for you" lists companies best draft score first, one row each when more than three wait, and a company's own page links to its row (`#company-<id>`). With 20 companies it was 13 phone screens long and is now about three. Score proposals show the score each would give. Price moves in the news no longer show raw dates.
 - 2026-12-29 Opportunity score: a share price that no revenue growth up to 100% a year can explain now scores at the bottom for what the price assumes, instead of counting as unknown and so as average (D-106).
 - 2026-12-29 Quality score: going from a profit to a loss, or owing money with no earnings to pay it, now scores at the bottom instead of counting as unknown and so as average (D-105). Saved scores move at the next daily refresh.
 - 2026-12-29 Today, Companies and Discover work out the draft scores of all new finds together (`loadProposedScoresOf`, `readOpportunities`) instead of one company at a time. With 20 finds and a database slowed by 20 ms a read, each screen went from about 4.4 seconds to under 0.8.

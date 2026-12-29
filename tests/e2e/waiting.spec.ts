@@ -41,6 +41,10 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
   await expect(page).toHaveURL(/\/research\/waiting$/);
 
   const card = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
+  // With more than a few companies waiting, each is folded to a row.
+  const row = card.getByRole("heading", { name, exact: true });
+  await expect(row).toBeVisible();
+  if (!(await card.getByRole("button", { name: "Accept all 3 as mine" }).isVisible())) await row.click();
   await expect(card).toContainText("Most likely$17.31");
   await expect(card).toContainText("The case against it (moderate)");
   await expect(card.getByRole("link", { name: "Report", exact: true })).toBeVisible();

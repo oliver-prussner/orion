@@ -126,7 +126,7 @@ export async function CompanyOverview({
       {(prepared.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
-            {prepared.length > 0 && <LinkRow href="/research/waiting" title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
+            {prepared.length > 0 && <LinkRow href={draft ? `/research/waiting#company-${securityId}` : "/research/waiting#score-drafts"} title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
             {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
           </List>
         </Section>
@@ -292,7 +292,7 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
   const figures: readonly (readonly [string, Decimal | null])[] = [
     ["If it goes badly", cases.low],
     ["Buy below", buyBelow],
-    ["Most likely worth", cases.base],
+    ["Most likely", cases.base],
     ["If it goes well", cases.high],
   ];
   return (
@@ -304,7 +304,7 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
             <PriceScale marks={marks} />
           </div>
         )}
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums sm:grid-cols-4">
+        <dl className={`mt-4 grid ${buyBelow ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"} gap-x-3 gap-y-3 tabular-nums`}>
           {figures.map(
             ([label, amount]) =>
               amount && (
