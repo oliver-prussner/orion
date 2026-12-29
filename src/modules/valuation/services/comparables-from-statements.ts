@@ -43,6 +43,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
       sharesOutstanding: l.diluted_shares.toString(),
       debt: (l.current_debt ?? zero).plus(l.long_term_debt ?? zero).toString(),
       cash: (liquidFunds(l) ?? zero).toString(),
+      ...(l.other_equity_claims ? { otherClaims: l.other_equity_claims.toString() } : {}),
       revenue: str(l.revenue),
       ebitda: str(ebitda(l)),
       ebit: str(l.operating_income),

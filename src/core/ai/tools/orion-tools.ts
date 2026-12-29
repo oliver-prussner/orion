@@ -268,6 +268,7 @@ const getCompanyFigures = defineTool({
       baseNetWorkingCapital: inMillions(start.netWorkingCapital),
       debt: inMillions(start.debt),
       cash: inMillions(start.cash),
+      otherClaims: inMillions(start.otherClaims),
       sharesOutstanding: start.shares?.toString() ?? null,
     };
     const yearly = start && Object.fromEntries(Object.entries(start.ratios).map(([k, v]) => [k, r4(v)]));
@@ -323,7 +324,7 @@ const getCompanyFigures = defineTool({
             "weightPasses",
           ],
         },
-      note: periods.length > 0 ? `Account lines are whole currency units as reported; valuationStart is in millions, except shares and price. Shares are the reported year's average diluted count: check for a split, a buyback or an issue since.${countsForeignShares(chosen, periods.at(-1)!.periodEnd) ? " This is a foreign company: the share count is of ordinary shares, and the share traded in the US may stand for several of them or part of one. Read the ratio on the cover of its 20-F and divide the share count by the ordinary shares each traded share stands for before setting sharesOutstanding." : ""}` : "Orion has no annual accounts stored for this company. US companies load from SEC overnight; for an ASX company use get_statements_instructions.",
+      note: periods.length > 0 ? `Account lines are whole currency units as reported; valuationStart is in millions, except shares and price. Shares are the reported year's average diluted count: check for a split, a buyback or an issue since. otherClaims is what outside owners and preferred holders have, at book value; it can be worth more.${countsForeignShares(chosen, periods.at(-1)!.periodEnd) ? " This is a foreign company: the share count is of ordinary shares, and the share traded in the US may stand for several of them or part of one. Read the ratio on the cover of its 20-F and divide the share count by the ordinary shares each traded share stands for before setting sharesOutstanding." : ""}` : "Orion has no annual accounts stored for this company. US companies load from SEC overnight; for an ASX company use get_statements_instructions.",
       link: `${ctx.origin}/research/security/${sec.id}`,
     };
   },

@@ -18,6 +18,8 @@ export interface StartingFigures {
   readonly debt: Decimal | null;
   /** With term deposits and short-term investments (D-098). */
   readonly cash: Decimal | null;
+  /** Minority interests and redeemable preferred shares, at book value (D-150). */
+  readonly otherClaims: Decimal | null;
   /** Actual number of diluted shares. */
   readonly shares: Decimal | null;
   /** Last year's ratios as fractions, one per yearly assumption of the forecast. */
@@ -38,6 +40,7 @@ export function startingFigures(periods: readonly ReportedPeriod[], ratios: read
     netWorkingCapital: r("net_working_capital"),
     debt: l.current_debt || l.long_term_debt ? (l.current_debt ?? toDecimal(0)).plus(l.long_term_debt ?? toDecimal(0)) : null,
     cash: liquidFunds(l),
+    otherClaims: l.other_equity_claims ?? null,
     shares: l.diluted_shares ?? null,
     ratios: {
       ebitMargin: r("operating_margin"),

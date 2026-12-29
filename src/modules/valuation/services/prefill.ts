@@ -33,6 +33,7 @@ export function prefillFromStatements(statements: readonly (StatementInput & { p
   if (start.netWorkingCapital) values.baseNetWorkingCapital = millions(start.netWorkingCapital);
   if (start.debt) values.debt = millions(start.debt);
   if (start.cash) values.cash = millions(start.cash);
+  if (start.otherClaims) values.otherClaims = millions(start.otherClaims);
   if (start.shares) values.sharesOutstanding = start.shares.toString();
 
   // Last year's ratios as a visible starting point for every scenario; ollie changes them.

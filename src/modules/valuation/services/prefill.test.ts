@@ -23,6 +23,12 @@ describe("prefillFromStatements", () => {
     expect(p.values["base.growth"]).toBeUndefined();
   });
 
+  it("starts other claims from minority interests (D-150)", () => {
+    const facts = JSON.parse(recorded);
+    facts.facts["us-gaap"].MinorityInterest = { units: { USD: [{ end: "2025-12-31", val: 1500000000, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } };
+    expect(prefillFromStatements(parseSecCompanyFacts({ body: JSON.stringify(facts) }))!.values.otherClaims).toBe("1500");
+  });
+
   it("returns null without statements", () => {
     expect(prefillFromStatements([])).toBeNull();
   });

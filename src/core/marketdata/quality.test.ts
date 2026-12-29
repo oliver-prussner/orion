@@ -75,6 +75,13 @@ describe("checkStatements", () => {
     expect(checkStatements("s1", [sheet({ total_assets: "1000", current_assets: "300", cash: "100", total_liabilities: "600", current_liabilities: "200", shareholders_equity: "380" })])).toEqual([]);
   });
 
+  it("counts minority interests and redeemable preferred shares in the balance (D-150)", () => {
+    // 1000 = 600 + 100 + 300 held by others.
+    const parts = { total_assets: "1000", total_liabilities: "600", shareholders_equity: "100" };
+    expect(checkStatements("s1", [sheet({ ...parts, other_equity_claims: "300" })])).toEqual([]);
+    expect(checkStatements("s1", [sheet({ ...parts, other_equity_claims: "50" })]).map((f) => f.detail)).toEqual(["FY2026: total assets (1000) differ from liabilities plus equity and outside owners' share (750) by 25%."]);
+  });
+
   it("flags parts larger than totals and sheets more than 10% out of balance", () => {
     const findings = checkStatements("s1", [sheet({ total_assets: "1000", current_assets: "1200", cash: "100", total_liabilities: "500", shareholders_equity: "300" })]);
     expect(findings.map((f) => [f.check, f.detail])).toEqual([
