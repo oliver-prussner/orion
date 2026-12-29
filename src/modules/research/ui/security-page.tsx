@@ -136,6 +136,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
           db={db}
           userId={user.id}
           securityId={securityId}
+          code={`${security.exchangeCode}:${security.ticker}`}
           today={today}
           published={published}
           draft={versions[0]?.status === "draft" ? versions[0] : null}

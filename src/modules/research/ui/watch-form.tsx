@@ -1,13 +1,12 @@
 import type { Db } from "@/core/db/client";
-import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { Section } from "@/lib/ui/kit";
 import { ResultForm } from "@/lib/ui/result-form";
 import { watchCompanyAction } from "./watch-actions";
 
 /** Puts a company ollie neither owns nor watches on a watchlist, from its own page. */
 export async function WatchCompany({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
-  const [followed, lists] = await Promise.all([followedSecurityIds(db, userId), watchlistsRepository(db, userId).listWatchlists()]);
-  if (followed.has(securityId)) return null;
+  const lists = await watchlistsRepository(db, userId).listWatchlists();
   return (
     <Section title="Not on your watchlist" id="watch">
       <div className="card p-4">
