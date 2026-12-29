@@ -79,20 +79,20 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
     // Cash given only in the cash flow statement, where the total holds restricted cash too: does the total less the
     // restricted cash a company names give its cash line, where it gives both?
     const at = `CY${YEAR}Q4I`;
-    const [cash, total, current] = [await frame("CashAndCashEquivalentsAtCarryingValue", "USD", at), await frame("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "USD", at), await frame("AssetsCurrent", "USD", at)];
+    const [cash, cashTotal, currentAssets] = [await frame("CashAndCashEquivalentsAtCarryingValue", "USD", at), await frame("CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents", "USD", at), await frame("AssetsCurrent", "USD", at)];
     const restricted: Map<string, Decimal>[] = [];
     for (const tag of ["RestrictedCashCurrent", "RestrictedCashNoncurrent", "RestrictedCashAndCashEquivalentsAtCarryingValue", "RestrictedCashAndCashEquivalentsNoncurrent", "RestrictedCash", "RestrictedCashAndCashEquivalents"]) restricted.push(await frame(tag, "USD", at));
     const held = (cik: string) => restricted.flatMap((m) => m.get(cik) ?? []);
     const near = (a: Decimal, b: Decimal, within: string) => a.minus(b).abs().lessThanOrEqualTo(b.abs().times(within));
-    const both = companies.filter((cik) => cash.get(cik)?.greaterThan(0) && total.has(cik) && current.has(cik));
+    const both = companies.filter((cik) => cash.get(cik)?.greaterThan(0) && cashTotal.has(cik) && currentAssets.has(cik));
     for (const named of [false, true]) {
       const some = both.filter((cik) => held(cik).length > 0 === named);
-      const plain = (within: string) => some.filter((cik) => near(total.get(cik)!, cash.get(cik)!, within)).length;
-      const less = (within: string) => some.filter((cik) => near(held(cik).reduce((n, x) => n.minus(x), total.get(cik)!), cash.get(cik)!, within)).length;
+      const plain = (within: string) => some.filter((cik) => near(cashTotal.get(cik)!, cash.get(cik)!, within)).length;
+      const less = (within: string) => some.filter((cik) => near(held(cik).reduce((n, x) => n.minus(x), cashTotal.get(cik)!), cash.get(cik)!, within)).length;
       console.log(`  cash, ${named ? "restricted cash named" : "no restricted cash named"}: ${some.length} give both; the total is within 1% of cash for ${plain("0.01")}, within 10% for ${plain("0.1")}; less restricted cash, within 1% for ${less("0.01")}, within 10% for ${less("0.1")}`);
     }
-    const only = companies.filter((cik) => !cash.has(cik) && total.has(cik));
-    console.log(`  cash: ${only.length} give only the total; ${only.filter((cik) => current.has(cik)).length} of them have current assets, ${only.filter((cik) => current.has(cik) && held(cik).length > 0).length} of those name restricted cash`);
+    const only = companies.filter((cik) => !cash.has(cik) && cashTotal.has(cik));
+    console.log(`  cash: ${only.length} give only the total; ${only.filter((cik) => currentAssets.has(cik)).length} of them have current assets, ${only.filter((cik) => currentAssets.has(cik) && held(cik).length > 0).length} of those name restricted cash`);
 
     // Long-term debt given only in parts: how often, and is the sum of the parts the whole where a company gives both?
     const instant = `CY${YEAR}Q4I`;
