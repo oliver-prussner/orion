@@ -82,6 +82,20 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
       console.log(`  ${lacking.rows.length} without ${code}; tags they do have: ${[...tags].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([t, n]) => `${t} ${n}`).join(", ") || "none"}`);
     }
 
+    // Years among the last five with no borrowings at all: any sign of debt in the same SEC facts (balance, interest or cash flow tags that are not zero)?
+    const noDebt = await db.execute<{ body: string; ends: string[] }>(sql`
+      with years as (select security_id, period_end, row_number() over (partition by security_id order by period_end desc) n from (select distinct security_id, period_end from financial_reports where superseded_at is null and statement_type = 'balance_sheet') y),
+      bare as (select y.security_id, array_agg(y.period_end::text order by y.period_end) ends from years y where n <= 5 and not exists (
+        select 1 from financial_reports r join financial_line_items l on l.report_id = r.id where r.security_id = y.security_id and r.period_end = y.period_end and r.superseded_at is null and l.code in ('current_debt', 'long_term_debt')) group by 1)
+      select distinct on (b.security_id) p.body, b.ends from bare b
+      join security_identifiers i on i.security_id = b.security_id and i.provider = 'sec-edgar'
+      join provider_responses p on p.request_key = 'companyfacts/' || i.symbol`);
+    for (const { body, ends } of noDebt.rows) {
+      const facts = (JSON.parse(body) as { facts: Record<string, Record<string, { units: Record<string, { end: string; val: number }[]> }>> }).facts["us-gaap"] ?? {};
+      const signs = Object.entries(facts).filter(([tag, f]) => /Interest(Expense|Paid|CostsIncurred)|Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings|CommercialPaper/.test(tag) && !/Securities|AvailableForSale|HeldToMaturity|Tax/.test(tag) && Object.values(f.units).flat().some((x) => ends.includes(x.end) && x.val !== 0)).map(([tag]) => tag);
+      console.log(`  a company with ${ends.length} years without borrowings; signs of debt in them: ${signs.slice(0, 20).join(", ") || "none"}`);
+    }
+
     // Which quality score figures those accounts can give (D-041), and why not where they cannot.
     const statements = financialStatementsRepository(db);
     const found = await statements.securitiesWithAnnualStatements();
