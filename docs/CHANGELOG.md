@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Waiting notes say "no price from the 10 days up to 30 Dec 2026" instead of "no stored close", with no doubled full stop; the watchlist's order links, names on the waiting screen and "See the decision" are easier to hit with a thumb.
+- 2026-12-29 Claude sees a company's coming results, meetings and dividend dates beside its figures (`get_company_figures`, `comingDates`), marked expected or confirmed, for forecasts and scores.
 - 2026-12-29 Coming up shows when a US company is expected to announce results, not the legal deadline weeks later, and expects every company on the same weekday as last year (D-137, `sec-report-dates.ts`).
 - 2026-12-29 Each morning Orion looks for other companies' US filings that name a company you hold or watch, ASX companies included, and lists who named it and their words under "What changed" (`find-filing-mentions`, D-136). No signal or alert comes from it.
 - 2026-12-29 Screens hold together with Safari's text size at 150%: evidence labels and claim buttons wrap instead of pushing reports and bear cases sideways, the big figure stays inside its card, a loss keeps its minus sign on the same line, and the right side of a row moves underneath when the name beside it would be squeezed.

@@ -1,7 +1,8 @@
+import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -228,20 +229,23 @@ const FIGURE_YEARS = 6;
 const MILLIONS = "1000000";
 /** Single quarters it returns: two years, so each season shows twice. */
 const FIGURE_QUARTERS = 8;
+/** Half a year and a little: the next results of any company that reports twice a year. */
+const COMING_DAYS = 200;
 
 const getCompanyFigures = defineTool({
   name: "get_company_figures",
   title: "Accounts, ratios and price of a company",
   description:
-    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the last eight quarters of sales and profit for US companies and their last four added up (lastFourQuarters, when they run past the last full year: start a forecast from these, not from an older year alone), the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
+    "What Orion has stored for one company, in one call: up to six years of annual accounts line by line, the last eight quarters of sales and profit for US companies and their last four added up (lastFourQuarters, when they run past the last full year: start a forecast from these, not from an older year alone), the ratios worked out from them, the last close, how that price compares with last year's profit and cash, and the base-year part of a DCF (valuationStart) in the shape save_valuation_draft takes. comingDates lists its next results, meetings and dividends: `expected` ones are worked out from last year's date or the legal deadline, so call them expected, look for the company's own announced date, and never treat a routine result as a special event. Read it before researching, valuing or scoring a company instead of copying figures from the web; check a figure against the filing when the case rests on it. Growth, discount rates, terminal values and probabilities are never filled in: judge those and give your reasons. notStored and toSet name what is missing; never treat a missing line as zero without a source.",
   input: z.object({ security: SecurityRef }),
   readOnly: true,
   async run(ctx, { security }) {
     const sec = await resolveSecurity(ctx, security);
-    const [stored, closes, checks] = await Promise.all([
+    const [stored, closes, checks, coming] = await Promise.all([
       financialStatementsRepository(ctx.db).listForSecurity(sec.id),
       pricesRepository(ctx.db).latestCloses([sec.id], today(ctx)),
       loadPriceChecks(ctx.db, [sec.id]),
+      loadCalendar(ctx.db, ctx.userId, today(ctx), today(ctx), addDays(today(ctx), COMING_DAYS), { securityIds: [sec.id] }),
     ]);
     const statements = stored.filter((s) => s.periodLength === "annual");
     const secPeriods = mergeStatements(stored.filter((s) => s.provider === SEC_PROVIDER_ID));
@@ -268,6 +272,7 @@ const getCompanyFigures = defineTool({
       name: sec.name,
       price: close ? { close: close.close.toString(), currency: close.currency, date: close.date } : null,
       howDear: priceCheckLine(checks.get(sec.id)),
+      comingDates: coming.map((c) => ({ date: c.eventDate, status: c.confirmed ? "confirmed" : "expected", what: c.title, basis: c.sourceDescription, url: c.sourceUrl })),
       accounts: shown.map((p) => ({ fiscalPeriod: p.fiscalPeriod, periodEnd: p.periodEnd, currency: p.currency, lines: Object.fromEntries(Object.entries(p.lines).map(([k, v]) => [k, v!.toString()])) })),
       ratios: shown.map((p) => ({
         fiscalPeriod: p.fiscalPeriod,
