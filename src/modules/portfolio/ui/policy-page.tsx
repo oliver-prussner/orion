@@ -89,7 +89,7 @@ async function PolicyContent() {
               action={acceptSuggestedRulesAction}
             >
               <p className="text-muted">
-                You asked Orion to choose, so this is a start for a long-term investor who takes somewhat more risk. Your decisions are already checked against it. Accept it here, or change any number below and save.
+                A start for a long-term investor who takes somewhat more risk. Your decisions are already checked against these. Accept it here, or change any number below and save.
               </p>
             </Approval>
           </div>
@@ -102,7 +102,7 @@ async function PolicyContent() {
 
 async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: string }) {
   const checked = await loadPortfolioRules(getDb(), userId, dateInTimeZone(new Date(), "Australia/Sydney"));
-  if (checked.status === "no-accounts") return <Notice>No accounts with working holdings yet.</Notice>;
+  if (checked.status === "no-accounts") return <Notice>Once your trades are in, this shows how you stand against each rule.</Notice>;
   if (checked.status === "mixed-currencies") return <Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice>;
   const { rules, unpriced, skipped } = checked;
 
@@ -116,7 +116,7 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
           <p className={`text-xl leading-snug font-semibold ${over > 0 ? "text-negative" : rules.every((r) => r.level === "within") ? "text-positive" : ""}`}>
             {over > 0 ? `Over ${over} of your ${rules.length} limits` : rules.some((r) => r.level === "unknown") ? "Nothing over that Orion can check" : "Inside every limit"}
           </p>
-          <ul aria-label="Your limits against what you own" className="mt-4 flex flex-col gap-5">
+          <ul aria-label="Your rules against what you own" className="mt-4 flex flex-col gap-5">
             {rules.map(({ result: r, level }) => (
               <li key={r.rule}>
                 <div className="flex items-baseline justify-between gap-3 text-[0.9375rem]">

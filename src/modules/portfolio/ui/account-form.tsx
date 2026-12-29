@@ -18,7 +18,7 @@ export function AccountForm() {
         <input name="broker" maxLength={80} defaultValue="CommSec" className="rounded border border-border bg-transparent px-2 py-1.5" />
       </label>
       <input type="hidden" name="baseCurrency" value="AUD" />
-      <button type="submit" disabled={pending} className="wide justify-self-start rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+      <button type="submit" disabled={pending} className="btn-primary wide w-full sm:w-auto sm:justify-self-start">
         {pending ? "Adding…" : "Add account"}
       </button>
       {state.message && (
