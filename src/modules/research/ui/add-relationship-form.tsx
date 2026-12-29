@@ -9,9 +9,9 @@ export function AddRelationshipForm({ securityId, label }: { securityId: string;
   return (
     <ResultForm action={addRelationshipAction} label="Add a link" className="flex flex-col gap-3 text-sm" button="Add link">
       <input type="hidden" name="securityId" value={securityId} />
-      <div className="flex flex-wrap items-end gap-3">
-        <span className="pb-2">{label}</span>
-        <label className="flex flex-col gap-1">
+      <div className="fields">
+        <span className="wide sm:pb-2">{label}</span>
+        <label className="wide flex flex-col gap-1">
           Link
           <select name="relation" defaultValue="competes" className={field}>
             {RELATION_CHOICES.map((c) => (
@@ -21,7 +21,7 @@ export function AddRelationshipForm({ securityId, label }: { securityId: string;
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="wide flex flex-col gap-1">
           Other side is a
           <select name="otherKind" defaultValue="security" className={field}>
             {OTHER_KINDS.map((k) => (
@@ -31,13 +31,13 @@ export function AddRelationshipForm({ securityId, label }: { securityId: string;
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 wide">
           Code or name
           <input name="other" required maxLength={200} placeholder="ASX:WA1 or Lithium" className={`w-56 ${field}`} />
         </label>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
-        <label className="flex flex-col gap-1">
+      <div className="fields">
+        <label className="flex flex-col gap-1 wide">
           Basis
           <select name="category" defaultValue="company_reported" className={field}>
             {BASIS_CHOICES.map((c) => (
@@ -47,15 +47,15 @@ export function AddRelationshipForm({ securityId, label }: { securityId: string;
             ))}
           </select>
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 wide">
           Source address
           <input name="sourceUrl" type="url" maxLength={2000} placeholder="https://…" className={`w-72 ${field}`} />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 wide">
           Source title
           <input name="sourceTitle" maxLength={300} className={`w-56 ${field}`} />
         </label>
-        <label className="flex flex-col gap-1">
+        <label className="flex flex-col gap-1 wide">
           Source kind
           <select name="sourceType" defaultValue="company_announcement" className={field}>
             <option value="annual_report">Annual report</option>
@@ -68,12 +68,12 @@ export function AddRelationshipForm({ securityId, label }: { securityId: string;
           </select>
         </label>
       </div>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="fields">
         <label className="flex flex-col gap-1">
           Holds since (optional)
           <input name="validFrom" type="date" className={field} />
         </label>
-        <label className="flex grow flex-col gap-1">
+        <label className="flex grow flex-col gap-1 wide">
           Note (optional)
           <input name="note" maxLength={1000} className={field} />
         </label>

@@ -136,6 +136,29 @@
 }
 
 /*
+ * Form fields side by side. On a phone they line up two to a row and fill it; a field
+ * marked `wide` gets a row of its own. From 640 px each keeps its own width in one line.
+ */
+@utility fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+  @media (width < 40rem) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* A date does not fit in half a phone. */
+    & > :is(.wide, :has(> input[type="date"])) {
+      grid-column: 1 / -1;
+    }
+    & :is(input, select) {
+      width: 100%;
+      min-width: 0;
+    }
+  }
+}
+
+/*
  * A row of choices with a marker that slides to the chosen one. Set --count (how
  * many) and --at (which, from 0) on it; the choices are its buttons or links.
  */
