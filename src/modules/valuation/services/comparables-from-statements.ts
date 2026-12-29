@@ -1,4 +1,4 @@
-import { freeCashFlow, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
+import { freeCashFlow, liquidFunds, mergeStatements, toDecimal, type CurrencyCode, type Decimal, type StatementInput } from "@/core/finance";
 import type { ComparablesCompanyInput, ComparablesInputs } from "@/core/valuation/comparables-inputs";
 
 /**
@@ -42,7 +42,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
       unit: "1",
       sharesOutstanding: l.diluted_shares.toString(),
       debt: (l.current_debt ?? zero).plus(l.long_term_debt ?? zero).toString(),
-      cash: (l.cash ?? zero).toString(),
+      cash: (liquidFunds(l) ?? zero).toString(),
       revenue: str(l.revenue),
       ebitda: str(ebitda),
       ebit: str(l.operating_income),

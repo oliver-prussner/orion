@@ -35,6 +35,7 @@ export const STANDARD_LINES = [
   { code: "net_income", statement: "income", label: "Net income attributable to shareholders", measure: "money", definition: "Profit attributable to the parent's ordinary shareholders." },
   { code: "diluted_shares", statement: "income", label: "Diluted weighted average shares", measure: "shares", definition: "Weighted average ordinary shares for the period, including dilution." },
   { code: "cash", statement: "balance_sheet", label: "Cash and cash equivalents", measure: "money", definition: "Cash and short-term deposits readily convertible to cash." },
+  { code: "short_term_investments", statement: "balance_sheet", label: "Term deposits and short-term investments", measure: "money", definition: "Term deposits, marketable securities and other investments inside current assets that the company can turn into cash freely (positive). Not money already in the cash line, restricted money, or stakes in other companies." },
   { code: "current_assets", statement: "balance_sheet", label: "Total current assets", measure: "money", definition: "Assets expected to be realised within twelve months." },
   { code: "total_assets", statement: "balance_sheet", label: "Total assets", measure: "money", definition: "All assets at the period end." },
   { code: "current_liabilities", statement: "balance_sheet", label: "Total current liabilities", measure: "money", definition: "Liabilities due within twelve months." },

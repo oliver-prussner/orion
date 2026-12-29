@@ -1,4 +1,4 @@
-import { computeRatios, toDecimal, type Decimal, type RatioValue, type ReportedPeriod } from "@/core/finance";
+import { computeRatios, liquidFunds, toDecimal, type Decimal, type RatioValue, type ReportedPeriod } from "@/core/finance";
 
 /**
  * The base year of a first valuation, from the latest stored annual accounts
@@ -16,6 +16,7 @@ export interface StartingFigures {
   readonly revenue: Decimal | null;
   readonly netWorkingCapital: Decimal | null;
   readonly debt: Decimal | null;
+  /** With term deposits and short-term investments (D-098). */
   readonly cash: Decimal | null;
   /** Actual number of diluted shares. */
   readonly shares: Decimal | null;
@@ -36,7 +37,7 @@ export function startingFigures(periods: readonly ReportedPeriod[], ratios: read
     revenue: l.revenue ?? null,
     netWorkingCapital: r("net_working_capital"),
     debt: l.current_debt || l.long_term_debt ? (l.current_debt ?? toDecimal(0)).plus(l.long_term_debt ?? toDecimal(0)) : null,
-    cash: l.cash ?? null,
+    cash: liquidFunds(l),
     shares: l.diluted_shares ?? null,
     ratios: {
       ebitMargin: r("operating_margin"),

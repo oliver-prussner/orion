@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { daysBetween, type PlainDate } from "./dates";
 import { toDecimal, type Decimal } from "./decimal";
+import { isShortTermInvestment, liquidFunds } from "./liquid-funds";
 import { capitalSpending as capitalSpendingOf, isOtherCapitalSpending } from "./cash-flow";
 import type { PeriodLength, StandardLineCode } from "./statement-lines";
 
@@ -64,18 +65,22 @@ export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decima
  * where the report does not print it and the lines for it are there. Payments
  * for software, mines and other lasting assets that were stored only as printed
  * are added up into other_capital_expenditure (D-095), unless a line carries
- * that code: then whoever copied the report has decided.
+ * that code: then whoever copied the report has decided. Term deposits and
+ * short-term investments are read the same way (D-098).
  */
 export function mergeStatements(statements: readonly StatementInput[]): ReportedPeriod[] {
   const byKey = new Map<string, { fiscalPeriod: string; periodEnd: PlainDate; periodLength: PeriodLength; currency: CurrencyCode; lines: Partial<Record<StandardLineCode, Decimal>> }>();
+  const deposits = new Map<string, Decimal>();
   for (const s of statements) {
     const key = `${s.periodLength}:${s.periodEnd}`;
     const period = byKey.get(key) ?? { fiscalPeriod: s.fiscalPeriod, periodEnd: s.periodEnd, periodLength: s.periodLength, currency: s.currency, lines: {} };
     if (period.currency !== s.currency) throw new RatioInputError(`${s.fiscalPeriod}: statements in ${period.currency} and ${s.currency}.`);
     if (s.type !== "balance_sheet") period.fiscalPeriod = s.fiscalPeriod;
     const readsLabels = s.type === "cash_flow" && !s.lineItems.some((li) => li.code === "other_capital_expenditure");
+    const readsDeposits = s.type === "balance_sheet" && !s.lineItems.some((li) => li.code === "short_term_investments");
     for (const li of s.lineItems) {
       if (li.code === null) {
+        if (readsDeposits && li.label && isShortTermInvestment(li.label)) deposits.set(key, (deposits.get(key) ?? toDecimal(0)).plus(li.value.times(s.unit)));
         if (readsLabels && li.label && isOtherCapitalSpending(li.label)) {
           period.lines.other_capital_expenditure = (period.lines.other_capital_expenditure ?? toDecimal(0)).plus(li.value.abs().times(s.unit));
         }
@@ -84,6 +89,12 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
       period.lines[li.code as StandardLineCode] = li.value.times(s.unit);
     }
     byKey.set(key, period);
+  }
+  for (const [key, amount] of deposits) {
+    const { lines } = byKey.get(key)!;
+    // More than current assets can hold beside the cash means part of it is not short-term, so none is counted.
+    if (lines.short_term_investments || !lines.cash || !lines.current_assets || amount.isNegative() || lines.cash.plus(amount).greaterThan(lines.current_assets)) continue;
+    lines.short_term_investments = amount;
   }
   return [...byKey.values()].map((p): ReportedPeriod => {
     const ebit = p.lines.operating_income ? null : workedOutOperatingIncome(p.lines);
@@ -133,6 +144,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   net_income: "Net income",
   diluted_shares: "Diluted shares",
   cash: "Cash",
+  short_term_investments: "Term deposits and short-term investments",
   current_assets: "Current assets",
   total_assets: "Total assets",
   current_liabilities: "Current liabilities",
@@ -186,8 +198,14 @@ function nopat(p: ReportedPeriod): Outcome {
   return line(p, "operating_income").times(toDecimal(1).minus(bounded));
 }
 
+/** Cash plus term deposits and short-term investments (D-098). */
+function liquid(p: ReportedPeriod): Decimal {
+  line(p, "cash");
+  return liquidFunds(p.lines)!;
+}
+
 function investedCapital(p: ReportedPeriod): Decimal {
-  return line(p, "shareholders_equity").plus(debt(p)).minus(line(p, "cash"));
+  return line(p, "shareholders_equity").plus(debt(p)).minus(liquid(p));
 }
 
 function average(a: Decimal, b: Decimal): Decimal {
@@ -195,7 +213,7 @@ function average(a: Decimal, b: Decimal): Decimal {
 }
 
 function netWorkingCapital(p: ReportedPeriod): Decimal {
-  const operatingAssets = line(p, "current_assets").minus(line(p, "cash"));
+  const operatingAssets = line(p, "current_assets").minus(liquid(p));
   const operatingLiabilities = line(p, "current_liabilities").minus(p.lines.current_debt ?? toDecimal(0));
   return operatingAssets.minus(operatingLiabilities);
 }
@@ -234,23 +252,23 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     divide(capitalSpending(p), line(p, "revenue"), "Revenue") },
   { code: "depreciation_to_revenue", label: "D&A to revenue", measure: "ratio", definition: "Depreciation and amortisation / revenue.", compute: ({ current: p }) =>
     divide(line(p, "depreciation_amortization"), line(p, "revenue"), "Revenue") },
-  { code: "net_working_capital", label: "Net working capital", measure: "money", definition: "(Current assets - cash) - (current liabilities - current borrowings).", compute: ({ current: p }) => netWorkingCapital(p) },
+  { code: "net_working_capital", label: "Net working capital", measure: "money", definition: "(Current assets - cash, term deposits and short-term investments) - (current liabilities - current borrowings).", compute: ({ current: p }) => netWorkingCapital(p) },
   { code: "nwc_to_revenue", label: "Working capital to revenue", measure: "ratio", definition: "Net working capital / revenue.", compute: ({ current: p }) =>
     divide(netWorkingCapital(p), line(p, "revenue"), "Revenue") },
   { code: "return_on_equity", label: "Return on equity", measure: "ratio", definition: "Net income / average shareholders' equity (opening and closing).", compute: (c) => {
     const avg = average(line(needPrior(c), "shareholders_equity"), line(c.current, "shareholders_equity"));
     return avg.greaterThan(0) ? line(c.current, "net_income").dividedBy(avg) : "Average equity is not positive.";
   } },
-  { code: "roic", label: "Return on invested capital", measure: "ratio", definition: "Operating income x (1 - effective tax rate, kept between 0% and 100%) / average invested capital, where invested capital = equity + borrowings - cash.", compute: (c) => {
+  { code: "roic", label: "Return on invested capital", measure: "ratio", definition: "Operating income x (1 - effective tax rate, kept between 0% and 100%) / average invested capital, where invested capital = equity + borrowings - cash, term deposits and short-term investments.", compute: (c) => {
     const n = nopat(c.current);
     if (typeof n === "string") return n;
     const avg = average(investedCapital(needPrior(c)), investedCapital(c.current));
     return avg.greaterThan(0) ? n.dividedBy(avg) : "Average invested capital is not positive.";
   } },
-  { code: "net_debt", label: "Net debt", measure: "money", definition: "Current + non-current borrowings - cash (negative = net cash).", compute: ({ current: p }) => debt(p).minus(line(p, "cash")) },
+  { code: "net_debt", label: "Net debt", measure: "money", definition: "Current + non-current borrowings - cash, term deposits and short-term investments (negative = net cash).", compute: ({ current: p }) => debt(p).minus(liquid(p)) },
   { code: "net_debt_to_ebitda", label: "Net debt / EBITDA", measure: "multiple", definition: "Net debt / EBITDA (only when EBITDA is positive).", compute: ({ current: p }) => {
     const e = ebitda(p);
-    return e.greaterThan(0) ? debt(p).minus(line(p, "cash")).dividedBy(e) : `EBITDA is not positive in ${p.fiscalPeriod}.`;
+    return e.greaterThan(0) ? debt(p).minus(liquid(p)).dividedBy(e) : `EBITDA is not positive in ${p.fiscalPeriod}.`;
   } },
   { code: "debt_to_equity", label: "Debt to equity", measure: "ratio", definition: "Borrowings / shareholders' equity (only when equity is positive).", compute: ({ current: p }) => {
     const eq = line(p, "shareholders_equity");

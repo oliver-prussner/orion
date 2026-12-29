@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T06:30:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T07:30:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -69,6 +69,8 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "net_income", label: "Net income attributable to shareholders", concepts: ["NetIncomeLoss", "ProfitLoss"] },
   { statement: "income", code: "diluted_shares", label: "Diluted weighted average shares", concepts: ["WeightedAverageNumberOfDilutedSharesOutstanding"], unit: "shares" },
   { statement: "balance_sheet", code: "cash", label: "Cash and cash equivalents", concepts: ["CashAndCashEquivalentsAtCarryingValue"] },
+  // Filled below: the tag changes from year to year, and sometimes only the next quarterly report gives it.
+  { statement: "balance_sheet", code: "short_term_investments", label: "Short-term investments and marketable securities", concepts: [] },
   { statement: "balance_sheet", code: "current_assets", label: "Total current assets", concepts: ["AssetsCurrent"] },
   { statement: "balance_sheet", code: "total_assets", label: "Total assets", concepts: ["Assets"] },
   { statement: "balance_sheet", code: "current_liabilities", label: "Total current liabilities", concepts: ["LiabilitiesCurrent"] },
@@ -112,6 +114,9 @@ export const SEC_LINES: readonly LineDefinition[] = [
 const PROPERTY_TAG = "PaymentsToAcquirePropertyPlantAndEquipment";
 /** Tags for the same line, spending on software; the first one a company uses is read. */
 const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"] as const;
+
+/** Tags for investments a company can sell within a year, the plainest first; the first one it uses for a year is read (D-098). */
+const SHORT_TERM_INVESTMENT_TAGS = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "DebtSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"] as const;
 
 const fact = z.object({
   start: z.string().optional(),
@@ -233,6 +238,24 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!software && !intangibles) continue;
     const code = "other_capital_expenditure";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value: (software ?? toDecimal(0)).plus(intangibles ?? toDecimal(0)) });
+  }
+
+  // Money kept in short-term investments counts with cash (D-098). A year's balance under a new tag is sometimes
+  // given only as the comparison in the next quarterly report, so that is used when no annual report has it.
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const cash = period.items.get("cash")?.value;
+    const current = period.items.get("current_assets")?.value;
+    if (!cash || !current) continue;
+    const later = (tag: string) => {
+      const facts = (gaap[tag]?.units.USD ?? []).filter((f) => f.start === undefined && f.end === end);
+      return facts.length ? toDecimal(String(facts.reduce((a, b) => (b.filed > a.filed ? b : a)).val)) : undefined;
+    };
+    const first = (read: (tag: string) => Decimal | undefined) => SHORT_TERM_INVESTMENT_TAGS.map(read).find((v) => v !== undefined);
+    const value = first((tag) => filed(tag, "balance_sheet", end)) ?? first(later);
+    // More than current assets can hold beside the cash means the tag counts something else.
+    if (!value || value.isNegative() || cash.plus(value).greaterThan(current)) continue;
+    const code = "short_term_investments";
+    period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value });
   }
 
   const statements: FinancialStatement[] = [];
