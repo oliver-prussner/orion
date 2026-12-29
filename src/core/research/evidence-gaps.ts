@@ -1,0 +1,85 @@
+import { toDecimal, type Decimal, type ScoreKind, type ScoreTemplate } from "@/core/finance";
+import type { ScoreRun } from "@/core/db/repositories/score-runs";
+import type { ScoreDraft } from "@/core/db/repositories/score-drafts";
+import { automaticKeys } from "./score-templates";
+
+/**
+ * What a company's score still lacks (D-084): every factor without evidence,
+ * how much of the score rests on it, and who can fill it. "Not enough
+ * evidence" then says what to do next, on the company page and to Claude
+ * through the connector. Pure.
+ */
+
+/** Share of a score's points that needs evidence before Orion gives a total (grade C). */
+export const ENOUGH_EVIDENCE = toDecimal("0.5");
+
+/**
+ * Who fills a gap: ollie saves what Claude proposed; Orion measures it itself;
+ * Claude copies a line from the annual report, or looks it up; nobody, because
+ * the figure needs more years or has no meaning for this company yet.
+ */
+export type GapFiller = "ollie" | "orion" | "claude_report" | "claude_research" | "nobody";
+
+export interface EvidenceGap {
+  readonly key: string;
+  readonly label: string;
+  /** Points of 100 that rest on this factor. */
+  readonly points: Decimal;
+  readonly filler: GapFiller;
+  /** Why it is missing or what fills it, in words. */
+  readonly why: string;
+}
+
+export interface ScoreEvidence {
+  readonly kind: ScoreKind;
+  /** Share of the points backed by evidence in the saved score; zero when there is none. */
+  readonly now: Decimal;
+  /** The same once ollie saves what waits and Orion counts what it has since stored. */
+  readonly next: Decimal;
+  /** Largest first. */
+  readonly gaps: readonly EvidenceGap[];
+}
+
+export interface ScoreEvidenceInput {
+  readonly template: ScoreTemplate;
+  readonly run: Pick<ScoreRun, "templateId" | "coverage" | "inputs"> | null;
+  readonly draft: Pick<ScoreDraft, "templateId" | "judgements" | "metrics"> | null;
+  /** What Orion can measure itself today, and why not the rest, by factor key. `all` gives one reason for every measured factor. */
+  readonly measured: { readonly inputs: Readonly<Record<string, unknown>>; readonly gaps: Readonly<Record<string, string>> };
+}
+
+/** A line the stored accounts lack can be in the annual report; too few years or a loss cannot be fixed by reading it. */
+const LINE_MISSING = /not reported|No annual statements/;
+
+function measuredFiller(kind: ScoreKind, why: string): GapFiller {
+  if (kind === "quality") return LINE_MISSING.test(why) ? "claude_report" : "nobody";
+  if (/investment policy|priced holdings/.test(why)) return "ollie";
+  if (/stored closes|stored price|exchange rate/.test(why)) return "orion";
+  return "claude_research";
+}
+
+export function scoreEvidence({ template, run: anyRun, draft, measured }: ScoreEvidenceInput): ScoreEvidence {
+  const run = anyRun?.templateId === template.id ? anyRun : null;
+  const proposed = new Set(draft?.templateId === template.id ? [...Object.keys(draft.judgements), ...Object.keys(draft.metrics)] : []);
+  const automatic = automaticKeys(template.kind);
+  // Saving a proposal replaces the judgements of the score before it, so only what it holds counts then.
+  const judged = proposed.size > 0 ? proposed : new Set(Object.keys(run?.inputs ?? {}));
+  let next = toDecimal(0);
+  const gaps: EvidenceGap[] = [];
+  for (const pillar of template.pillars) {
+    const shares = pillar.subFactors.reduce((s, f) => s + (f.share ?? 1), 0);
+    for (const f of pillar.subFactors) {
+      const points = toDecimal(pillar.weight).times(f.share ?? 1).dividedBy(shares);
+      const has = f.key in measured.inputs;
+      if (has || judged.has(f.key)) next = next.plus(points);
+      if (run && f.key in run.inputs) continue;
+      const gap = (filler: GapFiller, why: string) => gaps.push({ key: f.key, label: f.label, points, filler, why });
+      const reason = automatic.has(f.key) ? (measured.gaps[f.key] ?? measured.gaps.all) : undefined;
+      if (proposed.has(f.key)) gap("ollie", "Claude has proposed this. It counts once you save the proposed score.");
+      else if (has) gap("orion", "Orion has this now and counts it at its next morning run.");
+      else if (reason) gap(measuredFiller(template.kind, reason), reason);
+      else gap("claude_research", f.kind === "rubric" ? "A judgement from the company's reports and independent sources." : "A figure from the company's reports or independent sources.");
+    }
+  }
+  return { kind: template.kind, now: run ? toDecimal(run.coverage) : toDecimal(0), next: next.dividedBy(100), gaps: gaps.sort((a, b) => b.points.comparedTo(a.points)) };
+}

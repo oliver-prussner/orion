@@ -3,6 +3,9 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Orion works out two more opportunity factors itself: how many of the research's claims hold up against their source, and how easily the shares trade against the largest holding the policy allows (D-087).
+- 2026-12-29 New accounts count in a saved quality score at once and in the daily `refresh-scores` job, keeping the judgements and their dates (`core/research/quality-refresh.ts`, D-086).
+- 2026-12-29 "What's missing" on a company's Scores: every fact its scores lack, what each is worth, why, and who fills it (`core/research/evidence-gaps.ts`, D-084). Claude reads the same list with `list_missing_evidence`, the company furthest from a score first, and starts from the judgements already made.
 - 2026-12-29 Claude reads a company's stored accounts, ratios, price and the base year of its valuation in one call (`get_company_figures`, `startingFigures`). Until now no connector tool returned the accounts, so each valuation began by copying figures from filings Orion already held.
 - 2026-12-29 Claude can add a company it found to the list of companies to research (`suggest_company`), and Orion fetches a US company's accounts from SEC within the hour instead of the morning after its research was saved. Every open idea gets a year of prices with the next morning's prices (one call each, `prices.syncTargets`).
 - 2026-12-29 Shorter screens: the weekly briefing lists its empty parts in one place and folds long lists, Best use of new money folds what can't be ranked, How you're doing keeps four figures out and the rest behind a tap (`SmallPrint` in `src/lib/ui/kit.tsx`).

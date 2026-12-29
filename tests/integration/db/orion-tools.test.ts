@@ -185,6 +185,17 @@ describe("Orion connector tools", () => {
     expect(e.whatWouldMoveIt.map((m) => [m.subFactor, m.ifItWentTo10])).toEqual(expected.map((m) => [m.label, `+${m.up.toString()} points`]));
     expect(await call(BOB, "explain_score", { runId: qRun.id })).toMatchObject({ ok: false, message: "That score run was not found." });
 
+    // What the score lacks, who can fill it, and the judgements a new proposal must repeat.
+    await call(ALICE, "save_score_draft", { security: "EGX", kind: "quality", templateId: "quality-standard", judgements: [{ key: "governance", score: 5, reason: "Made-up." }] });
+    const lacks = (await call(ALICE, "list_missing_evidence", { security: "EGX" })) as unknown as { ok: true; result: { doNext: { fill: { key: string }[]; extend: { quality: unknown } }; companies: { quality: { missing: { key: string; who: string }[] } }[] } };
+    const missing = new Map(lacks.result.companies[0]!.quality.missing.map((m) => [m.key, m.who]));
+    expect(missing.has("roic_5y")).toBe(false);
+    expect(missing.get("governance")).toMatch(/^ollie/);
+    expect(missing.get("cyclicality")).toMatch(/^claude/);
+    expect(lacks.result.doNext.fill.map((f) => f.key)).not.toContain("governance");
+    expect(lacks.result.doNext.extend.quality).toMatchObject({ templateId: "quality-standard", judgements: [{ key: "governance", score: 5, reason: "Made-up." }] });
+    expect(await call(BOB, "list_missing_evidence")).toMatchObject({ ok: true, result: { doNext: null, companies: [] } });
+
     const ranked = await call(ALICE, "list_opportunities");
     expect(ranked).toMatchObject({ ok: true, result: { opportunities: [{ security: "ASX:EGX", verdict: verdict.action, reasons: [...verdict.reasons] }] } });
     // The pick price goes with the current opportunity score, never with a quality score.

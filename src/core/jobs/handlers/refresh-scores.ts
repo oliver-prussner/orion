@@ -4,8 +4,9 @@ import { PermanentJobError, type JobHandler } from "../runner";
 export const REFRESH_SCORES_JOB = "refresh-scores";
 
 /**
- * Daily job (D-073): works out each saved opportunity score again at the latest
- * close, valuation and quality score, keeping the user's own judgements. A run
+ * Daily job (D-073, D-086): works out each saved quality score again from the
+ * accounts stored since, then each opportunity score at the latest close,
+ * valuation and quality score, keeping the user's own judgements. A run
  * is added only when the score says something new. Each user is one step; no
  * provider calls.
  */

@@ -28,6 +28,7 @@ export const COMPANY_SECTIONS = {
   "reported-results": "value",
   lessons: "value",
   scores: "scores",
+  "evidence-gaps": "scores",
   thesis: "notes",
   decisions: "notes",
   notes: "notes",

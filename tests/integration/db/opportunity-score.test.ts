@@ -1,10 +1,16 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { addDays, plainDate } from "@/core/finance";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
+import { runTool } from "@/core/ai/tools/run";
+import { ORION_TOOLS } from "@/core/ai/tools/orion-tools";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up security, valuation and prices.
@@ -57,6 +63,39 @@ describe("opportunity score from Orion's records", () => {
     expect(run!.inputs.portfolio_fit).toMatchObject({ kind: "rubric", score: 0 });
     expect(run!.verdict).not.toBeNull();
     expect(await scoreRunsRepository(db, BOB).history(securityId, "opportunity", 1)).toEqual([]);
+  });
+
+  it("measures the claims checked and how easily the shares trade, for that user only (D-087)", async () => {
+    const before = (await loadOpportunityFacts(db, ALICE, securityId, today)).facts;
+    expect(before.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Only 0 stored closes with the day's volume; 20 needed." });
+    // The newest 20 closes trade 100 shares a day: 19 at 10 and one at 15, 1,025 a day on average.
+    await client.query(`update prices_daily set volume = '100' where security_id = $1`, [securityId]);
+    const book = portfolioRepository(db, ALICE);
+    const account = await book.createAccount({ name: "Made-up", baseCurrency: "AUD" });
+    // 10 shares worth 150 today; the suggested policy allows 20% in one company: 30.
+    await book.addTransaction({ accountId: account.id, type: "buy", tradeDate: "2026-12-01", securityId, quantity: "10", price: "10", amount: "100", fees: "0", currency: "AUD" });
+    const file = exampleResearchFile();
+    const saved = await runTool(ORION_TOOLS.find((t) => t.name === "save_research_draft")!, { db, userId: ALICE, origin: "https://orion.example", now: new Date("2026-12-19T03:00:00Z") }, { file: JSON.stringify({ ...file, security: { exchange: "ASX", code: "OSX", name: "Opportunity Score Ltd (made-up)" } }) });
+    if (!saved.ok) throw new Error(JSON.stringify(saved));
+    const { versionId } = saved.result as { versionId: string };
+    const research = researchRepository(db, ALICE);
+    await research.publish(versionId, { now: new Date("2026-12-19T03:00:00Z") });
+    const facts = (await loadOpportunityFacts(db, ALICE, securityId, today)).facts;
+    expect(facts.inputs.liquidity_multiple).toMatchObject({ evidence: { asOf: today, source: expect.stringContaining("your 20% limit") } });
+    expect(facts.inputs.liquidity_multiple?.kind === "metric" && facts.inputs.liquidity_multiple.value.toFixed(4)).toBe("34.1667");
+    expect(facts.gaps.claims_checked).toMatch(/^None of the \d+ sourced claims/);
+    const sourced = (await research.getVersion(versionId))!.sections.flatMap((x) => x.claims).filter((c) => c.source !== null);
+    const checks = evidenceChecksRepository(db, ALICE);
+    await checks.saveClaimChecks([{ claimId: sourced[0]!.id, verdict: "supported", excerpt: "Made-up passage.", sourceReadOn: "2026-12-19", note: null }], "Claude");
+    const share = async () => (await loadOpportunityFacts(db, ALICE, securityId, today)).facts.inputs.claims_checked;
+    const first = await share();
+    expect(first?.kind === "metric" && first.value.toFixed(4)).toBe((1 / sourced.length).toFixed(4));
+    // ollie's own verdict decides over Claude's.
+    await checks.reviewClaim(sourced[0]!.id, "conflicting");
+    const second = await share();
+    expect(second?.kind === "metric" && second.value.toString()).toBe("0");
+    const bob = (await loadOpportunityFacts(db, BOB, securityId, today)).facts;
+    expect(bob.gaps).toMatchObject({ claims_checked: "No published research yet.", liquidity_multiple: "Orion has no priced holdings to size a position against." });
   });
 
   it("refuses a hand-entered figure for a factor Orion measures", async () => {
