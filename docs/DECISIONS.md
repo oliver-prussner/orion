@@ -926,3 +926,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Guess from the ticker (not reliable); a table of ratios kept by hand (goes stale without a sign).
 - **Trade-offs:** Foreign companies that list their ordinary shares lose the quick figure too. A foreign company that files a 10-K is not caught.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-133 Cash is read from the cash flow total when a company gives no cash line
+- **Decision:** When SEC's data has no plain cash line for a year, Orion reads the cash flow statement's closing total and takes off the restricted cash the company names. The line says where it came from. It is used only for a company with current assets, so not for most banks and insurers, and never when it would exceed them.
+- **Why:** Of 2,851 US companies with sales of US$100m or more in 2025, 299 have no plain cash line, so their net debt and return on capital were blank and the score rested on fewer facts. Among companies that give both, the result is within 1% of the cash line for 94% of those naming no restricted cash and 74% of those that do, and within 10% for 97% and 85%.
+- **Alternatives:** Leave it blank (loses the debt check); use the total as it is (counts money held for others as the company's own).
+- **Trade-offs:** Restricted cash a company does not name stays in the figure. The market-wide search still uses only the plain line.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
