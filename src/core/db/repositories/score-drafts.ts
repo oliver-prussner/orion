@@ -1,7 +1,7 @@
-import { and, desc, eq, gte } from "drizzle-orm";
+import { and, desc, eq, gte, ne } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ScoreKind } from "@/core/finance";
-import { scoreProposalProblems, type ProposedJudgement, type ProposedMetric } from "@/core/research/score-templates";
+import { scoreProposalProblems, scoreTemplate, type NotFound, type ProposedJudgement, type ProposedMetric } from "@/core/research/score-templates";
 import * as schema from "../schema";
 import { auditLog, scoreDrafts, scoreRuns } from "../schema";
 
@@ -14,6 +14,7 @@ export interface ScoreDraft {
   readonly templateId: string;
   readonly judgements: Readonly<Record<string, ProposedJudgement>>;
   readonly metrics: Readonly<Record<string, ProposedMetric>>;
+  readonly notFound: Readonly<Record<string, NotFound>>;
   readonly notes: string | null;
   readonly source: string;
   readonly status: "pending" | "used" | "discarded";
@@ -28,6 +29,8 @@ export interface NewScoreDraft {
   readonly templateId: string;
   readonly judgements: Readonly<Record<string, ProposedJudgement>>;
   readonly metrics: Readonly<Record<string, ProposedMetric>>;
+  /** Added to what earlier drafts of this company and kind already looked for. */
+  readonly notFound?: Readonly<Record<string, NotFound>>;
   readonly notes?: string | null;
   readonly source: string;
 }
@@ -47,6 +50,7 @@ const toDraft = (row: typeof scoreDrafts.$inferSelect): ScoreDraft => ({
   templateId: row.templateId,
   judgements: row.judgements as Record<string, ProposedJudgement>,
   metrics: row.metrics as Record<string, ProposedMetric>,
+  notFound: row.notFound as Record<string, NotFound>,
   notes: row.notes,
   source: row.source,
   status: row.status,
@@ -71,6 +75,10 @@ export function scoreDraftsRepository(db: Database, userId: string) {
       const problems = scoreProposalProblems(input);
       if (problems.length > 0) throw new ScoreDraftError(problems);
       const metrics = Object.fromEntries(Object.entries(input.metrics).map(([k, m]) => [k, { ...m, value: m.value.trim() }]));
+      const given = { ...input.judgements, ...metrics };
+      const earlier = (await this.searched(input.securityId))[input.kind];
+      const factors = new Set(scoreTemplate(input.kind, input.templateId)!.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
+      const notFound = Object.fromEntries(Object.entries({ ...earlier, ...input.notFound }).filter(([k]) => !(k in given) && factors.has(k)));
       return db.transaction(async (tx) => {
         const replaced = await tx
           .update(scoreDrafts)
@@ -81,7 +89,7 @@ export function scoreDraftsRepository(db: Database, userId: string) {
           await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "score_drafts", entityId: r.id, before: { status: "pending" }, after: { status: "discarded", replacedByNewer: true } });
         const [row] = await tx
           .insert(scoreDrafts)
-          .values({ userId, securityId: input.securityId, kind: input.kind, templateId: input.templateId, judgements: input.judgements, metrics, notes: input.notes ?? null, source: input.source })
+          .values({ userId, securityId: input.securityId, kind: input.kind, templateId: input.templateId, judgements: input.judgements, metrics, notFound, notes: input.notes ?? null, source: input.source })
           .returning();
         await tx.insert(auditLog).values({
           userId,
@@ -89,7 +97,7 @@ export function scoreDraftsRepository(db: Database, userId: string) {
           action: "create",
           entityType: "score_drafts",
           entityId: row!.id,
-          after: { securityId: input.securityId, kind: input.kind, templateId: input.templateId, source: input.source, judged: Object.keys(input.judgements).length, metrics: Object.keys(metrics).length },
+          after: { securityId: input.securityId, kind: input.kind, templateId: input.templateId, source: input.source, judged: Object.keys(input.judgements).length, metrics: Object.keys(metrics).length, notFound: Object.keys(notFound).length },
         });
         return toDraft(row!);
       });
@@ -98,6 +106,17 @@ export function scoreDraftsRepository(db: Database, userId: string) {
     async get(id: string): Promise<ScoreDraft | null> {
       const [row] = await db.select().from(scoreDrafts).where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.id, id)));
       return row ? toDraft(row) : null;
+    },
+
+    /** What was looked for without a source to cite, from the newest draft of each kind that was not discarded (D-141). */
+    async searched(securityId: string): Promise<Record<ScoreKind, Readonly<Record<string, NotFound>>>> {
+      const rows = await db
+        .select({ kind: scoreDrafts.kind, notFound: scoreDrafts.notFound })
+        .from(scoreDrafts)
+        .where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.securityId, securityId), ne(scoreDrafts.status, "discarded")))
+        .orderBy(desc(scoreDrafts.createdAt));
+      const newest = (kind: ScoreKind) => (rows.find((r) => r.kind === kind)?.notFound ?? {}) as Record<string, NotFound>;
+      return { quality: newest("quality"), opportunity: newest("opportunity") };
     },
 
     /** Drafts waiting for a decision, newest first; for one security when given. */

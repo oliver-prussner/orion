@@ -1538,6 +1538,7 @@ const GAP_FILLERS = {
   orion: "Orion: nothing to do",
   claude_report: "claude: copy the missing line from the annual report with save_statements",
   claude_research: "claude: look it up and add it with save_score_draft",
+  not_found: "nobody: Claude looked and found no source to cite",
   nobody: "nobody yet",
 } as const;
 
@@ -1552,7 +1553,7 @@ const listMissingEvidence = defineTool({
   name: "list_missing_evidence",
   title: "What each score still lacks",
   description:
-    "For every scored company: how much of each score is backed by evidence now and once ollie saves what waits (a score needs half), and how many facts Claude can still fill. Companies furthest from a quality score come first. Give a security for every factor that company lacks, what it is worth out of 100, why it is missing and who can fill it. `doNext` is the company Claude can help most, with `extend`: the judgements already made. A new proposal replaces the waiting one, so save_score_draft must repeat all of `extend` and add what you found. Fill only what you can cite, and leave a factor out when you cannot find it.",
+    "For every scored company: how much of each score is backed by evidence now and once ollie saves what waits (a score needs half), and how many facts Claude can still fill. Companies furthest from a quality score come first. Give a security for every factor that company lacks, what it is worth out of 100, why it is missing and who can fill it. `doNext` is the company Claude can help most, with `extend`: the judgements already made. A new proposal replaces the waiting one, so save_score_draft must repeat all of `extend` and add what you found. Fill only what you can cite, and when you looked and found no source, give the factor under notFound with where you looked: it is then not asked for again for 120 days.",
   input: z.object({ security: SecurityRef.optional() }),
   readOnly: true,
   async run(ctx, { security }) {
@@ -1601,7 +1602,7 @@ const getScoreInstructions = defineTool({
           : "There is one opportunity template. Orion measures the price-based factors from ollie's latest valuation and stored prices, how easily the shares trade, and how many of the research's claims were checked against their sources, when ollie saves; judge the rest. Claims count once you have read their sources: use list_claims_to_check and save_claim_checks. Score quality first: the opportunity verdict reads the latest quality score.",
       rules: [
         "Judge only from evidence you can cite: Orion's published research, its claims and sources, or the company's own reports. Each judgement needs a reason that names the evidence.",
-        "Leave a factor out when you have not checked it. Missing factors lower the confidence grade instead of guessing; never fill a gap with a middle score.",
+        "Leave a factor out when you have not checked it. Missing factors lower the confidence grade instead of guessing; never fill a gap with a middle score. When you looked and no source has it, put it under notFound with where you looked.",
         `Metric values are plain decimals in the unit shown (0.12 = 12%), each with its source and evidence category: ${PROPOSAL_CATEGORIES.join(", ")} (2 company-reported, 3 company guidance, 4 analyst consensus, 5 external research, 7 analytical inference).`,
         ...(kind === "quality"
           ? [
@@ -1620,7 +1621,7 @@ const saveScoreDraft = defineTool({
   name: "save_score_draft",
   title: "Save proposed score judgements as a draft",
   description:
-    "Saves proposed quality or opportunity score judgements for one security as a draft (D-035). Orion checks them against the template (get_score_instructions) and returns any problem to fix. Nothing becomes a score: ollie opens the draft in the score form on the company page, changes what they want and saves it, or discards it. A newer proposal replaces one still waiting for the same company and kind, so include every judgement that should stay.",
+    "Saves proposed quality or opportunity score judgements for one security as a draft (D-035). Orion checks them against the template (get_score_instructions) and returns any problem to fix. Nothing becomes a score: ollie opens the draft in the score form on the company page, changes what they want and saves it, or discards it. A newer proposal replaces one still waiting for the same company and kind, so include every judgement that should stay. Factors you looked for and could not source go under notFound; those from earlier drafts are kept by themselves.",
   input: z.object({
     security: SecurityRef,
     kind: ScoreKindInput,
@@ -1640,12 +1641,17 @@ const saveScoreDraft = defineTool({
       )
       .max(40)
       .default([]),
+    notFound: z
+      .array(z.object({ key: z.string().trim().min(1).max(60), reason: z.string().trim().min(1).max(300).describe('Where you looked and what was missing, e.g. "No market share figure in the 2026 annual report or in two industry reports."') }))
+      .max(40)
+      .default([])
+      .describe("Factors you looked for and have no source to cite for. ollie sees the reason, and they are not asked for again for 120 days."),
     notes: z.string().trim().max(5000).optional().describe("What the judgements rest on, e.g. the research version used."),
   }),
   readOnly: false,
-  async run(ctx, { security, kind, templateId, judgements, metrics, notes }) {
+  async run(ctx, { security, kind, templateId, judgements, metrics, notFound, notes }) {
     const sec = await resolveSecurity(ctx, security);
-    const keys = [...judgements.map((j) => j.key), ...metrics.map((m) => m.key)];
+    const keys = [...judgements.map((j) => j.key), ...metrics.map((m) => m.key), ...notFound.map((n) => n.key)];
     const twice = keys.filter((k, i) => keys.indexOf(k) !== i);
     if (twice.length > 0) throw new ToolInputError(`Give each factor once: ${[...new Set(twice)].join(", ")}.`);
     let draft;
@@ -1656,6 +1662,7 @@ const saveScoreDraft = defineTool({
         templateId,
         judgements: Object.fromEntries(judgements.map((j) => [j.key, { score: j.score, reason: j.reason }])),
         metrics: Object.fromEntries(metrics.map((m) => [m.key, { value: m.value, source: m.source, category: m.category }])),
+        notFound: Object.fromEntries(notFound.map((n) => [n.key, { reason: n.reason, on: today(ctx) }])),
         notes: notes || null,
         source: "Claude via the Orion connector",
       });
@@ -1672,6 +1679,7 @@ const saveScoreDraft = defineTool({
       kind,
       template: `${template.id} v${template.version}`,
       given: { judgements: judgements.length, metrics: metrics.length, of: total },
+      notFound: Object.keys(draft.notFound),
       sectorMissing: await sectorMissing(ctx, sec.id),
       nextStep: "ollie opens the company page, checks the proposed judgements in the score form and saves the score, or discards the draft. Until then no score changes.",
       reviewAt: `${ctx.origin}${companyHref(sec.id, "scores")}`,

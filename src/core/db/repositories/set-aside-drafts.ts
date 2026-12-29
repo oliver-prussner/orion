@@ -6,7 +6,7 @@ import { auditLog, setAsideDrafts } from "../schema";
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /**
- * Drafts ollie dismissed on "Waiting for you" (D-140): the screen stops asking
+ * Drafts ollie dismissed on "Waiting for you" (D-143): the screen stops asking
  * about them, and nothing is deleted. Every query filters by `userId`; every
  * change is audited in the same transaction.
  */

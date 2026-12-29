@@ -1,7 +1,7 @@
-import { toDecimal, type Decimal, type ScoreKind, type ScoreTemplate } from "@/core/finance";
+import { daysBetween, toDecimal, type Decimal, type PlainDate, type ScoreKind, type ScoreTemplate } from "@/core/finance";
 import type { ScoreRun } from "@/core/db/repositories/score-runs";
 import type { ScoreDraft } from "@/core/db/repositories/score-drafts";
-import { automaticKeys } from "./score-templates";
+import { automaticKeys, type NotFound } from "./score-templates";
 
 /**
  * What a company's score still lacks (D-084): every factor without evidence,
@@ -15,10 +15,14 @@ export const ENOUGH_EVIDENCE = toDecimal("0.5");
 
 /**
  * Who fills a gap: ollie saves what Claude proposed; Orion measures it itself;
- * Claude copies a line from the annual report, or looks it up; nobody, because
- * the figure needs more years or has no meaning for this company yet.
+ * Claude copies a line from the annual report, or looks it up; Claude looked and
+ * found no source to cite (D-141); nobody, because the figure needs more years or
+ * has no meaning for this company yet.
  */
-export type GapFiller = "ollie" | "orion" | "claude_report" | "claude_research" | "nobody";
+export type GapFiller = "ollie" | "orion" | "claude_report" | "claude_research" | "not_found" | "nobody";
+
+/** After this many days a factor nobody could find is worth another look: a company reports twice a year. */
+export const LOOK_AGAIN_DAYS = 120;
 
 export interface EvidenceGap {
   readonly key: string;
@@ -55,6 +59,8 @@ export interface ScoreEvidenceInput {
   readonly accepted?: ScoreEvidenceInput["measured"];
   /** What else Claude has prepared for this company and ollie has not decided on yet. */
   readonly waiting?: ReadonlySet<Prepared>;
+  /** Factors already looked for without a source to cite, and the day it is now. */
+  readonly searched?: { readonly factors: Readonly<Record<string, NotFound>>; readonly today: PlainDate };
 }
 
 /** Said of a gap that Claude has already prepared the filling for. */
@@ -78,7 +84,7 @@ function measuredFiller(kind: ScoreKind, why: string): GapFiller {
   return "claude_research";
 }
 
-export function scoreEvidence({ template, run: anyRun, draft, measured, accepted = measured, waiting }: ScoreEvidenceInput): ScoreEvidence {
+export function scoreEvidence({ template, run: anyRun, draft, measured, accepted = measured, waiting, searched }: ScoreEvidenceInput): ScoreEvidence {
   const run = anyRun?.templateId === template.id ? anyRun : null;
   const proposed = new Set(draft?.templateId === template.id ? [...Object.keys(draft.judgements), ...Object.keys(draft.metrics)] : []);
   const automatic = automaticKeys(template.kind);
@@ -94,7 +100,12 @@ export function scoreEvidence({ template, run: anyRun, draft, measured, accepted
       const after = f.key in accepted.inputs;
       if (has || after || judged.has(f.key)) next = next.plus(points);
       if (run && f.key in run.inputs) continue;
-      const gap = (filler: GapFiller, why: string) => gaps.push({ key: f.key, label: f.label, points, filler, why });
+      const looked = searched?.factors[f.key];
+      const gap = (filler: GapFiller, why: string) => {
+        const forClaude = filler === "claude_report" || filler === "claude_research";
+        const found = forClaude && looked && searched ? { filler: daysBetween(looked.on, searched.today) > LOOK_AGAIN_DAYS ? filler : ("not_found" as const), why: `Looked for on ${looked.on}: ${looked.reason}` } : { filler, why };
+        gaps.push({ key: f.key, label: f.label, points, ...found });
+      };
       const waits = (on: Prepared) => gaps.push({ key: f.key, label: f.label, points, filler: "ollie", why: PREPARED_WHY[on], waitsOn: on });
       // What is still missing with everything accepted is what is left to do.
       const reason = automatic.has(f.key) ? (accepted.gaps[f.key] ?? accepted.gaps.all) : undefined;

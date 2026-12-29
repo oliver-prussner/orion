@@ -975,7 +975,28 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A month's catch-up is estimated at about 100 of the 500 credits, from 13 pages for the three days to 25 December, spread over two or three days of hourly runs.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
-## D-140 Dismissing drafts stops the asking and deletes nothing
+## D-140 The growth a price needs is the lowest growth that reaches it
+- **Decision:** To find the growth a price assumes, Orion walks from -50% to 100% a year in steps of 5 points and takes the first place the value climbs to the price. When the value starts above the price and only drops to it at high growth, the price is counted as below the value (the top score of D-106), provided the base case's growth sits below that drop. Otherwise the factor stays missing.
+- **Why:** The search compared only the two ends of the range. For a business with thin margins, value rises with growth and then collapses at growth nobody expects, because stock and plant cost more than the extra profit. Both ends were then below the price, so Orion said "no growth gives this price" for three of the cheapest companies researched, and the missing factor counted as average. In one draft it took the collapse, at 75% growth, for what the price needed, which would have scored a cheap share as very expensive.
+- **Alternatives:** Search a narrower range such as -20% to 30% (still fails for some, and loses real answers outside it).
+- **Trade-offs:** A crossing that lies inside one 5-point step can be missed; the value then only just touches the price. Of 58 answers from the waiting valuations, 50 are unchanged and 8 were wrong or missing before.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-106).
+
+## D-141 A fact that was looked for and has no source says so
+- **Decision:** A score proposal can list factors Claude looked for and found no source to cite for, each with where it looked. The company page shows them under "Looked for, no source found", they are kept from one proposal to the next until the factor is filled, and Claude is not asked for them again for 120 days. They still count as missing in the score.
+- **Why:** The list of missing evidence (D-084) said "Claude: look it up" for facts several sessions had already searched for, such as a small company's market share. Each new session repeated the search, and ollie could not tell a gap nobody had looked at from one with no answer.
+- **Alternatives:** Leave it in the proposal's notes (nobody reads them by factor); fill the gap with a middle score (invents evidence).
+- **Trade-offs:** A source that appears within the 120 days is noticed only if someone happens on it. 120 days covers the next half-year report for most companies.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-084).
+
+## D-142 A valuation 50 times away from the share price is refused
+- **Decision:** Claude's proposed valuation is not saved when the base value is more than 50 times the share price, or the bull value less than a fiftieth of it. The message shows what the whole company would cost at the shares given and names the usual causes.
+- **Why:** Accounts are entered in millions and shares as a full count. One proposal gave its share count in millions and valued a share at about 1.5 million times its price. Nothing failed, and only the author's own second look caught it.
+- **Alternatives:** Compare with the share count in the stored accounts (missing for the new, small companies where the mistake is likeliest).
+- **Trade-offs:** A mistake of less than 50 times passes. The other 28 valuations waiting at the time all put the base value between 0.35 and 1.8 times the price.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-143 Dismissing drafts stops the asking and deletes nothing
 - **Decision:** On Waiting for you, one press on a company's card dismisses everything waiting for it. The drafts are recorded in `set_aside_drafts` and the screen, with the rows that lead to it, stops asking about them. The drafts stay where they are and can still be opened and accepted from the company's page. Undo is on the card until the page is left. A newer draft has a new id, so it is asked about as usual. The closed card shows what a decision needs (worth against price, case against, draft score), so accepting or dismissing does not need it opened. Extends D-131.
 - **Why:** On 29 December 2026 about 90 drafts waited across 18 companies. The card had no way to say no: a report or a case against could only be deleted, from its own page.
 - **Alternatives:** Discard each draft through its own table (reports and cases against have no such status, so one press would have deleted them for good); hide for a set time (they would come back unasked).

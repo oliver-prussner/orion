@@ -1,5 +1,5 @@
 {
-  "id": "c6043bc8-7b4a-43ce-bfcf-1cb1b73e948a",
+  "id": "63bd9ebc-8e3b-4b67-8c89-e3b72b90de34",
   "prevId": "d42a4abb-c9d8-4b0e-9092-24739fe172b2",
   "version": "7",
   "dialect": "postgresql",
@@ -13446,6 +13446,13 @@
           "primaryKey": false,
           "notNull": true
         },
+        "not_found": {
+          "name": "not_found",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "notes": {
           "name": "notes",
           "type": "text",
@@ -16575,107 +16582,6 @@
           "value": "(status = 'pending') = (decided_at is null)"
         }
       },
-      "isRLSEnabled": true
-    },
-    "public.set_aside_drafts": {
-      "name": "set_aside_drafts",
-      "schema": "",
-      "columns": {
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "draft_id": {
-          "name": "draft_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "security_id": {
-          "name": "security_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "set_aside_at": {
-          "name": "set_aside_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "set_aside_drafts_user_id_users_id_fk": {
-          "name": "set_aside_drafts_user_id_users_id_fk",
-          "tableFrom": "set_aside_drafts",
-          "tableTo": "users",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "set_aside_drafts_security_id_securities_id_fk": {
-          "name": "set_aside_drafts_security_id_securities_id_fk",
-          "tableFrom": "set_aside_drafts",
-          "tableTo": "securities",
-          "columnsFrom": [
-            "security_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "set_aside_drafts_user_id_draft_id_pk": {
-          "name": "set_aside_drafts_user_id_draft_id_pk",
-          "columns": [
-            "user_id",
-            "draft_id"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {
-        "set_aside_drafts_select_own": {
-          "name": "set_aside_drafts_select_own",
-          "as": "PERMISSIVE",
-          "for": "SELECT",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"set_aside_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "set_aside_drafts_insert_own": {
-          "name": "set_aside_drafts_insert_own",
-          "as": "PERMISSIVE",
-          "for": "INSERT",
-          "to": [
-            "authenticated"
-          ],
-          "withCheck": "\"set_aside_drafts\".\"user_id\" = (select auth.uid())"
-        },
-        "set_aside_drafts_delete_own": {
-          "name": "set_aside_drafts_delete_own",
-          "as": "PERMISSIVE",
-          "for": "DELETE",
-          "to": [
-            "authenticated"
-          ],
-          "using": "\"set_aside_drafts\".\"user_id\" = (select auth.uid())"
-        }
-      },
-      "checkConstraints": {},
       "isRLSEnabled": true
     },
     "public.thesis_drafts": {

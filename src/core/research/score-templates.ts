@@ -10,6 +10,7 @@ import {
   toDecimal,
   type ScoreKind,
   type ScoreTemplate,
+  type PlainDate,
 } from "@/core/finance";
 import { OPPORTUNITY_MEASURED_KEYS } from "./opportunity-inputs";
 
@@ -61,16 +62,24 @@ export interface ProposedMetric {
   readonly category: number;
 }
 
+/** A factor that was looked for and has no source to cite, and the day of the search (D-141). */
+export interface NotFound {
+  readonly reason: string;
+  readonly on: PlainDate;
+}
+
 export interface ScoreProposal {
   readonly kind: ScoreKind;
   readonly templateId: string;
   readonly judgements: Readonly<Record<string, ProposedJudgement>>;
   readonly metrics: Readonly<Record<string, ProposedMetric>>;
+  readonly notFound?: Readonly<Record<string, NotFound>>;
 }
 
 export const PROPOSAL_CATEGORIES: readonly number[] = [2, 3, 4, 5, 7];
 const MAX_REASON = 500;
 const MAX_SOURCE = 300;
+const MAX_NOT_FOUND = 300;
 
 /**
  * Problems with a proposed score (empty when it is usable): the template must
@@ -100,6 +109,12 @@ export function scoreProposalProblems(p: ScoreProposal): string[] {
     else if (!/^-?\d+(\.\d+)?$/.test(m.value.trim()) || !toDecimal(m.value.trim()).isFinite()) problems.push(`${key}: value must be a plain decimal such as 0.12.`);
     else if (m.source.trim() === "" || m.source.length > MAX_SOURCE) problems.push(`${key}: give a source of at most ${MAX_SOURCE} characters.`);
     else if (!PROPOSAL_CATEGORIES.includes(m.category)) problems.push(`${key}: evidence category must be one of ${PROPOSAL_CATEGORIES.join(", ")}.`);
+  }
+  for (const [key, n] of Object.entries(p.notFound ?? {})) {
+    if (!factors.has(key)) problems.push(`${key}: not a sub-factor of ${template.id}.`);
+    else if (key in p.judgements || key in p.metrics) problems.push(`${key}: given and also marked as not found; keep one.`);
+    else if (p.kind === "opportunity" && automatic.has(key)) problems.push(`${key}: Orion works this out itself; leave it out.`);
+    else if (n.reason.trim() === "" || n.reason.length > MAX_NOT_FOUND) problems.push(`${key}: say where you looked, in at most ${MAX_NOT_FOUND} characters.`);
   }
   return problems;
 }

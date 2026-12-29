@@ -4,7 +4,7 @@ import { authenticatedRole, authUid } from "drizzle-orm/supabase";
 import { users } from "./core";
 import { securities } from "./market";
 
-// Drafts ollie dismissed on "Waiting for you" (D-140). The draft itself is
+// Drafts ollie dismissed on "Waiting for you" (D-143). The draft itself is
 // untouched, whichever table it is in, so its id has no foreign key. Taking a
 // dismissal back deletes the row; a newer draft has a new id and is asked again.
 

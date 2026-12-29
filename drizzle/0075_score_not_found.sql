@@ -1,0 +1,1 @@
+ALTER TABLE "score_drafts" ADD COLUMN "not_found" jsonb DEFAULT '{}'::jsonb NOT NULL;
