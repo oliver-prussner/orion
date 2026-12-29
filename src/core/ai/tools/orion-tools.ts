@@ -32,6 +32,8 @@ import { scoreDraftsRepository, ScoreDraftError, type ScoreDraft } from "@/core/
 import { LinkDraftError, linkDraftsRepository, type NewLinkDraft } from "@/core/db/repositories/link-drafts";
 import { OTHER_KINDS, RELATION_CHOICES } from "@/core/research/relation-choices";
 import { automaticKeys, GIVEN_WHEN_UNREPORTED, PROPOSAL_CATEGORIES, QUALITY_TEMPLATES, scoreTemplate } from "@/core/research/score-templates";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
@@ -139,12 +141,17 @@ const getPortfolio = defineTool({
 const searchSecurities = defineTool({
   name: "search_securities",
   title: "Search securities",
-  description: "Finds listings in Orion's security master by ticker prefix or part of the name.",
+  description: "Finds listings by ticker prefix or part of the name. Those marked addWith are US companies Orion knows from SEC's list but holds nothing on: add one with suggest_company before researching it.",
   input: z.object({ query: z.string().trim().min(1).max(100) }),
   readOnly: true,
   async run(ctx, { query }) {
     const rows = await securityMasterRepository(ctx.db).search(query, 20);
-    return rows.map((s) => ({ code: label(s), name: s.name, type: s.type, currency: s.currency }));
+    const held = new Set(rows.map(label));
+    const others = (await universeRepository(ctx.db).searchListed(query, 20)).flatMap((c) => {
+      const listing = universeListing(c);
+      return listing && !held.has(label(listing)) ? [{ code: label(listing), name: c.name, type: "stock", currency: "USD", addWith: "suggest_company" }] : [];
+    });
+    return [...rows.map((s) => ({ code: label(s), name: s.name, type: s.type, currency: s.currency })), ...others].slice(0, 20);
   },
 });
 
@@ -1676,6 +1683,20 @@ const saveNewsCheck = defineTool({
 const SUGGESTIONS_PER_DAY = 10;
 const SUGGESTED_BY = "Claude's search: ";
 
+/** A listed US company Orion knows only from SEC's list, added to the security master; null when it is there already or not on the list. */
+async function usCompanyFromSec(ctx: ToolContext, ref: string): Promise<(SecurityRow & { exchangeCode: string }) | null> {
+  const [exchange, ticker] = ref.toUpperCase().split(":");
+  if (!ticker || !(SEC_STATEMENT_EXCHANGES as readonly string[]).includes(exchange!)) return null;
+  const master = securityMasterRepository(ctx.db);
+  if ((await master.findActive(exchange!, [ticker])).has(ticker)) return null;
+  const company = (await universeRepository(ctx.db).searchListed(ticker, 5)).find((c) => {
+    const listing = universeListing(c);
+    return listing?.exchangeCode === exchange && listing?.ticker === ticker;
+  });
+  const added = company ? await ensureUniverseSecurity(master, company, ctx.userId, "Suggested by Claude: name and listing from SEC's company list") : null;
+  return added && { ...added, exchangeCode: exchange! };
+}
+
 const suggestCompany = defineTool({
   name: "suggest_company",
   title: "Add a company worth researching",
@@ -1684,7 +1705,7 @@ const suggestCompany = defineTool({
   input: z.object({ security: SecurityRef, why: z.string().trim().min(20).max(800), foundIn: z.string().trim().min(3).max(200) }),
   readOnly: false,
   async run(ctx, { security, why, foundIn }) {
-    const sec = await resolveSecurity(ctx, security);
+    const sec = (await usCompanyFromSec(ctx, security)) ?? (await resolveSecurity(ctx, security));
     const ideas = ideasRepository(ctx.db, ctx.userId);
     const pipeline = await ideas.pipeline();
     const stage = pipeline.find((s) => s.securityId === sec.id)?.stage ?? null;
