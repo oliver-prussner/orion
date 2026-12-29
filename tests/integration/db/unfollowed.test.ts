@@ -13,7 +13,7 @@ import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadWaiting } from "@/core/research/waiting";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
-import { loadProposedScores } from "@/modules/research/services/proposed-scores";
+import { loadProposedScores } from "@/core/research/proposed-scores";
 import { loadUnfollowed } from "@/modules/research/services/unfollowed";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -67,6 +67,10 @@ describe("loadUnfollowed", () => {
     const proposed = await loadProposedScores(db, ALICE, found, TODAY);
     expect(row!.score).toEqual({ total: proposed.opportunity!.total, draft: true });
     expect((await scoreRunsRepository(db, ALICE).latestBySecurity([found])).size).toBe(0);
+    // Claude is told the same draft scores, apart from the saved ones, and only for this user.
+    const scores = (userId: string) => runTool(ORION_TOOLS.find((t) => t.name === "get_scores")!, { db, userId, origin: "https://orion.example", now: NOW }, {});
+    expect(await scores(ALICE)).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGF", quality: null, opportunity: null, ifDraftsAccepted: { opportunity: { total: proposed.opportunity!.total!.toString() } } }] } });
+    expect(await scores(BOB)).toMatchObject({ ok: true, result: { companies: [] } });
     expect(await loadProposedScores(db, BOB, found, TODAY)).toEqual({ quality: null, opportunity: null });
 
     const w = await loadWaiting(db, ALICE, NOW);

@@ -7,8 +7,8 @@ import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { dateInTimeZone, OPPORTUNITY_CURRENT, type ScoreTemplate } from "@/core/finance";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
-import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
-import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
+import { buildOpportunityScore, loadOpportunityFacts } from "@/core/research/opportunity-score";
+import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "@/core/research/quality-score";
 import { refreshAfterQuality, saveScoreDraft } from "../services/save-score-draft";
 
 import type { ApprovalResult } from "@/lib/ui/approval";

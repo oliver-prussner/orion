@@ -11,7 +11,7 @@ import { loadNewPicks } from "@/core/research/picks";
 import { judgedInputs, judgedOn, refreshOpportunityScore, refreshScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
-import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
+import { buildOpportunityScore, loadOpportunityFacts } from "@/core/research/opportunity-score";
 import { saveScoreDraft } from "@/modules/research/services/save-score-draft";
 import { createTestDatabase, createUser } from "./test-database";
 

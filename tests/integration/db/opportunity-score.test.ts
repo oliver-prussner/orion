@@ -8,7 +8,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { addDays, plainDate } from "@/core/finance";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
-import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
+import { buildOpportunityScore, loadOpportunityFacts } from "@/core/research/opportunity-score";
 import { runTool } from "@/core/ai/tools/run";
 import { ORION_TOOLS } from "@/core/ai/tools/orion-tools";
 import { createTestDatabase, createUser } from "./test-database";
