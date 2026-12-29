@@ -96,11 +96,11 @@ export function VersionValue({
       <>
         <CaseSwitch cases={cases} scale={marks ? <PriceScale marks={marks} /> : null} />
         <Cautions version={v} />
+        {o.price && <AgainstPrice version={v} requiredReturnPercent={requiredReturnPercent} buy={buy} />}
       </>
       <>
-      {o.price && <AgainstPrice version={v} requiredReturnPercent={requiredReturnPercent} buy={buy} />}
-      {o.price && <Returns version={v} adjustment={adjustment} />}
-      {v.method === "dcf" && <PriceAssumes version={v} marketImplied={marketImplied} />}
+        {o.price && <Returns version={v} adjustment={adjustment} />}
+        {v.method === "dcf" && <PriceAssumes version={v} marketImplied={marketImplied} />}
       </>
     </Halves>
   );
@@ -212,7 +212,7 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
         ))}
         {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
       </List>
-      <SmallPrint summary="Not returns to expect">
+      <SmallPrint summary="Why not to count on these">
         They assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
         The bear value is held flat and base and bull grow at {v.method === "risked_nav" ? "the required return" : "their discount rate"} while waiting
         {price.expectedReturns && price.expectedReturnsMethod === undefined ? " (this older version also grew the bear value, method 1)" : ""}.

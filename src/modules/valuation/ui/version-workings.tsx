@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { DcfValuationVersion, ExplorerValuationVersion, ValuationVersion } from "@/core/db/repositories/valuations";
 import { groupDigits, RATIO_DEFINITIONS, SCENARIO_NAMES, toDecimal } from "@/core/finance";
 import { milestoneValue, type ExplorerMilestones } from "@/core/valuation/explorer-inputs";
-import { Section } from "@/lib/ui/kit";
+import { Section, Topic, Topics } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { SCENARIO_LABELS } from "../services/form-fields";
 import { amount, percent, shareText, unitName } from "./format";
@@ -107,21 +107,21 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
         />
       </Section>
       <Section title="Every assumption">
-        <div className="flex flex-col gap-4">
+        <Topics>
           {SCENARIO_NAMES.map((s) => {
             const c = v.inputs.scenarios[s];
+            const last = c.years.at(-1);
             return (
-              <div key={s}>
-                <h3 className="mb-2 font-semibold">{SCENARIO_LABELS[s]} case</h3>
+              <Topic key={s} id={`assumes-${s}`} title={`${SCENARIO_LABELS[s]} case`} answer={last ? `By ${last.label}: ${percent(last.revenueGrowth)} growth, ${percent(last.ebitMargin)} EBIT margin` : "No forecast years"}>
                 <PhoneTable
                   label={`${SCENARIO_LABELS[s]} case assumptions by year`}
                   columns={["Year", "Growth", "EBIT margin", "Tax", "Capex"]}
                   rows={c.years.map((y) => ({ id: y.label, cells: [y.label, percent(y.revenueGrowth), percent(y.ebitMargin), percent(y.taxRate), percent(y.capexToRevenue)] }))}
                 />
-              </div>
+              </Topic>
             );
           })}
-        </div>
+        </Topics>
       </Section>
     </>
   );
