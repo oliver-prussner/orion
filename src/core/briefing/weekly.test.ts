@@ -98,7 +98,7 @@ describe("weeklyBriefing", () => {
     const b = weeklyBriefing(base);
     expect(b.theses).toEqual([{ securityId: "aaa", code: "AAA", health: "broken", detail: "Margins: Contract failed. You said give it up if: Below 10%" }]);
     expect(b.reviewsDue).toEqual([{ securityId: "ddd", code: "DDD", dueOn: "2027-03-01" }]);
-    expect(b.ideas.open).toEqual({ Triaged: 1, Spotted: 1 });
+    expect(b.ideas.open).toEqual({ "Up next": 1, Spotted: 1 });
     expect(b.ideas.recent.map((i) => i.code)).toEqual(["ASX:XXX", "ASX:ZZZ"]);
     expect(b.headlines).toEqual([
       "A reason for owning has failed: AAA.",

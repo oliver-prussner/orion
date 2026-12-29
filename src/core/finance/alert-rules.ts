@@ -180,10 +180,10 @@ export function evaluateMarginOfSafety(
     throw new AlertRuleError("Margin of safety must be from 0% up to (not including) 100%");
   }
   const buyBelow = rule.basis === "buy_below";
-  const what = buyBelow ? "buy-below price" : "intrinsic value";
+  const what = buyBelow ? "buy-below price" : "valuation";
   if (!value) return insufficient(buyBelow ? "No buy-below price yet (needs a valuation with expected returns and a required return in your policy)." : "No accepted valuation yet.");
   if (!latest) return insufficient("No stored price yet.");
-  if (!value.perShare.gt(ZERO)) throw new AlertRuleError("Intrinsic value must be above zero");
+  if (!value.perShare.gt(ZERO)) throw new AlertRuleError("A valuation must be above zero");
   if (value.currency !== latest.currency) {
     throw new AlertRuleError(`Valuation is in ${value.currency} but the price is in ${latest.currency}`);
   }

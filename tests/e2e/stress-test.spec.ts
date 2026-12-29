@@ -53,6 +53,13 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   await scenarios.getByRole("button", { name: /Australian dollar rises 15%/ }).click();
   await expect(total).toContainText("No change to what you own");
 
+  // The digits roll to the new figure, unless the phone asks for less motion.
+  const roll = () => total.locator(".digit > span").first().evaluate((e) => Number.parseFloat(getComputedStyle(e).transitionDuration));
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await roll()).toBeGreaterThan(0.05);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await roll()).toBeLessThan(0.05);
+
   await scenarios.getByRole("button", { name: /Australian shares fall 25%/ }).click();
   const detail = account.getByRole("list", { name: "Each holding: Australian shares fall 25%" }).getByRole("listitem").filter({ hasText: code });
   await expect(detail).toContainText("\u221225.0%, Australia");

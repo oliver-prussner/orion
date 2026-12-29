@@ -10,10 +10,10 @@ export function groupDigits(value: Decimal, places: number): string {
   return `${sign}${digits}${fraction ? `.${fraction}` : ""}`;
 }
 
-/** A fraction as a signed percentage with a real minus sign: 0.1234 -> "+12.3%". */
+/** A fraction as a signed percentage with a real minus sign: 0.1234 -> "+12.3%". One that rounds to nothing has no sign: "0.0%". */
 export function signedPercent(fraction: Decimal, places = 1): string {
-  const text = fraction.times(100).toFixed(places).replace("-", "\u2212");
-  return `${fraction.isPositive() && !fraction.isZero() ? "+" : ""}${text}%`;
+  const percent = fraction.times(100).toDecimalPlaces(places);
+  return `${percent.isZero() ? "" : percent.isNegative() ? "\u2212" : "+"}${groupDigits(percent.abs(), places)}%`;
 }
 
 /** A gain or loss in whole dollars: "+$6,404", "\u2212$467", "$0". */

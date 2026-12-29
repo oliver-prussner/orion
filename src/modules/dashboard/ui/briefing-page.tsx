@@ -4,7 +4,7 @@ import { Suspense, type ReactNode } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { BriefingMove, WeeklyBriefing } from "@/core/briefing/weekly";
-import { Decimal, dateInTimeZone } from "@/core/finance";
+import { Decimal, dateInTimeZone, signedDollars } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
@@ -265,7 +265,7 @@ function Risk({ risk }: { risk: WeeklyBriefing["risk"] }) {
               title={risk.worst.name}
               detail={`The worst case tested${risk.worst.drivers.length > 0 ? `. Mostly from ${risk.worst.drivers.map((d) => `${d.code} (${d.sharePercent}%)`).join(", ")}` : ""}`}
               right={<span className="figure text-negative">{percent(new Decimal(risk.worst.changePercent).div(100))}</span>}
-              rightDetail={`${grouped(new Decimal(risk.worst.change), 0).replace("-", "−")} ${risk.currency}`}
+              rightDetail={risk.currency === "AUD" ? signedDollars(new Decimal(risk.worst.change)) : `${grouped(new Decimal(risk.worst.change), 0).replace("-", "−")} ${risk.currency}`}
             />
           ) : (
             <LinkRow href="/portfolio/stress-test" title="No tested case lowers your portfolio" detail="Open the stress test" />

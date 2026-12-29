@@ -3,6 +3,9 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Plainer words: "Triaged" is "Up next", "Idea pipeline" is "Your ideas", and alerts say "your valuation", not "your intrinsic value". The company page says why a buy price can sit above the most likely value.
+- 2026-12-29 Commas and points in small figures no longer leave a hole ("+$3 , 450"): those two marks come from the letters' face (`src/app/fonts/figure-marks.woff2`). Digits roll again when the period or case changes; a slip in the stylesheet had stopped them.
+- 2026-12-29 US filing headlines say what the document is before its form number, such as "Quarterly report (10-Q)" and "Its quarterly report will be late (NT 10-Q)". A change that rounds to nothing reads 0%, big percentages get commas, and prices on Waiting for you read $0.45, not $0.450.
 - 2026-12-29 Profit before tax is worked out for the 1 in 20 US companies that leave it out (D-148), so their tax rate and return on capital are known. The line says Orion worked it out.
 - 2026-12-29 The search for new companies gives companies without debt full marks for it, instead of an average one, by also reading what interest every US company paid (D-147). It applies from the next search.
 - 2026-12-29 The quality score no longer leaves return on capital blank for businesses that need almost no capital: capital counts as at least a tenth of sales, and a year's return as at most 50% either way (D-146). The ratio on the company page is unchanged.

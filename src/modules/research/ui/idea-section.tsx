@@ -29,11 +29,11 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
   return (
     <Topic
       id="idea-pipeline"
-      title="Idea pipeline"
-      answer={current ? `${IDEA_STAGE_LABELS[current]} since ${fullDate(history.at(-1)!.occurredOn)}` : "Not in the pipeline"}
+      title="Idea progress"
+      answer={current ? `${IDEA_STAGE_LABELS[current]} since ${fullDate(history.at(-1)!.occurredOn)}` : "Not one of your ideas yet"}
     >
       {history.length === 0 ? (
-        <p className="text-sm text-muted">Not in the idea pipeline. Record where you spotted it to start.</p>
+        <p className="text-sm text-muted">Not one of your ideas yet. Record where you spotted it to start.</p>
       ) : (
         <ol className="flex flex-col gap-2 text-sm">
           {history.map((s) => (

@@ -14,7 +14,7 @@ describe("automation configs", () => {
     expect(validateConfig("margin_of_safety", { minMarginPercent: "25" })).toEqual({ minMarginPercent: "25", basis: "intrinsic_value" });
     const rule = ruleFor("margin_of_safety", { minMarginPercent: "0", basis: "buy_below" });
     expect(rule.kind === "margin_of_safety" && [rule.basis, rule.minMargin.toString()]).toEqual(["buy_below", "0"]);
-    expect(() => validateConfig("margin_of_safety", { minMarginPercent: "0", basis: "target" })).toThrow(/intrinsic value or the buy-below price/);
+    expect(() => validateConfig("margin_of_safety", { minMarginPercent: "0", basis: "target" })).toThrow(/your valuation or the buy-below price/);
   });
 
   it("normalises currencies and keeps levels as exact strings", () => {

@@ -11,7 +11,7 @@ export function describeRule(a: Pick<AutomationRow, "kind" | "config">): string 
       return `Move of ${c.thresholdPercent}% or more over ${c.lookbackDays === 1 ? "1 day" : `${c.lookbackDays} days`}`;
     case "margin_of_safety":
       if (c.basis === "buy_below") return Number(c.minMarginPercent) === 0 ? "Price at or below the buy-below price" : `Price ${c.minMarginPercent}% or more below the buy-below price`;
-      return `Price ${c.minMarginPercent}% or more below intrinsic value`;
+      return `Price ${c.minMarginPercent}% or more below your valuation`;
     case "portfolio_summary":
       return "Portfolio value, change since the previous close and biggest movers";
     case "events":

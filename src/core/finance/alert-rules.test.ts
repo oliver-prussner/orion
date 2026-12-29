@@ -122,7 +122,7 @@ describe("evaluateMarginOfSafety", () => {
     expect(r.figures.margin).toBe("0.25");
     expect(r.figures.valuationVersionId).toBe("v1");
     expect(r.reason).toBe(
-      "Closed at $6.00 on 2026-12-15, 25.0% below your intrinsic value of $8.00 (valued 2026-12-01); your minimum margin is 25%.",
+      "Closed at $6.00 on 2026-12-15, 25.0% below your valuation of $8.00 (valued 2026-12-01); your minimum margin is 25%.",
     );
   });
 

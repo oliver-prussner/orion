@@ -72,7 +72,8 @@
   --color-scale: var(--scale);
   --color-scale-buy: var(--scale-buy);
   --font-sans: var(--font-geist), ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The figures' face makes a comma or a point as wide as a digit, which reads as a hole: "+$3 , 450". Those two marks come from the letters' face. */
+  --font-mono: var(--font-figure-marks), var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius-lg: 0.5rem;
   --radius-xl: 0.5rem;
   --radius-2xl: 0.5rem;
@@ -499,13 +500,6 @@ input.uppercase::placeholder {
   height: 1lh;
   overflow: hidden;
 }
-/* A comma as wide as a digit leaves a hole in the figures' face; in the letters' face it already fits. */
-.digit-comma {
-  margin-inline: -0.13em;
-}
-.figure-lg .digit-comma {
-  margin-inline: 0;
-}
 .digit > span {
   display: flex;
   flex-direction: column;
@@ -515,14 +509,7 @@ input.uppercase::placeholder {
 .digit > span > span {
   height: 1lh;
 }
-[data-still] /* A comma as wide as a digit leaves a hole in the figures' face; in the letters' face it already fits. */
-.digit-comma {
-  margin-inline: -0.13em;
-}
-.figure-lg .digit-comma {
-  margin-inline: 0;
-}
-.digit > span {
+[data-still] .digit > span {
   transition: none;
 }
 
