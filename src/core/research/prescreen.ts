@@ -59,6 +59,16 @@ const PRESCREEN_KEYS = PRESCREEN_TEMPLATE.pillars.flatMap((p) => p.subFactors.ma
 
 /** Companies smaller than this (latest revenue, US dollars) are left out: too small to research well from SEC figures alone. */
 export const MIN_PRESCREEN_REVENUE = toDecimal("100000000");
+/**
+ * SIC industries the pre-screen cannot judge (D-076): banks, lenders, brokers and insurers (6000-6499), blank-cheque
+ * companies (6770) and property (6500-6599, 6798). Customers' money passes through their cash flow and their revenue
+ * and debt mean something else, so margins and spare cash flatter them; they have their own quality templates.
+ */
+export function prescreenFitsIndustry(sic: string): boolean {
+  const code = Number(sic);
+  return !((code >= 6000 && code <= 6599) || code === 6770 || code === 6798);
+}
+
 /** At most this many new candidates a run, so discovery does not flood the idea pipeline or the security master. */
 export const DISCOVERY_CANDIDATES = 15;
 
@@ -76,7 +86,9 @@ export interface PrescreenResult {
 
 /**
  * Pre-screens one company; null when it has no latest year, too little
- * revenue, or fewer than half the factors measured (confidence D).
+ * revenue, fewer than half the factors measured (confidence D), or a profit or
+ * operating cash flow above its revenue: then the revenue stored is only part
+ * of the business, or the year was a one-off (D-076).
  */
 export function prescreenCompany(
   figures: Pick<UniverseCompanyFigures, "cik" | "periods" | "ratios">,
@@ -94,6 +106,8 @@ export function prescreenCompany(
   const latest = figures.periods.at(-1);
   const revenue = latest?.lines.revenue;
   if (!latest || !revenue || revenue.lessThan(options.minRevenue ?? MIN_PRESCREEN_REVENUE)) return null;
+  const { operating_income, net_income, operating_cash_flow } = latest.lines;
+  if ([operating_income, net_income, operating_cash_flow].some((x) => x?.greaterThan(revenue))) return null;
   // Figures not yet known on the pre-screen date (a year that ends later) are left out, never scored with look-ahead.
   if ((options.knownAt ?? latest.periodEnd) > asOf) return null;
   const evidence: InputEvidence = { asOf: options.knownAt ?? latest.periodEnd, category: options.category ?? 2, source, period: latest.fiscalPeriod };

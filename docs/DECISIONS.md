@@ -517,3 +517,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep GSAP (ready for complex timelines, but nothing in Orion needs one).
 - **Trade-offs:** A complex sequence would have to be written by hand, or GSAP added back.
 - **Date:** 2026-12-29. **Status:** Decided (ollie's pick; replaces the GSAP part of D-070).
+
+## D-075 A company with no debt is not marked down for it
+- **Decision:** When the latest annual accounts state both kinds of borrowings as zero, no interest was paid and there is an operating profit, interest cover is scored at the top anchor, with that reason as its source. When the accounts do not say, it stays missing. For net debt to EBITDA and interest cover only, Claude may propose the figure from the annual report with the page as its source; Orion's own figure wins whenever it has one.
+- **Why:** Interest cover divides by interest, so the safest companies had no figure and lost evidence coverage. SEC data often leaves debt lines out for a company that has none, and a missing line alone does not prove there is no debt.
+- **Alternatives:** Treat a missing debt line as zero (guesses about the one thing that sinks companies); leave the factor out of the weights (changes the templates and every saved score).
+- **Trade-offs:** The report has to be read for companies whose data says nothing about debt.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041).
+
+## D-076 The search for new companies passes over ones it cannot judge
+- **Decision:** The pre-screen (D-048) leaves out a company whose operating profit, net profit or operating cash flow is above its revenue. The monthly job also reads each candidate's industry from SEC before opening it, and passes over banks, lenders, brokers, insurers, blank-cheque companies and property (SIC 6000-6599, 6770, 6798), taking the next company instead. A company whose industry cannot be read is kept.
+- **Why:** A look at the stored figures before the first run put an insurer at the top, because premiums held for claims look like spare cash, and scored a mobile tower owner whose stored revenue covered only part of its business.
+- **Alternatives:** Give these industries their own pre-screen (their key figures are not in the free data Orion stores); leave them for ollie to reject (each takes one of 15 places).
+- **Trade-offs:** Stock exchanges and asset managers share these codes, so they are passed over too. They can still be added by hand.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-048).

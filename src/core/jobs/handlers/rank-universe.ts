@@ -3,7 +3,7 @@ import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, type
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
-import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
+import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenFitsIndustry, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
 import { inflectionSignal, prescreenSignal } from "@/core/research/signals";
 import { INFLECTION_LABELS, INSIDER_LOOKBACK_DAYS, inflectionCompany, rankInflections, withInsiderBuying, type InflectionResult } from "@/core/research/inflection";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
@@ -22,6 +22,9 @@ export const INFLECTION_CANDIDATES = 0;
 export const MIN_DAYS_BETWEEN_RUNS = 21;
 /** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
 export const INSIDER_LOOKUPS = 30;
+
+/** Industry look-ups a run, so a list full of banks cannot turn into hundreds of SEC calls. */
+export const INDUSTRY_LOOKUPS = 60;
 
 const SOURCE = "SEC XBRL frames (free), Orion ratio library";
 
@@ -68,6 +71,8 @@ export function rankUniverseHandler(deps: {
   lastFoundOn: () => Promise<PlainDate | null>;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
   insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
+  /** The company's SIC code from SEC; null when SEC gives none or could not be read, and the company is then kept. Left out, the check is skipped. */
+  industryOf?: (cik: string) => Promise<string | null>;
   /** Companies turning up opened a run; defaults to INFLECTION_CANDIDATES (off). */
   inflectionCandidates?: number;
   anyDay?: boolean;
@@ -113,8 +118,21 @@ export function rankUniverseHandler(deps: {
       inflections = rankInflections(inflections.map((r) => (r.cik in bought ? withInsiderBuying(r, bought[r.cik] == null ? null : toDecimal(bought[r.cik]!)) : r)));
     }
 
+    // Read only for companies about to be opened, once a run for all users.
+    const industries = new Map<string, string | null>();
+    const fits = async (cik: string) => {
+      if (!deps.industryOf) return true;
+      if (!industries.has(cik)) {
+        if (industries.size >= INDUSTRY_LOOKUPS) return true;
+        industries.set(cik, await deps.industryOf(cik));
+      }
+      const sic = industries.get(cik);
+      return !sic || prescreenFitsIndustry(sic);
+    };
+
     let opened = 0;
     let recorded = 0;
+    let wrongIndustry = 0;
     for (const userId of await deps.users()) {
       const r = await ctx.step(userId, async () => {
         const ideas = deps.ideasFor(userId);
@@ -122,12 +140,17 @@ export function rankUniverseHandler(deps: {
         let rec = 0;
         let open = 0;
         let taken = 0;
+        let left = 0;
         for (const [i, cik] of listed.entries()) {
           if (taken >= DISCOVERY_CANDIDATES) break;
           const company = byCik.get(cik)!;
           const listing = universeListing(company)!;
           const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
           if (existing && skip.has(existing.id)) continue;
+          if (!(await fits(cik))) {
+            left += 1;
+            continue;
+          }
           const security = existing ?? (await ensureUniverseSecurity(deps.securities, company, userId, "Discovery pre-screen: name and listing from SEC's company list"));
           if (!security) continue;
           const p = results.get(cik)!;
@@ -174,11 +197,12 @@ export function rankUniverseHandler(deps: {
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
         }
-        return { rec, open };
+        return { rec, open, left };
       });
       recorded += r.rec;
       opened += r.open;
+      wrongIndustry = Math.max(wrongIndustry, r.left);
     }
-    return { day, year, prescreened: ranked.length, listed: listed.length, turning: inflections.length, recorded, opened };
+    return { day, year, prescreened: ranked.length, listed: listed.length, turning: inflections.length, wrongIndustry, recorded, opened };
   };
 }

@@ -20,7 +20,7 @@ import {
   type StatementInput,
   type SubFactorInput,
 } from "@/core/finance";
-import { QUALITY_TEMPLATES, STATEMENT_METRICS } from "@/core/research/score-templates";
+import { QUALITY_TEMPLATES, GIVEN_WHEN_UNREPORTED, STATEMENT_METRICS } from "@/core/research/score-templates";
 
 /**
  * Builds a quality score (D-041) from stored annual statements plus ollie's
@@ -126,7 +126,9 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
     for (const [k, v] of Object.entries(computed.inputs)) if (keys.has(k)) inputs[k] = v;
     gaps = Object.fromEntries(Object.entries(computed.gaps).filter(([k]) => k === "all" || keys.has(k)));
   }
-  addFormInputs(template, inputs, judgements, metrics, today, "comes from the stored statements");
+  // The stored accounts win over a figure given for when they lack it, since they may have arrived after the draft.
+  const given = Object.fromEntries(Object.entries(metrics).filter(([k]) => !(GIVEN_WHEN_UNREPORTED.has(k) && k in inputs)));
+  addFormInputs(template, inputs, judgements, given, today, "comes from the stored statements");
   return { result: computeScore(template, inputs, today), inputs, gaps };
 }
 
