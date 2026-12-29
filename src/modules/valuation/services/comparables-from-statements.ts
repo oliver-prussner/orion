@@ -41,7 +41,7 @@ export function companyFigures(data: Pick<CompanyData, "securityId" | "label" | 
       currency: latest.currency,
       unit: "1",
       sharesOutstanding: l.diluted_shares.toString(),
-      debt: (l.current_debt ?? zero).plus(l.long_term_debt ?? zero).toString(),
+      debt: (l.current_debt ?? zero).plus(l.long_term_debt ?? zero).plus(l.finance_leases ?? zero).toString(),
       cash: (liquidFunds(l) ?? zero).toString(),
       ...(l.other_equity_claims ? { otherClaims: l.other_equity_claims.toString() } : {}),
       revenue: str(l.revenue),

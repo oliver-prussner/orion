@@ -162,6 +162,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   current_liabilities: "Current liabilities",
   current_debt: "Current borrowings",
   long_term_debt: "Non-current borrowings",
+  finance_leases: "Finance leases",
   total_liabilities: "Total liabilities",
   shareholders_equity: "Shareholders' equity",
   other_equity_claims: "Minority interests and redeemable preferred shares",
@@ -190,12 +191,15 @@ function needPrior(c: Context): ReportedPeriod {
   return c.prior;
 }
 
-/** Borrowings: current plus non-current; one may be missing (a company with no current debt), not both. */
+/**
+ * Borrowings: current plus non-current; one may be missing (a company with no current debt), not both. Finance
+ * leases count too (D-153): their cost is in interest and depreciation, so EBITDA and free cash flow leave it out.
+ */
 function debt(p: ReportedPeriod): Decimal {
   const current = p.lines.current_debt;
   const longTerm = p.lines.long_term_debt;
   if (current === undefined && longTerm === undefined) throw new Missing(`Borrowings not reported for ${p.fiscalPeriod}.`);
-  return (current ?? toDecimal(0)).plus(longTerm ?? toDecimal(0));
+  return (current ?? toDecimal(0)).plus(longTerm ?? toDecimal(0)).plus(p.lines.finance_leases ?? toDecimal(0));
 }
 
 function rawTaxRate(p: ReportedPeriod): Outcome {
@@ -295,12 +299,12 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     const avg = average(investedCapital(needPrior(c)), investedCapital(c.current));
     return avg.greaterThan(0) ? n.dividedBy(avg) : "Average invested capital is not positive.";
   } },
-  { code: "net_debt", label: "Net debt", measure: "money", definition: "Current + non-current borrowings - cash, term deposits and short-term investments (negative = net cash).", compute: ({ current: p }) => debt(p).minus(liquid(p)) },
+  { code: "net_debt", label: "Net debt", measure: "money", definition: "Current + non-current borrowings and finance leases - cash, term deposits and short-term investments (negative = net cash).", compute: ({ current: p }) => debt(p).minus(liquid(p)) },
   { code: "net_debt_to_ebitda", label: "Net debt / EBITDA", measure: "multiple", definition: "Net debt / EBITDA (only when EBITDA is positive).", compute: ({ current: p }) => {
     const e = ebitda(p);
     return e.greaterThan(0) ? debt(p).minus(liquid(p)).dividedBy(e) : `EBITDA is not positive in ${p.fiscalPeriod}.`;
   } },
-  { code: "debt_to_equity", label: "Debt to equity", measure: "ratio", definition: "Borrowings / shareholders' equity (only when equity is positive).", compute: ({ current: p }) => {
+  { code: "debt_to_equity", label: "Debt to equity", measure: "ratio", definition: "Borrowings and finance leases / shareholders' equity (only when equity is positive).", compute: ({ current: p }) => {
     const eq = line(p, "shareholders_equity");
     return eq.greaterThan(0) ? debt(p).dividedBy(eq) : `Shareholders' equity is not positive in ${p.fiscalPeriod}.`;
   } },

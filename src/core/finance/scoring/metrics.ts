@@ -44,8 +44,8 @@ export const DEBT_WITHOUT_EARNINGS = "12";
 
 /** The accounts state both kinds of borrowings as zero, no interest was paid, and the business makes an operating profit. */
 function nothingToCover(p: ReportedPeriod): boolean {
-  const { current_debt, long_term_debt, interest_expense, operating_income } = p.lines;
-  return Boolean(current_debt?.isZero() && long_term_debt?.isZero() && (!interest_expense || interest_expense.isZero()) && operating_income?.greaterThan(0));
+  const { current_debt, long_term_debt, finance_leases, interest_expense, operating_income } = p.lines;
+  return Boolean((!finance_leases || finance_leases.isZero()) && current_debt?.isZero() && long_term_debt?.isZero() && (!interest_expense || interest_expense.isZero()) && operating_income?.greaterThan(0));
 }
 
 export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: MetricSource): MetricInputs {
