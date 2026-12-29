@@ -4,6 +4,7 @@ export * from "./validation";
 export * from "./fake-provider";
 export * from "./raw-store";
 export * from "./http";
+export * from "./market-days";
 export * from "./adapters/rba";
 export * from "./adapters/sec-edgar";
 export * from "./adapters/eodhd";
