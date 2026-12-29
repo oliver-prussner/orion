@@ -15,11 +15,11 @@ describe("freshness", () => {
     expect(freshness(null, today)).toBe("empty");
   });
 
-  it("allows a long weekend's gap, then reports behind", () => {
+  it("allows weekends and public holidays, then reports behind", () => {
     expect(freshness("2026-12-15", today)).toBe("current");
-    expect(freshness("2026-12-12", today)).toBe("current"); // 4 days old
-    expect(freshness("2026-12-11", today)).toBe("behind"); // 5 days old
-    expect(freshness("2026-12-11", today, 7)).toBe("current");
+    expect(freshness("2026-12-11", today)).toBe("current"); // Monday and Tuesday missing
+    expect(freshness("2026-12-10", today)).toBe("behind"); // and Friday
+    expect(freshness("2026-12-24", plainDate("2026-12-30"))).toBe("current"); // Christmas: only Tuesday missing
   });
 });
 

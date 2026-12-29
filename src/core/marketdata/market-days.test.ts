@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays, dateFromParts, plainDate, type PlainDate } from "@/core/finance";
-import { easterSunday, isMarketOpen, lastTradingDayBefore } from "./market-days";
+import { closesMissed, easterSunday, isMarketOpen, lastTradingDayBefore } from "./market-days";
 
 /** Weekdays of a year on which the exchange is closed. */
 function closures(exchange: string, year: number): string[] {
@@ -22,6 +22,16 @@ describe("market days", () => {
     expect(closures("NYSE", 2027)).toEqual(["01-01", "01-18", "02-15", "03-26", "05-31", "06-18", "07-05", "09-06", "11-25", "12-24"]);
     expect(closures("NYSE", 2028)).toEqual(["01-17", "02-21", "04-14", "05-29", "06-19", "07-04", "09-04", "11-23", "12-25"]);
     expect(closures("NASDAQ", 2029)).toEqual(["01-01", "01-15", "02-19", "03-30", "05-28", "06-19", "07-04", "09-03", "11-22", "12-25"]);
+  });
+
+  it("counts the closes missed since the last one stored, not calendar days", () => {
+    const missed = (exchange: string, latest: string, today: string) => closesMissed(exchange, plainDate(latest), plainDate(today));
+    // The morning of Wednesday 30 Dec 2026: six days after 24 Dec, but ASX has only traded on Tuesday.
+    expect(missed("ASX", "2026-12-24", "2026-12-30")).toBe(1);
+    expect(missed("NYSE", "2026-12-24", "2026-12-30")).toBe(2);
+    expect(missed("ASX", "2026-12-15", "2026-12-16")).toBe(0);
+    expect(missed("ASX", "2026-12-16", "2026-12-16")).toBe(0);
+    expect(missed("ASX", "2026-12-10", "2026-12-16")).toBe(3); // Friday, Monday, Tuesday
   });
 
   it("knows Easter", () => {

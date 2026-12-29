@@ -1,4 +1,5 @@
-import { addDays, type PlainDate } from "@/core/finance";
+import type { PlainDate } from "@/core/finance";
+import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 
 /** A data provider Orion knows about, described for the Settings screen. */
 export interface ProviderInfo {
@@ -109,12 +110,11 @@ export type Freshness = "current" | "behind" | "empty";
 /**
  * Whether a daily store is up to date on `today` (the user's local date).
  * Markets and the RBA skip weekends and public holidays, so data is "behind"
- * only when the latest date is more than `allowedGapDays` calendar days old
- * (default 4: covers a long weekend).
+ * only once `STALE_AFTER_CLOSES` Sydney trading days have gone by without it.
  */
-export function freshness(latestDate: string | null, today: PlainDate, allowedGapDays = 4): Freshness {
+export function freshness(latestDate: string | null, today: PlainDate): Freshness {
   if (latestDate === null) return "empty";
-  return latestDate < addDays(today, -allowedGapDays) ? "behind" : "current";
+  return closesMissed("ASX", latestDate as PlainDate, today) >= STALE_AFTER_CLOSES ? "behind" : "current";
 }
 
 export interface ConfigItem {
