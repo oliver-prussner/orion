@@ -129,6 +129,8 @@ test("Discover lists the companies Claude looked at, and says so on one Orion fo
   await page.goto("/research/discover");
   await expect(page.getByRole("list", { name: "Found by Orion" }).getByRole("listitem").filter({ hasText: name })).toContainText("and set it aside");
   await page.getByRole("navigation", { name: "Discover" }).getByRole("link", { name: "Looked at" }).click();
+  // The tab bar scrolls sideways here, but its links are the keyboard stops, not the bar.
+  await expect(page.getByRole("group", { name: /scrolls sideways/ })).toHaveCount(0);
   await page.getByRole("searchbox", { name: "Find a company" }).fill(name);
   await page.getByRole("button", { name: "Find" }).click();
   const row = page.getByRole("list", { name: "Set aside" }).getByRole("listitem");
