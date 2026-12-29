@@ -669,3 +669,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Save the scores without asking (reverses D-035); show the drafts' judgements without a total (not what was asked, and hard to compare).
 - **Trade-offs:** A draft score can change before it counts, so picks, alerts and the track record keep to saved scores.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-097 Profit leaves out gains on investments when judging price, growth and cash
+- **Decision:** The price check on a found company, and the quality score's EPS growth and cash conversion, use what the business itself earned (`businessProfit`): net income less the gains and losses on investments and disposals the report includes in profit before tax, after tax at the year's own rate. When that rate cannot be used (a loss, a tax credit, or over half), the gains come off in full. The price check still names the figure on reported profit when it differs.
+- **Why:** A revalued shareholding brings in no cash and says nothing about next year. One company's reported profit more than doubled in a year on such a gain, which made it look half as dear, growing twice as fast and poor at turning profit into cash.
+- **Alternatives:** Keep reported profit (misleads both ways); use the company's own "underlying" profit (each company defines it to suit itself).
+- **Trade-offs:** `investment_gains` also holds shares of associates' profits, which are real but not from the business Orion scores. US accounts from the SEC carry no such line, so their profit is as reported. Net margin, return on equity and the figures that fill the comparable companies form stay on reported net income, as labelled. Scores move at the next daily refresh; saved valuations do not change.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).
