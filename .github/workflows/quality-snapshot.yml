@@ -37,8 +37,8 @@ jobs:
     env:
       DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -57,7 +57,7 @@ jobs:
           openssl enc -aes-256-cbc -pbkdf2 -salt -in "$RUNNER_TEMP/answers.json" -out "$RUNNER_TEMP/out/answers.enc" -pass "file:$RUNNER_TEMP/key.txt"
           openssl pkeyutl -encrypt -pubin -inkey "$RUNNER_TEMP/public.pem" -pkeyopt rsa_padding_mode:oaep -in "$RUNNER_TEMP/key.txt" -out "$RUNNER_TEMP/out/key.enc"
           rm -f "$RUNNER_TEMP/answers.json" "$RUNNER_TEMP/key.txt"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: quality-snapshot
