@@ -1,0 +1,2 @@
+DROP INDEX "universe_figures_fact_uq";--> statement-breakpoint
+CREATE UNIQUE INDEX "universe_figures_fact_uq" ON "universe_figures" USING btree ("provider","cik","metric","concept","period","accession");

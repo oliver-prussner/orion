@@ -1,9 +1,9 @@
-import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
 import * as schema from "../schema";
-import { universeCompanies, universeFigures } from "../schema";
+import { providerResponses, universeCompanies, universeFigures } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -86,7 +86,7 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         const result = await db
           .insert(universeFigures)
           .values(figures.slice(i, i + BATCH).map((f) => ({ provider, ...f, currency: "USD", retrievedAt })))
-          .onConflictDoNothing({ target: [universeFigures.provider, universeFigures.cik, universeFigures.metric, universeFigures.period, universeFigures.accession] })
+          .onConflictDoNothing({ target: [universeFigures.provider, universeFigures.cik, universeFigures.metric, universeFigures.concept, universeFigures.period, universeFigures.accession] })
           .returning({ id: universeFigures.id });
         written += result.length;
       }
@@ -106,7 +106,7 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
           .insert(universeFigures)
           .values(figures.slice(i, i + BATCH).map((f) => ({ provider, ...f, currency: "USD", retrievedAt })))
           .onConflictDoUpdate({
-            target: [universeFigures.provider, universeFigures.cik, universeFigures.metric, universeFigures.period, universeFigures.accession],
+            target: [universeFigures.provider, universeFigures.cik, universeFigures.metric, universeFigures.concept, universeFigures.period, universeFigures.accession],
             set: { filedOn: sql`excluded.filed_on`, updatedAt: sql`now()` },
             setWhere: sql`${universeFigures.filedOn} is null`,
           })
@@ -202,14 +202,16 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return row !== undefined;
     },
 
-    /** Which concepts have any figure for each of these periods, as "concept period". */
-    async storedFrames(periods: readonly string[]): Promise<Set<string>> {
-      if (periods.length === 0) return new Set();
+    /**
+     * The frames read from SEC's frames API so far, as raw-store keys (secFrameKey). Figures from the quarterly data
+     * sets do not count: those hold one tag per filing and few older years, so a frame is still worth reading.
+     */
+    async framesRead(): Promise<Set<string>> {
       const rows = await db
-        .selectDistinct({ concept: universeFigures.concept, period: universeFigures.period })
-        .from(universeFigures)
-        .where(and(eq(universeFigures.provider, provider), inArray(universeFigures.period, [...periods])));
-      return new Set(rows.map((r) => `${r.concept} ${r.period}`));
+        .selectDistinct({ key: providerResponses.requestKey })
+        .from(providerResponses)
+        .where(and(eq(providerResponses.provider, provider), like(providerResponses.requestKey, "frames/us-gaap/%")));
+      return new Set(rows.map((r) => r.key));
     },
 
     async company(cik: string): Promise<UniverseCompany | null> {
