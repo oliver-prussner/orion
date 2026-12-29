@@ -1,6 +1,6 @@
 import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { secFrameKey, type SecFiling } from "@/core/marketdata";
-import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "@/core/research/universe";
+import { interestRead, latestCompleteYear, universeCompanyFigures, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
@@ -38,9 +38,10 @@ const SOURCE = "SEC XBRL frames (free), Orion ratio library";
 export function prescreenUniverse(figures: readonly UniverseFigure[], years: readonly number[], asOf: PlainDate): PrescreenResult[] {
   const byCik = new Map<string, UniverseFigure[]>();
   for (const f of figures) byCik.set(f.cik, [...(byCik.get(f.cik) ?? []), f]);
+  const interestKnown = interestRead(figures, Math.max(...years));
   const results: PrescreenResult[] = [];
   for (const [cik, list] of byCik) {
-    const r = prescreenCompany(universeCompanyFigures(cik, list, years), asOf, SOURCE);
+    const r = prescreenCompany(universeCompanyFigures(cik, list, years, { interestKnown }), asOf, SOURCE);
     if (r) results.push(r);
   }
   return rankPrescreens(results);

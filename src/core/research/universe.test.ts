@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, SEC_REVENUE_TAGS, toDecimal } from "@/core/finance";
-import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "./universe";
+import { framePeriod, interestRead, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "./universe";
 
 // Made-up companies; figures hand-checked below.
 const fig = (metric: string, concept: string, period: string, periodEnd: string, value: string): UniverseFigure => ({ cik: "1", metric, concept, period, periodEnd: plainDate(periodEnd), value: toDecimal(value) });
@@ -38,6 +38,25 @@ describe("universe figures", () => {
     expect(sync.filter((r) => r.year === 2023).map((r) => r.concept)).toEqual([...SEC_REVENUE_TAGS]);
     expect(sync.filter((r) => r.year === 2024)).toHaveLength(universeFrameRequests([2024]).length);
     expect(universeStoredPeriods(2025)).toContain("CY2023");
+  });
+
+  it("counts a company with no debt figure and no interest to speak of as debt-free, once interest was read (D-147)", () => {
+    const silent = [...decemberCompany.filter((f) => f.metric !== "long_term_debt"), fig("total_assets", "Assets", "CY2025Q4I", "2025-12-31", "1000")];
+    const debt = (figures: UniverseFigure[], interestKnown = true) => ratio(universeCompanyFigures("1", figures, [2024, 2025], { interestKnown }), "debt_to_equity")?.value?.toString();
+    expect(debt(silent)).toBe("0");
+    expect(debt(silent, false)).toBeUndefined();
+    // 0.1% of 1,000 is 1: that much is a facility fee, more is a sign of debt, under any tag.
+    expect(debt([...silent, fig("interest_expense", "InterestExpense", "CY2025", "2025-12-31", "1")])).toBe("0");
+    expect(debt([...silent, fig("interest_expense", "InterestExpense", "CY2025", "2025-12-31", "0"), fig("interest_expense", "InterestPaidNet", "CY2025", "2025-12-31", "1.1")])).toBeUndefined();
+    // A debt figure is kept: 14 / 70.
+    expect(debt([...decemberCompany, fig("total_assets", "Assets", "CY2025Q4I", "2025-12-31", "1000")])).toBe("0.2");
+    // Silence means nothing until every interest tag was read for the year.
+    const tags = universeSyncRequests(2025).filter((r) => r.metric === "interest_expense");
+    expect(tags.map((r) => r.period)).toEqual(tags.map(() => "CY2025"));
+    const all = tags.map((r) => fig("interest_expense", r.concept, "CY2025", "2025-12-31", "5"));
+    expect(interestRead(all, 2025)).toBe(true);
+    expect(interestRead(all.slice(1), 2025)).toBe(false);
+    expect(interestRead(all, 2024)).toBe(false);
   });
 
   it("takes the last calendar year once filers have had time to report", () => {

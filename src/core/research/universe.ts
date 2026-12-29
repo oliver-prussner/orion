@@ -1,4 +1,4 @@
-import { computeRatios, daysBetween, plainDate, SEC_REVENUE_TAGS, totalRevenueTag, type Decimal, type PlainDate, type RatioValue, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
+import { computeRatios, daysBetween, plainDate, SEC_REVENUE_TAGS, toDecimal, totalRevenueTag, type Decimal, type PlainDate, type RatioValue, type ReportedPeriod, type StandardLineCode } from "@/core/finance";
 
 /**
  * The discovery universe (issue #203, recommendations step 1). SEC's free
@@ -54,6 +54,18 @@ export function universeDataSetConcepts(): { metric: StandardLineCode; tag: stri
 /** Revenue is also read for the year before the two universe years, so the inflection screen can see growth speeding up. */
 const REVENUE_HISTORY = UNIVERSE_CONCEPTS.filter((c) => c.metric === "revenue");
 
+/** Interest a company paid or owed, under any tag. Read only to tell "no borrowings" from "borrowings not found" (D-147). */
+const INTEREST: UniverseConcept = { metric: "interest_expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense", "InterestPaidNet", "InterestPaid"], instant: false };
+/** Interest up to this share of total assets is the fee for a facility nobody has drawn on. */
+const NO_DEBT_INTEREST_TO_ASSETS = "0.001";
+
+/** True when every interest tag was read for the year. Without that, silence about debt says nothing. */
+export function interestRead(figures: Iterable<UniverseFigure>, year: number): boolean {
+  const wanted = new Set(INTEREST.concepts);
+  for (const f of figures) if (f.metric === INTEREST.metric && f.period === framePeriod(INTEREST, year)) wanted.delete(f.concept);
+  return wanted.size === 0;
+}
+
 export const BALANCE_TOLERANCE_DAYS = 100;
 
 /** The frame period of a concept for a calendar year: CY2025 or CY2025Q4I. */
@@ -77,9 +89,9 @@ export function universeFrameRequests(years: readonly number[]): UniverseFrameRe
   return years.flatMap((year) => requestsFor(UNIVERSE_CONCEPTS, year));
 }
 
-/** What the monthly sync reads for the latest complete year: every concept for it and the year before, plus revenue a year earlier. */
+/** What the monthly sync reads for the latest complete year: every concept for it and the year before, plus revenue a year earlier and interest for the latest year. */
 export function universeSyncRequests(latestYear: number): UniverseFrameRequest[] {
-  return [...requestsFor(REVENUE_HISTORY, latestYear - 2), ...universeFrameRequests([latestYear - 1, latestYear])];
+  return [...requestsFor(REVENUE_HISTORY, latestYear - 2), ...universeFrameRequests([latestYear - 1, latestYear]), ...requestsFor([INTEREST], latestYear)];
 }
 
 /** Frame periods stored by the sync for the latest complete year (for reading them back). */
@@ -115,8 +127,10 @@ export interface UniverseCompanyFigures {
 /**
  * Builds a company's periods from its figures and runs the ratio library.
  * Each year's end is its revenue (or, failing that, any yearly figure's) end.
+ * With `interestKnown` (see interestRead), a company with no debt figure and no
+ * interest to speak of in the newest year counts as debt-free (D-147).
  */
-export function universeCompanyFigures(cik: string, figures: readonly UniverseFigure[], years: readonly number[]): UniverseCompanyFigures {
+export function universeCompanyFigures(cik: string, figures: readonly UniverseFigure[], years: readonly number[], { interestKnown = false } = {}): UniverseCompanyFigures {
   const periods: ReportedPeriod[] = [];
   const skipped: string[] = [];
   const byKey = new Map(figures.map((f) => [`${f.metric} ${f.concept} ${f.period}`, f]));
@@ -149,6 +163,11 @@ export function universeCompanyFigures(cik: string, figures: readonly UniverseFi
         continue;
       }
       lines[c.metric] = f.value;
+    }
+    if (interestKnown && year === newest && !lines.long_term_debt && lines.total_assets?.greaterThan(0)) {
+      const most = lines.total_assets.times(NO_DEBT_INTEREST_TO_ASSETS);
+      const pays = INTEREST.concepts.some((tag) => byKey.get(`${INTEREST.metric} ${tag} ${framePeriod(INTEREST, year)}`)?.value.abs().greaterThan(most));
+      if (!pays) lines.long_term_debt = toDecimal(0);
     }
     periods.push({ fiscalPeriod: `CY${year}`, periodEnd: plainDate(end), periodLength: "annual", currency: "USD", lines });
   }

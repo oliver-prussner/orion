@@ -1023,3 +1023,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Give full marks whenever capital is below zero (rewards a company that lost its capital and now barely breaks even). Leave it missing (counts as average).
 - **Trade-offs:** With capital at a tenth of sales, an after-tax margin of 1% scores as a 10% return and 2% as 20%, the top mark for most companies. A company with real capital under 10% of sales, such as some distributors, shows a lower return in the score than in its ratios. Both limits are judgements, not measured.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-104).
+
+## D-147 The monthly search counts a company with no debt figure and no interest as debt-free
+- **Decision:** The search and the whole-market screen read six interest lines for the latest year. A company with no debt figure whose interest, under every one of them, is at most 0.1% of its total assets counts as having no debt. If any of the six lists could not be read, the debt stays missing, as before.
+- **Why:** Debt to equity is a fifth of the first screen. A company that owes nothing mostly gives no debt line (D-145), so it got an average mark where it had earned the full one, and the search ranked companies with a clean balance sheet too low.
+- **Alternatives:** Use the fuller rule of D-145 here too (it needs each company's whole accounts, 2,400 downloads a search). Also read debt repayments: five more lists for a small gain.
+- **Trade-offs:** Measured on 29 December 2026: 310 of 381 silent companies count as debt-free. Of 1,632 companies that owe more than a tenth of their assets, 66 (4%) show no interest and would be misread if they also gave no debt line, which few do. The full accounts, read right after a company is found, correct it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; builds on D-145).
