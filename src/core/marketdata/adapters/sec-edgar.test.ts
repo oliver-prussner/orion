@@ -156,6 +156,32 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermLineOfCredit: 300, Liabilities: 400, LiabilitiesCurrent: 150 }).long_term_debt).toBeUndefined();
   });
 
+  it("counts silence about borrowings as none only when nothing points to debt (D-144)", () => {
+    const balance = (tags: Record<string, number>, over: Record<string, number> = {}) => {
+      const fact = (val: number, start?: string) => [{ ...(start ? { start } : {}), end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
+      const facts = [
+        ...Object.entries({ Assets: 10_000, LiabilitiesCurrent: 900, ...tags }).filter(([, v]) => !Number.isNaN(v)).map(([tag, v]) => [tag, { units: { USD: fact(v) } }]),
+        ...Object.entries({ NetCashProvidedByUsedInOperatingActivities: 800, ...over }).map(([tag, v]) => [tag, { units: { USD: fact(v, "2025-01-01") } }]),
+      ];
+      const sheet = parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(facts) } }) }).find((s) => s.type === "balance_sheet");
+      const { current_debt, long_term_debt } = values(sheet);
+      return [current_debt, long_term_debt];
+    };
+    const none = ["0", "0"];
+    const missing = [undefined, undefined];
+    expect(balance({})).toEqual(none);
+    // An unused facility, its small fee, tax and securities say nothing about money owed.
+    expect(balance({ LineOfCreditFacilityMaximumBorrowingCapacity: 5_000, AvailableForSaleSecuritiesDebtSecurities: 3_000, LineOfCredit: 0 }, { InterestExpense: 10 })).toEqual(none);
+    // Interest above 0.1% of assets, a balance under another tag, or a repayment above 1% of assets.
+    expect(balance({}, { InterestExpense: 11 })).toEqual(missing);
+    expect(balance({ NotesPayable: 1 })).toEqual(missing);
+    expect(balance({}, { RepaymentsOfDebt: 101 })).toEqual(missing);
+    expect(balance({}, { RepaymentsOfDebt: 100 })).toEqual(none);
+    // A bank gives no current liabilities; and a debt line the company does give is kept as it is.
+    expect(balance({ LiabilitiesCurrent: Number.NaN })).toEqual(missing);
+    expect(balance({ LongTermDebtNoncurrent: 400 })).toEqual([undefined, "400"]);
+  });
+
   it("takes the interest paid in cash when no interest expense is given (D-103)", () => {
     const income = (tags: Record<string, number>) =>
       parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ NetIncomeLoss: 90, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income");

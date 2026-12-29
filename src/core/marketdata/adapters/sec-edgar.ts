@@ -50,7 +50,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T16:20:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T20:35:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },

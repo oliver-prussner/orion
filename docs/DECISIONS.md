@@ -1002,3 +1002,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Discard each draft through its own table (reports and cases against have no such status, so one press would have deleted them for good); hide for a set time (they would come back unasked).
 - **Trade-offs:** A dismissed draft still counts in the draft score shown on Companies. Accepting without opening makes it easier to accept unread, so the card names the case against and the worst case beside the button.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-144 A US company that says nothing about borrowings has none, unless something in its accounts points to debt
+- **Decision:** When a US company's annual accounts give no borrowings line, Orion stores current and long-term borrowings as zero, labelled "None reported (nothing in the accounts points to borrowings)". It does so only if the year shows no balance under any other debt tag, no debt drawn or repaid above 1% of total assets, and no interest above 0.1% of total assets. Banks and insurers are left out. Otherwise the figure stays missing.
+- **Why:** Companies without debt mostly leave the line out instead of writing zero. Orion then had no return on capital, net debt or interest cover for them, and a missing factor counts as average, so the companies with the cleanest balance sheets lost the points they had earned. Of 2,386 US companies with sales of US$100m or more, 381 give no debt line.
+- **Alternatives:** Read more debt tags: 16 tried, and together they reach only about 50 more companies, often with one part of the debt. Leave it missing.
+- **Trade-offs:** Measured on 29 December 2026: of 250 companies without a debt line, 163 are now read as debt-free. Of 250 companies that owe more than 1% of their assets, with their debt lines taken out, none was. A company that names its debt only in words of its own and pays almost no interest would still be misread.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081 and D-102).
