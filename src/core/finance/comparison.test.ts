@@ -176,8 +176,8 @@ describe("assessComparison", () => {
     expect(r.conclusion).toEqual({
       kind: "insufficient-evidence",
       reasons: [
-        "Only 2 of the required 3 dimensions have comparable data for every company.",
-        "Only 2 of the required 5 metrics have comparable data for every company.",
+        "Only 2 of the 3 areas needed can be compared for every company.",
+        "Only 2 of the 5 metrics needed can be compared for every company.",
       ],
     });
   });

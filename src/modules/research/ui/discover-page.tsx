@@ -21,6 +21,7 @@ import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
+import { LoadingScreen } from "@/lib/ui/states";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { ResultForm } from "@/lib/ui/result-form";
 import { chooseIdeaAction } from "./idea-actions";
@@ -50,20 +51,9 @@ export function DiscoverPage({ searchParams }: { searchParams: Promise<Params> }
       <PageTitle title="Discover" back={{ href: "/research", label: "Companies" }}>
         New companies worth a look, and how good Orion&apos;s hints have been.
       </PageTitle>
-      <Suspense fallback={<Waiting />}>
+      <Suspense fallback={<LoadingScreen parts={["tabs", "heading", "text", "story", "story"]} className="flex flex-col gap-6" />}>
         <DiscoverContent searchParams={searchParams} />
       </Suspense>
-    </div>
-  );
-}
-
-function Waiting() {
-  return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-      <span className="waiting h-11 w-full" />
-      <span className="waiting mt-2 h-6 w-48" />
-      <span className="waiting h-28 w-full" />
-      <span className="waiting h-28 w-full" />
     </div>
   );
 }

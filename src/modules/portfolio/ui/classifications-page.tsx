@@ -1,6 +1,5 @@
 import { connection } from "next/server";
 import { Suspense } from "react";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
@@ -11,6 +10,7 @@ import { createClassificationAction, removeClassificationAction, setSplitAction,
 import { ResultForm } from "@/lib/ui/result-form";
 import { ClassifiedList } from "./classified-list";
 import { Empty, Fold, PageTitle, Tag } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { Notice } from "./exposure-table";
 
 const input = "figure w-full min-w-0 rounded border border-border bg-transparent px-2 py-1";
@@ -23,7 +23,7 @@ export function ClassificationsPage() {
       <PageTitle title="Your own groups" back={{ href: "/portfolio", label: "Portfolio" }}>
         Sort what you own your way, such as by commodity or region, and see how far each group is from the share you want.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["heading", "bars", "form"]} />}>
         <ClassificationsContent />
       </Suspense>
     </section>

@@ -10,6 +10,7 @@ import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { longDate, shortDate } from "@/lib/ui/dates";
 import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { loadPickPrice } from "@/core/research/pick-price";
@@ -33,21 +34,10 @@ export function DashboardPage() {
           </Link>
         }
       />
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<LoadingScreen parts={["sentence", "figure", 5]} className="mt-4 flex flex-col gap-6" />}>
         <TodayContent />
       </Suspense>
     </section>
-  );
-}
-
-/** Holds the shape of the screen while it loads, so nothing jumps. */
-function Loading() {
-  return (
-    <div className="mt-4 flex flex-col gap-4">
-      <p className="text-muted">Loading…</p>
-      <div aria-hidden className="waiting h-36" />
-      <div aria-hidden className="waiting h-48" />
-    </div>
   );
 }
 

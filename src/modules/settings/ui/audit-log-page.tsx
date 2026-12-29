@@ -22,7 +22,7 @@ export function AuditLogPage({ searchParams }: { searchParams: SearchParams }) {
       <PageTitle title="Activity log" back={{ href: "/settings", label: "Settings" }}>
         Every change to your data, newest first. Nobody can edit or delete these.
       </PageTitle>
-      <Suspense fallback={<LoadingScreen lists={[6]} />}>
+      <Suspense fallback={<LoadingScreen parts={[6]} />}>
         <AuditLogContent searchParams={searchParams} />
       </Suspense>
     </section>

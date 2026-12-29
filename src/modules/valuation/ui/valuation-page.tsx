@@ -13,6 +13,7 @@ import { priceScale, type Decimal } from "@/core/finance";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { percent, shareText } from "./format";
 import { Problem } from "./problem";
 import { PARTS, SecurityView, type Part } from "./security-view";
@@ -24,20 +25,9 @@ type Database = ReturnType<typeof getDb>;
 export function ValuationPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <div className="page">
-      <Suspense fallback={<Waiting />}>
+      <Suspense fallback={<LoadingScreen parts={["title", "heading", "bars"]} className="flex flex-col gap-6" />}>
         <ValuationContent searchParams={searchParams} />
       </Suspense>
-    </div>
-  );
-}
-
-function Waiting() {
-  return (
-    <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-      <span className="waiting h-8 w-40" />
-      <span className="waiting mt-2 h-24 w-full" />
-      <span className="waiting h-24 w-full" />
-      <span className="waiting h-24 w-full" />
     </div>
   );
 }

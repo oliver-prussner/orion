@@ -279,8 +279,8 @@ export function assessComparison(
   const covered = dimensions.filter((d) => d.comparableMetrics > 0);
   const totalMetrics = covered.reduce((n, d) => n + d.comparableMetrics, 0);
   const reasons: string[] = [];
-  if (covered.length < rules.minDimensions) reasons.push(`Only ${covered.length} of the required ${rules.minDimensions} dimensions have comparable data for every company.`);
-  if (totalMetrics < rules.minMetrics) reasons.push(`Only ${totalMetrics} of the required ${rules.minMetrics} metrics have comparable data for every company.`);
+  if (covered.length < rules.minDimensions) reasons.push(`Only ${covered.length} of the ${rules.minDimensions} areas needed can be compared for every company.`);
+  if (totalMetrics < rules.minMetrics) reasons.push(`Only ${totalMetrics} of the ${rules.minMetrics} metrics needed can be compared for every company.`);
   if (reasons.length > 0) return { dimensions, conclusion: { kind: "insufficient-evidence", reasons } };
 
   const dimensionLeads = new Map<string, number>(companyIds.map((id) => [id, 0]));
