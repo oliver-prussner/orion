@@ -4,6 +4,7 @@ import { toDecimal } from "../decimal";
 import {
   computeScore,
   OPPORTUNITY_V1,
+  OPPORTUNITY_V2,
   opportunityVerdict,
   QUALITY_EXPLORER_V1,
   QUALITY_STANDARD_V1,
@@ -147,6 +148,39 @@ describe("scoreMovers", () => {
     const r = computeScore(tiny, { m1: metric("8"), m2: metric("1"), r1: judged(7.5) }, asOf);
     // r1: up 10, down -30; m2: up 10, down -30; m1: up 4, down -16. Ties broken by key.
     expect(scoreMovers(r).map((m) => [m.key, f1(m.up), f1(m.down)])).toEqual([["m2", "10.0", "-30.0"], ["r1", "10.0", "-30.0"], ["m1", "4.0", "-16.0"]]);
+  });
+});
+
+describe("opportunity template version 2 (D-079)", () => {
+  /** A share priced at 1, from its bear and bull values and its expected return above the required one; everything judged is neutral. */
+  const share = (template: ScoreTemplate, bear: string, bull: string, excess: string, gap: string) => {
+    const loss = toDecimal(1).minus(bear);
+    const inputs: Record<string, ScoreInputs[string]> = {
+      excess_return_3y: metric(excess), upside_to_downside: metric(toDecimal(bull).minus(1).dividedBy(loss).toString()), bear_loss: metric(loss.toString()), growth_gap: metric(gap),
+      surprise_record: judged(5), revisions: judged(5), catalyst_strength: judged(5), price_to_200d: metric("1"), claims_checked: metric("0.5"), independent_confirmation: judged(5), liquidity_multiple: metric("5"), portfolio_fit: judged(5),
+    };
+    if (template.version === 1) inputs.price_to_bear = metric(toDecimal(1).dividedBy(bear).toString());
+    return computeScore(template, inputs, asOf).total;
+  };
+
+  it("puts a possible four-fold gain ahead of a safe small one, which version 1 did not", () => {
+    const big = ["0.5", "4", "0.25", "0.05"] as const;
+    const safe = ["0.9", "1.4", "0.06", "0.02"] as const;
+    expect(share(OPPORTUNITY_V1, ...big)!.lessThan(share(OPPORTUNITY_V1, ...safe)!)).toBe(true);
+    // Return 17.5 of 17.5; upside six times the loss (3 / 0.5) 9 of 10, so 15.75; loss of half 2 of 10, so 2;
+    // growth gap 10, two neutral, so 13.33; the rest neutral, 7.5 + 5 + 5: 66.1.
+    expect(f1(share(OPPORTUNITY_V2, ...big))).toBe("66.1");
+    expect(share(OPPORTUNITY_V2, ...big)!.greaterThan(share(OPPORTUNITY_V2, ...safe)!)).toBe(true);
+  });
+
+  it("still scores a fairly priced company well below the cut-off", () => {
+    // Return 4 of 10, so 7; upside 1.25 times the loss 3.125 of 10, so 5.5; loss of 40% 4 of 10, so 4; the rest neutral, 10 + 7.5 + 5 + 5: 44.0.
+    expect(f1(share(OPPORTUNITY_V2, "0.6", "1.5", "0", "0"))).toBe("44.0");
+  });
+
+  it("gives having already risen half the points a dated catalyst gets", () => {
+    const at = (key: string, input: ScoreInputs[string]) => computeScore(OPPORTUNITY_V2, { [key]: input }, asOf).pillars.find((p) => p.key === "catalysts")!.subFactors.find((f) => f.key === key)!.maxPoints.toString();
+    expect([at("catalyst_strength", judged(5)), at("price_to_200d", metric("1"))]).toEqual(["10", "5"]);
   });
 });
 

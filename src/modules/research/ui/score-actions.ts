@@ -5,7 +5,7 @@ import { z } from "zod";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
-import { dateInTimeZone, OPPORTUNITY_V1, type ScoreTemplate } from "@/core/finance";
+import { dateInTimeZone, OPPORTUNITY_CURRENT, type ScoreTemplate } from "@/core/finance";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { buildOpportunityScore, loadOpportunityFacts } from "../services/opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "../services/quality-score";
@@ -126,7 +126,7 @@ export async function scoreOpportunityAction(_prev: JournalState, form: FormData
   const { db, user } = ctx;
   const securityId = z.uuid().safeParse(form.get("securityId"));
   if (!securityId.success) return { status: "error", message: "Check the form." };
-  const { judgements, metrics } = formEntries(form, OPPORTUNITY_V1);
+  const { judgements, metrics } = formEntries(form, OPPORTUNITY_CURRENT);
   try {
     const today = dateInTimeZone(new Date(), "Australia/Sydney");
     const { facts, gates } = await loadOpportunityFacts(db, user.id, securityId.data, today);

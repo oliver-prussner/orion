@@ -1,5 +1,5 @@
 import {
-  OPPORTUNITY_V1,
+  OPPORTUNITY_CURRENT,
   QUALITY_BANK_V1,
   QUALITY_BIOTECH_V1,
   QUALITY_EXPLORER_V1,
@@ -38,7 +38,7 @@ export const STATEMENT_METRICS: ReadonlySet<string> = new Set([
 export const GIVEN_WHEN_UNREPORTED: ReadonlySet<string> = new Set(["net_debt_to_ebitda", "interest_cover"]);
 
 export function scoreTemplate(kind: ScoreKind, templateId: string): ScoreTemplate | null {
-  if (kind === "opportunity") return templateId === OPPORTUNITY_V1.id ? OPPORTUNITY_V1 : null;
+  if (kind === "opportunity") return templateId === OPPORTUNITY_CURRENT.id ? OPPORTUNITY_CURRENT : null;
   return QUALITY_TEMPLATES.find((t) => t.id === templateId) ?? null;
 }
 

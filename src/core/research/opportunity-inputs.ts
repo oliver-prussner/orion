@@ -4,7 +4,7 @@ import type { PriceOutput } from "@/core/valuation/inputs";
 import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
 
 /**
- * The measured half of the opportunity score (D-041, template OPPORTUNITY_V1),
+ * The measured half of the opportunity score (D-041, template OPPORTUNITY_V2),
  * worked out from Orion's own records: the latest valuation version, the latest
  * close and the last 200 closes, the policy's required return and Orion's
  * forecast track record. Pure: callers load the records and pass them in.
@@ -17,12 +17,12 @@ import { priceNow, type ImpliedGrowth } from "@/core/valuation/market-implied";
  */
 
 /** Sub-factors this module fills; the form asks only for the rest. */
-export const OPPORTUNITY_MEASURED_KEYS: ReadonlySet<string> = new Set(["excess_return_3y", "upside_to_downside", "bear_loss", "price_to_bear", "growth_gap", "price_to_200d"]);
+export const OPPORTUNITY_MEASURED_KEYS: ReadonlySet<string> = new Set(["excess_return_3y", "upside_to_downside", "bear_loss", "growth_gap", "price_to_200d"]);
 
 /** Closes needed for the 200-day average. */
 export const MOVING_AVERAGE_DAYS = 200;
 /** Score given to upside-to-downside when the price is at or below the bear value (the template's top anchor). */
-const NO_DOWNSIDE_RATIO = "4";
+const NO_DOWNSIDE_RATIO = "8";
 const HORIZON_YEARS = 3;
 
 export interface OpportunityValuation {
@@ -104,8 +104,6 @@ export function opportunityFacts({ valuation: v, latestClose, closes, requiredRe
   const values = `bear ${money(bear, v.currency)}, bull ${money(bull, v.currency)}`;
 
   inputs.bear_loss = { kind: "metric", value: downside, evidence: evidence(`${label}: ${values}; ${priceText}`) };
-  if (bear.greaterThan(0)) inputs.price_to_bear = { kind: "metric", value: price.dividedBy(bear), evidence: evidence(`${label}: ${values}; ${priceText}`) };
-  else gaps.price_to_bear = "The bear value is zero, so price over bear value has no meaning.";
   inputs.upside_to_downside = downside.isZero()
     ? { kind: "metric", value: toDecimal(NO_DOWNSIDE_RATIO), evidence: evidence(`${label}: the ${priceText} is at or below the bear value, so there is no downside to it; scored at the top anchor`) }
     : { kind: "metric", value: upside.dividedBy(downside), evidence: evidence(`${label}: upside ${pct(upside)} to bull against downside ${pct(downside)} to bear; ${values}; ${priceText}`) };

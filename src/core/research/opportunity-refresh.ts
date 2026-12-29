@@ -1,6 +1,6 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_V1, plainDate, restoreInput, toDecimal, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, plainDate, restoreInput, toDecimal, type OpportunityVerdict, type PlainDate, type ScoreInputs, type ScoreResult, type SubFactorInput } from "@/core/finance";
 import { loadOpportunityFacts, verdictFor } from "./opportunity-facts";
 import { OPPORTUNITY_MEASURED_KEYS } from "./opportunity-inputs";
 
@@ -16,10 +16,13 @@ export const SCORE_REFRESH_TRIGGER = "job:score-refresh";
 /** A move in the total smaller than this is noise and adds no run. */
 export const REFRESH_MIN_MOVE = toDecimal(1);
 
-/** The judgements and hand-entered figures of a stored run, without anything Orion measures itself. */
+/** What the current template asks for; a run made with an older version can hold figures it no longer uses. */
+const CURRENT_KEYS: ReadonlySet<string> = new Set(OPPORTUNITY_CURRENT.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
+
+/** The judgements and hand-entered figures of a stored run that the current template uses, without anything Orion measures itself. */
 export function judgedInputs(run: Pick<ScoreRun, "inputs">): Record<string, SubFactorInput> {
   const out: Record<string, SubFactorInput> = {};
-  for (const [key, stored] of Object.entries(run.inputs)) if (!OPPORTUNITY_MEASURED_KEYS.has(key)) out[key] = restoreInput(stored);
+  for (const [key, stored] of Object.entries(run.inputs)) if (CURRENT_KEYS.has(key) && !OPPORTUNITY_MEASURED_KEYS.has(key)) out[key] = restoreInput(stored);
   return out;
 }
 
@@ -42,13 +45,13 @@ export function scoreMoved(run: Pick<ScoreRun, "grade" | "rawTotal" | "verdict">
 export async function refreshOpportunityScore(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<ScoreRun | null> {
   const runs = scoreRunsRepository(db, userId);
   const [latest] = await runs.history(securityId, "opportunity", 1);
-  // A score made with another template version keeps its record until ollie scores the company again.
-  if (!latest || latest.templateId !== OPPORTUNITY_V1.id || latest.templateVersion !== OPPORTUNITY_V1.version || latest.asOf.slice(0, 10) > today) return null;
+  if (!latest || latest.templateId !== OPPORTUNITY_CURRENT.id || latest.asOf.slice(0, 10) > today) return null;
   const { facts, gates } = await loadOpportunityFacts(db, userId, securityId, today);
   const inputs: ScoreInputs = { ...judgedInputs(latest), ...facts.inputs };
-  const result = computeScore(OPPORTUNITY_V1, inputs, today);
+  const result = computeScore(OPPORTUNITY_CURRENT, inputs, today);
   const verdict = verdictFor(result, inputs, facts, gates);
-  if (!scoreMoved(latest, result, verdict)) return null;
+  // The questions ollie answers are the same in every version, so a score made with an older one is moved to the current one (D-079).
+  if (latest.templateVersion === OPPORTUNITY_CURRENT.version && !scoreMoved(latest, result, verdict)) return null;
   return runs.record({ securityId, result, inputs, verdict, trigger: SCORE_REFRESH_TRIGGER });
 }
 
