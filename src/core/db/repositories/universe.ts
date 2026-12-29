@@ -1,6 +1,7 @@
 import { and, asc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import type { PricedCompany } from "@/core/research/cheap-list";
 import type { UniverseFigure } from "@/core/research/universe";
 import { readableCompanyName } from "@/core/research/company-name";
 import { matchRank } from "../match-rank";
@@ -214,6 +215,15 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         written += result.length;
       }
       return written;
+    },
+
+    /** Every company on NASDAQ or NYSE with a stored close. */
+    async priced(): Promise<PricedCompany[]> {
+      const rows = await db
+        .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange, close: universeCompanies.close, closeOn: universeCompanies.closeOn })
+        .from(universeCompanies)
+        .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), isNotNull(universeCompanies.ticker), isNotNull(universeCompanies.close), isNotNull(universeCompanies.closeOn)));
+      return rows.map((r) => ({ cik: r.cik, name: readableCompanyName(r.name), ticker: r.ticker!, exchange: r.exchange!, close: toDecimal(r.close!), closeOn: plainDate(r.closeOn!) }));
     },
 
     /** The stored closes of companies on NASDAQ or NYSE, by ticker as Orion writes it (BRK.B). */

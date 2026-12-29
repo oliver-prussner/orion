@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal } from "@/core/finance";
+import { cheapList, cheapListRequests, newestQuarter, type PricedCompany } from "./cheap-list";
+import type { UniverseFigure } from "./universe";
+
+// Made-up companies.
+const TODAY = plainDate("2026-12-30");
+const M = 1_000_000;
+const company = (over: Partial<PricedCompany> = {}): PricedCompany => ({ cik: "1", name: "Example Widgets Inc", ticker: "EXW-A", exchange: "Nasdaq", close: toDecimal("8"), closeOn: plainDate("2026-12-14"), ...over });
+const TAGS: Record<string, string> = {
+  revenue: "Revenues",
+  operating_income: "OperatingIncomeLoss",
+  net_income: "NetIncomeLoss",
+  operating_cash_flow: "NetCashProvidedByUsedInOperatingActivities",
+  capital_expenditure: "PaymentsToAcquirePropertyPlantAndEquipment",
+  share_pay: "ShareBasedCompensation",
+  cash: "CashAndCashEquivalentsAtCarryingValue",
+  long_term_debt: "LongTermDebtNoncurrent",
+  diluted_shares: "WeightedAverageNumberOfDilutedSharesOutstanding",
+  shareholders_equity: "StockholdersEquity",
+  total_assets: "Assets",
+  total_liabilities: "Liabilities",
+  short_investments: "ShortTermInvestments",
+  debt_due: "DebtCurrent",
+};
+const BALANCES = new Set(["cash", "long_term_debt", "shareholders_equity", "total_assets", "total_liabilities", "short_investments", "debt_due"]);
+/** Figures in millions, by "metric period". */
+const figures = (values: Record<string, number>, cik = "1"): UniverseFigure[] =>
+  Object.entries(values).map(([key, v]) => {
+    const [metric, when] = key.split(" ") as [string, string];
+    return { cik, metric, concept: TAGS[metric]!, period: BALANCES.has(metric) ? `CY${when}Q4I` : `CY${when}`, periodEnd: plainDate(`${when.slice(0, 4)}-12-31`), value: toDecimal(v).times(M) };
+  });
+const BASE = {
+  "revenue 2024": 200, "revenue 2025": 220, "operating_income 2025": 20, "net_income 2025": 14,
+  "operating_cash_flow 2023": 9, "operating_cash_flow 2024": 12, "operating_cash_flow 2025": 22,
+  "capital_expenditure 2023": 2, "capital_expenditure 2024": 2, "capital_expenditure 2025": 4,
+  "share_pay 2023": 1, "share_pay 2024": 2, "share_pay 2025": 2,
+  "cash 2025": 10, "short_investments 2025": 30, "long_term_debt 2025": 15, "debt_due 2025": 5,
+  "diluted_shares 2024": 20, "diluted_shares 2025": 19, "shareholders_equity 2025": 100, "total_assets 2025": 180, "total_liabilities 2025": 80,
+  "revenue 2025Q3": 50, "revenue 2026Q3": 45,
+};
+const list = (over: Record<string, number | undefined> = {}, c = company(), most = "10") =>
+  cheapList([c], figures(Object.fromEntries(Object.entries({ ...BASE, ...over }).filter((e): e is [string, number] => e[1] !== undefined))), TODAY, toDecimal(most));
+
+describe("cheap US companies with more cash than loans (D-157)", () => {
+  it("sets price against profit and spare cash after share pay (hand-worked)", () => {
+    // 19m shares at $8 = $152m. Profit $14m is under $20m less 21% tax ($15.8m): 152 / 14 = 10.857.
+    // Spare cash 22 - 4 - 2 = 16: 152 / 16 = 9.5. Three years: (6 + 8 + 16) / 3 = 10: 15.2.
+    const c = list().companies[0]!;
+    expect([c.marketValue, c.timesProfit!.toDecimalPlaces(3), c.timesCash, c.timesCashThreeYears, c.cash, c.loans].map(String)).toEqual(["152000000", "10.857", "9.5", "15.2", "40000000", "20000000"]);
+    expect([c.salesGrowth, c.quarterSalesGrowth, c.sharesChange].map(String)).toEqual(["0.1", "-0.1", "-0.05"]);
+    expect(c).toMatchObject({ security: "NASDAQ:EXW.A", financialOrProperty: false, maybeForeign: false, yearEnd: "2025-12-31" });
+  });
+
+  it("counts operating profit after tax when a one-off lifted net income, and share pay as a cost", () => {
+    // Net income 40 with operating profit 20: 152 / 15.8 = 9.62.
+    expect(list({ "net_income 2025": 40 }).companies[0]!.timesProfit!.toFixed(2)).toBe("9.62");
+    // Share pay 7 leaves 11: 13.8 times, and profit is at 10.9 times, so neither is cheap enough until the cut-off is 14.
+    expect(list({ "share_pay 2025": 7 }).companies).toEqual([]);
+    expect(list({ "share_pay 2025": 7 }, company(), "14").companies).toHaveLength(1);
+    expect(list({ "share_pay 2025": undefined }).companies[0]!.sharePay).toBeNull();
+  });
+
+  it("leaves out losses, more loans than cash, no cash figure, tiny companies and share counts that cannot be right", () => {
+    expect(list({ "net_income 2025": -1 }).companies).toEqual([]);
+    expect(list({ "long_term_debt 2025": 40 }).companies).toEqual([]);
+    expect(list({ "cash 2025": undefined })).toMatchObject({ companies: [], noBalance: 1, checked: 1 });
+    expect(list({}, company({ close: toDecimal("1.5") })).companies).toEqual([]);
+    // 4m shares: $32m against $30m of profit, as when the count is wrong.
+    expect(list({ "diluted_shares 2025": 4, "net_income 2025": 30, "operating_income 2025": 40 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
+    expect(list({ "shareholders_equity 2025": 2000 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
+  });
+
+  it("does not count loans due within a year twice when the debt tag holds them already", () => {
+    const own = figures(BASE).map((f) => (f.metric === "long_term_debt" ? { ...f, concept: "LongTermDebt" } : f));
+    expect(String(cheapList([company()], own, TODAY, toDecimal("10")).companies[0]!.loans)).toBe("15000000");
+  });
+
+  it("puts steady cheapness before one good year, and marks banks and foreign names", () => {
+    const steady = figures({ ...BASE, "operating_cash_flow 2023": 22, "operating_cash_flow 2024": 22 }, "2");
+    const result = cheapList([company(), company({ cik: "2", ticker: "STD", exchange: "NYSE", name: "Steady Bancorp Ltd." })], [...figures(BASE), ...steady], TODAY, toDecimal("10"));
+    expect(result.companies.map((c) => c.security)).toEqual(["NYSE:STD", "NASDAQ:EXW.A"]);
+    expect(result.companies[0]).toMatchObject({ financialOrProperty: true, maybeForeign: true });
+    expect(list({ "total_liabilities 2025": 170 }).companies[0]!.financialOrProperty).toBe(true);
+  });
+
+  it("asks SEC for three years of share pay and the newest quarter most companies have reported", () => {
+    expect(["2026-12-30", "2027-03-01", "2027-05-20", "2027-08-20"].map((d) => newestQuarter(plainDate(d)))).toEqual([{ year: 2026, quarter: 3 }, { year: 2026, quarter: 3 }, { year: 2027, quarter: 1 }, { year: 2027, quarter: 2 }]);
+    const asked = cheapListRequests(TODAY).map((r) => `${r.concept} ${r.period}`);
+    expect(asked).toEqual(expect.arrayContaining(["ShareBasedCompensation CY2023", "ShareBasedCompensation CY2025", "Revenues CY2025Q3", "Revenues CY2026Q3", "DebtCurrent CY2025Q4I"]));
+    expect(new Set(asked).size).toBe(asked.length);
+  });
+});

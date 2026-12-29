@@ -100,6 +100,22 @@ describe("first looks (D-155)", () => {
     expect(await universe.saveCloses(new Map([["FALB", { close: "9", on: "2027-01-05" }]]))).toBe(0);
   });
 
+  it("lists cheap US companies with more cash than loans, without those looked at (D-157)", async () => {
+    const universe = universeRepository(db);
+    const now = new Date("2027-01-10T01:00:00Z");
+    await universe.saveCompanies([{ cik: "91", name: "Cheap Example Inc", ticker: "CHPA", exchange: "Nasdaq" }, { cik: "92", name: "Seen Example Inc", ticker: "CHPB", exchange: "NYSE" }], now);
+    const line = (cik: string) => (metric: string, concept: string, period: string, value: string) => ({ cik, metric, concept, period, periodEnd: period.endsWith("I") ? "2025-12-31" : `${period.slice(2, 6)}-12-31`, value, accession: `a-${cik}` });
+    for (const cik of ["91", "92"]) {
+      const l = line(cik);
+      await universe.saveFigures([l("revenue", "Revenues", "CY2025", "220000000"), l("operating_income", "OperatingIncomeLoss", "CY2025", "20000000"), l("net_income", "NetIncomeLoss", "CY2025", "14000000"), l("operating_cash_flow", "NetCashProvidedByUsedInOperatingActivities", "CY2025", "22000000"), l("capital_expenditure", "PaymentsToAcquirePropertyPlantAndEquipment", "CY2025", "4000000"), l("diluted_shares", "WeightedAverageNumberOfDilutedSharesOutstanding", "CY2025", "19000000"), l("cash", "CashAndCashEquivalentsAtCarryingValue", "CY2025Q4I", "40000000")], now);
+    }
+    await universe.saveCloses(new Map([["CHPA", { close: "7", on: "2026-12-14" }], ["CHPB", { close: "7", on: "2026-12-14" }]]));
+    await call("save_first_looks", { looks: [{ ...look, security: "NYSE:CHPB", name: "Seen Example Inc" }] });
+    const result = await call("list_cheap_companies", {});
+    // 19m shares at $7 = $133m: 9.5 times $14m of profit, 7.4 times $18m of spare cash.
+    expect(result).toMatchObject({ ok: true, result: { found: 1, leftOut: { alreadyLookedAt: 1 }, companies: [{ security: "NASDAQ:CHPA", marketValue: "133.0", timesProfit: "9.5", timesSpareCash: "7.4", timesSpareCashThreeYears: null, sharePay: null, loansAndFinanceLeases: "0.0", closeOn: "2026-12-14" }] } });
+  });
+
   it("opens empty on a database without the table yet", async () => {
     await client.query("drop table first_looks");
     expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);

@@ -3,7 +3,7 @@ import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
 import { addDays, countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
-import { SEC_PROVIDER_ID } from "@/core/marketdata";
+import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
@@ -64,7 +64,9 @@ import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/re
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
-import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
+import { cheapList, cheapListRequests } from "@/core/research/cheap-list";
+import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
+import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -2028,6 +2030,65 @@ const listFirstLooks = defineTool({
   },
 });
 
+const listCheapCompanies = defineTool({
+  name: "list_cheap_companies",
+  title: "Cheap US companies not looked at yet",
+  description:
+    "A reading list for first looks: every company on NASDAQ or NYSE priced at most `upTo` times its last full year's profit or spare cash (both above zero) with at least as much cash as loans, leaving out those Claude looked at in the last 180 days. Spare cash is after equipment and share pay. Ordered by how cheap it is on the worse of the latest year and the three-year average, so one good year does not put a company first. Prices come from SEC and are two to six weeks old, and accounts are from the last full year: find today's price and the newest quarter before valuing one. Set upTo to 14 for near misses. Of the first 70 companies valued, 4 of the 22 like these were worth a full case, against 2 of the other 48; a test found that no rule like this picks shares that go on to do well (D-082), so it orders reading and is never a reason to buy. Afterwards record each look with save_first_looks. A session writing an independent bear case has no use for it.",
+  input: z.object({ upTo: z.number().min(2).max(20).default(10), includeFinancials: z.boolean().default(false).describe("Also banks, insurers, lenders and property, where cash against loans says little."), offset: z.number().int().min(0).max(5000).default(0), limit: z.number().int().min(1).max(100).default(40) }),
+  readOnly: true,
+  async run(ctx, { upTo, includeFinancials, offset, limit }) {
+    const day = today(ctx);
+    const universe = universeRepository(ctx.db);
+    const requests = cheapListRequests(day);
+    const [priced, figures, read, looks] = await Promise.all([
+      universe.priced(),
+      universe.figures([...new Set([...universeStoredPeriods(latestCompleteYear(day)), ...requests.map((r) => r.period)])]),
+      universe.framesRead(),
+      firstLooksRepository(ctx.db, ctx.userId).all().then(newestLooks),
+    ]);
+    if (priced.length === 0) return { note: "Orion has not read any prices from SEC yet. The daily job sync-rough-prices does, at about 9 am Sydney time.", companies: [] };
+    const list = cheapList(priced, figures, day, toDecimal(upTo));
+    const closes = await laterCloses(ctx.db, [...looks.values()]);
+    const seen = (security: string) => {
+      const look = looks.get(security);
+      return look !== undefined && (look.verdict === "full_case" || isPassedOver(look, day, closes.get(security)));
+    };
+    const fresh = list.companies.filter((c) => !seen(c.security));
+    const kept = fresh.filter((c) => includeFinancials || !c.financialOrProperty);
+    const millions = (v: Decimal | null) => v && v.dividedBy(1_000_000).toFixed(1);
+    const share = (v: Decimal | null) => v && v.toFixed(3);
+    const multiple = (v: Decimal | null) => v && v.toFixed(1);
+    return {
+      checked: list.checked,
+      found: kept.length,
+      leftOut: { alreadyLookedAt: list.companies.length - fresh.length, financialOrProperty: fresh.length - kept.length, noCashFigure: list.noBalance, shareCountDoubtful: list.doubtfulShareCount },
+      figuresNotReadYet: requests.filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period))).length,
+      units: "US$ millions unless a share price; growth and changes are fractions (0.05 is 5%); null is not known. sharePay null means spare cash is before share pay. maybeForeign is read from the name: one traded share may stand for several ordinary shares, so check before trusting the multiples.",
+      companies: kept.slice(offset, offset + limit).map((c) => ({
+        security: c.security,
+        name: c.name,
+        close: c.close.toString(),
+        closeOn: c.closeOn,
+        accountsTo: c.yearEnd,
+        marketValue: millions(c.marketValue),
+        timesProfit: multiple(c.timesProfit),
+        timesSpareCash: multiple(c.timesCash),
+        timesSpareCashThreeYears: multiple(c.timesCashThreeYears),
+        sharePay: millions(c.sharePay),
+        cash: millions(c.cash),
+        loansAndFinanceLeases: millions(c.loans),
+        operatingLeases: millions(c.operatingLeases),
+        salesGrowth: share(c.salesGrowth),
+        newestQuarterSalesGrowth: share(c.quarterSalesGrowth),
+        shareCountChange: share(c.sharesChange),
+        ...(c.maybeForeign ? { maybeForeign: true } : {}),
+        ...(c.financialOrProperty ? { financialOrProperty: true } : {}),
+      })),
+    };
+  },
+});
+
 const readPage = defineTool({
   name: "read_web_page",
   title: "Read a web page or US filing",
@@ -2170,6 +2231,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   suggestCompany,
   saveFirstLooks,
   listFirstLooks,
+  listCheapCompanies,
   saveSectors,
   withdrawDraft,
 ] as unknown as readonly OrionTool[];
