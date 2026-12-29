@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate, type PlainDate } from "../dates";
 import { toDecimal } from "../decimal";
 import type { ReportedPeriod } from "../ratios";
-import { computeScore, qualityMetricInputs, QUALITY_STANDARD_V1 } from "./index";
+import { computeScore, NO_INTEREST_COVER, QUALITY_PRODUCER_V1, QUALITY_REIT_V1, qualityMetricInputs, QUALITY_STANDARD_V1, scoreFromAnchors } from "./index";
 
 const d = toDecimal;
 /** Five June years, revenue 100 growing 10% a year, simple round numbers worked by hand. */
@@ -76,6 +76,33 @@ describe("qualityMetricInputs", () => {
     expect(gaps.revenue_cagr_5y).toBe("Revenue growth is left out: FY2021 is reported in AUD and FY2026 in USD, so the change would include the exchange rate.");
     expect(gaps.eps_cagr_5y).toContain("is left out");
     expect(v(inputs.share_growth_3y)).toBe("0.0000");
+  });
+
+  it("counts interest cover as nothing to cover only when the accounts state no borrowings (D-075)", () => {
+    const last = (lines: Record<string, ReturnType<typeof d> | undefined>) => {
+      const p = periods.at(-1)!;
+      const merged = Object.fromEntries(Object.entries({ ...p.lines, ...lines }).filter(([, x]) => x !== undefined));
+      return qualityMetricInputs([...periods.slice(0, -1), { ...p, lines: merged }], source);
+    };
+    const none = { current_debt: d("0"), long_term_debt: d("0") };
+    // No borrowings, interest of zero or not reported, operating profit 2 x 16.1051: the top anchor.
+    for (const interest_expense of [d("0"), undefined]) {
+      const { inputs, gaps } = last({ ...none, interest_expense });
+      expect(v(inputs.interest_cover)).toBe("12.0000");
+      expect(inputs.interest_cover!.evidence.source).toBe("Annual reports: no borrowings and no interest to pay, scored at the top anchor");
+      expect(gaps.interest_cover).toBeUndefined();
+    }
+    // Borrowings not stated, some borrowings, or an operating loss: still missing, never guessed.
+    for (const lines of [{ current_debt: undefined, long_term_debt: undefined }, { current_debt: d("0"), long_term_debt: undefined }, { current_debt: d("0"), long_term_debt: d("30") }, { ...none, operating_income: d("-5") }]) {
+      const { inputs, gaps } = last({ interest_expense: d("0"), ...lines });
+      expect(inputs.interest_cover).toBeUndefined();
+      expect(gaps.interest_cover).toBeTruthy();
+    }
+    // The figure is the top score in every template that uses it.
+    for (const t of [QUALITY_STANDARD_V1, QUALITY_PRODUCER_V1, QUALITY_REIT_V1]) {
+      const f = t.pillars.flatMap((p) => p.subFactors).find((x) => x.key === "interest_cover");
+      expect(f?.kind === "metric" && scoreFromAnchors(NO_INTEREST_COVER, f.anchors).toNumber(), t.id).toBe(10);
+    }
   });
 
   it("returns nothing for a company without annual statements", () => {

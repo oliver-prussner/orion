@@ -37,6 +37,15 @@ const sampleSd = (xs: readonly Decimal[]) => {
   return xs.reduce((s, x) => s.plus(x.minus(m).pow(2)), toDecimal(0)).dividedBy(xs.length - 1).sqrt();
 };
 
+/** Interest cover given to a profitable company with no borrowings and no interest: the top anchor of every template that scores it, since there is nothing to cover (D-075). */
+export const NO_INTEREST_COVER = "12";
+
+/** The accounts state both kinds of borrowings as zero, no interest was paid, and the business makes an operating profit. */
+function nothingToCover(p: ReportedPeriod): boolean {
+  const { current_debt, long_term_debt, interest_expense, operating_income } = p.lines;
+  return Boolean(current_debt?.isZero() && long_term_debt?.isZero() && (!interest_expense || interest_expense.isZero()) && operating_income?.greaterThan(0));
+}
+
 export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: MetricSource): MetricInputs {
   const annual = periods.filter((p) => p.periodLength === "annual").sort((a, b) => a.periodEnd.localeCompare(b.periodEnd));
   const inputs: Record<string, SubFactorInput> = {};
@@ -65,6 +74,10 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
   for (const [key, metric] of [["net_debt_to_ebitda", "net_debt_to_ebitda"], ["interest_cover", "interest_cover"], ["current_ratio", "current_ratio"]] as const) {
     const r = ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === latest)!;
     if (r.value !== null) put(key, r.value, latest, label(latest));
+    else if (key === "interest_cover" && nothingToCover(annual.at(-1)!)) {
+      const e = evidence(latest, label(latest));
+      inputs[key] = { kind: "metric", value: toDecimal(NO_INTEREST_COVER), evidence: { ...e, source: `${e.source}: no borrowings and no interest to pay, scored at the top anchor` } };
+    }
     else gaps[key] = r.reason ?? "Not reported.";
   }
 

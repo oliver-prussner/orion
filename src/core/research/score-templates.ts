@@ -30,6 +30,13 @@ export const STATEMENT_METRICS: ReadonlySet<string> = new Set([
   "fcf_ps_cagr_5y",
 ]);
 
+/**
+ * Statement figures a person or Claude may give when the stored accounts do not (D-075). A company without debt
+ * often leaves its borrowing and interest lines out of its SEC data, so only its report can say there are none.
+ * The stored accounts win whenever they have the figure.
+ */
+export const GIVEN_WHEN_UNREPORTED: ReadonlySet<string> = new Set(["net_debt_to_ebitda", "interest_cover"]);
+
 export function scoreTemplate(kind: ScoreKind, templateId: string): ScoreTemplate | null {
   if (kind === "opportunity") return templateId === OPPORTUNITY_V1.id ? OPPORTUNITY_V1 : null;
   return QUALITY_TEMPLATES.find((t) => t.id === templateId) ?? null;
@@ -70,7 +77,7 @@ const MAX_SOURCE = 300;
  * exist for the kind, every key must belong to it with the right kind, rubric
  * scores must be one of 0, 2.5, 5, 7.5, 10 with a reason, metrics must be plain
  * decimals with a source and an allowed evidence category, and nothing Orion
- * measures itself may be given. The same limits as the score form.
+ * measures itself may be given, except GIVEN_WHEN_UNREPORTED. The same limits as the score form.
  */
 export function scoreProposalProblems(p: ScoreProposal): string[] {
   const template = scoreTemplate(p.kind, p.templateId);
@@ -89,7 +96,7 @@ export function scoreProposalProblems(p: ScoreProposal): string[] {
     const f = factors.get(key);
     if (!f) problems.push(`${key}: not a sub-factor of ${template.id}.`);
     else if (f.kind !== "metric") problems.push(`${key}: a judgement, give it under judgements.`);
-    else if (automatic.has(key)) problems.push(`${key}: Orion works this out itself; leave it out.`);
+    else if (automatic.has(key) && !GIVEN_WHEN_UNREPORTED.has(key)) problems.push(`${key}: Orion works this out itself; leave it out.`);
     else if (!/^-?\d+(\.\d+)?$/.test(m.value.trim()) || !toDecimal(m.value.trim()).isFinite()) problems.push(`${key}: value must be a plain decimal such as 0.12.`);
     else if (m.source.trim() === "" || m.source.length > MAX_SOURCE) problems.push(`${key}: give a source of at most ${MAX_SOURCE} characters.`);
     else if (!PROPOSAL_CATEGORIES.includes(m.category)) problems.push(`${key}: evidence category must be one of ${PROPOSAL_CATEGORIES.join(", ")}.`);
