@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Only the newest draft waits for ollie (D-129): a newer valuation or accounts draft sets the waiting one aside, as scores and theses already did, and older valuation drafts are hidden. New connector tool `withdraw_draft` lets Claude take back its own draft with a reason.
 - 2026-12-29 The monthly search passes over US companies that told SEC in the past year that a report would be late or that past figures are withdrawn (D-128, `filing-trust.ts`). Found companies' SEC filings are read daily, those notices up to a year back, and `get_research_instructions` hands them to whoever writes the report.
 - 2026-12-29 FDA recalls are read 45 days back, not 14 (`sync-public-records.ts`): openFDA runs weeks behind over holidays (newest report on 29 Dec was dated 9 Dec), so the daily job had read none since it started. Each recall is still stored and signalled once.
 - 2026-12-29 Orion says when it has stopped reading ASX announcements because the free credits ran out, and since when (D-127).

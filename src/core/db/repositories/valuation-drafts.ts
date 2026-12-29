@@ -1,4 +1,4 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, lte } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { parseValuationInputs, runValuation, type ValuationInputs, type ValuationOutputs } from "@/core/valuation/inputs";
 import * as schema from "../schema";
@@ -43,12 +43,26 @@ const toDraft = (row: typeof valuationDrafts.$inferSelect): ValuationDraft => ({
  * form, as their own) or discards it. Every change is audited.
  */
 export function valuationDraftsRepository(db: Database, userId: string) {
+  type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+  /** Sets aside the company's other waiting drafts made up to `upTo`: only the newest counts (D-129). */
+  const setAsideOlder = async (tx: Tx, securityId: string, upTo: Date, at: Date) => {
+    const replaced = await tx
+      .update(valuationDrafts)
+      .set({ status: "discarded", decidedAt: at })
+      .where(and(eq(valuationDrafts.userId, userId), eq(valuationDrafts.securityId, securityId), eq(valuationDrafts.status, "pending"), lte(valuationDrafts.createdAt, upTo)))
+      .returning({ id: valuationDrafts.id });
+    for (const r of replaced)
+      await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "valuation_drafts", entityId: r.id, before: { status: "pending" }, after: { status: "discarded", replacedByNewer: true } });
+  };
+
   return {
-    /** Checks the inputs value cleanly (throws ValuationError otherwise), then stores the draft. */
+    /** Checks the inputs value cleanly (throws ValuationError otherwise), then stores the draft in place of one still waiting for the same company. */
     async create(input: NewValuationDraft): Promise<{ draft: ValuationDraft; outputs: ValuationOutputs }> {
       const inputs = parseValuationInputs(input.inputs);
       const outputs = runValuation(inputs);
       const draft = await db.transaction(async (tx) => {
+        const at = new Date();
+        await setAsideOlder(tx, input.securityId, at, at);
         const [row] = await tx
           .insert(valuationDrafts)
           .values({ userId, securityId: input.securityId, inputs, notes: input.notes ?? null, source: input.source })
@@ -71,14 +85,14 @@ export function valuationDraftsRepository(db: Database, userId: string) {
       return row ? toDraft(row) : null;
     },
 
-    /** Drafts waiting for a decision, newest first; for one security when given. */
+    /** Each company's newest draft waiting for a decision, newest first; for one security when given. */
     async pending(securityId?: string): Promise<ValuationDraft[]> {
       const rows = await db
-        .select()
+        .selectDistinctOn([valuationDrafts.securityId])
         .from(valuationDrafts)
         .where(and(eq(valuationDrafts.userId, userId), eq(valuationDrafts.status, "pending"), securityId ? eq(valuationDrafts.securityId, securityId) : undefined))
-        .orderBy(desc(valuationDrafts.createdAt));
-      return rows.map(toDraft);
+        .orderBy(valuationDrafts.securityId, desc(valuationDrafts.createdAt));
+      return rows.map(toDraft).sort((x, y) => y.createdAt.getTime() - x.createdAt.getTime());
     },
 
     /** Links a pending draft to the version ollie saved from it. False when it was not pending or the version is not theirs. */
@@ -95,12 +109,14 @@ export function valuationDraftsRepository(db: Database, userId: string) {
           .where(and(eq(valuationDrafts.userId, userId), eq(valuationDrafts.id, id), eq(valuationDrafts.status, "pending"), eq(valuationDrafts.securityId, version.securityId)))
           .returning();
         if (!row) return false;
+        await setAsideOlder(tx, row.securityId, row.createdAt, at);
         await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "valuation_drafts", entityId: id, before: { status: "pending" }, after: { status: "used", versionId } });
         return true;
       });
     },
 
-    async discard(id: string, at: Date = new Date()): Promise<boolean> {
+    /** `withdrawn`: the proposer's reason, when Claude takes its own draft back instead of ollie discarding it. */
+    async discard(id: string, at: Date = new Date(), withdrawn?: string): Promise<boolean> {
       return db.transaction(async (tx) => {
         const [row] = await tx
           .update(valuationDrafts)
@@ -108,7 +124,8 @@ export function valuationDraftsRepository(db: Database, userId: string) {
           .where(and(eq(valuationDrafts.userId, userId), eq(valuationDrafts.id, id), eq(valuationDrafts.status, "pending")))
           .returning();
         if (!row) return false;
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "valuation_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded" } });
+        await setAsideOlder(tx, row.securityId, row.createdAt, at);
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "valuation_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded", ...(withdrawn ? { withdrawnByProposer: withdrawn } : {}) } });
         return true;
       });
     },

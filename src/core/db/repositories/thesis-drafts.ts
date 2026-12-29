@@ -157,11 +157,12 @@ export function thesisDraftsRepository(db: Database, userId: string) {
       });
     },
 
-    async discard(id: string, at: Date = new Date()): Promise<boolean> {
+    /** `withdrawn`: the proposer's reason, when Claude takes its own draft back instead of ollie discarding it. */
+    async discard(id: string, at: Date = new Date(), withdrawn?: string): Promise<boolean> {
       return db.transaction(async (tx) => {
         const [row] = await tx.update(thesisDrafts).set({ status: "discarded", decidedAt: at }).where(mine(id)).returning({ id: thesisDrafts.id });
         if (!row) return false;
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "thesis_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded" } });
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "thesis_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded", ...(withdrawn ? { withdrawnByProposer: withdrawn } : {}) } });
         return true;
       });
     },

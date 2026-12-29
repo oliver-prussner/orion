@@ -898,3 +898,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Open them with a caution (Claude's research time is the bottleneck, and a list of 15 always has a next company); leave out auditor changes too (they mattered only at small companies).
 - **Trade-offs:** Some companies with a harmless delay are skipped for up to a year; ollie can still add any of them. If SEC cannot be read, the company is kept.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-129 Only the newest draft of each kind waits for ollie
+- **Decision:** Saving a valuation draft sets aside the one still waiting for the same company, as scores and theses already did, and an accounts file replaces a waiting one for the same company and years. Older valuation drafts stored before this are hidden and set aside once the newest is decided. The connector tool `withdraw_draft` lets Claude take back a valuation, score, thesis or accounts draft by its id, with a reason. Reports and cases against keep their versions: only the newest is shown.
+- **Why:** On 29 December 2026 nine companies had two or more valuations waiting, MotorCycle Holdings four. The page showed the newest, but accepting it would have brought up the one before, each to be dismissed by hand.
+- **Alternatives:** Delete old drafts (loses the history); let Claude withdraw reports too (their status has no "set aside", and a newer version already takes over).
+- **Trade-offs:** Two different valuations of one company can't wait side by side. A draft taken back stays in the database and the audit log.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

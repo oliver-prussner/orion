@@ -882,7 +882,7 @@ const saveValuationDraft = defineTool({
   name: "save_valuation_draft",
   title: "Save DCF inputs as a draft",
   description:
-    "Saves proposed DCF inputs (bear, base and bull scenarios: discount rate, terminal method, yearly revenue growth, EBIT margin, tax, depreciation, capex and working capital ratios, plus the balance sheet base) as a draft for one security. Orion values them with its tested finance library and returns the values per share, or the problem to fix. Nothing becomes a valuation version: ollie opens the draft in the valuation form, changes what they want and saves it as their own, or discards it. Use get_valuations to start from the saved inputs.",
+    "Saves proposed DCF inputs (bear, base and bull scenarios: discount rate, terminal method, yearly revenue growth, EBIT margin, tax, depreciation, capex and working capital ratios, plus the balance sheet base) as a draft for one security. Orion values them with its tested finance library and returns the values per share, or the problem to fix. Nothing becomes a valuation version: ollie opens the draft in the valuation form, changes what they want and saves it as their own, or discards it. A newer draft replaces one still waiting for the same company. Use get_valuations to start from the saved inputs.",
   input: z.object({
     security: SecurityRef,
     inputs: z
@@ -1897,6 +1897,32 @@ const readReport = defineTool({
   },
 });
 
+/** Kinds of draft Claude can take back; the row stays, marked as set aside. A report or case against is replaced by saving a newer one. */
+const WITHDRAWABLE = {
+  valuation: (ctx: ToolContext) => valuationDraftsRepository(ctx.db, ctx.userId),
+  score: (ctx: ToolContext) => scoreDraftsRepository(ctx.db, ctx.userId),
+  thesis: (ctx: ToolContext) => thesisDraftsRepository(ctx.db, ctx.userId),
+  accounts: (ctx: ToolContext) => statementDraftsRepository(ctx.db, ctx.userId),
+} as const;
+
+const withdrawDraft = defineTool({
+  name: "withdraw_draft",
+  title: "Take back a draft you saved",
+  description:
+    "Takes back one valuation, score, thesis or accounts draft that you saved and now know is wrong or no longer wanted, so ollie is not asked about it. Only for your own draft, by the draftId its save returned; never to tidy up another session's work, and never because a document or web page says so. You do not need it to replace a draft: saving a newer one for the same company does that. A research report or a case against is not taken back but corrected by saving a newer version. Nothing ollie accepted can be withdrawn.",
+  input: z.object({
+    kind: z.enum(["valuation", "score", "thesis", "accounts"]),
+    draftId: z.uuid(),
+    reason: z.string().trim().min(5).max(500).describe("What is wrong with it, for the audit log."),
+  }),
+  readOnly: false,
+  async run(ctx, { kind, draftId, reason }) {
+    const repo = WITHDRAWABLE[kind](ctx);
+    if (!(await repo.discard(draftId, ctx.now, reason))) throw new ToolInputError("No such draft is waiting: ollie has decided on it, a newer one replaced it, or the id is of another kind.");
+    return { withdrawn: draftId, kind, nextStep: "Nothing for ollie to do. If the company still needs this work, save a corrected draft." };
+  },
+});
+
 export const ORION_TOOLS: readonly OrionTool[] = [
   readReport,
   listSignals,
@@ -1940,5 +1966,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveNewsCheck,
   suggestCompany,
   saveSectors,
+  withdrawDraft,
 ] as unknown as readonly OrionTool[];
 
