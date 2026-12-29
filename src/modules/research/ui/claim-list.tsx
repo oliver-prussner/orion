@@ -51,7 +51,7 @@ function ClaimCheckNote({ check, versionId, label }: { check: ClaimCheckRow; ver
 /** ollie's verdict on a claim after reading its source: three choices, one of them pressed. */
 function ClaimReview({ claimId, versionId, verdict, label }: { claimId: string; versionId: string; verdict: ClaimVerdict | undefined; label: string }) {
   return (
-    <div className="flex w-fit rounded-lg bg-surface p-0.5" role="group" aria-label={`Review claim ${label}`}>
+    <div className="flex w-fit max-w-full flex-wrap rounded-lg bg-surface p-0.5" role="group" aria-label={`Review claim ${label}`}>
       {VERDICTS.map((v) => {
         const on = verdict === v.value;
         return (
@@ -113,8 +113,10 @@ export function ClaimList({
         <svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0 text-muted transition-transform duration-150 group-open:rotate-90" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
           <path d="M9 5l7 7-7 7" />
         </svg>
-        {claims.length} claim{claims.length === 1 ? "" : "s"}
-        <span className="font-normal text-muted">and where {claims.length === 1 ? "it comes" : "they come"} from</span>
+        <span>
+          {claims.length} claim{claims.length === 1 ? "" : "s"}{" "}
+          <span className="font-normal text-muted">and where {claims.length === 1 ? "it comes" : "they come"} from</span>
+        </span>
       </summary>
       <ul className="divide-y divide-border">
         {claims.map((c) => (

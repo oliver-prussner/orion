@@ -80,21 +80,23 @@ function Chevron() {
   );
 }
 
-/** Two lines on the left, up to two on the right. */
+/** Two lines on the left, up to two on the right, or underneath when large text leaves the left too narrow to read. */
 function RowBody({ title, detail, right, rightDetail, tag }: RowText) {
   return (
     <>
       {tag}
-      <span className="min-w-0 flex-1">
-        <span className="block font-semibold">{title}</span>
-        {detail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{detail}</span>}
-      </span>
-      {(right || rightDetail) && (
-        <span className="shrink-0 text-right tabular-nums">
-          {right && <span className={`block font-semibold ${typeof right === "string" && /\d/.test(right) ? "figure" : ""}`}>{right}</span>}
-          {rightDetail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{rightDetail}</span>}
+      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="min-w-0 flex-1 basis-24">
+          <span className="block font-semibold">{title}</span>
+          {detail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{detail}</span>}
         </span>
-      )}
+        {(right || rightDetail) && (
+          <span className="ml-auto max-w-full text-right tabular-nums">
+            {right && <span className={`block font-semibold ${typeof right === "string" && /\d/.test(right) ? "figure" : ""}`}>{right}</span>}
+            {rightDetail && <span className="mt-0.5 block text-[0.84375rem] text-muted">{rightDetail}</span>}
+          </span>
+        )}
+      </span>
     </>
   );
 }
@@ -177,16 +179,16 @@ export function HeroValue({ label, value, unit, figures, note }: { label: string
   return (
     <div className="mt-4 border-t border-border pt-4 first:mt-0 first:border-0 first:pt-0">
       <p className="text-sm text-muted">{label}</p>
-      <p className="figure-lg mt-1 text-[2.375rem] leading-tight font-semibold">
+      <p className="figure-lg mt-1 text-[min(2.375rem,11vw)] leading-tight font-semibold">
         {value} <span className="unit">{unit}</span>
       </p>
       {/* The figures share a line even when one label takes two. */}
-      <dl className="mt-4 grid grid-cols-2 gap-x-4 tabular-nums">
+      <dl className="mt-4 -mb-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,7rem),1fr))] gap-x-4 tabular-nums">
         {figures.map((f) => (
-          <div key={f.label} className="row-span-2 grid grid-rows-subgrid">
+          <div key={f.label} className="row-span-2 mb-2 grid grid-rows-subgrid">
             <dt className="text-sm text-muted">{f.label}</dt>
             <dd className={`mt-0.5 ${f.tone === "unknown" ? "" : "figure"} ${f.tone ? HERO_TONES[f.tone] : "font-semibold"}`}>
-              {f.text}
+              <span className={f.tone === "unknown" ? "" : "whitespace-nowrap"}>{f.text}</span>
               {f.detail && <span className="block font-sans text-sm font-medium">{f.detail}</span>}
             </dd>
           </div>

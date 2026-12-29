@@ -20,8 +20,8 @@ export interface PolicyFormValues {
 function Limit({ label, name, value, unit = "%", hint }: { label: string; name: string; value: string; unit?: string; hint: string }) {
   const id = `policy-${name}`;
   return (
-    <div className="flex items-center justify-between gap-4 py-3">
-      <span className="min-w-0">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3">
+      <span className="min-w-0 flex-1 basis-32">
         <label htmlFor={id} className="block text-[0.9375rem] font-semibold">
           {label}
         </label>
