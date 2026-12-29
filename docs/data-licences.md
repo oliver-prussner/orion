@@ -15,6 +15,7 @@ Who may see each source's data (issue #118). Checked 2026-12-24 and 2026-12-25 a
 | USAspending | US federal contracts | public | Yes. US government data. |
 | WA tenement register (DEMIRS) | Mining leases applied for, granted or ended | public | Yes, with attribution (CC BY 4.0). Only company holders are stored. |
 | ABS | Macro releases | redistributable | Yes, with attribution (CC BY 4.0). |
+| Companies' own websites | Annual reports, read a few pages at a time when Claude copies figures (`read_report_pages`, D-089) | none stored | Not applicable: only the figures ollie imports are kept, each with the report as its source. robots.txt is respected and asx.com.au is refused. |
 | Morningstar, IBISWorld (State Library Victoria) | Research ollie reads under their own library membership | none stored | No. Library licences are for the member. Research files quote them under ollie's own use only. |
 
 ## The ASX list now comes from EODHD

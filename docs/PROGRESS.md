@@ -21,7 +21,7 @@ Last updated: 2026-12-29. This is a short status page: where Orion is, what is n
 
 ## Waiting on ollie
 
-- Check the six proposed quality scores (CMM, CSL, PME, NXT, ALL, V) on Research and press "Save all as my scores", so those companies stop saying "not enough evidence".
+- Check the ten proposed quality scores on Research and press "Save all as my scores", so those companies stop saying "not enough evidence".
 - Read the drafted theses for NXT, CMM and PME on Research and press "Save all" (or discard one on its company page), so the daily event pass can test news against them.
 
 ## Known problems and risks
