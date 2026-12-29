@@ -279,6 +279,15 @@ export function researchRepository(db: Database, userId: string) {
     },
 
     /** One version with its sections, each claim (under its marker) and the claim's source. */
+    /** Only a version's summary, in one read: getVersion also reads every section, claim and source. */
+    async versionSummary(versionId: string): Promise<string | null> {
+      const [row] = await db
+        .select({ summary: researchVersions.summary })
+        .from(researchVersions)
+        .where(and(eq(researchVersions.userId, userId), eq(researchVersions.id, versionId)));
+      return row?.summary ?? null;
+    },
+
     async getVersion(versionId: string): Promise<VersionView | null> {
       const [head] = await db
         .select({ version: researchVersions, report: researchReports, security: securityColumns })
