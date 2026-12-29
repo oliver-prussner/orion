@@ -96,7 +96,7 @@ export function contractEvent({ contract: c, securityId, revenue }: Found): Prov
   };
 }
 
-type SourceResult = { status: "read"; contracts: number; matched: number; noted: number; signals: number; complete: boolean } | { status: "failed"; reason: string; detail: string };
+type SourceResult = { status: "read"; contracts: number; matched: number; noted: number; signals: number; complete: boolean } | { status: "failed"; reason: string; detail?: string };
 
 /**
  * Daily job: new Australian and US federal government contracts of listed
@@ -175,6 +175,8 @@ export function syncGovernmentContractsHandler(deps: {
     });
 
     const us = await attempt(USASPENDING_PROVIDER_ID, async () => {
+      const companies = new Map((await deps.universe.companies()).flatMap((c) => (universeListing(c) ? [[c.cik, c] as const] : [])));
+      if (companies.size === 0) return { status: "failed", reason: "no_companies" };
       const contracts: GovernmentContract[] = [];
       let more = true;
       for (let page = 1; more && page <= USASPENDING_PAGES; page++) {
@@ -182,7 +184,6 @@ export function syncGovernmentContractsHandler(deps: {
         contracts.push(...r.contracts);
         more = r.hasMore;
       }
-      const companies = new Map((await deps.universe.companies()).map((c) => [c.cik, c]));
       const matcher = companyMatcher(
         [...companies.values()].flatMap((c) => {
           const listing = universeListing(c);

@@ -66,6 +66,7 @@ const SOURCE_NAMES: Record<string, string> = {
   "sync-macro-releases/cash-rate": "The cash rate (RBA)",
   "sync-government-contracts/austender": "Australian government contracts (AusTender)",
   "sync-government-contracts/usaspending": "US government contracts (USAspending)",
+  "scan-insider-buying/whole-job": "Insider buying across US companies (SEC)",
   "sync-short-positions/whole-job": "Short positions (ASIC)",
   "sync-asx-announcements/whole-job": "ASX announcements (FinancialFilings)",
 };
@@ -76,6 +77,7 @@ const REASONS: Record<string, string> = {
   unauthorised: "it refuses access",
   invalid_response: "its answers no longer have the expected layout",
   not_found: "its page is gone",
+  no_companies: "Orion has no list of US company tickers to match it to",
 };
 
 export type JobState = "ok" | "failing" | "overdue" | "never-succeeded" | "never-run" | "waiting";

@@ -82,6 +82,8 @@ export function scanInsiderBuyingHandler(deps: {
     if (users.length === 0) return { skipped: "no users" };
 
     const companies = new Map((await deps.universe.companies()).filter((c) => universeListing(c) !== null).map((c) => [String(Number(c.cik)), c]));
+    // Zero filings found would look like a quiet day (it did for the first five days, D-123).
+    if (companies.size === 0) return { status: "failed", reason: "no_companies" };
     let filed = yesterday;
     let index = await deps.fetchIndex(filed);
     for (let back = 1; index === null && back <= INDEX_LOOKBACK_DAYS; back++) {
@@ -153,6 +155,6 @@ export function scanInsiderBuyingHandler(deps: {
       }
       if (isNew) signals += 1;
     }
-    return { filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened };
+    return { status: "read", filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened };
   };
 }
