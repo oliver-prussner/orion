@@ -42,6 +42,8 @@ export interface PendingDrafts {
   readonly bearCase: boolean;
   readonly qualityScore: boolean;
   readonly opportunityScore: boolean;
+  /** Results or a big announcement after the waiting valuation was written (D-113). */
+  readonly newsSince?: { readonly on: string; readonly text: string } | null;
 }
 
 export type NextStepKey = "research" | "wait_for_data" | "valuation" | "bear_case" | "quality_score" | "opportunity_score" | "review_drafts" | "decide";
@@ -67,6 +69,8 @@ export function nextResearchStep(e: DiscoveryEvidence, drafts: PendingDrafts, sa
   if (e.research === "none") return { step: "research", who: "claude", what: "Research the company and save the research as a draft." };
   if (!e.hasPrice) return { step: "wait_for_data", who: "orion", what: "Orion collects its price, and its accounts if it is a US company, in the next morning run. Nothing to do until then." };
   if (!e.valuation && !drafts.valuation) return { step: "valuation", who: "claude", what: "Propose valuation inputs from the stored accounts (get_company_figures) and the research, and save them as a draft." };
+  if (!e.valuation && drafts.newsSince)
+    return { step: "valuation", who: "claude", what: `News came out after the waiting drafts were written (${drafts.newsSince.on}: ${drafts.newsSince.text}). Read it, correct whatever it changes in the research and the scores, and save the valuation draft again, even if its numbers stay the same.` };
   if (!e.bearCase && !drafts.bearCase) return { step: "bear_case", who: "claude", what: "Write the independent bear case in a session that has not read Orion's research on this company, and save it as a draft." };
   if (!saved.quality && !drafts.qualityScore) return { step: "quality_score", who: "claude", what: "Propose the quality score judgements as a draft." };
   if (!saved.opportunity && !drafts.opportunityScore) return { step: "opportunity_score", who: "claude", what: "Propose the opportunity score judgements as a draft." };

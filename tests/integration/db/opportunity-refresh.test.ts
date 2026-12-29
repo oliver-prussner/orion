@@ -1,5 +1,6 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -133,6 +134,18 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(now).toMatchObject({ trigger: SCORE_REFRESH_TRIGGER, verdict: { action: "insufficient_evidence" } });
   });
 
+  it("queues a scored company ollie neither holds nor watches, until it is turned down (D-112)", async () => {
+    const later = addDays(scoredOn, 10);
+    await close(later, "6");
+    const mine = async () => (await loadStaleResearch(db, ALICE, later)).filter((i) => i.securityId === securityId);
+    const [item] = await mine();
+    expect(item).toMatchObject({ securityId, held: false, watched: false });
+    expect(await loadStaleResearch(db, BOB, later)).toEqual([]);
+    const ideas = ideasRepository(db, ALICE);
+    for (const stage of ["spotted", "dropped"] as const) await ideas.addStep(securityId, { stage, reason: "Made-up reason for the step", source: "Made-up", occurredOn: later });
+    expect(await mine()).toEqual([]);
+  });
+
   it("does not hide a company from the re-research queue", async () => {
     const lists = watchlistsRepository(db, ALICE);
     const list = await lists.createWatchlist({ name: "Made-up list" });
@@ -140,7 +153,7 @@ describe("refreshing opportunity scores (D-073)", () => {
     const later = addDays(scoredOn, 10);
     await close(later, "6");
     expect((await refreshScores(db, ALICE, later)).updated).toBeGreaterThan(0);
-    const [item] = await loadStaleResearch(db, ALICE, later);
+    const item = (await loadStaleResearch(db, ALICE, later)).find((i) => i.securityId === securityId);
     expect(item?.stale).toContainEqual({ what: "opportunity_score", doneOn: scoredOn });
   });
 });

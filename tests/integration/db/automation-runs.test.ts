@@ -11,7 +11,8 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { createJobRunner } from "@/core/jobs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
-import { plainDate } from "@/core/finance";
+import { addDays, dateInTimeZone, plainDate } from "@/core/finance";
+import { ideasRepository } from "@/core/db/repositories/ideas";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities and prices only.
@@ -326,5 +327,17 @@ describe("running automations", () => {
     expect(raised.map((x) => [x.securityId, x.title])).toEqual([[aaa, "AAA: material news at TST:GMX"]]);
     expect(raised[0]!.reason).toContain("Your links say AAA supplies TST:GMX");
     expect(await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-06-04") })).toMatchObject({ alertsRaised: 0 });
+  });
+
+  it("passes on a warning of the daily scan for a watched company once, not for one nobody follows", async () => {
+    const other = (await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'DDD', 'Delta Ltd', 'stock', 'AUD' from exchanges where code = 'TST' returning id`)).rows[0]!.id;
+    const today = dateInTimeZone(new Date(), "Australia/Sydney");
+    const warning = { kind: "quarter_turned_down" as const, direction: "warning" as const, summary: "Made-up: sales growth slowed.", firstAvailableOn: today, card: {} };
+    for (const id of [aaa, other]) await ideasRepository(db, ALICE).recordSignal(id, warning, "quarter:made-up", today);
+    const a = await repo().create({ name: "Risk signals 3", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    await runAutomation(deps(), a, { trigger: "manual", runDate: today });
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id);
+    expect(raised.filter((x) => x.reason.includes("sales growth slowed")).map((x) => [x.securityId, x.title])).toEqual([[aaa, "AAA: latest quarter turning down"]]);
+    expect(await runAutomation(deps(), a, { trigger: "manual", runDate: addDays(today, 1) })).toMatchObject({ alertsRaised: 0 });
   });
 });

@@ -1,5 +1,6 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { eventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
@@ -8,11 +9,12 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import type * as schema from "@/core/db/schema";
-import { dateInTimeZone } from "@/core/finance";
+import { addDays, dateInTimeZone } from "@/core/finance";
 import type { DiscoveryEvidence } from "./discovery-evidence";
 import { loadFoundEvidence } from "./found-evidence";
 import type { IdeaStage } from "./ideas";
 import { foundByOrion, isOpenIdea, nextResearchStep, type NextStep } from "./new-companies";
+import { newsSinceDraft } from "./staleness";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -73,6 +75,13 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     statementDraftsRepository(db, userId).pending(),
   ]);
   // Pending drafts come newest first.
+  const drafted = new Map([...valuations].reverse().filter((d) => evidence.get(d.securityId)?.valuation === false).map((d) => [d.securityId, dateInTimeZone(d.createdAt, "Australia/Sydney")]));
+  const firstDrafted = [...drafted.values()].reduce((a, b) => (a < b ? a : b), today);
+  const events = await eventsRepository(db, userId).between(addDays(firstDrafted, 1), today, [...drafted.keys()]);
+  const newsOf = (id: string) => {
+    const on = drafted.get(id);
+    return on ? newsSinceDraft(on, events.filter((e) => e.securities.some((s) => s.id === id))) : null;
+  };
   const valuationOf = (id: string) => valuations.find((d) => d.securityId === id)?.id ?? null;
   const scoreOf = (id: string, kind: "quality" | "opportunity") => scores.find((d) => d.securityId === id && d.kind === kind)?.id ?? null;
   return ids.flatMap((id) => {
@@ -94,6 +103,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
       bearCase: draftIds.bearCase !== null,
       qualityScore: draftIds.qualityScore !== null,
       opportunityScore: draftIds.opportunityScore !== null,
+      newsSince: newsOf(id),
     }, { quality: Boolean(runs.get(id)?.quality), opportunity: Boolean(runs.get(id)?.opportunity) });
     return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage: steps.get(id)?.stage ?? null, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next, draftIds }];
   });

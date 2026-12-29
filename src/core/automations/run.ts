@@ -85,6 +85,8 @@ export interface AutomationRunDeps {
   readonly heldSecurities?: (today: PlainDate) => Promise<ReadonlySet<string>>;
   /** Companies linked to each held or watched one through the user's own relationships (read-through news). */
   readonly linkedCompanies?: () => Promise<readonly { securityId: string; relatedId: string; relatedLabel: string; via: string }[]>;
+  /** Warnings the daily signal scan recorded from `since` on for companies the user owns or watches. */
+  readonly scanWarnings?: (since: PlainDate) => Promise<NonNullable<RiskSignalInputs["warnings"]>>;
   /** Companies the daily scoring has just turned into one of Orion's picks. */
   readonly newPicks?: (today: PlainDate) => Promise<readonly NewPick[]>;
   /** Pushes new alerts to ollie's devices (absent when push is not set up). Failures never fail the run. */
@@ -530,9 +532,10 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);
   const newPicks = (await newPicksOrNone(deps, runDate)).filter((p) => scoped(p.securityId));
-  const allIds = [...new Set([...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
+  const warnings = (await warningsOrNone(deps, addDays(runDate, -SHORTS_LOOKBACK_DAYS))).filter((w) => scoped(w.securityId));
+  const allIds = [...new Set([...warnings.map((w) => w.securityId), ...newPicks.map((p) => p.securityId), ...linked.map((l) => l.securityId), ...filings.flatMap((f) => f.securityIds), ...reviews.map((r) => r.securityId), ...agedClaims.map((c) => c.securityId), ...(concentration ? concentration.weights.keys() : []), ...shorts.map((s) => s.securityId), ...insiderSales.map((s) => s.securityId), ...directorSales.map((s) => s.securityId), ...results.map((r) => r.securityId)])];
   const labels = await deps.securityLabels(allIds);
-  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked, newPicks });
+  const fired = riskSignals({ today: runDate, tickers: new Map([...labels].map(([id, l]) => [id, l.ticker])), reviews, agedClaims, concentration, shorts, insiderSales, directorSales, results, filings, linked, warnings, newPicks });
   const resultsBySignal: Record<string, TargetResult> = {};
   const alerts: NewAlert[] = [];
   for (const f of fired) {
@@ -551,6 +554,16 @@ async function newPicksOrNone(deps: AutomationRunDeps, runDate: PlainDate): Prom
     return (await deps.newPicks?.(runDate)) ?? [];
   } catch (error) {
     console.error("New picks for alerts failed", error instanceof Error ? error.message : error);
+    return [];
+  }
+}
+
+/** The daily scan's warnings; a failure here leaves the other risk signals running. */
+async function warningsOrNone(deps: AutomationRunDeps, since: PlainDate): Promise<NonNullable<RiskSignalInputs["warnings"]>> {
+  try {
+    return (await deps.scanWarnings?.(since)) ?? [];
+  } catch (error) {
+    console.error("Scan warnings for alerts failed", error instanceof Error ? error.message : error);
     return [];
   }
 }

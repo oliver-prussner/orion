@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { eventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -49,6 +50,14 @@ beforeAll(async () => {
 });
 
 describe("acceptCase", () => {
+  it("sends the case back to Claude when results come out before it is accepted (D-113)", async () => {
+    const events = eventsRepository(db, ALICE);
+    await events.addManual({ securityIds: [securityId], kind: "announcement", category: "results", occurredOn: plainDate("2027-01-12"), title: "Made-up results", materiality: "material", sourceDescription: "Made-up announcement" });
+    expect((await only()).next.step).toBe("review_drafts");
+    const [after] = await loadNewCompanies(db, ALICE, new Date("2027-01-13T01:00:00Z"));
+    expect(after!.next).toMatchObject({ step: "valuation", who: "claude", what: expect.stringContaining("2027-01-12: Made-up results") });
+  });
+
   it("does nothing for someone else, whatever ids they send", async () => {
     const { draftIds } = await only();
     expect(await acceptCase(db, BOB, securityId, draftIds, NOW)).toEqual({ saved: 0, problem: null });

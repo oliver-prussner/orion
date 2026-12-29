@@ -771,3 +771,24 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Take them off the list (one bad quarter can be a one-off, and a fall can make a good company cheap); mix it into the ranking score (hides the reason).
 - **Trade-offs:** A slowing company that is now cheap waits longer. ASX and foreign companies have no quarters here, so they are treated as not slowing.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077).
+
+## D-111 Warnings of the daily scan become alerts for companies ollie owns or watches
+- **Decision:** A warning the daily scan records for an owned or watched company raises one alert in the risk check: a quarter turning down, a strong fall at results, report wording or tone, a stopped trial, a serious recall, a mining lease ended. It gives what happened and why it may not matter, and counts as notable, never act now. Warnings that already had an alert (directors selling, short positions, late reports, auditor changes, class actions, withdrawn figures) are not repeated.
+- **Why:** These warnings were stored but only shown on the company's own page, so ollie would see one only by opening that page.
+- **Alternatives:** Alert on every signal, good ones too (Discover and the picks already carry those); treat them as act now (no study supports acting on them alone).
+- **Trade-offs:** A few more alerts, most of them during reporting season.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).
+
+## D-112 Work on companies ollie does not follow can go out of date too
+- **Decision:** The "changed since the research" queue covers every company with accepted research, a valuation or a score, not only owned and watched ones. A company ollie turned down and does not follow is left out.
+- **Why:** Orion's picks can come from companies ollie neither owns nor watches. New results or a big price move there left an old valuation behind the score with nothing asking for it to be redone.
+- **Alternatives:** Add every researched company to a watchlist (fills ollie's own lists with companies they did not choose).
+- **Trade-offs:** A longer queue. ASX announcements are still read only for followed companies, so an unfollowed ASX company is flagged by its price move, and US ones by their SEC filings as well.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-068).
+
+## D-113 News after a new company's drafts sends the case back to Claude
+- **Decision:** When results or a big announcement come out after a new company's waiting valuation was drafted, its next step goes back to Claude, who reads the news and saves the drafts again. Only then is it shown to ollie as ready. A price move does not count, since a case is accepted at the newest price.
+- **Why:** Drafts can wait for weeks, and one press accepts the whole case. Accepting numbers written before new results would store an old view as ollie's own.
+- **Alternatives:** Show a warning beside the button (leaves ollie to redo the work or accept it anyway).
+- **Trade-offs:** Small news marked as big sends a case back for nothing. News on the day of the draft is not caught. ASX announcements are read only for followed companies, so this mostly covers US ones.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-112).

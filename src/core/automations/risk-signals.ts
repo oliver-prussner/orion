@@ -1,7 +1,8 @@
 import type { NewAlert } from "@/core/db/repositories/automations";
 import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { NewPick } from "@/core/research/picks";
-import { directorSellingSignal, type DirectorSale } from "@/core/research/signals";
+import { SIGNAL_EFFECTS } from "@/core/research/signal-effects";
+import { directorSellingSignal, SIGNAL_LABELS, type DirectorSale, type SignalKind } from "@/core/research/signals";
 import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
 /**
@@ -11,7 +12,7 @@ import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-
  * loads the inputs. A broken thesis indicator is the `thesis_broken` kind.
  * Insider selling reads the totals the SEC filings job stores from each Form 4.
  */
-export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "new_pick";
+export type RiskSignal = "review_due" | "claims_aged" | "policy_breach" | "shorts_rising" | "insider_selling" | "results_soon" | "filing_red_flag" | "quiet_release" | "linked_news" | "warning_signal" | "new_pick";
 
 export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   review_due: "Research review due",
@@ -23,6 +24,7 @@ export const RISK_SIGNAL_LABELS: Record<RiskSignal, string> = {
   filing_red_flag: "Filing red flag",
   quiet_release: "News released at a quiet time",
   linked_news: "News at a linked company",
+  warning_signal: "Warning from Orion's daily scan",
   new_pick: "Became one of Orion's picks",
 };
 
@@ -32,6 +34,9 @@ export const CLAIMS_MAX_AGE_DAYS = 365;
 export const SHORTS_LOOKBACK_DAYS = 7;
 /** On-market insider sales (not under a 10b5-1 plan) in the lookback that together reach this many US dollars raise a signal. */
 export const INSIDER_SELLING_USD = "1000000";
+
+/** Warnings of the daily signal scan that reach ollie as an alert (D-111). The others already have an alert of their own above. */
+export const ALERTED_WARNINGS: ReadonlySet<SignalKind> = new Set(["quarter_turned_down", "results_reaction", "wording_changed", "cautious_tone", "trial_stopped", "serious_recall", "mining_lease_ended"]);
 
 export interface RiskSignalInputs {
   today: PlainDate;
@@ -56,6 +61,8 @@ export interface RiskSignalInputs {
    * user's own relationships. Events that already name the followed company are left out.
    */
   linked?: readonly LinkedEvent[];
+  /** Warnings the daily scan recorded in the last SHORTS_LOOKBACK_DAYS for companies the user owns or watches. */
+  warnings?: readonly { readonly signalId: string; readonly securityId: string; readonly kind: SignalKind; readonly summary: string }[];
   /** Companies the daily scoring has just turned into one of Orion's picks. The one good-news signal here: like the rest, it is worth knowing before the price moves on. */
   newPicks?: readonly NewPick[];
   /** Results dates in the calendar from today. */
@@ -240,6 +247,21 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
         });
       }
     }
+  }
+
+  for (const w of input.warnings ?? []) {
+    if (!ALERTED_WARNINGS.has(w.kind)) continue;
+    const name = SIGNAL_LABELS[w.kind];
+    out.push({
+      signal: "warning_signal",
+      key: `warning:${w.signalId}`,
+      securityId: w.securityId,
+      materiality: "notable",
+      title: `${t(w.securityId)}: ${name.charAt(0).toLowerCase()}${name.slice(1)}`,
+      reason: `${w.summary} Why it may not matter: ${SIGNAL_EFFECTS[w.kind].caution}`,
+      figures: { signal: "warning_signal", kind: w.kind, signalId: w.signalId },
+      evidence: [{ source: "Orion's daily signal scan" }],
+    });
   }
 
   for (const p of input.newPicks ?? []) {
