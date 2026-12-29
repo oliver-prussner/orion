@@ -5,10 +5,13 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
+import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { currency, plainDate, toDecimal } from "@/core/finance";
 import { SYNC_CORPORATE_ACTIONS_JOB, corporateActionRange, createJobRunner, isSunday, syncCorporateActionsHandler } from "@/core/jobs";
 import { EodhdProvider } from "@/core/marketdata";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Recorded EODHD responses (BHP.AU dividends, AAPL.US splits, public market
@@ -74,6 +77,24 @@ describe("sync-corporate-actions job", () => {
     expect(await corporateActionsRepository(db).checkedAmong([ids.get("WAT")!])).toEqual(new Set());
     await quality.reconcile(ids.get("WAT")!, [], new Date());
     expect((await corporateActionsRepository(db).syncTargets("eodhd")).map((x) => x.ticker)).toEqual(["HLD"]);
+  });
+
+  it("then reads companies with a forecast to measure, taking turns (D-120)", async () => {
+    const added = await client.query<{ id: string }>(`insert into securities (exchange_id, ticker, name, type, currency) select id, 'FOR', 'Test FOR', 'stock', currency from exchanges where code = 'ASX' returning id`);
+    for (const securityId of [ids.get("WAT")!, added.rows[0]!.id]) {
+      await valuationsRepository(db, ALICE).saveVersion({ securityId, asOf: plainDate("2026-12-16"), inputs: exampleValuationInputs, dataSnapshot: { source: "test" } });
+    }
+    await predictionsRepository(db, ALICE).syncFromValuations();
+    const order = async () => (await corporateActionsRepository(db).syncTargets("eodhd")).map((t) => [t.ticker, t.firstTradeDate]);
+    // The example valuation's price is from 2026-12-15.
+    expect(await order()).toEqual([["HLD", "2025-01-02"], ["FOR", "2026-12-15"], ["WAT", "2026-12-15"]]);
+    const t = runner({ callsPerRun: 4 });
+    await t.jobs.enqueue({ type: SYNC_CORPORATE_ACTIONS_JOB, payload: { day: "2026-12-20" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/div/HLD.AU", "/api/splits/HLD.AU", "/api/div/FOR.AU", "/api/splits/FOR.AU"]);
+    expect((await order()).map(([ticker]) => ticker)).toEqual(["HLD", "WAT", "FOR"]);
+    await dataQualityRepository(db).reconcile(added.rows[0]!.id, [{ securityId: added.rows[0]!.id, check: "price_jump", subjectDate: plainDate("2026-12-10"), detail: "Made up" }], new Date());
+    expect((await order())[1]).toEqual(["FOR", "2026-12-03"]);
   });
 
   it("includes shares received in a takeover, from that day", async () => {

@@ -15,9 +15,9 @@ export interface CorporateActionSyncTarget {
   readonly exchangeCode: string;
   /** The provider's own symbol from security_identifiers, if mapped. */
   readonly symbol: string | null;
-  /** First trade in the security, by anyone: actions before it do not matter. For an untraded one, a week before its unexplained price jump. */
+  /** First trade in the security, by anyone: actions before it do not matter. For an untraded one, the first forecast or pick, or a week before its unexplained price jump. */
   readonly firstTradeDate: PlainDate;
-  /** False when it is read only to explain a price jump (D-119). */
+  /** False when it is read only to explain a price jump (D-119) or to measure a forecast or pick (D-120). */
   readonly traded: boolean;
   readonly checkedAt: Date | null;
   readonly checkedTo: PlainDate | null;
@@ -103,7 +103,8 @@ export function corporateActionsRepository(db: Database) {
      * recently checked first: the actions are used to check the ledger. After
      * them, securities whose price jumped with nothing to explain it (D-119),
      * because a split Orion does not know of would spoil every comparison
-     * with an older price.
+     * with an older price; then those with a forecast or pick to measure
+     * (D-120), the longest since they were last asked about first.
      */
     async syncTargets(provider: ProviderId): Promise<CorporateActionSyncTarget[]> {
       const result = await db.execute(sql`
@@ -112,22 +113,38 @@ export function corporateActionsRepository(db: Database) {
           select h.security_id, min(h.trade_date) as first_trade, true as traded from (
             select security_id, trade_date from transactions union all select related_security_id, trade_date from transactions) h
           where h.security_id is not null group by h.security_id
+        ), jumped as (
+          select security_id, min(subject_date) - 7 as since from data_quality_issues
+          where "check" = 'price_jump' and resolved_at is null group by security_id
+        ), measured as (
+          select m.security_id, min(m.since) as since from (
+            select security_id, made_on as since from predictions
+            union all select security_id, price_date from pick_records
+            union all select benchmark_security_id, price_date from pick_records) m
+          where m.security_id is not null group by m.security_id
+        ), wanted as (
+          select security_id, first_trade, traded, false as jumped from traded
           union all
-          select q.security_id, min(q.subject_date) - 7, false from data_quality_issues q
-          where q."check" = 'price_jump' and q.resolved_at is null and not exists (select 1 from transactions x where q.security_id in (x.security_id, x.related_security_id))
-          group by q.security_id
+          -- least() skips a null, so a company that is only one of the two still has its day.
+          select coalesce(j.security_id, m.security_id), least(j.since, m.since), false, j.security_id is not null
+          from jumped j full join measured m on m.security_id = j.security_id
+          where coalesce(j.security_id, m.security_id) not in (select security_id from traded)
+        ), asked as (
+          select st.step_key as security_id, max(j.created_at) as at from job_steps st join jobs j on j.id = st.job_id
+          where j.type = 'sync-corporate-actions' group by st.step_key
         )
         select s.id as security_id, s.ticker, e.code as exchange_code, t.first_trade::text as first_trade, t.traded,
           (select si.symbol from security_identifiers si
             where si.security_id = s.id and si.provider = ${provider} and si.valid_to is null
             order by si.valid_from desc limit 1) as symbol,
           c.checked_at, c.checked_to::text as checked_to
-        from traded t
+        from wanted t
         join securities s on s.id = t.security_id
         join exchanges e on e.id = s.exchange_id
         left join corporate_action_syncs c on c.security_id = s.id and c.provider = ${provider}
+        left join asked a on a.security_id = s.id::text
         where s.status = 'active'
-        order by t.traded desc, c.checked_at asc nulls first, s.ticker`);
+        order by t.traded desc, c.checked_at asc nulls first, t.jumped desc, a.at asc nulls first, s.ticker`);
       return rowsOf<TargetRow>(result).map((r) => ({
         securityId: r.security_id,
         ticker: r.ticker,
