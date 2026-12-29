@@ -22,6 +22,7 @@ import { pricesRepository } from "@/core/db/repositories/prices";
 import { relationshipsRepository, RELATIONSHIP_WORDING } from "@/core/db/repositories/relationships";
 import { researchChecklistRepository } from "@/core/db/repositories/research-checklist";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
+import { SECTORS, sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { ReviewEvidenceSchema, signalReviewsRepository } from "@/core/db/repositories/signal-reviews";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
@@ -458,6 +459,33 @@ const getResearchInstructions = defineTool({
   },
 });
 
+/** What to do about a company with no sector, for the end of a save; undefined when one is recorded. */
+async function sectorMissing(ctx: ToolContext, securityId: string): Promise<string | undefined> {
+  return (await sectorsRepository(ctx.db, ctx.userId).forSecurities([securityId])).has(securityId) ? undefined : "Orion has no sector for this company. Record it with save_sectors.";
+}
+
+const saveSectors = defineTool({
+  name: "save_sectors",
+  title: "Record the sector of companies that have none",
+  description:
+    "Records the sector (the 11 standard GICS sectors) of up to 50 companies that have none in Orion. ollie sees it beside each company, and the sector limit uses it. US companies get theirs from SEC, so this is mostly for ASX ones. Use the sector the exchange or the company's index provider gives, not a guess from the name; leave out one you are unsure of. A sector already recorded is never changed.",
+  input: z.object({ items: z.array(z.object({ security: SecurityRef, sector: z.enum(SECTORS) })).min(1).max(50) }),
+  readOnly: false,
+  async run(ctx, { items }) {
+    const sectors = sectorsRepository(ctx.db, ctx.userId);
+    const wanted = [];
+    for (const i of items) wanted.push({ sec: await resolveSecurity(ctx, i.security), sector: i.sector });
+    const known = await sectors.forSecurities(wanted.map((w) => w.sec.id));
+    const missing = wanted.filter((w) => !known.has(w.sec.id));
+    await sectors.fillMissing(missing.map((w) => ({ securityId: w.sec.id, sector: w.sector })), "Claude via the Orion connector", "system");
+    return {
+      recorded: missing.map((w) => ({ security: label(w.sec), sector: w.sector })),
+      leftAsTheyWere: wanted.filter((w) => known.has(w.sec.id)).map((w) => ({ security: label(w.sec), sector: known.get(w.sec.id)! })),
+      nextStep: "Nothing for ollie to accept. ollie can change a sector on the Allocation screen.",
+    };
+  },
+});
+
 const saveResearchDraft = defineTool({
   name: "save_research_draft",
   title: "Save research as a draft",
@@ -479,6 +507,7 @@ const saveResearchDraft = defineTool({
         versionId: result.version.id,
         versionNumber: result.version.versionNumber,
         warnings: result.warnings.map((w) => w.message),
+        sectorMissing: await sectorMissing(ctx, (await resolveSecurity(ctx, `${result.file.security.exchange}:${result.file.security.code}`)).id),
         reviewAt: `${ctx.origin}/research/${result.version.id}`,
       };
     } catch (error) {
@@ -1521,6 +1550,7 @@ const saveScoreDraft = defineTool({
       kind,
       template: `${template.id} v${template.version}`,
       given: { judgements: judgements.length, metrics: metrics.length, of: total },
+      sectorMissing: await sectorMissing(ctx, sec.id),
       nextStep: "ollie opens the company page, checks the proposed judgements in the score form and saves the score, or discards the draft. Until then no score changes.",
       reviewAt: `${ctx.origin}${companyHref(sec.id, "scores")}`,
     };
@@ -1798,5 +1828,6 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveThesisDraft,
   saveNewsCheck,
   suggestCompany,
+  saveSectors,
 ] as unknown as readonly OrionTool[];
 

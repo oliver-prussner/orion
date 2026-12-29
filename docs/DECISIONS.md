@@ -647,3 +647,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep them beside what they belong to (nobody finds them all); accept everything on the screen with one button (too easy to accept unread).
 - **Trade-offs:** A long list when a lot is waiting; the biggest things come first and single accounts are folded.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-094 Companies ollie does not follow show the score their drafts give
+- **Decision:** Companies has a section "Not on your watchlist": every company with research, a valuation or a score, saved or drafted, that ollie neither owns nor watches, with its code, sector and opportunity score, best first. Until ollie accepts the drafts, Orion works the score out from them as accepting them would, labels it "Draft score" and saves nothing. The company page shows the draft report, scores and valuation the same way. Claude can record a missing sector (`save_sectors`), never change one.
+- **Why:** ollie asked to see what Claude found and how it scores. New finds had only drafts, so the ten large companies ollie named were the only ones with a number.
+- **Alternatives:** Save the scores without asking (reverses D-035); show the drafts' judgements without a total (not what was asked, and hard to compare).
+- **Trade-offs:** A draft score can change before it counts, so picks, alerts and the track record keep to saved scores.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

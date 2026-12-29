@@ -5,17 +5,20 @@ import type { ReportListItem } from "@/core/db/repositories/research";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
-import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
+import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import type { getDb } from "@/core/db/server";
-import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, groupDigits, priceChange, priceScale, priceText, signedPercent, toDecimal, ValuationError, type Decimal, type PlainDate } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import type { TimelineKind } from "@/core/research/timeline";
 import { loadCompanyTimeline } from "@/core/research/timeline-load";
+import { runValuation } from "@/core/valuation/inputs";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { BackLink, Empty, Halves, LinkRow, List, PriceScale, Row, Section } from "@/lib/ui/kit";
 import { opening, priceWords } from "../services/company-overview";
+import { loadProposedScores } from "../services/proposed-scores";
 
 type Db = ReturnType<typeof getDb>;
 
@@ -83,7 +86,7 @@ export async function CompanyOverview({
   securityId,
   today,
   published,
-  draftVersionId,
+  draft,
   thesis,
   thesisProposed,
 }: {
@@ -92,31 +95,32 @@ export async function CompanyOverview({
   securityId: string;
   today: PlainDate;
   published: ReportListItem["versions"][number] | null;
-  draftVersionId: string | null;
+  draft: ReportListItem["versions"][number] | null;
   thesis: { statement: string; health: string | null } | null;
   thesisProposed: boolean;
 }) {
   const runs = scoreRunsRepository(db, userId);
-  const [drafts, quality, opportunity, timeline] = await Promise.all([
+  const [drafts, quality, opportunity, timeline, proposed] = await Promise.all([
     scoreDraftsRepository(db, userId).pending(securityId),
     runs.history(securityId, "quality", 1),
     runs.history(securityId, "opportunity", 1),
     loadCompanyTimeline(db, userId, securityId, today),
+    loadProposedScores(db, userId, securityId, today),
   ]);
   // Orion's own scores, valuations and reports are on their own tabs; this is what happened outside.
   const news = timeline.items.filter((i) => NEWS_KINDS.has(i.kind));
   const scores = [
-    ["Quality", quality[0]],
-    ["Opportunity", opportunity[0]],
+    ["Quality", quality[0], proposed.quality],
+    ["Opportunity", opportunity[0], proposed.opportunity],
   ] as const;
 
   return (
     <Halves flush>
       <>
-      {(draftVersionId || drafts.length > 0 || thesisProposed) && (
+      {(draft || drafts.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
-            {draftVersionId && <LinkRow href={`/research/${draftVersionId}`} title="Read the new report" detail="Publish it if you are happy with it" />}
+            {draft && <LinkRow href={`/research/${draft.id}`} title="Read the new report" detail="Publish it if you are happy with it" />}
             {drafts.length > 0 && <LinkRow href={companyHref(securityId, "scores")} title={drafts.length === 1 ? "Check a proposed score" : `Check ${drafts.length} proposed scores`} detail="Claude filled them in for you to approve" />}
             {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
           </List>
@@ -133,23 +137,33 @@ export async function CompanyOverview({
               Read the full report
             </Link>
           </div>
+        ) : draft ? (
+          <div className="card p-4 text-[0.9375rem]">
+            <p className="mb-1.5 text-sm text-muted">Draft report. It counts once you accept it.</p>
+            <p>{opening(draft.summary)}</p>
+            <Link href={`/research/${draft.id}`} className="mt-1 -mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
+              Read the full report
+            </Link>
+          </div>
         ) : (
           <Empty>No published research on this company yet. Ask Claude to research it, and the report arrives here for you to check.</Empty>
         )}
-        {(quality[0] || opportunity[0]) && (
+        {scores.some(([, run, asked]) => run || asked) && (
           <div className="mt-3">
             <List label="Scores">
               {scores.map(
-                ([label, run]) =>
-                  run && (
+                ([label, saved, asked]) => {
+                  const run = saved ?? asked;
+                  return run && (
                     <LinkRow
                       key={label}
                       href={companyHref(securityId, run.total ? "scores" : "evidence-gaps")}
                       title={label}
-                      detail={run.total ? (label === "Quality" ? "How good the business is" : "Whether now is a good time to buy") : "Not enough evidence for a score yet. See what's missing"}
+                      detail={run.total ? `${label === "Quality" ? "How good the business is" : "Whether now is a good time to buy"}${saved ? "" : ". A draft: it counts once you accept it"}` : "Not enough evidence for a score yet. See what's missing"}
                       right={run.total ? `${run.total.toFixed(0)} of 100` : undefined}
                     />
-                  ),
+                  );
+                },
               )}
             </List>
           </div>
@@ -218,19 +232,32 @@ export async function CompanyOverview({
   );
 }
 
+/** What a drafted valuation says, in the shape of a saved one; null when it no longer works out. */
+function draftValue(draft: ValuationDraft): Pick<LatestIntrinsicValue, "currency" | "low" | "valuePerShare" | "high"> | null {
+  try {
+    const { bear, base, bull } = runValuation(draft.inputs).scenarios;
+    return { currency: draft.inputs.currency, low: toDecimal(bear.valuePerShare), valuePerShare: toDecimal(base.valuePerShare), high: toDecimal(bull.valuePerShare) };
+  } catch (error) {
+    if (error instanceof ValuationError) return null;
+    throw error;
+  }
+}
+
 async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: string; securityId: string; today: PlainDate }) {
   const valuations = valuationsRepository(db, userId);
-  const [closes, values, expected, policy] = await Promise.all([
+  const [closes, values, expected, policy, [draft]] = await Promise.all([
     recentCloses(db, securityId, today),
     valuations.latestIntrinsicValues([securityId]),
     valuations.latestExpectedReturns([securityId]),
     investmentPolicyRepository(db, userId).effective(),
+    valuationDraftsRepository(db, userId).pending(securityId),
   ]);
   const last = closes.at(-1);
-  const value = values.get(securityId);
+  const saved = values.get(securityId);
+  const value = saved ?? (draft && draftValue(draft));
   const worth = expected.get(securityId);
   const buy = worth ? buyBelowFromExpected(worth, policy.requiredReturnPercent) : null;
-  const href = `/valuation?security=${securityId}`;
+  const href = `/valuation?security=${securityId}${!saved && draft ? `&draft=${draft.id}` : ""}`;
 
   if (!value) {
     return (
@@ -279,7 +306,7 @@ async function PriceRight({ db, userId, securityId, today }: { db: Db; userId: s
         </dl>
         {cases.low.isNegative() && <p className="mt-3 text-sm text-muted">Below zero means it would owe more than the business is worth, so the shares could end up worth nothing.</p>}
         <Link href={href} className="mt-1 -mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
-          Valued on {shortDate(value.asOf, today)}. See how
+          {saved ? `Valued on ${shortDate(saved.asOf, today)}. See how` : "A draft valuation. Check it and make it yours"}
         </Link>
       </div>
     </Section>

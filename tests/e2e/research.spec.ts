@@ -169,7 +169,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await expect(page.getByRole("list", { name: "Timeline" })).toContainText("Thesis v1 recorded, conviction 4 of 5");
 
   await page.getByRole("main").getByRole("link", { name: "Companies", exact: true }).click();
-  await expect(page.getByRole("list", { name: "Your companies" }).getByRole("listitem").filter({ hasText: "EGX" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "Not on your watchlist" }).getByRole("listitem").filter({ hasText: "EGX" })).toBeVisible();
 
   // Importing the refreshed file makes a new draft linked to the published version; tidy it away.
   await page.getByText("Import a research file").click();
