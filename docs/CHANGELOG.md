@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Cash for the 1 in 10 larger US companies that give no plain cash line now comes from their cash flow total, less the restricted cash they name (D-133), so their net debt and return on capital are no longer blank. Tested on 1,893 larger companies that give both.
 - 2026-12-29 Company and watchlist pages at phone size: long company names are set smaller, news goes by its headline without "Announcement:" or the company's own name, paperwork stays out of Latest news, important changes get the full width, how closely Orion follows a company is said in plain words, and your own entry and target prices carry their currency.
 - 2026-12-29 A foreign company's US price is no longer set against its ordinary share count (D-132). One share traded in New York can stand for several ordinary ones, which made the price look several times too high for the profit. Orion now says why there is no figure, leaves such peers out of comparisons, and tells the researcher to read the ratio first.
 - 2026-12-29 A company's page names everything that waits for it (accounts, report, valuation, case against and scores). For a company neither owned nor watched it no longer asks for reasons to own it or shows an empty news box.
