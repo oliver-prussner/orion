@@ -119,6 +119,8 @@ function indicatorLabel(pillars: unknown, key: string): string {
 export const BIG_DAILY_MOVE = "0.1";
 /** From this size a daily move is flagged as needing attention. */
 const VERY_BIG_DAILY_MOVE = "0.15";
+/** From this size it may be a split rather than news: a 5-for-4 split, the smallest usual one, shows as a fall of 20%. */
+const MAYBE_A_SPLIT = "0.2";
 
 /** Big one-day price moves from stored closes (each security's own currency), as facts. */
 function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>): Omit<TimelineItem, "routine">[] {
@@ -147,9 +149,9 @@ function priceItems(closes: readonly StoredClose[], wanted: ReadonlySet<string>)
         // Closes arrive after the market day; count the move as known at the end of that day.
         recordedAt: new Date(`${cur.date}T23:59:59Z`),
         title: `Price ${move.isNegative() ? "down" : "up"} ${pct.replace("-", "")}% in a day, from ${cur.currency} ${priceText(prev.close)} to ${priceText(cur.close)}`,
-        detail: "A split, consolidation or capital return also shows as a big move; check the announcements.",
+        detail: move.abs().greaterThanOrEqualTo(MAYBE_A_SPLIT) ? "A split, consolidation or capital return also shows as a big move; check the announcements." : null,
         label: "fact",
-        source: `Stored daily closes (${cur.provider})`,
+        source: `Daily closing prices (${cur.provider === "eodhd" ? "EODHD" : cur.provider})`,
         url: null,
         important: move.abs().greaterThanOrEqualTo(toDecimal(VERY_BIG_DAILY_MOVE)),
       });
