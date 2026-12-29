@@ -62,4 +62,32 @@ describe("data status repository", () => {
       { type: "sync-prices", lastSuccessAt: null, lastFailureAt: null },
     ]);
   });
+
+  it("finds the sources that have failed every time since they last worked, though their job finished (D-123)", async () => {
+    const { client, db } = await createTestDatabase();
+    const company = (n: number) => `00000000-0000-4000-8000-00000000000${n}`;
+    const job = async (type: string, day: string, steps: Record<string, unknown>, result: unknown = null) => {
+      const r = await client.query<{ id: string }>("insert into jobs (type, status, result, created_at) values ($1, 'succeeded', $2, $3) returning id", [type, JSON.stringify(result), `${day}T22:00:00Z`]);
+      for (const [key, value] of Object.entries(steps)) await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [r.rows[0]!.id, key, JSON.stringify(value)]);
+    };
+    const failed = { status: "failed", reason: "unavailable" };
+    const stored = { status: "stored" };
+    await job("macro", "2026-12-10", { "abs:cpi": failed, "cash-rate": failed });
+    await job("macro", "2026-12-11", { "abs:cpi": stored, "cash-rate": stored });
+    await job("macro", "2026-12-12", { "abs:cpi": failed, "cash-rate": stored });
+    await job("macro", "2026-12-13", { "abs:cpi": failed, "cash-rate": stored });
+    // One company answering is enough; a skipped run and results without a status say nothing.
+    await job("prices", "2026-12-13", { [company(1)]: failed, [company(2)]: stored });
+    await job("filings", "2026-12-13", { [company(1)]: failed, [company(2)]: failed });
+    await job("shorts", "2026-12-12", {}, failed);
+    await job("shorts", "2026-12-13", {}, { status: "skipped" });
+    await job("fx", "2026-12-13", { "AUD/USD": 3 }, { written: 3 });
+
+    const parts = await dataStatusRepository(db).failingParts(new Date("2026-12-01T00:00:00Z"));
+    expect(parts.map((p) => [p.type, p.part, p.failures, p.firstFailureAt.toISOString().slice(0, 10), p.lastOkAt?.toISOString().slice(0, 10) ?? null, p.reason])).toEqual([
+      ["filings", "every-company", 2, "2026-12-13", null, "unavailable"],
+      ["macro", "abs:cpi", 2, "2026-12-12", "2026-12-11", "unavailable"],
+      ["shorts", "whole-job", 1, "2026-12-12", null, "unavailable"],
+    ]);
+  });
 });

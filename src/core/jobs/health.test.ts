@@ -144,4 +144,26 @@ describe("jobHealth", () => {
     });
     expect(h.problems).toEqual([]);
   });
+
+  it("flags a source that keeps failing inside a job that finishes, once per source (D-123)", () => {
+    const failing = (part: string, failures: number, first: string, last: string, type = "sync-macro-releases") => ({ type, part, failures, firstFailureAt: new Date(first), lastFailureAt: new Date(last), reason: "unavailable" });
+    const h = jobHealth({
+      scheduled: ["sync-macro-releases"],
+      runs: [run("sync-macro-releases", "succeeded", "2026-12-19T22:00:00Z")],
+      outcomes: [outcome("sync-macro-releases", "2026-12-19T22:00:00Z")],
+      sources: FRESH,
+      failing: [
+        failing("abs:cpi", 30, "2026-12-16T22:00:00Z", "2026-12-19T22:00:00Z"),
+        failing("abs:gdp", 28, "2026-12-17T01:00:00Z", "2026-12-19T22:00:00Z"),
+        // One bad evening, and a single failure, are not flagged.
+        failing("cash-rate", 3, "2026-12-19T19:00:00Z", "2026-12-19T22:00:00Z"),
+        failing("austender", 1, "2026-12-18T22:00:00Z", "2026-12-18T22:00:00Z", "sync-government-contracts"),
+      ],
+      now: NOW,
+    });
+    expect(h.problems.map((p) => p.text)).toEqual([
+      "Australian inflation, jobs, growth and wage figures (ABS): no new data since 2026-12-17, 3 days ago, because it is not answering. Orion keeps trying, and older figures stay.",
+    ]);
+    expect(healthSummary(h.problems)).toMatch(/^1 data source out of date: /);
+  });
 });
