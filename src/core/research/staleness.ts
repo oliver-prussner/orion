@@ -1,3 +1,5 @@
+import type { OrionEvent } from "@/core/db/repositories/events";
+import { readableTitle } from "@/core/events/routine";
 import { addDays, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 
 /**
@@ -37,6 +39,8 @@ export interface StaleEvent {
   readonly status?: "active" | "withdrawn";
   readonly title: string;
   readonly url: string | null;
+  readonly details?: OrionEvent["details"];
+  readonly securities?: OrionEvent["securities"];
 }
 
 export interface StaleInput {
@@ -71,11 +75,14 @@ export interface StaleItem {
   readonly reason: string;
 }
 
+/** The headline the screens use, when the event says enough to word it. */
+const headlineOf = (e: StaleEvent) => readableTitle({ title: e.title, details: e.details ?? {}, securities: e.securities });
+
 function trigger(e: StaleEvent): StaleTrigger | null {
   if (e.status === "withdrawn") return null;
-  if (RESULTS_CATEGORIES.has(e.category)) return { kind: "results", on: e.occurredOn, text: e.title, url: e.url };
+  if (RESULTS_CATEGORIES.has(e.category)) return { kind: "results", on: e.occurredOn, text: headlineOf(e), url: e.url };
   if (NOT_A_REASON(e)) return null;
-  if (BIG_CATEGORIES.has(e.category) || e.materiality === "material") return { kind: "announcement", on: e.occurredOn, text: e.title, url: e.url };
+  if (BIG_CATEGORIES.has(e.category) || e.materiality === "material") return { kind: "announcement", on: e.occurredOn, text: headlineOf(e), url: e.url };
   return null;
 }
 

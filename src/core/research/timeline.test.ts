@@ -60,9 +60,9 @@ describe("buildTimeline", () => {
   it("shows valuations to the cent, not every stored digit", () => {
     const long = { ...rows, valuations: [{ ...rows.valuations[0]!, baseValuePerShare: "12.3456789012345678901234567890123456789", previousBase: "10.0049999999999999999999999999999999999" }] };
     const item = buildTimeline([], long, [S]).find((i) => i.kind === "valuation");
-    expect(item?.title).toBe("Valuation v2: $12.35 a share (base case), was $10.00");
+    expect(item?.title).toBe("Your valuation: $12.35 a share (base case), was $10.00");
     const same = { ...rows, valuations: [{ ...rows.valuations[0]!, baseValuePerShare: "1.2", previousBase: "1.20" }] };
-    expect(buildTimeline([], same, [S]).find((i) => i.kind === "valuation")?.title).toBe("Valuation v2: $1.20 a share (base case)");
+    expect(buildTimeline([], same, [S]).find((i) => i.kind === "valuation")?.title).toBe("Your valuation: $1.20 a share (base case)");
   });
 
   it("labels and sources each item and lists newest first", () => {
@@ -70,10 +70,10 @@ describe("buildTimeline", () => {
     expect(items.map((i) => [i.date, i.title, i.label, i.source])).toEqual([
       ["2026-11-03", "Quality score 62.0 (was 55.0)", "estimate", "Orion score run"],
       ["2026-11-02", "Quarterly report", "fact", "ASX, via FinancialFilings"],
-      ["2026-11-01", "Valuation v2: $1.20 a share (base case), was $1.05", "estimate", "Valuation version 2 (discounted cash flow)"],
+      ["2026-11-01", "Your valuation: $1.20 a share (base case), was $1.05", "estimate", "Valuation version 2 (discounted cash flow)"],
       ["2026-10-30", "Shared link: Broker note", "speculation", "Example newsletter"],
       ["2026-10-29", "FY27 guidance", "guidance", "ASX, via FinancialFilings"],
-      ["2026-10-28", "Insider trade: Director sold", "fact", "SEC EDGAR 4"],
+      ["2026-10-28", "Director sold", "fact", "SEC EDGAR, form 4"],
     ]);
     expect(items.find((i) => i.title.includes("Quarterly"))!.important).toBe(true);
     expect(buildTimeline(events, rows, ["other"])).toEqual([]);

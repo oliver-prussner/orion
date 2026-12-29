@@ -30,9 +30,14 @@ describe("readMateriality", () => {
 describe("readableTitle", () => {
   it("names the form and writes an insider's name normally", () => {
     const e = { title: "4: MADEUP ANNA J (director) bought 1,000 shares", details: { form: "4", insider: { owner: "MADEUP ANNA J" } } };
-    expect(readableTitle(e)).toBe("Form 4: Madeup Anna J (director) bought 1,000 shares");
-    expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("Form 4: McMade Anna (CEO) sold");
-    expect(readableTitle({ ...e, title: "4: Madeup Anna (PRESIDENT & CEO, TECHNOLOGY) sold 10 shares", details: { form: "4", insider: { owner: "Madeup Anna" } } })).toBe("Form 4: Madeup Anna (President & CEO, Technology) sold 10 shares");
+    expect(readableTitle(e)).toBe("Madeup Anna J (director) bought 1,000 shares");
+    const plain = (title: string, form = "4") => readableTitle({ ...e, title, details: { form, insider: { owner: "Madeup Anna" } } });
+    expect(plain("4: Madeup Anna (director) sold 30,463 shares for about US$3,915,375 under a 10b5-1 plan")).toBe("Madeup Anna (director) sold 30,463 shares for about US$3.9 million under a plan set in advance");
+    expect(plain("4: Madeup Anna (director) sold 439 shares for about US$56,947")).toBe("Madeup Anna (director) sold 439 shares for about US$56,947");
+    expect(plain("4: Madeup Anna (director) grant, option exercise or tax withholding only")).toBe("Madeup Anna (director) had a share award, option exercise or tax withholding, with nothing traded");
+    expect(plain("4/A: insider trade by a director, officer or 10% holder (amended)", "4/A")).toBe("A director, officer or 10% holder reported a change in their shares (corrected form)");
+    expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("McMade Anna (CEO) sold");
+    expect(readableTitle({ ...e, title: "4: Madeup Anna (PRESIDENT & CEO, TECHNOLOGY) sold 10 shares", details: { form: "4", insider: { owner: "Madeup Anna" } } })).toBe("Madeup Anna (President & CEO, Technology) sold 10 shares");
     expect(readableTitle({ title: "CSL enters an agreement", details: {} })).toBe("CSL enters an agreement");
     const filed = (form: string, what: string) => readableTitle({ title: `${form}: ${what}`, details: { form } });
     expect(filed("10-Q", "quarterly report")).toBe("Quarterly report (10-Q)");
@@ -41,6 +46,7 @@ describe("readableTitle", () => {
     expect(filed("SC 13D", "Example Fund holds 6.1% and may seek a say in the company")).toBe("Example Fund holds 6.1% and may seek a say in the company (SC 13D)");
     const own = { title: "Made-up Mining Limited: Class Action", details: {}, securities: [sec] };
     expect(readableTitle(own)).toBe("Class Action");
+    expect(readableTitle({ ...own, title: `Proposed issue of securities - ${sec.ticker}` })).toBe("Proposed issue of securities");
     expect(readableTitle({ ...own, securities: [sec, { ...sec, id: "s2", name: "OTHER LTD", ticker: "OTH" }] })).toBe(own.title);
     expect(readableTitle({ ...own, title: "Update: Class Action" })).toBe("Update: Class Action");
   });

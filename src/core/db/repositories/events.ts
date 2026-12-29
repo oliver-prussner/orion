@@ -34,7 +34,7 @@ const SOURCE_NAMES: Record<string, string> = {
 
 /** Where a provider event came from, e.g. "SEC EDGAR 8-K". */
 export function eventSourceName(source: string, details: Record<string, unknown>): string {
-  const form = typeof details.form === "string" ? ` ${details.form}` : "";
+  const form = typeof details.form === "string" ? `${/^\d(\/A)?$/.test(details.form) ? ", form" : ""} ${details.form}` : "";
   return `${SOURCE_NAMES[source] ?? source}${form}`;
 }
 

@@ -5,6 +5,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import type { BriefingMove, WeeklyBriefing } from "@/core/briefing/weekly";
 import { Decimal, dateInTimeZone, signedDollars } from "@/core/finance";
+import { readableSignal } from "@/core/research/signal-text";
 import { companyHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
@@ -343,7 +344,7 @@ function Ideas({ b }: { b: WeeklyBriefing }) {
               label="Idea steps this week"
               shown={3}
               items={b.ideas.recent.map((i) => (
-                <LinkRow key={`${i.code}-${i.on}-${i.stage}`} href={companyHref(i.securityId)} title={i.name} detail={i.reason && datesInWords(i.reason, b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
+                <LinkRow key={`${i.code}-${i.on}-${i.stage}`} href={companyHref(i.securityId)} title={i.name} detail={i.reason && datesInWords(readableSignal(i.reason), b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
               ))}
             />
           )}
