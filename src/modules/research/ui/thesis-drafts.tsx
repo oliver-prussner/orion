@@ -1,4 +1,4 @@
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
 import type { ThesisDraft } from "@/core/db/repositories/thesis-drafts";
@@ -44,7 +44,7 @@ export function ProposedThesis({ draft }: { draft: ThesisDraft }) {
   return (
     <div role="group" aria-label="Proposed thesis" className="flex flex-col gap-3 card p-4">
       <p className="text-xs text-muted">
-        Proposed by {draft.proposer} on {fullDate(draft.createdAt.toISOString().slice(0, 10))} from your published research. It is not your thesis until you save it.
+        Proposed by {draft.proposer} on {fullDate(savedDay(draft.createdAt))} from your published research. It is not your thesis until you save it.
       </p>
       <DraftText draft={draft} />
       <ThesisDraftDecision draftId={draft.id} />

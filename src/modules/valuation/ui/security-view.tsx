@@ -15,7 +15,7 @@ import { loadTrackRecord } from "@/core/predictions/load-track-record";
 import { runValuation } from "@/core/valuation/inputs";
 import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { companyHref } from "@/lib/company-links";
-import { shortDate } from "@/lib/ui/dates";
+import { shortDate, savedDay } from "@/lib/ui/dates";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { PageTitle, Section, TabBar } from "@/lib/ui/kit";
 import { SegmentLinks } from "@/lib/ui/segments";
@@ -109,7 +109,7 @@ export async function SecurityView({
   }
   history = prefill?.history ?? [];
   if (openDraft) {
-    defaults = { ...inputsToForm(openDraft.inputs), notes: openDraft.notes ?? "", changeSummary: `From ${openDraft.source}'s draft of ${openDraft.createdAt.toISOString().slice(0, 10)}` };
+    defaults = { ...inputsToForm(openDraft.inputs), notes: openDraft.notes ?? "", changeSummary: `From ${openDraft.source}'s draft of ${savedDay(openDraft.createdAt)}` };
     dataSnapshot = { startedFrom: `draft ${openDraft.id}`, proposedBy: openDraft.source, ...(prefill?.snapshot ?? {}) };
   }
   if (close) {
@@ -247,7 +247,7 @@ function Drafts({ securityId, drafts, openDraftId }: { securityId: string; draft
                 ))}
               </dl>
               <p className="mt-2 text-[0.84375rem] text-muted">
-                {d.source}, {dated(d.createdAt.toISOString().slice(0, 10))}
+                {d.source}, {dated(savedDay(d.createdAt))}
               </p>
               {d.notes && <p className="mt-2 leading-relaxed whitespace-pre-line">{d.notes}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-3">

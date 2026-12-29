@@ -27,6 +27,7 @@ import { catalystsRepository } from "@/core/db/repositories/catalysts";
 import { AnalystFieldsSchema } from "@/core/research/analyst-fields";
 import { ResearchText } from "./research-text";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { savedDay } from "@/lib/ui/dates";
 
 const Assessment = z.object({
   ratings: z.array(z.object({ dimension: z.string(), view: z.string(), uncertainty: z.string(), reasoning: z.string() })),
@@ -155,7 +156,7 @@ function VersionView({
           </>
         }
       >
-        Report, version {version.versionNumber}. {isDraft ? "Draft, not yet reviewed" : `Published ${fullDate(version.publishedAt!.toISOString().slice(0, 10))}`}.
+        Report, version {version.versionNumber}. {isDraft ? "Draft, not yet reviewed" : `Published ${fullDate(savedDay(version.publishedAt!))}`}.
         {refreshes && (
           <>
             {" "}
@@ -253,7 +254,7 @@ function VersionView({
               <span className="mt-0.5 block text-[0.84375rem] text-muted">
                 {s.publisher}
                 {s.publishedOn ? `, published ${fullDate(s.publishedOn)}` : ""}
-                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {fullDate(s.retrievedAt.toISOString().slice(0, 10))}
+                {s.periodCovered ? `, covers ${s.periodCovered}` : ""}, read {fullDate(savedDay(s.retrievedAt))}
               </span>
               <SourceCheckNote check={sourceChecks.get(s.id)} />
             </li>
@@ -304,7 +305,7 @@ function SourceCheckNote({ check }: { check: SourceCheckRow | undefined }) {
   if (!check) return <span className="mt-0.5 block text-[0.84375rem] text-muted">Not fetched yet.</span>;
   return (
     <span className={`mt-0.5 block text-[0.84375rem] ${OUTCOME_STYLE[check.outcome]}`}>
-      {check.note} Checked {fullDate(check.checkedAt.toISOString().slice(0, 10))}.
+      {check.note} Checked {fullDate(savedDay(check.checkedAt))}.
       {check.excerptsChecked > 0 ? ` ${check.excerptsFound} of ${check.excerptsChecked} quoted excerpts found on the page.` : ""}
     </span>
   );

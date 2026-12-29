@@ -47,7 +47,7 @@ export async function acceptCase(db: PortfolioDatabase, userId: string, security
       // As the valuation form does: compare with the newest stored price, when it is in the valuation's currency.
       const close = (await pricesRepository(db).latestCloses([securityId], today)).get(securityId);
       const priced = close && close.currency === draft.inputs.currency ? { price: close.close.toString(), priceDate: close.date } : {};
-      const proposed = draft.createdAt.toISOString().slice(0, 10);
+      const proposed = dateInTimeZone(draft.createdAt, "Australia/Sydney");
       try {
         const version = await valuationsRepository(db, userId).saveVersion({
           securityId,

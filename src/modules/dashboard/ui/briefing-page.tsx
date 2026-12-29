@@ -13,6 +13,7 @@ import { Empty, Fold, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/
 import { LoadingScreen } from "@/lib/ui/states";
 import { grouped, percent, tone } from "./format";
 import { PicksTrackRecord } from "./picks-track-record";
+import { WaitForLine } from "./wait-for-line";
 
 /** Weekly briefing (issue #200, free part): the last seven days for what ollie holds and watches, from stored data. */
 export function BriefingPage() {
@@ -346,6 +347,7 @@ function Picks({ picks }: { picks: NonNullable<WeeklyBriefing["picks"]> }) {
       {picks.items.length === 0 ? (
         <Empty>
           <strong className="text-foreground">No strong ideas this week.</strong> Nothing Orion has scored is good enough at today&rsquo;s price. Waiting is a decision too.
+          {picks.waitFor && <WaitForLine {...picks.waitFor} />}
         </Empty>
       ) : (
         <ol aria-label="Orion's picks" className="flex flex-col gap-2">
