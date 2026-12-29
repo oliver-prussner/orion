@@ -108,3 +108,19 @@ describe("listings", () => {
     expect(orionTicker("brk-b")).toBe("BRK.B");
   });
 });
+
+it("keeps one ordinary share a company, and no ticker for one with only preferred shares", async () => {
+  const { mainListings } = await import("./universe");
+  const row = (cik: string, ticker: string, exchange: string | null) => ({ cik, name: `Example ${cik}`, ticker, exchange });
+  const kept = mainListings([
+    row("1", "EXWX-PB", "NYSE"), row("1", "EXWX", "NYSE"),
+    row("2", "ABCDF", "OTC"), row("2", "ABC", "Nasdaq"),
+    row("3", "UTL-PA", "NYSE"), row("3", "UTL-PC", "NYSE"),
+    row("4", "GOOGL", "Nasdaq"), row("4", "GOOG", "Nasdaq"),
+    row("5", "BRK-B", "NYSE"), row("5", "BRK-A", "NYSE"),
+    row("6", "ZZZZO", "Nasdaq"),
+    row("7", "OTCQ", "OTC"),
+  ]);
+  expect(kept.map((l) => [l.cik, l.ticker, l.exchange])).toEqual([["1", "EXWX", "NYSE"], ["2", "ABC", "Nasdaq"], ["3", null, null], ["4", "GOOGL", "Nasdaq"], ["5", "BRK-B", "NYSE"], ["6", null, null], ["7", "OTCQ", "OTC"]]);
+  expect(kept[2]!.name).toBe("Example 3");
+});
