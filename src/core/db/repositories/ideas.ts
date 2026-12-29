@@ -64,6 +64,15 @@ const toSignal = (r: typeof ideaSignals.$inferSelect): IdeaSignal => ({
   createdAt: r.createdAt,
 });
 
+/** The Sydney day the monthly US company search (rank-universe) last recorded a company, for any user; null when it never has. */
+export async function lastDiscoveryDay(db: Database): Promise<PlainDate | null> {
+  const [row] = await db
+    .select({ day: sql<string | null>`(max(${ideaSignals.createdAt}) at time zone 'Australia/Sydney')::date::text` })
+    .from(ideaSignals)
+    .where(and(eq(ideaSignals.kind, "discovery_prescreen"), sql`${ideaSignals.reference} like 'prescreen:CY%'`));
+  return row?.day ? plainDate(row.day) : null;
+}
+
 /** Idea pipeline (issue #203): permanent, audited steps per security. */
 export function ideasRepository(db: Database, userId: string) {
   const select = () =>

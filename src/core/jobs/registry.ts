@@ -19,7 +19,7 @@ import { thesisChecksRepository, thesisEvaluationTargets } from "@/core/db/repos
 import { predictionsRepository, usersWithValuations } from "@/core/db/repositories/predictions";
 import { inboxEmailsRepository, usersWithPendingEmails } from "@/core/db/repositories/inbox-emails";
 import { CONVERT_INBOX_EMAILS_JOB, convertInboxEmailsHandler } from "./handlers/convert-inbox-emails";
-import { ideasRepository } from "@/core/db/repositories/ideas";
+import { ideasRepository, lastDiscoveryDay } from "@/core/db/repositories/ideas";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
@@ -101,6 +101,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       universe: universeRepository(db),
     }),
     [RANK_UNIVERSE_JOB]: rankUniverseHandler({
+      lastFoundOn: () => lastDiscoveryDay(db),
       universe: universeRepository(db),
       users: () => allUserIds(db),
       ideasFor: (userId) => ideasRepository(db, userId),
