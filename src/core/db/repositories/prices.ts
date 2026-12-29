@@ -122,6 +122,11 @@ export function pricesRepository(db: Database) {
           -- Researched or valued companies need today's price beside their value, followed or not.
           union all select security_id, false from research_reports
           union all select security_id, false from valuation_versions
+          -- An open idea needs one call: a year of prices to judge it by before anyone researches it.
+          union all select i.security_id, false from (
+            select distinct on (user_id, security_id) security_id, stage from idea_steps
+            order by user_id, security_id, created_at desc) i
+            where i.stage not in ('dropped', 'decided') and not exists (select 1 from prices_daily p where p.security_id = i.security_id)
           -- Account benchmarks need daily prices like holdings (risk figures).
           union all select benchmark_security_id, true from accounts where benchmark_security_id is not null
           -- The market every portfolio is compared with, once there is a portfolio.
