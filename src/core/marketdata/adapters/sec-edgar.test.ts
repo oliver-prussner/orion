@@ -196,14 +196,15 @@ describe("parseSecCompanyFacts", () => {
   });
 
   it("reads a share count given in thousands as whole shares, by the earnings per share (D-149)", () => {
-    const shares = (count: number, profit: number, eps?: number) => {
+    const shares = (count: number, profit: number, eps?: number, tag = "EarningsPerShareDiluted") => {
       const fact = (val: number) => [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
-      const facts = { NetIncomeLoss: { units: { USD: fact(profit) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: fact(count) } }, ...(eps === undefined ? {} : { EarningsPerShareDiluted: { units: { "USD/shares": fact(eps) } } }) };
+      const facts = { NetIncomeLoss: { units: { USD: fact(profit) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: fact(count) } }, ...(eps === undefined ? {} : { [tag]: { units: { "USD/shares": fact(eps) } } }) };
       return values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": facts } }) }).find((s) => s.type === "income")).diluted_shares;
     };
     // 160 million over 2.00 a share is 80 million shares, a thousand times the 80,000 given.
     expect(shares(80_000, 160_000_000, 2)).toBe("80000000");
     expect(shares(80, -16_000_000, -0.2)).toBe("80000000");
+    expect(shares(80_000, -16_000_000, -0.2, "EarningsPerShareBasicAndDiluted")).toBe("80000000");
     expect(shares(80_000_000, 160_000_000, 2)).toBe("80000000");
     // Preferred dividends leave a gap, but nothing like a thousand times; without earnings per share nothing is changed.
     expect(shares(80_000_000, 160_000_000, 0.5)).toBe("80000000");

@@ -116,6 +116,8 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
 
+/** Read only to check the share count; a company with a loss often files the second instead of the first (D-149). */
+const EARNINGS_PER_SHARE_TAGS = ["EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted", "EarningsPerShareBasic"] as const;
 /** The company filed the count in thousands or millions, tagged as whole shares (D-149). */
 const SHARES_CORRECTED_LABEL = "Diluted shares (filed in thousands or millions, corrected from earnings per share)";
 
@@ -378,7 +380,7 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
   for (const [end, period] of periods.get("income") ?? []) {
     const shares = period.items.get("diluted_shares");
     const profit = period.items.get("net_income")?.value;
-    const eps = (gaap.EarningsPerShareDiluted?.units["USD/shares"] ?? []).filter((f) => f.end === end && isAnnual(f, false)).reduce<Fact | undefined>((a, b) => (a && a.filed >= b.filed ? a : b), undefined);
+    const eps = (EARNINGS_PER_SHARE_TAGS.map((tag) => (gaap[tag]?.units["USD/shares"] ?? []).filter((f) => f.end === end && isAnnual(f, false))).find((facts) => facts.length > 0) ?? []).reduce<Fact | undefined>((a, b) => (a && a.filed >= b.filed ? a : b), undefined);
     if (!shares || !profit || !eps?.val || !shares.value.greaterThan(0)) continue;
     const times = profit.dividedBy(String(eps.val)).dividedBy(shares.value);
     // Rounded earnings per share and preferred dividends move this a little, never by hundreds of times.
