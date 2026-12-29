@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { actionLabel, actorLabel, entityLabel, fieldChanges, fieldName, parsePage } from "./audit-entries";
+import { actionLabel, actorLabel, contextText, entityLabel, fieldChanges, fieldName, parsePage } from "./audit-entries";
 
 describe("audit entry labels", () => {
   it("turns stored field names into words", () => {
@@ -39,9 +39,22 @@ describe("fieldChanges", () => {
     expect(fieldChanges({ code: "ABC" }, null)).toEqual([{ field: "code", before: "ABC", after: null }]);
   });
 
-  it("shows nested values as JSON and shortens long text", () => {
+  it("writes stored values in plain words and leaves out record ids", () => {
+    const id = "7d61051b-04be-4fdc-abff-45a45f2fc1de";
+    expect(fieldChanges({ status: "draft" }, { id, status: "published", publishedAt: "2026-12-29T21:02:03.000Z", kind: "price_convergence", weight: "0.59807307416077", held: true })).toEqual([
+      { field: "status", before: "draft", after: "accepted" },
+      { field: "publishedAt", before: null, after: "30 Dec 2026" },
+      { field: "kind", before: null, after: "price convergence" },
+      { field: "weight", before: null, after: "0.5981" },
+      { field: "held", before: null, after: "Yes" },
+    ]);
+    expect(fieldChanges({ fills: [{ units: 1 }] }, { fills: [{ units: 2 }] })).toEqual([{ field: "fills", before: "1 item", after: "1 item (changed)" }]);
+    expect([contextText(null), contextText("connector"), contextText("publish"), contextText(`comparison set ${id} deleted`)]).toEqual(["", "", "accepted", "comparison set deleted"]);
+  });
+
+  it("counts lists and shortens long text", () => {
     const [change] = fieldChanges(null, { fills: [{ units: 1 }], note: "x".repeat(200) });
-    expect(change).toEqual({ field: "fills", before: null, after: '[{"units":1}]' });
+    expect(change).toEqual({ field: "fills", before: null, after: "1 item" });
     expect(fieldChanges(null, { note: "x".repeat(200) })[0]?.after).toHaveLength(118);
   });
 });

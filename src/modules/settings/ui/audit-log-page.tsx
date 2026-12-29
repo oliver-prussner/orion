@@ -6,7 +6,7 @@ import { usersRepository } from "@/core/db/repositories/users";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
-import { actionLabel, actorLabel, entityLabel, fieldChanges, fieldName, parsePage } from "../services/audit-entries";
+import { actionLabel, actorLabel, contextText, entityLabel, fieldChanges, fieldName, parsePage } from "../services/audit-entries";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -142,7 +142,7 @@ function Entry({ entry: e, timeZone }: { entry: AuditEntryRow; timeZone: string 
         </span>
         <span className="mt-0.5 block text-[0.84375rem] break-words text-muted">
           {actorLabel(e.actor, e)}
-          {e.context && e.context !== "connector" && ` · ${e.context}`}
+          {contextText(e.context) && ` · ${contextText(e.context)}`}
         </span>
       </span>
       <span className="shrink-0 text-[0.84375rem] text-muted">{time}</span>

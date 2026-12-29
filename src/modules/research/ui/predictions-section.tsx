@@ -1,3 +1,4 @@
+import { exactPriceText, toDecimal } from "@/core/finance";
 import { Topic } from "@/lib/ui/kit";
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
@@ -40,7 +41,7 @@ export function PredictionList({ label, predictions, corrected }: { label: strin
           <li key={p.id} className="flex flex-col gap-0.5 py-3 leading-snug first:pt-0 last:pb-0">
             <span className="font-semibold tabular-nums">{predictionSays(p)}</span>
             <span className="text-sm text-muted">
-              {predictionMeasure(p)}. From valuation {p.valuationVersionNumber}, {fullDate(p.madeOn)}, at {p.prediction.currency} {p.prediction.price}
+              {predictionMeasure(p)}. From valuation {p.valuationVersionNumber}, {fullDate(p.madeOn)}, at {exactPriceText(toDecimal(p.prediction.price), p.prediction.currency)}
             </span>
             <span className={`text-sm ${p.resolution && replacedBy === undefined ? "font-medium" : "text-muted"}`}>
               {replacedBy === undefined ? predictionResult(p) : `Not counted: corrected by valuation ${replacedBy}`}
