@@ -63,7 +63,8 @@ export const universeFigures = pgTable(
     ...timestamps(),
   },
   (t) => [
-    uniqueIndex("universe_figures_fact_uq").on(t.provider, t.cik, t.metric, t.period, t.accession),
+    // One filing can give a metric under several tags (D-078): each is kept, and the reader picks.
+    uniqueIndex("universe_figures_fact_uq").on(t.provider, t.cik, t.metric, t.concept, t.period, t.accession),
     index("universe_figures_metric_idx").on(t.metric, t.period),
     check("universe_figures_currency_format", currencyCheck("currency")),
     readForSignedIn("universe_figures_read"),

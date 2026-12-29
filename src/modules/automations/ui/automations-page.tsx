@@ -13,7 +13,7 @@ import { withoutRepeats } from "@/core/events/routine";
 import { addDays } from "@/core/finance";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
 import { Empty, PageTitle, TabBar } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { AlertsPart } from "./alerts-part";
 import { DatesPart } from "./dates-part";
 import { NewsPart } from "./news-part";

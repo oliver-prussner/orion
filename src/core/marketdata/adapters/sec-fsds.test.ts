@@ -62,8 +62,9 @@ describe("SEC financial statement data sets", () => {
     expect(brief).toEqual([
       "1 diluted_shares CY2025 2025-12-31 WeightedAverageNumberOfDilutedSharesOutstanding 100 2026-02-20",
       "1 revenue CY2024 2024-12-31 RevenueFromContractWithCustomerExcludingAssessedTax 990.5 2026-02-20",
-      // The first concept listed wins over Revenues in the same filing.
+      // Both revenue tags of the same filing are kept.
       "1 revenue CY2025 2025-12-31 RevenueFromContractWithCustomerExcludingAssessedTax 1150 2026-02-20",
+      "1 revenue CY2025 2025-12-31 Revenues 1200 2026-02-20",
       "1 total_assets CY2025Q4I 2025-12-31 Assets 5000 2026-02-20",
       "2 revenue CY2024 2025-06-30 Revenues 80 2026-01-10",
       "2 total_assets CY2025Q2I 2025-06-30 Assets 40 2026-01-10",

@@ -124,6 +124,23 @@ function fraction(name: string, value: DecimalInput, { min, max }: { min?: strin
   return d;
 }
 
+/**
+ * What 1 in `period` years is worth today. A power with a half year in it is by
+ * far the slowest step of a DCF, and a search over growth or price asks for the
+ * same few again and again, so the last ones worked out are kept.
+ */
+const factors = new Map<string, Decimal>();
+const MAX_KEPT_FACTORS = 1000;
+function discountFactorFor(rate: Decimal, period: Decimal): Decimal {
+  const key = `${rate}|${period}`;
+  let factor = factors.get(key);
+  if (!factor) {
+    if (factors.size >= MAX_KEPT_FACTORS) factors.clear();
+    factors.set(key, (factor = toDecimal(1).dividedBy(rate.plus(1).pow(period))));
+  }
+  return factor;
+}
+
 export function discountedCashFlow(inputs: DcfInputs): DcfResult {
   const n = inputs.years.length;
   if (n === 0) throw new ValuationError("Add at least one forecast year.");
@@ -139,7 +156,7 @@ export function discountedCashFlow(inputs: DcfInputs): DcfResult {
 
   const one = toDecimal(1);
   const half = toDecimal("0.5");
-  const factor = (period: Decimal) => one.dividedBy(one.plus(rate).pow(period));
+  const factor = (period: Decimal) => discountFactorFor(rate, period);
 
   let revenue = baseRevenue;
   let nwc = toDecimal(inputs.baseNetWorkingCapital);

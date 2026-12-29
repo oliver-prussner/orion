@@ -9,8 +9,8 @@ import { companyHref } from "@/lib/company-links";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, Fold, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { Empty, Fold, Halves, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { grouped, percent, tone } from "./format";
 import { PicksTrackRecord } from "./picks-track-record";
 import { WaitForLine } from "./wait-for-line";
@@ -56,22 +56,26 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           </li>
         ))}
       </ul>
-      <div className="mt-7 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
-        <Reasons b={b} />
-        <Moves moves={b.moves} />
-        <News b={b} />
-        <ComingUp b={b} />
-        {b.picks && <Picks picks={b.picks} />}
-        <NewSince b={b} />
-        <Risk risk={b.risk} />
-        <Reviews b={b} />
-        <Ideas b={b} />
-        {b.picksTrackRecord && (
-          <div className="card px-4 pb-4">
-            <PicksTrackRecord record={b.picksTrackRecord} heading="h2" />
-          </div>
-        )}
-      </div>
+      <Halves>
+        <>
+          <Reasons b={b} />
+          <Moves moves={b.moves} />
+          <News b={b} />
+          <ComingUp b={b} />
+        </>
+        <>
+          {b.picks && <Picks picks={b.picks} />}
+          <NewSince b={b} />
+          <Risk risk={b.risk} />
+          <Reviews b={b} />
+          <Ideas b={b} />
+          {b.picksTrackRecord && (
+            <div className="card px-4 pb-4">
+              <PicksTrackRecord record={b.picksTrackRecord} heading="h2" />
+            </div>
+          )}
+        </>
+      </Halves>
       <p className="mt-7 max-w-prose text-sm text-muted">Built from what Orion has stored. Claude can read the same briefing in your chats and draft comments on it for you to check.</p>
     </>
   );

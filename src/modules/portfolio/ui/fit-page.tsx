@@ -14,7 +14,7 @@ import { ShareBar } from "@/lib/ui/share-bar";
 import { grouped, marketName, Notice } from "./exposure-table";
 import { Verdict } from "./verdict";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

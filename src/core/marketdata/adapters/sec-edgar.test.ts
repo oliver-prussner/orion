@@ -98,6 +98,22 @@ describe("parseSecCompanyFacts", () => {
     expect(cashFlow(facts("MICROSOFT CORP", "2025-07-01", "2026-06-30", 2026, microsoft))).toEqual({ depreciation_amortization: "39000000000", capital_expenditure: "115948000000" });
   });
 
+  it("takes the revenue tag that is the company's total", () => {
+    // A made-up company that rents out equipment: contract revenue leaves the rent out.
+    const fact = (start: string, end: string, val: number) => ({ start, end, val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" });
+    const y2024 = ["2024-01-01", "2024-12-31"] as const;
+    const y2025 = ["2025-01-01", "2025-12-31"] as const;
+    const revenue = (tags: Record<string, unknown[]>) =>
+      parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE RENTAL INC", facts: { "us-gaap": Object.fromEntries(Object.entries(tags).map(([tag, USD]) => [tag, { units: { USD } }])) } }) })
+        .filter((s) => s.type === "income")
+        .map((s) => values(s).revenue);
+    const contract = "RevenueFromContractWithCustomerExcludingAssessedTax";
+    expect(revenue({ [contract]: [fact(...y2024, 80), fact(...y2025, 90)], Revenues: [fact(...y2025, 210)] })).toEqual(["80", "210"]);
+    // Revenues is one part of the business.
+    expect(revenue({ [contract]: [fact(...y2025, 1000)], Revenues: [fact(...y2025, 210)] })).toEqual(["1000"]);
+    expect(revenue({ RevenueFromContractWithCustomerIncludingAssessedTax: [fact(...y2025, 70)] })).toEqual(["70"]);
+  });
+
   it("rejects a response of the wrong shape", () => {
     expect(() => parseSecCompanyFacts({ body: '{"message":"Not found"}' })).toThrow(ProviderError);
   });

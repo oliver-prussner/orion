@@ -12,6 +12,7 @@ const PAGES = [
   "/portfolio",
   "/portfolio/trades",
   "/portfolio/performance",
+  "/portfolio/income",
   "/portfolio/opportunities",
   "/portfolio/stress-test",
   "/portfolio/fit",
@@ -42,8 +43,16 @@ test.describe("phone width", () => {
     test(`${path} does not scroll sideways`, async ({ page }) => {
       await page.goto(path);
       await expect(page.locator("h1")).toBeVisible();
-      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      expect(overflow).toBeLessThanOrEqual(1);
+      await page.waitForLoadState("networkidle");
+      // The narrowest iPhone too, with every fold open: forms inside folds are where fields poke out.
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 });
+        const overflow = await page.evaluate(() => {
+          document.querySelectorAll("main details").forEach((d) => ((d as HTMLDetailsElement).open = true));
+          return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+        });
+        expect(overflow, `at ${width} px`).toBeLessThanOrEqual(1);
+      }
     });
 
     test(`${path} can be scrolled by keyboard wherever it scrolls`, async ({ page }) => {

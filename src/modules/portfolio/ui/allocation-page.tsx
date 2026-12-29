@@ -31,7 +31,7 @@ import {
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { weightedClassificationsRepository, type ClassificationTree } from "@/core/db/repositories/weighted-classifications";
 import { classifiedAllocation } from "@/core/finance";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { ClassifiedList } from "./classified-list";
 
 /** Allocation and concentration (roadmap B5, issue #37), from today's valued holdings. */

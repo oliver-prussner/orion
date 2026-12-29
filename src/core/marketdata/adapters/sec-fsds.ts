@@ -22,7 +22,7 @@ const bad = (message: string) => new ProviderError("sec-edgar", "invalid_respons
 /** A concept to keep, with the Orion line it feeds. */
 export interface FsdsConcept {
   readonly metric: string;
-  /** XBRL us-gaap tag. Earlier entries for the same metric win within a filing. */
+  /** XBRL us-gaap tag. A metric can have several; each is kept (D-078). */
   readonly tag: string;
   /** A balance on a date (qtrs 0) rather than a total for a year (qtrs 4). */
   readonly instant: boolean;
@@ -150,16 +150,16 @@ export interface FsdsSelection {
  * Picks the figures Orion stores from num.txt lines (header first): kept
  * concepts in annual reports, the whole company (no segment or co-registrant),
  * for the report's own year and the year before (a later report's figure for
- * the year before is how restatements show). Within one filing a metric gets
- * the first concept listed that has a value.
+ * the year before is how restatements show). A metric filed under
+ * several tags keeps each one; the reader picks (D-078).
  */
 export async function selectFsdsFigures(
   lines: AsyncIterable<string> | Iterable<string>,
   filings: ReadonlyMap<string, FsdsFiling>,
   concepts: readonly FsdsConcept[],
 ): Promise<FsdsSelection> {
-  const byTag = new Map(concepts.map((c, i) => [c.tag, { ...c, rank: i }]));
-  const best = new Map<string, { figure: FsdsFigure; rank: number }>();
+  const byTag = new Map(concepts.map((c) => [c.tag, c]));
+  const kept = new Map<string, FsdsFigure>();
   let col: ReturnType<typeof fsdsHeader> | null = null;
   let rows = 0;
   let badValues = 0;
@@ -189,14 +189,10 @@ export async function selectFsdsFigures(
       continue;
     }
     const period = fsdsPeriodLabel(periodEnd, concept.instant);
-    const key = `${filing.accession}|${concept.metric}|${period}`;
-    const held = best.get(key);
-    if (held && held.rank <= concept.rank) continue;
-    best.set(key, {
-      rank: concept.rank,
-      figure: { cik: filing.cik, metric: concept.metric, concept: concept.tag, period, periodEnd, value: plainValue(value), accession: filing.accession, filedOn: filing.filedOn },
-    });
+    const key = `${filing.accession}|${concept.tag}|${period}`;
+    if (kept.has(key)) continue;
+    kept.set(key, { cik: filing.cik, metric: concept.metric, concept: concept.tag, period, periodEnd, value: plainValue(value), accession: filing.accession, filedOn: filing.filedOn });
   }
   if (!col) throw bad("num.txt is empty");
-  return { figures: [...best.values()].map((b) => b.figure), rows, badValues };
+  return { figures: [...kept.values()], rows, badValues };
 }

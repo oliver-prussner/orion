@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { plainDate, toDecimal } from "@/core/finance";
+import { plainDate, SEC_REVENUE_TAGS, toDecimal } from "@/core/finance";
 import { framePeriod, latestCompleteYear, UNIVERSE_CONCEPTS, universeCompanyFigures, universeFrameRequests, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "./universe";
 
 // Made-up companies; figures hand-checked below.
@@ -10,9 +10,9 @@ const decemberCompany: UniverseFigure[] = [
   fig("operating_income", "OperatingIncomeLoss", "CY2024", "2024-12-31", "10"),
   fig("net_income", "NetIncomeLoss", "CY2024", "2024-12-31", "8"),
   fig("shareholders_equity", "StockholdersEquity", "CY2024Q4I", "2024-12-31", "50"),
-  // The newer concept wins over Revenues when both are present.
-  fig("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", "CY2025", "2025-12-31", "120"),
-  fig("revenue", "Revenues", "CY2025", "2025-12-31", "999"),
+  fig("revenue", "Revenues", "CY2025", "2025-12-31", "120"),
+  // Filed for one year only: the tag held for both years is used, so growth compares like with like.
+  fig("revenue", "RevenueFromContractWithCustomerExcludingAssessedTax", "CY2025", "2025-12-31", "90"),
   fig("operating_income", "OperatingIncomeLoss", "CY2025", "2025-12-31", "18"),
   fig("net_income", "NetIncomeLoss", "CY2025", "2025-12-31", "12"),
   fig("operating_cash_flow", "NetCashProvidedByUsedInOperatingActivities", "CY2025", "2025-12-31", "20"),
@@ -35,7 +35,7 @@ describe("universe figures", () => {
 
   it("syncs two years of every concept plus revenue a year earlier, for the inflection screen", () => {
     const sync = universeSyncRequests(2025);
-    expect(sync.filter((r) => r.year === 2023).map((r) => r.concept)).toEqual(["RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues"]);
+    expect(sync.filter((r) => r.year === 2023).map((r) => r.concept)).toEqual([...SEC_REVENUE_TAGS]);
     expect(sync.filter((r) => r.year === 2024)).toHaveLength(universeFrameRequests([2024]).length);
     expect(universeStoredPeriods(2025)).toContain("CY2023");
   });
@@ -60,6 +60,23 @@ describe("universe figures", () => {
     // 14 / 70
     expect(ratio(r, "debt_to_equity")?.value?.toString()).toBe("0.2");
     expect(r.skippedBalances).toEqual([]);
+  });
+
+  it("uses the revenue tag that is the company's total", () => {
+    const [total, contract] = SEC_REVENUE_TAGS;
+    const revenue = (...figures: UniverseFigure[]) => universeCompanyFigures("1", figures, [2024, 2025]).periods.map((p) => p.lines.revenue?.toString());
+    const both = (a: string, b: string) => [
+      fig("revenue", total, "CY2024", "2024-12-31", "200"),
+      fig("revenue", contract, "CY2024", "2024-12-31", a),
+      fig("revenue", total, "CY2025", "2025-12-31", "210"),
+      fig("revenue", contract, "CY2025", "2025-12-31", b),
+    ];
+    // Rent is left out of contract revenue.
+    expect(revenue(...both("80", "90"))).toEqual(["200", "210"]);
+    // Revenues is one part of the business.
+    expect(revenue(...both("900", "1000"))).toEqual(["900", "1000"]);
+    // No tag covers both years: each year takes what it has.
+    expect(revenue(fig("revenue", contract, "CY2024", "2024-12-31", "100"), fig("revenue", total, "CY2025", "2025-12-31", "120"))).toEqual(["100", "120"]);
   });
 
   it("leaves out a balance dated far from the year it would pair with", () => {

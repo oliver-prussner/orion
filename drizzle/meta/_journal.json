@@ -519,6 +519,13 @@
       "when": 1798497503480,
       "tag": "0073_news_checks",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798513884697,
+      "tag": "0074_universe_figures_by_concept",
+      "breakpoints": true
     }
   ]
 }
