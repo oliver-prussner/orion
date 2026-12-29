@@ -5,7 +5,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
-import { LedgerError, toDecimal } from "@/core/finance";
+import { exactPriceText, LedgerError, priceText, toDecimal } from "@/core/finance";
 import { RECORDED_DIVIDEND_PREFIX, type PortfolioDatabase } from "@/core/portfolio";
 import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
@@ -170,11 +170,11 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
   const row = (t: TransactionRow) => {
     const detail = [
       fullDate(t.tradeDate),
-      t.price && `at ${t.price}`,
+      t.price && `at ${exactPriceText(toDecimal(t.price), t.currency)}`,
       (t.type === "takeover" || t.type === "demerger") && t.relatedSecurityId && `${t.quantity ? `${t.quantity} ` : ""}→ ${t.relatedQuantity} ${ticker(t.relatedSecurityId)}`,
       t.type === "split" && `${t.splitFrom} → ${t.splitTo}`,
       t.type === "demerger" && t.costBasePercent && `${t.costBasePercent}% of cost`,
-      !toDecimal(t.fees).isZero() && `fees ${t.fees}`,
+      !toDecimal(t.fees).isZero() && `fees ${priceText(toDecimal(t.fees), t.currency)}`,
       t.externalReference && !t.externalReference.startsWith(RECORDED_DIVIDEND_PREFIX) && `no. ${t.externalReference.replace(/^manual:/, "")}`,
     ].filter(Boolean);
     return (
@@ -184,7 +184,7 @@ function TradeList({ transactions, securities }: { transactions: TransactionRow[
           <span className="mt-0.5 block text-[0.84375rem] break-words text-muted">{detail.join(" · ")}</span>
         </span>
         <span className="flex shrink-0 flex-col items-end tabular-nums">
-          {t.amount && <span>{grouped(toDecimal(t.amount), 2)}</span>}
+          {t.amount && <span>{priceText(toDecimal(t.amount), t.currency)}</span>}
           <form action={deleteTransactionAction}>
             <input type="hidden" name="id" value={t.id} />
             <DeleteButton what={`${t.type} on ${fullDate(t.tradeDate)}`} />

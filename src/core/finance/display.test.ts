@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { toDecimal as d } from "./decimal";
-import { groupDigits, priceText, signedDollars, signedPercent } from "./display";
+import { groupDigits, exactPriceText, priceText, signedDollars, signedPercent } from "./display";
 
 it("writes figures for the screen", () => {
   expect(groupDigits(d("1234567.891"), 2)).toBe("1,234,567.89");
@@ -9,4 +9,5 @@ it("writes figures for the screen", () => {
   expect([signedDollars(d("6404.4")), signedDollars(d("-467")), signedDollars(d("0.2"))]).toEqual(["+$6,404", "\u2212$467", "$0"]);
   expect([priceText(d("15.9"), "AUD"), priceText(d("1407.2"), "USD"), priceText(d("3.1"), "GBP")]).toEqual(["$15.90", "US$1,407.20", "GBP 3.10"]);
   expect([priceText(d("-6.258"), "AUD"), priceText(d("-0.001"), "USD")]).toEqual(["\u2212$6.26", "US$0.00"]);
+  expect([exactPriceText(d("0.045"), "AUD"), exactPriceText(d("10.5"), "AUD"), exactPriceText(d("17.309091"), "USD")]).toEqual(["$0.045", "$10.50", "US$17.3091"]);
 });

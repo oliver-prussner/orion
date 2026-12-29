@@ -34,7 +34,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
       }
     >
       <p className="text-sm text-muted">
-        Record what management guided or promised and, when the date comes, what it delivered. The share of promises kept can be a thesis indicator
+        Record what management guided or promised and, when the date comes, what it delivered. The share of promises kept can be a check on your reasons
         (&ldquo;Management promises kept&rdquo;).
       </p>
       {c.resolved > 0 ? (

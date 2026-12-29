@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
-import { COMPANY_TAX_RATE, dateInTimeZone, type Decimal, type IncomeView } from "@/core/finance";
+import { COMPANY_TAX_RATE, dateInTimeZone, exactPriceText, priceText, type Decimal, type IncomeView } from "@/core/finance";
 import { loadIncome, loadMissingDividends, recentlyRecordedDividends, type MissingDividend } from "@/core/portfolio";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { recordDividendsAction } from "./dividend-actions";
@@ -61,7 +61,7 @@ async function IncomeContent() {
           <strong className="text-base text-positive">
             Done: {recorded.count} {recorded.count === 1 ? "dividend" : "dividends"} recorded this week
           </strong>
-          , {recorded.cash.map((c) => `${c.currency} ${grouped(c.amount, 2)}`).join(" and ")} in all. Your income and returns now include {recorded.count === 1 ? "it" : "them"}. Each is on the{" "}
+          , {recorded.cash.map((c) => priceText(c.amount, c.currency)).join(" and ")} in all. Your income and returns now include {recorded.count === 1 ? "it" : "them"}. Each is on the{" "}
           <Link href="/portfolio/trades" className="underline">
             Trades
           </Link>{" "}
@@ -114,12 +114,12 @@ function MissingDividends({ rows }: { rows: readonly MissingDividend[] }) {
                   <span className="flex items-baseline justify-between gap-3">
                     <span className="font-semibold">{r.ticker}</span>
                     <span className="figure">
-                      {r.currency} {grouped(r.cash, 2)}
+                      {priceText(r.cash, r.currency)}
                     </span>
                   </span>
                   <span className="block text-[0.84375rem] text-muted">
-                    {shortDate(r.payDate)} {r.payDate.slice(0, 4)}: {grouped(r.units, 0)} units at {r.perShare.toFixed()}
-                    {r.frankingCredit && !r.frankingCredit.isZero() && `, franking credit ${grouped(r.frankingCredit, 2)}`}
+                    {shortDate(r.payDate)} {r.payDate.slice(0, 4)}: {grouped(r.units, 0)} units at {exactPriceText(r.perShare, r.currency)}
+                    {r.frankingCredit && !r.frankingCredit.isZero() && `, franking credit $${grouped(r.frankingCredit, 2)}`}
                     {several && `, ${r.accountName}`}
                   </span>
                 </span>

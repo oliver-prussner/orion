@@ -21,6 +21,7 @@ import {
   type PlainDate,
   type RuleResult,
   type RuleStatus,
+  exactPriceText,
 } from "@/core/finance";
 import { ASX_NOTICES_SOURCE, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
 import type { NewPick } from "@/core/research/picks";
@@ -114,7 +115,7 @@ function titleFor(rule: AlertRule, label: SecurityLabel | undefined, result: Rul
   const code = label?.ticker ?? "Security";
   switch (rule.kind) {
     case "price_threshold":
-      return `${code} closed ${rule.direction} ${rule.currency} ${rule.level.toFixed()}`;
+      return `${code} closed ${rule.direction} ${exactPriceText(rule.level, rule.currency)}`;
     case "price_move": {
       const change = result.figures.change ?? "0";
       return `${code} moved ${change.startsWith("-") ? "down" : "up"} more than ${rule.threshold.times(100).toFixed()}%`;

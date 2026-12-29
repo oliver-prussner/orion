@@ -103,7 +103,7 @@ describe("weeklyBriefing", () => {
     expect(b.headlines).toEqual([
       "A reason for owning has failed: AAA.",
       "1 big news item this week, 1 on a company you have written reasons for.",
-      "Moved 10% or more: AAA -15.00%, CCC +10.00%.",
+      "Moved 10% or more: AAA −15.0%, CCC +10.0%.",
       "1 research review is due.",
     ]);
   });

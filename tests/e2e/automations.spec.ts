@@ -47,14 +47,14 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await expect(form.getByRole("status")).toContainText("Now watching");
 
   let row = await openRule(page, `${code} above 10`);
-  await expect(row).toContainText("Close at or above AUD 10");
+  await expect(row).toContainText("Close at or above $10.00");
   await expect(row).toContainText("Not run yet");
   await row.getByRole("button", { name: `Check now: ${code} above 10` }).click();
   await expect(row).toContainText("Checked 1 security, 1 met the rule, 1 new alert.");
 
   await page.goto("/automations");
-  const alert = page.getByRole("list", { name: "New alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above AUD 10` });
-  await expect(alert).toContainText(/Closed at AUD 10\.5 on 6 Jan( 2026)?, above your level of AUD 10 \(5\.00% above\)\./);
+  const alert = page.getByRole("list", { name: "New alerts" }).getByRole("listitem").filter({ hasText: `${code} closed above $10.00` });
+  await expect(alert).toContainText(/Closed at \$10\.50 on 6 Jan( 2026)?, above your level of \$10\.00 \(5\.0% above\)\./);
   await expect(alert).toContainText("Review today");
   await alert.getByRole("button", { name: "Done", exact: true }).click();
   await expect(alert.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -62,7 +62,7 @@ test("add a price automation, run it now, read and dismiss the alert, see the ru
   await expect(alert).toHaveCount(0);
 
   // Rating an alert feeds the proof-of-value check (D-033).
-  const done = page.getByRole("list", { name: "Done alerts", exact: true }).getByRole("listitem").filter({ hasText: `${code} closed above AUD 10` });
+  const done = page.getByRole("list", { name: "Done alerts", exact: true }).getByRole("listitem").filter({ hasText: `${code} closed above $10.00` });
   await done.getByText("Why Orion says this, and was it useful?").click();
   await done.getByRole("button", { name: "Useful", exact: true }).click();
   await expect(done.getByRole("button", { name: "Useful", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -163,7 +163,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
   await expect(row).toContainText("1 met the rule, 1 new alert.");
   await page.goto("/automations");
   await expect(page.getByRole("list", { name: "New alerts" })).toContainText(
-    /Closed at AUD 12 on 6 Jan( 2026)?, 30\.67% below your intrinsic value of AUD 17\.31/,
+    /Closed at \$12\.00 on 6 Jan( 2026)?, 30\.7% below your intrinsic value of \$17\.31/,
   );
   row = await openRule(page, `${code} margin`);
   await row.getByRole("button", { name: `Delete ${code} margin` }).click();

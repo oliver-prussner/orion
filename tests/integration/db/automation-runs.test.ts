@@ -65,10 +65,10 @@ describe("running automations", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const [alert] = await repo().listAlerts();
     expect(alert).toMatchObject({
-      title: "AAA closed above AUD 10",
+      title: "AAA closed above $10.00",
       materiality: "notable",
       securityId: aaa,
-      reason: "Closed at AUD 10.5 on 2026-12-15, above your level of AUD 10 (5.00% above).",
+      reason: "Closed at $10.50 on 2026-12-15, above your level of $10.00 (5.0% above).",
       evidence: [{ date: "2026-12-15", close: "10.5", currency: "AUD", provider: "test" }],
     });
 
@@ -169,11 +169,11 @@ describe("running automations", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     // 28 Dec: 500 + 200 = 700. 29 Dec: 550 + 190 = 740, up 40 = 5.71% (material). Cost 720, unrealised +20.
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
-    expect(alert.title).toBe("Summary test summary for 2026-12-29: up 5.71%");
+    expect(alert.title).toBe("Summary test summary for 2026-12-29: up 5.7%");
     expect(alert.materiality).toBe("material");
     expect(alert.reason).toBe(
-      "Holdings worth AUD 740.00 at the 2026-12-29 close, up AUD 40.00 (5.71%) since 2026-12-28, not counting money added or taken out. " +
-        "Unrealised gain +AUD 20.00 on a cost base of AUD 720.00. Biggest moves: BBB +10.00% (+AUD 50.00), AAA -5.00% (-AUD 10.00).",
+      "Holdings worth $740.00 at the 2026-12-29 close, up $40.00 (5.7%) since 2026-12-28, not counting money added or taken out. " +
+        "Unrealised gain +$20.00 on a cost base of $720.00. Biggest moves: BBB +10.0% (+$50.00), AAA −5.0% (−$10.00).",
     );
     expect(alert.evidence).toHaveLength(4);
   });
@@ -209,7 +209,7 @@ describe("running automations", () => {
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-17") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
-    expect(alert.reason).toContain("30.67% below your intrinsic value of AUD 17.31 (valued 2026-12-16)");
+    expect(alert.reason).toContain("30.7% below your intrinsic value of $17.31 (valued 2026-12-16)");
     expect(alert.figures).toMatchObject({ close: "12", valuationVersionId: version.id });
     expect(alert.level).toBe(alert.materiality === "material" ? "act_now" : "review_today");
   });
@@ -237,7 +237,7 @@ describe("running automations", () => {
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
     expect(alert.title).toBe("CCC is at or below its buy-below price");
-    expect(alert.reason).toContain("below your buy-below price of AUD");
+    expect(alert.reason).toContain("below your buy-below price of $");
     expect(alert.reason).toContain("News came out after that valuation (2026-12-19: Guidance cut (made-up))");
     expect(alert.figures).toMatchObject({ buyBelow: buyBelow!.perShare.toString() });
   });

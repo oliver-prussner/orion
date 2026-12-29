@@ -80,7 +80,7 @@ describe("debate instructions", () => {
   it("numbers the bear arguments from 1 and lists their claims", () => {
     const text = bearCaseForDebate(bearCase);
     expect(text).toContain("Bear case 3, as of 2026-12-17. Verdict: Moderate case against.");
-    expect(text).toContain("### Argument 1: Funding gap means heavy dilution (Could break the thesis)");
+    expect(text).toContain("### Argument 1: Funding gap means heavy dilution (Could end the case for it)");
     expect(text).toContain("### Argument 2: Price assumptions look generous (Major)");
     expect(text).toContain("- [C1] (company_reported) Cash at 30 June 2026 was A$12.0m.");
   });

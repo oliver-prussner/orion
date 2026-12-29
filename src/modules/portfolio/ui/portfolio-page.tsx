@@ -144,7 +144,7 @@ function Holdings({ o, broken, title }: { o: Owned; broken: ReadonlySet<string>;
             }
             detail={
               <>
-                {h.share && `${h.share.times(100).toFixed(0)}% of it · `}
+                {h.share && `${h.share.gt(0) && h.share.lt("0.01") ? "Under 1" : h.share.times(100).toFixed(0)}% of it · `}
                 {grouped(h.units, h.units.isInteger() ? 0 : 2)} shares
                 {broken.has(h.securityId) && <span className="block text-negative">A reason for owning it has failed</span>}
               </>

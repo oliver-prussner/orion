@@ -14,6 +14,7 @@ import {
   type PickPriceFacts,
   type PicksTrackRecord,
   type PlainDate,
+  priceText,
 } from "@/core/finance";
 import { currentThesisStates } from "@/core/theses/current";
 import { loadPriceFacts } from "./price-facts";
@@ -54,7 +55,7 @@ export async function loadNewPicks(db: Database, userId: string, today: PlainDat
       const history = await runs.history(p.securityId, "opportunity", PICK_HISTORY);
       const start = pickStart(history, history.length < PICK_HISTORY);
       if (!start || start.trigger !== SCORE_REFRESH_TRIGGER || start.asOf < addDays(today, -NEW_PICK_DAYS)) return [];
-      return [{ securityId: p.securityId, since: start.asOf, score: p.score.toFixed(0), price: p.price ? `${p.price.close.toFixed(2)} ${p.price.currency} on ${p.price.date}` : null }];
+      return [{ securityId: p.securityId, since: start.asOf, score: p.score.toFixed(0), price: p.price ? `${priceText(p.price.close, p.price.currency)} on ${p.price.date}` : null }];
     }),
   );
   return found.flat();

@@ -52,7 +52,7 @@ describe("riskSignals", () => {
       concentration: { limitPercent: toDecimal("20"), policyVersion: 2, weights: new Map([["s1", toDecimal("23.456")], ["s2", toDecimal("20")]]) },
     });
     expect(out.map((a) => a.key)).toEqual(["policy:s1:v2"]);
-    expect(out[0]!.reason).toBe("AAA is 23.46% of the priced portfolio on 2027-02-10, above the 20.00% limit in policy version 2. Review whether to trim or to change the limit.");
+    expect(out[0]!.reason).toBe("AAA is 23.5% of the priced portfolio on 2027-02-10, above the 20% limit in policy version 2. Review whether to trim or to change the limit.");
   });
 
   it("flags short positions that rose, material ones as material, and ignores falls and first sightings", () => {

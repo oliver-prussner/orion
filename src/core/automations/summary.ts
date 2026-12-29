@@ -12,6 +12,8 @@ import {
   lastTwoTradingDates,
   replayLedger,
   summarisePortfolioDay,
+  priceText,
+  signedPercent,
   type CurrencyCode,
   type Materiality,
   type PlainDate,
@@ -54,16 +56,8 @@ function summaryMateriality(fraction: Decimal | null): Materiality {
   return "info";
 }
 
-/** 1234567.891 → "1,234,567.89" (half-up to cents). */
-export function formatAmount(value: Decimal): string {
-  const fixed = value.toFixed(2);
-  const negative = fixed.startsWith("-") && fixed !== "-0.00";
-  const [whole, cents] = fixed.replace("-", "").split(".");
-  return `${negative ? "-" : ""}${whole!.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}.${cents}`;
-}
-
 function signed(value: Decimal, ccy: string): string {
-  return `${value.isNegative() ? "-" : "+"}${ccy} ${formatAmount(value.abs())}`;
+  return `${value.isNegative() ? "" : "+"}${priceText(value, ccy)}`;
 }
 
 function describe(s: PortfolioDaySummary, tickers: Map<string, string>): string {
@@ -72,10 +66,10 @@ function describe(s: PortfolioDaySummary, tickers: Map<string, string>): string 
   const pct = s.changeFraction ? ` (${formatPercent(s.changeFraction.abs())})` : "";
   const movers = s.movers
     .filter((m) => !m.valueChange.isZero())
-    .map((m) => `${tickers.get(m.securityId) ?? "?"} ${m.priceChange.isNegative() ? "" : "+"}${formatPercent(m.priceChange)} (${signed(m.valueChange, ccy)})`);
+    .map((m) => `${tickers.get(m.securityId) ?? "?"} ${signedPercent(m.priceChange)} (${signed(m.valueChange, ccy)})`);
   return (
-    `Holdings worth ${ccy} ${formatAmount(s.value)} at the ${s.date} close, ${direction} ${ccy} ${formatAmount(s.change.abs())}${pct} since ${s.previousDate}, not counting money added or taken out. ` +
-    `Unrealised gain ${signed(s.unrealisedGain, ccy)} on a cost base of ${ccy} ${formatAmount(s.costBase)}.` +
+    `Holdings worth ${priceText(s.value, ccy)} at the ${s.date} close, ${direction} ${priceText(s.change.abs(), ccy)}${pct} since ${s.previousDate}, not counting money added or taken out. ` +
+    `Unrealised gain ${signed(s.unrealisedGain, ccy)} on a cost base of ${priceText(s.costBase, ccy)}.` +
     (movers.length > 0 ? ` Biggest moves: ${movers.join(", ")}.` : "")
   );
 }

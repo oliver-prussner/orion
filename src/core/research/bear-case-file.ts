@@ -18,7 +18,7 @@ export const SUPPORTED_BEAR_CASE_FILE_VERSIONS = [1, 2] as const;
 
 export const BEAR_CASE_SEVERITIES = ["thesis_breaking", "major", "minor"] as const;
 export type BearCaseSeverity = (typeof BEAR_CASE_SEVERITIES)[number];
-export const SEVERITY_LABELS: Record<BearCaseSeverity, string> = { thesis_breaking: "Could break the thesis", major: "Major", minor: "Minor" };
+export const SEVERITY_LABELS: Record<BearCaseSeverity, string> = { thesis_breaking: "Could end the case for it", major: "Major", minor: "Minor" };
 
 /** The bear case's own verdict on how strong the case against is. */
 export const BEAR_CASE_VERDICTS = ["strong", "moderate", "weak", "insufficient_evidence"] as const;

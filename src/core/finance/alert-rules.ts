@@ -1,6 +1,7 @@
 import type { CurrencyCode } from "./currency";
 import { addDays, compareDates, isAfter, type PlainDate } from "./dates";
 import { Decimal } from "./decimal";
+import { exactPriceText } from "./display";
 
 /**
  * Alert rules for the Automations module (C3/C4, issues #94 and #95). Pure and
@@ -81,13 +82,21 @@ export class AlertRuleError extends Error {
 
 const ZERO = new Decimal(0);
 
-/** "0.0523" → "5.23%" (two decimal places, half-up). */
+/** "0.0523" → "5.2%" (one decimal place, half-up). */
 export function formatPercent(fraction: Decimal): string {
-  return `${fraction.times(100).toFixed(2)}%`;
+  const text = fraction.times(100).toFixed(1);
+  return `${text === "-0.0" ? "0.0" : text}%`;
 }
 
-function money(value: Decimal, currency: CurrencyCode): string {
-  return `${currency} ${value.toFixed()}`;
+/** A limit ollie set, without padding: "5%", "7.5%". */
+function limitText(fraction: Decimal): string {
+  return `${fraction.times(100).toFixed()}%`;
+}
+
+/** A measured percentage beside its limit: a second decimal shows only when one would hide which side of the limit it is on. */
+function besideLimit(value: Decimal, limit: Decimal): string {
+  const oneDecimal = (d: Decimal) => d.times(100).toFixed(1);
+  return !value.eq(limit) && oneDecimal(value) === oneDecimal(limit) ? `${value.times(100).toFixed(2)}%` : formatPercent(value);
 }
 
 function insufficient(reason: string, evidence: readonly CloseObservation[] = []): RuleResult {
@@ -111,8 +120,8 @@ export function evaluatePriceThreshold(rule: PriceThresholdRule, latest: CloseOb
   }
   const fired = rule.direction === "above" ? latest.close.gte(rule.level) : latest.close.lte(rule.level);
   const distance = latest.close.minus(rule.level).dividedBy(rule.level);
-  const close = money(latest.close, latest.currency);
-  const level = money(rule.level, rule.currency);
+  const close = exactPriceText(latest.close, latest.currency);
+  const level = exactPriceText(rule.level, rule.currency);
   const reason = fired
     ? `Closed at ${close} on ${latest.date}, ${rule.direction} your level of ${level} (${formatPercent(distance.abs())} ${rule.direction}).`
     : `Closed at ${close} on ${latest.date}; your level is ${rule.direction} ${level}.`;
@@ -148,10 +157,10 @@ export function evaluatePriceMove(rule: PriceMoveRule, closes: readonly CloseObs
   const fired = size.gte(rule.threshold);
   const direction = change.gte(ZERO) ? "up" : "down";
   const materiality: Materiality = !fired ? "info" : size.gte(rule.threshold.times(2)) ? "material" : "notable";
-  const span = `from ${money(start.close, start.currency)} on ${start.date} to ${money(latest.close, latest.currency)} on ${latest.date}`;
+  const span = `from ${exactPriceText(start.close, start.currency)} on ${start.date} to ${exactPriceText(latest.close, latest.currency)} on ${latest.date}`;
   const reason = fired
-    ? `Moved ${direction} ${formatPercent(size)} ${span}, beyond your ${formatPercent(rule.threshold)} threshold.`
-    : `Moved ${direction} ${formatPercent(size)} ${span}; your threshold is ${formatPercent(rule.threshold)}.`;
+    ? `Moved ${direction} ${besideLimit(size, rule.threshold)} ${span}, beyond your ${limitText(rule.threshold)} threshold.`
+    : `Moved ${direction} ${besideLimit(size, rule.threshold)} ${span}; your threshold is ${limitText(rule.threshold)}.`;
   return {
     status: fired ? "fired" : "clear",
     reason,
@@ -180,12 +189,12 @@ export function evaluateMarginOfSafety(
   }
   const margin = value.perShare.minus(latest.close).dividedBy(value.perShare);
   const fired = margin.gte(rule.minMargin);
-  const valueText = `${money(value.perShare.toDecimalPlaces(2), value.currency)} (valued ${value.valuedOn})`;
+  const valueText = `${exactPriceText(value.perShare.toDecimalPlaces(2), value.currency)} (valued ${value.valuedOn})`;
   const reason = fired
-    ? `Closed at ${money(latest.close, latest.currency)} on ${latest.date}, ${formatPercent(margin)} below your ${what} of ${valueText}; your minimum margin is ${formatPercent(rule.minMargin)}.${value.newsSince ? ` News came out after that valuation (${value.newsSince}), so the value may be out of date: read it before you act.` : ""}`
+    ? `Closed at ${exactPriceText(latest.close, latest.currency)} on ${latest.date}, ${besideLimit(margin, rule.minMargin)} below your ${what} of ${valueText}${rule.minMargin.isZero() ? "" : `; your minimum margin is ${limitText(rule.minMargin)}`}.${value.newsSince ? ` News came out after that valuation (${value.newsSince}), so the value may be out of date: read it before you act.` : ""}`
     : buyBelow
-      ? `Price is ${formatPercent(margin.abs())} ${margin.isNegative() ? "above" : "below"} the buy-below price at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)} below.`
-      : `Margin of safety is ${formatPercent(margin)} at ${money(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${formatPercent(rule.minMargin)}.`;
+      ? `Price is ${formatPercent(margin.abs())} ${margin.isNegative() ? "above" : "below"} the buy-below price at ${exactPriceText(latest.close, latest.currency)} on ${latest.date} against ${valueText}${rule.minMargin.isZero() ? "" : `; you asked for ${limitText(rule.minMargin)} below`}.`
+      : `Margin of safety is ${besideLimit(margin, rule.minMargin)} at ${exactPriceText(latest.close, latest.currency)} on ${latest.date} against ${valueText}; you asked for ${limitText(rule.minMargin)}.`;
   return {
     status: fired ? "fired" : "clear",
     reason,

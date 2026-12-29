@@ -22,10 +22,10 @@ const c = (date: string, close: string, currency: "AUD" | "USD" = "AUD"): CloseO
 });
 
 describe("formatPercent", () => {
-  it("shows two decimals, rounding half up", () => {
-    expect(formatPercent(toDecimal("0.05"))).toBe("5.00%");
-    expect(formatPercent(toDecimal("0.123456"))).toBe("12.35%");
-    expect(formatPercent(toDecimal("-0.00005"))).toBe("-0.01%");
+  it("shows one decimal, rounding half up", () => {
+    expect(formatPercent(toDecimal("0.05"))).toBe("5.0%");
+    expect(formatPercent(toDecimal("0.123456"))).toBe("12.3%");
+    expect(formatPercent(toDecimal("-0.00005"))).toBe("0.0%");
   });
 });
 
@@ -38,7 +38,7 @@ describe("evaluatePriceThreshold", () => {
     expect(r.status).toBe("fired");
     expect(r.materiality).toBe("notable");
     expect(r.figures.distance).toBe("0.05");
-    expect(r.reason).toBe("Closed at AUD 10.5 on 2026-12-15, above your level of AUD 10 (5.00% above).");
+    expect(r.reason).toBe("Closed at $10.50 on 2026-12-15, above your level of $10.00 (5.0% above).");
     expect(evaluatePriceThreshold(above, c("2026-12-15", "10")).status).toBe("fired");
   });
 
@@ -48,7 +48,7 @@ describe("evaluatePriceThreshold", () => {
     expect(r.status).toBe("fired");
     // (9.20 - 10) / 10 = -0.08
     expect(r.figures.distance).toBe("-0.08");
-    expect(r.reason).toContain("(8.00% below)");
+    expect(r.reason).toContain("(8.0% below)");
   });
 
   it("reports missing prices and refuses mixed currencies or a zero level", () => {
@@ -69,7 +69,7 @@ describe("evaluatePriceMove", () => {
     expect(r.figures.change).toBe("0.06");
     expect(r.materiality).toBe("notable");
     expect(r.evidence.map((e) => e.date)).toEqual(["2026-12-11", "2026-12-14"]);
-    expect(r.reason).toBe("Moved up 6.00% from AUD 2 on 2026-12-11 to AUD 2.12 on 2026-12-14, beyond your 5.00% threshold.");
+    expect(r.reason).toBe("Moved up 6.0% from $2.00 on 2026-12-11 to $2.12 on 2026-12-14, beyond your 5% threshold.");
   });
 
   it("marks a fall of twice the threshold or more as material (4.00 → 3.60 = -10%)", () => {
@@ -77,7 +77,12 @@ describe("evaluatePriceMove", () => {
     expect(r.status).toBe("fired");
     expect(r.figures.change).toBe("-0.1");
     expect(r.materiality).toBe("material");
-    expect(r.reason).toContain("Moved down 10.00%");
+    expect(r.reason).toContain("Moved down 10.0%");
+  });
+
+  it("shows a second decimal when one would hide which side of the threshold a move is on (100 to 104.99 against 5%)", () => {
+    const r = evaluatePriceMove({ kind: "price_move", threshold: toDecimal("0.05"), lookbackDays: 1 }, [c("2026-12-14", "100"), c("2026-12-15", "104.99")]);
+    expect(r.reason).toBe("Moved up 4.99% from $100.00 on 2026-12-14 to $104.99 on 2026-12-15; your threshold is 5%.");
   });
 
   it("is clear for a smaller move (100 → 104.99 = 4.99%)", () => {
@@ -117,14 +122,14 @@ describe("evaluateMarginOfSafety", () => {
     expect(r.figures.margin).toBe("0.25");
     expect(r.figures.valuationVersionId).toBe("v1");
     expect(r.reason).toBe(
-      "Closed at AUD 6 on 2026-12-15, 25.00% below your intrinsic value of AUD 8 (valued 2026-12-01); your minimum margin is 25.00%.",
+      "Closed at $6.00 on 2026-12-15, 25.0% below your intrinsic value of $8.00 (valued 2026-12-01); your minimum margin is 25%.",
     );
   });
 
   it("says when news came out after the valuation (D-115)", () => {
     const r = evaluateMarginOfSafety(rule, c("2026-12-15", "6"), { ...value, newsSince: "2026-12-10: Guidance cut (made-up)" });
     expect(r.status).toBe("fired");
-    expect(r.reason).toMatch(/minimum margin is 25\.00%\. News came out after that valuation \(2026-12-10: Guidance cut \(made-up\)\), so the value may be out of date: read it before you act\.$/);
+    expect(r.reason).toMatch(/minimum margin is 25%\. News came out after that valuation \(2026-12-10: Guidance cut \(made-up\)\), so the value may be out of date: read it before you act\.$/);
   });
 
   it("is clear with a smaller margin and shows a negative margin above value ((8 - 10) / 8 = -25%)", () => {
@@ -149,13 +154,13 @@ describe("evaluateMarginOfSafety against the buy-below price", () => {
     expect(r.status).toBe("fired");
     expect(r.figures).toMatchObject({ buyBelow: "9.2", margin: "0" });
     expect(r.figures.intrinsicValue).toBeUndefined();
-    expect(r.reason).toBe("Closed at AUD 9.2 on 2026-12-15, 0.00% below your buy-below price of AUD 9.2 (valued 2026-12-01); your minimum margin is 0.00%.");
+    expect(r.reason).toBe("Closed at $9.20 on 2026-12-15, 0.0% below your buy-below price of $9.20 (valued 2026-12-01).");
   });
 
   it("says how far above the buy-below price the price is ((9.20 - 10.12) / 9.20 = -10%)", () => {
     const r = evaluateMarginOfSafety(rule, c("2026-12-15", "10.12"), buyBelow);
     expect(r.status).toBe("clear");
-    expect(r.reason).toBe("Price is 10.00% above the buy-below price at AUD 10.12 on 2026-12-15 against AUD 9.2 (valued 2026-12-01); you asked for 0.00% below.");
+    expect(r.reason).toBe("Price is 10.0% above the buy-below price at $10.12 on 2026-12-15 against $9.20 (valued 2026-12-01).");
   });
 
   it("explains a missing buy-below price", () => {
