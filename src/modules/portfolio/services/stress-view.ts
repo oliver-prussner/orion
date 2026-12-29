@@ -67,6 +67,8 @@ export function stressViews(results: readonly StressResult[], linked: ReadonlySe
       const unknown = notKnown(r, linked);
       const flat = r.change.isZero();
       const drivers = stressDrivers(r);
+      // When no market is singled out, "other markets" means every share, so naming it would only confuse.
+      const everywhere = Object.keys(r.scenario.markets).length === 0;
       return {
         id: r.scenario.id,
         name: r.scenario.name,
@@ -80,7 +82,7 @@ export function stressViews(results: readonly StressResult[], linked: ReadonlySe
         holdings: order.map((id) => {
           const h = r.holdings.find((x) => x.securityId === id)!;
           const why = [
-            h.priceMove.isZero() ? null : `${signedPercent(h.priceMove)}, ${names.source(h.moveSource, h.moveKey)}`,
+            h.priceMove.isZero() ? null : everywhere && h.moveSource === "other" ? signedPercent(h.priceMove) : `${signedPercent(h.priceMove)}, ${names.source(h.moveSource, h.moveKey)}`,
             h.currencyMove.isZero() ? null : `${signedPercent(h.currencyMove)}, currency`,
           ].filter((x) => x !== null);
           return { id, ticker: names.ticker(id), value: dollars(h.after), now: length(h.before), after: length(h.after), why: why.length > 0 ? why.join("; ") : null };

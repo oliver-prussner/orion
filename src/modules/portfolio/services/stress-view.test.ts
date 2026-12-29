@@ -26,6 +26,10 @@ describe("stressViews", () => {
     expect(v.holdings.map((h) => h.why)).toEqual(["−25.0%, AU", null]);
   });
 
+  it("names no market when every share falls", () => {
+    expect(find("market-fall-20").holdings.map((h) => h.why)).toEqual(["−20.0%", "−20.0%"]);
+  });
+
   it("draws every scenario on one scale", () => {
     // Longest bar is AU at 8000 = 100; after a 25% fall it is 75. US at 2000 = 25.
     const v = find("asx-fall-25");
