@@ -27,7 +27,7 @@ export function RollingNumber({ text, still = false, className = "" }: { text: s
               </span>
             </span>
           ) : (
-            <span key={`c${place}`} className={c === "," ? "digit-comma" : undefined}>
+            <span key={`c${place}`}>
               {c}
             </span>
           );

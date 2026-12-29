@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import { Suspense } from "react";
 import { applyLook } from "./_shell/look";
 import { BottomBar, SideMenu } from "./_shell/main-menu";
@@ -13,6 +14,14 @@ import "./globals.css";
 // Downloaded when the app is built and served by Orion itself, so no page asks Google for them.
 const sans = Geist({ subsets: ["latin"], variable: "--font-geist" });
 const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+// Only the comma and the point of Geist (SIL Open Font License), used inside figures; see --font-mono in globals.css.
+const marks = localFont({
+  src: "./fonts/figure-marks.woff2",
+  variable: "--font-figure-marks",
+  weight: "100 900",
+  adjustFontFallback: false,
+  declarations: [{ prop: "unicode-range", value: "U+2C, U+2E" }],
+});
 
 export const metadata: Metadata = {
   title: { default: "Orion", template: "%s · Orion" },
@@ -29,7 +38,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en-AU" className={`${sans.variable} ${mono.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en-AU" className={`${sans.variable} ${mono.variable} ${marks.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         {/* Before the first paint, so the screen never flashes the other version. */}
         <script dangerouslySetInnerHTML={{ __html: applyLook }} />
