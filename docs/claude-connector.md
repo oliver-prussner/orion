@@ -31,7 +31,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
 | `list_missing_evidence` | For each scored company: how much of its scores is backed by evidence and how many facts Claude can still fill. With a security: every factor without evidence, what it is worth, why, and who can fill it (ollie, Orion or Claude); work already waiting for ollie is never listed for Claude | Read only |
 | `list_statement_coverage` | For each researched company: whether annual statements are stored (provider, years, latest year end), which figures could not be worked out and why, drafts waiting, and what to do next | Read only |
-| `list_claims_to_check` | Claims of a research version that cite a source and have not been reviewed or checked, with their sources | No |
+| `list_claims_to_check` | Claims of a research version or bear case that cite a source and have not been reviewed or checked, with their sources. With no company: everything in use that still has unchecked claims (D-094) | No |
 | `save_claim_checks` | Saves Claude's verdict per claim (supported, contradicted, not found, with the passage read) as a draft that ollie accepts or dismisses on the version page (D-044). Supported claims count in the opportunity score until ollie decides (D-087) | Draft only |
 | `get_bear_case_instructions` | Orion's independent bear case instructions and JSON Schema for one company; best run in a new chat (#249) | No |
 | `save_bear_case` | Checks a bear case file and saves it as a draft bear case; only a published one counts for a buy decision (#249) | Draft only |
@@ -43,7 +43,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `read_report_pages` | Finds terms in a company's PDF report and reads up to eight of its pages, from the company's own website and never asx.com.au. For annual reports a web reader cuts off before the accounts (D-089) | No |
-| `save_sectors` | Records the sector of companies that have none, mostly ASX ones (D-094). Never changes one already recorded; ollie can change any on the Allocation screen | Yes, only where empty |
+| `save_sectors` | Records the sector of companies that have none, mostly ASX ones (D-096). Never changes one already recorded; ollie can change any on the Allocation screen | Yes, only where empty |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |

@@ -33,7 +33,7 @@ function proposedValuation(draft: ValuationDraft, close: { close: { toString(): 
   return { method: "dcf", versionNumber: 1, asOf: today, currency: inputs.currency, inputs, outputs: runValuation(inputs) };
 }
 
-/** Reads one company's waiting drafts and scores it as accepting them would (`acceptCase`), saving nothing (D-094). */
+/** Reads one company's waiting drafts and scores it as accepting them would (`acceptCase`), saving nothing (D-096). */
 export async function loadProposedScores(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, report?: Pick<ReportListItem, "versions">): Promise<ProposedScores> {
   const drafts = await scoreDraftsRepository(db, userId).pending(securityId);
   const qualityDraft = drafts.find((d) => d.kind === "quality");

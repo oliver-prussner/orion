@@ -56,7 +56,7 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
   });
 }
 
-/** Drafts read as if ollie had accepted them, to say what a company would score (D-094). A saved record is used where a draft is absent. */
+/** Drafts read as if ollie had accepted them, to say what a company would score (D-096). A saved record is used where a draft is absent. */
 export interface ProposedEvidence {
   readonly researchVersionId: string | null;
   readonly valuation: Pick<Extract<ValuationVersion, { method: "dcf" }>, "method" | "versionNumber" | "asOf" | "currency" | "inputs" | "outputs"> | null;

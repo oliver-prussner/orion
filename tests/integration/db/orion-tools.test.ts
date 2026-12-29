@@ -4,9 +4,10 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool, type OrionTool, type ToolContext } from "@/core/ai/tools";
 import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
+import { claimHomePath, evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { computeScore, OPPORTUNITY_CURRENT, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
@@ -54,6 +55,7 @@ describe("Orion connector tools", () => {
     if (!saved.ok) return;
     const result = saved.result as { saved: string; versionId: string; reviewAt: string };
     expect(result.saved).toBe("draft");
+    expect(saved.result).toMatchObject({ nextStep: expect.stringContaining(`list_claims_to_check with versionId ${result.versionId}`) });
     expect(result.reviewAt).toBe(`https://orion.example/research/${result.versionId}`);
 
     const list = await call(ALICE, "list_research");
@@ -79,7 +81,7 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "save_bear_case", { file: JSON.stringify(elsewhere) })).toMatchObject({ ok: false, message: expect.stringContaining("ASX:NOPE is not in Orion") });
 
     const saved = await call(ALICE, "save_bear_case", { file: JSON.stringify(exampleBearCaseFile()) });
-    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", versionNumber: 1, verdict: "moderate" } });
+    expect(saved).toMatchObject({ ok: true, result: { saved: "draft", security: "ASX:EGX", versionNumber: 1, verdict: "moderate", nextStep: expect.stringContaining("list_claims_to_check with bearCaseId") } });
     if (!saved.ok) return;
     const { bearCaseId, reviewAt } = saved.result as { bearCaseId: string; reviewAt: string };
     expect(reviewAt).toBe(`https://orion.example/research/bear-case/${bearCaseId}`);
@@ -206,6 +208,22 @@ describe("Orion connector tools", () => {
     expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
   });
 
+  it("leaves factors the template has since dropped out of what a new proposal repeats", async () => {
+    const { ids } = await securityMasterRepository(db).addListings("ASX", "AUD", [{ ticker: "OLD", name: "Old Score Ltd (made-up)" }]);
+    const evidence: InputEvidence = { asOf: plainDate("2026-12-19"), category: 7, source: "Made-up" };
+    const inputs: ScoreInputs = {
+      price_to_bear: { kind: "metric", value: toDecimal("1.4"), evidence },
+      catalyst_strength: { kind: "rubric", score: 5, reason: "Made-up.", evidence },
+    };
+    const result = computeScore(OPPORTUNITY_V1, inputs, plainDate("2026-12-19"));
+    const verdict = opportunityVerdict(result, null, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: null });
+    await scoreRunsRepository(db, ALICE).record({ securityId: ids.get("OLD")!, result, inputs, verdict, trigger: "user" });
+    const lacks = (await call(ALICE, "list_missing_evidence", { security: "OLD" })) as unknown as { ok: true; result: { doNext: { extend: { opportunity: { templateId: string; judgements: { key: string; score: number; reason: string }[]; metrics: unknown[] } } } } };
+    const { templateId, judgements, metrics } = lacks.result.doNext.extend.opportunity;
+    expect([judgements.map((j) => j.key), metrics]).toEqual([["catalyst_strength"], []]);
+    expect(await call(ALICE, "save_score_draft", { security: "OLD", kind: "opportunity", templateId, judgements, metrics })).toMatchObject({ ok: true });
+  });
+
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
     const listed = await call(ALICE, "list_claims_to_check", { security: "egx" });
     expect(listed.ok).toBe(true);
@@ -230,6 +248,45 @@ describe("Orion connector tools", () => {
     // A draft only: no claim review exists until ollie accepts it.
     const reviews = await client.query("select * from claim_reviews where claim_id = $1", [target.claimId]);
     expect(reviews.rows).toHaveLength(0);
+  });
+
+  it("finds every unchecked claim, drafts and bear cases included, and checks a bear case (D-094)", async () => {
+    type Report = { security: string; what: string; versionId?: string; bearCaseId?: string; unchecked: number };
+    const overview = async (user: string) => {
+      const r = await call(user, "list_claims_to_check");
+      if (!r.ok) throw new Error(r.message);
+      return r.result as { unchecked: number; reports: Report[]; nextStep: string };
+    };
+    const before = await overview(ALICE);
+    expect(before.reports.map((r) => r.what)).toEqual(expect.arrayContaining(["research version 1, draft", "bear case version 1, draft"]));
+    expect(before.unchecked).toBe(before.reports.reduce((n, r) => n + r.unchecked, 0));
+    expect(await overview(BOB)).toMatchObject({ unchecked: 0, reports: [], nextStep: "Every sourced claim has been checked." });
+
+    const bearCaseId = before.reports.find((r) => r.bearCaseId)!.bearCaseId!;
+    expect(await call(BOB, "list_claims_to_check", { bearCaseId })).toMatchObject({ ok: false, message: "That bear case was not found." });
+    const listed = await call(ALICE, "list_claims_to_check", { bearCaseId });
+    expect(listed).toMatchObject({ ok: true, result: { security: "ASX:EGX", bearCaseId, link: `https://orion.example/research/bear-case/${bearCaseId}` } });
+    if (!listed.ok) return;
+    const { claims } = listed.result as { claims: { claimId: string; ref: string }[] };
+    await call(ALICE, "save_claim_checks", { checks: claims.map((c) => ({ claimId: c.claimId, verdict: "supported", excerpt: "Made-up passage", sourceReadOn: "2026-12-19" })) });
+
+    const after = await overview(ALICE);
+    expect(after.unchecked).toBe(before.unchecked - claims.length);
+    expect(after.reports.some((r) => r.bearCaseId)).toBe(false);
+    // ollie sees the bear case's checks with the others, linked to the bear case.
+    const repo = evidenceChecksRepository(db, ALICE);
+    const waiting = (await repo.waitingClaimChecks()).filter((w) => w.kind === "bear_case");
+    expect(waiting.map((w) => [w.ref, claimHomePath(w)])).toEqual(claims.map((c) => [c.ref, `/research/bear-case/${bearCaseId}`]));
+    // A check ollie dismissed does not bring its claim back into the sweep.
+    await repo.dismissClaimCheck(waiting[0]!.checkId);
+    expect((await overview(ALICE)).unchecked).toBe(after.unchecked);
+    // A newer draft replaces the older one: only the newer is listed.
+    const second = exampleBearCaseFile();
+    second.summary = "A second made-up bear case.";
+    await call(ALICE, "save_bear_case", { file: JSON.stringify(second) });
+    const third = { ...second, summary: "A third made-up bear case." };
+    await call(ALICE, "save_bear_case", { file: JSON.stringify(third) });
+    expect((await overview(ALICE)).reports.filter((r) => r.bearCaseId).map((r) => r.what)).toEqual(["bear case version 3, draft"]);
   });
 
   it("gives statements instructions and saves a checked statements file", async () => {

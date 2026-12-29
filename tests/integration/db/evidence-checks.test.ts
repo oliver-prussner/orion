@@ -167,7 +167,7 @@ describe("accepting every check that matches (D-091)", () => {
 
     const waiting = await repo.waitingClaimChecks();
     expect(new Map(waiting.map((w) => [w.ref, w.verdict]))).toEqual(new Map([[match.ref, "supported"], [later.ref, "contradicted"], [wrong.ref, "contradicted"], [notShown.ref, "supported"]]));
-    expect(waiting[0]).toMatchObject({ versionId: version.id, securityId: view!.security.id });
+    expect(waiting[0]).toMatchObject({ kind: "research", versionId: version.id, securityId: view!.security.id });
     expect(await evidenceChecksRepository(db, BOB).waitingClaimChecks()).toEqual([]);
 
     const shown = saved.filter((c) => c.claimId !== notShown.id).map((c) => c.id);
