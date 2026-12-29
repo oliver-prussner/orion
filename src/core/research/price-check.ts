@@ -70,14 +70,15 @@ function yearlyReturn(check: PriceCheck | undefined): Decimal | null {
 /**
  * Which company to research first (D-077): those ollie asked for, then what Orion's search found, the ones that earned
  * most for their price first, then the rest in the order given. Every company the search finds already passed the same
- * quality check, and a pick also has to be cheap enough, so research starts where a pick is likeliest. One year's
+ * quality check, and a pick also has to be cheap enough, so research starts where a pick is likeliest. A found company
+ * whose newest quarter turned down comes after the other found ones (D-110): the search saw only its last full year. One year's
  * figures only order the work; they are never a reason to buy.
  */
-export function researchOrder<T extends { readonly securityId: string; readonly stage: string | null; readonly foundByOrion: boolean }>(companies: readonly T[], checks: ReadonlyMap<string, PriceCheck>): T[] {
-  const group = (c: T) => (c.stage === "triaged" ? 0 : c.foundByOrion ? 1 : 2);
+export function researchOrder<T extends { readonly securityId: string; readonly stage: string | null; readonly foundByOrion: boolean }>(companies: readonly T[], checks: ReadonlyMap<string, PriceCheck>, slowing: ReadonlySet<string> = new Set()): T[] {
+  const group = (c: T) => (c.stage === "triaged" ? 0 : c.foundByOrion ? (slowing.has(c.securityId) ? 2 : 1) : 3);
   return companies
     .map((c, i) => ({ c, i, group: group(c), value: yearlyReturn(checks.get(c.securityId)) }))
-    .sort((a, b) => a.group - b.group || (a.group !== 1 ? 0 : a.value && b.value ? b.value.comparedTo(a.value) : Number(b.value !== null) - Number(a.value !== null)) || a.i - b.i)
+    .sort((a, b) => a.group - b.group || (a.group === 0 || a.group === 3 ? 0 : a.value && b.value ? b.value.comparedTo(a.value) : Number(b.value !== null) - Number(a.value !== null)) || a.i - b.i)
     .map((x) => x.c);
 }
 

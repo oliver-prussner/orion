@@ -764,3 +764,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Add quarters to the scores (they are built and tested on years); one condition instead of two (fires on every large order or cost); also store quarterly cash flow and balance sheets (cash flow is given only for the year to date; later, if needed).
 - **Trade-offs:** The signal comes days or weeks after the results. A write-down shows as a fall in margin; the signal says to check. Scores, ratios and valuations still use years. A research review date now follows the quarterly rhythm of these companies.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).
+
+## D-110 A found company that is slowing down is researched after the others
+- **Decision:** Each newly found US company shows how its newest quarter went against a year earlier, on Discover and in list_new_companies. A found company whose newest quarter turned down (D-109's rule) goes after the other found ones in the research order. Companies ollie asked for keep their place, and nothing is removed.
+- **Why:** The monthly search reads full years, so a company can rank high on a year that is already over. In a trial on real data, 4 of the 13 found companies with quarters were slowing down. Research sessions are scarce.
+- **Alternatives:** Take them off the list (one bad quarter can be a one-off, and a fall can make a good company cheap); mix it into the ranking score (hides the reason).
+- **Trade-offs:** A slowing company that is now cheap waits longer. ASX and foreign companies have no quarters here, so they are treated as not slowing.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077).
