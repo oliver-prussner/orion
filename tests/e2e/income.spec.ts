@@ -44,15 +44,19 @@ test("see dividends expected over the next 12 months, with franking and yields",
   await page.goto("/portfolio");
   await page.getByRole("main").getByRole("link", { name: "Dividends" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Income" })).toBeVisible();
-  const payment = page.getByRole("table", { name: "Expected dividend payments" }).getByRole("row", { name: new RegExp(code) });
-  await expect(payment).toContainText("50.00");
-  await expect(payment).toContainText("21.43");
+  // The e2e account may hold other tests' shares, so pick the month this one pays in.
+  const pays = new Date(`${daysFromNow(40)}T00:00:00Z`).toLocaleDateString("en-AU", { month: "long", year: "numeric", timeZone: "UTC" });
+  const calendar = page.getByRole("group", { name: "Income calendar" });
+  await expect(calendar.getByRole("button")).toHaveCount(13);
+  await calendar.getByRole("button", { name: new RegExp(`^${pays}`) }).click();
+  const payment = page.getByRole("list", { name: `Payments in ${pays}` }).getByRole("listitem").filter({ hasText: code });
+  await expect(payment).toContainText("$50.00");
+  await expect(payment).toContainText("Franking credit $21.43");
   await expect(payment).toContainText("Declared, EODHD");
   const holding = page.getByRole("table", { name: "Income by holding" }).getByRole("row", { name: new RegExp(code) });
   await expect(holding).toContainText("4.00%");
   await expect(holding).toContainText("5.71%");
   await expect(holding).toContainText("5.00%");
-  await expect(page.getByRole("table", { name: "Income calendar" }).getByRole("row")).toHaveCount(14);
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -91,13 +95,13 @@ test("record dividends the ledger is missing with one button", async ({ page }) 
 
   await page.goto("/portfolio/income");
   const form = page.getByRole("form", { name: "Record dividends" });
-  await expect(form.getByRole("checkbox", { name: new RegExp(`${code}: AUD 50\\.00`) })).toBeChecked();
-  await form.getByRole("checkbox", { name: new RegExp(`${code}: AUD 20\\.00`) }).uncheck();
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 50\\.00`) })).toBeChecked();
+  await form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 20\\.00`) }).uncheck();
   const results = await (await axeBuilder(page)).include('section[aria-labelledby="missing-dividends"]').withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
-  await form.getByRole("button", { name: "Record the ticked dividends" }).click();
+  await form.getByRole("button", { name: "Add the ticked dividends" }).click();
   const done = page.getByRole("status").filter({ hasText: "recorded this week" });
   await expect(done).toBeInViewport();
-  await expect(form.getByText(`${code}: AUD 50.00`)).toHaveCount(0);
-  await expect(form.getByText(`${code}: AUD 20.00`)).toBeVisible();
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 50\\.00`) })).toHaveCount(0);
+  await expect(form.getByRole("checkbox", { name: new RegExp(`${code} ?AUD 20\\.00`) })).toBeVisible();
 });
