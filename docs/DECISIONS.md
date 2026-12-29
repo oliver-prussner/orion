@@ -815,7 +815,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-115).
 
 ## D-117 Prices take turns once there are more companies than calls
-- **Decision:** The 18 price calls each morning go to holdings first, every day, and then to the company longest without a new price, starting with those that have none. Having research only decides between equals. Companies pinned to "universe" stay last.
+- **Decision:** The 18 price calls each morning go to holdings first, every day, and then to the company longest without a new price, starting with those that have none. Having research only decides between equals. Companies pinned to "universe" stay last. A company the provider returned nothing for counts from the day it was last asked about, and a holding that has never had a price gives up its first place for a week.
 - **Why:** Researched companies used to come before watched and newly found ones every day. With more of them than calls, watched companies would never have been priced again, and the companies the morning search finds would have had no price to be valued at.
 - **Alternatives:** EODHD's paid plan (no spending yet, D-018); a second free source (FMP's terms forbid storing its data, D-092).
 - **Trade-offs:** With 40 companies, one ollie does not own is priced about every third day, and its score and alerts use that price. A search that finds many companies delays the others by a day.
