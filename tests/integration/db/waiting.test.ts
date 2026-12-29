@@ -6,6 +6,7 @@ import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { researchVersions } from "@/core/db/schema";
 import { pricesRepository } from "@/core/db/repositories/prices";
+import { setAsideDraftsRepository } from "@/core/db/repositories/set-aside-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { addDays, dateInTimeZone, plainDate, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
@@ -138,5 +139,26 @@ describe("loadWaiting", () => {
     expect(await draft("Made-up, with no word on changes.")).toMatchObject({ result: { warnings: expect.arrayContaining([expect.stringContaining("does not say what changed from version 3")]) } });
     const said = await draft("Made-up. This version adds a made-up customer.");
     expect(JSON.stringify(said)).not.toContain("does not say what changed");
+  });
+});
+
+describe("dismissed drafts (D-143)", () => {
+  it("are not asked about until something newer arrives, and nothing is deleted", async () => {
+    const id = (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGD", name: "Example EGD", type: "stock", currency: "AUD" }, ALICE, "test")).id;
+    await research("EGD");
+    await save("save_valuation_draft", { security: "ASX:EGD", inputs: { ...exampleValuationInputs, currency: "AUD" } });
+    await bearCase("EGD");
+    const own = async () => (await waiting()).work.find((w) => w.securityId === id);
+    const w = (await own())!;
+    const ids = [w.report!.versionId, w.valuation!.id, w.bearCase!.id];
+    const repo = setAsideDraftsRepository(db, ALICE);
+    await repo.setAside(id, ids);
+    expect(await own()).toBeUndefined();
+    expect((await waiting()).dismissed.map((d) => [d.securityId, new Set(d.draftIds)])).toEqual([[id, new Set(ids)]]);
+    await research("EGD", "A made-up newer report.");
+    expect(await own()).toMatchObject({ report: { summary: "A made-up newer report." }, valuation: null, bearCase: null });
+    await repo.bringBack(id, ids);
+    expect(await own()).toMatchObject({ valuation: { id: w.valuation!.id }, bearCase: { id: w.bearCase!.id } });
+    expect((await waiting()).dismissed).toEqual([]);
   });
 });

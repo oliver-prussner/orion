@@ -7,6 +7,7 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { setAsideDraftsRepository } from "@/core/db/repositories/set-aside-drafts";
 import type { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
 import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
@@ -16,6 +17,7 @@ import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/researc
 import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
 import { foundByOrion, isOpenIdea } from "@/core/research/new-companies";
+import { caseDismissed } from "@/core/research/waiting";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
@@ -109,15 +111,16 @@ async function Signals({ db, userId, today }: PartProps) {
 async function Found({ db, userId, today }: PartProps) {
   const now = new Date();
   const ideasRepo = ideasRepository(db, userId);
-  const [ideas, signals, newCompanies, { companies: finds }] = await Promise.all([
+  const [ideas, signals, newCompanies, setAside, { companies: finds }] = await Promise.all([
     ideasRepo.pipeline(),
     ideasRepo.signals(),
     loadNewCompanies(db, userId, now),
+    setAsideDraftsRepository(db, userId).all(),
     loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
   ]);
   const best = finds[0];
   const found = foundByOrion(signals, now);
-  const ready = newCompanies.filter((c) => c.next.who === "ollie");
+  const ready = newCompanies.filter((c) => c.next.who === "ollie" && !caseDismissed(c, setAside ?? new Map()));
   const ids = found.map((s) => s.securityId);
   const [securities, evidence, checks, quarters] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids), loadLatestQuarters(db, ids, today)]);
   return (

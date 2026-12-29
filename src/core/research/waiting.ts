@@ -5,6 +5,7 @@ import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/new
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { setAsideDraftsRepository } from "@/core/db/repositories/set-aside-drafts";
 import { statementDraftsRepository, type StatementDraftRow } from "@/core/db/repositories/statement-drafts";
 import { thesisDraftsRepository, type ThesisDraft } from "@/core/db/repositories/thesis-drafts";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
@@ -36,6 +37,19 @@ export interface Waiting {
   readonly claims: readonly WaitingClaimCheck[];
   /** News Claude thinks changes nothing. */
   readonly news: readonly NewsCheck[];
+  /** False while the database can't yet remember a dismissal. */
+  readonly canDismiss: boolean;
+  /** Companies whose drafts ollie dismissed (D-143). In no other list here, nor counted, until something newer arrives. */
+  readonly dismissed: readonly { readonly securityId: string; readonly draftIds: readonly string[] }[];
+}
+
+/** Every draft of a new company's case. */
+export const caseDraftIds = ({ draftIds: { statements, ...rest } }: NewCompany): string[] => [...statements, ...Object.values(rest).filter((id) => id !== null)];
+
+/** Its whole case was dismissed, with nothing newer since. */
+export function caseDismissed(company: NewCompany, setAside: { has(id: string): boolean }): boolean {
+  const ids = caseDraftIds(company);
+  return ids.length > 0 && ids.every((id) => setAside.has(id));
 }
 
 /** A note only shows, and can only be agreed to, while its company is on the re-research list. */
@@ -62,7 +76,7 @@ export async function loadWaiting(
   /** Already being read by the caller, to save reading them twice. */
   known: { readonly newCompanies?: Known<readonly NewCompany[]>; readonly reports?: Known<readonly ReportListItem[]> } = {},
 ): Promise<Waiting> {
-  const [newCompanies, reports, valuations, bearCases, statements, theses, scores, links, claims, news] = await Promise.all([
+  const [newCompanies, reports, valuations, bearCases, statements, theses, scores, links, claims, news, stored] = await Promise.all([
     known.newCompanies ?? loadNewCompanies(db, userId, now),
     known.reports ?? researchRepository(db, userId).listReports(),
     valuationDraftsRepository(db, userId).pending(),
@@ -73,27 +87,44 @@ export async function loadWaiting(
     linkDraftsRepository(db, userId).pending(),
     evidenceChecksRepository(db, userId).waitingClaimChecks(),
     waitingNews(db, userId, now),
+    setAsideDraftsRepository(db, userId).all(),
   ]);
-  const cases = newCompanies.filter((c) => c.next.who === "ollie");
+  const setAside = stored ?? new Map<string, string>();
+  const dismissed = new Map<string, string[]>();
+  const asked = (id: string) => {
+    const securityId = setAside.get(id);
+    if (securityId) dismissed.set(securityId, [...(dismissed.get(securityId) ?? []), id]);
+    return !securityId;
+  };
+  const ready = newCompanies.filter((c) => c.next.who === "ollie");
+  const cases = ready.filter((c) => !caseDismissed(c, setAside));
+  for (const c of ready) if (!cases.includes(c)) dismissed.set(c.securityId, caseDraftIds(c));
   // Until it is accepted as one case, a new company's research, valuation, bear case and scores are not asked for one by one:
   // Claude finishes them first. Accounts are, because the valuation is built on them.
   const inCase = new Set(newCompanies.filter((c) => c.next.step !== "decide").map((c) => c.securityId));
-  const caseStatements = new Set(cases.flatMap((c) => c.draftIds.statements));
+  const caseStatements = new Set(ready.flatMap((c) => c.draftIds.statements));
 
   const drafts = new Map(reports.flatMap((r) => {
     const found = newestDraft(r.versions);
-    return found ? [[r.security.id, { versionId: found.draft.id, summary: found.draft.summary, first: found.first, changes: changesSinceAccepted(r.versions, found.draft.versionNumber) }] as const] : [];
+    return found && !inCase.has(r.security.id) && asked(found.draft.id) ? [[r.security.id, { versionId: found.draft.id, summary: found.draft.summary, first: found.first, changes: changesSinceAccepted(r.versions, found.draft.versionNumber) }] as const] : [];
   }));
-  const ids = [...new Set([...drafts.keys(), ...valuations.map((v) => v.securityId), ...bearCases.keys()])].filter((id) => !inCase.has(id));
+  const values = new Map(valuations.filter((v) => !inCase.has(v.securityId) && asked(v.id)).map((v) => [v.securityId, v]));
+  const against = new Map([...bearCases].filter(([id, b]) => !inCase.has(id) && asked(b.id)));
+  const ids = [...new Set([...drafts.keys(), ...values.keys(), ...against.keys()])];
+  const lists = {
+    statements: statements.filter((s) => !caseStatements.has(s.id) && asked(s.id)),
+    scores: scores.filter((s) => !inCase.has(s.securityId) && asked(s.id)),
+  };
   return {
     cases,
-    work: ids.map((id) => ({ securityId: id, report: drafts.get(id) ?? null, valuation: valuations.find((v) => v.securityId === id) ?? null, bearCase: bearCases.get(id) ?? null })),
-    statements: statements.filter((s) => !caseStatements.has(s.id)),
+    work: ids.map((id) => ({ securityId: id, report: drafts.get(id) ?? null, valuation: values.get(id) ?? null, bearCase: against.get(id) ?? null })),
+    ...lists,
     theses,
-    scores: scores.filter((s) => !inCase.has(s.securityId)),
     links,
     claims,
     news,
+    canDismiss: stored !== null,
+    dismissed: [...dismissed].map(([securityId, draftIds]) => ({ securityId, draftIds })),
   };
 }
 
@@ -152,7 +183,7 @@ export const sentence = (parts: readonly string[]) => (parts.length > 3 ? `${par
 
 /** Codes for every company named in the lists, such as "ASX:CMM". */
 export async function waitingNames(db: PortfolioDatabase, w: Waiting): Promise<Map<string, { code: string; name: string }>> {
-  const ids = [...w.work, ...w.theses, ...w.scores, ...w.claims, ...w.links, ...w.news].map((x) => x.securityId);
+  const ids = [...w.work, ...w.theses, ...w.scores, ...w.claims, ...w.links, ...w.news, ...w.dismissed].map((x) => x.securityId);
   const found = await securityMasterRepository(db).findByIdsWithExchange([...new Set(ids)]);
   return new Map([...found].map(([id, s]) => [id, { code: `${s.exchangeCode}:${s.ticker}`, name: s.name }]));
 }

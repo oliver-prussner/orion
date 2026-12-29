@@ -39,10 +39,13 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
     await expect(page).toHaveURL(/\/research\/waiting$/);
 
     const card = page.getByRole("list", { name: "Company by company" }).getByRole("listitem").filter({ hasText: name });
-    // With more than a few companies waiting, each is folded to a row.
     const row = card.getByRole("heading", { name, exact: true });
     await expect(row).toBeVisible();
-    if (!(await card.getByRole("button", { name: "Accept all 5 as mine" }).isVisible())) await row.click();
+    // Both answers and what they need are in sight without opening the card.
+    await expect(card.getByRole("button", { name: "Accept all 5" })).toBeVisible();
+    await expect(card).toContainText("Case againstModerate");
+    await expect(card).toContainText("likely worth $17.31");
+    await card.getByText("Read it first").click();
     await expect(card).toContainText("Most likely$17.31");
     await expect(card).toContainText("The case against it (moderate)");
     await expect(card.getByRole("link", { name: "Report", exact: true })).toBeVisible();
@@ -57,7 +60,22 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
     expect(axe.violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await card.getByRole("button", { name: "Accept all 5 as mine" }).click();
+    // Dismissed with one press, taken back with another, and later from the list at the foot (D-143).
+    await card.getByRole("button", { name: `Dismiss ${name}` }).click();
+    const gone = card.getByText(`${name} dismissed.`);
+    await expect(gone).toBeInViewport();
+    await card.getByRole("button", { name: "Undo" }).click();
+    await expect(gone).toBeHidden();
+    await card.getByRole("button", { name: `Dismiss ${name}` }).click();
+    await expect(gone).toBeVisible();
+    await page.reload();
+    const dismissed = page.getByRole("list", { name: "Dismissed" }).getByRole("listitem").filter({ hasText: name });
+    await expect(dismissed).toBeVisible();
+    await expect(card).toHaveCount(0);
+    await dismissed.getByRole("button", { name: "Ask me again" }).click();
+    await expect(dismissed).toHaveCount(0);
+
+    await card.getByRole("button", { name: "Accept all 5" }).click();
     await expect(card.getByRole("paragraph").filter({ hasText: `${name}: accounts, report, valuation, case against it and score accepted.` }).last()).toBeInViewport();
     const links = page.getByRole("region", { name: "Links between companies" });
     await links.getByRole("button", { name: /^Add (it|all \d+)$/ }).click();
@@ -73,9 +91,10 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
       await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary, security: ref }) });
     }
     await page.reload();
-    const accept = card.getByRole("button", { name: "Accept as mine" });
+    const accept = card.getByRole("button", { name: "Accept", exact: true });
     await expect(row).toBeVisible();
-    if (!(await accept.isVisible())) await row.click();
+    await expect(accept).toBeVisible();
+    await card.getByText("Read it first").click();
     await card.getByText("What changed since the report you accepted").click();
     await expect(card).toContainText("Version 3: This version corrects a made-up price.");
     await expect(card).toContainText("Version 2: This version adds a made-up customer.");

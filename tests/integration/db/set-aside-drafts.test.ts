@@ -25,17 +25,22 @@ describe("setAsideDraftsRepository", () => {
     const repo = setAsideDraftsRepository(db, ALICE);
     await repo.setAside(company, [ONE, TWO, ONE]);
     await repo.setAside(company, [ONE]);
-    expect(await repo.ids()).toEqual(new Set([ONE, TWO]));
+    expect(await repo.all()).toEqual(new Map([[ONE, company], [TWO, company]]));
     await repo.bringBack(company, [ONE]);
-    expect(await repo.ids()).toEqual(new Set([TWO]));
+    expect(await repo.all()).toEqual(new Map([[TWO, company]]));
     const log = await client.query<{ action: string }>(`select action from audit_log where entity_type = 'set_aside_drafts' order by created_at`);
     expect(log.rows.map((r) => r.action)).toEqual(["create", "delete"]);
   });
 
   it("never reads or brings back another user's drafts", async () => {
     const bob = setAsideDraftsRepository(db, BOB);
-    expect(await bob.ids()).toEqual(new Set());
+    expect(await bob.all()).toEqual(new Map());
     await bob.bringBack(company, [TWO]);
-    expect(await setAsideDraftsRepository(db, ALICE).ids()).toEqual(new Set([TWO]));
+    expect(await setAsideDraftsRepository(db, ALICE).all()).toEqual(new Map([[TWO, company]]));
+  });
+
+  it("says it can't remember yet, rather than failing, on a database without the table", async () => {
+    await client.query("drop table set_aside_drafts");
+    expect(await setAsideDraftsRepository(db, ALICE).all()).toBeNull();
   });
 });

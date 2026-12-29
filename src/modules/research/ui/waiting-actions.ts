@@ -1,11 +1,14 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { linkDraftsRepository } from "@/core/db/repositories/link-drafts";
 import { RelationshipError } from "@/core/db/repositories/relationships";
+import { setAsideDraftsRepository } from "@/core/db/repositories/set-aside-drafts";
 import { dateInTimeZone } from "@/core/finance";
 import type { ApprovalResult } from "@/lib/ui/approval";
+import type { FormResult } from "@/lib/ui/result-form";
 import { acceptCase } from "../services/accept-case";
 import { refreshAfterQuality, refreshAfterStatements } from "../services/save-score-draft";
 
@@ -28,6 +31,35 @@ export async function acceptWorkAction(_prev: ApprovalResult, form: FormData): P
   if (problem) return { status: "error", message: problem };
   if (asked === 0 || saved < asked) return { status: "error", message: `${saved} of ${asked} saved. The rest was already decided or a newer version has arrived. Reload the page to see what is left.` };
   return { status: "done", message: "Saved." };
+}
+
+const DismissInput = z.object({ securityId: z.uuid(), draftId: z.array(z.uuid()).min(1).max(100) });
+
+async function changeDismissed(form: FormData, change: (repo: ReturnType<typeof setAsideDraftsRepository>, securityId: string, ids: readonly string[]) => Promise<void>, message: string): Promise<ApprovalResult> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const parsed = DismissInput.safeParse({ securityId: form.get("securityId"), draftId: form.getAll("draftId") });
+  if (!parsed.success) return RELOAD;
+  await change(setAsideDraftsRepository(ctx.db, ctx.user.id), parsed.data.securityId, parsed.data.draftId);
+  return { status: "done", message };
+}
+
+/** Stops asking about the drafts one card showed. They stay on the company's page (D-143). */
+export async function dismissWorkAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  return changeDismissed(form, (repo, securityId, ids) => repo.setAside(securityId, ids), "Dismissed.");
+}
+
+/** Asks about them again. */
+export async function bringBackWorkAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  return changeDismissed(form, (repo, securityId, ids) => repo.bringBack(securityId, ids), "Back on the list.");
+}
+
+/** The same from the Dismissed list, which then moves the company back up the screen. */
+export async function askAgainAction(_prev: FormResult, form: FormData): Promise<FormResult> {
+  const { status, message } = await bringBackWorkAction(RELOAD, form);
+  if (status !== "done") return { status: "error", message };
+  revalidatePath("/research/waiting");
+  return { status: "ok", message };
 }
 
 /** Records every proposed company link the card showed. One that no longer fits stays waiting, and the card says so. */

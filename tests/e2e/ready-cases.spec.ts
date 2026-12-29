@@ -43,13 +43,18 @@ test("a new company's whole case is read on one card and accepted with one butto
   await page.getByRole("list", { name: "New companies ready for you" }).getByRole("link").click();
   await expect(page).toHaveURL(/\/research\/waiting#ready-cases$/);
   const card = page.getByRole("list", { name: "New companies ready for you" }).getByRole("listitem").filter({ hasText: code });
+  // The answer's three facts are in sight, and the reading is one press away.
+  await expect(card).toContainText("Worth vs price+131%");
+  await expect(card).toContainText("Case againstModerate");
+  await expect(card.getByRole("button", { name: /^Dismiss / })).toBeVisible();
+  await card.getByText("Read it first").click();
   await expect(card).toContainText("Most likely$17.31");
   await expect(card).toContainText("Last price $7.50");
   await expect(card).toContainText("The case against it (moderate)");
   const axe = await (await axeBuilder(page)).include('ul[aria-labelledby="ready-cases"]').analyze();
   expect(axe.violations).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await card.getByRole("button", { name: "Accept it all as mine" }).click();
+  await card.getByRole("button", { name: "Accept it all" }).click();
   await expect(card).toContainText("Orion's verdict:");
   // The same card says what the price would have to do for it to be a pick.
   await expect(card).toContainText("one of Orion's picks");

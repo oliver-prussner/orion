@@ -1,21 +1,26 @@
 import { companyHref } from "@/lib/company-links";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
-import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalInput, type PlainDate } from "@/core/finance";
+import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
+import { dateInTimeZone, priceText, signedPercent, toDecimal, type CurrencyCode, type Decimal, type DecimalInput, type PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { verdictWords } from "@/core/research/opportunity-words";
 import { loadPickPrice, type CompanyPickPrice } from "@/core/research/pick-price";
+import type { ProposedScores } from "@/core/research/proposed-scores";
+import { caseDraftIds } from "@/core/research/waiting";
 import { scenarioValues, type ValuationInputs } from "@/core/valuation/inputs";
 import { shortDate } from "@/lib/ui/dates";
-import { Tag } from "@/lib/ui/kit";
+import { DismissButton, Dismissable } from "@/lib/ui/dismissable";
+import { Unfolds } from "@/lib/ui/kit";
 import { PickPriceLine } from "./pick-price-line";
 import { AcceptCaseForm } from "./ready-case-form";
+import { bringBackWorkAction, dismissWorkAction } from "./waiting-actions";
 
 const PART_LINK = "inline-flex min-h-11 items-center underline";
 export const BEAR_WORDS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence to judge" } as const;
@@ -26,16 +31,26 @@ function perShare(amount: DecimalInput, currency: CurrencyCode): string {
   return d.abs().lessThan(1) && !d.isZero() ? `${d.isNegative() ? "\u2212" : ""}${priceText(toDecimal(0), currency).replace("0.00", d.abs().toFixed(3))}` : priceText(d, currency);
 }
 
-interface Worth {
+export interface Worth {
   readonly bear: string;
   readonly base: string;
   readonly bull: string;
+  /** The likely value and its currency, to set against the price. */
+  readonly likely: Decimal;
+  readonly currency: CurrencyCode;
 }
+
+function worthOf(bear: DecimalInput, base: DecimalInput, bull: DecimalInput, currency: CurrencyCode): Worth {
+  return { bear: perShare(bear, currency), base: perShare(base, currency), bull: perShare(bull, currency), likely: toDecimal(base), currency };
+}
+
+/** What the valuation ollie already accepted says. */
+export const savedWorth = (v: LatestIntrinsicValue): Worth => worthOf(v.low, v.valuePerShare, v.high, v.currency);
 
 /** What a drafted valuation says one share is worth. */
 export function draftWorth(inputs: ValuationInputs): Worth {
   const { bear, base, bull } = scenarioValues(inputs);
-  return { bear: perShare(bear, inputs.currency), base: perShare(base, inputs.currency), bull: perShare(bull, inputs.currency) };
+  return worthOf(bear, base, bull, inputs.currency);
 }
 
 export const lastPrice = (close: StoredClose | undefined, today: PlainDate) => (close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null);
@@ -63,11 +78,41 @@ export function WorthPerShare({ value, price }: { value: Worth; price: string | 
   );
 }
 
+/**
+ * What a yes or no needs, without opening the card (D-143): how far the likely
+ * value is from the price, how strong the case against is, and the draft score.
+ */
+export function KeyFacts({ value, close, verdict, score }: { value: Worth | null; close: StoredClose | undefined; verdict: keyof typeof BEAR_WORDS | null; score: Decimal | null }) {
+  const price = close && toDecimal(close.close);
+  const gap = value && price?.greaterThan(0) && close?.currency === value.currency ? value.likely.dividedBy(price).minus(1) : null;
+  const facts = [
+    ["Worth vs price", gap ? <span className={`figure ${gap.isNegative() ? "text-negative" : "text-positive"}`}>{signedPercent(gap, 0)}</span> : "Not known"],
+    ["Case against", verdict ? { strong: "Strong", moderate: "Moderate", weak: "Weak", insufficient_evidence: "Unclear" }[verdict] : "None yet"],
+    ["Draft score", score ? <span className="figure">{score.toFixed(0)}</span> : "None yet"],
+  ] as const;
+  return (
+    <div className="w-full">
+      <dl className="grid grid-cols-3 gap-3">
+        {facts.map(([label, answer]) => (
+          <div key={label} className="flex flex-col justify-between">
+            <dt className="text-[0.8125rem] text-muted">{label}</dt>
+            <dd className="text-[1.0625rem] font-semibold">{answer}</dd>
+          </div>
+        ))}
+      </dl>
+      <p className="mt-2 text-[0.84375rem] text-muted">
+        {[close ? `Price ${perShare(close.close, close.currency)}` : "No price yet", value && `likely worth ${value.base}`, value && `bad case ${value.bear}`].filter(Boolean).join(" · ")}
+      </p>
+    </div>
+  );
+}
+
 interface CaseView {
   readonly company: NewCompany;
   readonly summary: string | null;
   readonly researchId: string | null;
   readonly value: Worth | null;
+  readonly close: StoredClose | undefined;
   readonly price: string | null;
   readonly bear: { id: string; verdict: keyof typeof BEAR_WORDS; summary: string } | null;
   readonly scores: string | null;
@@ -98,7 +143,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
   if (draft) {
     value = draftWorth(draft.inputs);
   } else if (saved) {
-    value = { bear: perShare(saved.low, saved.currency), base: perShare(saved.valuePerShare, saved.currency), bull: perShare(saved.high, saved.currency) };
+    value = savedWorth(saved);
   }
   const bear = bears.find((b) => (company.draftIds.bearCase ? b.id === company.draftIds.bearCase : b.status === "published")) ?? null;
   const outOf100 = (total: { toFixed(n: number): string } | null | undefined) => (total ? `${total.toFixed(1)} of 100` : "not enough evidence");
@@ -107,6 +152,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     summary,
     researchId,
     value,
+    close,
     price: lastPrice(close, today),
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
@@ -122,79 +168,112 @@ export function loadCases(db: PortfolioDatabase, userId: string, companies: read
   return Promise.all(companies.map((c) => loadCase(db, userId, c, now)));
 }
 
-/** New companies whose whole case is written: read it, accept it with one button, then see Orion's verdict (D-071). */
-export function ReadyCases({ cases }: { cases: readonly CaseView[] }) {
+/** New companies whose whole case is written: accept or dismiss each with one press, or read it first (D-071, D-143). */
+export function ReadyCases({ cases, scores, canDismiss }: { canDismiss: boolean; cases: readonly CaseView[]; scores: ReadonlyMap<string, ProposedScores> }) {
   return (
     <section aria-labelledby="ready-cases" className="min-w-0">
       <h2 id="ready-cases" className="text-lg font-semibold">
         New companies ready for you
       </h2>
-      <p className="mt-1 max-w-prose text-[0.9375rem] text-muted">
-        Orion found these and Claude wrote the case for each. Accept one and it becomes yours as written, and Orion gives its verdict. Nothing here buys anything.
-      </p>
-      <ul className="mt-3 flex flex-col gap-4 text-[0.9375rem]" aria-labelledby="ready-cases">
-        {cases.map(({ company: c, ...v }) => (
-          <li key={c.securityId} id={`case-${c.securityId}`} className="card scroll-mt-4 p-4">
-            {c.next.step === "review_drafts" && <Tag tone="attention">Waiting for you</Tag>}
-            <h3 className="mt-1.5 text-lg leading-snug font-semibold">
-              <Link href={companyHref(c.securityId)} className="tap">{c.name}</Link>
-              <span className="block text-[0.84375rem] font-normal text-muted">{c.security}</span>
-            </h3>
-            {v.scores && <p className="mt-2 font-semibold">{v.scores}</p>}
-            {v.pick && (
-              <div className="mt-1">
-                <PickPriceLine pick={v.pick} />
+      <p className="mt-1 max-w-prose text-[0.9375rem] text-muted">Orion found these and Claude wrote the case for each. Accept one and Orion gives its verdict.</p>
+      <ul className="mt-3 grid grid-cols-1 items-start gap-3 text-[0.9375rem] lg:grid-cols-2" aria-labelledby="ready-cases">
+        {cases.map((v) => {
+          const c = v.company;
+          const waits = c.next.step === "review_drafts";
+          const card = (
+            <div className="card flex flex-col items-start gap-2.5 p-4 *:max-w-full">
+              <div>
+                <h3 className="text-[1.0625rem] leading-snug font-semibold">
+                  <Link href={companyHref(c.securityId)} className="tap">
+                    {c.name}
+                  </Link>
+                </h3>
+                <p className="mt-0.5 text-[0.84375rem] text-muted">{c.security}</p>
               </div>
-            )}
-            {v.value && (
-              <div className="mt-3">
-                <WorthPerShare value={v.value} price={v.price} />
-              </div>
-            )}
-            {v.summary && <p className="mt-3 leading-relaxed">{v.summary}</p>}
-            {v.bear && (
-              <details className="mt-1">
-                <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[v.bear.verdict]})</summary>
-                <p className="leading-relaxed">{v.bear.summary}</p>
-              </details>
-            )}
-            <p className="mt-1 flex flex-wrap gap-x-5 font-medium">
-              {v.researchId && (
-                <Link href={`/research/${v.researchId}`} className={PART_LINK}>
-                  Report
-                </Link>
+              {v.scores && <p className="font-semibold">{v.scores}</p>}
+              {v.pick && <PickPriceLine pick={v.pick} />}
+              {waits ? (
+                <>
+                  <KeyFacts value={v.value} close={v.close} verdict={v.bear?.verdict ?? null} score={scores.get(c.securityId)?.opportunity?.total ?? null} />
+                  <div className="mt-1 flex flex-wrap items-center gap-3">
+                    <AcceptCaseForm securityId={c.securityId} label={c.security} drafts={{ ...c.draftIds }} />
+                    <DismissButton label={`Dismiss ${c.name}`} />
+                  </div>
+                </>
+              ) : (
+                <p>
+                  Accepted.{" "}
+                  <Link href={companyHref(c.securityId, "idea-pipeline")} className="font-semibold underline">
+                    Record what you decide
+                  </Link>{" "}
+                  to take it off this list.
+                </p>
               )}
-              <Link href={`/valuation?security=${c.securityId}${c.draftIds.valuation ? `&draft=${c.draftIds.valuation}` : ""}`} className={PART_LINK}>
-                Valuation
-              </Link>
-              {v.bear && (
-                <Link href={`/research/bear-case/${v.bear.id}`} className={PART_LINK}>
-                  Bear case
-                </Link>
+              <ReadFirst>
+                {v.value && (
+                  <div className="w-full">
+                    <WorthPerShare value={v.value} price={v.price} />
+                  </div>
+                )}
+                {v.summary && <p className="leading-relaxed">{v.summary}</p>}
+                {v.bear && (
+                  <div>
+                    <h4 className="font-semibold">The case against it ({BEAR_WORDS[v.bear.verdict]})</h4>
+                    <p className="mt-1 leading-relaxed">{v.bear.summary}</p>
+                  </div>
+                )}
+                <p className="flex flex-wrap gap-x-5 font-medium">
+                  {v.researchId && (
+                    <Link href={`/research/${v.researchId}`} className={PART_LINK}>
+                      Report
+                    </Link>
+                  )}
+                  <Link href={`/valuation?security=${c.securityId}${c.draftIds.valuation ? `&draft=${c.draftIds.valuation}` : ""}`} className={PART_LINK}>
+                    Valuation
+                  </Link>
+                  {v.bear && (
+                    <Link href={`/research/bear-case/${v.bear.id}`} className={PART_LINK}>
+                      Case against
+                    </Link>
+                  )}
+                  <Link href={companyHref(c.securityId, "scores")} className={PART_LINK}>
+                    Scores
+                  </Link>
+                  {c.draftIds.statements.length > 0 && (
+                    <Link href="/research/statements#drafts" className={PART_LINK}>
+                      Accounts from its report
+                    </Link>
+                  )}
+                </p>
+              </ReadFirst>
+            </div>
+          );
+          return (
+            <li key={c.securityId} id={`company-${c.securityId}`} className="scroll-mt-4">
+              {waits && canDismiss ? (
+                <Dismissable doneText={`${c.name} dismissed.`} action={dismissWorkAction} undo={bringBackWorkAction} fields={{ securityId: c.securityId, draftId: caseDraftIds(c) }}>
+                  {card}
+                </Dismissable>
+              ) : (
+                card
               )}
-              <Link href={companyHref(c.securityId, "scores")} className={PART_LINK}>
-                Scores
-              </Link>
-              {c.draftIds.statements.length > 0 && (
-                <Link href="/research/statements#drafts" className={PART_LINK}>
-                  Accounts from its report
-                </Link>
-              )}
-            </p>
-            {c.next.step === "review_drafts" ? (
-              <AcceptCaseForm securityId={c.securityId} label={c.security} drafts={{ ...c.draftIds }} />
-            ) : (
-              <p className="mt-2">
-                Accepted.{" "}
-                <Link href={companyHref(c.securityId, "idea-pipeline")} className="font-semibold underline">
-                  Record what you decide
-                </Link>{" "}
-                to take it off this list.
-              </p>
-            )}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </section>
+  );
+}
+
+/** Everything behind a card's yes or no, folded so the list stays quick to get through. */
+export function ReadFirst({ children }: { children: ReactNode }) {
+  return (
+    <details className="group/topic -mb-2.5 w-full">
+      <summary className="flex min-h-11 items-center gap-2 font-semibold">
+        Read it first
+        <Unfolds />
+      </summary>
+      <div className="flex flex-col items-start gap-2.5 pt-1 pb-3 *:max-w-full">{children}</div>
+    </details>
   );
 }
