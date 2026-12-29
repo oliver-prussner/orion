@@ -5,12 +5,12 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { COMPANY_TAX_RATE, dateInTimeZone, type Decimal, type IncomeView } from "@/core/finance";
 import { loadIncome, loadMissingDividends, recentlyRecordedDividends, type MissingDividend } from "@/core/portfolio";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { recordDividendsAction } from "./dividend-actions";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
+import { LoadingScreen } from "@/lib/ui/states";
 import { incomeMonths } from "../services/income-months";
 import { grouped, Notice } from "./exposure-table";
 import { IncomeMonths } from "./income-months";
@@ -26,7 +26,7 @@ export function IncomePage() {
       <PageTitle title="Dividends" back={{ href: "/portfolio", label: "Portfolio" }}>
         What your dividends paid, and what should come next.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["figure", 6]} />}>
         <IncomeContent />
       </Suspense>
     </section>

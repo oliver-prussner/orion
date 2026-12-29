@@ -8,6 +8,7 @@ import { orionExchange } from "@/core/research/universe";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
+import { LoadingScreen } from "@/lib/ui/states";
 import { loadMarketScan, MARKET_SCAN_DEFINITIONS, type MarketScanRow } from "../services/market-scan";
 import { spotFromMarketScanAction } from "./market-scan-actions";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
@@ -23,12 +24,7 @@ export function MarketScanPage({ searchParams }: { searchParams: Promise<Params>
         Your own rules over every US company. Passing is a reason to research one, not a reason to buy it.
       </PageTitle>
       <Suspense
-        fallback={
-          <div role="status" aria-label="Loading" className="flex flex-col gap-4">
-            <span className="waiting h-5 w-3/4" />
-            <span className="waiting h-72 w-full" />
-          </div>
-        }
+        fallback={<LoadingScreen parts={["form", "heading", "bars"]} className="flex flex-col gap-6" />}
       >
         <MarketScanContent searchParams={searchParams} />
       </Suspense>

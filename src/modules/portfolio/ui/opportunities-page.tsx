@@ -15,8 +15,8 @@ import { companyHref } from "@/lib/company-links";
 import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { returnMarks, type ReturnMarks } from "../services/return-scale";
 import { grouped, Notice } from "./exposure-table";
-import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 const TIERS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative" };
 const HEALTH: Record<Health, string> = { intact: "Intact", watch: "On watch", broken: "Broken" };
@@ -36,7 +36,7 @@ export function OpportunitiesPage() {
       <PageTitle title="Best use of new money" back={{ href: "/portfolio", label: "Portfolio" }}>
         What you own and what you watch, best first. If something you own sits below an idea with more to gain and no more to lose, holding it costs you the difference.
       </PageTitle>
-      <Suspense fallback={<PageLoading />}>
+      <Suspense fallback={<LoadingScreen parts={["bars", "bars"]} />}>
         <Content />
       </Suspense>
     </section>

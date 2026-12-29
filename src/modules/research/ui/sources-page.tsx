@@ -1,10 +1,11 @@
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
-import { PartsBar, ReadingSkeleton } from "./reading";
+import { PartsBar } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { MIN_FOR_RATE, sourceTrackRecord, type PublisherRecord } from "@/core/research/source-track-record";
+import { LoadingScreen } from "@/lib/ui/states";
 import { percent } from "../services/predictions";
 
 /** Source track record (spec §18): which publishers and commentators proved right. */
@@ -15,11 +16,7 @@ export function SourcesPage() {
         Which publishers proved right. A rate shows once {MIN_FOR_RATE} of their forecasts have settled.
       </PageTitle>
       <Suspense
-        fallback={
-          <div className="mt-5">
-            <ReadingSkeleton />
-          </div>
-        }
+        fallback={<LoadingScreen parts={["heading", "bars", 6]} className="mt-5 flex flex-col gap-6" />}
       >
         <SourcesContent />
       </Suspense>

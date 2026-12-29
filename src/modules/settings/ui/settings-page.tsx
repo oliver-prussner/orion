@@ -29,7 +29,7 @@ export function SettingsPage({ searchParams, ...slots }: { searchParams: SearchP
   return (
     <section className="page">
       <PageTitle title={settingsModule.label} back={{ href: "/more", label: "More" }} />
-      <Suspense fallback={<LoadingScreen lists={[3, 2]} />}>
+      <Suspense fallback={<LoadingScreen parts={[3, 2]} />}>
         <Content searchParams={searchParams} {...slots} />
       </Suspense>
     </section>

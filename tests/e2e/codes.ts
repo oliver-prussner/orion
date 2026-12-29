@@ -11,6 +11,8 @@ export const CODE_PREFIXES: Readonly<Record<string, string>> = {
   "MD": "income.spec.ts",
   "CG": "capital-gains.spec.ts",
   "CP": "comparisons.spec.ts",
+  "KA": "comparisons.spec.ts",
+  "KB": "comparisons.spec.ts",
   "B": "bear-case.spec.ts",
   "C": "automations.spec.ts",
   "D": "statements.spec.ts",

@@ -19,7 +19,7 @@ export function BriefingPage() {
   return (
     <section className="page">
       <PageTitle title="Weekly briefing" back={{ href: "/more", label: "More" }} />
-      <Suspense fallback={<LoadingScreen lists={[2, 5, 4]} />}>
+      <Suspense fallback={<LoadingScreen parts={[2, 5, 4]} />}>
         <Content />
       </Suspense>
     </section>

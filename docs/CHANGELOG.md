@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 While a screen loads it shows the shape it is about to have (`LoadingScreen` takes the pieces by name), in place of plain blocks or the word "Loading", so nothing jumps when the figures arrive. A comparison shows each company with the areas it leads as blocks, and the best figure of each row sits on its own wash.
 - 2026-12-29 US companies Orion finds itself get their annual accounts from SEC the next morning, before anyone researches them (`includeIdeas` in `sync-statements`). ASX and FinancialFilings are unchanged, so no credits are spent on ideas.
 - 2026-12-29 Orion says what to wait for: a company's Scores and, when there are no picks, the Today screen show the share price at which it would become one of Orion's picks if nothing else changed, or that a lower price alone would not do it (`core/research/pick-price.ts`).
 - 2026-12-29 Movement between screens (D-074): the name of the row you tap slides to the title it opens (`Glide`, and `opens` on `LinkRow`), the line under a tab slides to the next one, every bar and column draws itself in, and the marker over a debate follows your finger. The browser does the moving now, so GSAP is gone and each screen loads about 71 KB less JavaScript.

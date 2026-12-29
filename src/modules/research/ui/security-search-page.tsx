@@ -1,11 +1,11 @@
 import { companyHref } from "@/lib/company-links";
 import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
-import { ReadingSkeleton } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { addSecurityAction } from "./search-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
@@ -17,7 +17,7 @@ export function SecuritySearchPage({ searchParams }: { searchParams: SearchParam
       <PageTitle back={{ href: "/research", label: "Companies" }} title="Find a company">
         Every ASX and US listing Orion knows, by code or company name.
       </PageTitle>
-      <Suspense fallback={<div className="mt-5"><ReadingSkeleton /></div>}>
+      <Suspense fallback={<LoadingScreen parts={["form"]} className="mt-5" />}>
         <SearchContent searchParams={searchParams} />
       </Suspense>
     </section>

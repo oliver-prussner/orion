@@ -23,6 +23,7 @@ import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/s
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { saveAllScoreDraftsAction } from "./score-actions";
 import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/news-checks";
+import { LoadingScreen } from "@/lib/ui/states";
 import { NewsCheckNote } from "./news-checks";
 import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 
@@ -39,7 +40,7 @@ export function ResearchPage() {
           Search
         </button>
       </form>
-      <Suspense fallback={<p className="mt-6 text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<LoadingScreen parts={[10]} className="mt-6" />}>
         <ResearchContent />
       </Suspense>
       <div className="mt-6">

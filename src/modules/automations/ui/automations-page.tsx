@@ -35,7 +35,7 @@ export function AutomationsPage({ searchParams }: { searchParams: SearchParams }
   return (
     <section className="page">
       <PageTitle title="Alerts" back={{ href: "/more", label: "More" }} />
-      <Suspense fallback={<LoadingScreen lists={[3, 4]} />}>
+      <Suspense fallback={<LoadingScreen parts={[3, 4]} />}>
         <Content searchParams={searchParams} />
       </Suspense>
     </section>

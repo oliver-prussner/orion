@@ -11,6 +11,7 @@ import { loadPortfolioRules, loadPortfolioStress, loadStressContext, portfolioCh
 import { currentThesisStates } from "@/core/theses/current";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, HeroValue, LinkRow, List, PageTitle, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
+import { LoadingScreen } from "@/lib/ui/states";
 import { portfolioModule } from "../index";
 import { ownedHoldings, type Owned } from "../services/owned";
 import { grouped, Notice } from "./exposure-table";
@@ -27,20 +28,10 @@ export function PortfolioPage() {
           </Link>
         }
       />
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<LoadingScreen parts={["figure", "share", 8]} className="mt-5 flex flex-col gap-7" />}>
         <PortfolioContent />
       </Suspense>
     </section>
-  );
-}
-
-function Loading() {
-  return (
-    <div className="mt-5 flex flex-col gap-5">
-      <p className="sr-only">Loading…</p>
-      <div aria-hidden className="h-36 waiting" />
-      <div aria-hidden className="h-64 waiting" />
-    </div>
   );
 }
 

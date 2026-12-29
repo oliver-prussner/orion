@@ -24,6 +24,7 @@ import { buyBelowView, groupByBuyPrice, orderRows, parseWatchlistSort, splitRout
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { LoadingScreen } from "@/lib/ui/states";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
@@ -33,7 +34,7 @@ export function WatchlistsPage({ searchParams }: { searchParams: SearchParams })
       <PageTitle title="Watchlist" action={<a href="#add-company" className="btn-primary">Add</a>}>
         Companies you follow, closest to your buy price first.
       </PageTitle>
-      <Suspense fallback={<p className="mt-5 text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<LoadingScreen parts={["pills", 8]} className="mt-5 flex flex-col gap-6" />}>
         <WatchlistsContent searchParams={searchParams} />
       </Suspense>
     </section>
