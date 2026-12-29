@@ -82,3 +82,21 @@ describe("checkStatement: income statement and cash flow", () => {
     expect(result.errors).toHaveLength(2);
   });
 });
+
+describe("checkStatement: share counts", () => {
+  const income = (shares: string, unit: string): CheckedStatement => ({
+    type: "income",
+    fiscalPeriod: "FY2026",
+    unit: toDecimal(unit),
+    lines: [line("revenue", "100"), line("net_income", "10"), line("diluted_shares", shares)],
+  });
+
+  it("accepts a count in the file's unit (104652.29 thousand = 104.7 million shares)", () => {
+    expect(checkStatement(income("104652.29", "1000")).errors).toEqual([]);
+    expect(checkStatement(income("25070000000", "1")).errors).toEqual([]); // whole shares, whole dollars
+  });
+
+  it("refuses whole shares in a file in thousands (104,652,290 x 1000 = 104.7 billion)", () => {
+    expect(checkStatement(income("104652290", "1000")).errors[0]).toContain("not in the file's unit");
+  });
+});

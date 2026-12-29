@@ -26,14 +26,14 @@ const statements = [
   ...fy(
     "FY2025",
     "2025-06-30",
-    { revenue: "100", cost_of_revenue: "60", operating_income: "20", interest_expense: "2", pretax_income: "18", income_tax: "4.5", net_income: "13.5", diluted_shares: "50000000" },
+    { revenue: "100", cost_of_revenue: "60", operating_income: "20", interest_expense: "2", pretax_income: "18", income_tax: "4.5", net_income: "13.5", diluted_shares: "50" },
     { cash: "10", current_assets: "40", current_liabilities: "25", current_debt: "5", long_term_debt: "45", shareholders_equity: "100" },
     { operating_cash_flow: "25", depreciation_amortization: "5", capital_expenditure: "8", dividends_paid: "6" },
   ),
   ...fy(
     "FY2026",
     "2026-06-30",
-    { revenue: "120", cost_of_revenue: "70", operating_income: "30", interest_expense: "3", pretax_income: "27", income_tax: "6.75", net_income: "20.25", diluted_shares: "50000000" },
+    { revenue: "120", cost_of_revenue: "70", operating_income: "30", interest_expense: "3", pretax_income: "27", income_tax: "6.75", net_income: "20.25", diluted_shares: "50" },
     { cash: "20", current_assets: "50", current_liabilities: "30", current_debt: "5", long_term_debt: "55", shareholders_equity: "110" },
     { operating_cash_flow: "33", depreciation_amortization: "6", capital_expenditure: "9", dividends_paid: "8" },
   ),
@@ -45,7 +45,7 @@ const get = (metric: string, end: string) => ratios.find((r) => r.metric === met
 const v = (metric: string, dp = 10) => get(metric, "2026-06-30").value!.toFixed(dp);
 
 describe("mergeStatements", () => {
-  it("joins the three statements per period, scales money by the unit and leaves share counts alone", () => {
+  it("joins the three statements per period, scales money and share counts by the unit", () => {
     expect(periods.map((p) => p.fiscalPeriod)).toEqual(["FY2025", "FY2026"]);
     expect(periods[1]!.lines.revenue!.toFixed()).toBe("120000000");
     expect(periods[1]!.lines.diluted_shares!.toFixed()).toBe("50000000");

@@ -58,7 +58,8 @@ export function workedOutOperatingIncome(lines: ReportedPeriod["lines"]): Decima
 
 /**
  * Merges statements into one record per period (same period end and length),
- * oldest first. Share counts are not scaled by the unit. Fails loudly when the
+ * oldest first. Share counts are in the statement's unit like every other line
+ * (thousands of shares in a report in thousands). Fails loudly when the
  * statements of one period disagree on currency. Operating income is worked out
  * where the report does not print it and the lines for it are there. Payments
  * for software, mines and other lasting assets that were stored only as printed
@@ -80,8 +81,7 @@ export function mergeStatements(statements: readonly StatementInput[]): Reported
         }
         continue;
       }
-      const code = li.code as StandardLineCode;
-      period.lines[code] = code === "diluted_shares" ? li.value : li.value.times(s.unit);
+      period.lines[li.code as StandardLineCode] = li.value.times(s.unit);
     }
     byKey.set(key, period);
   }
