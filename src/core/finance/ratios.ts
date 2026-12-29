@@ -290,7 +290,7 @@ const RATIOS: readonly (RatioDefinition & { readonly compute: (c: Context) => Ou
     const eq = line(p, "shareholders_equity");
     return eq.greaterThan(0) ? debt(p).dividedBy(eq) : `Shareholders' equity is not positive in ${p.fiscalPeriod}.`;
   } },
-  { code: "interest_cover", label: "Interest cover", measure: "multiple", definition: "Operating income / interest expense.", compute: ({ current: p }) =>
+  { code: "interest_cover", label: "Interest cover", measure: "multiple", definition: "Operating income / interest expense. For US companies that give no interest expense, the interest they paid in cash.", compute: ({ current: p }) =>
     divide(line(p, "operating_income"), line(p, "interest_expense"), "Interest expense") },
   { code: "current_ratio", label: "Current ratio", measure: "multiple", definition: "Current assets / current liabilities.", compute: ({ current: p }) =>
     divide(line(p, "current_assets"), line(p, "current_liabilities"), "Current liabilities") },

@@ -706,3 +706,19 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep it out (no figure in the years it matters most); take write-downs out of profit and returns too (hides money that was wasted).
 - **Trade-offs:** Write-downs still show a price paid too high; the capital allocation judgement is where that counts. US accounts from the SEC do not get this line, because their depreciation total can already include it. Saved scores move at the next daily refresh.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).
+
+## D-102 One kind of long-term debt counts when a US company gives no whole
+- **Decision:** When a US company's yearly accounts have no SEC tag for long-term debt as a whole, but exactly one tag for a kind of it (convertible notes, senior notes, a line of credit and so on), that is its long-term debt. With two or more kinds, or a figure larger than everything due after a year, it stays missing. Tags for the whole always win.
+- **Why:** Of 2,850 US companies with sales over US$100 million in 2025, 118 give their long-term debt only this way. Their debt was missing or, for those that also give debt due within a year, too low, which makes a company look safer than it is.
+- **How it was checked:** 97 companies give the whole and one kind. The two agree within 5% for 67; the kind is lower for 26 and higher for 4. Where the kind is lower the company has other debt and a tag for the whole, which wins.
+- **Alternatives:** Add up several kinds (too high for 10 of the 25 companies where it can be checked, because kinds overlap); leave them all missing.
+- **Trade-offs:** A few companies with other, untagged debt will still read too low. The search (D-080) keeps to tags for the whole and says when debt was not found.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081).
+
+## D-103 Interest paid in cash stands in when a US company gives no interest expense
+- **Decision:** When a US company's yearly accounts have no interest expense (the SEC tag `InterestAndDebtExpense` now counts as one), Orion stores the interest the company says it paid in cash that year, with a label that says so. An interest expense always wins.
+- **Why:** 1,748 of 2,850 US companies with sales over US$100 million give no interest expense under the tags Orion reads for 2025, often because they print only a net figure. Without it there is no interest cover, one of the financial strength measures in the quality score. Interest paid reaches about 1,270 of them.
+- **How it was checked:** 948 companies give both. The two are within 25% for 738. What the score needs is whether profit covers interest comfortably: both figures put 560 of 591 profitable companies on the same side of 5 times.
+- **Alternatives:** The net figure (includes interest earned, so it hides what is owed); narrower tags such as `InterestExpenseOther` (under half the true figure for 22 of 35).
+- **Trade-offs:** Payments can fall in a different year from the cost, and notes that pay interest in shares or at the end show too little. In the first year of a large loan the cover can read too high.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081).

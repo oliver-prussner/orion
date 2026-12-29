@@ -4,6 +4,8 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Today, Companies and Discover work out the draft scores of all new finds together (`loadProposedScoresOf`, `readOpportunities`) instead of one company at a time. With 20 finds and a database slowed by 20 ms a read, each screen went from about 4.4 seconds to under 0.8.
+- 2026-12-29 US accounts: when a company gives no interest expense, the interest it paid in cash stands in, labelled as such (D-103). It gives interest cover for about 1,270 more of the 2,850 larger US companies.
+- 2026-12-29 US accounts: long-term debt given only as one kind, such as convertible notes, is now read (D-102). 118 of 2,850 larger US companies report it only that way. US accounts are read again at the next morning run.
 - 2026-12-29 Today shows the best new finds under Orion's picks, with their draft scores, and Discover says how many companies Claude researched; both had said nothing was found. A company ollie neither owns nor watches can be put on a watchlist from its own page (`watch-form.tsx`).
 - 2026-12-29 EBITDA adds back write-downs of assets, so net debt to EBITDA has a figure in a year of heavy write-downs (D-101).
 - 2026-12-29 A valuation whose worst case is below zero now gets expected returns and a full opportunity score, counting such a share as worth nothing (D-100).
