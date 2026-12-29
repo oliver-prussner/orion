@@ -90,6 +90,7 @@ export function linkPhrase(followed: string, via: string, related: string): stri
 
 const FLAG_ADVICE: Record<FlaggedFiling["flag"] & string, string> = {
   class_action: "A class action claims the company wronged its shareholders, customers or staff; anyone can file one and it takes years. Read what is claimed, how large it could be and whether insurance covers it.",
+  insider_sale: "Insiders sell for many reasons (tax, spreading their money). Read how much they sold, how much they keep, and whether they promise not to sell more for a while.",
   auditor_change: "Auditors change for ordinary reasons (rotation, cost), but a resignation or a disagreement can point to problems in the accounts; read why.",
   late_report: "A report that will be late can mean accounting problems or a funding issue; check the reason given and the new date.",
   restatement: "Past financial statements can no longer be relied on; figures in research and valuations may need correcting.",
@@ -224,9 +225,12 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
     for (const securityId of f.securityIds) {
       const source = f.source === "sec-edgar" ? "SEC EDGAR" : "ASX announcement";
       if (f.flag) {
+        // The company's own word and the directors' notices tell one story: one alert a month.
+        const key = f.flag === "insider_sale" ? `director-selling:${securityId}:${f.occurredOn.slice(0, 7)}` : `filing:${f.eventId}:${securityId}`;
+        if (out.some((x) => x.key === key)) continue;
         out.push({
           signal: "filing_red_flag",
-          key: `filing:${f.eventId}:${securityId}`,
+          key,
           securityId,
           materiality: "material",
           title: `${t(securityId)}: ${FILING_FLAG_LABELS[f.flag]}`,

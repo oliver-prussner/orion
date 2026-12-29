@@ -877,3 +877,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep the page for every newer report (ten were waiting on 29 December); accept them automatically (breaks D-035, drafts only).
 - **Trade-offs:** Easier to accept without reading. The card shows the summary and the changes first, links the report, and an accepted version stays in the history. The page is still there for changing the text or the review date.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-126 An announced sale by founders or directors is a warning, read from its title
+- **Decision:** When an ASX company announces that its founders, directors or executives sold shares, Orion raises the `director_selling` warning and an alert from the title alone. It is the same story as the directors' own Appendix 3Y notices, so there is one signal and one alert a month for both. Titles about sale facilities, small parcels, takeovers, employee plans or purchases are left out.
+- **Why:** Pro Medicus announced on 23 December 2026 that its two founders each sold 755,000 shares. Orion stored the announcement but raised nothing. Its rule reads only the directors' notices, and one of those could not be read. The largest sales are the ones most often announced and most often done as block trades, which the notice reader leaves alone.
+- **Alternatives:** Read the announcement itself (6 of 500 free credits each, none left until January); wait for the notices.
+- **Trade-offs:** A title gives no value, so a small sale that a company chose to announce also counts. The study behind the signal covers directors' trades in large Australian companies (`signal-effects.ts`).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

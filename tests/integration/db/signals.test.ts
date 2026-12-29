@@ -134,9 +134,9 @@ describe("signals", () => {
     expect(signals.find((s) => s.kind === "insider_buying")?.summary).toContain("US$ 50,000");
   });
 
-  it("records one class action warning for an ASX company, even when the source lists it twice", async () => {
+  it("records one class action and one insider sale warning for an ASX company, even when the source lists each twice", async () => {
     const asx = (id: string, title: string) => ({ id, kind: "announcement", title, source: "financial-filings", occurredOn: plainDate("2026-12-18"), retrievedAt: new Date("2026-12-18T10:00:00Z"), details: {}, securities: [{ id: ids.SGA! }] });
-    const rows = [asx("c1", "Made-up Limited: Class Action"), asx("c2", "Class Action"), asx("c3", "Class action settlement")];
+    const rows = [asx("c1", "Made-up Limited: Class Action"), asx("c2", "Class Action"), asx("c3", "Class action settlement"), asx("c4", "Sale of shares by founders"), asx("c5", "Director share sale")];
     const handler = scanSignalsHandler({
       users: async () => [BOB],
       valuationsFor: (u) => valuationsRepository(db, u),
@@ -144,10 +144,10 @@ describe("signals", () => {
       prices: { latestCloses: async () => new Map() },
       eventsFor: () => ({ between: async () => rows as never }),
     });
-    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 1, opened: 0 });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 2, opened: 0 });
     expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
-    const found = (await ideasRepository(db, BOB).signals(ids.SGA!)).filter((s) => s.kind === "class_action");
-    expect(found.map((s) => [s.direction, s.reference])).toEqual([["warning", "class-action:2026-12"]]);
+    const found = (await ideasRepository(db, BOB).signals(ids.SGA!)).filter((s) => s.kind === "class_action" || s.kind === "director_selling");
+    expect(found.map((s) => [s.direction, s.reference]).sort()).toEqual([["warning", "class-action:2026-12"], ["warning", "director-selling:2026-12"]]);
   });
 
   it("records one signal when results filed twice met one strong reaction", async () => {

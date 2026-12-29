@@ -5,14 +5,14 @@ import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 /**
  * Filing red flags (ollie's early-signal list, 2026-12-25): an auditor change,
  * a report that will be late, past accounts no longer reliable, a class action
- * announced to the ASX, and news filed
+ * announced to the ASX, founders or directors selling shares, and news filed
  * when fewest people are watching (after the close on a Friday, at a weekend,
  * or the evening before Christmas or New Year). Pure: reads stored events only.
  * A flag is a reason to look, never a verdict: auditors change for ordinary
  * reasons, and late notices are sometimes filed and then met.
  */
 
-export type FilingFlag = "auditor_change" | "late_report" | "restatement" | "class_action";
+export type FilingFlag = "auditor_change" | "late_report" | "restatement" | "class_action" | "insider_sale";
 export type FilingTiming = "friday_evening" | "weekend" | "holiday_eve";
 
 export const FILING_FLAG_LABELS: Record<FilingFlag, string> = {
@@ -20,6 +20,7 @@ export const FILING_FLAG_LABELS: Record<FilingFlag, string> = {
   late_report: "report will be late",
   restatement: "past accounts no longer reliable",
   class_action: "class action",
+  insider_sale: "founders or directors sold shares",
 };
 
 export const TIMING_LABELS: Record<FilingTiming, string> = {
@@ -37,6 +38,17 @@ const ASX_LATE = /\b(late|delay(ed)?( in)?( the)?) (lodgement|lodging|filing)\b|
 const ASX_CLASS_ACTION = /\bclass action\b/i;
 const CLASS_ACTION_LATER = /\b(settle\w*|dismiss\w*|discontinu\w*|judge?ment|approv\w*|updat\w*|appeal\w*|won|win|wins|success\w*|resol\w*|withdraw\w*|conclu\w*|outcome|decision|insurance)\b/i;
 
+/**
+ * A company telling the ASX that its own founders, directors or executives sold
+ * shares (D-126). Sales large enough for an announcement are usually block
+ * trades, which the director's notice may not describe plainly enough to read.
+ */
+const INSIDER = String.raw`(?:(?:co-?)?founders?|directors?|chair(?:man|woman|person)?|ceo|cfo|executives?|management)(?:'s?|s')?`;
+const SOLD = String.raw`(?:sell-?\s?down|(?:sale|disposal) of (?:[\w.,]+ ){0,4}(?:shares|securities|shareholding|holding|stake)|share sale|(?:sells?|sold|selling) (?:[\w.,%]+ ){0,4}(?:shares|securities|shareholding|holding|stake))`;
+const ASX_INSIDER_SALE = new RegExp(String.raw`\b${INSIDER}\b.*\b${SOLD}\b|\b${SOLD}\b.*\b${INSIDER}\b`, "i");
+/** Sales by the company, for holders of small parcels, or only spoken of. */
+const NOT_INSIDER_SALE = /\b(facility|unmarketable|small parcels?|recommend\w*|offer|takeover|scheme|escrow|lock-?up|no|not|denies|business|assets?|subsidiary|employee|plan|purchas\w*|bought|buys?)\b/i;
+
 /** Which red flag a stored event is, if any: SEC form and 8-K items, or an ASX announcement title. */
 export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" | "source">): FilingFlag | null {
   const form = typeof e.details.form === "string" ? e.details.form.toUpperCase().replace(/\/A$/, "") : "";
@@ -48,6 +60,10 @@ export function filingRedFlag(e: Pick<OrionEvent, "kind" | "title" | "details" |
     if (ASX_AUDITOR.test(e.title)) return "auditor_change";
     if (ASX_LATE.test(e.title)) return "late_report";
     if (ASX_CLASS_ACTION.test(e.title) && !CLASS_ACTION_LATER.test(e.title)) return "class_action";
+  }
+  // The feed files these under directors' dealings or under capital, so either kind counts.
+  if (e.kind === "announcement" || e.kind === "insider_trade") {
+    if (e.source !== "sec-edgar" && ASX_INSIDER_SALE.test(e.title) && !NOT_INSIDER_SALE.test(e.title)) return "insider_sale";
   }
   return null;
 }

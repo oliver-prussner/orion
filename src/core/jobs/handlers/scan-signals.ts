@@ -1,6 +1,6 @@
 import { addDays, mergeStatements, plainDate, quarterTrends, quarterTurn, type PlainDate, type StatementInput } from "@/core/finance";
 import type { EventsRepository, OrionEvent } from "@/core/db/repositories/events";
-import { filingRedFlag, isNewToOrion } from "@/core/automations/filing-flags";
+import { type FilingFlag, filingRedFlag, isNewToOrion } from "@/core/automations/filing-flags";
 import type { ScoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
@@ -173,6 +173,12 @@ function newStake(e: OrionEvent): Signal | null {
   return substantialHolderSignal({ holder: s.holder, noticeOn: e.occurredOn, beforePercent: "0", afterPercent: s.percent, notice: "Schedule 13D" });
 }
 
+/** One class action or insider sale a month per company: the source can list an announcement twice, and the directors' own notices follow it. */
+function flagReference(flag: FilingFlag, e: OrionEvent): string {
+  const month = e.occurredOn.slice(0, 7);
+  return flag === "class_action" ? `class-action:${month}` : flag === "insider_sale" ? `director-selling:${month}` : `event:${e.id}`;
+}
+
 /** Signals in the last weeks' stored filings: insider purchases (SEC) and red flags (SEC and ASX). */
 async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
   const out: { securityId: string; signal: Signal; reference: string }[] = [];
@@ -216,9 +222,8 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
     if (stake && recent) for (const s of e.securities) out.push({ securityId: s.id, signal: stake, reference: `event:${e.id}` });
     // An amended filing repeats old news.
     const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
-    // One class action signal a month per company: the source can list the same announcement twice.
     const flag = amended || !recent ? null : filingRedFlag(e);
-    if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: flag === "class_action" ? `class-action:${e.occurredOn.slice(0, 7)}` : `event:${e.id}` });
+    if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: flagReference(flag, e) });
   }
   for (const [securityId, buys] of purchases) {
     const signal = insiderBuyingSignal(buys, day);
