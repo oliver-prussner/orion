@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 FDA recalls are read 45 days back, not 14 (`sync-public-records.ts`): openFDA runs weeks behind over holidays (newest report on 29 Dec was dated 9 Dec), so the daily job had read none since it started. Each recall is still stored and signalled once.
 - 2026-12-29 Orion says when it has stopped reading ASX announcements because the free credits ran out, and since when (D-127).
 - 2026-12-29 Director forms titled "Appendix 3Y" are read as routine like the other director forms, so they no longer mark research as out of date.
 - 2026-12-29 Orion warns when an ASX company announces that its founders or directors sold shares, such as Pro Medicus on 23 December (D-126).
