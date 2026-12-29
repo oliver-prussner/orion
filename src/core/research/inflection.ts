@@ -1,4 +1,4 @@
-import { freeCashFlow, toDecimal, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
+import { freeCashFlow, looksLikeSplit, toDecimal, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
 
 /**
  * Inflection screen (issue #203): flags businesses that are turning up, as
@@ -102,7 +102,8 @@ export function inflectionCompany(cik: string, periods: readonly ReportedPeriod[
   }
   const s1 = prior.lines.diluted_shares;
   const s2 = latest.lines.diluted_shares;
-  if (s1 && s2 && s1.greaterThan(0)) {
+  // A consolidation of shares is not a buyback (D-130).
+  if (s1 && s2 && s1.greaterThan(0) && !looksLikeSplit(prior, latest)) {
     measured.push("share_count_falling");
     const change = s2.dividedBy(s1).minus(1);
     if (change.lessThanOrEqualTo(SHARE_FALL.negated())) {

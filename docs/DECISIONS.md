@@ -905,3 +905,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Delete old drafts (loses the history); let Claude withdraw reports too (their status has no "set aside", and a newer version already takes over).
 - **Trade-offs:** Two different valuations of one company can't wait side by side. A draft taken back stays in the database and the audit log.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-130 A split is not dilution, and a consolidation is not a buyback
+- **Decision:** When a company's yearly share count rises by half or more, or falls by a third or more, and shareholders' equity did not move by at least a quarter of what that would suggest (after the year's own profit), Orion treats it as a split or consolidation (`looksLikeSplit`). Growth per share and share count growth then start with the year of the split. The cheap-company search leaves its new-shares figure unknown, and the turnaround check does not count falling shares. When equity is missing or negative the count is used as reported.
+- **Why:** SEC accounts restate only the years in the newest report. NVIDIA's stored count goes from 2,535 million in FY2022 to 25,070 million in FY2023, so its earnings per share were compared across a ten for one split. A one for ten consolidation, common at failing companies, passed as shares being bought back.
+- **Alternatives:** Adjust the old counts by a guessed ratio (a wrong guess is worse than a shorter history, as in D-118); read splits from the price source (they are read only for traded or flagged companies).
+- **Trade-offs:** Growth is measured over fewer years after a split. Splits smaller than three for two are not seen. The results of earlier backtests were measured without this rule. Saved scores keep the figures they were made with.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

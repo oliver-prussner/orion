@@ -3,6 +3,7 @@ import { freeCashFlow } from "../cash-flow";
 import { daysBetween, type PlainDate } from "../dates";
 import { toDecimal, type Decimal } from "../decimal";
 import { cagr, computeRatios, type ReportedPeriod, type RatioValue } from "../ratios";
+import { looksLikeSplit } from "../share-split";
 import type { InputEvidence, SubFactorInput } from "./types";
 
 /**
@@ -106,18 +107,23 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
   if (conversion.length >= 2) put("cash_conversion", mean(conversion.map((r) => r.value)), conversion.at(-1)!.end, `${label(conversion[0]!.end)} to ${label(conversion.at(-1)!.end)}`);
   else gaps.cash_conversion = `Cash conversion needs at least 2 years with a profit from the business; ${conversion.length} available.`;
 
-  const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string, inMoney = true) => {
+  // Share counts before a split cannot be compared with those after it, so per-share growth starts with the year of the split (D-130).
+  const splitAt = annual.reduce((at, p, i) => (i > 0 && looksLikeSplit(annual[i - 1]!, p) ? i : at), 0);
+  const splitNote = splitAt > 0 ? ` The share count went to ${annual[splitAt]!.lines.diluted_shares!.dividedBy(annual[splitAt - 1]!.lines.diluted_shares!).toDecimalPlaces(2).toString()} times its old level in ${annual[splitAt]!.fiscalPeriod} with no money to explain it, which looks like a split, so earlier years are left out.` : "";
+  const sinceSplit = (value: (p: ReportedPeriod) => Decimal | null) => (p: ReportedPeriod) => (annual.indexOf(p) < splitAt ? null : value(p));
+
+  const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string, { inMoney = true, inShares = false } = {}) => {
     const window = annual.slice(-(maxYears + 1));
     const first = window.find((p) => value(p) !== null);
     const last = window.at(-1)!;
     const end = last && value(last);
     if (!first || first === last || !end) {
-      gaps[key] = `${what} needs at least ${minYears} years of figures.`;
+      gaps[key] = `${what} needs at least ${minYears} years of figures.${inShares ? splitNote : ""}`;
       return;
     }
     const years = toDecimal(daysBetween(first.periodEnd, last.periodEnd)).dividedBy(365).toDecimalPlaces(0);
     const start = value(first)!;
-    if (years.lessThan(minYears)) gaps[key] = `${what} needs at least ${minYears} years of figures; ${years.toString()} available.`;
+    if (years.lessThan(minYears)) gaps[key] = `${what} needs at least ${minYears} years of figures; ${years.toString()} available.${inShares ? splitNote : ""}`;
     // A company that changed its reporting currency (say AUD to USD) would show the exchange rate as growth.
     else if (inMoney && first.currency !== last.currency) gaps[key] = `${what} is left out: ${first.fiscalPeriod} is reported in ${first.currency} and ${last.fiscalPeriod} in ${last.currency}, so the change would include the exchange rate.`;
     // From a profit to a loss is the worst growth there is, not an unknown (D-105).
@@ -135,9 +141,9 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     return v === null || !s || !s.greaterThan(0) ? null : v.dividedBy(s);
   };
   const fcf = (p: ReportedPeriod) => freeCashFlow(p.lines);
-  growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth", false);
+  growth("share_growth_3y", 3, 1, sinceSplit(line("diluted_shares")), "Share count growth", { inMoney: false, inShares: true });
   growth("revenue_cagr_5y", 5, 3, line("revenue"), "Revenue growth");
-  growth("eps_cagr_5y", 5, 3, perShare((p) => businessProfit(p.lines)), "EPS growth");
-  growth("fcf_ps_cagr_5y", 5, 3, perShare(fcf), "Free cash flow per share growth");
+  growth("eps_cagr_5y", 5, 3, sinceSplit(perShare((p) => businessProfit(p.lines))), "EPS growth", { inShares: true });
+  growth("fcf_ps_cagr_5y", 5, 3, sinceSplit(perShare(fcf)), "Free cash flow per share growth", { inShares: true });
   return { inputs, gaps };
 }
