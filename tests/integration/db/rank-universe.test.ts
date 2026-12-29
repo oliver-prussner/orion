@@ -8,7 +8,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository, type NewUniverseFigure } from "@/core/db/repositories/universe";
 import { allUserIds } from "@/core/db/repositories/users";
 import { followedSecurityIds, watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { INFLECTION_CANDIDATES, rankUniverseHandler } from "@/core/jobs/handlers/rank-universe";
+import { INFLECTION_CANDIDATES, rankUniverseHandler, REFILL_BELOW } from "@/core/jobs/handlers/rank-universe";
 import type { JobContext } from "@/core/jobs/runner";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -116,6 +116,24 @@ describe("rank-universe", () => {
     // A first run on 30 December is not followed by another batch on Saturday 2 January, but February's goes ahead.
     expect(await after("2026-12-30")(ctx("2027-01-02"))).toMatchObject({ skipped: expect.stringContaining("2026-12-30") });
     expect(await after("2026-12-30")(ctx("2027-02-06"))).toMatchObject({ listed: 2 });
+  });
+
+  it("runs again on any morning, only for users whose found companies are nearly all researched (D-088)", async () => {
+    const recorded: string[] = [];
+    const refill = (alice: number, bob: number) => rankUniverseHandler({
+      lastFoundOn: async () => plainDate("2026-12-30"),
+      toResearch: async (userId) => (userId === ALICE ? alice : bob),
+      universe: universeRepository(db),
+      users: async () => [ALICE, BOB],
+      ideasFor: (userId) => ({ ...ideasRepository(db, userId), recordSignal: async () => (recorded.push(userId), { recorded: true, openedIdea: true, wroteCard: true }) }),
+      followed: (userId) => followedSecurityIds(db, userId),
+      securities: securityMasterRepository(db),
+    });
+    expect(await refill(REFILL_BELOW, REFILL_BELOW)(ctx("2027-01-06"))).toMatchObject({ skipped: expect.stringContaining("2026-12-30") });
+    expect(recorded).toEqual([]);
+    // A Wednesday a week after the last search: Bob has run low, Alice has not.
+    expect(await refill(REFILL_BELOW, REFILL_BELOW - 1)(ctx("2027-01-06"))).toMatchObject({ opened: 2 });
+    expect(new Set(recorded)).toEqual(new Set([BOB]));
   });
 
   it("passes over a bank or insurer and opens the next company; an unread industry is kept (D-076)", async () => {

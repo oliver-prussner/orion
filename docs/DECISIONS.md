@@ -612,3 +612,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Count only claims ollie confirmed (every company would wait on a long list of presses for five points); a typed-in position size (goes out of date as the portfolio grows).
 - **Trade-offs:** A check by Claude counts before ollie has seen it, in this one factor only; the source line says how many of each. Average traded value says little about a day of bad news, when a small share can stop trading.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041 and D-044).
+
+## D-088 The search for new companies runs again when the research list runs low
+- **Decision:** The US search (D-048) still runs on the first Saturday of each month. It now also runs on any morning when fewer than 8 of the companies it found are waiting for research, and opens the next 15 best that ollie does not follow and has not passed on. Nobody has to ask for more.
+- **Why:** Claude now researches companies all day, so 15 a month would run out within days. Neither prices nor events pick big winners (D-082, D-085), so the way to find them is to research more companies.
+- **Alternatives:** A longer list each month (opens dozens of companies at once and spends the few free price calls on names nobody reads); a price filter first (failed its test).
+- **Trade-offs:** Later batches rank lower on quality than the first. Each found company costs one of the 18 free price calls a day, so a batch of 15 takes most of one morning's calls. Held companies still come first.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-048).

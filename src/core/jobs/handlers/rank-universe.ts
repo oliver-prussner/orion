@@ -23,6 +23,8 @@ const MAX_FRAMES_MISSING = 0.1;
 export const INFLECTION_CANDIDATES = 0;
 /** A monthly run this soon after the last one is skipped, so a first run made mid-month is not followed by another batch days later. */
 export const MIN_DAYS_BETWEEN_RUNS = 21;
+/** With fewer found companies than this still to be researched, the search runs that morning instead of waiting for the month. */
+export const REFILL_BELOW = 8;
 /** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
 export const INSIDER_LOOKUPS = 30;
 
@@ -62,7 +64,8 @@ export function inflectionUniverse(figures: readonly UniverseFigure[], latestYea
  * in the idea pipeline as spotted ideas (signal "discovery_prescreen"), at
  * most DISCOVERY_CANDIDATES a run. A company is signalled once per figures year.
  * Until the search has found anyone it runs on any day, so a new Orion does not
- * wait up to a month for its first companies.
+ * wait up to a month for its first companies. It also runs for a user whose
+ * found companies are nearly all researched (REFILL_BELOW, D-088).
  */
 export function rankUniverseHandler(deps: {
   universe: Pick<UniverseRepository, "figures" | "companies">;
@@ -72,6 +75,8 @@ export function rankUniverseHandler(deps: {
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
   /** The day of the last run that found a company, for any user; null when there has been none. */
   lastFoundOn: () => Promise<PlainDate | null>;
+  /** How many companies the search found for the user that nobody has researched or decided on. Left out, the search is monthly only. */
+  toResearch?: (userId: string) => Promise<number>;
   /** SEC frames read so far (secFrameKey), so a search never runs on half-loaded figures. Left out, the check is skipped. */
   framesRead?: () => Promise<ReadonlySet<string>>;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
@@ -86,10 +91,18 @@ export function rankUniverseHandler(deps: {
     const payload = ctx.job.payload as { day?: unknown } | null;
     if (typeof payload?.day !== "string") throw new PermanentJobError("rank-universe payload needs a day (YYYY-MM-DD)");
     const day = plainDate(payload.day);
+    let users = await deps.users();
     if (!deps.anyDay) {
       const last = await deps.lastFoundOn();
-      if (last !== null && !isFirstSaturday(day)) return { day, skipped: "Runs on the first Saturday of each month, after the universe sync." };
-      if (last !== null && last !== day && daysBetween(last, day) < MIN_DAYS_BETWEEN_RUNS) return { day, skipped: `The last search was on ${last}; the next is the first Saturday of next month.` };
+      const tooSoon = last !== null && last !== day && daysBetween(last, day) < MIN_DAYS_BETWEEN_RUNS;
+      if (last !== null && (!isFirstSaturday(day) || tooSoon)) {
+        const { toResearch } = deps;
+        const waiting = toResearch ? await Promise.all(users.map(toResearch)) : users.map(() => REFILL_BELOW);
+        users = users.filter((_, n) => waiting[n]! < REFILL_BELOW);
+        if (users.length === 0) {
+          return { day, skipped: tooSoon ? `The last search was on ${last}; the next is the first Saturday of next month, or once fewer than ${REFILL_BELOW} found companies wait for research.` : `Runs on the first Saturday of each month, or once fewer than ${REFILL_BELOW} found companies wait for research.` };
+        }
+      }
     }
 
     const year = latestCompleteYear(day);
@@ -145,7 +158,7 @@ export function rankUniverseHandler(deps: {
     let opened = 0;
     let recorded = 0;
     let wrongIndustry = 0;
-    for (const userId of await deps.users()) {
+    for (const userId of users) {
       const r = await ctx.step(userId, async () => {
         const ideas = deps.ideasFor(userId);
         const skip = new Set([...(await deps.followed(userId)), ...(await ideas.pipeline()).map((s) => s.securityId)]);
