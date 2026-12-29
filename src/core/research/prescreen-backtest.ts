@@ -131,6 +131,17 @@ export function backtestYear(figures: readonly UniverseFigure[], baseYear: numbe
   };
 }
 
+/** What the debt-free rule (D-147) does to the best `picks` of a year: outcomes two years on of the companies it lets in and those it pushes out. */
+export function debtFreeEffect(figures: readonly UniverseFigure[], baseYear: number, asOf: PlainDate, picks: number): Record<"kept" | "in" | "out", CohortOutcome> {
+  const byCik = new Map<string, UniverseFigure[]>();
+  for (const f of figures) byCik.set(f.cik, [...(byCik.get(f.cik) ?? []), f]);
+  const best = (interestKnown: boolean) =>
+    rankPrescreens([...byCik].flatMap(([cik, list]) => prescreenCompany(universeCompanyFigures(cik, list, [baseYear - 1, baseYear], { interestKnown }), asOf, "SEC XBRL frames") ?? [])).slice(0, picks).map((r) => r.cik);
+  const [before, after] = [best(false), best(true)];
+  const outcome = (ciks: string[]) => cohortOutcome(ciks, byCik, baseYear, baseYear + 2);
+  return { kept: outcome(before.filter((c) => after.includes(c))), in: outcome(after.filter((c) => !before.includes(c))), out: outcome(before.filter((c) => !after.includes(c))) };
+}
+
 /** Plain-text lines for a log: aggregates only, never a company. */
 export function backtestReport(years: readonly BacktestYear[]): string[] {
   const pct = (d: Decimal | null) => (d === null ? "n/a" : `${d.times(100).toFixed(1)}%`);

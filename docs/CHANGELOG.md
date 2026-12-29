@@ -3,6 +3,10 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Profit before tax is worked out for the 1 in 20 US companies that leave it out (D-148), so their tax rate and return on capital are known. The line says Orion worked it out.
+- 2026-12-29 The search for new companies gives companies without debt full marks for it, instead of an average one, by also reading what interest every US company paid (D-147). It applies from the next search.
+- 2026-12-29 The quality score no longer leaves return on capital blank for businesses that need almost no capital: capital counts as at least a tenth of sales, and a year's return as at most 50% either way (D-146). The ratio on the company page is unchanged.
+- 2026-12-29 US companies that report no borrowings and show no sign of debt count as debt-free, so their return on capital, net debt and interest cover are no longer missing (D-145). The "Backtest" workflow, part `revenue`, checks the rule against companies whose debt is known.
 - 2026-12-29 US companies that file under SEC's leftovers industry code (7389) no longer get "Industrials" as a guess: card networks file there too. They show "sector not known yet" until the sector is recorded, and a guess already stored is ignored.
 - 2026-12-29 "Not on your watchlist" on Companies shows the newest research first, with the day beside each company's sector and score (D-144).
 - 2026-12-29 Waiting for you is quicker to get through (D-143). Every company has one short card with the likely worth against the price, how strong the case against is and the draft score, and Accept and Dismiss buttons in sight. The reading is behind "Read it first". Dismissing deletes nothing: Undo is on the card, and dismissed companies are listed at the foot of the screen.

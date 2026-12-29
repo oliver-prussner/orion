@@ -353,6 +353,34 @@ export function computeRatios(periods: readonly ReportedPeriod[]): RatioValue[] 
   return values;
 }
 
+/** Invested capital counts as at least this share of the year's revenue in a score: below it, a small change in capital moves the return without limit (D-146). */
+export const LEAST_CAPITAL_TO_REVENUE = "0.1";
+/** A year's return counts in a score as no more than this, up or down: far past every anchor already (D-146). */
+export const RETURN_ON_CAPITAL_BOUND = "0.5";
+
+/**
+ * A year's return on invested capital for the quality score. A business that needs almost no capital, or runs on its
+ * customers' money, has a capital near or below zero, where the plain ratio is missing or meaningless.
+ */
+export function returnOnCapitalForScore(periods: readonly ReportedPeriod[], current: ReportedPeriod): { readonly value: Decimal; readonly adjusted: boolean } | null {
+  const context = { current, prior: findPrior(periods, current) };
+  try {
+    const n = nopat(current);
+    if (typeof n === "string") return null;
+    const capital = average(investedCapital(needPrior(context)), investedCapital(current));
+    const least = (current.lines.revenue ?? toDecimal(0)).times(LEAST_CAPITAL_TO_REVENUE);
+    const counted = capital.greaterThan(least) ? capital : least;
+    if (!counted.greaterThan(0)) return null;
+    const plain = n.dividedBy(counted);
+    const bound = toDecimal(RETURN_ON_CAPITAL_BOUND);
+    const value = plain.greaterThan(bound) ? bound : plain.lessThan(bound.negated()) ? bound.negated() : plain;
+    return { value, adjusted: !counted.equals(capital) || !value.equals(plain) };
+  } catch (error) {
+    if (error instanceof Missing) return null;
+    throw error;
+  }
+}
+
 /** Compound annual growth rate: (end / start)^(1 / years) - 1. Needs positive start and end values. */
 export function cagr(start: Decimal, end: Decimal, years: Decimal): Decimal {
   if (!start.greaterThan(0) || !end.greaterThan(0)) throw new RatioInputError("Growth rates need positive start and end values.");

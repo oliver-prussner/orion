@@ -59,7 +59,7 @@ jobs:
         env:
           RUN_REVENUE_TAGS: "1"
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: npx vitest run scripts/backtest/revenue-tags.test.ts scripts/backtest/tag-coverage.test.ts --reporter=verbose
+        run: npx vitest run scripts/backtest/revenue-tags.test.ts scripts/backtest/tag-coverage.test.ts scripts/backtest/no-debt.test.ts --reporter=verbose
 
   search:
     # The morning search for new companies on real SEC data and an in-memory database. Counts only.

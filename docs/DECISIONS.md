@@ -1009,3 +1009,32 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Keep best first with a "new" label (new rows stay folded); a switch between the two orders (one more thing to press; add it if ollie misses the old order).
 - **Trade-offs:** The best score is no longer at the top of this list.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-145 A US company that says nothing about borrowings has none, unless something in its accounts points to debt
+- **Decision:** When a US company's annual accounts give no borrowings line, Orion stores current and long-term borrowings as zero, labelled "None reported (nothing in the accounts points to borrowings)". It does so only if the year shows no balance under any other debt tag, no debt drawn or repaid above 1% of total assets, and no interest above 0.1% of total assets. Banks and insurers are left out. Otherwise the figure stays missing.
+- **Why:** Companies without debt mostly leave the line out instead of writing zero. Orion then had no return on capital, net debt or interest cover for them, and a missing factor counts as average, so the companies with the cleanest balance sheets lost the points they had earned. Of 2,386 US companies with sales of US$100m or more, 381 give no debt line.
+- **Alternatives:** Read more debt tags: 16 tried, and together they reach only 55 more companies, often with a zero or one part of the debt. Leave it missing.
+- **Trade-offs:** Measured on 29 December 2026: of 250 companies without a debt line, 163 are now read as debt-free. Of 250 companies that owe more than 1% of their assets, with their debt lines taken out, none was. A company that names its debt only in words of its own and pays almost no interest would still be misread.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081 and D-102).
+
+## D-146 The quality score counts a year's return on capital on at least a tenth of sales, and as no more than 50%
+- **Decision:** For the two return-on-capital factors of the quality score, a year's invested capital counts as at least 10% of its sales, and its return as between -50% and 50%. The ratio shown on the company page is unchanged. When either limit was used, the factor's source says so.
+- **Why:** Some of the best businesses need almost no capital, or run on money customers pay in advance. Their invested capital is near or below zero, so the return was missing (3 of the 15 companies in the 29 December search rehearsal) or swung by hundreds of points from small changes in cash, which scored as unstable.
+- **Alternatives:** Give full marks whenever capital is below zero (rewards a company that lost its capital and now barely breaks even). Leave it missing (counts as average).
+- **Trade-offs:** With capital at a tenth of sales, an after-tax margin of 1% scores as a 10% return and 2% as 20%, the top mark for most companies. A company with real capital under 10% of sales, such as some distributors, shows a lower return in the score than in its ratios. Both limits are judgements, not measured.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-104).
+
+## D-147 The monthly search counts a company with no debt figure and no interest as debt-free
+- **Decision:** The search and the whole-market screen read six interest lines for the latest year. A company with no debt figure whose interest, under every one of them, is at most 0.1% of its total assets counts as having no debt. If any of the six lists could not be read, the debt stays missing, as before.
+- **Why:** Debt to equity is a fifth of the first screen. A company that owes nothing mostly gives no debt line (D-145), so it got an average mark where it had earned the full one, and the search ranked companies with a clean balance sheet too low.
+- **Backtest (same day, "Backtest" workflow, part `prescreen`, base years 2016-2021, figures two years later):** the rule changes 7 to 15 of the best 30. The companies it lets in grew faster than the ones it pushes out in five of the six years, kept a higher margin in three, and had positive free cash flow about as often. So the picks are at least as good, not clearly better. Share-price returns are not tested.
+- **Alternatives:** Use the fuller rule of D-145 here too (it needs each company's whole accounts, 2,400 downloads a search). Also read debt repayments: five more lists for a small gain.
+- **Trade-offs:** Measured on 29 December 2026: 310 of 381 silent companies count as debt-free. Of 1,632 companies that owe more than a tenth of their assets, 66 (4%) show no interest and would be misread if they also gave no debt line, which few do. The full accounts, read right after a company is found, correct it.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; builds on D-145).
+
+## D-148 Profit before tax is worked out where a US company leaves it out
+- **Decision:** When a US company gives no profit before tax, Orion stores its home and foreign parts added up, or else the profit after tax from continuing business plus the tax. The line's label says Orion worked it out.
+- **Why:** 174 of 2,851 larger US companies give none for 2025. Their tax rate, and so their return on capital, went missing: in the 29 December search rehearsals it was missing in one of the last five years for up to 5 of the 15 companies found.
+- **Trade-offs:** It reaches 104 of the 174. Among companies that give both, the parts add up to within 1% for 98%, and profit plus tax is within 1% for 90% and within 20% for 96%. Most of the rest earn part of their profit through associates. It is used for the tax rate, where a small gap matters little.
+- **Alternatives:** Leave it missing (counts as average).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

@@ -4,7 +4,7 @@ import type * as schema from "@/core/db/schema";
 import { RATIO_DEFINITIONS, type PlainDate, type RatioDefinition } from "@/core/finance";
 import { runScreen, type ScreenCriterion, type ScreenResult, type ScreenRow, type ScreenValue } from "@/core/research/discovery";
 import { universeListing } from "@/core/research/universe-listing";
-import { latestCompleteYear, MARKET_SCAN_FIELDS, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
+import { interestRead, latestCompleteYear, MARKET_SCAN_FIELDS, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -69,9 +69,10 @@ export async function loadMarketScan(db: Database, today: PlainDate, criteria: r
   if (criteria.length === 0) return { year, lastRefreshed, companyCount: grouped.size, unlistedCount, rows: [] };
 
   const skipped = new Map<string, readonly string[]>();
+  const interestKnown = interestRead(figures, year);
   const rows: ScreenRow[] = [];
   for (const [cik, list] of grouped) {
-    const figuresOf = universeCompanyFigures(cik, list, years);
+    const figuresOf = universeCompanyFigures(cik, list, years, { interestKnown });
     skipped.set(cik, figuresOf.skippedBalances);
     const values = new Map<string, ScreenValue>();
     const latest = figuresOf.periods.at(-1);

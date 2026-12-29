@@ -36,6 +36,22 @@ const source = { knownAt: (end: PlainDate) => plainDate(`${end.slice(0, 4)}-08-3
 const v = (x: { kind: string; value?: { toFixed(n: number): string } } | undefined) => (x && x.kind === "metric" ? x.value!.toFixed(4) : undefined);
 
 describe("qualityMetricInputs", () => {
+  it("scores the return of a business that needs almost no capital (D-146, hand-worked)", () => {
+    // Equity 20, no debt, cash 50: capital is -30, so a tenth of the 100 of sales, 10, counts instead.
+    const light = (year: number, profit: string, tax: string): ReportedPeriod => {
+      const p = period(year, "100", "10", "100");
+      return { ...p, lines: { ...p.lines, operating_income: d(profit), pretax_income: d(profit), income_tax: d(tax), shareholders_equity: d("20"), long_term_debt: d("0") } };
+    };
+    // After tax 3, 3, 6 and -4 on 10: 30%, 30%, 60% counted as 50%, and -40%. Mean 0.7 / 4 = 0.175.
+    const { inputs } = qualityMetricInputs([light(2022, "4", "1"), light(2023, "4", "1"), light(2024, "4", "1"), light(2025, "8", "2"), light(2026, "-4", "0")], source);
+    expect(v(inputs.roic_5y)).toBe("0.1750");
+    // Squared distances 0.015625 + 0.015625 + 0.105625 + 0.330625 = 0.4675; / 3 = 0.155833; root 0.3948.
+    expect(v(inputs.roic_stability)).toBe("0.3948");
+    expect(inputs.roic_5y?.evidence.source).toMatch(/at least a tenth of sales/);
+    // Capital 250 + 30 - 50 = 230 is well above a tenth of sales: nothing is changed.
+    expect(qualityMetricInputs(periods, source).inputs.roic_5y?.evidence.source).toBe("Annual reports");
+  });
+
   it("derives growth, balance-sheet and cash metrics from annual statements (hand-worked)", () => {
     const { inputs, gaps } = qualityMetricInputs(periods, source);
     // Revenue and EPS grow exactly 10% a year over the last 5 years; shares flat.
