@@ -54,7 +54,7 @@ describe("opportunityFacts", () => {
     const none = opportunityFacts({ ...base, claims: { ...base.claims!, confirmed: 0, awaiting: 0, looked: 0, lookedOn: null }, trading: { ...base.trading, days: base.trading.days.slice(0, 19) } });
     expect(none.inputs.claims_checked).toBeUndefined();
     expect(none.gaps.claims_checked).toBe("None of the 20 sourced claims in the accepted research has been checked against its source yet.");
-    expect(none.gaps.liquidity_multiple).toBe("Only 19 stored closes with the day's volume; 20 needed.");
+    expect(none.gaps.liquidity_multiple).toBe("Only 19 days with a price and the number of shares traded; 20 needed.");
     // Every check failed is a known zero.
     expect(value(opportunityFacts({ ...base, claims: { ...base.claims!, confirmed: 0, awaiting: 0 } }).inputs.claims_checked)).toBe("0.000000");
     const noPosition = opportunityFacts({ ...base, claims: null, trading: { ...base.trading, position: { gap: "Orion has no priced holdings to size a position against." } } });

@@ -399,7 +399,7 @@ function SortLinks({ listId, sort }: { listId: string; sort: WatchlistSort }) {
           key={s}
           href={`/watchlists?list=${listId}${s === "buy-below" ? "" : `&sort=${s}`}`}
           aria-current={s === sort ? "true" : undefined}
-          className={`inline-flex min-h-8 items-center px-1.5 ${s === sort ? "font-semibold text-foreground underline underline-offset-4" : "text-accent"}`}
+          className={`tap inline-flex min-h-8 items-center px-1.5 ${s === sort ? "font-semibold text-foreground underline underline-offset-4" : "text-accent"}`}
         >
           {SORT_LABELS[s]}
         </Link>

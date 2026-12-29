@@ -137,7 +137,7 @@ export function ReadyCases({ cases }: { cases: readonly CaseView[] }) {
           <li key={c.securityId} id={`case-${c.securityId}`} className="card scroll-mt-4 p-4">
             {c.next.step === "review_drafts" && <Tag tone="attention">Waiting for you</Tag>}
             <h3 className="mt-1.5 text-lg leading-snug font-semibold">
-              <Link href={companyHref(c.securityId)}>{c.name}</Link>
+              <Link href={companyHref(c.securityId)} className="tap">{c.name}</Link>
               <span className="block text-[0.84375rem] font-normal text-muted">{c.security}</span>
             </h3>
             {v.scores && <p className="mt-2 font-semibold">{v.scores}</p>}

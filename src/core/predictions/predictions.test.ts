@@ -155,7 +155,7 @@ describe("resolvePrediction", () => {
     expect(resolvePrediction(onPrice!, plainDate("2029-02-01"), { ...facts, close: null })).toMatchObject({ status: "waiting" });
     expect(resolvePrediction(onPrice!, plainDate("2029-02-01"), { ...facts, close: { ...facts.close, currency: "USD" } })).toMatchObject({
       status: "waiting",
-      reason: "The stored close is in USD, the prediction in AUD.",
+      reason: "The latest price is in USD, the prediction in AUD.",
     });
   });
 
