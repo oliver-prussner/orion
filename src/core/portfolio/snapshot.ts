@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { portfolioRepository, type AccountRow, type TransactionRow } from "@/core/db/repositories/portfolio";
 import { fxRatesRepository, type StoredFxRate } from "@/core/db/repositories/fx-rates";
@@ -61,12 +62,14 @@ export interface PortfolioSnapshot {
 /**
  * The user's accounts with their holdings valued at the latest stored prices.
  * A shared read service: the Dashboard and Portfolio modules both read the
- * portfolio through it. Nothing is written.
+ * portfolio through it. Nothing is written. Several parts of one screen ask for
+ * it, so it is worked out once per screen load (React's `cache`; outside a page
+ * every call reads afresh). Treat what it returns as read-only.
  */
-export async function portfolioSnapshot(db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<PortfolioSnapshot> {
+export const portfolioSnapshot = cache(async (db: PortfolioDatabase, userId: string, asOf: PlainDate): Promise<PortfolioSnapshot> => {
   const repo = portfolioRepository(db, userId);
-  const accounts = await repo.listAccounts();
-  const loaded = await Promise.all(accounts.map(async (account) => ({ account, transactions: await repo.listTransactions(account.id) })));
+  const [accounts, transactionsOf] = await Promise.all([repo.listAccounts(), repo.listTransactionsByAccount()]);
+  const loaded = accounts.map((account) => ({ account, transactions: transactionsOf.get(account.id) ?? [] }));
 
   const securityIds = new Set<string>();
   for (const { transactions } of loaded) {
@@ -122,4 +125,4 @@ export async function portfolioSnapshot(db: PortfolioDatabase, userId: string, a
   });
 
   return { asOf, accounts: snapshots, securities, closes, fxRates };
-}
+});

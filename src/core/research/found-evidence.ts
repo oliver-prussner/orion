@@ -14,15 +14,13 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 export async function loadFoundEvidence(db: Database, userId: string, securityIds: readonly string[], today: PlainDate): Promise<Map<string, DiscoveryEvidence>> {
   const ids = [...new Set(securityIds)];
   if (ids.length === 0) return new Map();
-  const bearCases = bearCasesRepository(db, userId);
   const [closes, scores, research, valuations, bears] = await Promise.all([
     pricesRepository(db).latestCloses(ids),
     scoreRunsRepository(db, userId).latestBySecurity(ids),
     researchRepository(db, userId).statusBySecurity(ids, today),
     valuationsRepository(db, userId).latestIntrinsicValues(ids),
-    Promise.all(ids.map(async (id) => [id, (await bearCases.latestPublished(id)) !== null] as const)),
+    bearCasesRepository(db, userId).latestPublishedOf(ids),
   ]);
-  const hasBear = new Map(bears);
   return new Map(
     ids.map((id) => {
       const s = scores.get(id);
@@ -34,7 +32,7 @@ export async function loadFoundEvidence(db: Database, userId: string, securityId
           qualityScore: s?.quality?.total != null,
           research: r === "published" || r === "review_due" ? "published" : r === "draft" ? "draft" : "none",
           valuation: valuations.has(id),
-          bearCase: hasBear.get(id) ?? false,
+          bearCase: bears.has(id),
           opportunityScore: s?.opportunity?.total != null,
         },
       ];

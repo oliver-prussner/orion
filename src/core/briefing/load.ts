@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { pickSummaries } from "@/core/research/opportunity-cards";
 import { loadPicksTrackRecord, loadWeeklyPicks, picksTrackRecordSummary, trackRecordLine } from "@/core/research/picks";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
@@ -19,8 +20,8 @@ import { BRIEFING_DAYS, weeklyBriefing, type BriefingSecurity, type WeeklyBriefi
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /** The securities ollie holds or watches today, each flagged. Shared by the briefing and the catalyst calendar. */
-export async function followedSecurities(db: Database, userId: string, today: PlainDate): Promise<BriefingSecurity[]> {
-  const snapshot = await portfolioSnapshot(db, userId, today);
+export const followedSecurities = cache(async (db: Database, userId: string, today: PlainDate): Promise<BriefingSecurity[]> => {
+  const [snapshot, items] = await Promise.all([portfolioSnapshot(db, userId, today), watchlistsRepository(db, userId).listAllItems()]);
   const securities = new Map<string, BriefingSecurity>();
   const add = (id: string, code: string, name: string, flag: "held" | "watched") => {
     const s = securities.get(id) ?? { id, code, name, held: false, watched: false };
@@ -32,12 +33,9 @@ export async function followedSecurities(db: Database, userId: string, today: Pl
       if (s) add(s.id, s.ticker, s.name, "held");
     }
   }
-  const lists = watchlistsRepository(db, userId);
-  for (const list of await lists.listWatchlists()) {
-    for (const item of await lists.listItems(list.id)) add(item.security.id, item.security.ticker, item.security.name, "watched");
-  }
+  for (const { security } of items) add(security.id, security.ticker, security.name, "watched");
   return [...securities.values()];
-}
+});
 
 /**
  * Gathers the weekly briefing's inputs for one user from stored data (holdings,
@@ -48,7 +46,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
@@ -57,14 +55,15 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
     loadCalendar(db, userId, today, addDays(today, 1), addDays(today, BRIEFING_DAYS)),
     loadPortfolioStress(db, userId, today),
     loadSinceLastLooked(db, userId, ids, today),
+    // Orion's picks: the opportunity card's top companies that clear the cut-off, held, watched or found.
+    loadWeeklyPicks(db, userId, today),
+    loadPicksTrackRecord(db, userId, today),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
   const briefing = weeklyBriefing({ today, securities: [...securities.values()], closes, events, theses, reviewsDue, ideas, upcoming, stress, sinceLastLooked });
-  // Orion's picks: the opportunity card's top companies that clear the cut-off, held, watched or found.
-  const { cards, picks, cutoff } = await loadWeeklyPicks(db, userId, today);
   const items = pickSummaries(picks);
-  const trackRecord = picksTrackRecordSummary(await loadPicksTrackRecord(db, userId, today));
+  const trackRecord = picksTrackRecordSummary(record);
   // No headline when nothing has an opportunity score yet: a quiet week stays one line.
   const pickLine =
     cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];

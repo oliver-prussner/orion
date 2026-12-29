@@ -94,7 +94,7 @@ export async function recordMissingDividends(db: PortfolioDatabase, userId: stri
 /** What was recorded from the list since a time, so the page can say what the button did. */
 export async function recentlyRecordedDividends(db: PortfolioDatabase, userId: string, snapshot: PortfolioSnapshot, since: Date): Promise<{ count: number; cash: { currency: string; amount: Decimal }[] }> {
   const repo = portfolioRepository(db, userId);
-  const rows = (await Promise.all(snapshot.accounts.map((a) => repo.listTransactions(a.account.id)))).flat();
+  const rows = [...(await repo.listTransactionsByAccount()).values()].flat();
   const recorded = rows.filter((r) => r.externalReference?.startsWith(RECORDED_DIVIDEND_PREFIX) && r.createdAt >= since);
   const totals = new Map<string, Decimal>();
   for (const r of recorded) totals.set(r.currency, (totals.get(r.currency) ?? toDecimal(0)).plus(r.amount ?? "0"));

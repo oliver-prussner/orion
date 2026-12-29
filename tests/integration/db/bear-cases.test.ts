@@ -61,6 +61,8 @@ describe("bear case store", () => {
     expect(published.status).toBe("published");
     await expect(repo.publish(draft!.id)).rejects.toThrow(BearCasePublishError);
     expect((await repo.latestPublished(security.id))!.id).toBe(draft!.id);
+    expect((await repo.latestPublishedOf([security.id])).get(security.id)!.id).toBe(draft!.id);
+    expect((await repo.latestDraftsOf([security.id])).size).toBe(0);
     await expect(client.query("update bear_cases set summary = 'x' where id = $1", [draft!.id])).rejects.toThrow(/published/);
     await expect(client.query("delete from bear_cases where id = $1", [draft!.id])).rejects.toThrow(/published/);
     expect(await repo.deleteDraft(draft!.id)).toBe(false);

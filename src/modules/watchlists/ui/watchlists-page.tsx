@@ -115,9 +115,16 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
     list.id,
   );
   const onList = new Set(rows.map((r) => r.securityId));
-  const scores = await scoreRunsRepository(db, userId).latestBySecurity([...onList]);
+  const today = plainDate(sydneyDate(new Date()));
   // Buy-below price (D-041): the latest valuation's 3-year expected value worked back at the policy's required return plus a margin.
-  const [expected, policy] = await Promise.all([valuationsRepository(db, userId).latestExpectedReturns([...onList]), investmentPolicyRepository(db, userId).effective()]);
+  const [scores, expected, policy, matches, found, automations] = await Promise.all([
+    scoreRunsRepository(db, userId).latestBySecurity([...onList]),
+    valuationsRepository(db, userId).latestExpectedReturns([...onList]),
+    investmentPolicyRepository(db, userId).effective(),
+    query ? securityMasterRepository(db).search(query, 10) : [],
+    onList.size > 0 ? eventsRepository(db, userId).between(addDays(today, -WATCHLIST_EVENTS_DAYS), today, [...onList]) : [],
+    automationsRepository(db, userId).list(),
+  ]);
   const noBuyBelow = new Set(rows.filter((r) => r.valuation && !expected.get(r.securityId)?.expectedYearlyReturn).map((r) => r.securityId));
   const buyBelow = new Map(
     rows.flatMap((r) => {
@@ -126,11 +133,9 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
       return view ? [[r.securityId, view] as const] : [];
     }),
   );
-  const results = query ? (await securityMasterRepository(db).search(query, 10)).filter((s) => !onList.has(s.id)) : [];
-  const today = plainDate(sydneyDate(new Date()));
-  const found = onList.size > 0 ? await eventsRepository(db, userId).between(addDays(today, -WATCHLIST_EVENTS_DAYS), today, [...onList]) : [];
+  const results = matches.filter((s) => !onList.has(s.id));
   const { recent: news } = watchlistEvents(found, [...onList], (e) => (e.manual ? "Entered by you" : eventSourceName(e.source, e.details)));
-  const alerting = (await automationsRepository(db, userId).list()).some((a) => a.kind === "events" && a.watchlistId === list.id && a.enabled);
+  const alerting = automations.some((a) => a.kind === "events" && a.watchlistId === list.id && a.enabled);
 
   const ordered = orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, s.opportunity?.total ?? null])), buyBelow);
   const groups = groupByBuyPrice(ordered, buyBelow);

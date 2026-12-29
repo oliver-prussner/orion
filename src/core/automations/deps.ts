@@ -44,8 +44,7 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
       const snapshot = await portfolioSnapshot(db, userId, today);
       const held = new Set<string>();
       for (const a of snapshot.accounts) for (const h of holdingsFromParcels(a.ledger?.parcels ?? [])) held.add(h.securityId);
-      const watched = new Set<string>();
-      for (const list of await watchlists.listWatchlists()) for (const item of await watchlists.listItems(list.id)) watched.add(item.security.id);
+      const watched = new Set((await watchlists.listAllItems()).map((i) => i.security.id));
       return { held, watched };
     },
     theses: (ids) => currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
