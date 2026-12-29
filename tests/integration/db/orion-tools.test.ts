@@ -312,7 +312,7 @@ describe("Orion connector tools", () => {
 
   it("gives the weekly briefing: events on watched companies, and a quiet week for someone with nothing", async () => {
     const quiet = await call(BOB, "get_weekly_briefing");
-    expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no broken theses, material events, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
+    expect(quiet).toMatchObject({ ok: true, result: { headlines: ["A quiet week: no failed reasons, big news, big moves or reviews due."], link: expect.stringMatching(/\/briefing$/) } });
 
     const sec = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "BRF", name: "BRIEFING EXAMPLE LTD", type: "stock", currency: "AUD" }, ALICE, "test");
     const lists = watchlistsRepository(db, ALICE);

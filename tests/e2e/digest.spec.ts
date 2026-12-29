@@ -28,6 +28,12 @@ test("the daily digest lists act-now and review-today alerts and clears them whe
   await expect(page.getByText(`DG${tag}: portfolio summary`)).toHaveCount(0);
 
   const item = actNow.getByRole("listitem").filter({ hasText: `DG${tag}` });
-  await item.getByRole("button", { name: "Mark read" }).click();
+  await item.getByRole("button", { name: "Done" }).click();
+  // The card closes to one line and can be taken back.
+  await item.getByRole("button", { name: "Undo" }).click();
+  await expect(item.getByRole("button", { name: "Undo" })).toBeHidden();
+  await item.getByRole("button", { name: "Done" }).click();
+  await expect(item.getByRole("button", { name: "Undo" })).toBeVisible();
+  await page.reload();
   await expect(item).toHaveCount(0);
 });
