@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNotNull, like, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
@@ -170,6 +170,22 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         .where(and(eq(universeFigures.provider, provider), eq(universeFigures.metric, "revenue"), eq(universeFigures.currency, "USD"), inArray(universeFigures.cik, [...ciks]), sql`${universeFigures.period} ~ '^CY[0-9]{4}$'`))
         .orderBy(asc(universeFigures.cik), sql`${universeFigures.periodEnd} desc`, sql`${universeFigures.value} desc`);
       return new Map(rows.map((r) => [r.cik, { period: r.period, periodEnd: plainDate(r.periodEnd), value: toDecimal(r.value) }]));
+    },
+
+    /** Listed companies whose ticker starts with, or whose name holds, `query`; an exact ticker first. */
+    async searchListed(query: string, limit = 10): Promise<UniverseCompany[]> {
+      const q = query.trim();
+      if (q === "") return [];
+      const escaped = q.replace(/[\\%_]/g, (c) => `\\${c}`);
+      // SEC writes share classes with a dash (BRK-B), Orion with a dot.
+      const ticker = q.replace(".", "-");
+      const rows = await db
+        .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
+        .from(universeCompanies)
+        .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), isNotNull(universeCompanies.ticker), or(ilike(universeCompanies.ticker, `${escaped.replace(".", "-")}%`), ilike(universeCompanies.name, `%${escaped}%`))))
+        .orderBy(sql`upper(${universeCompanies.ticker}) = upper(${ticker}) desc`, asc(universeCompanies.ticker))
+        .limit(limit);
+      return rows;
     },
 
     /** Newest full-year diluted share count by ticker, as SEC writes it, of companies on NASDAQ or NYSE. */

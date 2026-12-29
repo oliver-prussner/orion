@@ -4,6 +4,7 @@ import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { jobs } from "@/core/db/schema";
+import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate, toDecimal } from "@/core/finance";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { createTestDatabase, createUser } from "./test-database";
@@ -47,9 +48,24 @@ it("lists a company Claude found, and fetches its accounts now and its price onc
   expect(await wantsPrice("USA")).toBe(false);
 });
 
+it("adds a listed US company Orion knows only from SEC's list, and no other", async () => {
+  await universeRepository(db).saveCompanies([
+    { cik: "21", name: "Fresh Example Corp", ticker: "FRSH-B", exchange: "Nasdaq" },
+    { cik: "22", name: "Counter Example Corp", ticker: "OTCX", exchange: "OTC" },
+  ], NOW);
+  const search = (query: string) => runTool(ORION_TOOLS.find((t) => t.name === "search_securities")!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, { query });
+  expect(await search("fresh")).toMatchObject({ result: [{ code: "NASDAQ:FRSH.B", addWith: "suggest_company" }] });
+  expect(await suggest("NYSE:FRSH.B")).toMatchObject({ ok: false });
+  expect(await suggest("NASDAQ:OTCX")).toMatchObject({ ok: false });
+  expect(await suggest("NASDAQ:FRSH.B")).toMatchObject({ ok: true, result: { added: true, name: "Fresh Example Corp" } });
+  const [found, ...rest] = ((await search("FRSH.B")) as unknown as { result: object[] }).result;
+  expect(found).not.toHaveProperty("addWith");
+  expect(rest).toEqual([]);
+});
+
 it("asks SEC for nothing about an ASX company", async () => {
   expect(await suggest("ASX:AUS")).toMatchObject({ ok: true, result: { added: true, accounts: expect.stringContaining("get_statements_instructions") } });
-  expect(await db.select().from(jobs)).toHaveLength(1);
+  expect(await db.select().from(jobs)).toHaveLength(2);
 });
 
 it("never brings back a company ollie dropped, and stops at ten a day", async () => {
@@ -59,6 +75,6 @@ it("never brings back a company ollie dropped, and stops at ten a day", async ()
   expect(await suggest("NASDAQ:NOPE")).toMatchObject({ ok: false });
   expect(await wantsPrice("NOPE")).toBe(false);
 
-  for (let i = 0; i < 8; i++) expect(await suggest(`NASDAQ:X${i}`)).toMatchObject({ ok: true });
-  expect(await suggest("NASDAQ:X8")).toMatchObject({ ok: false });
+  for (let i = 0; i < 7; i++) expect(await suggest(`NASDAQ:X${i}`)).toMatchObject({ ok: true });
+  expect(await suggest("NASDAQ:X7")).toMatchObject({ ok: false });
 });

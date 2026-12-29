@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 `suggest_company` can add any company on NASDAQ or NYSE from SEC's list, and `search_securities` finds them. Before this it refused every US company Orion did not already hold something on, which was nearly all of them.
 - 2026-12-29 A wide table can be scrolled by keyboard as soon as it shows (about 2 ms, was about 107 ms on the production build; `src/app/_shell/scroll-regions.tsx`).
 - 2026-12-29 A value per share below zero reads "−$6.26", not "$-6.26", and the company page and the valuation say what it means: the company would owe more than the business is worth, so the shares could end up worth nothing.
 - 2026-12-29 Rules on Discover and the US market scan are typed as people write them: 15 for 15%, 100 for US$100m (`services/screen-units.ts`; the form sends `at`, older links with `min` still work). The daily digest's reasons start with a capital.
