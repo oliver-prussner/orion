@@ -6,7 +6,7 @@ import { auditLogRepository } from "@/core/db/repositories/audit-log";
 import { connectorRepository } from "@/core/db/repositories/connector";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { computeScore, OPPORTUNITY_CURRENT, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, OPPORTUNITY_V1, opportunityVerdict, plainDate, QUALITY_STANDARD_V1, scoreMovers, toDecimal, type InputEvidence, type ScoreInputs } from "@/core/finance";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
@@ -204,6 +204,22 @@ describe("Orion connector tools", () => {
     expect(explained.result).not.toHaveProperty("pickPrice");
     const other = verdict.action === "buy_candidate" ? "not_now" : "buy_candidate";
     expect(await call(ALICE, "list_opportunities", { action: other })).toMatchObject({ ok: true, result: { opportunities: [] } });
+  });
+
+  it("leaves factors the template has since dropped out of what a new proposal repeats", async () => {
+    const { ids } = await securityMasterRepository(db).addListings("ASX", "AUD", [{ ticker: "OLD", name: "Old Score Ltd (made-up)" }]);
+    const evidence: InputEvidence = { asOf: plainDate("2026-12-19"), category: 7, source: "Made-up" };
+    const inputs: ScoreInputs = {
+      price_to_bear: { kind: "metric", value: toDecimal("1.4"), evidence },
+      catalyst_strength: { kind: "rubric", score: 5, reason: "Made-up.", evidence },
+    };
+    const result = computeScore(OPPORTUNITY_V1, inputs, plainDate("2026-12-19"));
+    const verdict = opportunityVerdict(result, null, { belowRequiredReturn: false, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: null });
+    await scoreRunsRepository(db, ALICE).record({ securityId: ids.get("OLD")!, result, inputs, verdict, trigger: "user" });
+    const lacks = (await call(ALICE, "list_missing_evidence", { security: "OLD" })) as unknown as { ok: true; result: { doNext: { extend: { opportunity: { templateId: string; judgements: { key: string; score: number; reason: string }[]; metrics: unknown[] } } } } };
+    const { templateId, judgements, metrics } = lacks.result.doNext.extend.opportunity;
+    expect([judgements.map((j) => j.key), metrics]).toEqual([["catalyst_strength"], []]);
+    expect(await call(ALICE, "save_score_draft", { security: "OLD", kind: "opportunity", templateId, judgements, metrics })).toMatchObject({ ok: true });
   });
 
   it("lists claims to check and saves Claude's verdicts as drafts (issue #238)", async () => {
