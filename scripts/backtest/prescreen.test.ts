@@ -26,8 +26,9 @@ describe.skipIf(!process.env.RUN_BACKTEST)("discovery pre-screen backtest (SEC f
       const interest = [];
       for (const concept of INTEREST.concepts) {
         await new Promise((resolve) => setTimeout(resolve, 150));
-        const { data } = await fetchSecFrame({ store: new InMemoryRawResponseStore(), userAgent }, concept, "USD", period);
-        for (const r of data.rows) interest.push({ cik: r.cik, metric: INTEREST.metric, concept, period, periodEnd: plainDate(r.end), value: r.value });
+        // Some tags are newer than the year.
+        const rows = await fetchSecFrame({ store: new InMemoryRawResponseStore(), userAgent }, concept, "USD", period).then(({ data }) => data.rows, () => []);
+        for (const r of rows) interest.push({ cik: r.cik, metric: INTEREST.metric, concept, period, periodEnd: plainDate(r.end), value: r.value });
       }
       for (const picks of [30, 100]) {
         const effect = debtFreeEffect([...figures, ...interest], y, plainDate(`${y + 1}-12-31`), picks);
