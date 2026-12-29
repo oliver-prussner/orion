@@ -31,6 +31,13 @@ const CANDIDATES: Record<string, readonly string[]> = {
 };
 const INTEREST = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestPaidNet"];
 
+/** Tags for one kind of long-term borrowing each. A company with no tag for the whole can still have these. */
+const LONG_TERM_PARTS = [
+  "ConvertibleLongTermNotesPayable", "ConvertibleNotesPayableNoncurrent", "ConvertibleDebtNoncurrent", "SeniorLongTermNotes", "LongTermNotesPayable", "LongTermNotesAndLoans", "LongTermLoansPayable",
+  "LongTermLoansFromBank", "LongTermLineOfCredit", "SecuredLongTermDebt", "UnsecuredLongTermDebt", "OtherLongTermDebtNoncurrent",
+];
+const CURRENT_WHOLE = ["DebtCurrent", "LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent", "ShortTermBorrowings"];
+
 describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
   it("counts the companies each tag reaches", { timeout: 600_000 }, async () => {
     const store = new InMemoryRawResponseStore();
@@ -67,6 +74,30 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
         console.log(`  ${c.metric} ${tag}${c.concepts.includes(tag) ? " (read today)" : ""}: ${has.length} companies, ${more.length} not reached by the tags above; ${companies.length - reached.size} still without`);
       }
       if (c.metric === "long_term_debt") console.log(`  long_term_debt: ${companies.filter((cik) => !reached.has(cik) && paysInterest(cik)).length} of those still without paid over US$1m of interest`);
+    }
+
+    // Long-term debt given only in parts: how often, and is the sum of the parts the whole where a company gives both?
+    const instant = `CY${YEAR}Q4I`;
+    const read = async (tags: readonly string[]) => {
+      const frames: Map<string, Decimal>[] = [];
+      for (const tag of tags) frames.push(await frame(tag, "USD", instant));
+      return frames;
+    };
+    const [whole, total, parts, current] = [await read(["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"]), await read(["LongTermDebt"]), await read(LONG_TERM_PARTS), await read(CURRENT_WHOLE)];
+    const [liabilities, currentLiabilities] = [await frame("Liabilities", "USD", instant), await frame("LiabilitiesCurrent", "USD", instant)];
+    const values = (frames: Map<string, Decimal>[], cik: string) => frames.map((f) => f.get(cik)).filter((v): v is Decimal => v !== undefined && !v.isZero());
+    const add = (list: Decimal[]) => list.reduce((a, b) => a.plus(b), toDecimal(0));
+    const without = companies.filter((cik) => ![...whole, ...total].some((f) => f.has(cik)));
+    const inParts = without.filter((cik) => values(parts, cik).length > 0);
+    console.log(`  ${without.length} companies give no whole long-term debt; ${without.filter((c) => values(current, c).length > 0).length} of them give current debt, so their debt reads too low if they have more.`);
+    console.log(`  ${inParts.length} of them give parts of it: ${[1, 2, 3].map((n) => `${n}${n === 3 ? "+" : ""} tags ${inParts.filter((c) => (n === 3 ? values(parts, c).length >= 3 : values(parts, c).length === n)).length}`).join(", ")}; ${inParts.filter((c) => values(current, c).length > 0).length} also give current debt.`);
+    const room = inParts.filter((c) => liabilities.has(c) && currentLiabilities.has(c));
+    console.log(`  the parts add up to more than liabilities due after a year in ${room.filter((c) => add(values(parts, c)).greaterThan(liabilities.get(c)!.minus(currentLiabilities.get(c)!))).length} of ${room.length}.`);
+    LONG_TERM_PARTS.forEach((tag, i) => console.log(`    ${tag}: ${inParts.filter((c) => values([parts[i]!], c).length > 0).length} (alone ${inParts.filter((c) => values([parts[i]!], c).length > 0 && values(parts, c).length === 1).length})`));
+    for (const n of [1, 2]) {
+      const both = companies.filter((c) => values([whole[0]!], c).length > 0 && values(parts, c).length === n);
+      const share = (test: (ratio: Decimal) => boolean) => both.filter((c) => test(add(values(parts, c)).dividedBy(values([whole[0]!], c)[0]!))).length;
+      console.log(`  ${both.length} companies give the whole and ${n} part tag(s): sum within 5% of the whole ${share((r) => r.greaterThanOrEqualTo("0.95") && r.lessThanOrEqualTo("1.05"))}, below ${share((r) => r.lessThan("0.95"))}, above ${share((r) => r.greaterThan("1.05"))}.`);
     }
     expect(companies.length).toBeGreaterThan(0);
   });

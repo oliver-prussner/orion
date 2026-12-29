@@ -144,6 +144,15 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermDebt: 500, LongTermDebtNoncurrent: 470 }).long_term_debt).toBe("470");
     // The two do not fit together, so nothing is guessed.
     expect(balance({ LongTermDebt: 30, LongTermDebtCurrent: 40 }).long_term_debt).toBeUndefined();
+    // Only convertible notes, and no tag for the whole (D-102). A tag for the whole wins.
+    expect(balance({ ConvertibleLongTermNotesPayable: 300, DebtCurrent: 5 })).toMatchObject({ long_term_debt: "300", current_debt: "5" });
+    expect(balance({ ConvertibleLongTermNotesPayable: 300, LongTermDebtNoncurrent: 470 }).long_term_debt).toBe("470");
+    expect(balance({ ConvertibleLongTermNotesPayable: 300, LongTermDebt: 30, LongTermDebtCurrent: 40 }).long_term_debt).toBeUndefined();
+    // Two kinds can overlap, a zero says nothing, and it cannot be more than all that is due after a year.
+    expect(balance({ ConvertibleLongTermNotesPayable: 300, UnsecuredLongTermDebt: 300 }).long_term_debt).toBeUndefined();
+    expect(balance({ ConvertibleLongTermNotesPayable: 300, SecuredLongTermDebt: 0 }).long_term_debt).toBe("300");
+    expect(balance({ LongTermLineOfCredit: 0 }).long_term_debt).toBeUndefined();
+    expect(balance({ LongTermLineOfCredit: 300, Liabilities: 400, LiabilitiesCurrent: 150 }).long_term_debt).toBeUndefined();
   });
 
   it("reads newer companies, whose CIK is text, and foreign annual reports", () => {
