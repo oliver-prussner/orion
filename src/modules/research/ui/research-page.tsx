@@ -265,7 +265,7 @@ function CheckedNews({ check: c, code }: { check: NewsCheck | undefined; code: s
   return c ? <NewsCheckNote key={c.id} id={c.id} code={code} note={c.note} sourceUrl={c.sourceUrl} coversThrough={c.coversThrough} /> : null;
 }
 
-/** Held and watched companies whose work predates results, a big announcement or a 10% move. */
+/** Companies whose work predates results, a big announcement or a 10% move. */
 function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; today: string; checks: ReadonlyMap<string, NewsCheck> }) {
   if (items.length === 0) return null;
   return (
@@ -282,7 +282,7 @@ function StaleQueue({ items, today, checks }: { items: readonly StaleItem[]; tod
               below={<CheckedNews check={checks.get(s.securityId)} code={s.code} />}
               detail={
                 <>
-                  {s.code} · {s.held ? "you own it" : "on your watchlist"}
+                  {s.code} · {s.held ? "you own it" : s.watched ? "on your watchlist" : "not on your watchlist"}
                   {latest && (
                     <span className="block">
                       {shortDate(latest.on, today)}: {latest.text}

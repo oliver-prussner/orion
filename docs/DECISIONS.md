@@ -778,3 +778,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Alert on every signal, good ones too (Discover and the picks already carry those); treat them as act now (no study supports acting on them alone).
 - **Trade-offs:** A few more alerts, most of them during reporting season.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).
+
+## D-112 Work on companies ollie does not follow can go out of date too
+- **Decision:** The "changed since the research" queue covers every company with accepted research, a valuation or a score, not only owned and watched ones. A company ollie turned down and does not follow is left out.
+- **Why:** Orion's picks can come from companies ollie neither owns nor watches. New results or a big price move there left an old valuation behind the score with nothing asking for it to be redone.
+- **Alternatives:** Add every researched company to a watchlist (fills ollie's own lists with companies they did not choose).
+- **Trade-offs:** A longer queue. ASX announcements are still read only for followed companies, so an unfollowed ASX company is flagged by its price move, and US ones by their SEC filings as well.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-068).

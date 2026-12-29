@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The "changed since the research" queue also covers companies ollie neither owns nor watches but that have accepted research, a valuation or a score (D-112), so a pick never rests on work done before new results or a 10% price move. Turned-down companies stay out. `loadStaleResearch` in `src/core/research/staleness-load.ts`; no migration.
 - 2026-12-29 Warnings of the daily scan (a quarter turning down, a strong fall at results, report wording or tone, a stopped trial, a recall, a lease ended) now raise an alert for companies ollie owns or watches (D-111).
 - 2026-12-29 Newly found US companies show how their newest quarter went against a year earlier, on Discover and in list_new_companies; those slowing down are researched after the others (D-110).
 - 2026-12-29 Quarterly results of US companies: single quarters of sales, operating and net income are stored from the SEC file Orion already reads, the fourth quarter is worked out from the year, get_company_figures returns the last eight, and a signal says when growth and margin both turn (D-109). No migration.

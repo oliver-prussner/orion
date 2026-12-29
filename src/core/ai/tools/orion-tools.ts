@@ -1115,7 +1115,7 @@ const listResearchToRefresh = defineTool({
   name: "list_research_to_refresh",
   title: "Research that needs redoing",
   description:
-    "The \"Needs re-research\" queue: held and watched companies whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more. Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more. Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {

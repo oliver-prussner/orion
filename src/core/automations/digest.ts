@@ -34,7 +34,7 @@ export interface DailyDigest {
   forTheRecord: number;
   /** Scheduled jobs failing or overdue and data gone stale (src/core/jobs/health.ts). */
   dataHealth: HealthProblem[];
-  /** Held and watched companies whose research, valuation or scores predate results, a big announcement or a 10% move. */
+  /** Companies whose research, valuation or scores predate results, a big announcement or a 10% move. */
   needsReResearch: StaleItem[];
   headline: string;
 }

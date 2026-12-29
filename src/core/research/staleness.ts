@@ -1,8 +1,8 @@
 import { addDays, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 
 /**
- * Research that needs redoing (stale-research refresh): a held or watched
- * company's published research, valuation or scores were done before
+ * Research that needs redoing (stale-research refresh): a company's
+ * published research, valuation or scores were done before
  * something that could change them: results or a periodic report, a big
  * announcement (takeover, guidance, capital raise, or anything marked material)
  * or a share price move of 10% or more since. Worked out on read from stored
