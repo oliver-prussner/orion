@@ -29,7 +29,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -90,6 +90,8 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
       prices: pricesRepository(db),
       providerId: EODHD_PROVIDER_ID,
+      // US shares come from Tiingo once its free key is set, which leaves EODHD's calls to the ASX (D-151).
+      usProvider: () => (process.env.TIINGO_API_KEY ? new TiingoProvider({ apiKey: process.env.TIINGO_API_KEY, store }) : null),
     }),
     [SYNC_CORPORATE_ACTIONS_JOB]: syncCorporateActionsHandler({
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),
@@ -381,6 +383,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_CORPORATE_ACTIONS_JOB, ...MARKETS_CLOSED },
   // US annual statements from SEC EDGAR (free), read when a new 10-K is due.
   { type: SYNC_STATEMENTS_JOB, ...MARKETS_CLOSED },
+  // And once more when Orion learns to read more lines or reads one better, so nobody works on the old figures until tomorrow.
+  { type: SYNC_STATEMENTS_JOB, timeZone: "Australia/Sydney", onceFor: SEC_LINES_CHANGED_AT.toISOString() },
   // US filings as events (#199), after statements so new CIKs are known.
   { type: SYNC_SEC_FILINGS_JOB, ...MARKETS_CLOSED },
   // New US annual and quarterly reports against the same report a year earlier (D-056); reuses the filings responses.

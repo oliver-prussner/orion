@@ -195,6 +195,34 @@ describe("parseSecCompanyFacts", () => {
     expect(pretax({ NetIncomeLoss: 70 })).toBeUndefined();
   });
 
+  it("reads a share count given in thousands as whole shares, by the earnings per share (D-149)", () => {
+    const shares = (count: number, profit: number, eps?: number) => {
+      const fact = (val: number) => [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
+      const facts = { NetIncomeLoss: { units: { USD: fact(profit) } }, WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: fact(count) } }, ...(eps === undefined ? {} : { EarningsPerShareDiluted: { units: { "USD/shares": fact(eps) } } }) };
+      return values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": facts } }) }).find((s) => s.type === "income")).diluted_shares;
+    };
+    // 160 million over 2.00 a share is 80 million shares, a thousand times the 80,000 given.
+    expect(shares(80_000, 160_000_000, 2)).toBe("80000000");
+    expect(shares(80, -16_000_000, -0.2)).toBe("80000000");
+    expect(shares(80_000_000, 160_000_000, 2)).toBe("80000000");
+    // Preferred dividends leave a gap, but nothing like a thousand times; without earnings per share nothing is changed.
+    expect(shares(80_000_000, 160_000_000, 0.5)).toBe("80000000");
+    expect(shares(80_000, 160_000_000)).toBe("80000");
+    expect(shares(80_000, 160_000_000, 0)).toBe("80000");
+  });
+
+  it("adds up what outside owners and preferred holders have (D-150)", () => {
+    const claims = (balances: Record<string, number>) => {
+      const facts = Object.fromEntries(Object.entries({ Assets: 1000, ...balances }).map(([tag, val]) => [tag, { units: { USD: [{ end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }]));
+      return values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": facts } }) }).find((s) => s.type === "balance_sheet")).other_equity_claims;
+    };
+    expect(claims({ StockholdersEquity: 400, MinorityInterest: 90, RedeemableNoncontrollingInterestEquityCarryingAmount: 10 })).toBe("100");
+    expect(claims({ StockholdersEquity: 400, TemporaryEquityCarryingAmountAttributableToParent: 250, TemporaryEquityCarryingAmount: 250 })).toBe("250");
+    // Equity that already holds the minority interest, and a company with none.
+    expect(claims({ StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest: 490, MinorityInterest: 90 })).toBeUndefined();
+    expect(claims({ StockholdersEquity: 400, MinorityInterest: 0 })).toBeUndefined();
+  });
+
   it("takes the interest paid in cash when no interest expense is given (D-103)", () => {
     const income = (tags: Record<string, number>) =>
       parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ NetIncomeLoss: 90, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income");

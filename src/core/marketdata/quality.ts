@@ -123,13 +123,15 @@ export function checkStatements(securityId: string, statements: readonly Stateme
     const liabilities = line("total_liabilities");
     const equity = line("shareholders_equity");
     if (assets && liabilities && equity && assets.greaterThan(0)) {
-      const diff = assets.minus(liabilities.plus(equity));
+      const others = line("other_equity_claims");
+      const claims = liabilities.plus(equity).plus(others ?? 0);
+      const diff = assets.minus(claims);
       if (diff.abs().div(assets).greaterThan(BALANCE_TOLERANCE)) {
         findings.push({
           securityId,
           check: "balance_sheet",
           subjectDate: s.periodEnd,
-          detail: `${s.fiscalPeriod}: total assets (${assets.toString()}) differ from liabilities plus equity (${liabilities.plus(equity).toString()}) by ${pct(diff.abs().div(assets))}.`,
+          detail: `${s.fiscalPeriod}: total assets (${assets.toString()}) differ from liabilities plus equity${others ? " and outside owners' share" : ""} (${claims.toString()}) by ${pct(diff.abs().div(assets))}.`,
         });
       }
     }

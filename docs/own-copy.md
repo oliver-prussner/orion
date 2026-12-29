@@ -30,7 +30,7 @@ Their own Claude, with Claude in Chrome, can click through every step. They do t
    - `ORION_ALLOWED_EMAILS`: their own email
    - `CRON_SECRET`: 32 or more random characters from a password manager
    - `SEC_USER_AGENT`: `Orion` followed by their email
-   - `EODHD_API_KEY` and, if they have one, `FINANCIAL_FILINGS_API_KEY`
+   - `EODHD_API_KEY` and, if they have one, `FINANCIAL_FILINGS_API_KEY` and `TIINGO_API_KEY` (free, daily US prices)
    After the first deploy, add `NEXT_PUBLIC_APP_ORIGIN` with the site's address (for example `https://orion-yourname.vercel.app`), then redeploy.
 4. **GitHub variable** in the fork (Settings, Secrets and variables, Actions, Variables): `ORION_APP_URL` set to the site's address, so the scheduled workflows call their site and not ollie's.
 5. **GitHub secrets** in the fork (same page, Secrets):

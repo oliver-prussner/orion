@@ -35,6 +35,8 @@ const companySchema = z.object({
   sharesOutstanding: decimalString,
   debt: decimalString,
   cash: decimalString,
+  /** Minority interests and redeemable preferred shares (D-150); versions saved earlier have none. */
+  otherClaims: decimalString.optional(),
   revenue: decimalString.nullable(),
   ebitda: decimalString.nullable(),
   ebit: decimalString.nullable(),

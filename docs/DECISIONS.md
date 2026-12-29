@@ -1038,3 +1038,24 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** It reaches 104 of the 174. Among companies that give both, the parts add up to within 1% for 98%, and profit plus tax is within 1% for 90% and within 20% for 96%. Most of the rest earn part of their profit through associates. It is used for the tax rate, where a small gap matters little.
 - **Alternatives:** Leave it missing (counts as average).
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-149 A share count that is a thousand or a million times too small is corrected from the earnings per share
+- **Decision:** When a US filer's profit divided by its earnings per share is about a thousand (or a million) times its stated diluted share count, Orion multiplies the count by that. "About" means between half and twice. Without earnings per share, or with any other gap, the count stays as filed.
+- **Why:** Two of the 15 companies found on 30 December 2026 gave the count in thousands but tagged it as whole shares, so one showed as priced at 0.0 times its profit.
+- **Alternatives:** Hide the count when it looks wrong (no valuation multiples for a company whose accounts say enough). Compare with the count on the report's cover (not always one figure when there are several share classes).
+- **Trade-offs:** The result is as exact as the filed count. A company that files both the count and the earnings per share wrongly is not caught.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-150 What outside owners and preferred holders have is its own balance sheet line
+- **Decision:** A new line, `other_equity_claims`, holds minority interests plus redeemable preferred shares shown between liabilities and equity. US accounts fill it from SEC tags, and the ASX accounts template asks for minority interests. The data check counts it when it tests whether a balance sheet adds up.
+- **Why:** These holders own part of the business, so a value per ordinary share must leave their part out, and Orion showed nothing about them. Ten balance sheets were also flagged as not adding up on 30 December 2026, nearly all because of this.
+- **Trade-offs:** The amount is the book figure; the stake can be worth more. It is the starting value for "other claims" in a new valuation, which whoever writes the valuation can change.
+- **Alternatives:** Allow a wider gap in the check (hides real errors).
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-151 US closes come from Tiingo's free plan once ollie has a key
+- **Decision:** With a `TIINGO_API_KEY` in Vercel, the morning price job reads US shares from Tiingo (at most 45 calls a run) and leaves EODHD's 18 calls to the ASX. If Tiingo refuses the key or its limit is reached, US shares go back to EODHD that day. Without a key nothing changes.
+- **Why:** On 30 December 2026 45 companies needed a price and EODHD's free plan allows 20 calls a day, so most were priced every third day and 10 of the 15 newly found companies had none. About half are US companies.
+- **Alternatives:** EODHD's paid plan (no spending yet, D-018); FMP (its terms forbid storing the data, D-092).
+- **Trade-offs:** ollie has to open one more free account. The free plan is for personal use only, so a second user needs a key of their own. It covers no ASX shares.
+- **Date:** 2026-12-30. **Status:** Built; waits for ollie's free account (extends D-030 and D-117).

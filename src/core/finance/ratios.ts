@@ -164,6 +164,7 @@ const LINE_NAMES: Record<StandardLineCode, string> = {
   long_term_debt: "Non-current borrowings",
   total_liabilities: "Total liabilities",
   shareholders_equity: "Shareholders' equity",
+  other_equity_claims: "Minority interests and redeemable preferred shares",
   operating_cash_flow: "Operating cash flow",
   depreciation_amortization: "Depreciation and amortisation",
   capital_expenditure: "Capital expenditure",
