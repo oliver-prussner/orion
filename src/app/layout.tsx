@@ -45,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<div className="hidden w-60 shrink-0 md:block" />}>
           <SideMenu />
         </Suspense>
-        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pt-[env(safe-area-inset-top)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-0">{children}</main>
+        <main id="main" tabIndex={-1} className="min-w-0 flex-1 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] md:pl-0 pt-[env(safe-area-inset-top)] pb-[calc(3.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-0">{children}</main>
         <Suspense fallback={null}>
           <BottomBar />
         </Suspense>
