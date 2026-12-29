@@ -8,10 +8,10 @@ const INITIAL: AcceptCaseState = { status: "idle", message: "" };
 export function AcceptCaseForm({ securityId, label, drafts }: { securityId: string; label: string; drafts: Readonly<Record<string, string | null>> }) {
   const [state, action, pending] = useActionState(acceptCaseAction, INITIAL);
   return (
-    <form action={action} aria-label={`Accept the case for ${label}`} className="mt-3 flex flex-wrap items-center gap-3">
+    <form action={action} aria-label={`Accept the case for ${label}`} className="mt-2 flex flex-wrap items-center gap-3">
       <input type="hidden" name="securityId" value={securityId} />
       {Object.entries(drafts).map(([name, id]) => id && <input key={name} type="hidden" name={name} value={id} />)}
-      <button type="submit" disabled={pending} className="btn-primary disabled:opacity-60">
+      <button type="submit" disabled={pending} className="btn-primary w-full md:w-auto">
         {pending ? "Saving…" : "Accept it all as mine"}
       </button>
       {state.status === "error" && (

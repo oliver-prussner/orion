@@ -6,19 +6,22 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { dateInTimeZone, toDecimal, type CurrencyCode, type DecimalInput } from "@/core/finance";
+import { dateInTimeZone, priceText, toDecimal, type CurrencyCode, type DecimalInput } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { OPPORTUNITY_ACTION_WORDS } from "@/core/research/opportunity-words";
 import { runValuation } from "@/core/valuation/inputs";
+import { shortDate } from "@/lib/ui/dates";
+import { Tag } from "@/lib/ui/kit";
 import { AcceptCaseForm } from "./ready-case-form";
 
+const PART_LINK = "inline-flex min-h-11 items-center underline";
 const BEAR_WORDS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence to judge" } as const;
 
 /** To the cent, or a tenth of a cent under a dollar, where a cent is too coarse. */
 function perShare(amount: DecimalInput, currency: CurrencyCode): string {
   const d = toDecimal(amount);
-  return `${currency} ${d.toFixed(d.abs().lessThan(1) ? 3 : 2)}`;
+  return d.abs().lessThan(1) && !d.isZero() ? priceText(toDecimal(0), currency).replace("0.00", d.toFixed(3)) : priceText(d, currency);
 }
 
 interface CaseView {
@@ -64,7 +67,7 @@ async function loadCase(db: PortfolioDatabase, userId: string, company: NewCompa
     summary: version?.version.summary ?? null,
     researchId,
     value,
-    price: close ? `${perShare(close.close, close.currency)} on ${close.date}` : null,
+    price: close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null,
     bear: bear && { id: bear.id, verdict: bear.verdict, summary: bear.summary },
     scores:
       company.next.step === "decide" && run?.opportunity
@@ -79,64 +82,70 @@ export async function ReadyCases({ db, userId, companies, now }: { db: Portfolio
   if (ready.length === 0) return null;
   const cases = await Promise.all(ready.map((c) => loadCase(db, userId, c, now)));
   return (
-    <section aria-labelledby="ready-cases">
+    <section aria-labelledby="ready-cases" className="min-w-0">
       <h2 id="ready-cases" className="text-lg font-semibold">
         New companies ready for you
       </h2>
-      <p className="mt-1 max-w-3xl text-sm text-muted">
-        Orion found these and Claude wrote the case for each. Accepting one makes its research, valuation, bear case and scores yours as written, and Orion then gives its verdict. Open any part to check or change it first. Nothing here buys anything.
+      <p className="mt-1 max-w-prose text-[0.9375rem] text-muted">
+        Orion found these and Claude wrote the case for each. Accept one and it becomes yours as written, and Orion gives its verdict. Nothing here buys anything.
       </p>
-      <ul className="mt-3 flex flex-col gap-4 text-sm" aria-labelledby="ready-cases">
+      <ul className="mt-3 flex flex-col gap-4 text-[0.9375rem]" aria-labelledby="ready-cases">
         {cases.map(({ company: c, ...v }) => (
-          <li key={c.securityId} id={`case-${c.securityId}`} className="card p-4">
-            <h3 className="font-semibold">
-              <Link href={companyHref(c.securityId)} className="underline">
-                {c.security}
-              </Link>{" "}
-              <span className="font-normal text-muted">{c.name}</span>
+          <li key={c.securityId} id={`case-${c.securityId}`} className="card scroll-mt-4 p-4">
+            {c.next.step === "review_drafts" && <Tag tone="attention">Waiting for you</Tag>}
+            <h3 className="mt-1.5 text-lg leading-snug font-semibold">
+              <Link href={companyHref(c.securityId)}>{c.name}</Link>
+              <span className="block text-[0.84375rem] font-normal text-muted">{c.security}</span>
             </h3>
-            {v.scores && <p className="mt-2 font-medium">{v.scores}</p>}
-            {v.summary && <p className="mt-2">{v.summary}</p>}
-            <dl className="mt-3 flex flex-col gap-2">
-              {v.value && (
-                <div>
-                  <dt className="font-medium">Worth per share</dt>
-                  <dd>
-                    {v.value.base} in the base case, {v.value.bear} if it goes badly, {v.value.bull} if it goes well. {v.price ? `Last price ${v.price}.` : "No price stored yet."}
-                  </dd>
-                </div>
-              )}
-              {v.bear && (
-                <div>
-                  <dt className="font-medium">The case against it ({BEAR_WORDS[v.bear.verdict]})</dt>
-                  <dd>{v.bear.summary}</dd>
-                </div>
-              )}
-            </dl>
-            <p className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+            {v.scores && <p className="mt-2 font-semibold">{v.scores}</p>}
+            {v.value && (
+              <dl className="mt-3 grid grid-cols-3 gap-3 border-y border-border py-3">
+                {(
+                  [
+                    ["If it goes badly", v.value.bear],
+                    ["Most likely", v.value.base],
+                    ["If it goes well", v.value.bull],
+                  ] as const
+                ).map(([label, amount]) => (
+                  <div key={label} className="flex flex-col justify-between">
+                    <dt className="text-[0.8125rem] text-muted">{label}</dt>
+                    <dd className="figure font-semibold">{amount}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {v.value && <p className="mt-2 text-[0.84375rem] text-muted">Worth per share. {v.price ? `Last price ${v.price}.` : "No price stored yet."}</p>}
+            {v.summary && <p className="mt-3 leading-relaxed">{v.summary}</p>}
+            {v.bear && (
+              <details className="mt-1">
+                <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[v.bear.verdict]})</summary>
+                <p className="leading-relaxed">{v.bear.summary}</p>
+              </details>
+            )}
+            <p className="mt-1 flex flex-wrap gap-x-5 font-medium">
               {v.researchId && (
-                <Link href={`/research/${v.researchId}`} className="underline">
-                  Read the research
+                <Link href={`/research/${v.researchId}`} className={PART_LINK}>
+                  Report
                 </Link>
               )}
-              <Link href={`/valuation?security=${c.securityId}${c.draftIds.valuation ? `&draft=${c.draftIds.valuation}` : ""}`} className="underline">
-                Check the valuation
+              <Link href={`/valuation?security=${c.securityId}${c.draftIds.valuation ? `&draft=${c.draftIds.valuation}` : ""}`} className={PART_LINK}>
+                Valuation
               </Link>
               {v.bear && (
-                <Link href={`/research/bear-case/${v.bear.id}`} className="underline">
-                  Read the bear case
+                <Link href={`/research/bear-case/${v.bear.id}`} className={PART_LINK}>
+                  Bear case
                 </Link>
               )}
-              <Link href={companyHref(c.securityId, "scores")} className="underline">
-                See the scores
+              <Link href={companyHref(c.securityId, "scores")} className={PART_LINK}>
+                Scores
               </Link>
             </p>
             {c.next.step === "review_drafts" ? (
               <AcceptCaseForm securityId={c.securityId} label={c.security} drafts={{ ...c.draftIds }} />
             ) : (
-              <p className="mt-3">
+              <p className="mt-2">
                 Accepted.{" "}
-                <Link href={companyHref(c.securityId, "idea-pipeline")} className="underline">
+                <Link href={companyHref(c.securityId, "idea-pipeline")} className="font-semibold underline">
                   Record what you decide
                 </Link>{" "}
                 to take it off this list.

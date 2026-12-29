@@ -1,384 +1,127 @@
 import Link from "next/link";
-import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { requireUserDb } from "@/core/auth/require-user-db";
 import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
-import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
-import { dateInTimeZone, type Decimal } from "@/core/finance";
-import { COVERAGE_TIERS, MAX_SCREEN_CRITERIA, parseCriterion, ScreenError, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import type { getDb } from "@/core/db/server";
+import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
+import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
+import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaStage } from "@/core/research/ideas";
 import { foundByOrion } from "@/core/research/new-companies";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
-import { themeMembers, type ThemeSummary } from "@/core/research/themes";
+import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
-import { loadFoundEvidence } from "@/core/research/found-evidence";
+import { themeMembers } from "@/core/research/themes";
+import { companyHref } from "@/lib/company-links";
+import { shortDate } from "@/lib/ui/dates";
+import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar } from "@/lib/ui/kit";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
-import { requireUserDb } from "@/core/auth/require-user-db";
 import { ReadyCases } from "./ready-cases";
+import { FIELD } from "./field";
+import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";
 import { SignalBacktest, SignalRecord, SignalReviews } from "./signal-outlook";
 
-type SearchParams = Promise<Record<string, string | string[] | undefined>>;
-const all = (v: string | string[] | undefined) => (v === undefined ? [] : Array.isArray(v) ? v : [v]);
+type Database = ReturnType<typeof getDb>;
 const FORM_ROWS = 3;
-const LIST_LIMIT = 200;
+const RESULT_LIMIT = 200;
+const LIST_LIMIT = 40;
 
-/** Discovery (issue #203): coverage tiers and transparent screens over the securities Orion knows. */
-export function DiscoverPage({ searchParams }: { searchParams: SearchParams }) {
+const PARTS = [
+  { id: "found", label: "Found" },
+  { id: "ideas", label: "Ideas" },
+  { id: "screen", label: "Screen" },
+  { id: "signals", label: "Signals" },
+  { id: "themes", label: "Themes" },
+] as const;
+type Part = (typeof PARTS)[number]["id"];
+
+/** Discovery (issue #203): what Orion found, the ideas being followed, and transparent screens over the securities it knows. */
+export function DiscoverPage({ searchParams }: { searchParams: Promise<Params> }) {
   return (
-    <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Discover</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Every security Orion knows, by how closely you follow it, and screens where every criterion and every value is shown. There is no hidden score: a company passes when it meets every
-        criterion you set. Ratios come from stored annual statements, so companies without them show why.
-      </p>
-      <p className="mt-2 text-sm">
-        <Link href="/research/discover/market" className="underline">
-          US market scan
-        </Link>
-        : the same kind of screen over every company that files with the SEC.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+    <div className="page flex flex-col gap-6">
+      <PageTitle title="Discover" back={{ href: "/research", label: "Companies" }}>
+        New companies worth a look, and how good Orion&apos;s hints have been.
+      </PageTitle>
+      <Suspense fallback={<Waiting />}>
         <DiscoverContent searchParams={searchParams} />
       </Suspense>
-    </section>
-  );
-}
-
-function fieldOf(code: string): ScreenField | undefined {
-  return SCREEN_FIELDS.find((f) => f.code === code);
-}
-
-function show(value: ScreenValue, field: ScreenField | undefined): string {
-  if (value.value === null) return value.reason;
-  return format(value.value, field);
-}
-
-function format(d: Decimal, field: ScreenField | undefined): string {
-  if (field?.measure === "ratio") return `${d.times(100).toFixed(1)}%`;
-  if (field?.measure === "multiple") return `${d.toFixed(2)}x`;
-  return d.toFixed(0);
-}
-
-async function DiscoverContent({ searchParams }: { searchParams: SearchParams }) {
-  await connection();
-  const ctx = await requireUserDb();
-  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
-  const { db, user } = ctx;
-  const params = await searchParams;
-  const tier = all(params.tier)[0] as CoverageTier | undefined;
-  const newSectorsOnly = all(params.newSectors)[0] === "1";
-  const fields = all(params.field);
-  const operators = all(params.op);
-  const thresholds = all(params.min);
-  const criteria: ScreenCriterion[] = [];
-  const problems: string[] = [];
-  for (let i = 0; i < Math.min(fields.length, MAX_SCREEN_CRITERIA); i++) {
-    const field = fields[i]!;
-    const threshold = (thresholds[i] ?? "").trim();
-    if (!field || threshold === "") continue;
-    try {
-      const c = parseCriterion(`${field}:${operators[i] ?? "at_least"}:${threshold}`);
-      if (!fieldOf(c.field)) throw new ScreenError(`Unknown field "${c.field}".`);
-      criteria.push(c);
-    } catch (e) {
-      problems.push(e instanceof ScreenError ? e.message : "That criterion could not be read.");
-    }
-  }
-
-  const today = dateInTimeZone(new Date(), "Australia/Sydney");
-  const relationships = relationshipsRepository(db, user.id);
-  const ideasRepo = ideasRepository(db, user.id);
-  const now = new Date();
-  const [discovery, ideas, themeRows, signals, signalRecord, newCompanies] = await Promise.all([
-    loadDiscovery(db, user.id, today, criteria),
-    ideasRepo.pipeline(),
-    relationships.listEntities("theme"),
-    ideasRepo.signals(),
-    loadSignalTrackRecord(db, user.id, today),
-    loadNewCompanies(db, user.id, now),
-  ]);
-  const found = foundByOrion(signals, now);
-  const [foundSecurities, foundEvidence] = await Promise.all([
-    securityMasterRepository(db).findByIdsWithExchange(found.map((s) => s.securityId)),
-    loadFoundEvidence(db, user.id, found.map((s) => s.securityId), today),
-  ]);
-  const stageOf = new Map(ideas.map((i) => [i.securityId, i.stage]));
-  const themes = await Promise.all(
-    themeRows.map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })),
-  );
-  const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
-  const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
-  const counts = new Map<CoverageTier, number>();
-  for (const e of discovery.entries) counts.set(e.coverage.tier, (counts.get(e.coverage.tier) ?? 0) + 1);
-
-  return (
-    <div className="mt-8 flex flex-col gap-10">
-      <ReadyCases db={db} userId={user.id} companies={newCompanies} now={now} />
-      <section aria-labelledby="tiers">
-        <h2 id="tiers" className="text-lg font-semibold">
-          Coverage
-        </h2>
-        <ul className="mt-2 flex flex-col gap-1 text-sm">
-          {COVERAGE_TIERS.map((t) => (
-            <li key={t.tier}>
-              <strong>{t.label}</strong>: {counts.get(t.tier) ?? 0}. <span className="text-muted">{t.meaning}</span>
-            </li>
-          ))}
-        </ul>
-        {discovery.leftOut.size > 0 && (
-          <p className="mt-2 text-sm text-muted">
-            Left out because they are not companies: {[...discovery.leftOut].map(([kind, n]) => `${n.toLocaleString("en-AU")} ${NOT_A_COMPANY_LABELS[kind]}`).join("; ")}. Search still finds them.
-          </p>
-        )}
-        {discovery.truncated && (
-          <p role="status" className="mt-2 text-sm">
-            Only the first {discovery.entries.length.toLocaleString("en-AU")} active listings (by ticker) are read; the rest are left out of these counts and screens.
-          </p>
-        )}
-      </section>
-
-      <FoundByOrion signals={found} securities={foundSecurities} stageOf={stageOf} evidence={foundEvidence} />
-      <SignalRecord view={signalRecord} />
-      <SignalBacktest />
-      <SignalReviews view={signalRecord} />
-      <IdeaPipeline ideas={ideas} />
-      <Themes themes={themes} />
-
-      <section aria-labelledby="screen">
-        <h2 id="screen" className="text-lg font-semibold">
-          Screen
-        </h2>
-        <form action="/research/discover" className="mt-3 flex flex-col gap-3 text-sm">
-          {Array.from({ length: FORM_ROWS }, (_, i) => (
-            <fieldset key={i} className="flex flex-wrap items-end gap-2">
-              <legend className="sr-only">Criterion {i + 1}</legend>
-              <label className="flex flex-col gap-1">
-                Field {i + 1}
-                <select name="field" defaultValue={criteria[i]?.field ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5">
-                  <option value="">None</option>
-                  {SCREEN_FIELDS.map((f) => (
-                    <option key={f.code} value={f.code}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Rule {i + 1}
-                <select name="op" defaultValue={criteria[i]?.operator ?? "at_least"} className="rounded border border-border bg-transparent px-2 py-1.5">
-                  <option value="at_least">at least</option>
-                  <option value="at_most">at most</option>
-                </select>
-              </label>
-              <label className="flex flex-col gap-1">
-                Threshold {i + 1}
-                <input name="min" inputMode="decimal" defaultValue={criteria[i]?.threshold.toString() ?? ""} maxLength={20} className="w-28 rounded border border-border bg-transparent px-2 py-1.5" />
-              </label>
-            </fieldset>
-          ))}
-          <p className="text-muted">Percentages as fractions: 0.15 means 15%. Multiples as plain numbers: 2 means 2x.</p>
-          <div className="flex flex-wrap items-end gap-4">
-            <label className="flex flex-col gap-1">
-              Coverage
-              <select name="tier" defaultValue={tier ?? ""} className="rounded border border-border bg-transparent px-2 py-1.5">
-                <option value="">All</option>
-                {COVERAGE_TIERS.map((t) => (
-                  <option key={t.tier} value={t.tier}>
-                    {t.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="flex items-center gap-2">
-              <input type="checkbox" name="newSectors" value="1" defaultChecked={newSectorsOnly} />
-              Only sectors I don&apos;t hold yet
-            </label>
-            <button type="submit" className="rounded border border-border px-3 py-1.5">
-              Run screen
-            </button>
-          </div>
-        </form>
-        {problems.length > 0 && (
-          <div role="alert" className="mt-3 text-sm text-negative">
-            <ul>
-              {problems.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {criteria.length > 0 && (
-          <dl className="mt-3 text-xs text-muted">
-            {criteria.map((c) => (
-              <div key={c.field + c.operator}>
-                <dt className="inline font-medium">{fieldOf(c.field)?.label}: </dt>
-                <dd className="inline">{fieldOf(c.field)?.definition}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
-
-      {discovery.screen ? (
-        <ScreenTable discovery={discovery.screen.filter((r) => inScope(byId.get(r.securityId)!))} byId={byId} criteria={criteria} />
-      ) : (
-        <CoverageList entries={discovery.entries.filter(inScope)} />
-      )}
     </div>
   );
 }
 
-function SecurityCell({ entry }: { entry: DiscoveryEntry }) {
+function Waiting() {
   return (
-    <td className="py-1 pr-3">
-      <Link href={`/research/security/${entry.security.id}`} className="underline">
-        {entry.security.exchangeCode}:{entry.security.ticker}
-      </Link>{" "}
-      <span className="text-muted">{entry.security.name}</span>
-    </td>
+    <div role="status" aria-label="Loading" className="flex flex-col gap-4">
+      <span className="waiting h-11 w-full" />
+      <span className="waiting mt-2 h-6 w-48" />
+      <span className="waiting h-28 w-full" />
+      <span className="waiting h-28 w-full" />
+    </div>
   );
 }
 
-const tierLabel = (t: CoverageTier) => COVERAGE_TIERS.find((x) => x.tier === t)!.label;
+/** Which part to show. Older links to a screen carry only its rules. */
+function partOf(params: Params): Part {
+  const asked = all(params.show)[0];
+  const found = PARTS.find((p) => p.id === asked);
+  if (found) return found.id;
+  return params.field !== undefined || params.tier !== undefined || params.newSectors !== undefined ? "screen" : "found";
+}
 
-const TIER_ORDER: Record<CoverageTier, number> = { covered: 0, monitored: 1, universe: 2 };
-
-/** Companies followed closely before the rest of the market, each group in its own (alphabetical) order. */
-const closestFirst = (entries: readonly DiscoveryEntry[]) => [...entries].sort((a, b) => TIER_ORDER[a.coverage.tier] - TIER_ORDER[b.coverage.tier]);
-
-function CoverageList({ entries }: { entries: readonly DiscoveryEntry[] }) {
-  if (entries.length === 0) return <p className="text-sm text-muted">No securities match.</p>;
+async function DiscoverContent({ searchParams }: { searchParams: Promise<Params> }) {
+  await connection();
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return <Empty>{ctx.message}</Empty>;
+  const { db, user } = ctx;
+  const params = await searchParams;
+  const part = partOf(params);
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
   return (
-    <section aria-labelledby="list">
-      <h2 id="list" className="text-lg font-semibold">
-        Securities ({entries.length})
-      </h2>
-      <table className="mt-2 w-full text-left text-sm">
-        <thead>
-          <tr className="border-b border-border">
-            <th className="py-1 pr-3">Security</th>
-            <th className="py-1 pr-3">Coverage</th>
-            <th className="py-1 pr-3">Sector</th>
-            <th className="py-1 pr-3">For the next tier</th>
-          </tr>
-        </thead>
-        <tbody>
-          {closestFirst(entries).slice(0, LIST_LIMIT).map((e) => (
-            <tr key={e.security.id} className="border-b border-border/50">
-              <SecurityCell entry={e} />
-              <td className="py-1 pr-3">
-                {tierLabel(e.coverage.tier)}
-                {e.held ? ", held" : e.watched ? ", watched" : ""}
-              </td>
-              <td className="py-1 pr-3">{e.sector ?? <span className="text-muted">Not set</span>}</td>
-              <td className="py-1 pr-3 text-muted">{e.coverage.missing.join(", ") || "Nothing"}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {entries.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}; narrow by coverage or add a screen.</p>}
-    </section>
+    <>
+      <TabBar label="Discover" tabs={PARTS.map((p) => ({ href: `/research/discover?show=${p.id}`, label: p.label, current: p.id === part }))} />
+      {part === "found" && <Found db={db} userId={user.id} today={today} />}
+      {part === "ideas" && <Ideas ideas={await ideasRepository(db, user.id).pipeline()} today={today} />}
+      {part === "screen" && <Screen db={db} userId={user.id} today={today} params={params} />}
+      {part === "signals" && <Signals db={db} userId={user.id} today={today} />}
+      {part === "themes" && <Themes db={db} userId={user.id} today={today} />}
+    </>
   );
 }
 
-function ScreenTable({ discovery, byId, criteria }: { discovery: readonly ScreenResult[]; byId: ReadonlyMap<string, DiscoveryEntry>; criteria: readonly ScreenCriterion[] }) {
-  const passing = discovery.filter((r) => r.passedAll).length;
+interface PartProps {
+  readonly db: Database;
+  readonly userId: string;
+  readonly today: PlainDate;
+}
+
+async function Signals({ db, userId, today }: PartProps) {
+  const view = await loadSignalTrackRecord(db, userId, today);
   return (
-    <section aria-labelledby="results">
-      <h2 id="results" className="text-lg font-semibold">
-        Results: {passing} of {discovery.length} pass every criterion
-      </h2>
-      <div className="mt-2 overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="py-1 pr-3">Security</th>
-              <th className="py-1 pr-3">Coverage</th>
-              {criteria.map((c) => (
-                <th key={c.field + c.operator} className="py-1 pr-3">
-                  {fieldOf(c.field)?.label} {c.operator === "at_least" ? "≥" : "≤"} {format(c.threshold, fieldOf(c.field))}
-                </th>
-              ))}
-              <th className="py-1 pr-3">Passed</th>
-            </tr>
-          </thead>
-          <tbody>
-            {discovery.slice(0, LIST_LIMIT).map((r) => {
-              const entry = byId.get(r.securityId)!;
-              return (
-                <tr key={r.securityId} className="border-b border-border/50">
-                  <SecurityCell entry={entry} />
-                  <td className="py-1 pr-3">{tierLabel(entry.coverage.tier)}</td>
-                  {r.results.map((x) => (
-                    <td key={x.criterion.field + x.criterion.operator} className={`py-1 pr-3 ${x.passed ? "" : "text-muted"}`}>
-                      {x.passed ? "Yes: " : "No: "}
-                      {show(x.value, fieldOf(x.criterion.field))}
-                      {x.value.value !== null && x.value.note ? <span className="text-muted"> ({x.value.note})</span> : null}
-                    </td>
-                  ))}
-                  <td className="py-1 pr-3">
-                    {r.passedCount} of {r.results.length}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {discovery.length > LIST_LIMIT && <p className="mt-2 text-sm text-muted">Showing the first {LIST_LIMIT}.</p>}
-    </section>
+    <>
+      <SignalRecord view={view} />
+      <SignalReviews view={view} />
+      <SignalBacktest />
+    </>
   );
 }
 
-function Themes({ themes }: { themes: readonly ({ id: string; name: string; description: string | null } & ThemeSummary)[] }) {
+async function Found({ db, userId, today }: PartProps) {
+  const now = new Date();
+  const ideasRepo = ideasRepository(db, userId);
+  const [ideas, signals, newCompanies] = await Promise.all([ideasRepo.pipeline(), ideasRepo.signals(), loadNewCompanies(db, userId, now)]);
+  const found = foundByOrion(signals, now);
+  const ids = found.map((s) => s.securityId);
+  const [securities, evidence] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today)]);
   return (
-    <section aria-labelledby="themes">
-      <h2 id="themes" className="text-lg font-semibold">
-        Themes
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Trends or emerging industries and the companies exposed to them. Add a theme and its members under &ldquo;Links to other companies and themes&rdquo; on a company&apos;s research page; each link
-        should carry the source that shows the exposure.
-      </p>
-      {themes.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No themes yet.</p>
-      ) : (
-        <ul className="mt-2 flex flex-col gap-3 text-sm">
-          {themes.map((t) => (
-            <li key={t.id}>
-              <Link href={`/research/entity/${t.id}`} className="font-medium underline">
-                {t.name}
-              </Link>{" "}
-              <span className="text-muted">
-                {t.members.length} {t.members.length === 1 ? "company" : "companies"}
-                {t.unsourced > 0 ? `, ${t.unsourced} without a source yet` : ""}
-              </span>
-              {t.description && <p className="text-muted">{t.description}</p>}
-              {t.members.length > 0 && (
-                <p>
-                  {t.members.map((m, i) => (
-                    <span key={m.securityId}>
-                      {i > 0 && ", "}
-                      <Link href={`/research/security/${m.securityId}`} className="underline">
-                        {m.label}
-                      </Link>
-                      {m.sources.length === 0 && <span className="text-muted"> (no source)</span>}
-                    </span>
-                  ))}
-                </p>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <>
+      <ReadyCases db={db} userId={userId} companies={newCompanies} now={now} />
+      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} />
+    </>
   );
 }
 
@@ -394,77 +137,294 @@ function FoundByOrion({
   evidence: ReadonlyMap<string, DiscoveryEvidence>;
 }) {
   return (
-    <section aria-labelledby="found-by-orion">
-      <h2 id="found-by-orion" className="text-lg font-semibold">
-        Found by Orion
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Each month Orion pre-screens every US company that files with the SEC on two years of figures (profitability, cash generation, growth, balance sheet) and opens the best ones you do not hold, watch or already
-        have as ideas. A pre-screen is a first look, not a quality score: no price, valuation or judgement is in it. A second screen for US companies turning up is switched off: tested on 2016-2021, the companies it picked did worse than
-        average two years later. There is no free source of figures for the whole ASX, so on the 20th Orion pre-screens a few ASX companies
-        that recent director-dealing, substantial-holder or takeover announcements point to, on figures standardised by FinancialFilings that are not checked against the annual report.
-      </p>
+    <Section title="Found by Orion" id="found-by-orion">
+      <p className="mb-3 text-[0.9375rem] text-muted">Companies that looked best on their last two years of figures. It is a first look, not a quality score: no price, valuation or judgement is in it.</p>
       {signals.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">Nothing found yet. The first run is on the first Saturday of the month, after the US figures are refreshed.</p>
+        <Empty>Nothing found yet. Orion looks on the first Saturday of each month, once the US figures are refreshed.</Empty>
       ) : (
-        <ol className="mt-2 flex flex-col gap-2 text-sm">
+        <ol className="card divide-y divide-border px-4">
           {signals.map((s) => {
             const sec = securities.get(s.securityId);
             const stage = stageOf.get(s.securityId);
             return (
-              <li key={s.id}>
-                <Link href={`/research/security/${s.securityId}`} className="font-medium underline">
-                  {sec ? `${sec.exchangeCode}:${sec.ticker}` : "Unknown"}
-                </Link>{" "}
-                <span className="text-muted">{sec?.name}</span>
-                {stage && <span className="ml-1 text-xs text-muted">({IDEA_STAGE_LABELS[stage]})</span>}
-                <div className="text-xs text-muted">
-                  <span className="font-medium">Why it surfaced:</span> {s.summary}
-                </div>
-                {evidence.has(s.securityId) && <div className="text-xs">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</div>}
+              <li key={s.id} className="py-3.5 text-[0.9375rem] leading-snug">
+                <Link href={companyHref(s.securityId)} className="block">
+                  <span className="block font-semibold">{sec?.name ?? "Unknown company"}</span>
+                  <span className="mt-0.5 block text-[0.84375rem] text-muted">
+                    {sec && `${sec.exchangeCode}:${sec.ticker}`}
+                    {stage && `, ${IDEA_STAGE_LABELS[stage].toLowerCase()}`}
+                  </span>
+                </Link>
+                <details className="mt-1">
+                  <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
+                  <p className="pb-1">{s.summary}</p>
+                </details>
+                {evidence.has(s.securityId) && <p className="text-[0.84375rem] text-muted">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</p>}
               </li>
             );
           })}
         </ol>
       )}
-    </section>
+      <div className="mt-4 flex flex-col gap-3">
+        <Fold summary="How Orion looks">
+          <p>
+            Each month it checks every US company that files with the SEC on profitability, cash generation, growth and balance sheet, and opens the best ones you don&apos;t hold, watch or already have as ideas.
+          </p>
+          <p className="mt-2">
+            There is no free source of figures for the whole ASX. So on the 20th it checks a few ASX companies that recent director dealing, substantial holder or takeover announcements point to, on figures
+            standardised by FinancialFilings that are not checked against the annual report.
+          </p>
+          <p className="mt-2 text-muted">A second check, for US companies turning a corner, is switched off: tested on 2016-2021, its picks did worse than average two years later.</p>
+        </Fold>
+        <List>
+          <LinkRow href="/research/discover/market" title="US market scan" detail="Set your own rules over every US company" />
+        </List>
+      </div>
+    </Section>
   );
 }
 
-function IdeaPipeline({ ideas }: { ideas: readonly IdeaStep[] }) {
+function Ideas({ ideas, today }: { ideas: readonly IdeaStep[]; today: PlainDate }) {
+  const stages = IDEA_STAGES.map((stage) => ({ stage, here: ideas.filter((i) => i.stage === stage) }));
   return (
-    <section aria-labelledby="ideas">
-      <h2 id="ideas" className="text-lg font-semibold">
-        Idea pipeline
-      </h2>
+    <Section title="Idea pipeline">
       {ideas.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">No ideas yet. Open a security and record where you spotted it.</p>
+        <Empty>No ideas yet. Open a company and, under My notes, say where you spotted it.</Empty>
       ) : (
-        <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {IDEA_STAGES.map((stage) => {
-            const here = ideas.filter((i) => i.stage === stage);
-            return (
-              <div key={stage}>
-                <h3 className="text-sm font-semibold">
-                  {IDEA_STAGE_LABELS[stage]} ({here.length})
-                </h3>
-                <ul className="mt-1 flex flex-col gap-2 text-sm">
-                  {here.map((i) => (
-                    <li key={i.id}>
-                      <Link href={`/research/security/${i.securityId}`} className="underline">
-                        {i.exchangeCode}:{i.ticker}
-                      </Link>{" "}
-                      <span className="text-muted">
-                        {i.occurredOn}: {i.reason}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+        <div className="flex flex-col gap-6">
+          <dl className="card grid grid-cols-5 divide-x divide-border py-3 text-center">
+            {stages.map(({ stage, here }) => (
+              <div key={stage} className="flex min-w-0 flex-col-reverse">
+                <dt className="text-[0.75rem] text-muted md:text-sm">{IDEA_STAGE_LABELS[stage]}</dt>
+                <dd className={`figure text-xl font-semibold ${here.length === 0 ? "text-muted" : ""}`}>{here.length}</dd>
               </div>
-            );
-          })}
+            ))}
+          </dl>
+          {stages
+            .filter((s) => s.here.length > 0)
+            .map(({ stage, here }) => (
+              <div key={stage}>
+                <h3 className="mb-2 font-semibold">{IDEA_STAGE_LABELS[stage]}</h3>
+                <List label={IDEA_STAGE_LABELS[stage]}>
+                  {here.map((i) => (
+                    <LinkRow
+                      key={i.id}
+                      href={companyHref(i.securityId, "idea-pipeline")}
+                      title={i.securityName}
+                      detail={
+                        <>
+                          {i.exchangeCode}:{i.ticker}, {shortDate(i.occurredOn, today)}
+                          <span className="mt-1 line-clamp-3">{i.reason}</span>
+                        </>
+                      }
+                    />
+                  ))}
+                </List>
+              </div>
+            ))}
         </div>
       )}
-    </section>
+    </Section>
+  );
+}
+
+async function Themes({ db, userId, today }: PartProps) {
+  const relationships = relationshipsRepository(db, userId);
+  const themes = await Promise.all((await relationships.listEntities("theme")).map(async (t) => ({ id: t.id, name: t.name, description: t.description, ...themeMembers(t.id, await relationships.forEntity(t.id), today) })));
+  return (
+    <Section title="Themes">
+      <p className="mb-3 text-[0.9375rem] text-muted">Trends and new industries, and the companies exposed to them. Add one from a company&apos;s Research tab, under links to other companies and themes.</p>
+      {themes.length === 0 ? (
+        <Empty>No themes yet.</Empty>
+      ) : (
+        <ul className="card divide-y divide-border px-4">
+          {themes.map((t) => (
+            <li key={t.id} className="py-3.5 text-[0.9375rem] leading-snug">
+              <Link href={`/research/entity/${t.id}`} className="block font-semibold">
+                {t.name}
+              </Link>
+              <p className="mt-0.5 text-[0.84375rem] text-muted">
+                {t.members.length} {t.members.length === 1 ? "company" : "companies"}
+                {t.unsourced > 0 ? `, ${t.unsourced} without a source yet` : ""}
+              </p>
+              {t.description && <p className="mt-1.5">{t.description}</p>}
+              {t.members.length > 0 && (
+                <p className="mt-2 flex flex-wrap gap-2">
+                  {t.members.map((m) => (
+                    <Link key={m.securityId} href={companyHref(m.securityId)} className="inline-flex min-h-11 items-center rounded-lg bg-surface px-3 font-medium md:min-h-9">
+                      {m.label}
+                      {m.sources.length === 0 && <span className="ml-1.5 font-normal text-muted">(no source)</span>}
+                    </Link>
+                  ))}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+const fieldOf = (code: string): ScreenField | undefined => SCREEN_FIELDS.find((f) => f.code === code);
+
+function format(d: Decimal, field: ScreenField | undefined): string {
+  if (field?.measure === "ratio") return `${d.times(100).toFixed(1)}%`;
+  if (field?.measure === "multiple") return `${d.toFixed(2)}x`;
+  return d.toFixed(0);
+}
+
+async function Screen({ db, userId, today, params }: PartProps & { params: Params }) {
+  const tier = COVERAGE_TIERS.find((t) => t.tier === all(params.tier)[0])?.tier;
+  const newSectorsOnly = all(params.newSectors)[0] === "1";
+  const { criteria, problems } = readCriteria(params, (code) => fieldOf(code) !== undefined);
+  const discovery = await loadDiscovery(db, userId, today, criteria);
+  const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
+  const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
+  const counts = new Map<CoverageTier, number>();
+  for (const e of discovery.entries) counts.set(e.coverage.tier, (counts.get(e.coverage.tier) ?? 0) + 1);
+  const results = discovery.screen?.filter((r) => inScope(byId.get(r.securityId)!));
+
+  return (
+    <>
+      {results && <Results results={results} byId={byId} criteria={criteria} />}
+      <Section title="Screen">
+        <p className="mb-3 text-[0.9375rem] text-muted">A company passes when it meets every rule you set. There is no hidden score, and a company without stored accounts says so.</p>
+        <ScreenForm
+          action="/research/discover"
+          rows={FORM_ROWS}
+          fields={SCREEN_FIELDS}
+          criteria={criteria}
+          problems={problems}
+          hint="Percentages as fractions: 0.15 means 15%. Multiples as plain numbers: 2 means 2x."
+          button="Run screen"
+        >
+          <input type="hidden" name="show" value="screen" />
+          <label className="flex flex-col gap-1 md:max-w-xs">
+            How closely you follow it
+            <select name="tier" defaultValue={tier ?? ""} className={FIELD}>
+              <option value="">Any</option>
+              {COVERAGE_TIERS.map((t) => (
+                <option key={t.tier} value={t.tier}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex min-h-11 items-center gap-2.5 text-[0.9375rem]">
+            <input type="checkbox" name="newSectors" value="1" defaultChecked={newSectorsOnly} />
+            Only sectors I don&apos;t hold yet
+          </label>
+        </ScreenForm>
+      </Section>
+      <Section title="Coverage">
+        <List label="Coverage">
+          {COVERAGE_TIERS.map((t) => (
+            <LinkRow key={t.tier} href={`/research/discover?show=screen&tier=${t.tier}#companies`} title={t.label} detail={t.meaning} right={(counts.get(t.tier) ?? 0).toLocaleString("en-AU")} />
+          ))}
+        </List>
+        {discovery.leftOut.size > 0 && (
+          <p className="mt-2.5 text-sm text-muted">
+            Left out because they are not companies: {[...discovery.leftOut].map(([kind, n]) => `${n.toLocaleString("en-AU")} ${NOT_A_COMPANY_LABELS[kind]}`).join("; ")}. Search still finds them.
+          </p>
+        )}
+        {discovery.truncated && (
+          <p role="status" className="mt-2.5 text-[0.9375rem]">
+            Only the first {discovery.entries.length.toLocaleString("en-AU")} active listings (by ticker) are read; the rest are left out of these counts and screens.
+          </p>
+        )}
+      </Section>
+      {!results && (tier || newSectorsOnly) && <CoverageList entries={discovery.entries.filter(inScope)} title={tier ? tierLabel(tier) : "In sectors you don't hold"} />}
+    </>
+  );
+}
+
+const tierLabel = (t: CoverageTier) => COVERAGE_TIERS.find((x) => x.tier === t)!.label;
+const TIER_ORDER: Record<CoverageTier, number> = { covered: 0, monitored: 1, universe: 2 };
+/** Companies followed closely before the rest of the market, each group in its own (alphabetical) order. */
+const closestFirst = (entries: readonly DiscoveryEntry[]) => [...entries].sort((a, b) => TIER_ORDER[a.coverage.tier] - TIER_ORDER[b.coverage.tier]);
+
+function CoverageList({ entries, title }: { entries: readonly DiscoveryEntry[]; title: string }) {
+  return (
+    <Section title={`${title}: ${entries.length.toLocaleString("en-AU")}`} id="companies">
+      {entries.length === 0 ? (
+        <Empty>No companies here.</Empty>
+      ) : (
+        <List label={title}>
+          {closestFirst(entries)
+            .slice(0, LIST_LIMIT)
+            .map((e) => (
+              <LinkRow
+                key={e.security.id}
+                href={companyHref(e.security.id)}
+                title={e.security.name}
+                detail={`${e.security.exchangeCode}:${e.security.ticker}${e.held ? ", held" : e.watched ? ", watched" : ""}${e.sector ? `, ${e.sector}` : ""}${e.coverage.missing.length > 0 ? `. Still needs: ${e.coverage.missing.join(", ")}` : ""}`}
+              />
+            ))}
+        </List>
+      )}
+      {entries.length > LIST_LIMIT && <p className="mt-2.5 text-sm text-muted">Showing the first {LIST_LIMIT}. Set a rule above to narrow it down, or search by name.</p>}
+    </Section>
+  );
+}
+
+function value(v: ScreenValue, field: ScreenField | undefined): string {
+  return v.value === null ? "none" : format(v.value, field);
+}
+
+function Results({ results, byId, criteria }: { results: readonly ScreenResult[]; byId: ReadonlyMap<string, DiscoveryEntry>; criteria: readonly ScreenCriterion[] }) {
+  const passing = results.filter((r) => r.passedAll).length;
+  return (
+    <Section title={`Results: ${passing} of ${results.length} pass every criterion`}>
+      <PhoneTable
+        label="Screen results"
+        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={`${c.operator === "at_least" ? "\u2265" : "\u2264"} ${format(c.threshold, fieldOf(c.field))}`} />), "Passed"]}
+        rows={results.slice(0, RESULT_LIMIT).map((r) => {
+          const entry = byId.get(r.securityId)!;
+          return {
+            id: r.securityId,
+            cells: [
+              entry.security.ticker,
+              ...r.results.map((x) => (
+                <span key={x.criterion.field + x.criterion.operator} className={x.passed ? "text-positive" : "text-muted"}>
+                  <span className="sr-only">{x.passed ? "Yes: " : "No: "}</span>
+                  {value(x.value, fieldOf(x.criterion.field))}
+                </span>
+              )),
+              `${r.passedCount} of ${r.results.length}`,
+            ],
+            detail: <ResultDetail entry={entry} result={r} />,
+          };
+        })}
+      />
+      <p className="mt-2.5 text-sm text-muted">
+        Green passes. Tap a company for its name and what is missing.
+        {results.length > RESULT_LIMIT && ` Showing the first ${RESULT_LIMIT}.`}
+      </p>
+    </Section>
+  );
+}
+
+function ResultDetail({ entry, result }: { entry: DiscoveryEntry; result: ScreenResult }) {
+  return (
+    <div>
+      <p className="font-semibold">{entry.security.name}</p>
+      <p className="text-muted">
+        {entry.security.exchangeCode}:{entry.security.ticker}, {tierLabel(entry.coverage.tier).toLowerCase()}
+      </p>
+      {result.results.map((x) => {
+        const note = x.value.value === null ? x.value.reason : x.value.note;
+        return (
+          note && (
+            <p key={x.criterion.field + x.criterion.operator} className="mt-1">
+              {fieldOf(x.criterion.field)?.label}: {note}
+            </p>
+          )
+        );
+      })}
+      <Link href={companyHref(entry.security.id)} className="inline-flex min-h-11 items-center font-semibold">
+        Open company
+      </Link>
+    </div>
   );
 }

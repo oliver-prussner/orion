@@ -4,22 +4,24 @@ import { Suspense } from "react";
 import {
   currency,
   dateInTimeZone,
-  exposures,
-  GOLD_FACTOR,
   MOVES_TOGETHER,
   presetScenarios,
-  stressDrivers,
   stressTest,
   toDecimal,
   type AllocationRow,
   type Decimal,
   type Scenario,
   type StressHolding,
-  type StressResult,
 } from "@/core/finance";
 import { holdingCorrelations, loadStressContext, type AccountSnapshot, type HoldingCorrelations, type StressContext } from "@/core/portfolio";
 import { customScenario, stressHoldings, type CustomScenarioInput } from "../services/stress-test";
-import { ExposureTable, grouped, marketName, Notice, typeName } from "./exposure-table";
+import { stressViews } from "../services/stress-view";
+import { grouped, marketName, Notice } from "./exposure-table";
+import { StressExplorer } from "./stress-explorer";
+import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
+import { ShareBar } from "@/lib/ui/share-bar";
+import { shortDate } from "@/lib/ui/dates";
+import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -29,17 +31,10 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export function StressTestPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/portfolio" className="underline">
-          Portfolio
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Stress test</h1>
-      <p className="mt-2 text-muted">
-        What your holdings would be worth if markets, the Australian dollar, gold or interest rates moved sharply, which holdings would cause most of the fall, and which
-        holdings tend to rise and fall together. These are hypothetical &ldquo;what if&rdquo; moves applied to today&rsquo;s values, not forecasts.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Stress test" back={{ href: "/portfolio", label: "Portfolio" }}>
+        What a crash, gold or the dollar would do to what you own. These are what-ifs, not forecasts.
+      </PageTitle>
+      <Suspense fallback={<PageLoading />}>
         <StressTestContent searchParams={searchParams} />
       </Suspense>
     </section>
@@ -64,7 +59,7 @@ async function StressTestContent({ searchParams }: { searchParams: SearchParams 
   const selected = first(params.scenario);
 
   return (
-    <div className="mt-8 flex flex-col gap-12">
+    <div className="mt-6 flex flex-col gap-10">
       {snapshot.accounts.map((account) => (
         <AccountStress key={account.account.id} account={account} context={context} selected={selected} custom={custom} />
       ))}
@@ -89,7 +84,7 @@ function AccountStress({
   if (account.problem) {
     return (
       <article aria-labelledby={headingId}>
-        <h2 id={headingId} className="text-xl font-semibold">
+        <h2 id={headingId} className="text-lg font-semibold">
           {account.account.name}
         </h2>
         <Notice>The holdings cannot be worked out until the trade that does not add up is fixed in Trades.</Notice>
@@ -105,18 +100,12 @@ function AccountStress({
   const customError = customResult && "error" in customResult ? customResult.error : null;
   const scenarios: Scenario[] = customResult && !("error" in customResult) ? [customResult, ...presets] : presets;
   const results = scenarios.map((s) => stressTest(base, holdings, s));
-  const detail = results.find((r) => r.scenario.id === (customResult && !("error" in customResult) ? "custom" : selected)) ?? null;
   const tickerOf = (id: string) => securities.get(id)?.ticker ?? "Unknown";
-  // A gold or rates move with nothing linked to it says nothing about the holdings: "0.00%" would read as "safe".
-  const linked = new Set(holdings.flatMap((h) => h.factors ?? []));
-  const unlinked = (r: StressResult) => {
-    const factors = Object.keys(r.scenario.factors ?? {});
-    return r.change.isZero() && factors.length > 0 && !factors.some((f) => linked.has(f));
-  };
+  const views = stressViews(results, new Set(holdings.flatMap((h) => h.factors ?? [])), { ticker: tickerOf, source: (source, key) => moveSourceText(source, key, context.factorNames) });
 
   return (
-    <article aria-labelledby={headingId} className="flex flex-col gap-8">
-      <h2 id={headingId} className="text-xl font-semibold">
+    <article aria-labelledby={headingId} className="flex flex-col gap-3">
+      <h2 id={headingId} className="text-lg font-semibold">
         {account.account.name} <span className="text-sm font-normal text-muted">{base}</span>
       </h2>
 
@@ -124,150 +113,59 @@ function AccountStress({
         <Notice>No priced holdings in this account, so there is nothing to test yet.</Notice>
       ) : (
         <>
-          {unpriced.length > 0 && (
-            <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.map(tickerOf).join(", ")}.</p>
-          )}
+          <StressExplorer
+            // A new set of typed moves starts from its own result.
+            key={hasCustom ? JSON.stringify(custom) : "presets"}
+            account={account.account.name}
+            unit={base}
+            scenarios={views}
+            initial={customResult && !customError ? "custom" : selected}
+            unknownHelp={
+              <>
+                Orion learns this from research links. Open a company, then Relationships, and add what it is exposed to, such as gold or interest rates.
+              </>
+            }
+          />
+          {unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.map(tickerOf).join(", ")}.</p>}
 
-          <div>
-            <h3 className="mb-2 font-medium">Exposure</h3>
-            <div className="grid gap-6 sm:grid-cols-3">
-              <ExposureTable caption="By market" rows={exposures(holdings, (h) => marketName(h.country))} />
-              <ExposureTable caption="By currency" rows={exposures(holdings, (h) => h.currency)} />
-              <ExposureTable caption="By type" rows={exposures(holdings, (h) => typeName(h.type))} />
-              <ExposureTable caption="By sector" rows={exposures(holdings, (h) => h.sector ?? (h.type === "etf" ? "Funds (many sectors)" : "No sector recorded"))} />
-              <ExposureTable caption="By linked commodity or rate" rows={factorExposure(holdings, context.factorNames)} />
-            </div>
-            {!holdings.some((h) => h.factors?.includes(GOLD_FACTOR)) && (
-              <p className="mt-2 text-sm text-muted">
-                No holding is linked to gold, so Orion cannot say what &ldquo;Gold falls 25%&rdquo; would do. Link a company to the commodity &ldquo;Gold&rdquo; (&ldquo;is exposed to&rdquo;) under
-                Relationships on its research page.
-              </p>
-            )}
-          </div>
-
-          <div>
-            <h3 className="mb-2 font-medium">Scenarios</h3>
-            <table className="w-full text-sm">
-              <caption className="sr-only">Value of {account.account.name} under each scenario</caption>
-              <thead>
-                <tr className="border-b border-border text-left text-muted">
-                  <th scope="col" className="py-2 pr-4 font-medium">
-                    Scenario
-                  </th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">
-                    Value after ({base})
-                  </th>
-                  <th scope="col" className="py-2 pr-4 text-right font-medium">
-                    Change ({base})
-                  </th>
-                  <th scope="col" className="py-2 text-right font-medium">
-                    Change
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-border">
-                  <th scope="row" className="py-2 pr-4 text-left font-normal">
-                    Today
-                  </th>
-                  <td className="py-2 pr-4 text-right tabular-nums">{grouped(results[0]!.before, 2)}</td>
-                  <td className="py-2 pr-4 text-right">—</td>
-                  <td className="py-2 text-right">—</td>
-                </tr>
-                {results.map((r) => (
-                  <tr key={r.scenario.id} className="border-b border-border">
-                    <th scope="row" className="py-2 pr-4 text-left font-normal">
-                      <Link href={`?scenario=${r.scenario.id}#${headingId}`} className="underline" title={r.scenario.description}>
-                        {r.scenario.name}
-                      </Link>
-                    </th>
-                    <td className="py-2 pr-4 text-right tabular-nums">{unlinked(r) ? "—" : grouped(r.after, 2)}</td>
-                    <td className="py-2 pr-4 text-right tabular-nums">{unlinked(r) ? "—" : signedAmount(r.change)}</td>
-                    <td className="py-2 text-right tabular-nums">{unlinked(r) ? "Not known: no holding linked" : r.changeFraction ? signedPercent(r.changeFraction) : "—"}</td>
-                  </tr>
+          <div className="mt-1 grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+            <details className="card px-4 text-[0.9375rem]" open={hasCustom}>
+              <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Try your own moves</summary>
+              <form method="get" className="flex flex-col gap-3 pt-1 pb-4" aria-label="Try your own moves">
+                <p className="text-sm text-muted">Percentages, such as -20 for a 20% fall. Leave a box empty for no move.</p>
+                {customError && (
+                  <p role="alert" className="text-sm text-negative">
+                    {customError}
+                  </p>
+                )}
+                <div className="grid grid-cols-2 items-end gap-3">
+                  <PercentField name="au" label="Australian shares" value={custom.au} />
+                  <PercentField name="us" label="US shares" value={custom.us} />
+                  <PercentField name="other" label="Other markets" value={custom.other} />
+                  <PercentField name="base" label={`${base} against other currencies`} value={custom.base} />
+                </div>
+                <button type="submit" className="btn-primary self-start">
+                  Run it
+                </button>
+              </form>
+            </details>
+            <Fold summary="What your holdings are linked to">
+              <ul aria-label="Linked commodity or rate" className="flex flex-col gap-4">
+                {factorExposure(holdings, context.factorNames).map((r) => (
+                  <li key={r.key}>
+                    <ShareBar label={r.key} value={`${grouped(r.weight.times(100), 1)}%`} share={r.weight.times(100).toNumber()} />
+                  </li>
                 ))}
-              </tbody>
-            </table>
-          </div>
-
-          {detail && (
-            <div>
-              <h3 className="mb-1 font-medium">{detail.scenario.name}: by holding</h3>
-              <p className="mb-2 text-sm text-muted">{detail.scenario.description}</p>
-              {detail.scenario.assumption && <p className="mb-2 text-sm text-muted">Assumption: {detail.scenario.assumption}</p>}
-              {stressDrivers(detail).length > 0 && (
-                <p className="mb-2 text-sm">
-                  Most of the {detail.change.isNegative() ? "fall" : "rise"} comes from{" "}
-                  {stressDrivers(detail)
-                    .map((d) => `${tickerOf(d.securityId)} (${d.shareOfChange.times(100).toFixed(0)}%)`)
-                    .join(", ")}
-                  .
-                </p>
-              )}
-              <table className="w-full text-sm">
-                <caption className="sr-only">Each holding under {detail.scenario.name}</caption>
-                <thead>
-                  <tr className="border-b border-border text-left text-muted">
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Holding
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-medium">
-                      Price move
-                    </th>
-                    <th scope="col" className="py-2 pr-4 font-medium">
-                      Set by
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-medium">
-                      Currency move
-                    </th>
-                    <th scope="col" className="py-2 pr-4 text-right font-medium">
-                      Value now ({base})
-                    </th>
-                    <th scope="col" className="py-2 text-right font-medium">
-                      Value after ({base})
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {detail.holdings.map((h) => (
-                    <tr key={h.securityId} className="border-b border-border">
-                      <th scope="row" className="py-2 pr-4 text-left font-normal">
-                        {tickerOf(h.securityId)}
-                      </th>
-                      <td className="py-2 pr-4 text-right tabular-nums">{signedPercent(h.priceMove)}</td>
-                      <td className="py-2 pr-4">{moveSourceText(h.moveSource, h.moveKey, context.factorNames)}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums">{signedPercent(h.currencyMove)}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums">{grouped(h.before, 2)}</td>
-                      <td className="py-2 text-right tabular-nums">{grouped(h.after, 2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-
-          <form method="get" className="flex flex-col gap-3 card p-4" aria-labelledby={`${headingId}-custom`}>
-            <h3 id={`${headingId}-custom`} className="font-medium">
-              Try your own moves
-            </h3>
-            <p className="text-sm text-muted">Percentages, e.g. -20 for a 20% fall. Leave a box empty for no move.</p>
-            {customError && (
-              <p role="alert" className="text-sm text-negative">
-                {customError}
+              </ul>
+              <p className="mt-4 text-sm text-muted">
+                A holding linked to two things counts under both. For market, currency and sector, see{" "}
+                <Link href="/portfolio/allocation" className="underline">
+                  Allocation
+                </Link>
+                .
               </p>
-            )}
-            <div className="grid gap-3 sm:grid-cols-4">
-              <PercentField name="au" label="Australian shares (%)" value={custom.au} />
-              <PercentField name="us" label="US shares (%)" value={custom.us} />
-              <PercentField name="other" label="Other markets (%)" value={custom.other} />
-              <PercentField name="base" label={`${base} against other currencies (%)`} value={custom.base} />
-            </div>
-            <div>
-              <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
-                Run scenario
-              </button>
-            </div>
-          </form>
+            </Fold>
+          </div>
         </>
       )}
     </article>
@@ -309,56 +207,39 @@ function moveSourceText(source: string, key: string | null, names: ReadonlyMap<s
 function MovesTogether({ correlations, tickerOf }: { correlations: HoldingCorrelations; tickerOf: (id: string) => string }) {
   const shown = correlations.pairs.slice(0, 10);
   return (
-    <section aria-labelledby="moves-together">
-      <h2 id="moves-together" className="text-xl font-semibold">
-        Holdings that move together
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Correlation of daily price changes from stored closes between {correlations.from} and {correlations.to}: 1 means always up and down together, 0 means unrelated,
-        -1 means opposite. Holdings at {MOVES_TOGETHER.toString()} or above count as one position against the policy&rsquo;s single-company limit, because in a fall they
-        behave like one.
+    <Section title="Holdings that move together" id="moves-together">
+      <p className="mb-3 max-w-prose text-sm text-muted">
+        1 means two holdings always rise and fall together, 0 means they ignore each other. At {MOVES_TOGETHER.toString()} or more, your rules count the pair as one position, because in a fall it
+        behaves like one.
       </p>
       {shown.length === 0 ? (
-        <Notice>Not enough stored prices yet: each pair needs about three months of shared trading days.</Notice>
+        <Empty>Not enough stored prices yet: each pair needs about three months of shared trading days.</Empty>
       ) : (
-        <>
-          {correlations.average && (
-            <p className="mt-2 text-sm">
-              Average correlation across {correlations.pairs.length} {correlations.pairs.length === 1 ? "pair" : "pairs"}: {correlations.average.toFixed(2)}.
-            </p>
-          )}
-          <table className="mt-2 w-full text-sm">
-            <caption className="sr-only">Correlation between pairs of holdings</caption>
-            <thead>
-              <tr className="border-b border-border text-left text-muted">
-                <th scope="col" className="py-2 pr-4 font-medium">
-                  Pair
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right font-medium">
-                  Correlation
-                </th>
-                <th scope="col" className="py-2 text-right font-medium">
-                  Shared days
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map((p) => (
-                <tr key={`${p.a}-${p.b}`} className="border-b border-border">
-                  <th scope="row" className="py-2 pr-4 text-left font-normal">
-                    {tickerOf(p.a)} and {tickerOf(p.b)}
-                    {p.value.greaterThanOrEqualTo(MOVES_TOGETHER) ? " (move together)" : ""}
-                  </th>
-                  <td className="py-2 pr-4 text-right tabular-nums">{p.value.toFixed(2)}</td>
-                  <td className="py-2 text-right tabular-nums">{p.shared}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
+        <ul aria-label="Pairs of holdings" className="card grid grid-cols-1 gap-x-8 gap-y-4 p-4 lg:grid-cols-2">
+          {shown.map((p) => (
+            <li key={`${p.a}-${p.b}`}>
+              <ShareBar
+                label={
+                  <>
+                    <span className="font-semibold">
+                      {tickerOf(p.a)} and {tickerOf(p.b)}
+                    </span>{" "}
+                    <span className="text-[0.84375rem] text-muted">{p.value.greaterThanOrEqualTo(MOVES_TOGETHER) ? "count as one" : ""}</span>
+                  </>
+                }
+                value={p.value.toFixed(2)}
+                share={Math.max(p.value.times(100).toNumber(), 0)}
+              />
+            </li>
+          ))}
+        </ul>
       )}
-      {correlations.tooShort.length > 0 && <p className="mt-2 text-sm text-muted">Too few stored prices to compare: {correlations.tooShort.map(tickerOf).join(", ")}.</p>}
-    </section>
+      <p className="mt-2 text-sm text-muted">
+        {correlations.average && `Average of ${correlations.pairs.length} ${correlations.pairs.length === 1 ? "pair" : "pairs"}: ${correlations.average.toFixed(2)}. `}
+        From daily closing prices, {shortDate(correlations.from, correlations.to)} to {shortDate(correlations.to)}.
+        {correlations.tooShort.length > 0 && ` Too few prices to compare: ${correlations.tooShort.map(tickerOf).join(", ")}.`}
+      </p>
+    </Section>
   );
 }
 
@@ -366,17 +247,11 @@ function PercentField({ name, label, value }: { name: string; label: string; val
   return (
     <label className="flex flex-col gap-1 text-sm">
       {label}
-      <input name={name} defaultValue={value ?? ""} inputMode="decimal" className="rounded border border-border bg-transparent px-2 py-1.5" />
+      <span className="flex items-center gap-2">
+        {/* Not the decimal keypad: on an iPhone it has no minus sign. */}
+        <input name={name} defaultValue={value ?? ""} inputMode="text" className="figure w-full min-w-0 rounded border border-border bg-transparent px-2 py-1.5" />
+        %
+      </span>
     </label>
   );
-}
-
-function signedAmount(value: Decimal): string {
-  const text = grouped(value, 2);
-  return value.isZero() || text === "-0.00" ? "0.00" : value.isNegative() ? text : `+${text}`;
-}
-
-function signedPercent(fraction: Decimal): string {
-  const text = fraction.times(100).toFixed(2);
-  return text === "0.00" || text === "-0.00" ? "0.00%" : fraction.isNegative() ? `${text}%` : `+${text}%`;
 }

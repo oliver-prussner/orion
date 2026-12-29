@@ -37,10 +37,10 @@ test("what if I add this: weights, exposures and policy before and after", async
   await form.getByLabel("Amount to add").fill("1000");
   await form.getByRole("button", { name: "Check" }).click();
   await expect(page.getByRole("heading", { name: `Adding 1,000.00 AUD of ${code}` })).toBeVisible();
-  const table = page.getByRole("table", { name: "Weights and exposures before and after" });
-  await expect(table.getByRole("row", { name: new RegExp(`${code} weight`) })).toBeVisible();
-  await expect(table.getByRole("row", { name: /Market: Australia/ })).toBeVisible();
-  await expect(page.getByText(/No expected return is recorded/)).toBeVisible();
+  const shares = page.getByRole("list", { name: "Share of your portfolio, before and after" }).getByRole("listitem");
+  await expect(shares.filter({ hasText: code })).toBeVisible();
+  await expect(shares.filter({ hasText: "Australia" })).toBeVisible();
+  await expect(page.getByText(`Not known yet. ${code} needs a valuation`)).toBeVisible();
 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);

@@ -10,19 +10,23 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await page.goto("/research");
   await page.getByRole("main").getByRole("link", { name: "Discover" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Discover" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
   await expect(page.getByRole("region", { name: "Found by Orion" })).toContainText("not a quality score");
+  const parts = page.getByRole("navigation", { name: "Discover" });
+  await parts.getByRole("link", { name: "Signals" }).click();
+  await expect(page.getByRole("region", { name: "Were the signals right?" })).toBeVisible();
+  await parts.getByRole("link", { name: "Screen" }).click();
+  await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
 
   await page.getByLabel("Field 1").selectOption({ label: "Gross margin (latest year)" });
   await page.getByLabel("Threshold 1").fill("0.5");
   await page.getByRole("button", { name: "Run screen" }).click();
   await expect(page.getByRole("heading", { name: /^Results: \d+ of \d+ pass every criterion$/ })).toBeVisible();
   await expect(page.getByRole("columnheader", { name: "Gross margin (latest year) ≥ 50.0%" })).toBeVisible();
-  await expect(page.getByText("Gross margin (latest year):", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Screen", exact: true }).getByText("Gross margin (latest year):")).toBeVisible();
 
   // A threshold that is not a number is refused with the reason.
   await page.goto("/research/discover?field=roic&op=at_least&min=lots");
-  await expect(page.getByRole("region", { name: "Screen" }).getByRole("alert")).toContainText('"lots" is not a number.');
+  await expect(page.getByRole("region", { name: "Screen", exact: true }).getByRole("alert")).toContainText('"lots" is not a number.');
 
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
@@ -65,9 +69,9 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await expect(card).toContainText("1 of 10 questions answered");
   await expect(card).toContainText("Made-up: a new contract worth a fifth of revenue.");
 
-  await page.goto("/research/discover");
+  await page.goto("/research/discover?show=ideas");
   const board = page.getByRole("region", { name: "Idea pipeline" });
-  await expect(board.getByRole("link", { name: `ASX:${code}` })).toBeVisible();
+  await expect(board.getByRole("link", { name: new RegExp(`ASX:${code}`) })).toBeVisible();
   await expect(board).toContainText("Made-up: worth a look if margins hold.");
 });
 
@@ -104,11 +108,11 @@ test("a theme lists its member companies and which links lack a source (#203)", 
     await expect(form.getByRole("status")).toHaveText("Link added.");
   }
 
-  await page.goto("/research/discover");
+  await page.goto("/research/discover?show=themes");
   const item = page.getByRole("region", { name: "Themes" }).getByRole("listitem").filter({ hasText: theme });
   await expect(item).toContainText("2 companies, 1 without a source yet");
   await expect(item.getByRole("link", { name: `ASX:TA${suffix}` })).toBeVisible();
-  await expect(item).toContainText(`ASX:TB${suffix} (no source)`);
+  await expect(item.getByRole("link", { name: `ASX:TB${suffix}` })).toContainText("(no source)");
   await item.getByRole("link", { name: theme }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(theme);
 });
