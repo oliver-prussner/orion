@@ -1073,3 +1073,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Take `postgres` 4 now (a fault would stop the whole app, for no gain); leave the three proposals open (they get in the way of the ones that matter).
 - **Trade-offs:** A security fix that comes only in a major version would not be proposed this way; GitHub's security alerts still show it.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-155 Every company Claude looks at is recorded in Orion, with a rough value and the reason
+- **Decision:** A new table, `first_looks`, holds each company Claude valued roughly: the price and its date, a bear, base and bull value, whether it was worth a full case, put on hold or set aside, why, and what would make it worth another look. Claude saves them with `save_first_looks`; ollie reads them on Discover, under "Looked at". A company passed over in the last 180 days is no longer listed as next to research, and the search leaves it out, unless ollie asks for it. Rows are only added: a second look is a new row.
+- **Why:** By 30 December 2026 Claude had valued about 480 companies, and the notes were the only place that said so. In Orion it looked as if little had been done, companies already set aside were still shown as next to research, and because they counted as waiting, the search did not look for new ones.
+- **Alternatives:** Save each as a research draft (they are far too thin for that, and would fill "Waiting for you"). Drop the idea for ollie (dropping is ollie's own decision).
+- **Trade-offs:** These are quick estimates, and the screen says so. They are kept by exchange and code, so a company that changes its code is not recognised. Orion does not watch the prices of companies it does not follow, so it does not yet say when one falls to its "look again" price.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-088).

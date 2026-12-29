@@ -46,7 +46,7 @@ export interface PendingDrafts {
   readonly newsSince?: { readonly on: string; readonly text: string } | null;
 }
 
-export type NextStepKey = "research" | "wait_for_data" | "valuation" | "bear_case" | "quality_score" | "opportunity_score" | "review_drafts" | "decide";
+export type NextStepKey = "research" | "looked_at" | "wait_for_data" | "valuation" | "bear_case" | "quality_score" | "opportunity_score" | "review_drafts" | "decide";
 
 export interface NextStep {
   readonly step: NextStepKey;

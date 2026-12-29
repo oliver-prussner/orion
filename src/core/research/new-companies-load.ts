@@ -1,6 +1,7 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { eventsRepository } from "@/core/db/repositories/events";
+import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { researchRepository } from "@/core/db/repositories/research";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
@@ -11,6 +12,7 @@ import { valuationDraftsRepository } from "@/core/db/repositories/valuation-draf
 import type * as schema from "@/core/db/schema";
 import { addDays, dateInTimeZone } from "@/core/finance";
 import type { DiscoveryEvidence } from "./discovery-evidence";
+import { afterFirstLook, newestLooks, type FirstLook } from "./first-looks";
 import { loadFoundEvidence } from "./found-evidence";
 import type { IdeaStage } from "./ideas";
 import { foundByOrion, isOpenIdea, nextResearchStep, type NextStep } from "./new-companies";
@@ -29,6 +31,8 @@ export interface NewCompany {
   readonly foundOn: string;
   readonly evidence: DiscoveryEvidence;
   readonly next: NextStep;
+  /** Claude's newest rough value of it, if it was looked at. */
+  readonly firstLook: FirstLook | null;
   /** The newest draft of each kind waiting for ollie, by id. */
   readonly draftIds: CaseDrafts;
 }
@@ -64,7 +68,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
   if (ids.length === 0) return [];
 
   const today = dateInTimeZone(now, "Australia/Sydney");
-  const [securities, evidence, research, valuations, scores, runs, bears, statements] = await Promise.all([
+  const [securities, evidence, research, valuations, scores, runs, bears, statements, looks] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     loadFoundEvidence(db, userId, ids, today),
     researchRepository(db, userId).statusBySecurity(ids, today),
@@ -73,6 +77,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     scoreRunsRepository(db, userId).latestBySecurity(ids),
     bearCasesRepository(db, userId).latestDraftsOf(ids),
     statementDraftsRepository(db, userId).pending(),
+    firstLooksRepository(db, userId).all().then(newestLooks),
   ]);
   // Pending drafts come newest first.
   const drafted = new Map([...valuations].reverse().filter((d) => evidence.get(d.securityId)?.valuation === false).map((d) => [d.securityId, dateInTimeZone(d.createdAt, "Australia/Sydney")]));
@@ -98,13 +103,15 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
       qualityScore: scoreOf(id, "quality"),
       opportunityScore: scoreOf(id, "opportunity"),
     };
-    const next = nextResearchStep(e, {
+    const stage = steps.get(id)?.stage ?? null;
+    const look = looks.get(`${sec.exchangeCode}:${sec.ticker}`);
+    const step = nextResearchStep(e, {
       valuation: draftIds.valuation !== null,
       bearCase: draftIds.bearCase !== null,
       qualityScore: draftIds.qualityScore !== null,
       opportunityScore: draftIds.opportunityScore !== null,
       newsSince: newsOf(id),
     }, { quality: Boolean(runs.get(id)?.quality), opportunity: Boolean(runs.get(id)?.opportunity) });
-    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage: steps.get(id)?.stage ?? null, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next, draftIds }];
+    return [{ securityId: id, security: `${sec.exchangeCode}:${sec.ticker}`, name: sec.name, stage, foundByOrion: discovered.has(id), why, foundOn: dateInTimeZone(foundOn, "Australia/Sydney"), evidence: e, next: afterFirstLook(step, look, stage, today), firstLook: look ?? null, draftIds }];
   });
 }

@@ -81,6 +81,8 @@ export function rankUniverseHandler(deps: {
   lastFoundOn: () => Promise<PlainDate | null>;
   /** How many companies the search found for the user that nobody has researched or decided on. Left out, the search is monthly only. */
   toResearch?: (userId: string) => Promise<number>;
+  /** Listings ("NASDAQ:ABC") Claude looked at lately and passed over, so the search does not bring them back. Left out, none. */
+  passedOver?: (userId: string, day: PlainDate) => Promise<ReadonlySet<string>>;
   /** SEC frames read so far (secFrameKey), so a search never runs on half-loaded figures. Left out, the check is skipped. */
   framesRead?: () => Promise<ReadonlySet<string>>;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
@@ -174,6 +176,7 @@ export function rankUniverseHandler(deps: {
       const r = await ctx.step(userId, async () => {
         const ideas = deps.ideasFor(userId);
         const skip = new Set([...(await deps.followed(userId)), ...(await ideas.pipeline()).map((s) => s.securityId)]);
+        const passed = (await deps.passedOver?.(userId, day)) ?? new Set<string>();
         let rec = 0;
         let open = 0;
         let taken = 0;
@@ -184,7 +187,7 @@ export function rankUniverseHandler(deps: {
           const company = byCik.get(cik)!;
           const listing = universeListing(company)!;
           const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
-          if (existing && skip.has(existing.id)) continue;
+          if ((existing && skip.has(existing.id)) || passed.has(`${listing.exchangeCode}:${listing.ticker}`)) continue;
           const why = await leftOut(cik);
           if (why) {
             if (why === "wrong_industry") left += 1;
@@ -220,7 +223,7 @@ export function rankUniverseHandler(deps: {
           const company = byCik.get(r.cik)!;
           const listing = universeListing(company)!;
           const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
-          if (existing && skip.has(existing.id)) continue;
+          if ((existing && skip.has(existing.id)) || passed.has(`${listing.exchangeCode}:${listing.ticker}`)) continue;
           const security = existing ?? (await ensureUniverseSecurity(deps.securities, company, userId, "Inflection screen: name and listing from SEC's company list"));
           if (!security) continue;
           const signal = inflectionSignal({

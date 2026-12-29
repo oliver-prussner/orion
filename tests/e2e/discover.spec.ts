@@ -108,6 +108,38 @@ test("a company Orion found is sent to be researched next, or turned down, with 
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });
 
+test("Discover lists the companies Claude looked at, and says so on one Orion found (D-155)", async ({ page }) => {
+  const suffix = String(Date.now()).slice(-5);
+  const user = process.env.ORION_E2E_USER_ID ?? "00000000-0000-4000-8000-0000000000e2";
+  const name = `Looked At ${suffix} Inc`;
+  const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
+  try {
+    const [row] = await sql<{ id: string }[]>`
+      insert into securities (exchange_id, ticker, name, type, currency)
+      select id, ${`F7${suffix}`}, ${name}, 'stock', 'USD' from exchanges where code = 'NYSE' returning id`;
+    await sql`insert into idea_signals (user_id, security_id, kind, direction, reference, summary, first_available_on)
+      values (${user}, ${row!.id}, 'discovery_prescreen', 'opportunity', 'prescreen:CY2025', 'Made up: ranked near the top.', '2025-12-31')`;
+    await sql`insert into idea_steps (user_id, security_id, stage, reason, source, occurred_on) values (${user}, ${row!.id}, 'spotted', 'Made up', 'Orion signal: test', current_date - 1)`;
+    await sql`insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, bear, base, bull, verdict, reason, look_again_below)
+      values (${user}, 'NYSE', ${`F7${suffix}`}, ${name}, current_date - 1, 'USD', 10, current_date - 2, 4, 9, 15, 'set_aside', 'Made up: sales are flat.', 6.5)`;
+  } finally {
+    await sql.end();
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/research/discover");
+  await expect(page.getByRole("list", { name: "Found by Orion" }).getByRole("listitem").filter({ hasText: name })).toContainText("and set it aside");
+  await page.getByRole("navigation", { name: "Discover" }).getByRole("link", { name: "Looked at" }).click();
+  await page.getByRole("searchbox", { name: "Find a company" }).fill(name);
+  await page.getByRole("button", { name: "Find" }).click();
+  const row = page.getByRole("list", { name: "Set aside" }).getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("Rough value US$4.00 to US$15.00, middle US$9.00: 10% below its price of US$10.00");
+  await expect(row).toContainText("Look again: at US$6.50 or less.");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+  expect(results.violations.map((v) => v.id)).toEqual([]);
+});
+
 test("a theme lists its member companies and which links lack a source (#203)", async ({ page }) => {
   const suffix = String(Date.now()).slice(-4);
   const theme = `Made-up theme ${suffix}`;
