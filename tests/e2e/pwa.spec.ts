@@ -22,8 +22,9 @@ test("offline, a page load shows the offline page instead of stale figures", asy
   await page.goto("/portfolio");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("You're offline");
   await expect(page.getByText("keeps no copies of figures")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
 
   await context.setOffline(false);
-  await page.getByRole("button", { name: "Try again" }).click();
+  // It opens the page again by itself; the button is for when that does not happen.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Portfolio");
 });

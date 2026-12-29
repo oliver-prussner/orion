@@ -1,57 +1,33 @@
 import type { PreviewRow } from "../services/statements-preview";
+import { PhoneTable } from "@/lib/ui/phone-table";
+import { fullDate } from "./reading";
 
-/** Key figures per period, to compare with the annual report before importing. */
-export function PreviewTable({
-  rows,
-  unitNote,
-}: {
-  rows: readonly PreviewRow[];
-  unitNote: string;
-}) {
+const LINES = [
+  ["revenue", "Revenue"],
+  ["netIncome", "Net income"],
+  ["totalAssets", "Total assets"],
+  ["equity", "Shareholders' equity"],
+  ["operatingCashFlow", "Operating cash flow"],
+] as const;
+
+/** Key figures, one column per period as the annual report prints them, to compare before importing. */
+export function PreviewTable({ rows, unitNote }: { rows: readonly PreviewRow[]; unitNote: string }) {
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
-        <caption className="mb-1 text-left text-muted">
-          Key figures to compare with the report ({unitNote})
-        </caption>
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Period</th>
-            <th className="py-1 pr-3 text-right font-normal">Revenue</th>
-            <th className="py-1 pr-3 text-right font-normal">Net income</th>
-            <th className="py-1 pr-3 text-right font-normal">Total assets</th>
-            <th className="py-1 pr-3 text-right font-normal">
-              Shareholders&apos; equity
-            </th>
-            <th className="py-1 text-right font-normal">Operating cash flow</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.periodEnd} className="border-t border-border">
-              <th scope="row" className="py-1 pr-3 font-normal">
-                {r.period}{" "}
-                <span className="text-muted">(to {r.periodEnd})</span>
-              </th>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {r.revenue || "–"}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {r.netIncome || "–"}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {r.totalAssets || "–"}
-              </td>
-              <td className="py-1 pr-3 text-right tabular-nums">
-                {r.equity || "–"}
-              </td>
-              <td className="py-1 text-right tabular-nums">
-                {r.operatingCashFlow || "–"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    // w-0 with min-w-full: the table never makes the card around it wider than the screen.
+    <div className="w-0 min-w-full">
+      <p className="mb-2 text-sm text-muted">Compare these with the report ({unitNote}).</p>
+      <PhoneTable
+        label="Key figures to compare with the report"
+        columns={[
+          "Key figure",
+          ...rows.map((r) => (
+            <span key={r.periodEnd} className="block leading-tight">
+              {r.period} <span className="block text-xs font-normal">to {fullDate(r.periodEnd)}</span>
+            </span>
+          )),
+        ]}
+        rows={LINES.map(([key, label]) => ({ id: key, cells: [label, ...rows.map((r) => r[key] || "none")] }))}
+      />
     </div>
   );
 }
