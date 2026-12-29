@@ -70,7 +70,7 @@ test("statements Claude saved through the connector wait as drafts until importe
   await expect(draft).toContainText("From Orion connector");
   await expect(draft.getByRole("table", { name: /Key figures/ }).getByRole("row", { name: /Revenue/ })).toContainText("41,230");
   await draft.getByRole("button", { name: `Import ${code}`, exact: true }).click();
-  await expect(draft.locator("p:visible").filter({ hasText: `${code} accounts imported.` })).toBeVisible();
+  await expect(draft.locator("p:not([role=status])").filter({ hasText: `${code} accounts imported.` })).toBeVisible();
 
   const second = drafts.filter({ hasText: `(ASX: ${other.company.code}):` });
   await second.getByRole("button", { name: `Discard ${other.company.code} accounts` }).click();
@@ -115,7 +115,7 @@ test("import all waiting statements drafts with one button, after seeing which",
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   await all.getByRole("button", { name: "Import all 2" }).click();
   // The card says so where it was pressed, and the separate cards fold away.
-  await expect(all.locator("p:visible").filter({ hasText: "2 sets of accounts imported." })).toBeInViewport();
+  await expect(all.locator("p:not([role=status])").filter({ hasText: "2 sets of accounts imported." })).toBeInViewport();
   await expect(page.getByRole("list", { name: "Accounts to import" })).toBeHidden();
   await expect(all.getByRole("button", { name: "Imported" })).toBeHidden();
 
