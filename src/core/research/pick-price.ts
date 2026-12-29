@@ -1,6 +1,6 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_CURRENT, toDecimal, type Decimal, type OpportunityVerdict, type PlainDate, type ScoreInputs } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, priceText, toDecimal, type Decimal, type OpportunityVerdict, type PlainDate, type ScoreInputs } from "@/core/finance";
 import { clearsPicksBar, type OpportunityCard } from "./opportunity-cards";
 import { loadOpportunityFacts, verdictFor } from "./opportunity-facts";
 import { judgedInputs } from "./opportunity-refresh";
@@ -76,11 +76,11 @@ export async function loadPickPrice(db: PortfolioDatabase, userId: string, secur
 export function pickPriceSentence(pick: CompanyPickPrice | null): string {
   if (!pick) return "Not known: it needs an opportunity score and a valuation with a price.";
   const { result, currency } = pick;
-  if (result.kind === "now") return `Good enough to be one of Orion's picks at the price of ${pick.price.toFixed(2)} ${currency} on ${pick.priceDate}.`;
+  if (result.kind === "now") return `Good enough to be one of Orion's picks at the price of ${priceText(pick.price, currency)} on ${pick.priceDate}.`;
   if (result.kind === "at") {
-    return `Becomes one of Orion's picks at about ${result.price.toFixed(2)} ${currency}, ${result.fall.times(100).toFixed(0)}% below the price of ${pick.price.toFixed(2)} on ${pick.priceDate}, if nothing else changes.`;
+    return `Becomes one of Orion's picks at about ${priceText(result.price, currency)}, ${result.fall.times(100).toFixed(0)}% below the price of ${priceText(pick.price, currency)} on ${pick.priceDate}, if nothing else changes.`;
   }
-  return `A lower price alone would not make it a pick, down to half today's price.${result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}`;
+  return `Even at half today's price it would not be one of Orion's picks.${result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}`;
 }
 
 /** How many of the best-scored companies "what to wait for" looks at. */
@@ -89,7 +89,7 @@ export const WAIT_FOR_SHOWN = 3;
 export interface WaitFor {
   readonly securityId: string;
   readonly code: string;
-  /** "17.20 AUD". */
+  /** "$17.20" or "US$17.20". */
   readonly price: string;
   /** Whole percent below today's price. */
   readonly percentLower: string;
@@ -102,6 +102,6 @@ export async function loadWaitFor(db: PortfolioDatabase, userId: string, cards: 
   const waiting = found
     .flatMap(({ card, pick }) => (pick?.result.kind === "at" ? [{ card, currency: pick.currency, price: pick.result.price, fall: pick.result.fall }] : []))
     .sort((a, b) => a.fall.comparedTo(b.fall))
-    .map((w): WaitFor => ({ securityId: w.card.securityId, code: w.card.ticker, price: `${w.price.toFixed(2)} ${w.currency}`, percentLower: w.fall.times(100).toFixed(0) }));
+    .map((w): WaitFor => ({ securityId: w.card.securityId, code: w.card.ticker, price: priceText(w.price, w.currency), percentLower: w.fall.times(100).toFixed(0) }));
   return { looked: best.length, waiting };
 }

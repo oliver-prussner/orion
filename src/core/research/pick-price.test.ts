@@ -48,7 +48,7 @@ describe("findPickPrice", () => {
 describe("pickPriceSentence", () => {
   const at = { price: toDecimal(20), priceDate: plainDate("2026-12-28"), currency: "AUD" };
   it("says the price, or why price is not the answer", () => {
-    expect(pickPriceSentence({ ...at, result: { kind: "at", price: toDecimal(17), fall: toDecimal("0.15") } })).toBe("Becomes one of Orion's picks at about 17.00 AUD, 15% below the price of 20.00 on 2026-12-28, if nothing else changes.");
+    expect(pickPriceSentence({ ...at, result: { kind: "at", price: toDecimal(17), fall: toDecimal("0.15") } })).toBe("Becomes one of Orion's picks at about $17.00, 15% below the price of $20.00 on 2026-12-28, if nothing else changes.");
     expect(pickPriceSentence({ ...at, result: { kind: "now" } })).toContain("Good enough");
     expect(pickPriceSentence({ ...at, result: { kind: "not_by_price", bestScore: null, reasons: ["No bear case."] } })).toContain("No bear case.");
     expect(pickPriceSentence(null)).toContain("Not known");

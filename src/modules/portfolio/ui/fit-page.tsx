@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { dateInTimeZone, portfolioFit, type Decimal, type Exposure, type FitResult, type PolicyRuleResult } from "@/core/finance";
+import { dateInTimeZone, portfolioFit, priceText, type Decimal, type Exposure, type FitResult, type PolicyRuleResult } from "@/core/finance";
 import { expectedReturnsNow, portfolioSnapshot } from "@/core/portfolio";
 import { fitPositions, parseFitAmount } from "../services/fit";
 import { RULE_LABELS } from "../services/policy";
@@ -110,7 +110,7 @@ async function FitContent({ searchParams }: { searchParams: SearchParams }) {
 
   return (
     <Result form={form}>
-      <FitTables fit={fit} code={security.ticker} amount={`${grouped(parsedAmount.amount, 2)} ${base}`} suggestedPolicy={policy.versionNumber === 0} />
+      <FitTables fit={fit} code={security.ticker} amount={priceText(parsedAmount.amount, base)} suggestedPolicy={policy.versionNumber === 0} />
       {unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.join(", ")}.</p>}
     </Result>
   );

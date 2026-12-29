@@ -1,4 +1,4 @@
-import { addDays, compareDates, daysBetween, toDecimal, type DecimalInput, type PlainDate, type QuarterTrend, type QuarterTurn } from "@/core/finance";
+import { addDays, compareDates, daysBetween, exactPriceText, priceText, toDecimal, type DecimalInput, type PlainDate, type QuarterTrend, type QuarterTurn } from "@/core/finance";
 import { tradedLikeNews, type DayTraded } from "@/core/marketdata/quality";
 import type { EvidenceCategory } from "@/core/sources/evidence";
 import type { IdeaCardAnswers } from "./idea-card";
@@ -618,7 +618,7 @@ export function priceBelowBearCaseSignal(p: PriceAgainstBearCase): Signal | null
   if (p.qualityScore !== null && p.qualityScore < SIGNAL_THRESHOLDS.bearCaseMinQuality) return null;
   const below = toDecimal(1).minus(price.div(bear)).times(100);
   const quality = p.qualityScore === null ? " No quality score yet, so the quality check (65 or more) has not been applied." : ` Quality score ${p.qualityScore}.`;
-  const what = `Price ${p.currency} ${price.toFixed(2)} on ${p.priceOn} is ${pct(below)} below the bear-case value of ${p.currency} ${bear.toFixed(2)}`;
+  const what = `Price ${exactPriceText(price, p.currency)} on ${p.priceOn} is ${pct(below)} below the bear-case value of ${priceText(bear, p.currency)}`;
   return {
     kind: "price_below_bear_case",
     direction: "opportunity",
@@ -673,7 +673,7 @@ export function resultsReactionSignal(notice: ResultsNotice, days: readonly DayT
       firstAvailableOn: day.date,
       card: {
         what_happened: answer(`${what}.`, "verified_fact"),
-        evidence: answer(`Closing prices ${currency} ${top.before.close.toFixed(2)} (${top.before.date}) and ${currency} ${day.close.toFixed(2)} (${day.date}), and shares traded.`, "verified_fact"),
+        evidence: answer(`Closing prices ${exactPriceText(top.before.close, currency)} (${top.before.date}) and ${exactPriceText(day.close, currency)} (${day.date}), and shares traded.`, "verified_fact"),
         first_available: firstAvailable(day.date, "the first close that shows the reaction", "verified_fact"),
         priced_in: answer("The news is public and the move above is already in the price. Whether more follows is not known.", "analytical_inference"),
       },

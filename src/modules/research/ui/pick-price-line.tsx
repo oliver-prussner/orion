@@ -1,4 +1,5 @@
 import type { CompanyPickPrice } from "@/core/research/pick-price";
+import { priceText } from "@/core/finance";
 import { datesInWords, fullDate } from "@/lib/ui/dates";
 
 /** What the share price would have to do for this company to become one of Orion's picks. */
@@ -9,18 +10,18 @@ export function PickPriceLine({ pick }: { pick: CompanyPickPrice }) {
     return (
       <p>
         <span className="font-medium">
-          Becomes one of Orion&apos;s picks at about {result.price.toFixed(2)} {currency}
+          Becomes one of Orion&apos;s picks at about {priceText(result.price, currency)}
         </span>
         <span className="text-muted">
           {" "}
-          · {result.fall.times(100).toFixed(0)}% below the price of {pick.price.toFixed(2)} on {fullDate(pick.priceDate)}, if nothing else changes.
+          · {result.fall.times(100).toFixed(0)}% below the price of {priceText(pick.price, currency)} on {fullDate(pick.priceDate)}, if nothing else changes.
         </span>
       </p>
     );
   }
   return (
     <p className="text-muted">
-      A lower price alone would not make this one of Orion&apos;s picks{result.bestScore ? `: the best it scores, down to half today's price, is ${result.bestScore.toFixed(0)} out of 100` : ""}.
+      Even at half today&apos;s price this would not be one of Orion&apos;s picks{result.bestScore ? `: the most it would score is ${result.bestScore.toFixed(0)} out of 100` : ""}.
       {result.reasons.length > 0 ? ` ${datesInWords(result.reasons.join(" "), pick.priceDate)}` : ""}
     </p>
   );

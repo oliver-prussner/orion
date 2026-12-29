@@ -127,7 +127,7 @@ export function ruleText(rule: PortfolioRule): string {
   const now = r.actualPercent === null ? null : `${r.actualPercent.toDecimalPlaces(1).toString()}%`;
   switch (rule.level) {
     case "over":
-      return `${label}: over the ${limit} limit at ${now} (${r.offenders.join(", ")})`;
+      return `${label}: ${now}, over the ${limit} limit (${r.offenders.join(", ")})`;
     case "near":
       return `${label}: ${now}, close to the ${limit} limit`;
     case "within":

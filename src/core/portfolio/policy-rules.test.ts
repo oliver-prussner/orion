@@ -34,7 +34,7 @@ describe("portfolio rules (#236)", () => {
       result("max_sector", "holds", "35", "33.04"),
       result("max_speculative", "holds", "25", "9"),
     ]);
-    expect(ruleText(over!)).toBe("Largest position: over the 20% limit at 41.3% (ZZA)");
+    expect(ruleText(over!)).toBe("Largest position: 41.3%, over the 20% limit (ZZA)");
     expect(ruleText(near!)).toBe("Largest sector: 33%, close to the 35% limit");
     expect(ruleText(within!)).toBe("Speculative ideas combined: 9%, within the 25% limit");
     const [unknown] = rankRules([result("max_speculative", "unknown", "25", null, ["ZZA", "ZZB"])]);

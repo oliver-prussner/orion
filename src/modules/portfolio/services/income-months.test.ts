@@ -33,7 +33,7 @@ describe("incomeMonths", () => {
 
   it("puts each payment in the month it is paid, with its working", () => {
     expect(months.map((m) => m.payments.length)).toEqual([0, 1, 1]);
-    expect(months[1]!.payments[0]).toMatchObject({ ticker: "A", cash: "$66.00", when: "Paid 30 Jan 2027", working: "100 units at AUD 0.66, ex-dividend 9 Jan 2027. No franking credit. Declared, test." });
+    expect(months[1]!.payments[0]).toMatchObject({ ticker: "A", cash: "$66.00", when: "Paid 30 Jan 2027", working: "100 units at $0.66, ex-dividend 9 Jan 2027. No franking credit. Declared, test." });
     expect(months[2]!.payments[0]!.when).toBe("Pay date not published. Goes ex-dividend 9 Jan 2027");
   });
 

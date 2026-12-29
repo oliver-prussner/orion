@@ -46,7 +46,7 @@ describe("opportunity score from Orion's records", () => {
     expect(facts.inputs.excess_return_3y?.evidence.source).toMatch(/Used as forecast: Not enough resolved forecasts/);
     expect(facts.inputs.excess_return_3y?.evidence.source).toMatch(/required return of 10%/);
     // The expectation gap is worked out again at today's close, with no stored statements to compare with.
-    expect(facts.inputs.growth_gap?.evidence.source).toMatch(/At AUD 15\.00 \(2026-12-19\) the price assumes .* no stored history to compare with\.$/);
+    expect(facts.inputs.growth_gap?.evidence.source).toMatch(/At \$15\.00 \(2026-12-19\) the price assumes .* no stored history to compare with\.$/);
     expect(facts.inputs.growth_gap?.evidence.asOf).toBe("2026-12-19");
     // From 10 to 15 overnight with no trading stored: it may be a share merger, so a pick waits for a new valuation (D-118).
     expect(gates).toEqual({

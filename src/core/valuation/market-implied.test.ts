@@ -42,7 +42,7 @@ describe("marketImpliedExpectations", () => {
     if ("error" in m.growth) throw new Error(m.growth.error);
     expect(m.growth.implied.toFixed(8)).toBe(d(stored.implied).toFixed(8));
     expect(m.growth.base.toFixed(8)).toBe(d(stored.entered).toFixed(8));
-    expect(m.growthSentence).toMatch(/^At AUD 12\.00 \(2026-12-15\) the price assumes -?\d+\.\d% revenue growth a year for \d+ years, against \d+\.\d% in your base case; the company grew revenue 10\.0% a year over the last 5 years \(FY2021 to FY2026\)\.$/);
+    expect(m.growthSentence).toMatch(/^At \$12\.00 \(2026-12-15\) the price assumes -?\d+\.\d% revenue growth a year for \d+ years, against \d+\.\d% in your base case; the company grew revenue 10\.0% a year over the last 5 years \(FY2021 to FY2026\)\.$/);
     expect(m.sentences[1]).toMatch(/averaged 20\.0% over 5 years/);
   });
 

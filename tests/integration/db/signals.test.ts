@@ -56,7 +56,7 @@ describe("signals", () => {
     const repo = ideasRepository(db, ALICE);
     const [step] = await repo.history(ids.SGA!);
     expect(step).toMatchObject({ stage: "spotted", source: "Orion signal: Price below the bear case", occurredOn: "2026-12-19" });
-    expect(step!.reason).toMatch(/^Price AUD 5\.00 on 2026-12-18 is 24\.1% below the bear-case value of AUD 6\.59/);
+    expect(step!.reason).toMatch(/^Price \$5\.00 on 2026-12-18 is 24\.1% below the bear-case value of \$6\.59/);
     const card = (await repo.latestCards([ids.SGA!])).get(ids.SGA!)!;
     expect(card).toMatchObject({ versionNumber: 1, source: "price_below_bear_case", firstAvailableOn: "2026-12-18" });
     expect(answeredCount(card.answers)).toBe(4);
