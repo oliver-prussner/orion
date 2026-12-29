@@ -11,6 +11,8 @@ import { valuationDraftsRepository } from "@/core/db/repositories/valuation-draf
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
 import { dateInTimeZone, ValuationError } from "@/core/finance";
 import type { CaseDrafts } from "@/core/research/new-companies-load";
+import { changesSinceAccepted } from "@/core/research/proposed-change";
+import { newestDraft } from "@/core/research/waiting";
 import { defaultReviewDate, reportingRhythm } from "@/core/research/review";
 import { importStatementsDraft } from "./import-statements-draft";
 import { saveScoreDraft } from "./save-score-draft";
@@ -40,11 +42,13 @@ export async function acceptCase(db: PortfolioDatabase, userId: string, security
 
   if (ids.research) {
     const repo = researchRepository(db, userId);
-    const status = (await repo.statusBySecurity([securityId], today)).get(securityId);
-    if (status?.status === "draft" && status.versionId === ids.research) {
+    const versions = (await repo.listReports()).find((r) => r.security.id === securityId)?.versions ?? [];
+    // Only the newest draft: an older one, or one a published version has overtaken, is no longer what the page shows.
+    const draft = newestDraft(versions)?.draft;
+    if (draft?.id === ids.research) {
       const statements = await financialStatementsRepository(db).listForSecurity(securityId);
       try {
-        await repo.publish(ids.research, { reviewDueOn: defaultReviewDate(today, reportingRhythm(statements)).date, now });
+        await repo.publish(ids.research, { changeSummary: changesSinceAccepted(versions, draft.versionNumber) ?? undefined, reviewDueOn: defaultReviewDate(today, reportingRhythm(statements)).date, now });
         saved += 1;
       } catch (error) {
         if (error instanceof ResearchPublishError) return stop("research", error.message);

@@ -11,7 +11,7 @@ import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/cor
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, PageTitle, Section, Tag, Unfolds } from "@/lib/ui/kit";
+import { Empty, PageTitle, Section, Unfolds } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { OpenTopic } from "@/lib/ui/open-topic";
 import { ClaimChecksWaiting } from "./claim-checks-waiting";
@@ -159,27 +159,9 @@ async function Content() {
   );
 }
 
-/** One company's report, valuation and case against, accepted together with one press. A newer report on a company whose research is published is read and published on its own page, because it must say what changed (D-071). */
+/** One company's report, valuation and case against, accepted together with one press. A newer report shows, and is saved with, what changed since the one ollie accepted (D-125). */
 function Work({ work: { securityId, report, valuation, bearCase }, code, name, price }: { work: CompanyWork; code: string; name: string; price: string | null }) {
-  const update = report && !report.first ? report : null;
-  const first = report?.first ? report : null;
-  const parts = [first && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
-  const newer = update && (
-    <Link href={`/research/${update.versionId}`} className={`${LINK} font-semibold`}>
-      Read and accept the newer report
-    </Link>
-  );
-  if (parts.length === 0) {
-    return (
-      <div className="card flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">
-        <Tag tone="attention">Read</Tag>
-        <h4 className="text-[1.0625rem] leading-snug font-semibold">A newer report</h4>
-        <p className="text-[0.84375rem] text-muted">{code}</p>
-        <p className="leading-relaxed">{update?.summary}</p>
-        {newer}
-      </div>
-    );
-  }
+  const parts = [report && (report.first ? "report" : "newer report"), valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
   const what = new Intl.ListFormat("en-GB").format(parts);
   return (
     <Approval
@@ -189,7 +171,7 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
       doneLabel="Accepted"
       doneText={`${name}: ${what} accepted.`}
       action={acceptWorkAction}
-      fields={{ securityId, ...(first && { research: first.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
+      fields={{ securityId, ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
     >
       <p className="text-[0.84375rem] text-muted">{code}</p>
       {valuation && (
@@ -197,7 +179,13 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
           <WorthPerShare value={draftWorth(valuation.inputs)} price={price} />
         </div>
       )}
-      {first && <p className="leading-relaxed">{first.summary}</p>}
+      {report && <p className="leading-relaxed">{report.summary}</p>}
+      {report?.changes && !report.summary.includes(report.changes) && (
+        <details className="w-full">
+          <summary className="flex min-h-11 items-center font-semibold">What changed since the report you accepted</summary>
+          <p className="leading-relaxed whitespace-pre-line">{report.changes}</p>
+        </details>
+      )}
       {bearCase && (
         <details className="w-full" open={parts.length === 1}>
           <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</summary>
@@ -205,8 +193,8 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
         </details>
       )}
       <p className="flex flex-wrap gap-x-5 font-medium">
-        {first && (
-          <Link href={`/research/${first.versionId}`} className={LINK}>
+        {report && (
+          <Link href={`/research/${report.versionId}`} className={LINK}>
             Report
           </Link>
         )}
@@ -221,7 +209,6 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
           </Link>
         )}
       </p>
-      {newer}
     </Approval>
   );
 }

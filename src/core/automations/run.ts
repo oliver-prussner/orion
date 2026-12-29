@@ -34,7 +34,7 @@ import { AutomationConfigError, catalystReminderConfig, eventsConfig, ruleFor, t
 import { summarisePortfolio, type PortfolioSummaryDeps } from "./summary";
 import { alertLevel } from "./levels";
 import { CLAIMS_MAX_AGE_DAYS, RESULTS_SOON_DAYS, RISK_SIGNAL_LABELS, riskSignals, SHORTS_LOOKBACK_DAYS, type LinkedEvent, type RiskSignal, type RiskSignalInputs } from "./risk-signals";
-import { flaggedFilings } from "./filing-flags";
+import { flaggedFilings, isNewToOrion } from "./filing-flags";
 
 /**
  * Runs one automation (C3, issues #94 and #95): works out its securities,
@@ -480,16 +480,16 @@ async function reviewBiases(deps: AutomationRunDeps, automation: AutomationRow, 
 async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationRow, runDate: PlainDate) {
   const ids = automation.securityId || automation.watchlistId ? await targets(deps, automation) : undefined;
   const scoped = (id: string) => ids === undefined || ids.includes(id);
-  const [reviews, agedClaims, context, monthEvents, catalysts] = await Promise.all([
+  const [reviews, agedClaims, context, recentEvents, catalysts] = await Promise.all([
     deps.reviews(ids),
     deps.agedClaims(addDays(runDate, -CLAIMS_MAX_AGE_DAYS), ids),
     deps.bias.context(runDate),
-    deps.events.between(addDays(runDate, -SIGNAL_THRESHOLDS.directorClusterDays), runDate, ids),
+    deps.events.between(addDays(runDate, -SIGNAL_THRESHOLDS.redFlagCatchUpDays), runDate, ids),
     deps.catalysts.between(runDate, addDays(runDate, RESULTS_SOON_DAYS), ids),
   ]);
   const weekFrom = addDays(runDate, -SHORTS_LOOKBACK_DAYS);
-  const events = monthEvents.filter((e) => compareDates(e.occurredOn, weekFrom) >= 0);
-  const directorSales = monthEvents.flatMap((e) => {
+  const events = recentEvents.filter((e) => compareDates(e.occurredOn, weekFrom) >= 0);
+  const directorSales = recentEvents.flatMap((e) => {
     const notice = e.source === ASX_NOTICES_SOURCE ? NoticeDetails.safeParse(e.details) : null;
     if (!notice?.success) return [];
     const sales = noticeTrades(notice.data).filter((x) => x.side === "sell");
@@ -528,7 +528,9 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
     .filter((c) => c.kind === "results")
     .map((c) => ({ catalystId: c.id, securityId: c.securityId, eventDate: c.eventDate, confirmed: c.confirmed, source: c.sourceDescription }));
   const concentration = context ? { ...context, weights: new Map([...context.weights].filter(([id]) => scoped(id))) } : null;
-  const filings = flaggedFilings(events)
+  // A red flag Orion only received this week is as new to ollie as one filed this week; a quiet release time weeks ago is not.
+  const late = recentEvents.filter((e) => !events.includes(e) && isNewToOrion(e, runDate, SHORTS_LOOKBACK_DAYS));
+  const filings = [...flaggedFilings(events), ...flaggedFilings(late).filter((f) => f.flag !== null)]
     .map((f) => ({ ...f, securityIds: f.securityIds.filter(scoped) }))
     .filter((f) => f.securityIds.length > 0);
   const linked = await linkedEvents(deps, runDate, scoped);

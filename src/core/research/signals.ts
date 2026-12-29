@@ -44,6 +44,8 @@ export const SIGNAL_THRESHOLDS = {
   insiderLargeBuyUsd: "100000",
   /** Filings with an accounting red flag older than this are not turned into signals. */
   redFlagDays: 14,
+  /** Unless Orion itself only got the filing in that time, as when a company is new to it: then up to this many days old (D-124). */
+  redFlagCatchUpDays: 45,
   /** Price below the bear case counts only for companies with at least this quality score, once scores exist. */
   bearCaseMinQuality: 65,
   /** Results or guidance: a one-day move of at least this share on at least this many times the usual trading, on the day of the notice or the next trading day. */
@@ -271,13 +273,14 @@ export function insiderBuyingSignal(purchases: readonly InsiderPurchase[], asOf:
 
 // --- Filing red flags ----------------------------------------------------
 
-export type FilingRedFlag = "auditor_change" | "late_report" | "restatement" | "class_action";
+export type FilingRedFlag = "auditor_change" | "late_report" | "restatement" | "class_action" | "insider_sale";
 
 const RED_FLAG_SIGNALS: Record<FilingRedFlag, { kind: SignalKind; what: string }> = {
   late_report: { kind: "late_report", what: "Said a financial report will be late" },
   auditor_change: { kind: "auditor_change", what: "Reported a change of auditor" },
   restatement: { kind: "figures_unreliable", what: "Said past financial statements can no longer be relied on" },
   class_action: { kind: "class_action", what: "Announced a class action" },
+  insider_sale: { kind: "director_selling", what: "Announced that its founders, directors or executives sold shares" },
 };
 
 /** A warning from a filing or announcement that carries a red flag (core/automations/filing-flags finds them). */

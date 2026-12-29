@@ -162,6 +162,10 @@ ${researchJsonSchema()}
 Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Search for and read the company's latest reports and filings before writing. Return the JSON file only.`;
 }
 
+/** Orion reads this sentence back out of the summary as the note ollie accepts (`proposedChange`, D-125). */
+export const SAY_WHAT_CHANGED =
+  'End the summary with one to three sentences that start "This version adds", "corrects", "updates" or "replaces": what changed from the version before, and whether the conclusion moved.';
+
 export interface PreviousResearch {
   versionNumber: number;
   asOf: string;
@@ -186,7 +190,7 @@ Orion already holds version ${previous.versionNumber} of this research, as of ${
 - Look for everything the company and regulators have published since ${previous.asOf}, especially new results, guidance and announcements.
 - Check every earlier claim again against its source. Keep what still holds, correct what has changed, and drop what you can no longer support.
 - Do not copy earlier claims without checking them, and never treat the earlier version itself as a source.
-- In the summary, say in one or two sentences what has changed since ${previous.asOf} and whether the conclusion moved.
+- ${SAY_WHAT_CHANGED}
 
 ### Previous summary
 

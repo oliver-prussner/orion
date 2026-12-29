@@ -16,53 +16,70 @@ test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this e
 test("everything Claude prepared is on one screen, reached from Today, with one press for each", async ({ page }) => {
   const code = securityCode("W");
   const userId = process.env.ORION_E2E_USER_ID!;
-  const client = postgres(process.env.DATABASE_URL!, { max: 1 });
   const name = `Waiting ${code} Ltd`;
+  const ref = { exchange: "ASX", code, name } as const;
+  const client = postgres(process.env.DATABASE_URL!, { max: 1 });
+  const db = drizzle(client, { schema });
+  const save = async (tool: string, input: unknown) => {
+    const outcome = await runTool(ORION_TOOLS.find((t) => t.name === tool)!, { db, userId, origin: "http://localhost", now: new Date() }, input);
+    expect(outcome).toMatchObject({ ok: true });
+  };
   try {
     await client`insert into securities (exchange_id, ticker, name, type, currency) select id, ${code}, ${name}, 'stock', 'AUD' from exchanges where code = 'ASX'`;
-    const db = drizzle(client, { schema });
-    const save = async (tool: string, input: unknown) => {
-      const outcome = await runTool(ORION_TOOLS.find((t) => t.name === tool)!, { db, userId, origin: "http://localhost", now: new Date() }, input);
-      expect(outcome).toMatchObject({ ok: true });
-    };
-    const ref = { exchange: "ASX", code, name } as const;
     await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), security: ref }) });
     await save("save_valuation_draft", { security: `ASX:${code}`, inputs: { ...exampleValuationInputs, currency: "AUD" } });
     await save("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security: ref }) });
     await save("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: ref }) });
     await save("save_link_drafts", { security: `ASX:${code}`, links: [{ relation: "exposed-to", otherKind: "theme", other: `Made-up theme ${code}`, category: "speculation", note: "Made-up." }] });
+
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto("/");
+    await page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Approve what Claude prepared/ }).click();
+    await expect(page).toHaveURL(/\/research\/waiting$/);
+
+    const card = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
+    // With more than a few companies waiting, each is folded to a row.
+    const row = card.getByRole("heading", { name, exact: true });
+    await expect(row).toBeVisible();
+    if (!(await card.getByRole("button", { name: "Accept all 3 as mine" }).isVisible())) await row.click();
+    await expect(card).toContainText("Most likely$17.31");
+    await expect(card).toContainText("The case against it (moderate)");
+    await expect(card.getByRole("link", { name: "Report", exact: true })).toBeVisible();
+    const accounts = page.getByRole("region", { name: "Company accounts" });
+    await expect(accounts).toContainText(code);
+    await expect(page.getByRole("list", { name: "Proposed links" })).toContainText(`Made-up theme ${code}`);
+    const axe = await (await axeBuilder(page)).analyze();
+    expect(axe.violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+
+    await card.getByRole("button", { name: "Accept all 3 as mine" }).click();
+    await expect(card.getByRole("paragraph").filter({ hasText: `${name}: report, valuation and case against it accepted.` }).last()).toBeInViewport();
+    const links = page.getByRole("region", { name: "Links between companies" });
+    await links.getByRole("button", { name: /^Add (it|all \d+)$/ }).click();
+    await expect(links.getByRole("paragraph").filter({ hasText: /links? added\.$/i }).last()).toBeInViewport();
+
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Company accounts" })).toContainText(code);
+    await expect(card).toHaveCount(0);
+    await expect(page.getByText(`Made-up theme ${code}`)).toHaveCount(0);
+
+    // Two newer reports: one press accepts the newest, with what both changed (D-125).
+    for (const summary of ["A made-up company. This version adds a made-up customer.", "A made-up company with a new price. This version corrects a made-up price."]) {
+      await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary, security: ref }) });
+    }
+    await page.reload();
+    const accept = card.getByRole("button", { name: "Accept as mine" });
+    await expect(row).toBeVisible();
+    if (!(await accept.isVisible())) await row.click();
+    await card.getByText("What changed since the report you accepted").click();
+    await expect(card).toContainText("Version 3: This version corrects a made-up price.");
+    await expect(card).toContainText("Version 2: This version adds a made-up customer.");
+    await accept.click();
+    await expect(card.getByRole("paragraph").filter({ hasText: `${name}: newer report accepted.` }).last()).toBeInViewport();
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Company accounts" })).toContainText(code);
+    await expect(card).toHaveCount(0);
   } finally {
     await client.end();
   }
-
-  await page.setViewportSize({ width: 390, height: 664 });
-  await page.goto("/");
-  await page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Approve what Claude prepared/ }).click();
-  await expect(page).toHaveURL(/\/research\/waiting$/);
-
-  const card = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
-  // With more than a few companies waiting, each is folded to a row.
-  const row = card.getByRole("heading", { name, exact: true });
-  await expect(row).toBeVisible();
-  if (!(await card.getByRole("button", { name: "Accept all 3 as mine" }).isVisible())) await row.click();
-  await expect(card).toContainText("Most likely$17.31");
-  await expect(card).toContainText("The case against it (moderate)");
-  await expect(card.getByRole("link", { name: "Report", exact: true })).toBeVisible();
-  const accounts = page.getByRole("region", { name: "Company accounts" });
-  await expect(accounts).toContainText(code);
-  await expect(page.getByRole("list", { name: "Proposed links" })).toContainText(`Made-up theme ${code}`);
-  const axe = await (await axeBuilder(page)).analyze();
-  expect(axe.violations).toEqual([]);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-
-  await card.getByRole("button", { name: "Accept all 3 as mine" }).click();
-  await expect(card.getByRole("paragraph").filter({ hasText: `${name}: report, valuation and case against it accepted.` }).last()).toBeInViewport();
-  const links = page.getByRole("region", { name: "Links between companies" });
-  await links.getByRole("button", { name: /^Add (it|all \d+)$/ }).click();
-  await expect(links.getByRole("paragraph").filter({ hasText: /links? added\.$/i }).last()).toBeInViewport();
-
-  await page.reload();
-  await expect(page.getByRole("region", { name: "Company accounts" })).toContainText(code);
-  await expect(card).toHaveCount(0);
-  await expect(page.getByText(`Made-up theme ${code}`)).toHaveCount(0);
 });
