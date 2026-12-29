@@ -10,7 +10,8 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
-import { dateInTimeZone, STANDARD_LINES } from "@/core/finance";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { dateInTimeZone, mergeStatements, qualityMetricInputs, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
@@ -64,6 +65,36 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
       join financial_line_items l on l.report_id = r.id where l.code is not null group by 1`);
     const have = new Map(lines.rows.map((r) => [r.code, r.companies]));
     console.log(`  Newest year, companies with each line: ${STANDARD_LINES.map((l) => `${l.code} ${have.get(l.code) ?? 0}`).join(", ")}`);
+
+    // Companies without a borrowing or interest line in their newest year: which such tags their SEC facts hold for it.
+    for (const [code, pattern] of [["interest_expense", /Interest(Expense|Paid|IncomeExpense|Costs)/], ["long_term_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/], ["current_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/]] as const) {
+      const lacking = await db.execute<{ body: string; period_end: string }>(sql`
+        with newest as (select security_id, max(period_end) period_end from financial_reports where superseded_at is null group by 1)
+        select distinct on (n.security_id) p.body, n.period_end::text from newest n
+        join security_identifiers i on i.security_id = n.security_id and i.provider = 'sec-edgar'
+        join provider_responses p on p.request_key = 'companyfacts/' || i.symbol
+        where not exists (select 1 from financial_reports r join financial_line_items l on l.report_id = r.id where r.security_id = n.security_id and r.period_end = n.period_end and r.superseded_at is null and l.code = ${code})`);
+      const tags = new Map<string, number>();
+      for (const { body, period_end } of lacking.rows) {
+        const facts = (JSON.parse(body) as { facts: Record<string, Record<string, { units: Record<string, { end: string }[]> }>> }).facts["us-gaap"] ?? {};
+        for (const [tag, f] of Object.entries(facts)) if (pattern.test(tag) && Object.values(f.units).flat().some((x) => x.end === period_end)) tags.set(tag, (tags.get(tag) ?? 0) + 1);
+      }
+      console.log(`  ${lacking.rows.length} without ${code}; tags they do have: ${[...tags].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([t, n]) => `${t} ${n}`).join(", ") || "none"}`);
+    }
+
+    // Which quality score figures those accounts can give (D-041), and why not where they cannot.
+    const statements = financialStatementsRepository(db);
+    const found = await statements.securitiesWithAnnualStatements();
+    const given = new Map<string, number>();
+    const gaps = new Map<string, number>();
+    for (const id of found) {
+      const periods = mergeStatements(await statements.listForSecurity(id, { periodLength: "annual" }));
+      const r = qualityMetricInputs(periods, { knownAt: (end) => end, category: 2, source: "SEC" });
+      for (const key of Object.keys(r.inputs)) given.set(key, (given.get(key) ?? 0) + 1);
+      for (const [key, why] of Object.entries(r.gaps)) gaps.set(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`, (gaps.get(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`) ?? 0) + 1);
+    }
+    console.log(`  Quality figures from the accounts, of ${found.length}: ${[...given].map(([k, n]) => `${k} ${n}`).join(", ")}`);
+    for (const [why, n] of gaps) console.log(`  gap (${n}) ${why}`);
     expect(Number(opened)).toBeGreaterThan(0);
   });
 });
