@@ -100,6 +100,23 @@ function deps(over: Partial<PublicRecordsDeps> & { trials?: TrialRecord[]; recal
 }
 
 describe("sync-public-records", () => {
+  it("reads recalls far enough back to find a report openFDA published weeks late", async () => {
+    const asked: { reportedFrom: string; reportedTo: string }[] = [];
+    // openFDA on 29 Dec 2026: the newest report was dated 9 Dec.
+    const late = recall({ reportedOn: "2026-12-09" });
+    const { d, signals } = deps({
+      fetchRecalls: async (q) => {
+        asked.push(q);
+        const recalls = q.product === "drug" && q.reportedFrom <= late.reportedOn ? [late] : [];
+        return { recalls, total: recalls.length, skip: 0, lastUpdated: "2026-12-16", raw: "{}", url: "r" };
+      },
+    });
+    const c = ctx();
+    await syncPublicRecordsHandler(d)({ ...c, job: { ...c.job, payload: { day: "2026-12-29" } } });
+    expect(asked[0]).toMatchObject({ reportedFrom: "2026-11-14", reportedTo: "2026-12-29" });
+    expect(signals.length).toBeGreaterThan(0);
+  });
+
   it("stores matched trial changes and Class I recalls as events, and warns only followers", async () => {
     const { d, recorded, signals, raw } = deps({
       trials: [
@@ -134,8 +151,8 @@ describe("sync-public-records", () => {
     expect(signals[0]!.signal.firstAvailableOn).toBe("2026-12-22");
     expect(raw).toEqual([
       "studies/updated-from/2026-12-17/0",
-      "drug/enforcement/2026-12-10/2026-12-24/0",
-      "device/enforcement/2026-12-10/2026-12-24/0",
+      "drug/enforcement/2026-11-09/2026-12-24/0",
+      "device/enforcement/2026-11-09/2026-12-24/0",
       "applied/2026-12-10/0",
       "granted/2026-12-10/0",
       "dead/2026-12-10/0",

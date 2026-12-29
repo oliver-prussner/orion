@@ -884,3 +884,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read the announcement itself (6 of 500 free credits each, none left until January); wait for the notices.
 - **Trade-offs:** A title gives no value, so a small sale that a company chose to announce also counts. The study behind the signal covers directors' trades in large Australian companies (`signal-effects.ts`).
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-127 Orion says when it has stopped reading ASX announcements
+- **Decision:** When FinancialFilings' free credits for the month run low, the announcement job now reports a failure ("out of credits") instead of a skip. Data status, Today and the daily digest then say since when no announcement was read, and that silence is not good news. It shows after two runs, without the 20 hours other sources get, because a spent allowance does not mend within the day.
+- **Why:** The credits ran out on 25 December 2026. The job "succeeded" every hour while reading nothing, so nothing in Orion said that company news had stopped. NEXTDC's board rejected a proposal from its largest holder on 29 December and Orion did not have the announcement.
+- **Alternatives:** Pay for more credits (no money is spent before the proof gate); read asx.com.au (its terms forbid it).
+- **Trade-offs:** The line stays on Today until the credits renew. A pause longer than two weeks leaves a gap, because the catch-up reads 14 days.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

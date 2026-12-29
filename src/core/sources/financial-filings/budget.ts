@@ -21,7 +21,7 @@ export interface SyncClock {
   readonly weekday: number;
 }
 
-export type SyncDecision = { run: true; maxPages: number } | { run: false; reason: string };
+export type SyncDecision = { run: true; maxPages: number } | { run: false; reason: string; /** True when the month's free credits are the cause, not the clock. */ outOfCredits?: true };
 
 export function sydneyClock(now: Date): SyncClock {
   const parts = new Intl.DateTimeFormat("en-AU", { timeZone: "Australia/Sydney", hour: "numeric", hourCycle: "h23", weekday: "short" }).formatToParts(now);
@@ -34,7 +34,7 @@ export function sydneyClock(now: Date): SyncClock {
 export function syncDecision(clock: SyncClock, monthlyRemaining: number | null): SyncDecision {
   if (clock.weekday === 0 || clock.weekday === 6) return { run: false, reason: "Weekend: the ASX is closed." };
   if (!(SYNC_HOURS_SYDNEY as readonly number[]).includes(clock.hour)) return { run: false, reason: "Outside the planned sync hours." };
-  if (monthlyRemaining !== null && monthlyRemaining <= CREDIT_RESERVE) return { run: false, reason: `Only ${monthlyRemaining} of ${FREE_MONTHLY_CREDITS} credits left this month; keeping ${CREDIT_RESERVE} in reserve.` };
+  if (monthlyRemaining !== null && monthlyRemaining <= CREDIT_RESERVE) return { run: false, reason: `Only ${monthlyRemaining} of ${FREE_MONTHLY_CREDITS} credits left this month; keeping ${CREDIT_RESERVE} in reserve.`, outOfCredits: true };
   const spare = monthlyRemaining === null ? MAX_PAGES_PER_RUN : monthlyRemaining - CREDIT_RESERVE;
   return { run: true, maxPages: Math.max(1, Math.min(MAX_PAGES_PER_RUN, spare)) };
 }

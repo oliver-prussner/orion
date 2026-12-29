@@ -96,7 +96,7 @@ describe("syncAsxAnnouncementsHandler", () => {
 
   it("spends nothing below the reserve, and afterwards catches up from the last stored release", async () => {
     const low = setup({ symbols: { AAA: "1001", BBB: null }, pages: [], remaining: 19 });
-    expect(await low.handler(ctx)).toEqual({ status: "skipped", reason: "Only 19 of 500 credits left this month; keeping 100 in reserve." });
+    expect(await low.handler(ctx)).toEqual({ status: "failed", reason: "out_of_credits", detail: "Only 19 of 500 credits left this month; keeping 100 in reserve." });
     expect([low.resolved, low.listed]).toEqual([[], []]);
     const page = { announcements: [], nextCursor: null, credits: credits(399), raw: "" };
     const paused = setup({ symbols: { AAA: "1001" }, latest: new Date("2026-12-08T00:00:00Z"), pages: [page] });
