@@ -25,7 +25,8 @@ import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notificati
 import type { AutomationRunDeps } from "./run";
 import { alertsToPush } from "./levels";
 import { researchRepository } from "@/core/db/repositories/research";
-import type { PlainDate } from "@/core/finance";
+import { dateInTimeZone, type PlainDate } from "@/core/finance";
+import { ideasRepository } from "@/core/db/repositories/ideas";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -83,6 +84,12 @@ export function automationRunDeps(db: Database, userId: string): AutomationRunDe
     async heldSecurities(today) {
       const snapshot = await portfolioSnapshot(db, userId, today);
       return new Set(snapshot.accounts.flatMap((a) => (a.valuation?.holdings ?? []).map((h) => h.securityId)));
+    },
+    async scanWarnings(since) {
+      const [followed, signals] = await Promise.all([followedSecurityIds(db, userId), ideasRepository(db, userId).signals()]);
+      return signals
+        .filter((s) => s.direction === "warning" && followed.has(s.securityId) && dateInTimeZone(s.createdAt, "Australia/Sydney") >= since)
+        .map((s) => ({ signalId: s.id, securityId: s.securityId, kind: s.kind, summary: s.summary }));
     },
     newPicks: (today) => loadNewPicks(db, userId, today),
     async linkedCompanies() {

@@ -771,3 +771,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Take them off the list (one bad quarter can be a one-off, and a fall can make a good company cheap); mix it into the ranking score (hides the reason).
 - **Trade-offs:** A slowing company that is now cheap waits longer. ASX and foreign companies have no quarters here, so they are treated as not slowing.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077).
+
+## D-111 Warnings of the daily scan become alerts for companies ollie owns or watches
+- **Decision:** A warning the daily scan records for an owned or watched company raises one alert in the risk check: a quarter turning down, a strong fall at results, report wording or tone, a stopped trial, a serious recall, a mining lease ended. It gives what happened and why it may not matter, and counts as notable, never act now. Warnings that already had an alert (directors selling, short positions, late reports, auditor changes, class actions, withdrawn figures) are not repeated.
+- **Why:** These warnings were stored but only shown on the company's own page, so ollie would see one only by opening that page.
+- **Alternatives:** Alert on every signal, good ones too (Discover and the picks already carry those); treat them as act now (no study supports acting on them alone).
+- **Trade-offs:** A few more alerts, most of them during reporting season.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-054).
