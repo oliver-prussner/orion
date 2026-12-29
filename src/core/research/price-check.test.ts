@@ -40,6 +40,15 @@ describe("researchOrder", () => {
     expect(researchOrder(companies, checks, new Set(["asked", "cheap", "cheaper"])).map((c) => c.securityId)).toEqual(["asked", "dear", "cheaper", "cheap", "note"]);
   });
 
+  it("counts only the profit the last four quarters kept (D-114)", () => {
+    const companies = [found("faded"), found("steady"), found("burning")];
+    const checks = new Map([["faded", priced("10", "0.1")], ["steady", priced("20", "0.05")], ["burning", priced("10", "-0.1")]]);
+    expect(researchOrder(companies, checks).map((c) => c.securityId)).toEqual(["faded", "steady", "burning"]);
+    // 10% with 40% of the profit left counts 4%; a cash burn is never made to look smaller.
+    const kept = new Map([["faded", toDecimal("0.4")], ["burning", toDecimal("0")]]);
+    expect(researchOrder(companies, checks, new Set(), kept).map((c) => c.securityId)).toEqual(["steady", "faded", "burning"]);
+  });
+
   it("keeps the search's order until prices are in", () => {
     expect(researchOrder([found("a"), found("b")], new Map()).map((c) => c.securityId)).toEqual(["a", "b"]);
   });

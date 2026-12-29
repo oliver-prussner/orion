@@ -121,6 +121,12 @@ describe("evaluateMarginOfSafety", () => {
     );
   });
 
+  it("says when news came out after the valuation (D-115)", () => {
+    const r = evaluateMarginOfSafety(rule, c("2026-12-15", "6"), { ...value, newsSince: "2026-12-10: Guidance cut (made-up)" });
+    expect(r.status).toBe("fired");
+    expect(r.reason).toMatch(/minimum margin is 25\.00%\. News came out after that valuation \(2026-12-10: Guidance cut \(made-up\)\), so the value may be out of date: read it before you act\.$/);
+  });
+
   it("is clear with a smaller margin and shows a negative margin above value ((8 - 10) / 8 = -25%)", () => {
     expect(evaluateMarginOfSafety(rule, c("2026-12-15", "6.01"), value).status).toBe("clear");
     expect(evaluateMarginOfSafety(rule, c("2026-12-15", "10"), value).figures.margin).toBe("-0.25");

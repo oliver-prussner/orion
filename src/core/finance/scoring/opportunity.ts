@@ -17,6 +17,8 @@ export interface OpportunityGates {
   readonly policyBreach: boolean;
   /** Confidence grade of the company's quality score, if it has one. */
   readonly qualityGrade: ConfidenceGrade | null;
+  /** Results or a big announcement after the valuation, as "2027-02-20: Half year results"; null when there is none (D-115). */
+  readonly newsSinceValuation: string | null;
 }
 
 export type OpportunityAction = "buy_candidate" | "wait_for_price" | "special_situation" | "not_now" | "insufficient_evidence";
@@ -60,6 +62,11 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
       action = "wait_for_price";
       reasons.push(`Not a buy candidate yet: ${blocks.join("; ")}.`);
     }
+  }
+  // A price that fell on bad news looks cheap against values worked out before it.
+  if (gates.newsSinceValuation && (action === "buy_candidate" || action === "special_situation")) {
+    action = action === "buy_candidate" ? "wait_for_price" : "not_now";
+    reasons.push(`On hold until the valuation is updated for news since it was done (${gates.newsSinceValuation}).`);
   }
   return { score, capped, action, reasons };
 }

@@ -14,7 +14,7 @@ import type { DiscoveryEvidence } from "./discovery-evidence";
 import { loadFoundEvidence } from "./found-evidence";
 import type { IdeaStage } from "./ideas";
 import { foundByOrion, isOpenIdea, nextResearchStep, type NextStep } from "./new-companies";
-import { newsSinceDraft } from "./staleness";
+import { newsSince } from "./staleness";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -80,7 +80,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
   const events = await eventsRepository(db, userId).between(addDays(firstDrafted, 1), today, [...drafted.keys()]);
   const newsOf = (id: string) => {
     const on = drafted.get(id);
-    return on ? newsSinceDraft(on, events.filter((e) => e.securities.some((s) => s.id === id))) : null;
+    return on ? newsSince(on, events.filter((e) => e.securities.some((s) => s.id === id))) : null;
   };
   const valuationOf = (id: string) => valuations.find((d) => d.securityId === id)?.id ?? null;
   const scoreOf = (id: string, kind: "quality" | "opportunity") => scores.find((d) => d.securityId === id && d.kind === kind)?.id ?? null;

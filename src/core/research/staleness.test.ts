@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
-import { newsSinceDraft, staleResearch, staleResearchQueue, type StaleEvent, type StaleInput } from "./staleness";
+import { newsSince, staleResearch, staleResearchQueue, type StaleEvent, type StaleInput } from "./staleness";
 
 const d = plainDate;
 const security = (id: string, held = true) => ({ id, code: `C${id}`, name: `Company ${id}`, held, watched: !held });
@@ -92,7 +92,10 @@ describe("stale research", () => {
 describe("news since a waiting draft (D-113)", () => {
   it("finds the newest results or big announcement after the draft, and nothing smaller", () => {
     const events = [event("2027-02-10", "guidance"), event("2027-02-20", "results"), event("2027-02-25", "ownership"), event("2027-02-26", "other", "info")];
-    expect(newsSinceDraft(d("2027-01-05"), events)).toMatchObject({ kind: "results", on: "2027-02-20" });
-    expect(newsSinceDraft(d("2027-02-20"), events)).toBeNull();
+    expect(newsSince(d("2027-01-05"), events)).toMatchObject({ kind: "results", on: "2027-02-20" });
+    expect(newsSince(d("2027-02-20"), events)).toBeNull();
+    // Agreeing that the news changes nothing clears an announcement, never results.
+    expect(newsSince(d("2027-01-05"), events.slice(0, 1), d("2027-02-11"))).toBeNull();
+    expect(newsSince(d("2027-01-05"), events, d("2027-03-01"))).toMatchObject({ kind: "results" });
   });
 });

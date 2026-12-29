@@ -43,7 +43,7 @@ describe("score runs", () => {
     const quality = computeScore(QUALITY_STANDARD_V1, qualityInputs, asOf);
     const oppInputs: ScoreInputs = { excess_return_3y: metric("-0.02"), upside_to_downside: metric("1.5"), bear_loss: metric("0.3"), growth_gap: metric("0"), claims_checked: metric("0.5"), surprise_record: judged(5) };
     const opp = computeScore(OPPORTUNITY_CURRENT, oppInputs, asOf);
-    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade });
+    const verdict = opportunityVerdict(opp, quality, { belowRequiredReturn: true, hasBearCase: false, killCriterionBroken: false, policyBreach: false, qualityGrade: quality.grade, newsSinceValuation: null });
     const run = await repo.record({ securityId, result: opp, inputs: oppInputs, verdict, trigger: "job:score-refresh" });
     expect(run.verdict).toEqual({ score: verdict.score?.toString() ?? null, capped: verdict.capped, action: verdict.action, reasons: [...verdict.reasons] });
     const second = await repo.record({ securityId, result: quality, inputs: qualityInputs, trigger: "user" });

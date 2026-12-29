@@ -11,7 +11,7 @@ import type { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
 import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
-import { latestQuarterLine, loadLatestQuarters, type LatestQuarter } from "@/core/research/latest-quarter";
+import { lastFourLine, latestQuarterLine, loadLatestQuarters, type LatestQuarter } from "@/core/research/latest-quarter";
 import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/research/price-check";
 import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
@@ -177,6 +177,7 @@ function FoundByOrion({
             const sec = securities.get(s.securityId);
             const stage = stageOf.get(s.securityId);
             const newest = latestQuarterLine(quarters.get(s.securityId));
+            const lastFour = lastFourLine(quarters.get(s.securityId));
             return (
               <li key={s.id} className="py-3.5 text-[0.9375rem] leading-snug">
                 <Link href={companyHref(s.securityId)} className="block">
@@ -187,6 +188,7 @@ function FoundByOrion({
                   </span>
                 </Link>
                 <p className="mt-1.5">{priceCheckLine(checks.get(s.securityId))}</p>
+                {lastFour && <p className="mt-1.5">{lastFour}</p>}
                 {newest && <p className="mt-1.5">{newest}</p>}
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
