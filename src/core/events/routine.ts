@@ -53,14 +53,25 @@ function readableOwner(title: string, details: OrionEvent["details"]): string {
   return title.replace(owner, () => owner.replace(/[A-Z]+/g, (w) => `${w[0]}${w.slice(1).toLowerCase()}`));
 }
 
+const REPORT_NAMES: Record<string, string> = { "10-K": "annual report", "20-F": "annual report", "40-F": "annual report", "10-Q": "quarterly report" };
+const capital = (text: string) => `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+
+/** A US filing said in words, with the form's number after it: "10-Q: quarterly report" is "Quarterly report (10-Q)". */
+function readableFiling(title: string, form: string): string {
+  const late = REPORT_NAMES[form.replace(/^NT /, "").replace(/\/A$/, "")];
+  if (form.startsWith("NT ") && late) return `Its ${late} will be late (${form})`;
+  return `${capital(title.slice(form.length + 1).trim().replace(/ \(amended\)$/, ", amended"))} (${form})`;
+}
+
 /** A report's wording check with the warning first: the phrase that is new matters more than how much of the text is the same. */
 function readableWording(title: string): string {
   const [, form, changed, shared, note] = /^(10-[KQ]) wording changed (a lot|little or as usual) from a year earlier \(([^)]*)\)(?:; (.+))?$/.exec(title) ?? [];
   if (!form) return title;
   const how = changed === "a lot" ? "reworded far more than usual" : "worded much like a year earlier";
   const phrases = note?.startsWith("new this year: ") ? note.slice("new this year: ".length) : null;
-  if (phrases) return `${form} now mentions ${phrases}, which the one a year earlier did not${changed === "a lot" ? `. It was also ${how} (${shared})` : ""}`;
-  return `${form} ${how} (${shared})${note ? `; ${note}` : ""}`;
+  const report = `${capital(REPORT_NAMES[form] ?? "report")} (${form})`;
+  if (phrases) return `${report} now mentions ${phrases}, which the one a year earlier did not${changed === "a lot" ? `. It was also ${how} (${shared})` : ""}`;
+  return `${report} ${how} (${shared})${note ? `; ${note}` : ""}`;
 }
 
 /** Where the headline starts after its own company's name: "NEXTDC Limited: Class Action" is "Class Action". */
@@ -76,7 +87,8 @@ export function readableTitle(e: Pick<OrionEvent, "title" | "details"> & Partial
   if (BARE_US_FORM.test(e.title)) return "Copy of its news filed in the US (form 6-K)";
   const form = typeof e.details.form === "string" ? e.details.form : null;
   const title = readableWording(readableOwner(e.title, e.details));
-  if (form && /^\d/.test(form) && title.startsWith(`${form}:`)) return `Form ${title}`;
+  // Insider forms are known by their number: 3, 4 and 5.
+  if (form && title.startsWith(`${form}:`)) return /^\d(\/A)?$/.test(form) ? `Form ${title}` : readableFiling(title, form);
   // Several companies in one headline: the name says which.
   return e.securities?.length === 1 ? withoutOwnName(title, e.securities) : title;
 }

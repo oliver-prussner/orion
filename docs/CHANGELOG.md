@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 US filing headlines say what the document is before its form number, such as "Quarterly report (10-Q)" and "Its quarterly report will be late (NT 10-Q)". A change that rounds to nothing reads 0%, big percentages get commas, and prices on Waiting for you read $0.45, not $0.450.
 - 2026-12-29 US companies that file under SEC's leftovers industry code (7389) no longer get "Industrials" as a guess: card networks file there too. They show "sector not known yet" until the sector is recorded, and a guess already stored is ignored.
 - 2026-12-29 "Not on your watchlist" on Companies shows the newest research first, with the day beside each company's sector and score (D-144).
 - 2026-12-29 Waiting for you is quicker to get through (D-143). Every company has one short card with the likely worth against the price, how strong the case against is and the draft score, and Accept and Dismiss buttons in sight. The reading is behind "Read it first". Dismissing deletes nothing: Undo is on the card, and dismissed companies are listed at the foot of the screen.

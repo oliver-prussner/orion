@@ -7,7 +7,7 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
-import { dateInTimeZone, priceText, signedPercent, toDecimal, type CurrencyCode, type Decimal, type DecimalInput, type PlainDate } from "@/core/finance";
+import { dateInTimeZone, exactPriceText, priceText, signedPercent, toDecimal, type CurrencyCode, type Decimal, type DecimalInput, type PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import type { NewCompany } from "@/core/research/new-companies-load";
 import { verdictWords } from "@/core/research/opportunity-words";
@@ -53,7 +53,7 @@ export function draftWorth(inputs: ValuationInputs): Worth {
   return worthOf(bear, base, bull, inputs.currency);
 }
 
-export const lastPrice = (close: StoredClose | undefined, today: PlainDate) => (close ? `${perShare(close.close, close.currency)} on ${shortDate(close.date, today)}` : null);
+export const lastPrice = (close: StoredClose | undefined, today: PlainDate) => (close ? `${exactPriceText(toDecimal(close.close), close.currency)} on ${shortDate(close.date, today)}` : null);
 
 /** Three values a share could be worth, against the last price. */
 export function WorthPerShare({ value, price }: { value: Worth; price: string | null }) {
@@ -86,7 +86,7 @@ export function KeyFacts({ value, close, verdict, score }: { value: Worth | null
   const price = close && toDecimal(close.close);
   const gap = value && price?.greaterThan(0) && close?.currency === value.currency ? value.likely.dividedBy(price).minus(1) : null;
   const facts = [
-    ["Worth vs price", gap ? <span className={`figure ${gap.isNegative() ? "text-negative" : "text-positive"}`}>{signedPercent(gap, 0)}</span> : "Not known"],
+    ["Worth vs price", gap ? <span className={`figure ${gap.times(100).toDecimalPlaces(0).isZero() ? "" : gap.isNegative() ? "text-negative" : "text-positive"}`}>{signedPercent(gap, 0)}</span> : "Not known"],
     ["Case against", verdict ? { strong: "Strong", moderate: "Moderate", weak: "Weak", insufficient_evidence: "Unclear" }[verdict] : "None yet"],
     ["Draft score", score ? <span className="figure">{score.toFixed(0)}</span> : "None yet"],
   ] as const;
@@ -101,7 +101,7 @@ export function KeyFacts({ value, close, verdict, score }: { value: Worth | null
         ))}
       </dl>
       <p className="mt-2 text-[0.84375rem] text-muted">
-        {[close ? `Price ${perShare(close.close, close.currency)}` : "No price yet", value && `likely worth ${value.base}`, value && `bad case ${value.bear}`].filter(Boolean).join(" · ")}
+        {[close ? `Price ${exactPriceText(toDecimal(close.close), close.currency)}` : "No price yet", value && `likely worth ${value.base}`, value && `bad case ${value.bear}`].filter(Boolean).join(" · ")}
       </p>
     </div>
   );

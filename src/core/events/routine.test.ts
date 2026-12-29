@@ -33,6 +33,11 @@ describe("readableTitle", () => {
     expect(readableTitle(e)).toBe("Form 4: Madeup Anna J (director) bought 1,000 shares");
     expect(readableTitle({ ...e, title: "4: McMade Anna (CEO) sold", details: { form: "4", insider: { owner: "McMade Anna" } } })).toBe("Form 4: McMade Anna (CEO) sold");
     expect(readableTitle({ title: "CSL enters an agreement", details: {} })).toBe("CSL enters an agreement");
+    const filed = (form: string, what: string) => readableTitle({ title: `${form}: ${what}`, details: { form } });
+    expect(filed("10-Q", "quarterly report")).toBe("Quarterly report (10-Q)");
+    expect(filed("10-K/A", "annual report (amended)")).toBe("Annual report, amended (10-K/A)");
+    expect(filed("NT 10-Q", "late filing notice: the 10-Q will be late")).toBe("Its quarterly report will be late (NT 10-Q)");
+    expect(filed("SC 13D", "Example Fund holds 6.1% and may seek a say in the company")).toBe("Example Fund holds 6.1% and may seek a say in the company (SC 13D)");
     const own = { title: "Made-up Mining Limited: Class Action", details: {}, securities: [sec] };
     expect(readableTitle(own)).toBe("Class Action");
     expect(readableTitle({ ...own, securities: [sec, { ...sec, id: "s2", name: "OTHER LTD", ticker: "OTH" }] })).toBe(own.title);
@@ -59,13 +64,13 @@ describe("withoutRepeats", () => {
 
   it("puts a new warning in a report first", () => {
     const say = (title: string) => readableTitle({ title, details: { form: "10-Q" } });
-    expect(say('10-Q wording changed little or as usual from a year earlier (66% of words in both); new this year: "material weakness"')).toBe('10-Q now mentions "material weakness", which the one a year earlier did not');
+    expect(say('10-Q wording changed little or as usual from a year earlier (66% of words in both); new this year: "material weakness"')).toBe('Quarterly report (10-Q) now mentions "material weakness", which the one a year earlier did not');
     expect(say('10-K wording changed a lot from a year earlier (31% of words in both); new this year: "going concern"')).toBe(
-      '10-K now mentions "going concern", which the one a year earlier did not. It was also reworded far more than usual (31% of words in both)',
+      'Annual report (10-K) now mentions "going concern", which the one a year earlier did not. It was also reworded far more than usual (31% of words in both)',
     );
-    expect(say("10-Q wording changed a lot from a year earlier (31% of words in both); cautious words up from 40 to 60 per 10,000")).toBe("10-Q reworded far more than usual (31% of words in both); cautious words up from 40 to 60 per 10,000");
+    expect(say("10-Q wording changed a lot from a year earlier (31% of words in both); cautious words up from 40 to 60 per 10,000")).toBe("Quarterly report (10-Q) reworded far more than usual (31% of words in both); cautious words up from 40 to 60 per 10,000");
     const same = "10-Q wording changed little or as usual from a year earlier (88% of words in both)";
-    expect(say(same)).toBe("10-Q worded much like a year earlier (88% of words in both)");
+    expect(say(same)).toBe("Quarterly report (10-Q) worded much like a year earlier (88% of words in both)");
     const event = { source: "sec-edgar-text", kind: "filing", materiality: "info" } as const;
     expect([isPaperwork({ ...event, title: same }), isPaperwork({ ...event, title: `${same}; new this year: "going concern"` })]).toEqual([true, false]);
   });
