@@ -36,8 +36,8 @@ jobs:
         part: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.part) || '["sec","fx","rba"]') }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm

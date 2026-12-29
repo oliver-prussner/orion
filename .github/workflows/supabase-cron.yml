@@ -38,7 +38,7 @@ jobs:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: bash -n scripts/cron/supabase-cron.sh
 
   run:
@@ -49,7 +49,7 @@ jobs:
       DATABASE_URL: ${{ inputs.target == 'prod' && secrets.SUPABASE_PROD_DATABASE_URL || secrets.SUPABASE_DEV_DATABASE_URL }}
       APP_URL: ${{ vars.ORION_APP_URL || 'https://orion-wmoa.vercel.app' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install the Postgres client
         run: sudo apt-get update -q && sudo apt-get install -y -q postgresql-client
       - name: Rehearse (never-firing timer, placeholder secret)

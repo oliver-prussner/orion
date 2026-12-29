@@ -22,3 +22,7 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    # One pull request for all of them, since every merge uses a deployment.
+    groups:
+      actions:
+        patterns: ["*"]
