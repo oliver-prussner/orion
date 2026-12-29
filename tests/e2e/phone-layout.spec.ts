@@ -21,9 +21,14 @@ const PAGES = [
   "/research/scorecard",
   "/watchlists",
   "/automations",
+  "/automations?show=watching",
+  "/automations?show=news",
+  "/automations?show=dates",
   "/digest",
   "/briefing",
   "/settings",
+  "/settings?show=connections",
+  "/settings?show=data",
   "/settings/audit-log",
   "/valuation",
   "/comparisons",
@@ -53,7 +58,15 @@ test.describe("phone width", () => {
 
   test("arrow keys scroll a wide table, which is a keyboard stop only while it overflows", async ({ page }) => {
     await page.goto("/settings");
-    const table = page.getByRole("table", { name: "Data providers" });
+    await page.waitForLoadState("networkidle");
+    // A made-up table, so this keeps working whichever screens still have a wide one.
+    await page.evaluate(() => {
+      const wide = document.createElement("table");
+      wide.setAttribute("aria-label", "Wide table");
+      wide.innerHTML = `<tbody><tr>${"<td>A&nbsp;wide&nbsp;cell</td>".repeat(12)}</tr></tbody>`;
+      document.querySelector("main")!.append(wide);
+    });
+    const table = page.getByRole("table", { name: "Wide table" });
     await expect(table).toHaveAttribute("tabindex", "0");
     await table.focus();
     await page.keyboard.press("ArrowRight");

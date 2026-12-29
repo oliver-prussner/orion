@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { Empty, List, Row, Section } from "@/lib/ui/kit";
 import { passkeyErrorMessage, passkeysConfigured } from "@/core/auth/passkey-messages";
 
 /** Loaded on demand so the Supabase client is not part of every page. */
@@ -85,50 +86,38 @@ export function PasskeysSection() {
   }
 
   return (
-    <section aria-labelledby="passkeys-heading" className="mx-auto max-w-3xl px-6 pb-10">
-      <h2 id="passkeys-heading" className="text-lg font-semibold">
-        Passkeys
-      </h2>
-      <p className="mt-1 text-sm text-muted">
-        Sign in with your fingerprint, face or device PIN instead of an email link.
-      </p>
+    <Section title="Passkeys" id="passkeys-heading">
       {!configured ? (
-        <p className="mt-4 text-sm text-muted">Passkeys need sign-in to be configured for this copy of Orion.</p>
+        <Empty>Passkeys need sign-in to be configured for this copy of Orion.</Empty>
       ) : (
-        <>
+        <div className="flex flex-col gap-2.5">
           {passkeys && passkeys.length > 0 && (
-            <ul className="mt-4 card divide-y divide-border">
+            <List label="Your passkeys">
               {passkeys.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-4 px-3 py-2 text-sm">
-                  <span>
-                    {p.name}
-                    <span className="ml-2 text-muted">
-                      added {formatDate(p.createdAt)}, last used {formatDate(p.lastUsedAt)}
-                    </span>
-                  </span>
-                  <button type="button" onClick={() => remove(p.id)} disabled={pending} className="text-negative disabled:opacity-60">
-                    Remove
-                  </button>
-                </li>
+                <Row
+                  key={p.id}
+                  title={p.name}
+                  detail={`Added ${formatDate(p.createdAt)}, last used ${formatDate(p.lastUsedAt)}`}
+                  right={
+                    <button type="button" onClick={() => remove(p.id)} disabled={pending} aria-label={`Remove ${p.name}`} className="min-h-11 px-1 text-sm font-semibold text-negative disabled:opacity-60">
+                      Remove
+                    </button>
+                  }
+                />
               ))}
-            </ul>
+            </List>
           )}
-          {passkeys && passkeys.length === 0 && <p className="mt-4 text-sm text-muted">No passkeys yet.</p>}
-          <button
-            type="button"
-            onClick={add}
-            disabled={pending}
-            className="mt-4 rounded bg-foreground px-3 py-2 text-sm text-background disabled:opacity-60"
-          >
+          {passkeys && passkeys.length === 0 && <Empty>No passkeys yet. Add one to sign in with Face ID, your fingerprint or your PIN instead of an email link.</Empty>}
+          <button type="button" onClick={add} disabled={pending} className="min-h-11 self-start rounded border border-border px-4 font-semibold disabled:opacity-60">
             {pending ? "Waiting for your device…" : "Add a passkey"}
           </button>
-        </>
+        </div>
       )}
       {message && (
-        <p role="status" className="mt-3 text-sm">
+        <p role="status" className="mt-3 text-[0.9375rem]">
           {message}
         </p>
       )}
-    </section>
+    </Section>
   );
 }
