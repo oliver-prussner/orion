@@ -55,7 +55,7 @@ describe("What changed timeline", () => {
     ]);
     const items = buildTimeline([], rows, [securityId]);
     const byKind = (kind: string) => items.filter((i) => i.kind === kind);
-    expect(byKind("thesis")).toEqual([expect.objectContaining({ title: "Thesis v1 recorded, conviction 3 of 5", label: "estimate", source: "Your thesis journal" })]);
+    expect(byKind("thesis")).toEqual([expect.objectContaining({ title: "Your reasons, version 1, conviction 3 of 5", label: "estimate", source: "Your notes" })]);
     expect(byKind("indicator").map((i) => [i.title, i.label, i.important])).toContainEqual(["Margins: Margins hold now fails (passes before)", "estimate", true]);
     expect(byKind("claim")).toEqual([expect.objectContaining({ title: "Claim out of date: Demand will double.", label: "speculation", source: "No source (Orion's own view)", important: true })]);
     expect(byKind("promise").map((i) => [i.date, i.title, i.label])).toEqual([

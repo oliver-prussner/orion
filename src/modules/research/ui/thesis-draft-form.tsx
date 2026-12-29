@@ -9,10 +9,10 @@ const INITIAL: ThesisDraftState = { status: "idle", message: "" };
 export function ThesisDraftDecision({ draftId }: { draftId: string }) {
   const [state, action, pending] = useSafeAction(decideThesisDraftAction, INITIAL);
   return (
-    <form action={action} aria-label="Decide on this proposed thesis" className="flex flex-wrap items-center gap-3 text-sm">
+    <form action={action} aria-label="Decide on these proposed reasons" className="flex flex-wrap items-center gap-3 text-sm">
       <input type="hidden" name="draftId" value={draftId} />
       <button type="submit" name="decision" value="save" disabled={pending} className="rounded border border-border px-3 py-1.5 disabled:opacity-60">
-        Save as my thesis
+        Save as my reasons
       </button>
       <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
         Discard

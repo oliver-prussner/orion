@@ -194,7 +194,7 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       securityId: l.securityId,
       materiality: "notable",
       title: `${t(l.securityId)}: material news at ${l.relatedLabel}`,
-      reason: `${l.relatedLabel}: ${l.title} (${l.occurredOn}). Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your thesis. Source: ${l.source}.`,
+      reason: `${l.relatedLabel}: ${l.title} (${l.occurredOn}). Your links say ${link}, so this can matter for ${t(l.securityId)} too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ${l.source}.`,
       figures: { signal: "linked_news", eventId: l.eventId, related: l.relatedLabel, via: l.via },
       evidence: [{ source: l.source, url: l.url }],
     });

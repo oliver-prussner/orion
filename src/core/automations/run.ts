@@ -357,15 +357,15 @@ async function checkTheses(deps: AutomationRunDeps, automation: AutomationRow, r
     alerts.push({
       securityId,
       materiality: "material",
-      title: `${labels.get(securityId)?.ticker ?? "Security"}: a thesis pillar has broken`,
+      title: `${labels.get(securityId)?.ticker ?? "Security"}: one of your reasons no longer holds`,
       reason: results[securityId]!.reason,
       figures: { thesisId: thesis.id, versionNumber: thesis.versionNumber },
-      evidence: [{ source: `Thesis version ${thesis.versionNumber} and its latest indicator checks` }],
+      evidence: [{ source: `Your reasons, version ${thesis.versionNumber}, and their latest checks` }],
       dedupeKey: `${automation.id}:thesis:${thesis.id}:${runDate}`,
     });
   }
   const brokenCount = [...current.values()].filter((s) => s === "fired").length;
-  return { results, alerts, summary: (raised: number) => `Checked ${plural(current.size, "thesis", "theses")}, ${brokenCount} broken, ${plural(raised, "new alert")}.` };
+  return { results, alerts, summary: (raised: number) => `Checked ${plural(current.size, "company with written reasons", "companies with written reasons")}, ${brokenCount} broken, ${plural(raised, "new alert")}.` };
 }
 
 const EVENT_KIND_LABELS: Record<string, string> = {

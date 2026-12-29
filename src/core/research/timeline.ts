@@ -109,7 +109,7 @@ function indicatorLabel(pillars: unknown, key: string): string {
   } catch {
     // Unreadable stored pillars: fall back to a plain name.
   }
-  return "A thesis indicator";
+  return "A figure in your reasons";
 }
 
 /** A one-day move of at least this fraction goes on the timeline. */
@@ -206,10 +206,10 @@ export function buildTimeline(events: readonly OrionEvent[], rows: TimelineRows,
       kind: "thesis",
       date: dateOf(r.createdAt),
       recordedAt: r.createdAt,
-      title: `Thesis v${r.versionNumber} recorded${r.conviction !== null ? `, conviction ${r.conviction} of 5` : ""}`,
+      title: `Your reasons, version ${r.versionNumber}${r.conviction !== null ? `, conviction ${r.conviction} of 5` : ""}`,
       detail: short(r.statement),
       label: "estimate",
-      source: "Your thesis journal",
+      source: "Your notes",
       url: null,
       important: false,
     });

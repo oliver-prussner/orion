@@ -181,10 +181,10 @@ export function ManualCheckForm({ thesisId, indicatorKey, label }: { thesisId: s
 
 export function DecisionForm({ links, thesisId, today }: { links: Links; thesisId: string | null; today: string }) {
   return (
-    <ResultForm action={recordDecisionAction} className="flex flex-col gap-2" button="Record decision" after={<p className="text-xs text-muted">Decisions are a permanent record for later review; they cannot be edited or deleted. Orion never places trades.</p>}>
+    <ResultForm action={recordDecisionAction} className="group flex flex-col gap-3" button="Record decision" after={<p className="text-xs text-muted">Decisions are a permanent record for later review; they cannot be edited or deleted. Orion never places trades.</p>}>
       <input type="hidden" name="securityId" value={links.securityId} />
       {thesisId && <input type="hidden" name="thesisId" value={thesisId} />}
-      <div className="flex flex-wrap gap-3">
+      <div className="fields">
         <label className="flex flex-col gap-1 text-sm">
           Decision
           <select name="action" defaultValue="watch" className="rounded border border-border bg-transparent px-2 py-1.5">
@@ -207,14 +207,15 @@ export function DecisionForm({ links, thesisId, today }: { links: Links; thesisI
       <label className="flex flex-col gap-1 text-sm">
         What did Orion show you that changed or stopped this decision? (optional)
         <textarea name="changedByOrion" rows={2} maxLength={1000} className={field} />
-        <span className="text-xs text-muted">Leave empty if Orion did not change your mind. This counts towards the proof-of-value check.</span>
+        <span className="text-xs text-muted">Leave empty if Orion did not change your mind. It counts towards showing whether Orion earns its keep.</span>
       </label>
-      <label className="flex flex-col gap-1 text-sm">
+      {/* Only a buy is checked, so only a buy can go ahead anyway. */}
+      <label className="hidden flex-col gap-1 text-sm group-has-[option[value=buy]:checked]:flex">
         Buy anyway: why the buy checks do not fit here (optional)
         <textarea name="gateOverrideReason" rows={2} maxLength={1000} className={field} />
         <span className="text-xs text-muted">
-          Only for a buy that fails the checks, e.g. an ETF, a small top-up, or a company a DCF cannot value. At least 10 characters; it is kept with the decision and shown on
-          the scorecard.
+          Only for a buy that fails the checks, e.g. an ETF, a small top-up, or a company that cannot be valued on its cash flow. At least 10 characters. It is kept with
+          the decision and shown under How good are Orion&apos;s calls?
         </span>
       </label>
       <ResearchLink links={links} />

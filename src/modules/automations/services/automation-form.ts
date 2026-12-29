@@ -56,7 +56,7 @@ export function parseAutomationForm(form: FormData): ParsedAutomationForm {
   if (b.kind === "portfolio_summary" && b.target !== "account") throw new AutomationFormError("A portfolio summary is for an account.");
   if (b.kind !== "portfolio_summary" && b.target === "account") throw new AutomationFormError("Price rules watch a security or a watchlist, not an account.");
   if (b.target === "all" && b.kind !== "catalyst_reminder" && b.kind !== "thesis_broken" && b.kind !== "events" && b.kind !== "bias_review" && b.kind !== "risk_signals")
-    throw new AutomationFormError("Only catalyst reminders, thesis, event and risk-signal alerts and bias reviews can cover everything.");
+    throw new AutomationFormError("Only date reminders, your reasons, event and risk-signal alerts and bias reviews can cover everything.");
   if (b.target === "account" && !b.accountId) throw new AutomationFormError("Choose the account to summarise.");
   if (b.target === "security" && !b.code) throw new AutomationFormError("Enter the ASX code to watch.");
   if (b.target === "security" && !/^[A-Z0-9]{1,6}$/.test(b.code!)) throw new AutomationFormError("ASX codes are 1 to 6 letters or digits.");

@@ -165,4 +165,4 @@ function SeverityBar({ severities }: { severities: readonly BearCaseSeverity[] }
   );
 }
 
-const SEVERITY_WORDS: Record<BearCaseSeverity, string> = { thesis_breaking: "could break the thesis", major: "major", minor: "minor" };
+const SEVERITY_WORDS: Record<BearCaseSeverity, string> = { thesis_breaking: "could end the case for it", major: "major", minor: "minor" };

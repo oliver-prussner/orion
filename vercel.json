@@ -4,7 +4,8 @@
   "crons": [{ "path": "/api/cron/run-jobs", "schedule": "0 22 * * *" }],
   "git": {
     "deploymentEnabled": {
-      "claude/*": false
+      "claude/*": false,
+      "dependabot/**": false
     }
   }
 }
