@@ -202,6 +202,16 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return row !== undefined;
     },
 
+    /** Which concepts have any figure for each of these periods, as "concept period". */
+    async storedFrames(periods: readonly string[]): Promise<Set<string>> {
+      if (periods.length === 0) return new Set();
+      const rows = await db
+        .selectDistinct({ concept: universeFigures.concept, period: universeFigures.period })
+        .from(universeFigures)
+        .where(and(eq(universeFigures.provider, provider), inArray(universeFigures.period, [...periods])));
+      return new Set(rows.map((r) => `${r.concept} ${r.period}`));
+    },
+
     async company(cik: string): Promise<UniverseCompany | null> {
       const [row] = await db
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })

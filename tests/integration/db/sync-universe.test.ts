@@ -85,7 +85,7 @@ describe("sync-universe", () => {
     expect(figures.find((f) => f.concept === "NetIncomeLoss" && f.cik === "1")?.value.toString()).toBe("12");
   });
 
-  it("reads the ticker list on any day while none is stored, without the figures", async () => {
+  it("reads the ticker list and any figures it has none of on any day, then waits for the first Saturday", async () => {
     const repo = universeRepository(db);
     // Figures loaded first from SEC's quarterly data sets: a name but no ticker.
     await repo.ensureCompanies([{ cik: "1", name: "EXAMPLE WIDGETS INC" }], new Date("2026-12-24T00:00:00Z"));
@@ -93,12 +93,19 @@ describe("sync-universe", () => {
     expect(await run(source(VALUES), "2026-12-29")).toMatchObject({ status: "succeeded" });
     expect(await repo.hasListings()).toBe(true);
     expect((await repo.company("1"))?.ticker).toBe("EXW");
-    expect(await repo.figures(["CY2025"])).toEqual([]);
-    // From then on it waits for the first Saturday.
+    expect((await repo.figures(["CY2025"])).filter((f) => f.cik === "1")).toHaveLength(2);
+    // From then on the list and the stored figures wait for the first Saturday. Only frames that came back empty are asked for again.
     let calls = 0;
-    const counting: UniverseSource = { ...source(VALUES), listings: () => ((calls += 1), source(VALUES).listings()) };
+    const read: string[] = [];
+    const later = { ...VALUES, "PaymentsToAcquireProductiveAssets CY2025": "9" };
+    const counting: UniverseSource = {
+      listings: () => ((calls += 1), source(later).listings()),
+      frame: (concept, unit, period) => (read.push(`${concept} ${period}`), source(later).frame(concept, unit, period)),
+    };
     await run(counting, "2026-12-30");
     expect(calls).toBe(0);
+    for (const key of Object.keys(VALUES)) expect(read).not.toContain(key);
+    expect((await repo.figures(["CY2025"])).find((f) => f.cik === "1" && f.concept === "PaymentsToAcquireProductiveAssets")?.value.toString()).toBe("9");
   });
 
   it("carries on where it stopped when a run is cut off", async () => {
