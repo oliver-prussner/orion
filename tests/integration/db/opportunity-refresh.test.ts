@@ -6,6 +6,7 @@ import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { addDays, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
+import { loadPickPrice } from "@/core/research/pick-price";
 import { judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
@@ -71,6 +72,19 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(await refreshOpportunityScore(db, ALICE, securityId, later)).toBeNull();
     const audit = await client.query<{ actor: string }>("select actor from audit_log where entity_type = 'score_runs' and entity_id = $1", [now!.id]);
     expect(audit.rows).toEqual([{ actor: "system" }]);
+  });
+
+  it("finds the price at which the company becomes a pick, and scoring at that price agrees", async () => {
+    expect(await loadPickPrice(db, BOB, securityId, scoredOn)).toBeNull();
+    const pick = await loadPickPrice(db, ALICE, securityId, scoredOn);
+    expect(pick).toMatchObject({ priceDate: scoredOn, currency: "AUD" });
+    expect(pick!.price.toFixed(2)).toBe("15.00");
+    if (pick!.result.kind !== "at") throw new Error(JSON.stringify(pick!.result));
+    const later = addDays(scoredOn, 1);
+    await close(later, pick!.result.price.toFixed(4, 1));
+    const run = await refreshOpportunityScore(db, ALICE, securityId, later);
+    expect(run!.verdict!.action).toBe("special_situation");
+    expect((await loadPickPrice(db, ALICE, securityId, later))!.result).toEqual({ kind: "now" });
   });
 
   it("works the verdict out again when a quality score is saved", async () => {
