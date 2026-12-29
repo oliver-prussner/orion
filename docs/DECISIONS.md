@@ -850,7 +850,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-120).
 
 ## D-122 Dividends count on both sides of a comparison or on neither
-- **Decision:** When a pick, a signal or a decision is measured against an index fund, dividends count only if Orion has read them for both over the whole time. Otherwise both are measured on price alone (splits always count).
+- **Decision:** When a pick, a signal or a decision is measured against an index fund, dividends count only if Orion has read them for both over the whole time. Otherwise both are measured on price alone (splits always count). A forecast that resolves on a price is never rewritten, so it waits up to 60 days for its dividends to be read, then resolves and records that they were not.
 - **Why:** Since D-120 the index funds' dividends are read before those of most companies. Counting them on one side only would have made picks and signals look worse than they were, and before that a traded company looked better.
 - **Alternatives:** Read dividends for every company with a signal (more calls than the free plan leaves).
 - **Trade-offs:** The same pick's figures can move a little once its dividends have been read.
