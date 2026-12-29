@@ -70,14 +70,7 @@ describe("first looks (D-155)", () => {
     expect(await call("list_first_looks", { securities: ["NASDAQ:LOOK"] }, NOW, BOB)).toMatchObject({ result: { looks: [] } });
   });
 
-  it("opens empty on a database without the table yet", async () => {
-    await client.query("drop table first_looks");
-    expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
-  });
-});
-
-describe("a company passed over that comes down in price (D-156)", () => {
-  it("reads SEC's newest file once and brings the company back to the research list", async () => {
+  it("(D-156) reads SEC's newest file once and brings the company back to the research list", async () => {
     const universe = universeRepository(db);
     await universe.saveCompanies([{ cik: "77", name: "Fallen Example Inc", ticker: "FAL-B", exchange: "Nasdaq" }], NOW);
     await call("save_first_looks", { looks: [{ ...look, security: "NASDAQ:FAL.B" }, { ...look, security: "NASDAQ:SPLT", name: "Split Example Inc" }] });
@@ -105,5 +98,10 @@ describe("a company passed over that comes down in price (D-156)", () => {
     expect(await call("list_first_looks", {})).toMatchObject({ result: { lookAgainNow: [{ security: "NASDAQ:FAL.B", laterClose: "6.5", laterCloseOn: "2027-01-29" }] } });
     // An older close never replaces a newer one.
     expect(await universe.saveCloses(new Map([["FALB", { close: "9", on: "2027-01-05" }]]))).toBe(0);
+  });
+
+  it("opens empty on a database without the table yet", async () => {
+    await client.query("drop table first_looks");
+    expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
   });
 });
