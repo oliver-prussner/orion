@@ -299,7 +299,7 @@ function format(d: Decimal, field: ScreenField | undefined): string {
 async function Screen({ db, userId, today, params }: PartProps & { params: Params }) {
   const tier = COVERAGE_TIERS.find((t) => t.tier === all(params.tier)[0])?.tier;
   const newSectorsOnly = all(params.newSectors)[0] === "1";
-  const { criteria, problems } = readCriteria(params, (code) => fieldOf(code) !== undefined);
+  const { criteria, problems } = readCriteria(params, fieldOf);
   const discovery = await loadDiscovery(db, userId, today, criteria);
   const inScope = (e: DiscoveryEntry) => (!tier || e.coverage.tier === tier) && (!newSectorsOnly || (e.sector !== null && !discovery.heldSectors.has(e.sector)));
   const byId = new Map(discovery.entries.map((e) => [e.security.id, e]));
@@ -318,7 +318,7 @@ async function Screen({ db, userId, today, params }: PartProps & { params: Param
           fields={SCREEN_FIELDS}
           criteria={criteria}
           problems={problems}
-          hint="Percentages as fractions: 0.15 means 15%. Multiples as plain numbers: 2 means 2x."
+          hint="Type 15 for 15%, and 2 for 2x."
           button="Run screen"
         >
           <input type="hidden" name="show" value="screen" />

@@ -59,7 +59,7 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
   if (!ctx.ok) return <Empty>{ctx.message}</Empty>;
   const { db } = ctx;
   const params = await searchParams;
-  const { criteria, problems } = readCriteria(params, (code) => fieldOf(code) !== undefined);
+  const { criteria, problems } = readCriteria(params, fieldOf);
   const spotted = all(params.spotted)[0];
   const error = all(params.error)[0];
   const query = new URLSearchParams();
@@ -103,7 +103,7 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
           fields={MARKET_SCAN_DEFINITIONS}
           criteria={criteria}
           problems={problems}
-          hint="Percentages as fractions: 0.15 means 15%. Money in US dollars: 100000000 means US$100m. Multiples as plain numbers."
+          hint="Type 15 for 15%. Money is in millions of US dollars: 100 means US$100m. Type 2 for 2x."
           button="Run scan"
         />
       </Section>
