@@ -12,7 +12,8 @@ import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { computeRatios, dateInTimeZone, lastFourQuarters, mergeStatements, qualityMetricInputs, quarterTrends, quarterTurn, STANDARD_LINES } from "@/core/finance";
-import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
+import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { createJobHandlers, createJobRunner, SYNC_ROUGH_PRICES_JOB, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { paddedCik } from "@/core/marketdata";
 import { readWebPage } from "@/core/sources/web-page";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
@@ -41,6 +42,18 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
 
     const sync = await run(SYNC_UNIVERSE_JOB);
     for (const [frame, r] of Object.entries(sync.frames as Record<string, { rows?: number; failed?: string }>)) console.log(`  ${frame}: ${r.failed ?? `${r.rows} rows`}`);
+    // Rough prices and the reading list of cheap companies (D-156, D-157): counts and how full each column is.
+    console.log(`  ${JSON.stringify(await run(SYNC_ROUGH_PRICES_JOB))}`);
+    const started = Date.now();
+    for (const upTo of [10, 14]) {
+      const answer = await runTool(ORION_TOOLS.find((t) => t.name === "list_cheap_companies")!, { db, userId: USER, origin: "https://orion.example", now: new Date() }, { upTo, limit: 100 });
+      if (!answer.ok) throw new Error(JSON.stringify(answer));
+      const { companies, checked, found, leftOut, figuresNotReadYet } = answer.result as { companies: Record<string, unknown>[] } & Record<string, unknown>;
+      const filled = Object.fromEntries(["sharePay", "timesSpareCashThreeYears", "salesGrowth", "newestQuarterSalesGrowth", "shareCountChange", "operatingLeases", "cashIncludesRestricted", "maybeForeign"].map((k) => [k, companies.filter((c) => c[k] !== null && c[k] !== undefined).length]));
+      console.log(`  cheap, up to ${upTo} times: ${JSON.stringify({ checked, found, leftOut, figuresNotReadYet, shown: companies.length, filled })}`);
+      expect(companies.length).toBeGreaterThan(0);
+    }
+    console.log(`  both lists in ${((Date.now() - started) / 1000).toFixed(0)} s`);
     const { prescreened, listed, turning, wrongIndustry, recorded, opened } = await run(RANK_UNIVERSE_JOB);
     console.log(`  ${JSON.stringify({ prescreened, listed, turning, wrongIndustry, recorded, opened })}`);
 

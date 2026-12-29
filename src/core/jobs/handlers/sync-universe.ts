@@ -1,6 +1,7 @@
 import { dateParts, plainDate, type PlainDate } from "@/core/finance";
 import type { UniverseRepository } from "@/core/db/repositories/universe";
 import { ProviderError, secFrameKey, type ProviderResult, type SecFrame, type SecListing } from "@/core/marketdata";
+import { cheapListRequests } from "@/core/research/cheap-list";
 import { latestCompleteYear, mainListings, universeSyncRequests } from "@/core/research/universe";
 import { PermanentJobError, type JobHandler } from "../runner";
 
@@ -44,7 +45,8 @@ export function syncUniverseHandler(deps: {
     const full = deps.anyDay || isFirstSaturday(day);
     const year = latestCompleteYear(day);
     const read = full ? new Set<string>() : await deps.universe.framesRead();
-    const requests = universeSyncRequests(year).filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period)));
+    // The company search's figures first; those only the reading list of cheap companies needs come last (D-157).
+    const requests = [...universeSyncRequests(year), ...cheapListRequests(day)].filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period)));
     const needListings = full || !(await deps.universe.hasListings());
     if (!needListings && requests.length === 0) return { day, skipped: "Runs on the first Saturday of each month." };
 
