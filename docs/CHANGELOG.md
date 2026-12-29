@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Today, Companies and Discover work out the draft scores of all new finds together (`loadProposedScoresOf`, `readOpportunities`) instead of one company at a time. With 20 finds and a database slowed by 20 ms a read, each screen went from about 4.4 seconds to under 0.8.
 - 2026-12-29 Today shows the best new finds under Orion's picks, with their draft scores, and Discover says how many companies Claude researched; both had said nothing was found. A company ollie neither owns nor watches can be put on a watchlist from its own page (`watch-form.tsx`).
 - 2026-12-29 EBITDA adds back write-downs of assets, so net debt to EBITDA has a figure in a year of heavy write-downs (D-101).
 - 2026-12-29 A valuation whose worst case is below zero now gets expected returns and a full opportunity score, counting such a share as worth nothing (D-100).

@@ -8,7 +8,7 @@ import { valuationDraftsRepository } from "@/core/db/repositories/valuation-draf
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { Decimal, PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
-import { loadProposedScores } from "@/core/research/proposed-scores";
+import { loadProposedScoresOf } from "@/core/research/proposed-scores";
 
 /** Highest opportunity score first; companies without one keep their order, after the rest. */
 export function orderByOpportunity<T>(items: readonly T[], score: (item: T) => Decimal | null): T[] {
@@ -41,24 +41,27 @@ export async function loadUnfollowed(db: PortfolioDatabase, userId: string, toda
   ]);
   const dropped = new Set(pipeline.filter((s) => s.stage === "dropped").map((s) => s.securityId));
   const ids = [...new Set([...reports.map((r) => r.security.id), ...valuations.map((v) => v.securityId), ...drafts.map((d) => d.securityId), ...runs.keys()])].filter((id) => !followed.has(id) && !dropped.has(id));
-  const [securities, sectors] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), sectorsRepository(db, userId).forSecurities(ids)]);
-  const companies = await Promise.all(
-    ids.flatMap((id) => {
-      const s = securities.get(id);
-      return s ? [{ id, s }] : [];
-    }).map(async ({ id, s }): Promise<UnfollowedCompany> => {
-      const report = reports.find((r) => r.security.id === id);
-      const saved = runs.get(id)?.opportunity;
-      const proposed = saved || !drafts.some((d) => d.securityId === id && d.kind === "opportunity") ? null : (await loadProposedScores(db, userId, id, today, report ?? { versions: [] })).opportunity;
-      return {
+  const toScore = drafts.filter((d) => d.kind === "opportunity" && !runs.get(d.securityId)?.opportunity).map((d) => d.securityId);
+  const [securities, sectors, proposed] = await Promise.all([
+    securityMasterRepository(db).findByIdsWithExchange(ids),
+    sectorsRepository(db, userId).forSecurities(ids),
+    loadProposedScoresOf(db, userId, ids.filter((id) => toScore.includes(id)), today, { reports, valuationDrafts: valuations, scoreDrafts: drafts }),
+  ]);
+  const companies = ids.flatMap((id): UnfollowedCompany[] => {
+    const s = securities.get(id);
+    if (!s) return [];
+    const saved = runs.get(id)?.opportunity;
+    const draft = proposed.get(id)?.opportunity;
+    return [
+      {
         id,
         name: s.name,
         code: s.ticker,
         sector: sectors.get(id) ?? null,
-        score: saved ? { total: saved.total, draft: false } : proposed && { total: proposed.total, draft: true },
-        hasReport: report !== undefined,
-      };
-    }),
-  );
+        score: saved ? { total: saved.total, draft: false } : draft ? { total: draft.total, draft: true } : null,
+        hasReport: reports.some((r) => r.security.id === id),
+      },
+    ];
+  });
   return { companies: orderByOpportunity(companies, (c) => c.score?.total ?? null), followed };
 }

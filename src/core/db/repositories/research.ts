@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, max, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { ResearchClaim, ResearchPart, ResearchSource } from "@/core/research/report-file";
 import * as schema from "../schema";
@@ -312,6 +312,20 @@ export function researchRepository(db: Database, userId: string) {
             .sort((a, b) => refNumber(a.ref) - refNumber(b.ref)),
         })),
       };
+    },
+
+    /** The claims with a source that each of these versions makes, once each, in one read. A version with none is absent. */
+    async sourcedClaimIds(versionIds: readonly string[]): Promise<Map<string, string[]>> {
+      if (versionIds.length === 0) return new Map();
+      const rows = await db
+        .selectDistinct({ versionId: researchSections.versionId, claimId: claims.id })
+        .from(researchSections)
+        .innerJoin(claimLinks, and(eq(claimLinks.researchSectionId, researchSections.id), eq(claimLinks.userId, userId)))
+        .innerJoin(claims, and(eq(claims.id, claimLinks.claimId), isNotNull(claims.sourceId)))
+        .where(and(eq(researchSections.userId, userId), inArray(researchSections.versionId, [...versionIds])));
+      const out = new Map<string, string[]>();
+      for (const r of rows) out.set(r.versionId, [...(out.get(r.versionId) ?? []), r.claimId]);
+      return out;
     },
 
     /** Deletes a draft version with its sections and the claims only it used. Published versions cannot be deleted. */
