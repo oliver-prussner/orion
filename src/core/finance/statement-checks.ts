@@ -118,6 +118,7 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
   if (statement.type === "cash_flow") {
     if (!get("operating_cash_flow")) warnings.push(`${where}: no line is marked as net cash from operating activities.`);
     notNegative("capital_expenditure", "capital expenditure");
+    notNegative("other_capital_expenditure", "spending on software, development and mines");
     notNegative("dividends_paid", "dividends paid");
   }
 

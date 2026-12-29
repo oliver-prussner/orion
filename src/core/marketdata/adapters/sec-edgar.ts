@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T03:00:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T06:30:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -104,8 +104,14 @@ export const SEC_LINES: readonly LineDefinition[] = [
     ],
   },
   { statement: "cash_flow", code: "capital_expenditure", label: "Purchases of property, plant and equipment", concepts: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PaymentsForCapitalImprovements", "PaymentsToAcquireOtherPropertyPlantAndEquipment"] },
+  // Filled below, only beside the property tag: the other capital expenditure tags can already include software.
+  { statement: "cash_flow", code: "other_capital_expenditure", label: "Capitalized software and other intangible assets", concepts: [] },
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
+
+const PROPERTY_TAG = "PaymentsToAcquirePropertyPlantAndEquipment";
+/** Tags for the same line, spending on software; the first one a company uses is read. */
+const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"] as const;
 
 const fact = z.object({
   start: z.string().optional(),
@@ -216,6 +222,17 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const dueWithinYear = filed("LongTermDebtCurrent", "balance_sheet", end) ?? filed("LongTermDebtAndCapitalLeaseObligationsCurrent", "balance_sheet", end) ?? toDecimal(0);
     if (dueWithinYear.greaterThan(total)) continue;
     period.items.set("long_term_debt", { label: SEC_LINES.find((l) => l.code === "long_term_debt")!.label, code: "long_term_debt", value: total.minus(dueWithinYear) });
+  }
+
+  // Software a company builds or buys is often its own line (D-095). It counts only when capital expenditure is
+  // the plain property line; "productive assets" and the like can already hold it, and it must not count twice.
+  for (const [end, period] of periods.get("cash_flow") ?? []) {
+    if (!filed(PROPERTY_TAG, "cash_flow", end)) continue;
+    const software = SOFTWARE_TAGS.map((tag) => filed(tag, "cash_flow", end)).find((v) => v !== undefined);
+    const intangibles = filed("PaymentsToAcquireIntangibleAssets", "cash_flow", end);
+    if (!software && !intangibles) continue;
+    const code = "other_capital_expenditure";
+    period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value: (software ?? toDecimal(0)).plus(intangibles ?? toDecimal(0)) });
   }
 
   const statements: FinancialStatement[] = [];
