@@ -133,6 +133,8 @@ const CASH_TOTAL_LABEL = "Cash, from the cash flow statement (may hold some rest
 const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
 const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
 
+const PRETAX_WORKED_OUT_LABEL = "Income before income taxes (worked out by Orion from the parts the company gives)";
+
 const NO_BORROWINGS_LABEL = "None reported (nothing in the accounts points to borrowings)";
 
 /** Tags for write-downs of a company's own assets (D-107). One can be the total of others, so only the largest is read. */
@@ -274,6 +276,16 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const before = priorEnd && cashFlow?.get(priorEnd)?.items.get("depreciation_amortization")?.value;
     if (depreciation && before && largest.greaterThan(before.times("0.3")) && depreciation.greaterThanOrEqualTo(before.plus(largest).times("0.9"))) continue;
     period.items.set("impairment", { label: SEC_LINES.find((l) => l.code === "impairment")!.label, code: "impairment", value: largest });
+  }
+  // One in twenty gives the profit after tax and the tax, but not the profit before it (D-148).
+  for (const [end, period] of periods.get("income") ?? []) {
+    const at = (tag: string) => filed(tag, "income", end);
+    if (period.items.has("pretax_income")) continue;
+    const [home, abroad] = [at("IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic"), at("IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign")];
+    const tax = period.items.get("income_tax")?.value;
+    const after = at("IncomeLossFromContinuingOperations") ?? (at("ProfitLoss") ?? at("NetIncomeLoss"))?.minus(at("IncomeLossFromDiscontinuedOperationsNetOfTax") ?? 0);
+    const value = home && abroad ? home.plus(abroad) : after && tax ? after.plus(tax) : null;
+    if (value) period.items.set("pretax_income", { label: PRETAX_WORKED_OUT_LABEL, code: "pretax_income", value });
   }
   // Most give interest expense only inside a net figure, but nearly all say what interest they paid (D-103).
   for (const [end, period] of periods.get("income") ?? []) {

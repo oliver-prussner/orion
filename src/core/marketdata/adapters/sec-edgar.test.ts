@@ -182,6 +182,19 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermDebtNoncurrent: 400 })).toEqual([undefined, "400"]);
   });
 
+  it("works out profit before tax when only the profit after it and the tax are given (D-148)", () => {
+    const pretax = (tags: Record<string, number>) =>
+      values(parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ Revenues: 1000, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income")).pretax_income;
+    const before = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes";
+    expect(pretax({ NetIncomeLoss: 70, IncomeTaxExpenseBenefit: 30, [`${before}ExtraordinaryItemsNoncontrollingInterest`]: 105 })).toBe("105");
+    expect(pretax({ NetIncomeLoss: 70, IncomeTaxExpenseBenefit: 30 })).toBe("100");
+    // The whole group's 75 counts, not only the owners' 70, and 5 of it came from a business that was sold.
+    expect(pretax({ NetIncomeLoss: 70, ProfitLoss: 75, IncomeTaxExpenseBenefit: 30, IncomeLossFromDiscontinuedOperationsNetOfTax: 5 })).toBe("100");
+    expect(pretax({ NetIncomeLoss: 70, IncomeLossFromContinuingOperations: 60, IncomeTaxExpenseBenefit: 30 })).toBe("90");
+    expect(pretax({ NetIncomeLoss: 70, IncomeTaxExpenseBenefit: 30, [`${before}Domestic`]: 90, [`${before}Foreign`]: 12 })).toBe("102");
+    expect(pretax({ NetIncomeLoss: 70 })).toBeUndefined();
+  });
+
   it("takes the interest paid in cash when no interest expense is given (D-103)", () => {
     const income = (tags: Record<string, number>) =>
       parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ NetIncomeLoss: 90, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income");

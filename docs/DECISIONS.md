@@ -1031,3 +1031,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Use the fuller rule of D-145 here too (it needs each company's whole accounts, 2,400 downloads a search). Also read debt repayments: five more lists for a small gain.
 - **Trade-offs:** Measured on 29 December 2026: 310 of 381 silent companies count as debt-free. Of 1,632 companies that owe more than a tenth of their assets, 66 (4%) show no interest and would be misread if they also gave no debt line, which few do. The full accounts, read right after a company is found, correct it.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; builds on D-145).
+
+## D-148 Profit before tax is worked out where a US company leaves it out
+- **Decision:** When a US company gives no profit before tax, Orion stores its home and foreign parts added up, or else the profit after tax from continuing business plus the tax. The line's label says Orion worked it out.
+- **Why:** 174 of 2,851 larger US companies give none for 2025. Their tax rate, and so their return on capital, went missing: in the 29 December search rehearsals it was missing in one of the last five years for up to 5 of the 15 companies found.
+- **Trade-offs:** It reaches 104 of the 174. Among companies that give both, the parts add up to within 1% for 98%, and profit plus tax is within 1% for 90% and within 20% for 96%. Most of the rest earn part of their profit through associates. It is used for the tax rate, where a small gap matters little.
+- **Alternatives:** Leave it missing (counts as average).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
