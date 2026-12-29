@@ -1,4 +1,4 @@
-import { addDays, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
@@ -18,6 +18,8 @@ export const RANK_UNIVERSE_JOB = "rank-universe";
  * and are counted (`turning`), so the rule can be revisited with evidence.
  */
 export const INFLECTION_CANDIDATES = 0;
+/** A monthly run this soon after the last one is skipped, so a first run made mid-month is not followed by another batch days later. */
+export const MIN_DAYS_BETWEEN_RUNS = 21;
 /** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
 export const INSIDER_LOOKUPS = 30;
 
@@ -53,6 +55,8 @@ export function inflectionUniverse(figures: readonly UniverseFigure[], latestYea
  * and opens the best companies each user does not already hold, watch or have
  * in the idea pipeline as spotted ideas (signal "discovery_prescreen"), at
  * most DISCOVERY_CANDIDATES a run. A company is signalled once per figures year.
+ * Until the search has found anyone it runs on any day, so a new Orion does not
+ * wait up to a month for its first companies.
  */
 export function rankUniverseHandler(deps: {
   universe: Pick<UniverseRepository, "figures" | "companies">;
@@ -60,6 +64,8 @@ export function rankUniverseHandler(deps: {
   ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal" | "pipeline">;
   followed: (userId: string) => Promise<Set<string>>;
   securities: Pick<SecurityMasterRepository, "ensure" | "findActive">;
+  /** The day of the last run that found a company, for any user; null when there has been none. */
+  lastFoundOn: () => Promise<PlainDate | null>;
   /** On-market insider purchases (US dollars, not under a plan) since the day, from SEC Form 4; null when not readable. Left out, the check is skipped. */
   insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
   /** Companies turning up opened a run; defaults to INFLECTION_CANDIDATES (off). */
@@ -70,7 +76,11 @@ export function rankUniverseHandler(deps: {
     const payload = ctx.job.payload as { day?: unknown } | null;
     if (typeof payload?.day !== "string") throw new PermanentJobError("rank-universe payload needs a day (YYYY-MM-DD)");
     const day = plainDate(payload.day);
-    if (!deps.anyDay && !isFirstSaturday(day)) return { day, skipped: "Runs on the first Saturday of each month, after the universe sync." };
+    if (!deps.anyDay) {
+      const last = await deps.lastFoundOn();
+      if (last !== null && !isFirstSaturday(day)) return { day, skipped: "Runs on the first Saturday of each month, after the universe sync." };
+      if (last !== null && last !== day && daysBetween(last, day) < MIN_DAYS_BETWEEN_RUNS) return { day, skipped: `The last search was on ${last}; the next is the first Saturday of next month.` };
+    }
 
     const year = latestCompleteYear(day);
     const years = [year - 1, year];

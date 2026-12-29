@@ -91,6 +91,7 @@ const CROSS_USER_READERS: Record<string, string> = {
   usersWithPendingEmails: "Server-only conversion job's list of users with emails waiting.",
   usersWithValuations: "Server-only job's list of users who have valuations.",
   allUserIds: "Server-only jobs' list of every user id, each then served as its owner.",
+  lastDiscoveryDay: "Server-only discovery job, one run for everyone: the day it last found a company; returns a date only.",
   licenceHolderId: "Which account holds the personal-use licence (D-053); returns an id only.",
   writeStatements: "Shared statements writer used by jobs and imports; no user rows.",
 };
@@ -106,6 +107,7 @@ const SERVER_ONLY = [
   "userForInboxKey",
   "allUserIds",
   "licenceHolderId",
+  "lastDiscoveryDay",
 ];
 const SERVER_ONLY_CALLERS = [join("src", "core"), join("src", "app", "api")];
 
