@@ -16,6 +16,7 @@ Who may see each source's data (issue #118). Checked 2026-12-24 and 2026-12-25 a
 | WA tenement register (DEMIRS) | Mining leases applied for, granted or ended | public | Yes, with attribution (CC BY 4.0). Only company holders are stored. |
 | ABS | Macro releases | redistributable | Yes, with attribution (CC BY 4.0). |
 | Companies' own websites | Annual reports, read a few pages at a time when Claude copies figures (`read_report_pages`, D-089) | none stored | Not applicable: only the figures ollie imports are kept, each with the report as its source. robots.txt is respected and asx.com.au is refused. |
+| FMP (free plan) | Analysts' forecasts for large US companies, read by Claude through ollie's own connector (D-092) | none stored | No. Licensed for "personal, non-business and non-commercial purposes", and its terms forbid storing or compiling a copy of the data. Only the short finding is kept, in a score proposal. ([terms](https://site.financialmodelingprep.com/terms-of-service), checked 2026-12-29) |
 | Morningstar, IBISWorld (State Library Victoria) | Research ollie reads under their own library membership | none stored | No. Library licences are for the member. Research files quote them under ollie's own use only. |
 
 ## The ASX list now comes from EODHD
