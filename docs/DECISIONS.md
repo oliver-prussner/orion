@@ -792,3 +792,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Show a warning beside the button (leaves ollie to redo the work or accept it anyway).
 - **Trade-offs:** Small news marked as big sends a case back for nothing. News on the day of the draft is not caught. ASX announcements are read only for followed companies, so this mostly covers US ones.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-112).
+
+## D-114 The last four quarters against the last full year
+- **Decision:** For US companies, the last four quarters are added up when they run past the last full year, and shown beside it on Discover and in the connector's figures. When their operating profit is below the year's, the research order counts only the share of last year's return that is left. Scores and the morning search still use full years.
+- **Why:** Late in a company's year its annual accounts can be more than a year old, so a price can look cheap against a profit that has since gone, and a forecast can start from the wrong base.
+- **Alternatives:** Work out the price multiple on the four quarters (their profit still includes gains on investments, which the yearly figure leaves out, D-097); use them in the scores (no quarterly cash flow or balance sheet is stored).
+- **Trade-offs:** One more line per found company. Nothing for ASX companies, which report half-years.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-077 and D-110).
