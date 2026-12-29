@@ -72,7 +72,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const pickLine =
     cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];
   const newFinds = bestNewFinds(unfollowed.companies);
-  if (newFinds[0]) pickLine.push(`Best new find: ${newFinds[0].name}, draft score ${newFinds[0].draftScore} out of 100, waiting for you.`);
+  if (newFinds[0]) pickLine.push(`Best new find: ${newFinds[0].name}, draft score ${newFinds[0].draftScore} out of 100, ${newFinds[0].reachesCutoff ? `waiting for you (a pick needs ${newFinds[0].pickNeeds} or more)` : `below the ${newFinds[0].pickNeeds} a pick needs`}.`);
   const recordLine = trackRecordLine(trackRecord);
   if (recordLine) pickLine.push(recordLine);
   return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, picksTrackRecord: trackRecord };

@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The best new finds on Today and in the weekly briefing say whether each draft score reaches the 65 a pick needs, so "best" is not read as "good enough".
+- 2026-12-29 A research report opens with what Claude concluded and one line per rating (a tap shows why), then the detail; the conclusion had been about five phone screens down. A claim number stays on the line of the words it backs up.
 - 2026-12-29 Forms for quarterly cash flow, links between companies, reported results, looking back, research instructions and a new account line up two to a row on a phone and fill it (`fields` in `globals.css`); their boxes had stopped at different widths.
 - 2026-12-29 Writing your reasons for owning a company starts from what you wrote last time, folds each reason to one line, and asks for a name and a figure only when Orion has something to watch. It was 30 boxes one after another on a phone. "Pillars", "kill criteria" and "thesis health" are now plain words on screen and in alerts.
 - 2026-12-29 "How good are Orion's calls?" lists predictions by company, each as one short line ("12.8% a year over 5 years") with how it turned out in plain words; the recorded sentences are unchanged. "Where the return came from" shows what the gain is made of as a list of figures instead of a sum in a sentence.

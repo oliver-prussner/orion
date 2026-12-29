@@ -2,7 +2,7 @@ import { OpenTopic } from "@/lib/ui/open-topic";
 import { companyHref } from "@/lib/company-links";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Folded } from "@/lib/ui/folded";
-import { LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { LinkRow, List, PageTitle, Section, Unfolds } from "@/lib/ui/kit";
 import Link from "next/link";
 import { findPlaybook } from "@/core/research/playbooks";
 import { notFound } from "next/navigation";
@@ -147,6 +147,9 @@ function VersionView({
   const sources = new Map(sections.flatMap((s) => s.claims).flatMap((c) => (c.source ? [[c.source.id, c.source] as const] : [])));
   const claimCount = sections.reduce((n, s) => n + s.claims.length, 0);
   const isDraft = version.status === "draft";
+  // What Claude concluded comes first; the report's own order puts it last.
+  const verdict = sections.find((s) => s.key === "assessment");
+  const parts = sections.filter((s) => s !== verdict);
 
   return (
     <article className="flex max-w-3xl flex-col gap-7">
@@ -195,16 +198,29 @@ function VersionView({
         ]}
       />
 
+      {verdict && (
+        <section aria-labelledby="s-assessment" className="flex flex-col gap-3">
+          <h2 id="s-assessment" className="scroll-mt-4 text-xl font-semibold">
+            {verdict.title}
+          </h2>
+          <div className="flex max-w-prose flex-col gap-3 leading-relaxed">
+            <ResearchText text={verdict.body} />
+          </div>
+          {assessment.success && <AssessmentList assessment={assessment.data} />}
+          <ClaimList claims={verdict.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} outcomes={outcomes} />
+        </section>
+      )}
+
       <Jumps
         links={[
-          ...sections.map((s) => ({ id: `s-${s.key}`, label: s.title })),
+          ...parts.map((s) => ({ id: `s-${s.key}`, label: s.title })),
           ...(AnalystFieldsSchema.safeParse(version.analyst).success ? [{ id: "analyst", label: "Analyst view" }] : []),
           { id: "evidence", label: "Evidence" },
           { id: "sources", label: "Sources" },
         ]}
       />
 
-      {sections.map((section) => (
+      {parts.map((section) => (
         <section key={section.id} aria-labelledby={`s-${section.key}`} className="flex flex-col gap-3">
           <h2 id={`s-${section.key}`} className="scroll-mt-4 text-xl font-semibold">
             {section.title}
@@ -212,7 +228,6 @@ function VersionView({
           <div className="flex max-w-prose flex-col gap-3 leading-relaxed">
             <ResearchText text={section.body} />
           </div>
-          {section.key === "assessment" && assessment.success && <AssessmentList assessment={assessment.data} />}
           <ClaimList claims={section.claims} verdicts={verdicts} versionId={version.id} claimChecks={claimChecks} outcomes={outcomes} />
         </section>
       ))}
@@ -375,7 +390,7 @@ const VIEWS: Record<string, { label: string; style: string }> = {
   insufficient_evidence: { label: "Not enough evidence", style: "text-muted" },
 };
 
-/** Each part of the business rated, with why. The rating is always a word, never only a colour. */
+/** Each part of the business rated; a tap shows why. The rating is always a word, never only a colour. */
 function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment> }) {
   const label = (id: string) => ASSESSMENT_DIMENSIONS.find((d) => d.id === id)?.label ?? id;
   return (
@@ -390,15 +405,18 @@ function AssessmentList({ assessment }: { assessment: z.infer<typeof Assessment>
         {assessment.ratings.map((r) => {
           const view = VIEWS[r.view] ?? { label: r.view, style: "" };
           return (
-            <li key={r.dimension} className="py-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <h3 className="font-semibold">{label(r.dimension)}</h3>
-                <span className={`shrink-0 font-semibold ${view.style}`}>{view.label}</span>
-              </div>
-              <div className="mt-1 flex flex-col gap-2 text-muted">
-                <ResearchText text={r.reasoning} />
-              </div>
-              <p className="mt-1 text-[0.84375rem] text-muted">Uncertainty: {r.uncertainty}</p>
+            <li key={r.dimension}>
+              <details className="group/topic">
+                <summary className="flex min-h-11 items-center gap-3">
+                  <h3 className="min-w-0 flex-1 font-semibold">{label(r.dimension)}</h3>
+                  <span className={`shrink-0 font-semibold ${view.style}`}>{view.label}</span>
+                  <Unfolds />
+                </summary>
+                <div className="flex flex-col gap-2 text-muted">
+                  <ResearchText text={r.reasoning} />
+                </div>
+                <p className="mt-1 pb-3 text-[0.84375rem] text-muted">Uncertainty: {r.uncertainty}</p>
+              </details>
             </li>
           );
         })}

@@ -129,7 +129,7 @@ export function AdoptKillCriterionForm({ debateId, round }: { debateId: string; 
       <input type="hidden" name="round" value={round} />
       {state.status !== "ok" && (
         <button type="submit" disabled={pending} className={button}>
-          {pending ? "Adding…" : "Add to thesis as a kill criterion"}
+          {pending ? "Adding…" : "Add to my reasons"}
         </button>
       )}
       {state.message && (

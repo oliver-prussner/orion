@@ -7,6 +7,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { Decimal, PlainDate } from "@/core/finance";
+import { SCORE_CUTOFF } from "@/core/finance/scoring/opportunity";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { loadProposedScoresOf } from "@/core/research/proposed-scores";
 
@@ -33,7 +34,7 @@ const NEW_FINDS_SHOWN = 3;
 
 /** The best few that cannot be picks yet, because their score is a draft waiting for ollie (D-096). Give it `loadUnfollowed`'s order. */
 export function bestNewFinds(companies: readonly UnfollowedCompany[]): NewFind[] {
-  return companies.flatMap((c) => (c.score?.draft && c.score.total ? [{ securityId: c.id, name: c.name, code: c.code, sector: c.sector, draftScore: c.score.total.toFixed(0) }] : [])).slice(0, NEW_FINDS_SHOWN);
+  return companies.flatMap((c) => (c.score?.draft && c.score.total ? [{ securityId: c.id, name: c.name, code: c.code, sector: c.sector, ...draftScore(c.score.total) }] : [])).slice(0, NEW_FINDS_SHOWN);
 }
 
 export interface NewFind {
@@ -43,6 +44,16 @@ export interface NewFind {
   readonly sector: string | null;
   /** Out of 100, as it would be saved if ollie accepted the drafts. */
   readonly draftScore: string;
+  /** The score a pick needs, and whether this one reaches it, so "best find" is never read as "good enough". A pick also needs a verdict to act now. */
+  readonly pickNeeds: number;
+  readonly reachesCutoff: boolean;
+}
+
+/** One decimal when rounding would lift a score onto the cut-off it misses. */
+function draftScore(total: Decimal): Pick<NewFind, "draftScore" | "pickNeeds" | "reachesCutoff"> {
+  const reachesCutoff = total.gte(SCORE_CUTOFF);
+  const whole = total.toFixed(0);
+  return { draftScore: !reachesCutoff && Number(whole) >= SCORE_CUTOFF ? total.toFixed(1, 1) : whole, pickNeeds: SCORE_CUTOFF, reachesCutoff };
 }
 
 /** Best score first. Companies ollie turned down are left out. */

@@ -17,7 +17,8 @@ export function ResearchText({ text }: { text: string }) {
                 {ref}
               </a>
             ) : (
-              <Fragment key={j}>{piece}</Fragment>
+              // A marker stays on the line of the word it backs up.
+              <Fragment key={j}>{j < pieces.length - 1 ? piece.replace(/ +$/, "\u00a0") : piece}</Fragment>
             );
           })}
         </p>
