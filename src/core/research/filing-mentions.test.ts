@@ -26,6 +26,8 @@ describe("mentionIn", () => {
     expect(mentionIn("drilled Quokka 5 to depth", "Quokka")).toBeNull();
     expect(mentionIn("Step Two: complete the form", "Step Two")).toBeNull();
     expect(mentionIn("in step two we", "Step Two")).toBeNull();
+    expect(mentionIn("our QUOKKA implant is not approved", "Quokka")).toBeNull();
+    expect(mentionIn("we host with NEXTQK in Perth", "NEXTQK")).not.toBeNull();
     expect(mentionIn("non-Quokka sales", "Quokka")).toBeNull();
     // A later, real mention on the same line still counts.
     expect(mentionIn("a quokka, and the company Quokka too", "Quokka")).not.toBeNull();

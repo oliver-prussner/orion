@@ -39,6 +39,8 @@ export function mentionIn(line: string, spoken: string): string | null {
     // A heading ("Step One: ...") is not a company.
     if (/^\s*:/.test(after)) continue;
     // A single word is often part of someone else's name, unless a legal ending follows.
+    // All capitals is usually someone else's product ("TREX"), unless the name is written so.
+    if (words.length === 1 && m[0].length > 3 && m[0] === m[0].toUpperCase() && m[0] !== spoken) continue;
     if (words.length === 1 && !new RegExp(`^,?\\s+${LEGAL_WORD}`).test(after)) {
       if (/^\s+(?:[A-Z]|\d)/.test(after) || /(?:^|\s)[A-Z][\w'’&-]*\s+$/.test(line.slice(0, m.index))) continue;
     }

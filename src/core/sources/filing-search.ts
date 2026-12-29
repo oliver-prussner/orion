@@ -11,17 +11,19 @@ import { ReportReadError } from "./polite-fetch";
 
 export const MAX_FILINGS_FOUND = 25;
 const TIMEOUT_MS = 20_000;
+const RETRY_MS = 2_000;
 const MAX_CHARS = 5_000_000;
 const AGENT = "Orion (private, non-commercial research tool)";
 
 export interface FilingSearchOptions {
   readonly fetchImpl?: FetchLike;
   readonly secUserAgent?: string;
+  readonly wait?: (ms: number) => Promise<void>;
 }
 
 const NAME = "SEC's filing search";
 
-async function getText(url: string, agent: string, fetchImpl: FetchLike): Promise<string> {
+async function getText(url: string, agent: string, fetchImpl: FetchLike, wait: (ms: number) => Promise<void>): Promise<string> {
   // It sometimes answers a good search with a server error, so one more try.
   for (let attempt = 1; ; attempt++) {
     let response: Response;
@@ -34,6 +36,7 @@ async function getText(url: string, agent: string, fetchImpl: FetchLike): Promis
     await response.body?.cancel();
     if (response.status === 429 || response.status === 403) throw new ReportReadError(`${NAME} is turning searches away just now. Try again in a few minutes.`);
     if (response.status < 500 || attempt === 2) throw new ReportReadError(`${NAME} answered HTTP ${response.status}. Use the company's ticker rather than its name, simpler words, or a shorter period.`);
+    await wait(RETRY_MS);
   }
 }
 
@@ -79,7 +82,7 @@ export async function searchFilings(search: FilingSearch, options: FilingSearchO
     url.searchParams.set("startdt", search.from ?? "2001-01-01");
     url.searchParams.set("enddt", search.to ?? new Date().toISOString().slice(0, 10));
   }
-  const text = await getText(url.toString(), options.secUserAgent ?? AGENT, options.fetchImpl ?? fetch);
+  const text = await getText(url.toString(), options.secUserAgent ?? AGENT, options.fetchImpl ?? fetch, options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))));
   let json: unknown;
   try {
     json = JSON.parse(text);
