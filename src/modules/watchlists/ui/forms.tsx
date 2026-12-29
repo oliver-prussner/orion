@@ -17,7 +17,7 @@ function Status({ state }: { state: FormState }) {
   );
 }
 
-export function CreateWatchlistForm() {
+export function CreateWatchlistForm({ first = false }: { /** The only thing to do on the screen, so its button is the main one. */ first?: boolean }) {
   const { state, pending, form } = useKeptForm(createWatchlistAction, INITIAL);
   return (
     <form {...form} className="flex flex-wrap items-end gap-3">
@@ -29,7 +29,7 @@ export function CreateWatchlistForm() {
         Description (optional)
         <input name="description" maxLength={200} defaultValue={state.values?.description} className={input} />
       </label>
-      <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60">
+      <button type="submit" disabled={pending} className={first ? "btn-primary disabled:opacity-60 max-sm:w-full" : "rounded border border-border px-3 py-1.5 text-sm disabled:opacity-60"}>
         {pending ? "Creating…" : "Create watchlist"}
       </button>
       <Status state={state} />
