@@ -218,7 +218,7 @@ function Ideas({ ideas, today }: { ideas: readonly IdeaStep[]; today: PlainDate 
             {stages.map(({ stage, here }) => (
               <div key={stage} className="flex min-w-0 flex-col-reverse">
                 <dt className="text-[0.75rem] text-muted md:text-sm">{IDEA_STAGE_LABELS[stage]}</dt>
-                <dd className={`figure text-xl font-semibold ${here.length === 0 ? "text-muted" : ""}`}>{here.length}</dd>
+                <dd className={`figure-lg text-xl font-semibold ${here.length === 0 ? "text-muted" : ""}`}>{here.length}</dd>
               </div>
             ))}
           </dl>

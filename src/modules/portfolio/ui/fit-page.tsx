@@ -259,7 +259,7 @@ function Returns({ fit, code }: { fit: FitResult; code: string }) {
   return (
     <div className="card p-4">
       <p>
-        <span className="figure text-[1.75rem] font-medium">{pct(r.candidate.times(100))}</span> <span className="text-muted">a year</span>
+        <span className="figure-lg text-[1.75rem] font-medium">{pct(r.candidate.times(100))}</span> <span className="text-muted">a year</span>
       </p>
       <p className="mt-1 text-sm text-muted">
         An estimate from the latest valuation.

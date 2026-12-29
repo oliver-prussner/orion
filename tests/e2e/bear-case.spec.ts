@@ -47,7 +47,7 @@ test("make bear case instructions, import, publish, and see it count for a buy",
 
   // The bear case now counts: a buy is refused only for the missing valuation.
   await page.goto(`/research/security/${securityId}?show=research`);
-  await expect(page.getByRole("region", { name: "The case against" })).toContainText(/published .* Moderate case against/);
+  await expect(page.getByRole("region", { name: "The case against" })).toContainText(/Moderate case against.*published/);
   await page.goto(`/research/security/${securityId}?show=notes`);
   await page.getByText("Record a decision").click();
   await page.getByRole("combobox", { name: "Decision", exact: true }).selectOption("buy");

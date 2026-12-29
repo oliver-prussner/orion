@@ -18,7 +18,7 @@ test("record a management promise and its outcome, and see the share kept (#254)
     await sql.end();
   }
 
-  await page.goto(`/research/security/${id}?show=research`);
+  await page.goto(`/research/security/${id}?show=research#credibility`);
   const add = page.getByRole("form", { name: "Record a management promise" });
   await page.getByText("Record a promise").click();
   await add.getByLabel("What was promised").fill("First production by June 2026");
@@ -49,5 +49,5 @@ test("record a management promise and its outcome, and see the share kept (#254)
   const since = page.getByLabel("Since you last looked");
   await expect(since).toContainText("2 new: 1 fact, 1 guidance item.");
   await since.getByRole("button", { name: "Mark as read" }).click();
-  await expect(page.getByLabel("Since you last looked")).toContainText("Nothing new.");
+  await expect(page.getByLabel("Since you last looked")).toContainText("Nothing new");
 });

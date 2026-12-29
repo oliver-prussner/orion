@@ -173,6 +173,8 @@ describe("weeklyBriefing", () => {
       ["CCC", 1, "1 fact", "2027-03-01"],
     ]);
     expect(b.headlines).toContain("New since you last looked: AAA (2), CCC (1).");
+    const seven = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ securityId: id, seenAt: null, summary: summary(1, id) }));
+    expect(weeklyBriefing({ ...base, sinceLastLooked: seven }).headlines.find((h) => h.startsWith("New since"))).toMatch(/ and 2 more companies\.$/);
     expect(weeklyBriefing(base).sinceLastLooked).toEqual([]);
   });
 });

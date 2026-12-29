@@ -1,4 +1,6 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
+import { Empty, Fold, Section, Unfolds } from "@/lib/ui/kit";
+import { ShareBar } from "@/lib/ui/share-bar";
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
@@ -23,7 +25,7 @@ const ACTION_LABELS = {
   insufficient_evidence: "Not enough evidence",
 } as const;
 
-const STATUS_LABELS: Record<string, string> = { measured: "measured", judged: "judged", stale: "stale", missing: "missing" };
+const STATUS_LABELS: Record<string, string> = { measured: "Measured", judged: "Your judgement", stale: "Out of date", missing: "Not known yet" };
 
 /** Starting form values from the latest run of each template, so re-scoring changes only what moved. */
 function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
@@ -45,70 +47,110 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
   return out;
 }
 
-function ScoreCard({ title, run, previous, pick }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null }) {
-  if (!run) return null;
-  const labels = new Map(run.pillars.flatMap((p) => p.subFactors.map((f) => [f.key, f.label] as const)));
-  const measured = run.kind === "opportunity" ? Object.entries(run.inputs).filter(([key, input]) => input.kind === "metric" && OPPORTUNITY_MEASURED_KEYS.has(key)) : [];
+/** One score: the number, what it means, then a bar for each part it is made of. A part opens to the factors behind it. */
+function ScoreCard({ title, id, asks, run, previous, pick }: { title: string; id: string; asks: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null }) {
+  if (!run)
+    return (
+      <Section title={title} id={id}>
+        <Empty>{asks} Not scored yet.</Empty>
+      </Section>
+    );
   const change = run.total && previous?.total ? run.total.minus(previous.total) : null;
+  const pillar = (key: string) => run.pillars.find((p) => p.key === key)?.label ?? key;
   return (
-    <div className="flex flex-col gap-2 card p-4 text-sm">
-      <p className="text-xs text-muted">
-        {title} · {run.templateId} v{run.templateVersion} · as of {fullDate(run.asOf)}
-      </p>
-      <p className="text-2xl font-semibold">
-        {run.total ? `${run.total.toFixed(1)} / 100` : "No total"} <span className="text-base font-normal text-muted">grade {run.grade}</span>
-      </p>
-      <p className="text-muted">
-        Range {run.low.toFixed(1)} to {run.high.toFixed(1)} · {run.coverage.times(100).toFixed(0)}% of points backed by current evidence
-        {change && !change.isZero() ? ` · ${change.greaterThan(0) ? "up" : "down"} ${change.abs().toFixed(1)} since ${previous!.asOf}` : ""}
-      </p>
-      {run.trigger === SCORE_REFRESH_TRIGGER && <p className="text-muted">Orion worked this out again with the latest price, valuation and quality score. Your judgements are from {judgedOn(run)}.</p>}
-      {run.verdict && (
-        <p>
-          <span className="font-medium">{ACTION_LABELS[run.verdict.action]}</span>
-          {run.verdict.reasons.length > 0 && <span className="text-muted"> · {run.verdict.reasons.join(" ")}</span>}
-        </p>
-      )}
-      {pick && <PickPriceLine pick={pick} />}
-      <table className="w-full text-left">
-        <caption className="sr-only">{title} by pillar</caption>
-        <thead className="text-muted">
-          <tr>
-            <th className="py-1 pr-3 font-normal">Pillar</th>
-            <th className="py-1 pr-3 font-normal">Points</th>
-            <th className="py-1 font-normal">Factors</th>
-          </tr>
-        </thead>
-        <tbody>
+    <Section title={title} id={id}>
+      <div className="flex flex-col gap-3">
+        <div className="card flex flex-col gap-2 p-4 text-[0.9375rem]">
+          <p className="text-sm text-muted">{asks}</p>
+          {run.total ? (
+            <p className="figure-lg text-[2.375rem] leading-tight font-semibold">
+              {run.total.toFixed(1)} <span className="unit">of 100</span>
+            </p>
+          ) : (
+            <p className="text-xl font-semibold">Not enough evidence for a score yet</p>
+          )}
+          {run.verdict && run.verdict.action !== "insufficient_evidence" && <p className="font-semibold">{ACTION_LABELS[run.verdict.action]}</p>}
+          {run.verdict && run.verdict.action !== "insufficient_evidence" && run.verdict.reasons.length > 0 && <p className="text-muted">{run.verdict.reasons.join(" ")}</p>}
+          <p className="text-sm text-muted">
+            {run.total ? "Could be anywhere from" : "Somewhere from"} {run.low.toFixed(0)} to {run.high.toFixed(0)}, with {run.coverage.times(100).toFixed(0)}% of it backed by evidence
+            {change && !change.isZero() ? `. ${change.greaterThan(0) ? "Up" : "Down"} ${change.abs().toFixed(1)} since ${fullDate(previous!.asOf)}` : ""}.
+          </p>
+          {pick && run.total && (
+            <div className="border-t border-border pt-3">
+              <PickPriceLine pick={pick} />
+            </div>
+          )}
+        </div>
+        <ul aria-label={`${title}, part by part`} className="card divide-y divide-border px-4">
           {run.pillars.map((p) => (
-            <tr key={p.key} className="border-t border-border align-top">
-              <td className="py-1 pr-3">{p.label}</td>
-              <td className="py-1 pr-3 whitespace-nowrap">
-                {Number(p.points).toFixed(1)} of {p.weight}
-              </td>
-              <td className="py-1 text-muted">{p.subFactors.map((f) => `${f.label} ${Number(f.score).toFixed(1)} (${STATUS_LABELS[f.status] ?? f.status})`).join("; ")}</td>
-            </tr>
+            <Pillar key={p.key} pillar={p} run={run} />
           ))}
-        </tbody>
-      </table>
-      {measured.length > 0 && (
-        <details className="text-xs">
-          <summary className="cursor-pointer text-muted">How Orion measured {measured.length === 1 ? "one factor" : `${measured.length} factors`}</summary>
-          <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
-            {measured.map(([key, input]) => (
-              <li key={key}>
-                <span className="font-medium">{labels.get(key) ?? key}</span>: {input.kind === "metric" ? toFixedText(input.value) : ""}. {input.source}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {run.missing.length > 0 && <p className="text-xs text-muted">Missing: {run.missing.length} factors. Strongest pillar: {run.strongest}; weakest: {run.weakest}.</p>}
-    </div>
+        </ul>
+        <p className="px-1 text-sm text-muted">
+          Strongest: {lowerFirst(pillar(run.strongest))}. Weakest: {lowerFirst(pillar(run.weakest))}. Scored {fullDate(run.asOf)}, confidence {run.grade} on a scale of A to D.
+          {run.trigger === SCORE_REFRESH_TRIGGER && ` Orion worked this out again with the latest price, valuation and quality score. Your judgements are from ${judgedOn(run)}.`}
+        </p>
+      </div>
+    </Section>
   );
 }
 
-/** A stored decimal string to four places at most, for the measured-factor list. */
+function lowerFirst(text: string): string {
+  return text.charAt(0).toLowerCase() + text.slice(1);
+}
+
+function Pillar({ pillar: p, run }: { pillar: ScoreRun["pillars"][number]; run: ScoreRun }) {
+  const points = Number(p.points);
+  const share = (points / Number(p.weight)) * 100;
+  const unknown = p.subFactors.filter((f) => f.status === "missing").length;
+  return (
+    <li>
+      <details className="group/topic">
+        <summary className="block py-3">
+          <ShareBar label={<span className="font-semibold">{p.label}</span>} 
+            value={
+              <>
+                {points.toFixed(1)} <span className="font-sans text-muted">of {p.weight}</span>
+              </>
+            }
+            // Nothing known: a pale bar, because the points are only the middle Orion assumes.
+            share={unknown === p.subFactors.length ? 0 : share}
+            was={unknown === p.subFactors.length ? share : undefined}
+          />
+          <span className="mt-1 flex items-center justify-between gap-3 text-[0.84375rem] text-muted">
+            {unknown === 0
+              ? `All ${p.subFactors.length} facts known`
+              : unknown === p.subFactors.length
+                ? "Nothing known yet, so counted as average"
+                : `${p.subFactors.length - unknown} of ${p.subFactors.length} facts known`}
+            <Unfolds />
+          </span>
+        </summary>
+        <ul className="flex flex-col gap-3 pb-4 text-sm">
+          {p.subFactors.map((f) => {
+            const input = run.inputs[f.key];
+            return (
+              <li key={f.key} className="border-l-2 border-border pl-3">
+                <span className="flex items-baseline justify-between gap-3">
+                  <span>{f.label}</span>
+                  <span className={`shrink-0 ${f.status === "missing" ? "text-muted" : "figure"}`}>{f.status === "missing" ? STATUS_LABELS.missing : `${Number(f.score).toFixed(1)} of 10`}</span>
+                </span>
+                {f.status !== "missing" && (
+                  <span className="mt-0.5 block text-muted">
+                    {STATUS_LABELS[f.status] ?? f.status}
+                    {input?.kind === "rubric" ? `: ${input.reason}` : input ? `: ${toFixedText(input.value)}. ${input.source}` : ""}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+/** A stored decimal string to four places at most, for the factor list. */
 function toFixedText(value: string): string {
   const n = Number(value);
   return Number.isFinite(n) ? String(Math.round(n * 10_000) / 10_000) : value;
@@ -163,23 +205,20 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
   const gaps = Object.entries(facts.gaps);
   const fieldLabel = new Map(opportunityTemplate.fields.map((f) => [f.key, f.label] as const));
   return (
-    <section aria-labelledby="scores" className="flex flex-col gap-3">
-      <h2 id="scores" className="text-lg font-semibold">
-        Scores
-      </h2>
-      <p className="text-sm text-muted">
-        Quality asks how good the business is; opportunity asks whether the price is right now. Each is out of 100 with a range and a confidence grade (A to D; D gives no total). A
-        new score adds to the history and never overwrites an old one.
-      </p>
-      {quality.length === 0 && opportunity.length === 0 && <p className="text-sm text-muted">No scores yet.</p>}
-      <ScoreCard title="Quality" run={quality[0]} previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)} />
-      <ScoreCard title="Opportunity" run={opportunity[0]} previous={opportunity[1]} pick={pick} />
-      <details className="text-sm">
-        <summary className="cursor-pointer">
-          {quality.length === 0 ? "Score quality" : "Score quality again"}
-          {qualityDraft ? " (proposal waiting)" : ""}
-        </summary>
-        <div className="mt-3 flex flex-col gap-2">
+    <section id="scores" aria-label="Scores" className="flex scroll-mt-4 flex-col gap-7">
+      <ScoreCard
+        title="Quality"
+        id="quality-score"
+        asks="How good the business is."
+        run={quality[0]}
+        previous={quality.find((r) => r.templateId === quality[0]?.templateId && r.id !== quality[0]?.id)}
+      />
+      <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} />
+      <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
+        <div className="flex flex-col gap-3">
+          <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>
+      <Fold summary={`Score quality${quality.length === 0 ? "" : " again"}${qualityDraft ? " (proposal waiting)" : ""}`}>
+        <div className="flex flex-col gap-2">
           <DraftNote draft={qualityDraft} />
           {suggestion && suggestedLabel && (
             <p className="mb-2 text-xs text-muted">
@@ -194,13 +233,9 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
             draftId={qualityDraft?.id}
           />
         </div>
-      </details>
-      <details className="text-sm">
-        <summary className="cursor-pointer">
-          {opportunity.length === 0 ? "Score opportunity" : "Score opportunity again"}
-          {opportunityDraft ? " (proposal waiting)" : ""}
-        </summary>
-        <div className="mt-3 flex flex-col gap-3">
+      </Fold>
+      <Fold summary={`Score opportunity${opportunity.length === 0 ? "" : " again"}${opportunityDraft ? " (proposal waiting)" : ""}`}>
+        <div className="flex flex-col gap-3">
           <DraftNote draft={opportunityDraft} />
           <p className="text-muted">
             Orion works out {OPPORTUNITY_MEASURED_KEYS.size - gaps.length} of the {OPPORTUNITY_MEASURED_KEYS.size} measured factors from your latest valuation, stored prices and its
@@ -224,7 +259,9 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
             draftId={opportunityDraft?.id}
           />
         </div>
-      </details>
+      </Fold>
+        </div>
+      </Section>
     </section>
   );
 }

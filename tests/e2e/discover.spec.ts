@@ -42,6 +42,7 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
 
   await page.getByRole("navigation", { name: "Parts of this company" }).getByRole("link", { name: "My notes" }).click();
   const pipeline = page.getByRole("region", { name: "Idea pipeline" });
+  await pipeline.getByRole("heading", { name: "Idea pipeline" }).click();
   await expect(pipeline).toContainText("Not in the idea pipeline");
   const form = pipeline.getByRole("form", { name: "Record the next idea step" });
   await form.getByLabel("Reason").fill("Made-up: new contract.");
@@ -124,7 +125,7 @@ test("a theme lists its member companies and which links lack a source (#203)", 
   }
   const form = page.getByRole("form", { name: "Add a link" });
   for (const [i, sourced] of [[0, true], [1, false]] as const) {
-    await page.goto(`/research/security/${ids[i]}?show=research`);
+    await page.goto(`/research/security/${ids[i]}?show=research#relationships`);
     await page.getByText("Add a link").click();
     await form.locator("select[name=relation]").selectOption({ label: "is exposed to" });
     await form.locator("select[name=otherKind]").selectOption({ label: "Theme" });

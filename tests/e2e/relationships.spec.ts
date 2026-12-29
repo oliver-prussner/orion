@@ -26,6 +26,7 @@ test("link a company to a competitor and a commodity, see related companies, end
 
   async function addLink(onPage: string, relation: string, otherKind: string, other: string, basis: string, source?: string) {
     await page.goto(`/research/security/${ids[onPage]}?show=research`);
+    await section.getByRole("heading", { name: "Links to other companies" }).click();
     await section.getByText("Add a link").click();
     await form.locator("select[name=relation]").selectOption({ label: relation });
     await form.locator("select[name=otherKind]").selectOption({ label: otherKind });
@@ -41,6 +42,7 @@ test("link a company to a competitor and a commodity, see related companies, end
 
   // A fact needs a source.
   await page.goto(`/research/security/${ids[a]}?show=research`);
+  await section.getByRole("heading", { name: "Links to other companies" }).click();
   await section.getByText("Add a link").click();
   await form.getByLabel("Code or name").fill(`ASX:${b}`);
   await form.locator("select[name=category]").selectOption({ label: "Company reported" });
@@ -52,6 +54,7 @@ test("link a company to a competitor and a commodity, see related companies, end
   await addLink(c, "is exposed to", "Commodity", commodity.toUpperCase(), "Speculation (no source needed)");
 
   await page.goto(`/research/security/${ids[a]}?show=research`);
+  await section.getByRole("heading", { name: "Links to other companies" }).click();
   const links = section.getByRole("list", { name: "Current links" });
   await expect(links).toContainText(`ASX:${a} competes with ASX:${b}`);
   await expect(links).toContainText(`ASX:${a} is exposed to ${commodity}`);
@@ -72,6 +75,7 @@ test("link a company to a competitor and a commodity, see related companies, end
 
   // Ending the competitor link keeps it in history and drops the related company.
   await page.goto(`/research/security/${ids[a]}?show=research`);
+  await section.getByRole("heading", { name: "Links to other companies" }).click();
   const competitor = links.getByRole("listitem").filter({ hasText: `competes with ASX:${b}` });
   await competitor.getByRole("button", { name: "End" }).click();
   await expect(section.getByText("Ended links (1)")).toBeVisible();

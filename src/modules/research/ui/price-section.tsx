@@ -3,6 +3,7 @@ import { sectorsRepository } from "@/core/db/repositories/sectors";
 import type { getDb } from "@/core/db/server";
 import { addDays, addMonths, priceChange, summarisePriceHistory, type DatedClose, type Decimal, type PlainDate, type PriceHistorySummary } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
+import { Fold } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 
 type Db = ReturnType<typeof getDb>;
@@ -46,7 +47,8 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
           <p className="text-xs text-muted">Closing prices as reported, not adjusted for splits or dividends. Changes are price moves, not total returns.</p>
         </>
       )}
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+      <Fold summary="About this listing">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
         <Fact label="Exchange" value={security.exchangeCode} />
         <Fact label="Type" value={TYPES[security.type] ?? security.type} />
         <Fact label="Trading currency" value={security.currency} />
@@ -54,6 +56,7 @@ export async function PriceSection({ db, userId, security, today }: { db: Db; us
         <Fact label="ISIN" value={security.isin ?? "Not recorded"} />
         <Fact label="Status" value={security.status === "active" ? "Listed" : "Delisted"} />
       </dl>
+      </Fold>
     </section>
   );
 }

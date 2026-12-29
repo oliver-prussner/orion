@@ -21,8 +21,8 @@ export function GainsYears({ unit, years }: { unit: string; years: readonly Gain
           </div>
         )}
         <p className="text-sm text-muted">{shown.heading}</p>
-        <p className="mt-1 text-[2.25rem] leading-tight font-semibold tracking-tight">
-          <RollingNumber text={shown.net} className="figure" /> <span className="text-base font-medium tracking-normal text-muted">{unit}</span>
+        <p className="figure-lg mt-1 text-[2.25rem] leading-tight font-semibold">
+          <RollingNumber text={shown.net} /> <span className="unit">{unit}</span>
         </p>
         {shown.steps.length > 0 && (
           <dl aria-label={`How ${shown.label} adds up`} className="mt-4 divide-y divide-border border-t border-border">

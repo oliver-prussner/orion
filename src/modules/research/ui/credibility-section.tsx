@@ -1,5 +1,5 @@
 import { fullDate } from "@/lib/ui/dates";
-import { Fold } from "@/lib/ui/kit";
+import { Fold, Topic } from "@/lib/ui/kit";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
 import { compareDates, credibility, type PlainDate } from "@/core/finance";
@@ -18,10 +18,20 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
   const resolved = promises.filter((p) => p.outcome !== null);
 
   return (
-    <section aria-labelledby="credibility" className="flex flex-col gap-3">
-      <h2 id="credibility" className="text-lg font-semibold">
-        Does management keep its word?
-      </h2>
+    <Topic
+      id="credibility"
+      title="Does management keep its word?"
+      waits={c.overdue > 0}
+      answer={
+        c.overdue > 0
+          ? `${c.overdue} ${c.overdue === 1 ? "promise is" : "promises are"} past due. Say what was delivered`
+          : c.resolved > 0
+            ? `Kept ${c.hitRatePercent!.toFixed(0)}% of ${c.resolved} ${c.resolved === 1 ? "promise" : "promises"}`
+            : promises.length > 0
+              ? `${promises.length} ${promises.length === 1 ? "promise" : "promises"} not due yet`
+              : "No promises recorded yet"
+      }
+    >
       <p className="text-sm text-muted">
         Record what management guided or promised and, when the date comes, what it delivered. The share of promises kept can be a thesis indicator
         (&ldquo;Management promises kept&rdquo;).
@@ -88,6 +98,6 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
       <Fold summary="Record a promise">
         <AddPromiseForm securityId={securityId} />
       </Fold>
-    </section>
+    </Topic>
   );
 }

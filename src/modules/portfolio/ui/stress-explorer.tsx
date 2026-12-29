@@ -29,8 +29,8 @@ export function StressExplorer({ account, unit, scenarios, initial, unknownHelp 
       <div className="card p-4">
         <div role="status">
           <p className="text-sm text-muted">{shown.id === "today" ? "Worth today" : shown.name}</p>
-          <p className="mt-1 text-[2.25rem] leading-tight font-semibold tracking-tight">
-            <RollingNumber text={shown.value} className="figure" /> <span className="text-base font-medium tracking-normal text-muted">{unit}</span>
+          <p className="figure-lg mt-1 text-[2.25rem] leading-tight font-semibold">
+            <RollingNumber text={shown.value} /> <span className="unit">{unit}</span>
           </p>
           <p className={`mt-1 min-h-6 text-[0.9375rem] font-medium ${TONES[shown.direction]}`}>
             {shown.id === "today" ? "" : shown.direction === "unknown" ? "Not known: nothing you own is linked to it" : shown.change ? `You would ${shown.change} (${shown.percent})` : "No change to what you own"}
