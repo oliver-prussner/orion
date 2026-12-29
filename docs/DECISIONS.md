@@ -495,7 +495,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** Orion's monthly search opens up to 15 new companies. Each case has five drafts in four different places, so reviewing one took many screens. The score and thesis drafts already have a "Save all" button for the same reason (D-035, D-064).
 - **Alternatives:** Publish automatically (breaks D-035, drafts only); keep the five separate forms (cases would pile up unread).
 - **Trade-offs:** It is easier to accept a case without checking it. The card leads with the value, the price and the case against, the records say "accepted as proposed", and every part can be replaced by a newer version.
-- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change); its last sentence was replaced by D-125.
 
 ## D-072 Orion looks dark and precise, and moves in under a quarter of a second
 - **Decision:** One look for every screen, picked by ollie from three playable ones: near-black, thin lines instead of shadows, square-ish corners, Geist for words and Geist Mono for figures. Ice blue means "waiting for you" and nothing else. Dark is the default; "Match my phone" on the More screen adds the daylight version. Taps answer in 90 ms, things move in 160 ms, digits roll in 220 ms and charts draw in 450 ms, with a fast start and no bounce. The values are in `globals.css`; the shared pieces are in `src/lib/ui`. Digits roll only when ollie changes a period or a scenario, never when a screen opens and never while a finger drags along a chart.
@@ -869,4 +869,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Why:** NVIDIA told SEC on 4 December 2026 that its quarterly report would be late. Orion first loaded its filings on 24 December, when the notice was already past the 14 days for signals and 7 for alerts, so ollie, who watches it, was never told. Every company added later would have the same blind spot. In Orion's own test (D-059) shares lagged for a year after a late report, so three weeks old is not too old.
 - **Also:** "Not enough evidence" now names the score that is short and where the missing items are listed. Six of the ten scored companies had an opportunity score with good evidence and only lacked a quality score, and the text said the opposite.
 - **Trade-offs:** 45 days covers what Orion loads for a new US company (30 days) and a slow start; older flags stay on the company's timeline only.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-125 A newer report can be accepted with one press too
+- **Decision:** On "Waiting for you", a newer version of a report ollie already accepted is accepted with the same button as the rest of that company's work. The card shows the new summary and what changed since the version ollie accepted. That text is saved with the version. It joins what every draft since then says it changed, newest first; a draft that does not say gives its summary. Replaces the last sentence of D-071's decision, which sent a newer report to its own page.
+- **Why:** That page was there so the version would say what changed. The reports now say so themselves, so ollie was only passing on text Claude wrote, one page and several taps for each company. The page also filled in only the newest draft's own changes, although ollie had skipped up to four drafts before it.
+- **Alternatives:** Keep the page for every newer report (ten were waiting on 29 December); accept them automatically (breaks D-035, drafts only).
+- **Trade-offs:** Easier to accept without reading. The card shows the summary and the changes first, links the report, and an accepted version stays in the history. The page is still there for changing the text or the review date.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

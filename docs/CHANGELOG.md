@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A newer version of a report can be accepted with one press on Waiting for you, and records everything that changed since the version ollie accepted, not only the newest draft's changes (D-125).
 - 2026-12-29 Warnings filed before Orion started reading a company are no longer missed, such as NVIDIA's late report of 4 December, and "not enough evidence" now names the score that is short (D-124).
 - 2026-12-29 Orion says when one source keeps failing inside a job that otherwise works, such as the ABS, which has not answered since 23 December (D-123). AusTender days without a contract no longer count as a failure, and after a real outage the missed days are read again. The US insider scan says when it has no tickers to match, instead of reporting zero.
 - 2026-12-29 The "Update - Notification of buy-back" form that a company buying back its shares files most days is routine: it no longer asks for a valuation to be redone or holds a pick back. The first notice of a buy-back still counts (`readMateriality`).

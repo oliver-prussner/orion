@@ -1,7 +1,9 @@
+import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { ideasRepository } from "@/core/db/repositories/ideas";
+import { researchVersions } from "@/core/db/schema";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { plainDate, toDecimal } from "@/core/finance";
@@ -82,7 +84,7 @@ describe("loadWaiting", () => {
     expect(w.scores.map((s) => s.securityId)).toEqual([known]);
   });
 
-  it("accepts one company's work with one press, but never a newer report", async () => {
+  it("accepts one company's work with one press, a newer report with what changed (D-125)", async () => {
     const [first] = (await waiting()).work;
     const ids = { ...NOTHING, research: first!.report!.versionId, valuation: first!.valuation!.id, bearCase: first!.bearCase!.id };
     expect(await acceptCase(db, BOB, known, ids, NOW)).toEqual({ saved: 0, problem: null });
@@ -93,8 +95,15 @@ describe("loadWaiting", () => {
     await bearCase("EGX", "A newer made-up case against.");
     const [newer] = (await waiting()).work;
     expect(newer).toMatchObject({ report: { first: false, summary: "A newer made-up summary." }, valuation: null, bearCase: { summary: "A newer made-up case against." } });
-    // The newer report must say what changed, so one press leaves it for its own page.
+    await research("EGX", "Made-up words. This version corrects a made-up price.");
+    const [newest] = (await waiting()).work;
+    const changes = "Version 3: This version corrects a made-up price.\n\nVersion 2: Its summary now says: A newer made-up summary.";
+    expect(newest!.report).toMatchObject({ first: false, changes });
+    // A page left open still shows version 2, which version 3 has replaced: that one is not saved.
     expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: newer!.report!.versionId, bearCase: newer!.bearCase!.id }, NOW)).toEqual({ saved: 1, problem: null });
-    expect((await waiting()).work).toMatchObject([{ report: { versionId: newer!.report!.versionId }, bearCase: null }]);
+    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: newest!.report!.versionId }, NOW)).toEqual({ saved: 1, problem: null });
+    expect((await waiting()).work).toEqual([]);
+    const versions = await db.select({ n: researchVersions.versionNumber, status: researchVersions.status, changes: researchVersions.changeSummary }).from(researchVersions).where(eq(researchVersions.id, newest!.report!.versionId));
+    expect(versions).toEqual([{ n: 3, status: "published", changes }]);
   });
 });
