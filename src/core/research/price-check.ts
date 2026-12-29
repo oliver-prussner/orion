@@ -3,7 +3,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import type * as schema from "@/core/db/schema";
-import { addDays, mergeStatements, priceMultiples, toDecimal, type PlainDate, type PriceMultiples } from "@/core/finance";
+import { addDays, mergeStatements, priceMultiples, toDecimal, type Decimal, type PlainDate, type PriceMultiples } from "@/core/finance";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -40,6 +40,28 @@ export async function loadPriceChecks(db: Database, securityIds: readonly string
     return "missing" in multiples ? multiples : { ...multiples, priceDate: close.date };
   };
   return new Map(await Promise.all(ids.map(async (id) => [id, await check(id)] as const)));
+}
+
+/** What a year's profit or spare cash, whichever is less, returned on the price; null when a figure is missing. */
+function yearlyReturn(check: PriceCheck | undefined): Decimal | null {
+  if (!check || "missing" in check || !check.cashYield) return null;
+  const profit = check.pe ? toDecimal(1).dividedBy(check.pe) : check.lossMaking ? toDecimal(0) : null;
+  if (profit === null) return null;
+  return profit.lessThan(check.cashYield) ? profit : check.cashYield;
+}
+
+/**
+ * Which company to research first (D-077): those ollie asked for, then what Orion's search found, the ones that earned
+ * most for their price first, then the rest in the order given. Every company the search finds already passed the same
+ * quality check, and a pick also has to be cheap enough, so research starts where a pick is likeliest. One year's
+ * figures only order the work; they are never a reason to buy.
+ */
+export function researchOrder<T extends { readonly securityId: string; readonly stage: string | null; readonly foundByOrion: boolean }>(companies: readonly T[], checks: ReadonlyMap<string, PriceCheck>): T[] {
+  const group = (c: T) => (c.stage === "triaged" ? 0 : c.foundByOrion ? 1 : 2);
+  return companies
+    .map((c, i) => ({ c, i, group: group(c), value: yearlyReturn(checks.get(c.securityId)) }))
+    .sort((a, b) => a.group - b.group || (a.group !== 1 ? 0 : a.value && b.value ? b.value.comparedTo(a.value) : Number(b.value !== null) - Number(a.value !== null)) || a.i - b.i)
+    .map((x) => x.c);
 }
 
 /** One plain sentence: what the price is worth in profit and cash. */

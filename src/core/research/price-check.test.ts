@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { plainDate, toDecimal } from "@/core/finance";
+import { researchOrder, type PriceCheck } from "./price-check";
+
+// Made-up companies.
+const priced = (pe: string | null, cashYield: string | null): PriceCheck => ({
+  fiscalPeriod: "FY2025",
+  marketValue: toDecimal("1000"),
+  currency: "USD",
+  pe: pe === null ? null : toDecimal(pe),
+  lossMaking: pe === null,
+  cashYield: cashYield === null ? null : toDecimal(cashYield),
+  priceDate: plainDate("2026-12-29"),
+});
+const found = (securityId: string, stage = "spotted", foundByOrion = true) => ({ securityId, stage, foundByOrion });
+
+describe("researchOrder", () => {
+  it("starts with those asked for, then the found companies that earned most for their price, then the rest (D-077)", () => {
+    const companies = [found("asked", "triaged"), found("dear"), found("cheap"), found("thinCash"), found("loss"), found("unknown"), found("noCash"), found("note", "spotted", false), found("note2", "spotted", false)];
+    const checks = new Map<string, PriceCheck>([
+      ["asked", priced("80", "0.01")],
+      // 1/50 = 2.0% and cash 3%: counts 2.0%.
+      ["dear", priced("50", "0.03")],
+      // 1/10 = 10% and cash 8%: counts 8%.
+      ["cheap", priced("10", "0.08")],
+      // 1/8 = 12.5% but cash only 4%: counts 4%.
+      ["thinCash", priced("8", "0.04")],
+      // A loss counts 0 however much cash came in.
+      ["loss", priced(null, "0.2")],
+      ["unknown", { missing: "Its price arrives overnight." }],
+      ["noCash", priced("5", null)],
+      ["note2", priced("5", "0.2")],
+    ]);
+    expect(researchOrder(companies, checks).map((c) => c.securityId)).toEqual(["asked", "cheap", "thinCash", "dear", "loss", "unknown", "noCash", "note", "note2"]);
+  });
+
+  it("keeps the search's order until prices are in", () => {
+    expect(researchOrder([found("a"), found("b")], new Map()).map((c) => c.securityId)).toEqual(["a", "b"]);
+  });
+});
