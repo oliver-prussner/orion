@@ -35,18 +35,13 @@ export function PasskeySignIn({ next }: { next: string }) {
   }
 
   return (
-    <div className="mt-6 flex max-w-sm flex-col gap-2 border-t border-border pt-6">
-      <button
-        type="button"
-        onClick={signIn}
-        disabled={pending}
-        className="rounded border border-border px-3 py-2 disabled:opacity-60"
-      >
+    <div className="mb-6 flex flex-col gap-3 border-b border-border pb-6">
+      <button type="button" onClick={signIn} disabled={pending} className="btn-primary w-full">
         {pending ? "Waiting for your passkey…" : "Sign in with passkey"}
       </button>
-      <p className="text-xs text-muted">Add a passkey in Settings after you first sign in with the email link.</p>
+      <p className="text-sm text-muted">Uses Face ID, your fingerprint or your PIN. First time here? Use the email link, then add a passkey in Settings.</p>
       {message && (
-        <p role="status" className="text-sm text-negative">
+        <p role="status" className="text-[0.9375rem] text-negative">
           {message}
         </p>
       )}
