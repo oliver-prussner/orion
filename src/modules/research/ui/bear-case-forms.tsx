@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useState, type FormEvent } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import {
   bearCaseImportAction,
   bearCaseTemplateAction,
@@ -14,7 +15,7 @@ const button = "rounded border border-border px-3.5 py-1.5 text-sm disabled:opac
 
 /** Step 1: instructions for a NEW Claude chat that has not seen the research. */
 export function BearCaseInstructionsForm({ securityId }: { securityId: string }) {
-  const [state, action, pending] = useActionState(bearCaseTemplateAction, { status: "idle", message: "" } as BearCaseTemplateState);
+  const [state, action, pending] = useSafeAction(bearCaseTemplateAction, { status: "idle", message: "" } as BearCaseTemplateState);
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-2">
@@ -53,7 +54,7 @@ export function BearCaseInstructionsForm({ securityId }: { securityId: string })
 
 /** Step 2: check the bear case file, then import it as a draft. */
 export function BearCaseImportForm({ securityId }: { securityId: string }) {
-  const [state, action, pending] = useActionState(bearCaseImportAction, { status: "idle", message: "" } as BearCaseImportState);
+  const [state, action, pending] = useSafeAction(bearCaseImportAction, { status: "idle", message: "" } as BearCaseImportState);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
@@ -102,7 +103,7 @@ export function BearCaseImportForm({ securityId }: { securityId: string }) {
 }
 
 export function PublishBearCaseForm({ bearCaseId }: { bearCaseId: string }) {
-  const [state, action, pending] = useActionState(publishBearCaseAction, { status: "idle", message: "" } as BearCasePublishState);
+  const [state, action, pending] = useSafeAction(publishBearCaseAction, { status: "idle", message: "" } as BearCasePublishState);
   return (
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="bearCaseId" value={bearCaseId} />

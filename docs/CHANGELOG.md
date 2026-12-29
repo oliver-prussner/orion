@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Pressing a button with no signal, or when Orion fails, keeps the screen and what was typed and says what happened beside the button (`safeAction` in `src/lib/ui/safe-action.ts`, used by every form with its own state). It had replaced the whole screen with "Something went wrong on Orion's side".
 - 2026-12-29 A refused entry keeps what was typed. "Add a trade" and 11 other forms emptied every box and put the type back to "Buy" (React clears a form after its action, even on an error); `useKeptForm` in `src/lib/ui/kept-form.ts` is now the way to write a form with its own state.
 - 2026-12-29 Share code boxes ask the phone for capitals and switch off autocorrect, which turns codes such as CMM into words (`codeKeys` in `src/lib/ui/code-keys.ts`).
 - 2026-12-29 Screens say "accept" wherever ollie takes a draft report, bear case or debate as their own. Some said "publish", which read as making it public, while the main button said "Accept". Stored statuses and what Claude is told are unchanged (`published`).

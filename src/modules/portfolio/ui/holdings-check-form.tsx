@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import { checkHoldingsAction, type HoldingsCheckState } from "./actions";
 
 const INITIAL: HoldingsCheckState = { status: "idle", message: "" };
@@ -14,7 +14,7 @@ const STATUS_TEXT = {
 
 /** Compare with CommSec's Holdings CSV (Portfolio > Holdings > Download). Reads only. */
 export function HoldingsCheckForm({ accountId }: { accountId: string }) {
-  const [state, action, pending] = useActionState(checkHoldingsAction, INITIAL);
+  const [state, action, pending] = useSafeAction(checkHoldingsAction, INITIAL);
   return (
     <div className="flex flex-col gap-3">
       <form action={action} className="flex flex-wrap items-end gap-3">

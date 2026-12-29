@@ -2,8 +2,8 @@
 
 import { codeKeys } from "@/lib/ui/code-keys";
 import Link from "next/link";
-import { startTransition, useActionState, useState, type FormEvent } from "react";
-import { useKeptForm } from "@/lib/ui/kept-form";
+import { startTransition, useState, type FormEvent } from "react";
+import { useKeptForm, useSafeAction } from "@/lib/ui/kept-form";
 import { statementsImportAction, statementsTemplateAction, type StatementsImportState, type StatementsTemplateState } from "./statements-actions";
 import { FIELD, QUIET_BUTTON } from "./field";
 import { PreviewTable } from "./statements-preview-table";
@@ -67,7 +67,7 @@ export function StatementsTemplateForm() {
 
 /** Step 2: check the statements file (with a preview of key figures), then import it. */
 export function StatementsImportForm() {
-  const [state, action, pending] = useActionState(statementsImportAction, IMPORT_INITIAL);
+  const [state, action, pending] = useSafeAction(statementsImportAction, IMPORT_INITIAL);
 
   // Submit by hand so the chosen file is kept between "Check" and "Import".
   function submit(event: FormEvent<HTMLFormElement>) {

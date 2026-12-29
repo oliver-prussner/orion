@@ -29,6 +29,12 @@ test("see capital gains by financial year and parcels nearing the 12-month disco
   await expect(account.getByLabel("Type")).toHaveValue("sell");
   await expect(account.getByLabel("ASX code")).toHaveValue(code);
   await expect(account.getByLabel("Units")).toHaveValue("100");
+  // So does a press with no signal, which used to replace the whole screen.
+  await page.context().setOffline(true);
+  await account.getByRole("button", { name: "Add transaction" }).click();
+  await expect(account.getByText("You're offline, so nothing was sent.")).toBeVisible();
+  await expect(account.getByLabel("ASX code")).toHaveValue(code);
+  await page.context().setOffline(false);
   // 100 bought on 2024-01-10, 40 sold on 2025-03-03 at 12: an 80 gain, held over 12 months (FY2025).
   await trade("buy", "2024-01-10", "100", "10", "CAPITAL GAINS TEST LTD");
   await expect(account.getByRole("table", { name: "Holdings" })).toContainText(code);

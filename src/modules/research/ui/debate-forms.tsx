@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState, type FormEvent } from "react";
+import { startTransition, useState, type FormEvent } from "react";
+import { useSafeAction } from "@/lib/ui/kept-form";
 import {
   adoptKillCriterionAction,
   debateImportAction,
@@ -16,7 +17,7 @@ const button = "rounded border border-border px-3.5 py-1.5 text-sm disabled:opac
 
 /** Step 1: instructions for a NEW Claude chat, carrying the published bear case. */
 export function DebateInstructionsForm({ bearCaseId }: { bearCaseId: string }) {
-  const [state, action, pending] = useActionState(debateTemplateAction, { status: "idle", message: "" } as DebateTemplateState);
+  const [state, action, pending] = useSafeAction(debateTemplateAction, { status: "idle", message: "" } as DebateTemplateState);
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex flex-col gap-2">
@@ -55,7 +56,7 @@ export function DebateInstructionsForm({ bearCaseId }: { bearCaseId: string }) {
 
 /** Step 2: check the debate file against this bear case, then import it as a draft. */
 export function DebateImportForm({ bearCaseId }: { bearCaseId: string }) {
-  const [state, action, pending] = useActionState(debateImportAction, { status: "idle", message: "" } as DebateImportState);
+  const [state, action, pending] = useSafeAction(debateImportAction, { status: "idle", message: "" } as DebateImportState);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
@@ -104,7 +105,7 @@ export function DebateImportForm({ bearCaseId }: { bearCaseId: string }) {
 }
 
 export function PublishDebateForm({ debateId }: { debateId: string }) {
-  const [state, action, pending] = useActionState(publishDebateAction, { status: "idle", message: "" } as DebatePublishState);
+  const [state, action, pending] = useSafeAction(publishDebateAction, { status: "idle", message: "" } as DebatePublishState);
   return (
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="debateId" value={debateId} />
@@ -122,7 +123,7 @@ export function PublishDebateForm({ debateId }: { debateId: string }) {
 
 /** Adds an open debate point to the current thesis as a kill criterion. */
 export function AdoptKillCriterionForm({ debateId, round }: { debateId: string; round: number }) {
-  const [state, action, pending] = useActionState(adoptKillCriterionAction, { status: "idle", message: "" } as AdoptKillCriterionState);
+  const [state, action, pending] = useSafeAction(adoptKillCriterionAction, { status: "idle", message: "" } as AdoptKillCriterionState);
   return (
     <form action={action} className="flex flex-wrap items-center gap-3">
       <input type="hidden" name="debateId" value={debateId} />

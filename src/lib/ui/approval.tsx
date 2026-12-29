@@ -1,6 +1,7 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useSafeAction } from "./kept-form";
 import { Tag } from "./kit";
 
 /** What an action tells the card. `idle` is only the starting state. */
@@ -52,12 +53,12 @@ export function Approval({
   /** A second, quieter choice beside the button, such as a link or a Discard form. */
   other?: ReactNode;
 }) {
-  const [result, send, sending] = useActionState(action, START);
+  const [result, send, sending] = useSafeAction(action, START);
   const [closed, setClosed] = useState(false);
   const line = useRef<HTMLParagraphElement>(null);
   const root = useRef<HTMLDivElement>(null);
   const card = useRef<HTMLDivElement>(null);
-  const [undone, takeBack, undoing] = useActionState(async (previous: ApprovalResult, form: FormData) => {
+  const [undone, takeBack, undoing] = useSafeAction(async (previous: ApprovalResult, form: FormData) => {
     const next = undo ? await undo(previous, form) : previous;
     if (next.status === "done") setClosed(false);
     return next;
