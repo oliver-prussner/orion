@@ -22,7 +22,7 @@ export interface NewStatementDraft {
  * them. Every change is audited with where the draft came from.
  */
 export function statementDraftsRepository(db: Database, userId: string) {
-  const decide = async (id: string, status: "imported" | "discarded", at: Date) =>
+  const decide = async (id: string, status: "imported" | "discarded", at: Date, withdrawn?: string) =>
     db.transaction(async (tx) => {
       const [row] = await tx
         .update(statementDrafts)
@@ -30,13 +30,23 @@ export function statementDraftsRepository(db: Database, userId: string) {
         .where(and(eq(statementDrafts.userId, userId), eq(statementDrafts.id, id), eq(statementDrafts.status, "pending")))
         .returning();
       if (!row) return false;
-      await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "statement_drafts", entityId: id, before: { status: "pending" }, after: { status } });
+      await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "statement_drafts", entityId: id, before: { status: "pending" }, after: { status, ...(withdrawn ? { withdrawnByProposer: withdrawn } : {}) } });
       return true;
     });
 
   return {
+    /** Stores the file in place of one still waiting for the same company and the same years. */
     async create(input: NewStatementDraft): Promise<StatementDraftRow> {
       return db.transaction(async (tx) => {
+        const years = (p: readonly string[]) => [...p].sort().join();
+        const waiting = await tx
+          .select({ id: statementDrafts.id, periods: statementDrafts.periods })
+          .from(statementDrafts)
+          .where(and(eq(statementDrafts.userId, userId), eq(statementDrafts.exchange, input.exchange), eq(statementDrafts.code, input.code), eq(statementDrafts.status, "pending")));
+        for (const old of waiting.filter((d) => years(d.periods) === years(input.periods))) {
+          await tx.update(statementDrafts).set({ status: "discarded", decidedAt: new Date() }).where(and(eq(statementDrafts.userId, userId), eq(statementDrafts.id, old.id)));
+          await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "statement_drafts", entityId: old.id, before: { status: "pending" }, after: { status: "discarded", replacedByNewer: true } });
+        }
         const [row] = await tx.insert(statementDrafts).values({ ...input, userId }).returning();
         await tx.insert(auditLog).values({
           userId,
@@ -75,7 +85,8 @@ export function statementDraftsRepository(db: Database, userId: string) {
 
     /** Marks a pending draft imported (after its statements were stored). False when it was not pending. */
     markImported: (id: string, at: Date = new Date()) => decide(id, "imported", at),
-    discard: (id: string, at: Date = new Date()) => decide(id, "discarded", at),
+    /** `withdrawn`: the proposer's reason, when Claude takes its own draft back instead of ollie discarding it. */
+    discard: (id: string, at: Date = new Date(), withdrawn?: string) => decide(id, "discarded", at, withdrawn),
   };
 }
 

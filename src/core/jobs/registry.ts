@@ -123,6 +123,15 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
           throw error;
         }
       },
+      // Late reports and withdrawn figures (D-128). Unreadable filings do not stop the search.
+      filingsOf: async (cik, since) => {
+        try {
+          return (await fetchSecFilings({ store, userAgent: secUserAgent() }, cik, since)).data;
+        } catch (error) {
+          if (error instanceof ProviderError) return null;
+          throw error;
+        }
+      },
       // Insider buying for the best inflection candidates (D-050): on-market Form 4 purchases not under a 10b5-1 plan.
       insiderBuys: async (cik, since) => {
         const options = { store, userAgent: secUserAgent() };

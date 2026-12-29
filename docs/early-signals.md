@@ -84,8 +84,13 @@ The newest quarter of followed US companies: sales growth and operating margin b
 | Source | What it gives | Terms |
 | --- | --- | --- |
 | SEC daily index | Late-report notices, auditor changes and activist stakes at companies nobody follows yet (insider buys are read, see above) | US government data; contact in the User-Agent, 10 requests a second at most |
+
+**Also read every day** (`sync-public-records`): stored as an event for any listed company it names, and a signal when ollie follows that company.
+
+| Source | What it gives | Terms |
+| --- | --- | --- |
 | ClinicalTrials.gov | Trials stopped, delayed or finished | Credit the source, show the date read, say what was changed |
-| openFDA | Drug and device recalls | US government data; not for medical decisions |
+| openFDA | Class I drug and device recalls, 45 days back because the FDA's data runs one to three weeks late | US government data; not for medical decisions |
 | WA mining tenements (DEMIRS, DMIRS-003 via the state map service SLIP) | Mining leases, general purpose leases and retention licences applied for, granted or ended, with company holders | CC BY 4.0 with credit; private holders' names are not kept |
 
 **Needs ollie's account:** US patents (the patent office's data site has needed a USPTO.gov account since June 2026).
