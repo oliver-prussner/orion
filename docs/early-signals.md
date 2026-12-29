@@ -103,6 +103,10 @@ The newest quarter of followed US companies: sales growth and operating margin b
 
 Also left out: new activist stakes (13D) across the whole US market. In 1,964 cases from 1994 to 2011 most of the gain came around the filing, and for all but the smallest fifth of companies nothing was left after about three months ([deHaan, Larcker and McClure, 2019](https://www.law.nyu.edu/sites/default/files/McClure_Long-term%20economic%20consequences%20of%20hedge%20fund%20activist%20interventions_2.18.2019_0.pdf)). For followed US companies a first 13D is read and is a signal with no expected gain.
 
+## What other companies say
+
+Every morning (`find-filing-mentions`, D-136) Orion searches the week's US reports and announcements for the name of each company someone holds or watches, ASX companies included, and keeps who named it and the words they used. In a test on well-known companies it found, among others, a new marketing agreement, a purchase of part of a mine's output and a senior manager leaving for another company. It is for the record and for research, not a signal: no study says what a mention is worth. A company named by more than ten filers in a week is passed over, and so are contracts, fund holdings and the company's own filings.
+
 ## Linked companies
 
 Material news at a supplier, customer, competitor or a company sharing a theme or commodity, as recorded in your own links on the company page, raises a `linked_news` alert on the company you follow (risk-signals automation). It is a prompt to read, not a signal with an estimate: the link and its direction are yours to judge.

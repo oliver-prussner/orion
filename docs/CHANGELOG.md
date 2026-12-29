@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Each morning Orion looks for other companies' US filings that name a company you hold or watch, ASX companies included, and lists who named it and their words under "What changed" (`find-filing-mentions`, D-136). No signal or alert comes from it.
 - 2026-12-29 Screens hold together with Safari's text size at 150%: evidence labels and claim buttons wrap instead of pushing reports and bear cases sideways, the big figure stays inside its card, a loss keeps its minus sign on the same line, and the right side of a row moves underneath when the name beside it would be squeezed.
 - 2026-12-29 Claude can search the words of every US filing since 2001 (`search_us_filings`, D-135, `core/sources/filing-search.ts`), for example to find which customers, suppliers or rivals name a company in their own reports. Free, no account.
 - 2026-12-29 Screens with nothing in them yet say what they will show and give the one step that starts them: dividends, capital gains, stress test, allocation and returns share `NoTrades`, and Today and Portfolio ask for the trades once there is an account. The briefing no longer says no saved score is good enough when there are no scores. "Your rules" has one name everywhere.
