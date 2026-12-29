@@ -34,6 +34,12 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByRole("button", { name: "Import as draft" }).click();
 
   await expect(page).toHaveURL(/\/research\/[0-9a-f-]{36}$/);
+  // The conclusion comes before the detail, and a rating opens to say why.
+  await expect(page.getByRole("article").getByRole("heading", { level: 2 }).first()).toHaveText("Overall assessment");
+  const rating = page.getByRole("list", { name: "Ratings" }).getByRole("listitem").first();
+  await expect(rating.getByText(/^Uncertainty:/)).toBeHidden();
+  await rating.locator("summary").click();
+  await expect(rating.getByText(/^Uncertainty:/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Example Graphite Ltd (made-up)");
   await expect(page.getByText(summary)).toBeVisible();
   await expect(page.getByRole("heading", { name: "Why this could fail" })).toBeVisible();

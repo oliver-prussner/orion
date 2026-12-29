@@ -74,8 +74,8 @@ describe("loadUnfollowed", () => {
     const briefing = await loadWeeklyBriefing(db, ALICE, TODAY);
     const draftScore = proposed.opportunity!.total!.toFixed(0);
     expect(briefing.picks!.items).toEqual([]);
-    expect(briefing.newFinds).toEqual([{ securityId: found, name: "Example EGF", code: "EGF", sector: "Materials", draftScore }]);
-    expect(briefing.headlines).toContain(`Best new find: Example EGF, draft score ${draftScore} out of 100, waiting for you.`);
+    expect(briefing.newFinds).toEqual([{ securityId: found, name: "Example EGF", code: "EGF", sector: "Materials", draftScore, pickNeeds: 65, reachesCutoff: proposed.opportunity!.total!.gte(65) }]);
+    expect(briefing.headlines).toContain(`Best new find: Example EGF, draft score ${draftScore} out of 100, ${proposed.opportunity!.total!.gte(65) ? "waiting for you (a pick needs 65 or more)" : "below the 65 a pick needs"}.`);
     expect((await loadWeeklyBriefing(db, BOB, TODAY)).newFinds).toEqual([]);
     // Claude is told the same draft scores, apart from the saved ones, and only for this user.
     const scores = (userId: string) => runTool(ORION_TOOLS.find((t) => t.name === "get_scores")!, { db, userId, origin: "https://orion.example", now: NOW }, {});

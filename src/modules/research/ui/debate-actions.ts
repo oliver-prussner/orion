@@ -157,10 +157,10 @@ export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, f
   const point = view?.rounds[round.data];
   if (!view || !point) return { status: "error", message: "That debate point was not found." };
   if (view.debate.status !== "published") return { status: "error", message: "Publish the debate first." };
-  if (point.outcome === "answered" || !point.suggestedKillCriterion) return { status: "error", message: "This point has no open kill criterion to add." };
+  if (point.outcome === "answered" || !point.suggestedKillCriterion) return { status: "error", message: "This point has nothing left open to add." };
   const journal = journalRepository(db, user.id);
   const thesis = (await journal.currentTheses([view.debate.securityId])).get(view.debate.securityId);
-  if (!thesis) return { status: "error", message: "Write a thesis for this company first, then add the kill criterion." };
+  if (!thesis) return { status: "error", message: "Write your reasons for owning this company first, then add this." };
   const bearCase = await bearCasesRepository(db, user.id).get(view.debate.bearCaseId);
   const result = withDebateKillCriterion(thesis.pillars, { argumentTitle: bearCase?.arguments[point.argument - 1]?.title ?? `Argument ${point.argument}`, killCriterion: point.suggestedKillCriterion });
   if (!result.ok) return { status: "error", message: result.reason };
@@ -173,5 +173,5 @@ export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, f
     pillars: result.pillars,
   });
   revalidatePath("/research", "layout");
-  return { status: "ok", message: `Added to the thesis as a kill criterion (thesis version ${saved.versionNumber}).` };
+  return { status: "ok", message: `Added to your reasons for owning it (version ${saved.versionNumber}).` };
 }
