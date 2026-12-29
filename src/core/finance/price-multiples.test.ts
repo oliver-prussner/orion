@@ -31,6 +31,16 @@ describe("priceMultiples", () => {
     expect(m.pe?.toFixed(0)).toBe("20");
   });
 
+  it("turns the price into the currency of the accounts first", () => {
+    // A$64 at 0.625 = US$40, so the same 2,000m, 20 times and 6% as above.
+    const m = priceMultiples(at("64", "AUD"), period(), toDecimal("0.625"));
+    if ("missing" in m) throw new Error(m.missing);
+    expect([m.marketValue.toFixed(0), m.currency, m.pe?.toFixed(2), m.cashYield?.toFixed(4)]).toEqual(["2000000000", "USD", "20.00", "0.0600"]);
+    // A rate is ignored when none is needed, and a rate of zero is no rate.
+    expect(priceMultiples(at("40"), period(), toDecimal("0.625"))).toMatchObject({ currency: "USD" });
+    expect(priceMultiples(at("64", "AUD"), period(), toDecimal(0))).toHaveProperty("missing");
+  });
+
   it("says why when it cannot be worked out", () => {
     expect(priceMultiples(at("40", "AUD"), period())).toEqual({ missing: "Its accounts are in USD and its price in AUD." });
     expect(priceMultiples(at("40"), period({ diluted_shares: undefined }))).toEqual({ missing: "Its accounts don't give the number of shares." });

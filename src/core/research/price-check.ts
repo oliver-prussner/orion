@@ -1,8 +1,11 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import type * as schema from "@/core/db/schema";
+import { fxLookupFromRates } from "@/core/portfolio/lookups";
+import { COMPANY_REPORT_PROVIDER } from "@/core/statements/file";
 import { addDays, mergeStatements, priceMultiples, toDecimal, type Decimal, type PlainDate, type PriceMultiples } from "@/core/finance";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -19,24 +22,38 @@ const YEAR_END_WINDOW_DAYS = 45;
 /** Dividends move the adjusted close a few percent a year; a split moves it by a third or more. */
 const SPLIT_LOW = toDecimal("0.75");
 const SPLIT_HIGH = toDecimal("1.25");
+/** An exchange rate older than this against the price is not used: it covers weekends and holidays. */
+const RATE_MAX_AGE_DAYS = 10;
 
 export async function loadPriceChecks(db: Database, securityIds: readonly string[]): Promise<Map<string, PriceCheck>> {
   const ids = [...new Set(securityIds)];
   if (ids.length === 0) return new Map();
   const prices = pricesRepository(db);
   const statements = financialStatementsRepository(db);
+  const fx = fxRatesRepository(db);
   const [closes, actions] = await Promise.all([prices.latestCloses(ids), corporateActionsRepository(db).listForSecurities(ids)]);
   const check = async (id: string): Promise<PriceCheck> => {
     const close = closes.get(id);
     if (!close) return { missing: "Its price arrives overnight." };
-    const latest = mergeStatements(await statements.listForSecurity(id, { periodLength: "annual" })).at(-1);
+    const annual = await statements.listForSecurity(id, { periodLength: "annual" });
+    const latest = mergeStatements(annual).at(-1);
     if (!latest) return { missing: "Orion has no accounts for it yet." };
     // Share counts are as reported at the year end, so a split since then would make the company look far too cheap or dear.
     const factor = await prices.adjustmentFactor(id, latest.periodEnd, addDays(latest.periodEnd, YEAR_END_WINDOW_DAYS));
     const split = actions.some((a) => a.securityId === id && a.type === "split" && a.exDate > latest.periodEnd);
     if (split || (factor && (factor.lessThan(SPLIT_LOW) || factor.greaterThan(SPLIT_HIGH)))) return { missing: "Its shares were split since its last annual accounts, so the price can't be compared with them." };
     if (!factor) return { missing: "Orion can't tell yet whether its shares were split since its last annual accounts." };
-    const multiples = priceMultiples(close, latest);
+    // Only an ASX share whose accounts were copied from its own report is converted. A US-listed share of a foreign
+    // company, or an ASX receipt over a US one, can stand for several or part of an ordinary share, which the accounts count.
+    const ownReport = annual.some((s) => s.periodEnd === latest.periodEnd && s.provider === COMPANY_REPORT_PROVIDER);
+    let rate: Decimal | null = null;
+    if (close.currency !== latest.currency) {
+      if (close.currency !== "AUD" || !ownReport) return { missing: `Its accounts are in ${latest.currency} and its price in ${close.currency}, and one traded share may not equal one share in the accounts.` };
+      const oldest = addDays(close.date, -RATE_MAX_AGE_DAYS);
+      rate = fxLookupFromRates((await fx.latestRates("AUD", close.date)).filter((r) => r.date >= oldest))("AUD", latest.currency, close.date);
+      if (!rate) return { missing: `Orion has no recent exchange rate from AUD to ${latest.currency}.` };
+    }
+    const multiples = priceMultiples(close, latest, rate);
     return "missing" in multiples ? multiples : { ...multiples, priceDate: close.date };
   };
   return new Map(await Promise.all(ids.map(async (id) => [id, await check(id)] as const)));

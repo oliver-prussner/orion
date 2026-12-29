@@ -1,6 +1,6 @@
 import type { CurrencyCode } from "./currency";
 import { freeCashFlow } from "./cash-flow";
-import type { Decimal } from "./decimal";
+import { toDecimal, type Decimal } from "./decimal";
 import type { ReportedPeriod } from "./ratios";
 
 /**
@@ -11,6 +11,9 @@ import type { ReportedPeriod } from "./ratios";
  *   market value = price x diluted shares
  *   P/E          = market value / net income      (null for a loss)
  *   cash yield   = free cash flow / market value  (negative when cash was burnt)
+ *
+ * When the accounts are in another currency the price is turned into it first,
+ * at `toAccounts`: 1 unit of the price's currency = that many of the accounts'.
  */
 
 export interface PriceMultiples {
@@ -23,12 +26,13 @@ export interface PriceMultiples {
 }
 
 /** The multiples, or the reason there are none. */
-export function priceMultiples(price: { readonly close: Decimal; readonly currency: CurrencyCode }, period: ReportedPeriod): PriceMultiples | { readonly missing: string } {
-  if (price.currency !== period.currency) return { missing: `Its accounts are in ${period.currency} and its price in ${price.currency}.` };
+export function priceMultiples(price: { readonly close: Decimal; readonly currency: CurrencyCode }, period: ReportedPeriod, toAccounts: Decimal | null = null): PriceMultiples | { readonly missing: string } {
+  const rate = price.currency === period.currency ? toDecimal(1) : toAccounts;
+  if (!rate?.greaterThan(0)) return { missing: `Its accounts are in ${period.currency} and its price in ${price.currency}.` };
   const { diluted_shares: shares, net_income: profit } = period.lines;
   if (!price.close.greaterThan(0)) return { missing: "It has no price above zero." };
   if (!shares?.greaterThan(0)) return { missing: "Its accounts don't give the number of shares." };
-  const marketValue = price.close.times(shares);
+  const marketValue = price.close.times(rate).times(shares);
   const cash = freeCashFlow(period.lines);
   if (!profit && !cash) return { missing: "Its accounts give neither profit nor cash flow." };
   return {
