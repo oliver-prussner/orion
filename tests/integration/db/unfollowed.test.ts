@@ -15,7 +15,7 @@ import { loadWaiting } from "@/core/research/waiting";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { acceptCase } from "@/modules/research/services/accept-case";
 import { loadProposedScores, loadProposedScoresOf } from "@/core/research/proposed-scores";
-import { loadUnfollowed } from "@/core/research/unfollowed";
+import { loadUnfollowed, newestFirst } from "@/core/research/unfollowed";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up companies and figures.
@@ -57,8 +57,17 @@ beforeAll(async () => {
 
 describe("loadUnfollowed", () => {
   it("lists what Claude researched and the user neither owns nor watches", async () => {
-    expect(await list()).toEqual([{ id: found, name: "Example EGF", code: "EGF", sector: "Materials", score: null, hasReport: true }]);
+    expect(await list()).toEqual([{ id: found, name: "Example EGF", code: "EGF", sector: "Materials", score: null, hasReport: true, researchedAt: expect.any(Date) }]);
     expect(await list(BOB)).toEqual([]);
+  });
+
+  it("puts the newest research first, and the better score first when saved together (D-144)", async () => {
+    const [row] = await list();
+    const at = (id: string, day: string) => ({ ...row!, id, researchedAt: new Date(`${day}T00:00:00Z`) });
+    expect(newestFirst([at("best", "2027-01-01"), at("next", "2027-01-05"), at("old", "2026-12-01"), at("last", "2027-01-05")]).map((c) => c.id)).toEqual(["next", "last", "best", "old"]);
+    // A newer draft of any kind counts as new research.
+    const [report] = await researchRepository(db, ALICE).listReports();
+    expect(row!.researchedAt.getTime()).toBeGreaterThanOrEqual(report!.versions[0]!.createdAt.getTime());
   });
 
   it("shows the score accepting the drafts gives, and saves nothing to work it out", async () => {
