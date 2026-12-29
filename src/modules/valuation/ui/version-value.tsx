@@ -214,7 +214,7 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
             rightDetail="a year"
           />
         ))}
-        {!price.expectedReturns && <Row title="If the price reaches its value" detail={toDecimal(v.outputs.scenarios.bear.valuePerShare).isNegative() ? "Not worked out while the bear value is below zero, because a share price can't be." : price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
+        {!price.expectedReturns && <Row title="If the price reaches its value" detail={price.expectedReturnsError ?? "Give bear, base and bull probabilities to see these returns."} />}
       </List>
       <SmallPrint summary="Why not to count on these">
         They assume the market closes the gap to value by that year, which it may never do, so a cheap share shows a large one-year figure.
