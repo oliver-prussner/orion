@@ -71,7 +71,7 @@ export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst
                       <input type="hidden" name="versionId" value={versionId} />
                       <input type="hidden" name="index" value={i} />
                       <button type="submit" className="rounded border border-border px-3 py-1 text-sm">
-                        Add to calendar<span className="sr-only">: {c.description}</span>
+                        Add to calendar<span className="sr-only"> {c.description}</span>
                       </button>
                     </form>
                   )}

@@ -89,7 +89,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const analyst = page.getByRole("region", { name: "Analyst view" });
   await expect(analyst).toContainText("Cash at bank");
   await expect(analyst).toContainText("worrying below 20 A$m");
-  const addCatalyst = analyst.getByRole("button", { name: "Add to calendar: Made-up feasibility study release" });
+  const addCatalyst = analyst.getByRole("button", { name: "Add to calendar Made-up feasibility study release" });
   if (await addCatalyst.isVisible()) await addCatalyst.click();
   await expect(analyst.getByText("In the catalyst calendar")).toBeVisible();
   const publishedUrl = page.url();
