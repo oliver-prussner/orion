@@ -12,6 +12,7 @@ import { getDb } from "@/core/db/server";
 import { mergeStatements, toDecimal } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
+import { companyStatements } from "@/core/statements/figures";
 import { runValuation } from "@/core/valuation/inputs";
 import { companyHistory, marketImpliedExpectations, priceNow } from "@/core/valuation/market-implied";
 import { companyHref } from "@/lib/company-links";
@@ -77,7 +78,7 @@ export async function SecurityView({
   let defaults: FormValues;
   let dataSnapshot: Record<string, unknown>;
   let history: { fiscalPeriod: string; metric: string; value: string | null }[] = [];
-  const statements = await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" });
+  const statements = companyStatements(await financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }));
   const prefill = prefillFromStatements(statements);
   // What today's price assumes, against the base case and the company's own record.
   const now = shown?.method === "dcf" ? priceNow({ currency: shown.currency, asOf: shown.asOf, price: shown.outputs.price }, close ? { date: close.date, close: close.close, currency: close.currency } : null) : null;
