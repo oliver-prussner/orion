@@ -51,9 +51,9 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
 
   await row.getByRole("button", { name: new RegExp(`Strong Margins ${suffix}`) }).click();
   await results.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
-  await expect(page.getByRole("status").filter({ hasText: `Added NASDAQ:${ticker} to the idea pipeline` })).toBeVisible();
-  await page.getByRole("link", { name: "See the pipeline" }).click();
-  const board = page.getByRole("region", { name: "Idea pipeline" });
+  await expect(page.getByRole("status").filter({ hasText: `Added NASDAQ:${ticker} to your ideas` })).toBeVisible();
+  await page.getByRole("link", { name: "See your ideas" }).click();
+  const board = page.getByRole("region", { name: "Your ideas" });
   await expect(board.getByRole("link", { name: new RegExp(`NASDAQ:${ticker}`) })).toBeVisible();
   await expect(board).toContainText("Passed the US market scan");
 
@@ -61,5 +61,5 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   await page.goto("/research/discover/market?field=operating_margin&op=at_least&min=0.25");
   await page.getByRole("button", { name: new RegExp(`Strong Margins ${suffix}`) }).click();
   await page.getByRole("button", { name: `Add ${ticker} to ideas` }).click();
-  await expect(page.getByRole("alert").first()).toContainText("already in the idea pipeline");
+  await expect(page.getByRole("alert").first()).toContainText("already one of your ideas");
 });

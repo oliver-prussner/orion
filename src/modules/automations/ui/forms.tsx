@@ -167,12 +167,12 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             <label className={label}>
               Compare the price with
               <select name="basis" value={basis} onChange={(e) => setBasis(e.target.value)} className={input}>
-                <option value="intrinsic_value">Intrinsic value</option>
+                <option value="intrinsic_value">Your valuation</option>
                 <option value="buy_below">Buy-below price</option>
               </select>
             </label>
             <label className={label}>
-              {basis === "buy_below" ? "Price at least this far below the buy-below price (%)" : "Price at least this far below intrinsic value (%)"}
+              {basis === "buy_below" ? "Price at least this far below the buy-below price (%)" : "Price at least this far below your valuation (%)"}
               <input key={basis} name="minMarginPercent" required inputMode="decimal" defaultValue={basis === "buy_below" ? "0" : "25"} className={input} />
               <span className="text-sm font-normal text-muted">
                 {basis === "buy_below"

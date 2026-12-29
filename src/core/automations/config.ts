@@ -48,7 +48,7 @@ export const marginOfSafetyConfig = z.object({
   /** Percent, e.g. "25" for 25%. */
   minMarginPercent: decimalString("Margin of safety").refine((v) => test(v, (d) => d.lt(100)), "Margin of safety must be below 100%"),
   /** What the price is compared with: the latest valuation's base case, or the buy-below price (D-041). Older rules have none: intrinsic value. */
-  basis: z.enum(["intrinsic_value", "buy_below"], { message: "Choose intrinsic value or the buy-below price" }).default("intrinsic_value"),
+  basis: z.enum(["intrinsic_value", "buy_below"], { message: "Choose your valuation or the buy-below price" }).default("intrinsic_value"),
 });
 
 export const portfolioSummaryConfig = z.object({}).strict();

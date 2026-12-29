@@ -122,7 +122,7 @@ function titleFor(rule: AlertRule, label: SecurityLabel | undefined, result: Rul
     }
     case "margin_of_safety":
       if (rule.basis === "buy_below") return rule.minMargin.isZero() ? `${code} is at or below its buy-below price` : `${code} is ${rule.minMargin.times(100).toFixed()}% or more below its buy-below price`;
-      return `${code} is ${rule.minMargin.times(100).toFixed()}% or more below your intrinsic value`;
+      return `${code} is ${rule.minMargin.times(100).toFixed()}% or more below your valuation`;
   }
 }
 

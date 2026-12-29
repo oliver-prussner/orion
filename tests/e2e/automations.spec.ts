@@ -163,7 +163,7 @@ test("a margin-of-safety automation uses the security's published valuation", as
   await expect(row).toContainText("1 met the rule, 1 new alert.");
   await page.goto("/automations");
   await expect(page.getByRole("list", { name: "New alerts" })).toContainText(
-    /Closed at \$12\.00 on 6 Jan( 2026)?, 30\.7% below your intrinsic value of \$17\.31/,
+    /Closed at \$12\.00 on 6 Jan( 2026)?, 30\.7% below your valuation of \$17\.31/,
   );
   row = await openRule(page, `${code} margin`);
   await row.getByRole("button", { name: `Delete ${code} margin` }).click();

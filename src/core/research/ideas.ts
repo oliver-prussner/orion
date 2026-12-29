@@ -10,7 +10,7 @@ export type IdeaStage = (typeof IDEA_STAGES)[number];
 
 export const IDEA_STAGE_LABELS: Record<IdeaStage, string> = {
   spotted: "Spotted",
-  triaged: "Triaged",
+  triaged: "Up next",
   researched: "Researched",
   decided: "Decided",
   dropped: "Dropped",

@@ -79,9 +79,9 @@ async function MarketScanContent({ searchParams }: { searchParams: Promise<Param
     <>
       {spotted && (
         <p role="status" className="card p-4 text-[0.9375rem]">
-          Added {spotted} to the idea pipeline as spotted.{" "}
+          Added {spotted} to your ideas.{" "}
           <Link href="/research/discover?show=ideas" className="font-semibold underline">
-            See the pipeline
+            See your ideas
           </Link>
         </p>
       )}

@@ -259,7 +259,7 @@ function FoundByOrion({
 function Ideas({ ideas, today }: { ideas: readonly IdeaStep[]; today: PlainDate }) {
   const stages = IDEA_STAGES.map((stage) => ({ stage, here: ideas.filter((i) => i.stage === stage) }));
   return (
-    <Section title="Idea pipeline">
+    <Section title="Your ideas">
       {ideas.length === 0 ? (
         <Empty>No ideas yet. Open a company and, under My notes, say where you spotted it.</Empty>
       ) : (

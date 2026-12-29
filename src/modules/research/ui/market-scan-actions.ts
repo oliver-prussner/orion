@@ -43,7 +43,7 @@ export async function spotFromMarketScanAction(form: FormData): Promise<void> {
       occurredOn: dateInTimeZone(new Date(), "Australia/Sydney"),
     });
   } catch (error) {
-    if (error instanceof Error && error.name === "IdeaStepError") redirect(withMessage("error", `${exchange}:${ticker} is already in the idea pipeline.`));
+    if (error instanceof Error && error.name === "IdeaStepError") redirect(withMessage("error", `${exchange}:${ticker} is already one of your ideas.`));
     throw error;
   }
   redirect(withMessage("spotted", `${exchange}:${ticker}`));

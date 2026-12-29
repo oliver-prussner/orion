@@ -209,7 +209,7 @@ describe("running automations", () => {
     out = await runAutomation(deps(), a, { trigger: "manual", runDate: plainDate("2026-12-17") });
     expect(out).toMatchObject({ status: "succeeded", alertsRaised: 1 });
     const alert = (await repo().listAlerts()).find((x) => x.automationId === a.id)!;
-    expect(alert.reason).toContain("30.7% below your intrinsic value of $17.31 (valued 2026-12-16)");
+    expect(alert.reason).toContain("30.7% below your valuation of $17.31 (valued 2026-12-16)");
     expect(alert.figures).toMatchObject({ close: "12", valuationVersionId: version.id });
     expect(alert.level).toBe(alert.materiality === "material" ? "act_now" : "review_today");
   });

@@ -333,6 +333,7 @@ export async function PriceRight({ db, userId, securityId, today, title = "Is th
               ),
           )}
         </dl>
+        {buyBelow?.greaterThan(cases.base) && <p className="mt-3 text-sm text-muted">The buy price is above the most likely value because it also counts what you would make if it goes well.</p>}
         {cases.low.isNegative() && <p className="mt-3 text-sm text-muted">Below zero means it would owe more than the business is worth, so the shares could end up worth nothing.</p>}
         <Link href={href} className="mt-1 -mb-2.5 inline-flex min-h-11 items-center font-semibold text-accent">
           {saved ? `Valued on ${shortDate(saved.asOf, today)}. See how` : "A draft valuation. Check it and make it yours"}

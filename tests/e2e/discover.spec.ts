@@ -41,9 +41,9 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Idea Test Ltd");
 
   await page.getByRole("navigation", { name: "Parts of this company" }).getByRole("link", { name: "My notes" }).click();
-  const pipeline = page.getByRole("region", { name: "Idea pipeline" });
-  await pipeline.getByRole("heading", { name: "Idea pipeline" }).click();
-  await expect(pipeline).toContainText("Not in the idea pipeline");
+  const pipeline = page.getByRole("region", { name: "Idea progress" });
+  await pipeline.getByRole("heading", { name: "Idea progress" }).click();
+  await expect(pipeline).toContainText("Not one of your ideas yet");
   const form = pipeline.getByRole("form", { name: "Record the next idea step" });
   await form.getByLabel("Reason").fill("Made-up: new contract.");
   await form.getByRole("button", { name: "Record step" }).click();
@@ -71,7 +71,7 @@ test("an idea moves through the pipeline with a reason at each step", async ({ p
   await expect(card).toContainText("Made-up: a new contract worth a fifth of revenue.");
 
   await page.goto("/research/discover?show=ideas");
-  const board = page.getByRole("region", { name: "Idea pipeline" });
+  const board = page.getByRole("region", { name: "Your ideas" });
   await expect(board.getByRole("link", { name: new RegExp(`ASX:${code}`) })).toBeVisible();
   await expect(board).toContainText("Made-up: worth a look if margins hold.");
 });
