@@ -10,7 +10,7 @@ import { recordDividendsAction } from "./dividend-actions";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold, PageTitle, Section, Tag } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { incomeMonths } from "../services/income-months";
 import { grouped, Notice } from "./exposure-table";
 import { IncomeMonths } from "./income-months";

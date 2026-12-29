@@ -278,6 +278,11 @@ main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="fi
   border-radius: 0.5rem;
   padding-inline: 0.75rem;
 }
+/* One height for everything in a form, so a field, a file picker and a button sit level. */
+main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), select, textarea),
+main :is(button, a).border {
+  min-height: 2.75rem;
+}
 main :is(button, a, summary).border {
   background-color: var(--card);
   border-color: var(--border-strong);
@@ -285,6 +290,13 @@ main :is(button, a, summary).border {
 }
 main :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--accent);
+}
+/* A long choice or file name shrinks to its box on a small phone instead of poking out of it. */
+@layer base {
+  main form label {
+    min-width: 0;
+    max-width: 100%;
+  }
 }
 main input[type="file"] {
   max-width: 100%;
@@ -313,13 +325,12 @@ main :is(button, a).border:active {
 }
 
 @media (max-width: 767px) {
+  main input[type="file"] {
+    width: 100%;
+  }
   main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="file"]), select, textarea) {
-    min-height: 2.75rem;
     max-width: 100%;
     font-size: 1rem;
-  }
-  main :is(button, a).border {
-    min-height: 2.75rem;
   }
   main :is(input[type="checkbox"], input[type="radio"]) {
     width: 1.25rem;

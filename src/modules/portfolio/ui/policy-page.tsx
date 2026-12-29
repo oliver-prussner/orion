@@ -12,7 +12,7 @@ import { acceptSuggestedRulesAction } from "./actions";
 import { TargetBar } from "./target-bar";
 import { PolicyForm, type PolicyFormValues } from "./policy-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 /** Investment policy (Stage C decision quality, issue #189): ollie's goals and limits, checked against today's holdings. */
 export function PolicyPage() {

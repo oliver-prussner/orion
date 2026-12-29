@@ -13,7 +13,7 @@ import { priceScale, type Decimal } from "@/core/finance";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { shortDate, savedDay } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { percent, shareText } from "./format";
 import { Problem } from "./problem";
 import { PARTS, SecurityView, type Part } from "./security-view";

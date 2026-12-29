@@ -6,7 +6,7 @@ import { followedSecurities } from "@/core/briefing/load";
 import { comparisonsRepository } from "@/core/db/repositories/comparisons";
 import { dateInTimeZone } from "@/core/finance";
 import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { CreateComparisonForm } from "./create-comparison-form";
 
 export function ComparisonsPage() {

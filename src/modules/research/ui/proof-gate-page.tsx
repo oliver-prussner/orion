@@ -7,7 +7,7 @@ import { proofGateRepository } from "@/core/db/repositories/proof-gate";
 import { dateInTimeZone } from "@/core/finance";
 import { evaluateProofGate, PROOF_GATE, type ProofGateInputs, type ProofMeasure } from "@/core/research/proof-gate";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 /**
  * Progress towards the proof-of-value gate (D-032, thresholds D-037). Orion
