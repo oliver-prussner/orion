@@ -23,7 +23,8 @@ import { NOT_A_COMPANY_LABELS } from "@/core/research/not-a-company";
 import { loadSignalTrackRecord } from "@/core/research/signal-outlooks";
 import { themeMembers } from "@/core/research/themes";
 import { companyHref } from "@/lib/company-links";
-import { shortDate } from "@/lib/ui/dates";
+import { readableSignal } from "@/core/research/signal-text";
+import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar, Tag } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
@@ -139,7 +140,7 @@ async function Found({ db, userId, today }: PartProps) {
           <LinkRow href="/research/waiting#ready-cases" tag={<Tag tone="attention">Decide</Tag>} title={ready.length === 1 ? "A new company is ready for you" : `${ready.length} new companies are ready for you`} detail={`${new Intl.ListFormat("en-GB").format(ready.map((c) => c.name))}. The whole case is written.`} />
         </List>
       )}
-      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} quarters={quarters} />
+      <FoundByOrion today={today} signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} quarters={quarters} />
     </>
   );
 }
@@ -160,7 +161,9 @@ function FoundByOrion({
   evidence,
   checks,
   quarters,
+  today,
 }: {
+  today: PlainDate;
   signals: readonly IdeaSignal[];
   securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>;
   stageOf: ReadonlyMap<string, IdeaStage>;
@@ -210,10 +213,10 @@ function FoundByOrion({
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <div className="flex flex-col gap-1.5 pb-2">
-                    <p>{s.summary}</p>
+                    <p>{readableSignal(s.summary)}</p>
                     {check && !("missing" in check) && <p>{priceCheckLine(check)}</p>}
                     {lastFour && <p>{lastFour}</p>}
-                    {newest && <p>{newest}</p>}
+                    {newest && <p>{datesInWords(newest, today)}</p>}
                   </div>
                 </details>
                 {evidence.has(s.securityId) && <p className="text-[0.84375rem] text-muted">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</p>}
@@ -286,7 +289,7 @@ function Ideas({ ideas, today }: { ideas: readonly IdeaStep[]; today: PlainDate 
                       detail={
                         <>
                           {i.exchangeCode}:{i.ticker}, {shortDate(i.occurredOn, today)}
-                          <span className="mt-1 line-clamp-3">{i.reason}</span>
+                          <span className="mt-1 line-clamp-3">{datesInWords(readableSignal(i.reason), today)}</span>
                         </>
                       }
                     />

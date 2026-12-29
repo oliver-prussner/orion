@@ -2,6 +2,7 @@ import type { NewAlert } from "@/core/db/repositories/automations";
 import { addDays, compareDates, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { NewPick } from "@/core/research/picks";
 import { SIGNAL_EFFECTS } from "@/core/research/signal-effects";
+import { readableSignal } from "@/core/research/signal-text";
 import { directorSellingSignal, SIGNAL_LABELS, type DirectorSale, type SignalKind } from "@/core/research/signals";
 import { FILING_FLAG_LABELS, TIMING_LABELS, type FlaggedFiling } from "./filing-flags";
 
@@ -213,7 +214,7 @@ export function riskSignals(input: RiskSignalInputs): SignalAlert[] {
       key: `director-selling:${securityId}:${signal.firstAvailableOn.slice(0, 7)}`,
       securityId,
       materiality: sellers.length > 1 ? "material" : "notable",
-      title: `${t(securityId)}: ${signal.summary.charAt(0).toLowerCase()}${signal.summary.slice(1)}`,
+      title: `${t(securityId)}: ${readableSignal(signal.summary).charAt(0).toLowerCase()}${readableSignal(signal.summary).slice(1)}`,
       reason: `${sellers.join(", ")} sold shares on market. Directors sell for many reasons (tax, spreading their money); check in the notice how many shares they still hold. Source: Appendix 3Y notices.`,
       figures: { signal: "insider_selling", sellers: sellers.length, eventIds: sales.map((x) => x.eventId) },
       evidence: [{ source: "ASX Appendix 3Y notice", url: latest.url }],

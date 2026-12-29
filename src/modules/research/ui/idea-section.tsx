@@ -1,4 +1,5 @@
-import { fullDate, savedDay } from "@/lib/ui/dates";
+import { readableSignal } from "@/core/research/signal-text";
+import { datesInWords, fullDate, savedDay } from "@/lib/ui/dates";
 import { Fold, Topic } from "@/lib/ui/kit";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
@@ -39,7 +40,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
           {history.map((s) => (
             <li key={s.id}>
               <strong>{IDEA_STAGE_LABELS[s.stage]}</strong> on {fullDate(s.occurredOn)}
-              {s.source ? <span className="text-muted"> (from {s.source})</span> : null}: {s.reason}
+              {s.source ? <span className="text-muted"> (from {s.source})</span> : null}: {datesInWords(readableSignal(s.reason), today)}
             </li>
           ))}
         </ol>
@@ -53,7 +54,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
             {signals.map((s) => (
               <li key={s.id}>
                 <strong>{SIGNAL_LABELS[s.kind] ?? s.kind}</strong>
-                {s.direction === "warning" ? " (warning)" : ""}, first available {fullDate(s.firstAvailableOn)}: {s.summary}
+                {s.direction === "warning" ? " (warning)" : ""}, known since {fullDate(s.firstAvailableOn)}: {datesInWords(readableSignal(s.summary), today)}
                 <SignalOutlookDetails outlook={outlookOf.get(s.id) ?? null} lessons={lessons} />
               </li>
             ))}
