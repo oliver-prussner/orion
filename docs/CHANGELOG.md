@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Picks, signals and decisions count dividends against the index only when Orion has read them for both sides, so neither side gets a head start (D-122).
 - 2026-12-29 Alerts copes with more than 100 new ones: the count is the true one, urgent alerts come first however old, ten show and the rest fold, and "Mark all done" clears every alert that was there when the screen opened, not only the newest 100 (`alertsForScreen`, `markAllRead`).
 - 2026-12-29 "Waiting for you" stays short however much is drafted: proposed links show six and fold the rest, several proposed sets of reasons show the main reason with the detail one press away, and the "all" buttons take up to 2,000 links and 1,000 scores or reasons (they refused above 200 and 100).
 - 2026-12-29 On "Waiting for you", long lists of checked claims show five rows and fold the rest, and claims whose source says otherwise come first. "Accept all" takes more than 1,000 claims, and claims made only in a report or bear case that a newer one replaced no longer wait.

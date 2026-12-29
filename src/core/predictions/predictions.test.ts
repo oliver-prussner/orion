@@ -74,6 +74,7 @@ describe("resolvePrediction", () => {
   const facts = {
     close: { date: plainDate("2028-12-31"), close: toDecimal("12.31"), currency: "AUD" },
     splits: [],
+    read: { from: plainDate("2026-01-02"), to: plainDate("2028-12-31") },
     dividends: [
       { exDate: plainDate("2027-01-01"), amount: toDecimal("1"), currency: "AUD" },
       { exDate: plainDate("2027-06-01"), amount: toDecimal("5"), currency: "USD" },
@@ -129,6 +130,14 @@ describe("resolvePrediction", () => {
     expect(r.outcome.dividendsSkipped).toBe(1);
     expect(r.brierScore!.toString()).toBe("0.375");
     expect(r.resolvedOn).toBe("2028-12-31");
+  });
+
+  it("waits up to 60 days for the dividends to be read, then resolves and says they were not (D-122)", () => {
+    const late = { ...facts, read: { ...facts.read, to: plainDate("2028-12-24") } };
+    expect(resolvePrediction(onPrice!, plainDate("2029-01-03"), late)).toEqual({ status: "waiting", reason: "Waiting for the dividends up to 2028-12-31 to be read." });
+    expect(resolvePrediction(onPrice!, plainDate("2029-01-03"), { ...facts, read: undefined })).toMatchObject({ status: "waiting" });
+    expect(resolvePrediction(onPrice!, plainDate("2029-03-03"), late)).toMatchObject({ status: "resolved", outcome: { dividendsUnread: true } });
+    expect(resolvePrediction(onPrice!, plainDate("2029-01-03"), facts)).not.toHaveProperty("outcome.dividendsUnread");
   });
 
   it("measures the realised yearly return against the expected one", () => {

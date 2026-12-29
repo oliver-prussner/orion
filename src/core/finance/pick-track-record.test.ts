@@ -26,6 +26,7 @@ const facts = (closes: Record<string, ReturnType<typeof close>[]>, extra: Partia
   closes: new Map(Object.entries(closes)),
   splits: new Map(),
   dividends: new Map(),
+  read: new Map(),
   ...extra,
 });
 
@@ -40,12 +41,30 @@ describe("closeNear", () => {
 });
 
 describe("pickOutcome", () => {
+  const read = { from: plainDate("2026-01-02"), to: plainDate("2026-03-29") };
+
+  it("leaves dividends out on both sides unless both were read for the whole time (D-122)", () => {
+    const dividend = (day: string) => [{ exDate: plainDate(day), amount: D("1"), currency: "AUD" }];
+    const outcome = (windows: Record<string, typeof read>) => {
+      const o = pickOutcome(pick("A"), 3, today, facts(
+        { A: [close("2026-04-01", "11")], BM: [close("2026-01-02", "50"), close("2026-04-02", "50")] },
+        { dividends: new Map([["A", dividend("2026-02-10")], ["BM", dividend("2026-03-10")]]), read: new Map(Object.entries(windows)) },
+      ));
+      return o.status === "done" ? [o.pickReturn.toString(), o.benchmarkReturn?.toString()] : o.status;
+    };
+    // 10 -> 11 is 10%, or 20% with the dividend of 1; the fund stayed at 50, or made 2% with its own.
+    expect(outcome({ A: read, BM: read })).toEqual(["0.2", "0.02"]);
+    expect(outcome({ BM: read })).toEqual(["0.1", "0"]);
+    expect(outcome({ A: { ...read, from: plainDate("2026-01-04") }, BM: read })).toEqual(["0.1", "0"]);
+    expect(outcome({ A: read, BM: { ...read, to: plainDate("2026-02-01") } })).toEqual(["0.1", "0"]);
+  });
+
   it("measures total return against the benchmark over the same dates (hand-worked)", () => {
     // Pick: 10 -> 11.50 by 2 Apr with a 0.20 dividend = (11.50 + 0.20) / 10 - 1 = 17%.
     // Benchmark: 50 -> 52 = 4%. Excess 13 points.
     const f = facts(
       { A: [close("2026-04-01", "11.50")], BM: [close("2026-01-02", "50"), close("2026-04-02", "52")] },
-      { dividends: new Map([["A", [{ exDate: plainDate("2026-02-10"), amount: D("0.20"), currency: "AUD" }]]]) },
+      { dividends: new Map([["A", [{ exDate: plainDate("2026-02-10"), amount: D("0.20"), currency: "AUD" }]]]), read: new Map(["A", "BM"].map((id) => [id, read])) },
     );
     const o = pickOutcome(pick("A"), 3, today, f);
     expect(o.status).toBe("done");

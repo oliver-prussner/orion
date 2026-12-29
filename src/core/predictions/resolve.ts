@@ -9,6 +9,7 @@ import {
   toDecimal,
   type Decimal,
   type PlainDate,
+  type ReadWindow,
 } from "@/core/finance";
 import type { ExpectedReturnPrediction, FundamentalsPrediction, PredictionKind, ResolutionRule, ScenarioPrediction } from "./from-valuation";
 
@@ -21,6 +22,9 @@ import type { ExpectedReturnPrediction, FundamentalsPrediction, PredictionKind, 
 
 /** The close used must be no more than this many days before the resolution date. */
 export const RESOLUTION_PRICE_WINDOW_DAYS = 10;
+
+/** A resolution is never rewritten, so it waits this long for the dividends up to the close to be read. */
+export const DIVIDENDS_WAIT_DAYS = 60;
 
 export interface PredictionToResolve {
   readonly kind: PredictionKind;
@@ -36,6 +40,8 @@ export interface MarketFacts {
   readonly close: { readonly date: PlainDate; readonly close: Decimal; readonly currency: string } | null;
   readonly splits: readonly { readonly exDate: PlainDate; readonly from: Decimal; readonly to: Decimal }[];
   readonly dividends: readonly { readonly exDate: PlainDate; readonly amount: Decimal; readonly currency: string }[];
+  /** The days the dividends were read for; absent when never read. */
+  readonly read?: ReadWindow;
   /** Reported results recorded in Orion's outcomes store (whole currency units). */
   readonly reported?: readonly { readonly fiscalPeriod: string; readonly metric: string; readonly value: Decimal; readonly currency: string }[];
 }
@@ -63,6 +69,8 @@ export interface ResolutionOutcome {
   readonly dividends: string;
   /** Dividends left out because they were paid in another currency. */
   readonly dividendsSkipped: number;
+  /** True when Orion gave up waiting for the dividends to be read, so the return may be too low. */
+  readonly dividendsUnread?: true;
   readonly realisedValue: string;
   readonly realisedYearlyReturn: string;
   /** Scenario predictions: the scenario that came closest. */
@@ -120,6 +128,9 @@ export function resolvePrediction(p: PredictionToResolve, today: PlainDate, fact
   const startPrice = p.prediction.price;
   if (close.currency !== currency) return { status: "waiting", reason: `The stored close is in ${close.currency}, the prediction in ${currency}.` };
 
+  const allRead = facts.read !== undefined && compareDates(facts.read.from, addDays(p.madeOn, 1)) <= 0 && compareDates(facts.read.to, close.date) >= 0;
+  if (!allRead && compareDates(today, addDays(p.resolvesOn, DIVIDENDS_WAIT_DAYS)) < 0) return { status: "waiting", reason: `Waiting for the dividends up to ${close.date} to be read.` };
+
   const sameCurrency = facts.dividends.filter((d) => d.currency === currency);
   const realised = realisedValuePerShare(close.close, p.madeOn, close.date, facts.splits, sameCurrency);
   const realisedYearlyReturn = annualisedReturn(startPrice, realised.total, p.horizonYears);
@@ -130,6 +141,7 @@ export function resolvePrediction(p: PredictionToResolve, today: PlainDate, fact
     shares: realised.shares.toString(),
     dividends: realised.dividends.toString(),
     dividendsSkipped: facts.dividends.filter((d) => d.currency !== currency && compareDates(d.exDate, p.madeOn) > 0 && compareDates(d.exDate, close.date) <= 0).length,
+    ...(allRead ? {} : { dividendsUnread: true as const }),
     realisedValue: realised.total.toString(),
     realisedYearlyReturn: realisedYearlyReturn.toString(),
   };

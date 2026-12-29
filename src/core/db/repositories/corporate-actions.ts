@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { addDays, currency, plainDate, toDecimal, type PlainDate } from "@/core/finance";
+import { currency, plainDate, toDecimal, type PlainDate, type ReadWindow } from "@/core/finance";
 import type { CorporateAction, Licence, ProviderId } from "@/core/marketdata/types";
 import * as schema from "../schema";
 import { corporateActions, corporateActionSyncs } from "../schema";
@@ -35,9 +35,6 @@ type TargetRow = {
 };
 
 const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? (result as T[]) : ((result as { rows: T[] }).rows ?? []));
-
-/** A fund pays about every three months; its dividends count as known when they were read this recently. */
-export const READ_RECENTLY_DAYS = 45;
 
 /**
  * Dividends and splits as providers reported them (issue #170). Reference data
@@ -172,19 +169,15 @@ export function corporateActionsRepository(db: Database) {
       }));
     },
 
-    /**
-     * Which of the securities have every dividend and split known from `since` to about `to`: read from that day or
-     * earlier, and read again within `READ_RECENTLY_DAYS` of `to`. The Sunday job's own record says what it read.
-     */
-    async readSince(securityIds: readonly string[], since: PlainDate, to: PlainDate): Promise<Set<string>> {
-      if (securityIds.length === 0) return new Set();
-      const result = await db.execute<{ security_id: string }>(sql`
-        select st.step_key as security_id from job_steps st join jobs j on j.id = st.job_id
-        where j.type = 'sync-corporate-actions' and st.result->>'status' = 'stored'
+    /** The days each security's dividends and splits have been read for, from the Sunday job's own record; absent when never read. */
+    async readWindows(securityIds: readonly string[]): Promise<Map<string, ReadWindow>> {
+      if (securityIds.length === 0) return new Map();
+      const result = await db.execute<{ security_id: string; from: string; to: string }>(sql`
+        select st.step_key as security_id, min(st.result->>'from') as "from", max(j.payload->>'day') as "to" from job_steps st join jobs j on j.id = st.job_id
+        where j.type = 'sync-corporate-actions' and st.result->>'status' = 'stored' and st.result->>'from' is not null
           and st.step_key in (${sql.join(securityIds.map((id) => sql`${id}`), sql`, `)})
-        group by st.step_key
-        having min(st.result->>'from') <= ${since}::text and max(j.payload->>'day') >= ${addDays(to, -READ_RECENTLY_DAYS)}::text`);
-      return new Set(rowsOf<{ security_id: string }>(result).map((r) => r.security_id));
+        group by st.step_key`);
+      return new Map(rowsOf<{ security_id: string; from: string; to: string }>(result).map((r) => [r.security_id, { from: plainDate(r.from), to: plainDate(r.to) }]));
     },
 
     /** Which of the securities have had their actions read from any provider at least once. */

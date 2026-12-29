@@ -34,6 +34,12 @@ beforeAll(async () => {
   await corporateActionsRepository(db).upsert(ids.DSA!, [{ type: "dividend", exDate: plainDate("2026-03-01"), payDate: null, amount: toDecimal("0.5"), currency: currency("AUD"), frankingPercent: null }], source);
 });
 
+/** The Sunday job's record that these securities' dividends were read from the start of 2026. */
+async function readDividends(codes: readonly string[]) {
+  const job = await client.query<{ id: string }>("insert into jobs (type, payload, status) values ('sync-corporate-actions', $1, 'succeeded') returning id", [{ day: "2026-05-31" }]);
+  for (const code of codes) await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [job.rows[0]!.id, ids[code], { status: "stored", from: "2026-01-01" }]);
+}
+
 describe("loadDecisionScores", () => {
   it("waits without a benchmark", async () => {
     await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSA!, action: "buy", decidedOn: "2026-01-02", reasons: "Made-up reason." });
@@ -47,6 +53,11 @@ describe("loadDecisionScores", () => {
     const account = await portfolio.createAccount({ name: "Made-up", baseCurrency: "AUD" });
     await portfolio.setBenchmark(account.id, ids.IDX!);
     await journalRepository(db, ALICE).recordDecision({ securityId: ids.DSB!, action: "pass", decidedOn: "2026-01-03", reasons: "Made-up reason." });
+    // Only the company's dividends are read so far, so neither side counts them (D-122): 12 from 10 is 20%.
+    await readDividends(["DSA"]);
+    const early = (await loadDecisionScores(db, ALICE, plainDate("2026-06-02"))).rows.find((r) => r.security === "ASX:DSA")!;
+    expect(early.status === "scored" && early.score.securityReturn.toString()).toBe("0.2");
+    await readDividends(["DSB", "IDX"]);
     const s = await loadDecisionScores(db, ALICE, plainDate("2026-06-02"));
     expect(s.benchmark).toBe("ASX:IDX");
     const byCode = Object.fromEntries(s.rows.map((r) => [r.security, r]));

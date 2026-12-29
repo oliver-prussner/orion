@@ -8,6 +8,7 @@ import {
   attributePerformance,
   AttributionError,
   dividendsAndFees,
+  dividendsKnown,
   isAfter,
   type Attribution,
   calendarDays,
@@ -138,7 +139,7 @@ export async function accountPerformanceReport(
 
   const result = performance.result;
   const period = days.filter((d) => !isBefore(d.date, result.from) && !isAfter(d.date, result.to));
-  const dividendsKnown = await actionsRepo.readSince(fundIds, addDays(result.from, 1), result.to);
+  const read = await actionsRepo.readWindows(fundIds);
   const held = [...new Set(period.flatMap((d) => d.holdings.map((h) => h.securityId)))];
   try {
     const { dividends, fees } = dividendsAndFees(base, events, result.from, result.to);
@@ -149,7 +150,7 @@ export async function accountPerformanceReport(
       fees,
       sectors: await sectorsRepository(db, userId).forSecurities(held),
       benchmarks: benchmarks.map((b) => {
-        const withDividends = dividendsKnown.has(b.securityId);
+        const withDividends = dividendsKnown(read.get(b.securityId), result.from, result.to);
         return { label: b.label, closes: closesOf(b.securityId, withDividends), withDividends };
       }),
     });
