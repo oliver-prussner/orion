@@ -1,10 +1,11 @@
 import { addDays, daysBetween, plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
-import { secFrameKey } from "@/core/marketdata";
+import { secFrameKey, type SecFiling } from "@/core/marketdata";
 import { latestCompleteYear, universeCompanyFigures, universeStoredPeriods, universeSyncRequests, type UniverseFigure } from "@/core/research/universe";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { SecurityMasterRepository } from "@/core/db/repositories/securities";
 import type { UniverseCompany, UniverseRepository } from "@/core/db/repositories/universe";
 import { DISCOVERY_CANDIDATES, prescreenCompany, prescreenFitsIndustry, prescreenValueLines, rankPrescreens, type PrescreenResult } from "@/core/research/prescreen";
+import { TRUST_WINDOW_DAYS, unreliableAccounts } from "@/core/research/filing-trust";
 import { inflectionSignal, prescreenSignal } from "@/core/research/signals";
 import { INFLECTION_LABELS, INSIDER_LOOKBACK_DAYS, inflectionCompany, rankInflections, withInsiderBuying, type InflectionResult } from "@/core/research/inflection";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
@@ -28,8 +29,8 @@ export const REFILL_BELOW = 8;
 /** Form 4 look-ups for insider buying are made for at most this many of the best flagged companies a run. */
 export const INSIDER_LOOKUPS = 30;
 
-/** Industry look-ups a run, so a list full of banks cannot turn into hundreds of SEC calls. */
-export const INDUSTRY_LOOKUPS = 60;
+/** Companies looked up at SEC a run, so a list full of banks cannot turn into hundreds of SEC calls. */
+export const COMPANY_LOOKUPS = 60;
 
 const SOURCE = "SEC XBRL frames (free), Orion ratio library";
 
@@ -65,7 +66,9 @@ export function inflectionUniverse(figures: readonly UniverseFigure[], latestYea
  * most DISCOVERY_CANDIDATES a run. A company is signalled once per figures year.
  * Until the search has found anyone it runs on any day, so a new Orion does not
  * wait up to a month for its first companies. It also runs for a user whose
- * found companies are nearly all researched (REFILL_BELOW, D-088).
+ * found companies are nearly all researched (REFILL_BELOW, D-088). A company
+ * that told SEC in the past year that a report would be late, or that past
+ * figures are withdrawn, is passed over: the search rests on those figures (D-128).
  */
 export function rankUniverseHandler(deps: {
   universe: Pick<UniverseRepository, "figures" | "companies">;
@@ -83,6 +86,8 @@ export function rankUniverseHandler(deps: {
   insiderBuys?: (cik: string, since: PlainDate) => Promise<Decimal | null>;
   /** The company's SIC code from SEC; null when SEC gives none or could not be read, and the company is then kept. Left out, the check is skipped. */
   industryOf?: (cik: string) => Promise<string | null>;
+  /** The company's SEC filings since the day; null when they could not be read, and the company is then kept. Left out, the check is skipped. */
+  filingsOf?: (cik: string, since: PlainDate) => Promise<readonly SecFiling[] | null>;
   /** Companies turning up opened a run; defaults to INFLECTION_CANDIDATES (off). */
   inflectionCandidates?: number;
   anyDay?: boolean;
@@ -144,20 +149,26 @@ export function rankUniverseHandler(deps: {
     }
 
     // Read only for companies about to be opened, once a run for all users.
-    const industries = new Map<string, string | null>();
-    const fits = async (cik: string) => {
-      if (!deps.industryOf) return true;
-      if (!industries.has(cik)) {
-        if (industries.size >= INDUSTRY_LOOKUPS) return true;
-        industries.set(cik, await deps.industryOf(cik));
+    const checked = new Map<string, "wrong_industry" | "unreliable_accounts" | null>();
+    const checkCompany = async (cik: string) => {
+      // SEC gives both in one file. The filings go first: they must be fresh, an industry may be weeks old.
+      const filings = await deps.filingsOf?.(cik, addDays(day, -TRUST_WINDOW_DAYS));
+      const sic = await deps.industryOf?.(cik);
+      if (sic && !prescreenFitsIndustry(sic)) return "wrong_industry";
+      return filings && unreliableAccounts(filings, day) ? "unreliable_accounts" : null;
+    };
+    const leftOut = async (cik: string) => {
+      if (!checked.has(cik)) {
+        if (checked.size >= COMPANY_LOOKUPS) return null;
+        checked.set(cik, await checkCompany(cik));
       }
-      const sic = industries.get(cik);
-      return !sic || prescreenFitsIndustry(sic);
+      return checked.get(cik)!;
     };
 
     let opened = 0;
     let recorded = 0;
     let wrongIndustry = 0;
+    let lateOrWithdrawn = 0;
     for (const userId of users) {
       const r = await ctx.step(userId, async () => {
         const ideas = deps.ideasFor(userId);
@@ -166,14 +177,17 @@ export function rankUniverseHandler(deps: {
         let open = 0;
         let taken = 0;
         let left = 0;
+        let unreliable = 0;
         for (const [i, cik] of listed.entries()) {
           if (taken >= DISCOVERY_CANDIDATES) break;
           const company = byCik.get(cik)!;
           const listing = universeListing(company)!;
           const existing = (await deps.securities.findActive(listing.exchangeCode, [listing.ticker])).get(listing.ticker);
           if (existing && skip.has(existing.id)) continue;
-          if (!(await fits(cik))) {
-            left += 1;
+          const why = await leftOut(cik);
+          if (why) {
+            if (why === "wrong_industry") left += 1;
+            else unreliable += 1;
             continue;
           }
           const security = existing ?? (await ensureUniverseSecurity(deps.securities, company, userId, "Discovery pre-screen: name and listing from SEC's company list"));
@@ -222,12 +236,13 @@ export function rankUniverseHandler(deps: {
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
         }
-        return { rec, open, left };
+        return { rec, open, left, unreliable };
       });
       recorded += r.rec;
       opened += r.open;
       wrongIndustry = Math.max(wrongIndustry, r.left);
+      lateOrWithdrawn = Math.max(lateOrWithdrawn, r.unreliable);
     }
-    return { day, year, prescreened: ranked.length, listed: listed.length, turning: inflections.length, wrongIndustry, recorded, opened };
+    return { day, year, prescreened: ranked.length, listed: listed.length, turning: inflections.length, wrongIndustry, lateOrWithdrawn, recorded, opened };
   };
 }

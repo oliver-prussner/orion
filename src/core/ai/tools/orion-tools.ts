@@ -53,6 +53,7 @@ import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
 import { SIGNAL_LABELS } from "@/core/research/signals";
+import { loadTrustEvents } from "@/core/research/filing-trust-load";
 import { futureDateProblem } from "@/core/valuation/future-dates";
 import { loadPickPrice, pickPriceSentence } from "@/core/research/pick-price";
 import { lastFourLine, latestQuarterLine, loadLatestQuarters, profitKept } from "@/core/research/latest-quarter";
@@ -470,7 +471,7 @@ const getResearchInstructions = defineTool({
   name: "get_research_instructions",
   title: "Research instructions",
   description:
-    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft. When Orion already holds research on the company, `earlierVersions` lists it: a new file replaces the whole report, so carry over what still holds.",
+    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft. When Orion already holds research on the company, `earlierVersions` lists it: a new file replaces the whole report, so carry over what still holds. `accountsWarnings` lists late reports, withdrawn figures and auditor changes of the past year that Orion has stored.",
   input: z.object({
     exchange: z.enum(EXCHANGES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
@@ -484,8 +485,16 @@ const getResearchInstructions = defineTool({
   async run(ctx, input) {
     const checklist = await researchChecklistRepository(ctx.db, ctx.userId).current();
     const versions = [...((await researchRepository(ctx.db, ctx.userId).listReports()).find((r) => r.security.exchange === input.exchange && r.security.ticker === input.code)?.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber);
+    const security = (await securityMasterRepository(ctx.db).findActive(input.exchange, [input.code])).get(input.code);
+    const accountsWarnings = security ? await loadTrustEvents(ctx.db, ctx.userId, security.id, today(ctx)) : [];
     return {
       instructions: researchSessionPrompt({ ...input, asOf: today(ctx) }, checklist),
+      ...(accountsWarnings.length > 0 && {
+        accountsWarnings: {
+          whatToDo: "The company told the market these in the past year. Read each one at its link, say in the report what it means for the accounts and how it ended, and say so in the summary if it is not settled.",
+          notices: accountsWarnings,
+        },
+      }),
       // A new file replaces the whole report, so a finding of an earlier version that it leaves out is lost.
       ...(versions.length > 0 && {
         earlierVersions: {

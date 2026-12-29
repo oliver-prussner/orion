@@ -891,3 +891,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Pay for more credits (no money is spent before the proof gate); read asx.com.au (its terms forbid it).
 - **Trade-offs:** The line stays on Today until the credits renew. A pause longer than two weeks leaves a gap, because the catch-up reads 14 days.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-128 A company with late or withdrawn accounts is not opened as a find
+- **Decision:** The monthly search passes over a US company that told SEC in the past 365 days that a 10-K, 10-Q or 20-F would be late, or that past figures can no longer be relied on, and opens the next one instead. The run reports how many it passed over. A change of auditor alone does not leave a company out. The filings of companies Orion found are now read every day like those of followed ones, after them; these notices are stored up to a year back (other filings: 30 days); and Claude is handed them before it writes a report on the company.
+- **Why:** The search ranks companies on their SEC figures, so late or withdrawn figures undo the reason for the find. In Orion's own test (D-059) shares lagged the index by 11% to 27% in the year after a late report. The insider scan already put such companies last (D-060); the main search never looked.
+- **Alternatives:** Open them with a caution (Claude's research time is the bottleneck, and a list of 15 always has a next company); leave out auditor changes too (they mattered only at small companies).
+- **Trade-offs:** Some companies with a harmless delay are skipped for up to a year; ollie can still add any of them. If SEC cannot be read, the company is kept.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

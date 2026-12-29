@@ -156,6 +156,27 @@ describe("rank-universe", () => {
     expect(asked).toEqual(["11", "12"]);
   });
 
+  it("passes over a company whose accounts were late or withdrawn in the past year; unread filings keep it (D-128)", async () => {
+    const recorded: string[] = [];
+    const asked: string[] = [];
+    const run = (filings: Record<string, { form: string; items: string[] }[] | null>) =>
+      rankUniverseHandler({
+        anyDay: true,
+        lastFoundOn: async () => null,
+        universe: universeRepository(db),
+        users: async () => [ALICE],
+        ideasFor: () => ({ pipeline: async () => [], recordSignal: async (id: string) => (recorded.push(id), { recorded: true, openedIdea: true }) }) as never,
+        followed: async () => new Set(),
+        securities: { findActive: async () => new Map(), ensure: async (s: { ticker: string }) => ({ id: s.ticker }) } as never,
+        filingsOf: async (cik, since) => (asked.push(`${cik}@${since}`), (filings[cik]?.map((x) => ({ ...x, filingDate: plainDate("2026-03-02") })) ?? null) as never),
+      })(ctx("2026-12-05"));
+    expect(await run({ "11": [{ form: "NT 10-K", items: [] }] })).toMatchObject({ lateOrWithdrawn: 1, wrongIndustry: 0, opened: 1 });
+    expect(recorded).toEqual(["SECX"]);
+    expect(asked).toEqual(["11@2025-12-05", "12@2025-12-05"]);
+    // A change of auditor alone does not leave a company out.
+    expect(await run({ "11": [{ form: "8-K", items: ["4.01"] }] })).toMatchObject({ lateOrWithdrawn: 0, opened: 2 });
+  });
+
   it("waits, by failing so it is retried, while SEC's figures are only partly read", async () => {
     const wanted = universeSyncRequests(2025).map((r) => secFrameKey(r.concept, r.unit, r.period));
     const run = (read: string[]) =>
@@ -225,7 +246,7 @@ describe("rank-universe", () => {
     const result = await handler()(ctx("2026-12-05"));
     // Three companies pass the revenue floor; the OTC one cannot be followed, so two are listed.
     // One more company is turning up (inflection screen) without passing the pre-screen.
-    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, turning: 1, wrongIndustry: 0, recorded: 5, opened: 5 });
+    expect(result).toEqual({ day: "2026-12-05", year: 2025, prescreened: 3, listed: 2, turning: 1, wrongIndustry: 0, lateOrWithdrawn: 0, recorded: 5, opened: 5 });
 
     const tickers = async (userId: string) => {
       const steps = await ideasRepository(db, userId).pipeline();

@@ -78,10 +78,27 @@ describe("syncSecFilingsHandler", () => {
       },
     });
     const out = (await handler(ctx)) as { securities: number; checked: number; rateLimited: boolean; results: Record<string, unknown> };
-    expect(asked).toEqual(["1@2027-01-11", "3@2027-01-11"]);
+    expect(asked).toEqual(["1@2026-02-10", "3@2026-02-10"]);
     expect(out).toMatchObject({ securities: 3, checked: 2, rateLimited: true });
     expect(out.results["NYSE:AAA"]).toEqual({ status: "stored", filings: 1, added: 1 });
     expect(recorded[0]![0]!.securityIds).toEqual(["id-AAA"]);
+  });
+});
+
+describe("companies Orion found, and filings that matter for a year (D-128)", () => {
+  it("reads found companies after followed ones, and keeps an old late report but not an old quarterly report", async () => {
+    const target = (ticker: string) => ({ securityId: `id-${ticker}`, ticker, exchangeCode: "NYSE", symbol: ticker, held: false, latestAnnualPeriodEnd: null, lastRetrievedAt: null });
+    const recorded: ProviderEvent[] = [];
+    const asked: string[] = [];
+    const old = (form: string, accession: string, items: string[] = []) => ({ ...f(form, items, accession), filingDate: plainDate("2026-04-01") });
+    await syncSecFilingsHandler({
+      now: () => new Date("2027-02-10T00:00:00Z"),
+      statements: { syncTargets: async (_p, _e, o) => (o?.includeIdeas ? [target("IDEA"), target("MINE")] : [target("MINE")]) },
+      fetchFilings: async (cik) => (asked.push(cik), { data: [old("NT 10-K", `${cik}-late`), old("8-K", `${cik}-auditor`, ["4.01"]), old("10-Q", `${cik}-quarter`)] }) as never,
+      events: { record: async (_s, items) => (recorded.push(...items), items.length) },
+    })({ job: {}, step: <T,>(_k: string, fn: () => Promise<T>) => fn() } as JobContext);
+    expect(asked).toEqual(["MINE", "IDEA"]);
+    expect(recorded.map((e) => e.externalId)).toEqual(["MINE-late", "MINE-auditor", "IDEA-late", "IDEA-auditor"]);
   });
 });
 
