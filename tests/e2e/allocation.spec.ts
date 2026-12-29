@@ -53,24 +53,31 @@ test("allocation and concentration of priced holdings", async ({ page }) => {
   await expect(section).toContainText(`Left out because they have no recent price: ${unpriced}`);
 
   // Weights 0.75 and 0.25: HHI 0.625, effective holdings 1/0.625 = 1.6.
-  await expect(section.getByText("Largest holding", { exact: true }).locator("..")).toContainText("75.0%");
-  await expect(section.getByText("Largest holding", { exact: true }).locator("..")).toContainText(big);
-  await expect(section.getByText("Five largest holdings").locator("..")).toContainText("100.0%");
-  await expect(section.getByText("Effective number of holdings").locator("..")).toContainText("1.6");
+  const largest = section.getByText("Largest holding", { exact: true }).locator("..");
+  await expect(largest).toContainText("75.0%");
+  await expect(largest).toContainText(big);
+  await expect(section.getByText("Five largest").locator("..")).toContainText("100.0%");
+  await expect(section.getByText("Spreads risk like").locator("..")).toContainText("1.6");
 
-  const byHolding = section.getByRole("table", { name: /By holding/ });
-  await expect(byHolding.getByRole("row", { name: new RegExp(big) })).toContainText("3,000.00");
-  await expect(byHolding.getByRole("row", { name: new RegExp(small) })).toContainText("25.0%");
-  await expect(section.getByRole("table", { name: "By market" })).toContainText("Australia");
-  await expect(section.getByRole("table", { name: "By currency" })).toContainText("AUD");
+  const group = section.getByRole("group", { name: `Group ${name} by` });
+  const show = async (label: string) => {
+    await group.getByText(label, { exact: true }).click();
+    return section.getByRole("list", { name: `By ${label.toLowerCase()}`, exact: true }).getByRole("listitem");
+  };
+  const byHolding = section.getByRole("list", { name: "By holding" }).getByRole("listitem");
+  await expect(byHolding.filter({ hasText: big })).toContainText("$3,000");
+  await expect(byHolding.filter({ hasText: small })).toContainText("25.0%");
+  await expect(await show("Market")).toContainText("Australia");
+  await expect(await show("Currency")).toContainText("AUD");
 
-  // Sectors are set by hand; unset ones are shown as such.
-  await expect(section.getByRole("table", { name: "By sector" })).toContainText("Sector not set");
+  // Sectors are set by hand; unset ones are asked for.
+  await expect(await show("Sector")).toContainText("Sector not set");
+  await expect(section.getByRole("heading", { name: "2 companies need a sector" })).toBeVisible();
   await section.getByRole("combobox", { name: `Sector of ${big}` }).selectOption("Materials");
   await section.getByRole("button", { name: `Save sector of ${big}` }).click();
-  const sectors = page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "By sector" });
-  await expect(sectors.getByRole("row", { name: /Materials/ })).toContainText("75.0%");
-  await expect(sectors.getByRole("row", { name: /Sector not set/ })).toContainText("25.0%");
+  const sectors = await show("Sector");
+  await expect(sectors.filter({ hasText: "Materials" })).toContainText("75.0%");
+  await expect(sectors.filter({ hasText: "Sector not set" })).toContainText("25.0%");
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

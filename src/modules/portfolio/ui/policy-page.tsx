@@ -1,28 +1,27 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { investmentPolicyRepository, SUGGESTED_POLICY, type PolicyVersion } from "@/core/db/repositories/investment-policy";
 import { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PolicyRuleLevel, type PolicyRuleResult } from "@/core/finance";
 import { loadPortfolioRules, RULE_LABELS } from "@/core/portfolio";
+import { shortDate } from "@/lib/ui/dates";
+import { PageTitle, Section } from "@/lib/ui/kit";
 import { grouped, Notice } from "./exposure-table";
+import { Approval } from "@/lib/ui/approval";
+import { acceptSuggestedRulesAction } from "./actions";
+import { TargetBar } from "./target-bar";
 import { PolicyForm, type PolicyFormValues } from "./policy-form";
+import { PageLoading } from "./page-loading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 /** Investment policy (Stage C decision quality, issue #189): ollie's goals and limits, checked against today's holdings. */
 export function PolicyPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/portfolio" className="underline">
-          Portfolio
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Investment policy</h1>
-      <p className="mt-2 text-muted">
-        Your goals and limits, written down once so every decision can be checked against them. Each change is kept as a new version.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Your rules" back={{ href: "/portfolio", label: "Portfolio" }}>
+        Limits you set once, so every decision is checked against them.
+      </PageTitle>
+      <Suspense fallback={<PageLoading />}>
         <PolicyContent />
       </Suspense>
     </section>
@@ -54,36 +53,49 @@ async function PolicyContent() {
   const repo = investmentPolicyRepository(db, user.id);
   const [saved, history] = await Promise.all([repo.current(), repo.history()]);
   const policy = saved ?? SUGGESTED_POLICY;
+  const today = dateInTimeZone(new Date(), "Australia/Sydney");
 
   return (
-    <div className="mt-8 flex flex-col gap-10">
-      <div>
-        <h2 className="mb-2 text-xl font-semibold">Check against today&apos;s holdings</h2>
-        <PolicyCheck policy={policy} userId={user.id} />
-      </div>
-      <div>
-        <h2 className="mb-2 text-xl font-semibold">{saved ? `Policy version ${saved.versionNumber}` : "Orion's suggested policy"}</h2>
-        {!saved && (
-          <p className="mb-3 text-sm">
-            You asked Orion to choose, so this is a starting point for a long-term investor who will take somewhat more risk and wants to spread across more sectors. Orion already
-            checks your holdings and purchases against it. Save it as it is, or change any number first.
-          </p>
+    <div className="mt-6 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
+      <div className="flex min-w-0 flex-col gap-7">
+        <Section title="How you stand today">
+          <PolicyCheck policy={policy} userId={user.id} />
+        </Section>
+        {history.length > 0 && (
+          <Section title="History">
+            <ol className="card divide-y divide-border px-4">
+              {history.map((v) => (
+                <li key={v.id} className="py-3 text-[0.9375rem]">
+                  <span className="flex items-baseline justify-between gap-3">
+                    <span className="font-semibold">Version {v.versionNumber}</span>
+                    <span className="text-[0.84375rem] text-muted">{shortDate(dateInTimeZone(v.createdAt, "Australia/Sydney"), today)}</span>
+                  </span>
+                  <span className="mt-0.5 block text-[0.84375rem] text-muted">{v.changeSummary}</span>
+                </li>
+              ))}
+            </ol>
+          </Section>
         )}
-        <PolicyForm current={formValues(policy)} />
       </div>
-      {history.length > 0 && (
-        <div>
-          <h2 className="mb-2 text-xl font-semibold">History</h2>
-          <ol className="flex flex-col gap-2 text-sm">
-            {history.map((v) => (
-              <li key={v.id}>
-                <span className="font-medium">Version {v.versionNumber}</span>{" "}
-                <span className="text-muted">{v.createdAt.toISOString().slice(0, 10)}</span>: {v.changeSummary}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
+      <Section title={saved ? "Change your rules" : "Orion's suggested rules"}>
+        {!saved && (
+          <div className="mb-4">
+            <Approval
+              tag="Waiting for you"
+              title="Use Orion's suggested rules?"
+              label="Use these"
+              doneLabel="Saved"
+              doneText="Orion's suggested rules are now yours"
+              action={acceptSuggestedRulesAction}
+            >
+              <p className="text-muted">
+                You asked Orion to choose, so this is a start for a long-term investor who takes somewhat more risk. Your decisions are already checked against it. Accept it here, or change any number below and save.
+              </p>
+            </Approval>
+          </div>
+        )}
+        <PolicyForm current={formValues(policy)} suggested={!saved} />
+      </Section>
     </div>
   );
 }
@@ -94,40 +106,38 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
   if (checked.status === "mixed-currencies") return <Notice>Your accounts use different base currencies, which this check does not combine yet.</Notice>;
   const { rules, unpriced, skipped } = checked;
 
+  const over = rules.filter((r) => r.level === "over").length;
   return (
-    <div className="flex flex-col gap-3">
+    <div className="card p-4">
       {rules.length === 0 ? (
-        <p className="text-sm text-muted">The policy sets no position, sector or speculative limits, or nothing is priced yet.</p>
+        <p className="text-[0.9375rem] text-muted">You have set no limit on one company, one sector or speculative ideas, or nothing has a price yet.</p>
       ) : (
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Policy limits against today&apos;s holdings</caption>
-          <thead className="text-muted">
-            <tr>
-              <th className="py-1 pr-3 font-normal">Rule</th>
-              <th className="py-1 pr-3 text-right font-normal">Limit</th>
-              <th className="py-1 pr-3 text-right font-normal">Now</th>
-              <th className="py-1 font-normal">Result</th>
-            </tr>
-          </thead>
-          <tbody>
+        <>
+          <p className={`text-xl leading-snug font-semibold ${over > 0 ? "text-negative" : rules.every((r) => r.level === "within") ? "text-positive" : ""}`}>
+            {over > 0 ? `Over ${over} of your ${rules.length} limits` : rules.some((r) => r.level === "unknown") ? "Nothing over that Orion can check" : "Inside every limit"}
+          </p>
+          <ul aria-label="Your limits against what you own" className="mt-4 flex flex-col gap-5">
             {rules.map(({ result: r, level }) => (
-              <tr key={r.rule} className="border-t border-border">
-                <td className="py-1 pr-3">{RULE_LABELS[r.rule]}</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{grouped(r.limitPercent, 1)}%</td>
-                <td className="py-1 pr-3 text-right tabular-nums">{r.actualPercent ? `${grouped(r.actualPercent, 1)}%` : "?"}</td>
-                <td className="py-1">{resultText(r, level)}</td>
-              </tr>
+              <li key={r.rule}>
+                <div className="flex items-baseline justify-between gap-3 text-[0.9375rem]">
+                  <span className="font-semibold">{RULE_LABELS[r.rule]}</span>
+                  <span>
+                    <span className={`figure font-medium ${level === "over" ? "text-negative" : ""}`}>{r.actualPercent ? `${grouped(r.actualPercent, 1)}%` : "Not known"}</span>{" "}
+                    <span className="text-[0.84375rem] text-muted">of {grouped(r.limitPercent, 0)}%</span>
+                  </span>
+                </div>
+                <TargetBar share={(r.actualPercent?.toNumber() ?? 0) / 100} target={r.limitPercent.toNumber() / 100} over={level === "over"} />
+                <p className="mt-2 text-[0.84375rem] text-muted">{resultText(r, level)}</p>
+              </li>
             ))}
-          </tbody>
-        </table>
+          </ul>
+        </>
       )}
-      {policy.requiredReturnPercent && (
-        <p className="text-sm text-muted">
-          Required return: {grouped(policy.requiredReturnPercent, 1)}% a year. New ideas are compared with it once their expected returns are recorded.
-        </p>
-      )}
-      {unpriced.length > 0 && <p className="text-sm text-muted">Left out because they have no recent price: {unpriced.join(", ")}.</p>}
-      {skipped.length > 0 && <p className="text-sm text-muted">Left out until their ledger problem is fixed: {skipped.join(", ")}.</p>}
+      <div className="mt-4 flex flex-col gap-1 border-t border-border pt-3 text-sm text-muted empty:hidden">
+        {policy.requiredReturnPercent && <p>A new idea must be expected to return at least {grouped(policy.requiredReturnPercent, 1)}% a year.</p>}
+        {unpriced.length > 0 && <p>Left out because they have no recent price: {unpriced.join(", ")}.</p>}
+        {skipped.length > 0 && <p>Left out until a trade that does not add up is fixed: {skipped.join(", ")}.</p>}
+      </div>
     </div>
   );
 }
@@ -135,7 +145,7 @@ async function PolicyCheck({ policy, userId }: { policy: PolicyVersion; userId: 
 function resultText(r: PolicyRuleResult, level: PolicyRuleLevel): string {
   if (level === "near") return "Within the limit, but close to it";
   if (r.status === "holds") return "Within the limit";
-  if (r.status === "breaks") return `Over the limit: ${r.offenders.join(", ")}`;
-  if (r.rule === "max_speculative") return `Unknown: no risk tier recorded for ${r.offenders.join(", ")}`;
-  return `Unknown: no sector recorded for ${r.offenders.join(", ")}`;
+  if (r.status === "breaks") return `Over because of ${r.offenders.join(", ")}`;
+  if (r.rule === "max_speculative") return `No risk level recorded for ${r.offenders.join(", ")}`;
+  return `No sector recorded for ${r.offenders.join(", ")}`;
 }

@@ -3,8 +3,22 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import type { PlainDate } from "@/core/finance";
+import { refreshOpportunityScore } from "@/core/research/opportunity-refresh";
 import { buildOpportunityScore, loadOpportunityFacts } from "./opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "./quality-score";
+
+/**
+ * The opportunity verdict reads the quality score, so a new quality score works
+ * it out again (D-073). A problem here never undoes the saved quality score: it
+ * is logged and the daily refresh tries again.
+ */
+export async function refreshAfterQuality(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<void> {
+  try {
+    await refreshOpportunityScore(db, userId, securityId, today);
+  } catch (error) {
+    console.error("Opportunity score not refreshed after a new quality score", error);
+  }
+}
 
 /**
  * Saves one proposed score as the user's own, exactly as proposed, computed the
@@ -29,6 +43,7 @@ export async function saveScoreDraft(db: PortfolioDatabase, userId: string, draf
       runId = (await runs.record({ securityId: draft.securityId, result, inputs, verdict, trigger: "user" })).id;
     }
     await scoreDraftsRepository(db, userId).markUsed(draft.id, runId);
+    if (draft.kind === "quality") await refreshAfterQuality(db, userId, draft.securityId, today);
     return null;
   } catch (error) {
     if (error instanceof QualityScoreError || (error instanceof Error && (error.name === "ScoringError" || error.name === "ScoreRunError"))) return error.message;

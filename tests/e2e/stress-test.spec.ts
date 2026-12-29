@@ -40,41 +40,48 @@ test("stress test a holding with preset and custom scenarios", async ({ page }) 
   await page.getByRole("main").getByRole("link", { name: "Stress test" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Stress test" })).toBeVisible();
   const account = page.getByRole("article", { name: new RegExp(name) });
-  await expect(account.getByRole("table", { name: "By market" })).toContainText("Australia");
-  await expect(account.getByRole("table", { name: "By market" })).toContainText("100.0%");
+  const total = account.getByRole("status");
+  const scenarios = account.getByRole("group", { name: `What if, for ${name}` });
+  await expect(total).toContainText("$2,000");
+  await expect(scenarios.getByRole("button", { name: /Today/ })).toHaveAttribute("aria-pressed", "true");
 
-  const scenarios = account.getByRole("table", { name: `Value of ${name} under each scenario` });
-  await expect(scenarios.getByRole("row", { name: /Today/ })).toContainText("2,000.00");
-  await expect(scenarios.getByRole("row", { name: /Shares fall 20%/ })).toContainText("1,600.00");
-  await expect(scenarios.getByRole("row", { name: /Shares fall 20%/ })).toContainText("-400.00");
-  await expect(scenarios.getByRole("row", { name: /Severe fall of 40%/ })).toContainText("-40.00%");
+  // Every result is on its button, and a tap changes the total and the bars without a new page.
+  await expect(scenarios.getByRole("button", { name: /Severe fall of 40%/ })).toContainText("\u221240.0%");
+  await scenarios.getByRole("button", { name: /Shares fall 20%/ }).click();
+  await expect(total).toContainText("$1,600");
+  await expect(total).toContainText("You would lose $400 (\u221220.0%)");
   // An Australian dollar holding does not move with the Australian dollar.
-  await expect(scenarios.getByRole("row", { name: /Australian dollar rises 15%/ })).toContainText("0.00%");
+  await scenarios.getByRole("button", { name: /Australian dollar rises 15%/ }).click();
+  await expect(total).toContainText("No change to what you own");
 
-  await scenarios.getByRole("link", { name: "Australian shares fall 25%" }).click();
-  const detail = page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "Each holding under Australian shares fall 25%" });
-  await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("-25.00%");
-  await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("1,500.00");
-  await expect(detail.getByRole("row", { name: new RegExp(code) })).toContainText("Australia");
-  await expect(page.getByRole("article", { name: new RegExp(name) })).toContainText(`Most of the fall comes from ${code} (100%).`);
-  await expect(account.getByRole("table", { name: "By sector" })).toContainText("100.0%");
-  await expect(account.getByRole("table", { name: "By linked commodity or rate" })).toContainText("Not linked");
+  await scenarios.getByRole("button", { name: /Australian shares fall 25%/ }).click();
+  const detail = account.getByRole("list", { name: "Each holding: Australian shares fall 25%" }).getByRole("listitem").filter({ hasText: code });
+  await expect(detail).toContainText("\u221225.0%, Australia");
+  await expect(detail).toContainText("$1,500");
+  await expect(account).toContainText(`Most of the fall comes from ${code} (100%).`);
+  // The address keeps the choice, so it can be reopened.
+  await page.reload();
+  await expect(total).toContainText("$1,500");
+
   // Gold falls 25%: nothing is linked to gold, so the effect is not known (not "0%").
-  await expect(scenarios.getByRole("row", { name: /Gold falls 25%/ })).toContainText("Not known: no holding linked");
+  await expect(scenarios.getByRole("button", { name: /Gold falls 25%/ })).toContainText("Not known");
+  await scenarios.getByRole("button", { name: /Gold falls 25%/ }).click();
+  await expect(total).toContainText("Not known: nothing you own is linked to it");
+  await account.getByText("What your holdings are linked to").click();
+  await expect(account.getByRole("list", { name: "Linked commodity or rate" })).toContainText("Not linked");
   await expect(page.getByRole("heading", { level: 2, name: "Holdings that move together" })).toBeVisible();
 
   // Your own moves: Australian shares down 10%.
-  const form = page.getByRole("article", { name: new RegExp(name) }).getByRole("form", { name: "Try your own moves" });
-  await form.getByLabel("Australian shares (%)").fill("-10");
-  await form.getByRole("button", { name: "Run scenario" }).click();
-  const custom = page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "Each holding under Your scenario" });
-  await expect(custom.getByRole("row", { name: new RegExp(code) })).toContainText("1,800.00");
+  await account.locator("summary", { hasText: "Try your own moves" }).click();
+  const form = account.getByRole("form", { name: "Try your own moves" });
+  await form.getByLabel("Australian shares").fill("-10");
+  await form.getByRole("button", { name: "Run it" }).click();
+  await expect(account.getByRole("list", { name: "Each holding: Your scenario" }).getByRole("listitem").filter({ hasText: code })).toContainText("$1,800");
 
   // Invalid input is refused with a message.
-  const formAgain = page.getByRole("article", { name: new RegExp(name) }).getByRole("form", { name: "Try your own moves" });
-  await formAgain.getByLabel("Australian shares (%)").fill("-150");
-  await formAgain.getByRole("button", { name: "Run scenario" }).click();
-  await expect(page.getByRole("article", { name: new RegExp(name) }).getByRole("alert")).toContainText("between -100 and 500");
+  await form.getByLabel("Australian shares").fill("-150");
+  await form.getByRole("button", { name: "Run it" }).click();
+  await expect(account.getByRole("alert")).toContainText("between -100 and 500");
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

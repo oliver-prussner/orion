@@ -1,27 +1,26 @@
-import Link from "next/link";
+import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
+import { PartsBar, ReadingSkeleton } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
-import { MIN_FOR_RATE, sourceTrackRecord } from "@/core/research/source-track-record";
+import { MIN_FOR_RATE, sourceTrackRecord, type PublisherRecord } from "@/core/research/source-track-record";
 import { percent } from "../services/predictions";
 
 /** Source track record (spec §18): which publishers and commentators proved right. */
 export function SourcesPage() {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Source track record</h1>
-      <p className="mt-2 max-w-3xl text-muted">
-        Every publisher your research cites, with how its forward-looking claims (guidance, consensus, opinions, speculation) turned out and how its claims held up when you
-        checked them against the source. Record an outcome with &quot;Did it come true?&quot; under a claim in a research version. Rates appear from {MIN_FOR_RATE} settled
-        claims; a partly true claim counts as half.
-      </p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle back={{ href: "/research", label: "Companies" }} title="Source track record">
+        Which publishers proved right. A rate shows once {MIN_FOR_RATE} of their forecasts have settled.
+      </PageTitle>
+      <Suspense
+        fallback={
+          <div className="mt-5">
+            <ReadingSkeleton />
+          </div>
+        }
+      >
         <SourcesContent />
       </Suspense>
     </section>
@@ -31,37 +30,73 @@ export function SourcesPage() {
 async function SourcesContent() {
   await connection();
   const ctx = await requireUserDb();
-  if (!ctx.ok) return <p className="mt-8 text-sm text-muted">{ctx.message}</p>;
+  if (!ctx.ok) return <p className="mt-5 text-muted">{ctx.message}</p>;
   const records = sourceTrackRecord(await evidenceChecksRepository(ctx.db, ctx.user.id).trackRecordRows());
-  if (records.length === 0) return <p className="mt-8 text-sm text-muted">No sourced claims yet. Import research with sources to start a track record.</p>;
+  if (records.length === 0)
+    return (
+      <div className="mt-5">
+        <Empty>No sourced claims yet. Import research with sources to start a track record.</Empty>
+      </div>
+    );
+  const rated = records.filter((r) => r.forecasts.hitRate).sort((a, b) => b.forecasts.hitRate!.comparedTo(a.forecasts.hitRate!));
+  const settled = records.filter((r) => !r.forecasts.hitRate);
   return (
-    <table className="mt-8 w-full text-left text-sm" aria-label="Publishers">
-      <thead className="text-muted">
-        <tr>
-          <th className="py-1 pr-3 font-normal">Publisher</th>
-          <th className="py-1 pr-3 font-normal">Claims</th>
-          <th className="py-1 pr-3 font-normal">Forecasts: right / partly / wrong (open)</th>
-          <th className="py-1 pr-3 font-normal">Hit rate</th>
-          <th className="py-1 pr-3 font-normal">Checked / outdated / conflicting</th>
-          <th className="py-1 font-normal">Held up</th>
-        </tr>
-      </thead>
-      <tbody>
-        {records.map((r) => (
-          <tr key={r.publisher} className="border-t border-border">
-            <td className="py-1 pr-3">{r.publisher}</td>
-            <td className="py-1 pr-3">{r.claims}</td>
-            <td className="py-1 pr-3">
-              {r.forecasts.right} / {r.forecasts.partly} / {r.forecasts.wrong} ({r.forecasts.open})
-            </td>
-            <td className="py-1 pr-3">{r.forecasts.hitRate ? percent(r.forecasts.hitRate) : "–"}</td>
-            <td className="py-1 pr-3">
-              {r.reviews.checked} / {r.reviews.outdated} / {r.reviews.conflicting}
-            </td>
-            <td className="py-1">{r.reviews.reliability ? percent(r.reviews.reliability) : "–"}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+    <div className="mt-5 flex flex-col gap-6">
+      {rated.length > 0 && (
+        <Section title="Rated, best first">
+          <Publishers label="Rated publishers" records={rated} />
+        </Section>
+      )}
+      <Section title={rated.length > 0 ? "Not enough settled yet" : "Publishers"}>
+        <Publishers label="Publishers" records={settled} />
+      </Section>
+      <Fold summary="How this is worked out">
+        <p className="max-w-prose text-muted">
+          A forecast is guidance, consensus, an opinion or speculation. It settles when you answer &ldquo;Did it come true?&rdquo; under the claim in a report. A partly true one counts as half. &ldquo;Held up&rdquo;
+          is how many of the claims you checked still matched their source.
+        </p>
+      </Fold>
+    </div>
+  );
+}
+
+function Publishers({ label, records }: { label: string; records: readonly PublisherRecord[] }) {
+  if (records.length === 0) return <p className="text-[0.9375rem] text-muted">Every publisher has a rate.</p>;
+  return (
+    <ul aria-label={label} className="card divide-y divide-border px-4">
+      {records.map((r) => {
+        const f = r.forecasts;
+        const settled = f.right + f.partly + f.wrong;
+        const reviewed = r.reviews.checked + r.reviews.outdated + r.reviews.conflicting;
+        return (
+          <li key={r.publisher} className="py-3 text-[0.9375rem]">
+            <div className="flex items-baseline justify-between gap-4">
+              <span className="min-w-0 font-semibold">{r.publisher}</span>
+              {f.hitRate && (
+                <span className="shrink-0">
+                  <span className="figure font-semibold tabular-nums">{percent(f.hitRate)}</span> <span className="text-[0.84375rem] text-muted">right</span>
+                </span>
+              )}
+            </div>
+            {settled > 0 && (
+              <div className="mt-2">
+                <PartsBar
+                  parts={[
+                    { share: f.right / settled, tone: "good" },
+                    { share: f.partly / settled, tone: "plain" },
+                    { share: f.wrong / settled, tone: "bad" },
+                  ]}
+                />
+              </div>
+            )}
+            <p className="mt-1 text-[0.84375rem] text-muted">
+              {settled > 0 ? `${f.right} right, ${f.partly} partly, ${f.wrong} wrong` : "No forecast settled"}
+              {f.open > 0 ? `, ${f.open} open` : ""}. {r.claims} claim{r.claims === 1 ? "" : "s"} cited
+              {reviewed > 0 ? `, ${r.reviews.checked} of ${reviewed} checked held up${r.reviews.reliability ? ` (${percent(r.reviews.reliability)})` : ""}` : ""}.
+            </p>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

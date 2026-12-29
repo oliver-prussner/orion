@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { companyHref } from "@/lib/company-links";
+import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { ReadingSkeleton } from "./reading";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -12,14 +14,10 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export function SecuritySearchPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <p className="text-sm">
-        <Link href="/research" className="underline">
-          Research
-        </Link>
-      </p>
-      <h1 className="mt-2 text-[1.6875rem] leading-tight font-bold tracking-tight">Find a security</h1>
-      <p className="mt-2 text-muted">Search every ASX and US listing Orion knows, by code or company name, and open its page.</p>
-      <Suspense fallback={<p className="mt-8 text-sm text-muted">Loading…</p>}>
+      <PageTitle back={{ href: "/research", label: "Companies" }} title="Find a security">
+        Every ASX and US listing Orion knows, by code or company name.
+      </PageTitle>
+      <Suspense fallback={<div className="mt-5"><ReadingSkeleton /></div>}>
         <SearchContent searchParams={searchParams} />
       </Suspense>
     </section>
@@ -39,66 +37,45 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
   const looksLikeCode = /^[A-Za-z0-9][A-Za-z0-9.\-]{0,9}$/.test(query);
 
   return (
-    <div className="mt-8 flex flex-col gap-8">
-      <form action="/research/search" className="flex flex-wrap items-end gap-3" role="search">
-        <label className="flex flex-col gap-1 text-sm">
+    <div className="mt-5 flex flex-col gap-6">
+      <form action="/research/search" className="flex items-end gap-2" role="search">
+        <label className="flex min-w-0 flex-1 flex-col gap-1 text-[0.9375rem] md:max-w-md">
           Ticker or name
-          <input name="q" type="search" defaultValue={query} maxLength={60} className="rounded border border-border bg-transparent px-2 py-1.5" />
+          <input name="q" type="search" defaultValue={query} maxLength={60} autoComplete="off" autoCapitalize="off" spellCheck={false} placeholder="NXT or NEXTDC" className="h-11 w-full rounded border border-border px-3" />
         </label>
-        <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+        <button type="submit" className="btn-primary shrink-0">
           Search
         </button>
       </form>
 
+      {!query && <p className="text-[0.9375rem] text-muted">Not here yet? Search its code first, then you can add it.</p>}
+
       {query && (
-        <div>
-          <h2 className="mb-2 text-lg font-semibold">Results</h2>
+        <Section title={results.length === 0 ? "No match" : results.length === 1 ? "1 match" : `${results.length} matches`}>
           {results.length === 0 ? (
-            <p className="text-sm text-muted">Nothing in Orion matches &ldquo;{query}&rdquo;.</p>
+            <Empty>Nothing in Orion matches &ldquo;{query}&rdquo;.</Empty>
           ) : (
-            <table className="w-full text-sm">
-              <caption className="sr-only">Securities matching {query}</caption>
-              <thead>
-                <tr className="border-b border-border text-left text-muted">
-                  <th scope="col" className="py-2 pr-4 font-medium">
-                    Code
-                  </th>
-                  <th scope="col" className="py-2 pr-4 font-medium">
-                    Name
-                  </th>
-                  <th scope="col" className="py-2 pr-4 font-medium">
-                    Exchange
-                  </th>
-                  <th scope="col" className="py-2 font-medium">
-                    Currency
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {results.map((s) => (
-                  <tr key={s.id} className="border-b border-border">
-                    <th scope="row" className="py-2 pr-4 text-left font-medium">
-                      <Link href={`/research/security/${s.id}`} className="underline">
-                        {s.ticker}
-                      </Link>
-                    </th>
-                    <td className="py-2 pr-4">{s.name}</td>
-                    <td className="py-2 pr-4">{s.exchangeCode}</td>
-                    <td className="py-2">{s.currency}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <List label={`Securities matching ${query}`}>
+              {results.map((s) => (
+                <LinkRow
+                  key={s.id}
+                  href={companyHref(s.id)}
+                  tag={<span className="figure w-14 shrink-0 font-semibold">{s.ticker}</span>}
+                  title={<span className="font-normal">{s.name}</span>}
+                  detail={`${s.exchangeCode}, in ${s.currency}`}
+                />
+              ))}
+            </List>
           )}
-        </div>
+        </Section>
       )}
 
       {(error || (query && !exact && looksLikeCode)) && (
-        <form action={addSecurityAction} className="flex flex-col gap-3 card p-4" aria-labelledby="add-security">
+        <form action={addSecurityAction} className="card flex flex-col gap-4 p-4" aria-labelledby="add-security">
           <h2 id="add-security" className="text-lg font-semibold">
             Add a listing Orion has not seen
           </h2>
-          <p className="text-sm text-muted">
+          <p className="text-[0.9375rem] text-muted">
             No free data source lists every ASX company, so type the company name as it appears on the exchange. Prices start loading in the nightly sync.
           </p>
           {error && (
@@ -106,33 +83,33 @@ async function SearchContent({ searchParams }: { searchParams: SearchParams }) {
               {error}
             </p>
           )}
-          <div className="grid gap-3 sm:grid-cols-4">
-            <label className="flex flex-col gap-1 text-sm">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <label className="flex flex-col gap-1 text-[0.9375rem]">
               Exchange
-              <select name="exchange" defaultValue="ASX" className="rounded border border-border bg-transparent px-2 py-1.5">
+              <select name="exchange" defaultValue="ASX" className="h-11 w-full rounded border border-border px-3">
                 <option value="ASX">ASX</option>
                 <option value="NASDAQ">NASDAQ</option>
                 <option value="NYSE">NYSE</option>
               </select>
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-[0.9375rem]">
               Code
-              <input name="code" defaultValue={looksLikeCode ? query.toUpperCase() : ""} maxLength={10} required className="rounded border border-border bg-transparent px-2 py-1.5" />
+              <input name="code" defaultValue={looksLikeCode ? query.toUpperCase() : ""} maxLength={10} required className="h-11 w-full rounded border border-border px-3" />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="col-span-2 flex flex-col gap-1 text-[0.9375rem] md:col-span-1">
               Company name
-              <input name="name" maxLength={200} required className="rounded border border-border bg-transparent px-2 py-1.5" />
+              <input name="name" maxLength={200} required className="h-11 w-full rounded border border-border px-3" />
             </label>
-            <label className="flex flex-col gap-1 text-sm">
+            <label className="flex flex-col gap-1 text-[0.9375rem]">
               Type
-              <select name="type" defaultValue="stock" className="rounded border border-border bg-transparent px-2 py-1.5">
+              <select name="type" defaultValue="stock" className="h-11 w-full rounded border border-border px-3">
                 <option value="stock">Shares</option>
                 <option value="etf">ETF</option>
               </select>
             </label>
           </div>
           <div>
-            <button type="submit" className="rounded border border-border px-3 py-1.5 text-sm">
+            <button type="submit" className="btn-primary">
               Add and open
             </button>
           </div>

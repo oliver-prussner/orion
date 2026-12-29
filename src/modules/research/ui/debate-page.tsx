@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { PageTitle } from "@/lib/ui/kit";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense } from "react";
@@ -16,14 +16,18 @@ import {
 import { deleteDebateDraftAction } from "./debate-actions";
 import { AdoptKillCriterionForm, PublishDebateForm } from "./debate-forms";
 import { ResearchText } from "./research-text";
-import { ClaimList } from "./version-page";
+import { ClaimList } from "./claim-list";
+import { DebateSides } from "./debate-sides";
+import { fullDate, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
 const OUTCOME_STYLE: Record<DebateOutcome, string> = {
   answered: "text-positive",
-  partly_answered: "text-attention",
+  partly_answered: "text-foreground",
   unanswered: "text-negative",
 };
+
+const OUTCOME_FILL: Record<DebateOutcome, string> = { answered: "bg-positive", partly_answered: "bg-border-strong", unanswered: "bg-negative" };
 
 /** One-line summary of a debate's outcomes, e.g. "1 unanswered, 1 partly answered, 0 answered". */
 export function outcomeSummary(
@@ -41,7 +45,7 @@ export function DebatePage({
 }) {
   return (
     <section className="page">
-      <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <Suspense fallback={<ReadingSkeleton />}>
         <DebateContent params={params} />
       </Suspense>
     </section>
@@ -75,55 +79,54 @@ async function DebateContent({
     bearCase?.arguments[n - 1]?.title ?? `Argument ${n}`;
 
   return (
-    <article className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <Link
-          href={`/research/bear-case/${d.bearCaseId}#debates`}
-          className="text-sm text-muted underline"
-        >
-          {bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back"}
-        </Link>
-        <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">
-          Debate {d.versionNumber}
-        </h1>
-        <p className="text-sm text-muted">
-          {d.status === "published"
-            ? `Published ${d.publishedAt!.toISOString().slice(0, 10)}`
-            : "Draft: check each side against its sources, then publish"}{" "}
-          · as of {d.asOf} · {d.producedBy}
-        </p>
-        <p className="text-lg font-medium">{outcomeSummary(view.rounds)}</p>
-        <p>{d.judgeSummary}</p>
-      </header>
+    <article className="flex flex-col gap-7">
+      <PageTitle
+        back={{ href: `/research/bear-case/${d.bearCaseId}#debates`, label: bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back" }}
+        title={`Debate ${d.versionNumber}`}
+      >
+        {d.status === "published" ? `Published ${fullDate(d.publishedAt!.toISOString().slice(0, 10))}` : "Draft, not yet published"}, as of {fullDate(d.asOf)}.
+      </PageTitle>
+
+      {d.status === "draft" && (
+        <WaitingLink to="publish">Check each side against its sources, then publish.</WaitingLink>
+      )}
+
+      <div className="flex flex-col gap-2">
+        <h2 className="text-[0.84375rem] font-normal text-muted">How the judge scored the case against</h2>
+        <OutcomeBar rounds={view.rounds} />
+        <p className="font-semibold">{outcomeSummary(view.rounds)}</p>
+        <p className="text-[1.0625rem] leading-relaxed">{d.judgeSummary}</p>
+      </div>
 
       {view.rounds.map((r, i) => (
-        <section
-          key={i}
-          aria-labelledby={`round-${i}`}
-          className="flex flex-col gap-3 border-t border-border pt-4"
-        >
-          <h2 id={`round-${i}`} className="text-lg font-semibold">
-            {r.argument}. {argumentTitle(r.argument)}{" "}
-            <span className={`text-sm font-medium ${OUTCOME_STYLE[r.outcome]}`}>
-              {OUTCOME_LABELS[r.outcome]}
-            </span>
-          </h2>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-semibold">Bull rebuttal</h3>
-            <ResearchText text={r.bullRebuttal} />
-            {r.bullClaims.length > 0 && <ClaimList claims={r.bullClaims} />}
+        <section key={i} aria-labelledby={`round-${i}`} className="card flex flex-col gap-4 p-4">
+          <div>
+            <p className={`text-[0.84375rem] font-semibold ${OUTCOME_STYLE[r.outcome]}`}>{OUTCOME_LABELS[r.outcome]}</p>
+            <h2 id={`round-${i}`} className="scroll-mt-4 text-xl leading-snug font-semibold">
+              {r.argument}. {argumentTitle(r.argument)}
+            </h2>
           </div>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-semibold">Bear reply</h3>
-            <ResearchText text={r.bearReply} />
-            {r.bearClaims.length > 0 && <ClaimList claims={r.bearClaims} />}
-          </div>
-          <div className="flex flex-col gap-1">
-            <h3 className="text-sm font-semibold">Judge</h3>
-            <p className="text-sm">{r.judgeReasoning}</p>
+          <DebateSides
+            label={`Both sides of point ${r.argument}`}
+            bull={
+              <>
+                <ResearchText text={r.bullRebuttal} />
+                <ClaimList claims={r.bullClaims} />
+              </>
+            }
+            bear={
+              <>
+                <ResearchText text={r.bearReply} />
+                <ClaimList claims={r.bearClaims} />
+              </>
+            }
+          />
+          <div className="flex flex-col items-start gap-2 border-t border-border pt-4">
+            <h3 className="text-[0.84375rem] text-muted">Judge</h3>
+            <p>{r.judgeReasoning}</p>
             {r.suggestedKillCriterion && (
-              <p className="text-sm">
-                <span className="font-medium">Suggested kill criterion: </span>
+              <p>
+                <span className="font-semibold">Give up on the company if: </span>
                 {r.suggestedKillCriterion}
               </p>
             )}
@@ -131,35 +134,39 @@ async function DebateContent({
               r.outcome !== "answered" &&
               d.status === "published" &&
               (thesisKills.has(r.suggestedKillCriterion.trim()) ? (
-                <p className="text-sm text-muted">
-                  In the current thesis as a kill criterion.
-                </p>
+                <p className="text-[0.9375rem] text-positive">In the current thesis as a kill criterion.</p>
               ) : thesis ? (
                 <AdoptKillCriterionForm debateId={d.id} round={i} />
               ) : (
-                <p className="text-sm text-muted">
-                  Write a thesis for this company to add this as a kill
-                  criterion.
-                </p>
+                <p className="text-[0.9375rem] text-muted">Write a thesis for this company to add this as a kill criterion.</p>
               ))}
           </div>
         </section>
       ))}
 
       {d.status === "draft" && (
-        <div className="flex flex-wrap items-center gap-4 border-t border-border pt-4">
+        <WaitingCard id="publish" title="Publish this debate">
+          <p className="text-[0.9375rem] text-muted">Once published it can no longer be changed. You can then add its open points to your thesis.</p>
           <PublishDebateForm debateId={d.id} />
           <form action={deleteDebateDraftAction}>
             <input type="hidden" name="debateId" value={d.id} />
-            <button
-              type="submit"
-              className="rounded border border-border px-3 py-1.5 text-sm text-negative"
-            >
+            <button type="submit" className="min-h-11 text-sm text-muted underline hover:text-negative">
               Delete draft
             </button>
           </form>
-        </div>
+        </WaitingCard>
       )}
+      <p className="text-[0.84375rem] text-muted">Written in {d.producedBy}.</p>
     </article>
+  );
+}
+
+/** One block per point, in the judge's words and colours. */
+function OutcomeBar({ rounds }: { rounds: readonly { outcome: DebateOutcome }[] }) {
+  const order: DebateOutcome[] = ["unanswered", "partly_answered", "answered"];
+  return (
+    <div aria-hidden className="flex h-1.5 gap-1">
+      {order.flatMap((o) => rounds.filter((r) => r.outcome === o).map((_, i) => <span key={o + i} className={`flex-1 rounded-full ${OUTCOME_FILL[o]}`} />))}
+    </div>
   );
 }

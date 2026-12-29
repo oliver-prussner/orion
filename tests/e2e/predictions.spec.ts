@@ -43,10 +43,13 @@ test("see scored predictions on the scorecard and the security page", async ({ p
   await page.goto("/research");
   await page.getByRole("link", { name: "Prediction scorecard" }).click();
   await expect(page.getByRole("heading", { name: "Prediction scorecard", level: 1 })).toBeVisible();
-  const row = page.getByRole("row").filter({ hasText: `ASX:${code}` });
+  await page.getByText(/^Checked \(\d+\)$/).click();
+  const row = page.getByRole("list", { name: "Checked" }).getByRole("listitem").filter({ hasText: `ASX:${code}` });
   await expect(row).toContainText("Price nearest base; realised 10.0% a year (close 13.31 on 2026-01-02); Brier 0.375");
   // A method 1 scenario row was scored on price, so it counts as price convergence, not in the tier tables.
-  await expect(page.getByText(/^Scored on where the share price went instead: 0\.375 over 1\./)).toBeVisible();
+  const summary = page.getByRole("region", { name: "Summary" });
+  await expect(summary.getByRole("definition").nth(1)).toContainText(/^0\.375\s*\d+ scored$/);
+  await expect(summary.getByRole("definition").first()).toContainText("none yet");
   await expect(page.getByRole("heading", { name: "Decisions against the benchmark" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Forecast figures against reported results" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "What Orion has learned from its forecasts" })).toBeVisible();

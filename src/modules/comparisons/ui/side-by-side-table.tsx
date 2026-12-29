@@ -1,155 +1,122 @@
-import Link from "next/link";
-import type { Decimal } from "@/core/finance";
+import type { ReactNode } from "react";
+import { priceText, type Decimal } from "@/core/finance";
+import { shortDate } from "@/lib/ui/dates";
+import { PhoneTable } from "@/lib/ui/phone-table";
 import type { SideBySideColumn } from "../services/side-by-side";
 
-function percent(value: Decimal, places = 1): string {
-  return `${value.times(100).toFixed(places)}%`;
+const percent = (value: Decimal, places = 1) => `${value.times(100).toFixed(places)}%`;
+
+/** A short answer for the table, and the sentence behind it for when the row is opened. */
+interface Answer {
+  readonly short: ReactNode;
+  readonly why: string;
+  readonly missing?: true;
+}
+const none = (why: string): Answer => ({ short: <span className="font-sans text-muted">none</span>, why, missing: true });
+
+function score(run: SideBySideColumn["quality"], today: string): Answer {
+  if (!run) return none("Not scored.");
+  if (run.total === null) return none(`Not enough evidence, grade ${run.grade}.`);
+  return { short: run.total.toFixed(0), why: `${run.total.toFixed(0)} out of 100, evidence grade ${run.grade}, ${shortDate(run.asOf, today)}.` };
 }
 
-function score(run: SideBySideColumn["quality"]): React.ReactNode {
-  if (!run) return <span className="text-muted">Not scored</span>;
-  if (run.total === null) return <span className="text-muted">Not enough evidence (grade {run.grade})</span>;
-  return (
-    <>
-      <span className="font-medium">{run.total.toFixed(0)}</span>/100 <span className="text-xs text-muted">grade {run.grade}, {run.asOf}</span>
-    </>
-  );
-}
+const MEASURES: readonly { label: string; answer: (c: SideBySideColumn, today: string) => Answer }[] = [
+  {
+    label: "Last price",
+    answer: (c, today) => (c.price ? { short: priceText(c.price.close, c.price.currency), why: `Close on ${shortDate(c.price.date, today)}.` } : none("No price stored.")),
+  },
+  { label: "Quality score", answer: (c, today) => score(c.quality, today) },
+  { label: "Opportunity score", answer: (c, today) => score(c.opportunity, today) },
+  {
+    label: "Price against value",
+    answer: (c, today) => {
+      if (c.valuationGap === null || !c.intrinsic) return none(`${c.valuationNote}.`.replace(/\.\.$/, "."));
+      const { valuePerShare, low, high, currency, asOf } = c.intrinsic;
+      const over = c.valuationGap.isNegative();
+      return {
+        short: <span className={over ? "text-negative" : "text-positive"}>{over ? `${percent(c.valuationGap.negated())} over` : `${percent(c.valuationGap)} under`}</span>,
+        why: `Most likely worth ${priceText(valuePerShare, currency)}, from ${priceText(low, currency)} to ${priceText(high, currency)}. Valued ${shortDate(asOf, today)}.`,
+      };
+    },
+  },
+  {
+    label: "Buy below",
+    answer: (c) =>
+      c.buyBelow
+        ? {
+            short: priceText(c.buyBelow.price, c.buyBelow.currency),
+            why: c.buyBelow.gap === null ? "No price to compare it with." : c.buyBelow.gap.isPositive() && !c.buyBelow.gap.isZero() ? `The price needs to fall ${percent(c.buyBelow.gap.dividedBy(c.buyBelow.gap.plus(1)))}.` : "The price is at or below it.",
+          }
+        : none("Needs a valuation with expected returns."),
+  },
+  {
+    label: "Risk, 1 to 5",
+    answer: (c, today) =>
+      c.risk
+        ? {
+            short: String(c.risk.rating.rating),
+            why: `5 is the riskiest. The price swings ${percent(c.risk.volatility, 0)} a year and its largest fall was ${percent(c.risk.largestFall, 0)}, ${shortDate(c.risk.from, today)} to ${shortDate(c.risk.to, today)}.`,
+          }
+        : none("Needs about a month of prices."),
+  },
+  {
+    label: "Dividend yield",
+    answer: (c) => {
+      if (c.trailingDividend === null) return none("No price stored.");
+      if (c.trailingDividend.isZero()) return none("No dividend recorded in the last 12 months.");
+      const paid = `${c.trailingDividend.toFixed(3)} ${c.price?.currency ?? ""} a share in the last 12 months${c.latestFranking !== null ? `, latest ${c.latestFranking.toFixed(0)}% franked` : ""}.`;
+      return c.dividendYield ? { short: percent(c.dividendYield, 2), why: paid } : none(paid);
+    },
+  },
+  {
+    label: "Next date",
+    answer: (c, today) => {
+      const [next] = c.nextCatalysts;
+      if (!next) return none("No dates entered.");
+      return { short: shortDate(next.eventDate, today), why: c.nextCatalysts.map((e) => `${shortDate(e.eventDate, today)}: ${e.title}${e.confirmed ? "" : " (expected)"}`).join(". ") };
+    },
+  },
+];
 
 /**
- * Up to five companies side by side: scores, valuation gap, risk rating,
- * dividends and upcoming catalysts, each from Orion's stored records.
+ * Up to five companies side by side: scores, price against value, risk rating,
+ * dividends and coming dates, each from Orion's stored records.
  */
-export function SideBySideTable({ companies, columns, today }: { companies: { securityId: string; label: string }[]; columns: Map<string, SideBySideColumn>; today: string }) {
-  const rows: { label: string; render: (c: SideBySideColumn) => React.ReactNode }[] = [
-    {
-      label: "Last price",
-      render: (c) => (c.price ? `${c.price.close.toFixed(2)} ${c.price.currency} (${c.price.date})` : <span className="text-muted">No price</span>),
-    },
-    { label: "Quality score", render: (c) => score(c.quality) },
-    { label: "Opportunity score", render: (c) => score(c.opportunity) },
-    {
-      label: "Valuation gap",
-      render: (c) =>
-        c.valuationGap !== null && c.intrinsic ? (
-          <>
-            <span className={c.valuationGap.isNegative() ? "font-medium text-negative" : "font-medium"}>
-              {c.valuationGap.isNegative() ? `${percent(c.valuationGap.negated())} above value` : `${percent(c.valuationGap)} below value`}
-            </span>
-            <span className="block text-xs text-muted">
-              Base case {c.intrinsic.valuePerShare.toFixed(2)} {c.intrinsic.currency} (range {c.intrinsic.low.toFixed(2)} to {c.intrinsic.high.toFixed(2)}), valuation {c.intrinsic.asOf}
-            </span>
-          </>
-        ) : (
-          <span className="text-muted">{c.valuationNote}</span>
-        ),
-    },
-    {
-      label: "Buy-below price",
-      render: (c) =>
-        c.buyBelow ? (
-          <>
-            <span className="font-medium">
-              {c.buyBelow.price.toFixed(2)} {c.buyBelow.currency}
-            </span>
-            {c.buyBelow.gap !== null && (
-              <span className="block text-xs text-muted">{c.buyBelow.gap.isPositive() ? `Price ${percent(c.buyBelow.gap)} above: wait` : "Price at or below: a price to act at"}</span>
-            )}
-          </>
-        ) : (
-          <span className="text-muted">Needs a valuation with expected returns</span>
-        ),
-    },
-    {
-      label: "Risk rating (1 low to 5 high)",
-      render: (c) =>
-        c.risk ? (
-          <>
-            <span className="font-medium">{c.risk.rating.rating}</span>
-            <span className="block text-xs text-muted">
-              Volatility {percent(c.risk.volatility, 0)}, largest fall {percent(c.risk.largestFall, 0)} ({c.risk.from} to {c.risk.to})
-            </span>
-          </>
-        ) : (
-          <span className="text-muted">Needs about a month of prices</span>
-        ),
-    },
-    {
-      label: "Dividends, last 12 months",
-      render: (c) =>
-        c.trailingDividend === null ? (
-          <span className="text-muted">No price</span>
-        ) : c.trailingDividend.isZero() ? (
-          <span className="text-muted">None recorded</span>
-        ) : (
-          <>
-            {c.trailingDividend.toFixed(3)} {c.price?.currency} a share
-            {c.dividendYield && <span className="block text-xs text-muted">Yield {percent(c.dividendYield, 2)}{c.latestFranking !== null ? `, latest ${c.latestFranking.toFixed(0)}% franked` : ""}</span>}
-          </>
-        ),
-    },
-    {
-      label: "Upcoming catalysts",
-      render: (c) =>
-        c.nextCatalysts.length === 0 ? (
-          <span className="text-muted">None entered</span>
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {c.nextCatalysts.map((e) => (
-              <li key={e.id}>
-                {e.eventDate} {e.title}
-                {!e.confirmed && <span className="text-xs text-muted"> (expected)</span>}
-              </li>
-            ))}
-          </ul>
-        ),
-    },
-  ];
-
+export function SideBySideTable({ companies, columns, today }: { companies: readonly { securityId: string; label: string; short: string }[]; columns: Map<string, SideBySideColumn>; today: string }) {
+  const all = MEASURES.map((m) => ({
+    label: m.label,
+    answers: companies.map((c) => {
+      const column = columns.get(c.securityId);
+      return { company: c, answer: column ? m.answer(column, today) : none("Nothing stored.") };
+    }),
+  }));
+  // A row nobody has a figure for says nothing, so those are named together underneath.
+  const rows = all.filter((m) => m.answers.some((a) => !a.answer.missing));
+  const empty = all.filter((m) => !rows.includes(m)).map((m) => m.label.toLowerCase());
   return (
-    <div>
-      <h2 className="mb-2 text-lg font-semibold">Side by side</h2>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left text-sm">
-          <caption className="sr-only">Companies side by side</caption>
-          <thead>
-            <tr>
-              <th className="py-1 pr-4 font-normal text-muted">
-                <span className="sr-only">Measure</span>
-              </th>
-              {companies.map((c) => (
-                <th key={c.securityId} scope="col" className="py-1 pr-4">
-                  <Link href={`/research/security/${c.securityId}`} className="underline">
-                    {c.label}
-                  </Link>
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.label} className="border-t border-border align-top">
-                <th scope="row" className="py-1 pr-4 font-normal text-muted">
-                  {r.label}
-                </th>
-                {companies.map((c) => {
-                  const col = columns.get(c.securityId);
-                  return (
-                    <td key={c.securityId} className="py-1 pr-4">
-                      {col ? r.render(col) : "—"}
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="mt-1 text-xs text-muted">
-        From Orion&apos;s own records as of {today}: your latest score runs and valuation versions, stored prices (risk from the last year of
-        closes), provider dividends and the catalysts you entered. A gap below value is the base case over the last price; it is your estimate,
-        not a forecast.
-      </p>
-    </div>
+    <>
+      {rows.length > 0 && (
+      <PhoneTable
+        label="Companies side by side"
+        columns={["Measure", ...companies.map((c) => c.short)]}
+          rows={rows.map((m) => ({
+            id: m.label.replace(/\W+/g, "-").toLowerCase(),
+            cells: [m.label, ...m.answers.map((a) => a.answer.short)],
+            detail: (
+              <dl className="flex flex-col gap-2">
+                {m.answers.map((a) => (
+                  <div key={a.company.securityId}>
+                    <dt className="font-semibold">{a.company.label}</dt>
+                    <dd className="text-muted">{a.answer.why}</dd>
+                  </div>
+                ))}
+              </dl>
+            ),
+          }))}
+        />
+      )}
+      {empty.length > 0 && <p className="mt-2.5 text-[0.9375rem]">Nothing to compare yet for {empty.join(", ").replace(/, ([^,]*)$/, " or $1")}.</p>}
+      <p className="mt-2.5 text-sm text-muted">{rows.length > 0 && "Tap a row for what is behind it. "}Everything here is from Orion&apos;s own records today: your latest scores and valuations, stored prices and dividends, and the dates you entered.</p>
+    </>
   );
 }

@@ -9,6 +9,7 @@ import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type * as schema from "@/core/db/schema";
 import { addDays, dateInTimeZone, plainDate, type PlainDate } from "@/core/finance";
+import { judgedOn } from "./opportunity-refresh";
 import { staleResearchQueue, type StaleArtefact, type StaleInput, type StaleItem } from "./staleness";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
@@ -41,7 +42,7 @@ export async function loadStaleResearch(db: Database, userId: string, today: Pla
     if (v) d.valuation = v.asOf;
     const s = scores.get(id);
     if (s?.quality) d.quality_score = plainDate(s.quality.asOf.slice(0, 10));
-    if (s?.opportunity) d.opportunity_score = plainDate(s.opportunity.asOf.slice(0, 10));
+    if (s?.opportunity) d.opportunity_score = judgedOn(s.opportunity); // the daily refresh (D-073) keeps old judgements, so it does not count as redoing the work
     if (Object.keys(d).length > 0) done.set(id, d);
   }
   const withWork = [...done.keys()];

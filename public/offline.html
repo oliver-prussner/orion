@@ -5,26 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex" />
     <title>Offline · Orion</title>
+    <script>
+      // The same choice as src/app/_shell/look.ts: dark unless ollie chose to match the phone.
+      try { if (localStorage.getItem("orion-look") === "device") document.documentElement.dataset.look = "device"; } catch {}
+    </script>
     <style>
-      :root { color-scheme: light dark; --bg: #f2f5f9; --fg: #0d1b2e; --muted: #51607a; --accent: #1e4fc2; --accent-fg: #ffffff; }
-      @media (prefers-color-scheme: dark) {
-        :root { --bg: #0a1322; --fg: #e6ecf6; --muted: #a3b1c8; --accent: #8fb1ff; --accent-fg: #0a1322; }
+      /* Same roles as src/app/globals.css. This page is cached on its own, so it carries its own copy. */
+      :root { color-scheme: dark; --bg: #0d0f11; --card: #15181b; --line: #2c3238; --fg: #edeff1; --muted: #9ba3ac; --act: #edeff1; --act-fg: #0d0f11; }
+      @media (prefers-color-scheme: light) {
+        :root[data-look="device"] { color-scheme: light; --bg: #eceef0; --card: #ffffff; --line: #d3d8dc; --fg: #111417; --muted: #565e67; --act: #111417; --act-fg: #ffffff; }
       }
       body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--bg); color: var(--fg);
         font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-      main { max-width: 28rem; padding: 2rem 1.5rem; }
+      main { width: calc(100% - 2rem); max-width: 26rem; }
+      .brand { margin: 0 0 1rem; color: var(--fg); font-weight: 600; }
+      .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.25rem; }
       h1 { font-size: 1.5rem; margin: 0 0 0.75rem; }
       p { color: var(--muted); line-height: 1.5; margin: 0 0 1.5rem; }
-      button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: 0 1.125rem; border: 0; border-radius: 0.75rem;
-        background: var(--accent); color: var(--accent-fg); cursor: pointer; }
+      button { font: inherit; font-weight: 600; min-height: 2.75rem; padding: 0 1.125rem; border: 0; border-radius: 8px; width: 100%;
+        background: var(--act); color: var(--act-fg); cursor: pointer; transition: transform 90ms cubic-bezier(.2,0,0,1); }
+      button:active { transform: scale(.98); }
       button:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
     </style>
   </head>
   <body>
     <main>
+      <p class="brand">Orion</p>
+      <div class="card">
       <h1>You're offline</h1>
       <p>Orion needs a connection to show your portfolio and research. It keeps no copies of figures on this device, so nothing you see is ever out of date.</p>
       <button type="button" onclick="location.reload()">Try again</button>
+      </div>
     </main>
+    <script>
+      // Open Orion again as soon as the connection is back.
+      addEventListener("online", () => location.reload());
+    </script>
   </body>
 </html>
