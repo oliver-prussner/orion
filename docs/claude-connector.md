@@ -41,6 +41,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it. A newer proposal replaces one still waiting for the same company and kind | Draft only |
 | `save_thesis_draft` | Proposes a thesis for one researched company (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria); ollie saves or discards it (D-064) | Draft only |
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
+| `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (US, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
 | `explain_score` | One score in full: pillars, sub-factors, every input with its evidence category and source, what is missing, verdict reasons and what would move it | No |
