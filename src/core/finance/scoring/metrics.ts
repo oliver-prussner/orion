@@ -42,6 +42,9 @@ const sampleSd = (xs: readonly Decimal[]) => {
 /** Interest cover given to a profitable company with no borrowings and no interest: the top anchor of every template that scores it, since there is nothing to cover (D-075). */
 export const NO_INTEREST_COVER = "12";
 
+/** Net debt to EBITDA given to a company that owes more than its cash and earns nothing to pay it with: past the bottom anchor of every template that scores it (D-105). */
+export const DEBT_WITHOUT_EARNINGS = "12";
+
 /** The accounts state both kinds of borrowings as zero, no interest was paid, and the business makes an operating profit. */
 function nothingToCover(p: ReportedPeriod): boolean {
   const { current_debt, long_term_debt, interest_expense, operating_income } = p.lines;
@@ -75,12 +78,21 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     gaps.roic_5y = gaps.roic_stability = `ROIC needs at least 3 annual periods; ${roic.length} available.${why ? ` ${why}` : ""}`;
   }
 
+  const owesWithoutEarnings = (end: PlainDate) => {
+    const at = (metric: string) => ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === end)?.value;
+    const [owed, earned] = [at("net_debt"), at("ebitda")];
+    return Boolean(owed?.greaterThan(0) && earned && !earned.greaterThan(0));
+  };
   for (const [key, metric] of [["net_debt_to_ebitda", "net_debt_to_ebitda"], ["interest_cover", "interest_cover"], ["current_ratio", "current_ratio"]] as const) {
     const r = ratios.find((x) => x.metric === metric && x.fiscalPeriodEnd === latest)!;
     if (r.value !== null) put(key, r.value, latest, label(latest));
     else if (key === "interest_cover" && nothingToCover(annual.at(-1)!)) {
       const e = evidence(latest, label(latest));
       inputs[key] = { kind: "metric", value: toDecimal(NO_INTEREST_COVER), evidence: { ...e, source: `${e.source}: no borrowings and no interest to pay, scored at the top anchor` } };
+    }
+    else if (key === "net_debt_to_ebitda" && owesWithoutEarnings(latest)) {
+      const e = evidence(latest, label(latest));
+      inputs[key] = { kind: "metric", value: toDecimal(DEBT_WITHOUT_EARNINGS), evidence: { ...e, source: `${e.source}: net debt with no EBITDA to pay it from, scored at the bottom` } };
     }
     else gaps[key] = r.reason ?? "Not reported.";
   }
@@ -108,7 +120,12 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     if (years.lessThan(minYears)) gaps[key] = `${what} needs at least ${minYears} years of figures; ${years.toString()} available.`;
     // A company that changed its reporting currency (say AUD to USD) would show the exchange rate as growth.
     else if (inMoney && first.currency !== last.currency) gaps[key] = `${what} is left out: ${first.fiscalPeriod} is reported in ${first.currency} and ${last.fiscalPeriod} in ${last.currency}, so the change would include the exchange rate.`;
-    else if (!start.greaterThan(0) || !end.greaterThan(0)) gaps[key] = `${what} is not meaningful when the start or end value is zero or negative.`;
+    // From a profit to a loss is the worst growth there is, not an unknown (D-105).
+    else if (start.greaterThan(0) && !end.greaterThan(0)) {
+      const e = evidence(last.periodEnd, `${first.fiscalPeriod} to ${last.fiscalPeriod}`);
+      inputs[key] = { kind: "metric", value: toDecimal(-1), evidence: { ...e, source: `${e.source}: positive in ${first.fiscalPeriod} and not in ${last.fiscalPeriod}, scored at the bottom` } };
+    }
+    else if (!start.greaterThan(0)) gaps[key] = `${what} is not meaningful when the first year is zero or negative.`;
     else put(key, cagr(start, end, years), last.periodEnd, `${first.fiscalPeriod} to ${last.fiscalPeriod}`);
   };
   const line = (code: keyof ReportedPeriod["lines"]) => (p: ReportedPeriod) => p.lines[code] ?? null;
