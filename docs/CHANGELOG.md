@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Six searches for smaller US companies that look priced too low were tested on share prices from 2012 to 2026, and none picked winners reliably, so none was switched on (D-082). New "Backtest" part `mispriced`.
 - 2026-12-29 Accounts load for newly listed companies, whose number SEC writes as text, and for foreign companies listed in the US (20-F and 40-F reports). A rehearsal of the search found neither did: 4 of 15 companies. A failed read now says why in the job's result.
 - 2026-12-29 The "Backtest" workflow has a part `search` that runs the morning search for new companies start to finish on real SEC data and an in-memory database, and prints counts and times.
 - 2026-12-29 The yearly accounts of US companies fill more lines: long-term debt for those that give only a total, and net income, operating cash flow and capital spending under other SEC tags (D-081). Microsoft, NVIDIA and Visa are read again on the next morning run.

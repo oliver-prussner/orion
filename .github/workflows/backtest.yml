@@ -7,13 +7,13 @@ name: Backtest
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/revenue-tags.test.ts", "!scripts/backtest/tag-coverage.test.ts", "!scripts/backtest/search-rehearsal.test.ts"]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/mispriced.test.ts", "!scripts/backtest/revenue-tags.test.ts", "!scripts/backtest/tag-coverage.test.ts", "!scripts/backtest/search-rehearsal.test.ts"]
   workflow_dispatch:
     inputs:
       part:
-        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about an hour) or revenue (which SEC revenue tag is the total, and how many companies each tag reaches, five minutes) or search (tomorrow's search for new companies, start to finish, ten minutes)"
+        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about 15 minutes) mispriced (search rules for smaller companies on past share returns, SEC data only, about 15 minutes) or revenue (which SEC revenue tag is the total, and how many companies each tag reaches, five minutes) or search (tomorrow's search for new companies, start to finish, ten minutes)"
         type: choice
-        options: [prescreen, returns, signals, revenue, search]
+        options: [prescreen, returns, signals, mispriced, revenue, search]
         default: prescreen
 
 permissions:
@@ -105,7 +105,7 @@ jobs:
   signals:
     # Signal rules on US history (D-059): SEC insider data sets, filing lists and fails-to-deliver prices. US government data, no key.
     name: Signal rules backtest
-    if: github.event_name == 'workflow_dispatch' && inputs.part == 'signals'
+    if: github.event_name == 'workflow_dispatch' && (inputs.part == 'signals' || inputs.part == 'mispriced')
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
@@ -159,5 +159,11 @@ jobs:
           PY
           rm "$RUNNER_TEMP/submissions.zip"
           echo "$(ls "$D/fails" | wc -l) price files, $(ls "$D/form345" | wc -l) insider quarters"; du -sh "$D"/*; df -h "$RUNNER_TEMP" | tail -1
+      - name: Test the search rules for smaller companies
+        if: inputs.part == 'mispriced'
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: MISPRICED_DIR="$RUNNER_TEMP/signals" NODE_OPTIONS=--max-old-space-size=12000 npx vitest run scripts/backtest/mispriced.test.ts --reporter=verbose
       - name: Test the rules
+        if: inputs.part == 'signals'
         run: SIGNALS_DIR="$RUNNER_TEMP/signals" NODE_OPTIONS=--max-old-space-size=12000 npx vitest run scripts/backtest/signals.test.ts --reporter=verbose
