@@ -21,6 +21,7 @@ import {
   type SubFactorInput,
 } from "@/core/finance";
 import { QUALITY_TEMPLATES, GIVEN_WHEN_UNREPORTED, STATEMENT_METRICS } from "@/core/research/score-templates";
+import { companyStatements } from "@/core/statements/figures";
 
 /**
  * Builds a quality score (D-041) from stored annual statements plus ollie's
@@ -85,7 +86,7 @@ export interface ManualMetric {
 
 export interface QualityScoreInput {
   readonly template: ScoreTemplate;
-  readonly statements: readonly (StatementInput & { retrievedAt: Date })[];
+  readonly statements: readonly (StatementInput & { provider: string; retrievedAt: Date })[];
   readonly judgements: Readonly<Record<string, Judgement>>;
   readonly metrics: Readonly<Record<string, ManualMetric>>;
   readonly today: PlainDate;
@@ -113,7 +114,7 @@ export function buildQualityScore({ template, statements, judgements, metrics, t
 
   const keys = templateKeys(template);
   if ([...STATEMENT_METRICS].some((k) => keys.has(k))) {
-    const annual = statements.filter((s) => s.periodLength === "annual");
+    const annual = companyStatements(statements.filter((s) => s.periodLength === "annual"));
     // A period is known from the day its figures were first stored in Orion.
     const known = new Map<string, PlainDate>();
     for (const s of annual) {

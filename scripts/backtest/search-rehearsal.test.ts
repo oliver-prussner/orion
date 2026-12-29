@@ -10,7 +10,8 @@
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
-import { dateInTimeZone, STANDARD_LINES } from "@/core/finance";
+import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
+import { computeRatios, dateInTimeZone, mergeStatements, qualityMetricInputs, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
@@ -64,6 +65,55 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
       join financial_line_items l on l.report_id = r.id where l.code is not null group by 1`);
     const have = new Map(lines.rows.map((r) => [r.code, r.companies]));
     console.log(`  Newest year, companies with each line: ${STANDARD_LINES.map((l) => `${l.code} ${have.get(l.code) ?? 0}`).join(", ")}`);
+
+    // Companies without a borrowing or interest line in their newest year: which such tags their SEC facts hold for it.
+    for (const [code, pattern] of [["interest_expense", /Interest(Expense|Paid|IncomeExpense|Costs)/], ["long_term_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/], ["current_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/]] as const) {
+      const lacking = await db.execute<{ body: string; period_end: string }>(sql`
+        with newest as (select security_id, max(period_end) period_end from financial_reports where superseded_at is null group by 1)
+        select distinct on (n.security_id) p.body, n.period_end::text from newest n
+        join security_identifiers i on i.security_id = n.security_id and i.provider = 'sec-edgar'
+        join provider_responses p on p.request_key = 'companyfacts/' || i.symbol
+        where not exists (select 1 from financial_reports r join financial_line_items l on l.report_id = r.id where r.security_id = n.security_id and r.period_end = n.period_end and r.superseded_at is null and l.code = ${code})`);
+      const tags = new Map<string, number>();
+      for (const { body, period_end } of lacking.rows) {
+        const facts = (JSON.parse(body) as { facts: Record<string, Record<string, { units: Record<string, { end: string }[]> }>> }).facts["us-gaap"] ?? {};
+        for (const [tag, f] of Object.entries(facts)) if (pattern.test(tag) && Object.values(f.units).flat().some((x) => x.end === period_end)) tags.set(tag, (tags.get(tag) ?? 0) + 1);
+      }
+      console.log(`  ${lacking.rows.length} without ${code}; tags they do have: ${[...tags].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([t, n]) => `${t} ${n}`).join(", ") || "none"}`);
+    }
+
+    // Years among the last five with no borrowings at all: any sign of debt in the same SEC facts (balance, interest or cash flow tags that are not zero)?
+    const noDebt = await db.execute<{ body: string; ends: string[] }>(sql`
+      with years as (select security_id, period_end, row_number() over (partition by security_id order by period_end desc) n from (select distinct security_id, period_end from financial_reports where superseded_at is null and statement_type = 'balance_sheet') y),
+      bare as (select y.security_id, array_agg(y.period_end::text order by y.period_end) ends from years y where n <= 5 and not exists (
+        select 1 from financial_reports r join financial_line_items l on l.report_id = r.id where r.security_id = y.security_id and r.period_end = y.period_end and r.superseded_at is null and l.code in ('current_debt', 'long_term_debt')) group by 1)
+      select distinct on (b.security_id) p.body, b.ends from bare b
+      join security_identifiers i on i.security_id = b.security_id and i.provider = 'sec-edgar'
+      join provider_responses p on p.request_key = 'companyfacts/' || i.symbol`);
+    for (const { body, ends } of noDebt.rows) {
+      const facts = (JSON.parse(body) as { facts: Record<string, Record<string, { units: Record<string, { end: string; val: number }[]> }>> }).facts["us-gaap"] ?? {};
+      const signs = Object.entries(facts).filter(([tag, f]) => /Interest(Expense|Paid|CostsIncurred)|Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings|CommercialPaper/.test(tag) && !/Securities|AvailableForSale|HeldToMaturity|Tax/.test(tag) && Object.values(f.units).flat().some((x) => ends.includes(x.end) && x.val !== 0)).map(([tag]) => tag);
+      console.log(`  a company with ${ends.length} years without borrowings; signs of debt in them: ${signs.slice(0, 20).join(", ") || "none"}`);
+    }
+
+    // Which quality score figures those accounts can give (D-041), and why not where they cannot.
+    const statements = financialStatementsRepository(db);
+    const found = await statements.securitiesWithAnnualStatements();
+    const given = new Map<string, number>();
+    const gaps = new Map<string, number>();
+    const roicGaps = new Map<string, number>();
+    for (const id of found) {
+      const periods = mergeStatements(await statements.listForSecurity(id, { periodLength: "annual" }));
+      const r = qualityMetricInputs(periods, { knownAt: (end) => end, category: 2, source: "SEC" });
+      const lastFive = new Set(periods.map((p) => p.periodEnd).sort().slice(-5));
+      const reasons = new Set(computeRatios(periods).flatMap((x) => (x.metric === "roic" && x.reason && lastFive.has(x.fiscalPeriodEnd) ? [x.reason.replace(/FY\d{4}/g, "a year")] : [])));
+      for (const why of reasons) roicGaps.set(why, (roicGaps.get(why) ?? 0) + 1);
+      for (const key of Object.keys(r.inputs)) given.set(key, (given.get(key) ?? 0) + 1);
+      for (const [key, why] of Object.entries(r.gaps)) gaps.set(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`, (gaps.get(`${key}: ${why.replace(/[FC]Y\d{4}/g, "a year")}`) ?? 0) + 1);
+    }
+    console.log(`  Quality figures from the accounts, of ${found.length}: ${[...given].map(([k, n]) => `${k} ${n}`).join(", ")}`);
+    for (const [why, n] of gaps) console.log(`  gap (${n}) ${why}`);
+    for (const [why, n] of roicGaps) console.log(`  return on capital missing in one of the last five years (${n}) ${why}`);
     expect(Number(opened)).toBeGreaterThan(0);
   });
 });

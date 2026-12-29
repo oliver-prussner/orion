@@ -7,7 +7,9 @@ import type { ThesisPillar } from "./structure";
 
 // Made-up company: FY2024 revenue 100, operating income 12; FY2025 revenue 120, operating income 21.
 // Operating margin FY2025 = 21 / 120 = 0.175; revenue growth = 120 / 100 - 1 = 0.2.
-const income = (fy: string, end: string, revenue: number, operating: number): StatementInput => ({
+const income = (fy: string, end: string, revenue: number, operating: number): StatementInput & { provider: string; retrievedAt: Date } => ({
+  provider: "sec-edgar",
+  retrievedAt: new Date("2025-09-01T00:00:00Z"),
   type: "income",
   fiscalPeriod: fy,
   periodEnd: plainDate(end),
