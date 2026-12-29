@@ -3,7 +3,6 @@ import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
-import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { plainDate, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
@@ -83,7 +82,7 @@ describe("loadWaiting", () => {
     expect(w.scores.map((s) => s.securityId)).toEqual([known]);
   });
 
-  it("accepts one company's work with one press, and a newer report after it", async () => {
+  it("accepts one company's work with one press, but never a newer report", async () => {
     const [first] = (await waiting()).work;
     const ids = { ...NOTHING, research: first!.report!.versionId, valuation: first!.valuation!.id, bearCase: first!.bearCase!.id };
     expect(await acceptCase(db, BOB, known, ids, NOW)).toEqual({ saved: 0, problem: null });
@@ -94,10 +93,8 @@ describe("loadWaiting", () => {
     await bearCase("EGX", "A newer made-up case against.");
     const [newer] = (await waiting()).work;
     expect(newer).toMatchObject({ report: { first: false, summary: "A newer made-up summary." }, valuation: null, bearCase: { summary: "A newer made-up case against." } });
-    // The first report's id no longer publishes anything.
-    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: first!.report!.versionId }, NOW)).toEqual({ saved: 0, problem: null });
-    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: newer!.report!.versionId, bearCase: newer!.bearCase!.id }, NOW)).toEqual({ saved: 2, problem: null });
-    const view = await researchRepository(db, ALICE).getVersion(newer!.report!.versionId);
-    expect(view!.version).toMatchObject({ status: "published", changeSummary: expect.stringContaining("accepted as proposed") });
+    // The newer report must say what changed, so one press leaves it for its own page.
+    expect(await acceptCase(db, ALICE, known, { ...NOTHING, research: newer!.report!.versionId, bearCase: newer!.bearCase!.id }, NOW)).toEqual({ saved: 1, problem: null });
+    expect((await waiting()).work).toMatchObject([{ report: { versionId: newer!.report!.versionId }, bearCase: null }]);
   });
 });

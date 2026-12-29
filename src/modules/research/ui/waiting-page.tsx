@@ -8,7 +8,7 @@ import { dateInTimeZone } from "@/core/finance";
 import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
-import { Empty, PageTitle, Section } from "@/lib/ui/kit";
+import { Empty, PageTitle, Section, Tag } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { NewsCheckNote } from "./news-checks";
@@ -118,9 +118,27 @@ async function Content() {
   );
 }
 
-/** One company's report, valuation and case against, accepted together with one press. */
+/** One company's report, valuation and case against, accepted together with one press. A newer report on a company whose research is published is read and published on its own page, because it must say what changed (D-071). */
 function Work({ work: { securityId, report, valuation, bearCase }, code, name, price }: { work: CompanyWork; code: string; name: string; price: string | null }) {
-  const parts = [report && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
+  const update = report && !report.first ? report : null;
+  const first = report?.first ? report : null;
+  const parts = [first && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
+  const newer = update && (
+    <Link href={`/research/${update.versionId}`} className={`${LINK} font-semibold`}>
+      Read the newer report and say what changed
+    </Link>
+  );
+  if (parts.length === 0) {
+    return (
+      <div className="card flex flex-col items-start gap-2.5 p-4 text-[0.9375rem]">
+        <Tag tone="attention">Read</Tag>
+        <h3 className="text-[1.0625rem] leading-snug font-semibold">{name}</h3>
+        <p className="text-[0.84375rem] text-muted">{code} · newer report</p>
+        <p className="leading-relaxed">{update?.summary}</p>
+        {newer}
+      </div>
+    );
+  }
   const what = new Intl.ListFormat("en-GB").format(parts);
   return (
     <Approval
@@ -130,18 +148,17 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
       doneLabel="Accepted"
       doneText={`${name}: ${what} accepted.`}
       action={acceptWorkAction}
-      fields={{ securityId, ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
+      fields={{ securityId, ...(first && { research: first.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
     >
       <p className="text-[0.84375rem] text-muted">
-        {code} · {report && !report.first ? "newer " : ""}
-        {what}
+        {code} · {what}
       </p>
       {valuation && (
         <div className="w-full">
           <WorthPerShare value={draftWorth(valuation.inputs)} price={price} />
         </div>
       )}
-      {report && <p className="leading-relaxed">{report.summary}</p>}
+      {first && <p className="leading-relaxed">{first.summary}</p>}
       {bearCase && (
         <details className="w-full" open={parts.length === 1}>
           <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</summary>
@@ -149,8 +166,8 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
         </details>
       )}
       <p className="flex flex-wrap gap-x-5 font-medium">
-        {report && (
-          <Link href={`/research/${report.versionId}`} className={LINK}>
+        {first && (
+          <Link href={`/research/${first.versionId}`} className={LINK}>
             Report
           </Link>
         )}
@@ -165,6 +182,7 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
           </Link>
         )}
       </p>
+      {newer}
     </Approval>
   );
 }
