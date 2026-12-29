@@ -16,7 +16,7 @@ const ASX_NOTICES = "asx-notices";
 /** Forms that follow a share issue, trade or buy-back already announced; they say nothing new about the company. A running buy-back files an "Update" most days. */
 const PAPERWORK = /\b(cleansing (notice|statement)|application for quotation of securities|notification (regarding|of) (unquoted|cessation of) securities|(notice under )?section 708a|update - notification of buy-?back)\b/i;
 /** The standard director form: what it says is read separately (D-058), and most report no trade on market. */
-const DIRECTOR_FORM = /^(initial |final |change (of|in) )director('|’)?s'? interest notice\b/i;
+const DIRECTOR_FORM = /^((initial |final |change (of|in) )director('|’)?s'? interest notices?|appendix 3[xyz])\b/i;
 
 /** The materiality to use for a stored event: ASX paperwork is routine, and a standard director form is notable at most. */
 export function readMateriality(source: string, title: string, stored: Materiality): Materiality {

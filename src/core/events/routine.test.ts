@@ -14,6 +14,8 @@ describe("readMateriality", () => {
 
   it("caps a standard director form at notable but leaves a headline about a sale alone", () => {
     expect(readMateriality(FF, "Change of Director's Interest Notice x 6", "material")).toBe("notable");
+    expect(readMateriality(FF, "Appendix 3Y - Made-up Name", "material")).toBe("notable");
+    expect(readMateriality(FF, "Sale of shares by founders", "material")).toBe("material");
     expect(readMateriality(FF, "Sale of 755,000 shares each by founders", "material")).toBe("material");
   });
 
