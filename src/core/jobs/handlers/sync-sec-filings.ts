@@ -2,14 +2,19 @@ import type { EventCategory, EventKind, ProviderEvent, SharedEventsRepository } 
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { addDays, dateInTimeZone, type Materiality, type PlainDate } from "@/core/finance";
 import { ProviderError, SEC_COMPANY_FACTS_KEY_PREFIX, SEC_PROVIDER_ID, type Form4Summary, type Schedule13d, type InsiderRole, type ProviderResult, type SecFiling } from "@/core/marketdata";
+import { TRUST_WINDOW_DAYS, trustNotice } from "@/core/research/filing-trust";
 import type { JobHandler } from "../runner";
 import { SEC_EXCHANGES } from "./sync-statements";
 
 export const SYNC_SEC_FILINGS_JOB = "sync-sec-filings";
-/** Filings older than this are not turned into events on a first read. */
+/**
+ * Filings older than this are not turned into events on a first read, except
+ * late reports, withdrawn figures and auditor changes, which matter for a year
+ * (TRUST_WINDOW_DAYS, D-128): whoever researches a new company must see them.
+ */
 export const FILINGS_LOOKBACK_DAYS = 30;
 /** SEC allows 10 requests a second; a run stays far below that. */
-export const FILINGS_CALLS_PER_RUN = 40;
+export const FILINGS_CALLS_PER_RUN = 80;
 /** Form 4 documents read from SEC per run (stored copies don't count). */
 export const FORM4_CALLS_PER_RUN = 40;
 /** An on-market sale this large (US dollars), not under a 10b5-1 plan, is notable. */
@@ -166,8 +171,8 @@ export function filingsToEvents(
 type Outcome = { status: "stored"; filings: number; added: number; form4sWaiting?: number } | { status: "failed"; reason: string };
 
 /**
- * Daily job (issue #199): recent SEC filings of every US security in use become
- * shared events. Uses the CIK the statements job stored (`sec-edgar`
+ * Daily job (issue #199): recent SEC filings of every US security in use, and of
+ * the companies Orion found (D-128), become shared events. Uses the CIK the statements job stored (`sec-edgar`
  * identifier); securities without one wait for that job. Filings are stored
  * once per accession number, so a repeat run adds nothing.
  */
@@ -185,8 +190,14 @@ export function syncSecFilingsHandler(deps: {
 }): JobHandler {
   return async (ctx) => {
     const now = deps.now?.() ?? new Date();
-    const since = addDays(dateInTimeZone(now, "UTC"), -FILINGS_LOOKBACK_DAYS);
-    const targets = (await deps.statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { rawRequestKeyPrefix: SEC_COMPANY_FACTS_KEY_PREFIX })).filter((t) => t.symbol);
+    const today = dateInTimeZone(now, "UTC");
+    const since = addDays(today, -FILINGS_LOOKBACK_DAYS);
+    const trustSince = addDays(today, -TRUST_WINDOW_DAYS);
+    // Companies Orion found come after the followed ones, so they never use up their calls.
+    const listed = async (includeIdeas: boolean) => (await deps.statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { rawRequestKeyPrefix: SEC_COMPANY_FACTS_KEY_PREFIX, includeIdeas })).filter((t) => t.symbol);
+    const followed = await listed(false);
+    const known = new Set(followed.map((t) => t.securityId));
+    const targets = [...followed, ...(await listed(true)).filter((t) => !known.has(t.securityId))];
     const budget = deps.callsPerRun ?? FILINGS_CALLS_PER_RUN;
     const results: Record<string, Outcome> = {};
     let limited = false;
@@ -239,12 +250,12 @@ export function syncSecFilingsHandler(deps: {
       const key = `${t.exchangeCode}:${t.ticker}`;
       results[key] = await ctx.step(t.securityId, async (): Promise<Outcome> => {
         try {
-          const result = await deps.fetchFilings(t.symbol!, since);
-          const { form4s, waiting } = await readForm4s(result.data);
-          const stakes = await readStakes(result.data);
-          const ready = result.data.filter((f) => !waiting.has(f.accessionNumber) && !stakes.waiting.has(f.accessionNumber));
+          const filings = (await deps.fetchFilings(t.symbol!, trustSince)).data.filter((f) => f.filingDate >= since || trustNotice(f) !== null);
+          const { form4s, waiting } = await readForm4s(filings);
+          const stakes = await readStakes(filings);
+          const ready = filings.filter((f) => !waiting.has(f.accessionNumber) && !stakes.waiting.has(f.accessionNumber));
           const added = await deps.events.record(SEC_PROVIDER_ID, filingsToEvents(t.securityId, ready, form4s, { cik: t.symbol!, read: stakes.read }));
-          return { status: "stored", filings: result.data.length, added, ...(waiting.size > 0 ? { form4sWaiting: waiting.size } : {}) };
+          return { status: "stored", filings: filings.length, added, ...(waiting.size > 0 ? { form4sWaiting: waiting.size } : {}) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
           return { status: "failed", reason: error.kind };

@@ -2,11 +2,12 @@ import { eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { sharedEventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { researchVersions } from "@/core/db/schema";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { plainDate, toDecimal } from "@/core/finance";
+import { addDays, dateInTimeZone, plainDate, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadWaiting, waitingNames, waitingParts } from "@/core/research/waiting";
@@ -18,6 +19,7 @@ import { createTestDatabase, createUser } from "./test-database";
 const ALICE = "00000000-0000-4000-8000-0000000c2e01";
 const BOB = "00000000-0000-4000-8000-0000000c2e02";
 const NOW = new Date("2027-01-10T01:00:00Z");
+const TODAY = dateInTimeZone(NOW, "Australia/Sydney");
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 let known: string;
 let fresh: string;
@@ -115,6 +117,11 @@ describe("loadWaiting", () => {
       result: { earlierVersions: { whatToDo: expect.stringContaining("keep what still holds"), versions: [{ versionNumber: 3, status: "published" }, { versionNumber: 2, status: "draft", summary: "A newer made-up summary." }, { versionNumber: 1, status: "published" }] } },
     });
     expect(await run(BOB, "get_research_instructions", ask)).not.toHaveProperty("result.earlierVersions");
+    // Late, withdrawn or newly audited accounts of the past year are handed over too (D-128).
+    expect(await run(ALICE, "get_research_instructions", ask)).not.toHaveProperty("result.accountsWarnings");
+    const event = (externalId: string, title: string, occurredOn: string) => ({ externalId, kind: "announcement" as const, category: "governance" as const, occurredOn: plainDate(occurredOn), publishedAt: null, title, materiality: "notable" as const, url: null, details: {}, securityIds: [known] });
+    await sharedEventsRepository(db).record("financial-filings", [event("made-up-1", "Change of Auditor", addDays(TODAY, -100)), event("made-up-2", "Change of Auditor", addDays(TODAY, -400)), event("made-up-3", "Quarterly report", addDays(TODAY, -50))]);
+    expect(await run(ALICE, "get_research_instructions", ask)).toMatchObject({ result: { accountsWarnings: { notices: [{ what: "auditor change", title: "Change of Auditor", on: addDays(TODAY, -100) }] } } });
     const draft = (summary: string) => run(ALICE, "save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary, security: ask }) });
     expect(await draft("Made-up, with no word on changes.")).toMatchObject({ result: { warnings: expect.arrayContaining([expect.stringContaining("does not say what changed from version 3")]) } });
     const said = await draft("Made-up. This version adds a made-up customer.");

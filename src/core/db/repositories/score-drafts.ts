@@ -139,7 +139,8 @@ export function scoreDraftsRepository(db: Database, userId: string) {
       });
     },
 
-    async discard(id: string, at: Date = new Date()): Promise<boolean> {
+    /** `withdrawn`: the proposer's reason, when Claude takes its own draft back instead of ollie discarding it. */
+    async discard(id: string, at: Date = new Date(), withdrawn?: string): Promise<boolean> {
       return db.transaction(async (tx) => {
         const [row] = await tx
           .update(scoreDrafts)
@@ -147,7 +148,7 @@ export function scoreDraftsRepository(db: Database, userId: string) {
           .where(and(eq(scoreDrafts.userId, userId), eq(scoreDrafts.id, id), eq(scoreDrafts.status, "pending")))
           .returning();
         if (!row) return false;
-        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "score_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded" } });
+        await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "score_drafts", entityId: id, before: { status: "pending" }, after: { status: "discarded", ...(withdrawn ? { withdrawnByProposer: withdrawn } : {}) } });
         return true;
       });
     },

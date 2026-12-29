@@ -20,6 +20,8 @@ import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case"
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
+import { eq } from "drizzle-orm";
+import { auditLog, valuationDrafts } from "@/core/db/schema";
 import { createTestDatabase, createUser } from "./test-database";
 
 const ALICE = "00000000-0000-4000-8000-00000000000a";
@@ -46,7 +48,45 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_sectors"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_sectors", "withdraw_draft"]);
+  });
+
+  it("keeps only the newest valuation draft, and lets the proposer take it back (D-129)", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGW", name: "Example Withdrawn", type: "stock", currency: "AUD" }, ALICE, "test");
+    const save = async () => ((await call(ALICE, "save_valuation_draft", { security: "EGW", inputs: exampleValuationInputs })) as { result: { draftId: string } }).result.draftId;
+    const first = await save();
+    const second = await save();
+    const drafts = valuationDraftsRepository(db, ALICE);
+    expect((await drafts.pending(security.id)).map((d) => d.id)).toEqual([second]);
+    expect(await drafts.get(first)).toMatchObject({ status: "discarded" });
+    const take = (userId: string, draftId: string, kind = "valuation") => call(userId, "withdraw_draft", { kind, draftId, reason: "Made-up mistake." });
+    for (const refused of [take(BOB, second), take(ALICE, first), take(ALICE, second, "score")]) expect(await refused).toMatchObject({ ok: false, message: expect.stringContaining("No such draft is waiting") });
+    expect(await take(ALICE, second)).toMatchObject({ ok: true, result: { withdrawn: second } });
+    expect(await drafts.pending(security.id)).toEqual([]);
+    const log = await db.select({ after: auditLog.after }).from(auditLog).where(eq(auditLog.entityId, second));
+    expect(log.map((l) => l.after)).toContainEqual({ status: "discarded", withdrawnByProposer: "Made-up mistake." });
+  });
+
+  it("hides older drafts stored before newer ones replaced them, also once the newest is decided (D-129)", async () => {
+    const security = await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGO", name: "Example Older", type: "stock", currency: "AUD" }, ALICE, "test");
+    const row = (day: string) => ({ userId: ALICE, securityId: security.id, inputs: exampleValuationInputs, source: "Claude via the Orion connector", createdAt: new Date(`2026-12-${day}T00:00:00Z`) });
+    const [older, newest] = await db.insert(valuationDrafts).values([row("20"), row("21")]).returning({ id: valuationDrafts.id });
+    const drafts = valuationDraftsRepository(db, ALICE);
+    expect((await drafts.pending(security.id)).map((d) => d.id)).toEqual([newest!.id]);
+    expect(await drafts.discard(newest!.id)).toBe(true);
+    expect(await drafts.pending(security.id)).toEqual([]);
+    expect(await drafts.get(older!.id)).toMatchObject({ status: "discarded" });
+  });
+
+  it("replaces accounts still waiting for the same years only (D-129)", async () => {
+    const repo = statementDraftsRepository(db, ALICE);
+    const file = (periods: string[]) => repo.create({ exchange: "ASX", code: "EGY", companyName: "Example Years", periods, body: "{}", source: "Orion connector" });
+    await file(["FY2026", "FY2025"]);
+    const other = await file(["FY2024", "FY2023"]);
+    const newer = await file(["FY2025", "FY2026"]);
+    expect((await repo.pending()).filter((d) => d.code === "EGY").map((d) => d.id).sort()).toEqual([other.id, newer.id].sort());
+    // Later tests expect none waiting.
+    for (const d of [other, newer]) expect(await repo.discard(d.id)).toBe(true);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
