@@ -209,7 +209,7 @@ export function ReadyCases({ cases, scores, canDismiss }: { canDismiss: boolean;
                   to take it off this list.
                 </p>
               )}
-              <ReadFirst>
+              <ReadFirst label={waits ? undefined : "Read it again"}>
                 {v.value && (
                   <div className="w-full">
                     <WorthPerShare value={v.value} price={v.price} />
@@ -266,11 +266,11 @@ export function ReadyCases({ cases, scores, canDismiss }: { canDismiss: boolean;
 }
 
 /** Everything behind a card's yes or no, folded so the list stays quick to get through. */
-export function ReadFirst({ children }: { children: ReactNode }) {
+export function ReadFirst({ label = "Read it first", children }: { label?: string; children: ReactNode }) {
   return (
     <details className="group/topic -mb-2.5 w-full">
       <summary className="flex min-h-11 items-center gap-2 font-semibold">
-        Read it first
+        {label}
         <Unfolds />
       </summary>
       <div className="flex flex-col items-start gap-2.5 pt-1 pb-3 *:max-w-full">{children}</div>
