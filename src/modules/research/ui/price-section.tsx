@@ -97,8 +97,7 @@ function PriceChart({ closes, summary, currency, ticker, today }: { closes: read
   return (
     <LineChart
       label={`${ticker} daily closes. Use the arrow keys to move along the line.`}
-      unit={currency}
-      points={sorted.map((c) => ({ day: shortDate(c.date, today), text: c.close.toFixed(Math.min(Math.max(c.close.decimalPlaces(), 2), 4)), plot: c.close.toNumber() }))}
+      points={sorted.map((c) => ({ day: shortDate(c.date, today), text: exactPriceText(c.close, currency), plot: c.close.toNumber() }))}
       periods={periods}
       start={periods[periods.length - 1]!.id}
     />

@@ -46,10 +46,10 @@ test("see where an account's return came from, by holding and by sector", async 
   await expect(reloaded.getByRole("heading", { name: "Where the return came from" })).toBeVisible();
   const row = reloaded.getByRole("table", { name: "Return by holding" }).getByRole("row", { name: new RegExp(code) });
   await expect(row).toContainText("100.00%");
-  await expect(row).toContainText("200.00");
+  await expect(row).toContainText("$200.00");
   // No sector set yet, and no benchmark chosen.
   await expect(reloaded.getByRole("table", { name: "Return by sector" })).toContainText("Not set");
-  await expect(reloaded.getByText("Set a benchmark below to see stock selection against the market.")).toBeVisible();
+  await expect(reloaded.getByText("Choose an index fund below to see how your picks did against the market.")).toBeVisible();
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).include("[data-section=attribution]").withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();

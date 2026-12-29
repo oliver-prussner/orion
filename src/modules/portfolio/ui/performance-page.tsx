@@ -5,7 +5,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import { portfolioRepository, type AccountRow } from "@/core/db/repositories/portfolio";
 import { securityMasterRepository, type SecurityRow } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
-import { addMonths, dateInTimeZone, LedgerError, summariseFinancialYears, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
+import { addMonths, dateInTimeZone, LedgerError, priceText, signedPercent, summariseFinancialYears, toDecimal, type Decimal, type PerformanceOutcome, type PerformanceResult, type PlainDate } from "@/core/finance";
 import { accountPerformanceReport, SP500_AUD, type PortfolioDatabase } from "@/core/portfolio";
 import { shortDate } from "@/lib/ui/dates";
 import { Fold, PageTitle, Section, SmallPrint } from "@/lib/ui/kit";
@@ -16,7 +16,7 @@ import { stateOf, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";
 import { NoTrades } from "./no-trades";
-import { grouped, Notice } from "./exposure-table";
+import { Notice } from "./exposure-table";
 
 /** How each account has done: returns, where they came from, and gains and income by financial year. */
 export function PerformancePage() {
@@ -104,7 +104,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
       </Section>
       {(state.realisedGains.length > 0 || state.income.length > 0) && (
         <Section title="By financial year">
-          <YearTable state={state} />
+          <YearTable state={state} currency={account.baseCurrency} />
         </Section>
       )}
     </article>
@@ -112,7 +112,7 @@ async function AccountPerformance({ db, userId, account, today, named }: { db: P
 }
 
 function percent(value: Decimal): string {
-  return `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
+  return signedPercent(value, 2).replace("+", "");
 }
 
 function PerformanceSummary({
@@ -141,9 +141,9 @@ function PerformanceSummary({
   const r = outcome.result;
   const fall = r.risk?.maxDrawdown;
   const rows: [string, string][] = [
-    [`Value now (${currency})`, grouped(r.endValue, 2)],
-    [`Net money in (${currency})`, grouped(r.netFlows, 2)],
-    [`Gain incl. dividends (${currency})`, grouped(r.gain, 2)],
+    ["Value now", priceText(r.endValue, currency)],
+    ["Net money in", priceText(r.netFlows, currency)],
+    ["Gain incl. dividends", priceText(r.gain, currency)],
     ["Return so far", percent(r.timeWeighted)],
   ];
   const more: [string, string][] = [
@@ -225,12 +225,13 @@ function GrowthChart({ result, currency, today }: { result: PerformanceResult; c
   // Markets are shut at weekends, so those days only repeat Friday.
   const points = result.growth.filter((p, i) => i === 0 || i === last || (weekly ? weekday(p.date) === 5 : weekday(p.date) % 6 !== 0));
   if (points.length < 2) return null;
+  const hundred = priceText(toDecimal(100), currency, 0);
 
   const end = points.at(-1)!;
   const since = (id: string, label: string, from: number): ChartPeriod => {
     const start = points[from]!.value;
     const change = start.isZero() ? null : end.value.dividedBy(start).minus(1);
-    return { id, label, from, change: change ? signedPercent(change) : "–", tone: !change || change.isZero() ? undefined : change.isNegative() ? "down" : "up" };
+    return { id, label, from, change: change ? signedPercent(change, 2) : "–", tone: !change || change.isZero() ? undefined : change.isNegative() ? "down" : "up" };
   };
   const periods = PERIODS.flatMap(({ months, label }) => {
     const from = points.findLastIndex((p) => p.date <= addMonths(result.to, -months));
@@ -241,11 +242,10 @@ function GrowthChart({ result, currency, today }: { result: PerformanceResult; c
   periods.push(since("all", "So far", 0));
   return (
     <>
-      <p className="mb-3 text-sm text-muted">What 100 {currency} put in at the start would be worth</p>
+      <p className="mb-3 text-sm text-muted">What {hundred} put in at the start would be worth</p>
       <LineChart
-        label={`Growth of 100 ${currency}. Use the arrow keys to move along the line.`}
-        unit={currency}
-        points={points.map((p) => ({ day: shortDate(p.date, today), text: p.value.times(100).toFixed(2), plot: p.value.toNumber() }))}
+        label={`Growth of ${hundred}. Use the arrow keys to move along the line.`}
+        points={points.map((p) => ({ day: shortDate(p.date, today), text: priceText(p.value.times(100), currency), plot: p.value.toNumber() }))}
         periods={periods}
         start="all"
       />
@@ -253,17 +253,13 @@ function GrowthChart({ result, currency, today }: { result: PerformanceResult; c
   );
 }
 
-function signedPercent(value: Decimal): string {
-  const text = percent(value);
-  return value.isPositive() && !value.isZero() ? `+${text}` : text;
-}
-
 /** Dates inside a sentence from the calculations, written the way people say them. */
 function plainDates(text: string, today: PlainDate): string {
   return text.replace(/\d{4}-\d{2}-\d{2}/g, (d) => shortDate(d, today));
 }
 
-function YearTable({ state }: { state: AccountState }) {
+function YearTable({ state, currency }: { state: AccountState; currency: string }) {
+  const money = (value: Decimal) => priceText(value, currency);
   const years = summariseFinancialYears(state.realisedGains, state.income);
   return (
     <>
@@ -275,15 +271,15 @@ function YearTable({ state }: { state: AccountState }) {
           cells: [
             `FY${y.financialYear}`,
             <Fragment key="net">
-              {grouped(y.netCapitalGain, 2)}
-              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block font-sans text-xs text-muted">loss to carry forward {grouped(y.netCapitalLoss, 2)}</span>}
+              {money(y.netCapitalGain)}
+              {y.netCapitalLoss.isPositive() && !y.netCapitalLoss.isZero() && <span className="block font-sans text-xs text-muted">loss to carry forward {money(y.netCapitalLoss)}</span>}
             </Fragment>,
-            grouped(y.dividends, 2),
-            grouped(y.frankingCredits, 2),
-            grouped(y.discountableGains, 2),
-            grouped(y.otherGains, 2),
-            grouped(y.losses, 2),
-            grouped(y.interest, 2),
+            money(y.dividends),
+            money(y.frankingCredits),
+            money(y.discountableGains),
+            money(y.otherGains),
+            money(y.losses),
+            money(y.interest),
           ],
         }))}
       />

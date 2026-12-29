@@ -133,7 +133,7 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
             <th className="py-1.5 font-normal">Code</th>
             <th className="py-1.5 pl-3 text-right font-normal">Units</th>
             <th className="py-1.5 pl-3 text-right font-normal">Average cost</th>
-            <th className="py-1.5 pl-3 text-right font-normal">Cost ({currency})</th>
+            <th className="py-1.5 pl-3 text-right font-normal">Cost</th>
           </tr>
         </thead>
         <tbody>
@@ -146,7 +146,7 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
               </td>
               <td className={cell}>{grouped(h.quantity, h.quantity.isInteger() ? 0 : 4)}</td>
               <td className={cell}>{exactPriceText(h.costBase.dividedBy(h.quantity), currency)}</td>
-              <td className={cell}>{grouped(h.costBase, 2)}</td>
+              <td className={cell}>{priceText(h.costBase, currency)}</td>
             </tr>
           ))}
         </tbody>

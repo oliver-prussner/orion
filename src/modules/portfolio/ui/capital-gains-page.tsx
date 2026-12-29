@@ -93,7 +93,7 @@ function Gains({ title, currency, summary, ticker }: { title: string; currency: 
                       "No price yet."
                     ) : (
                       <>
-                        Today: <span className={p.unrealisedGain.isNegative() ? "text-negative" : "text-positive"}>{signedDollars(p.unrealisedGain)}</span>
+                        Today: <span className={signedDollars(p.unrealisedGain) === "$0" ? undefined : p.unrealisedGain.isNegative() ? "text-negative" : "text-positive"}>{signedDollars(p.unrealisedGain)}</span>
                       </>
                     )}
                   </p>

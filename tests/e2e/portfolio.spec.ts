@@ -19,14 +19,14 @@ test("add an account, import a contract note and a statement, see holdings", asy
   await account.getByLabel("File").setInputFiles({ name: "note.pdf", mimeType: "application/pdf", buffer: Buffer.from(buildPdf(syntheticNote({ confirmation: String(Date.now()) }))) });
   await account.getByRole("button", { name: "Preview" }).click();
   await expect(account.getByRole("status")).toHaveText("1 new trade to import.");
-  await expect(account.getByRole("table", { name: "Trades found in the file" })).toContainText("EXAMPLE MINERALS LTD");
+  await expect(account.getByRole("table", { name: "Trades found in the file" })).toContainText("Example Minerals Ltd");
   await account.getByRole("button", { name: "Confirm import" }).click();
   await expect(account.getByRole("status")).toHaveText("Imported 1 trade.");
 
   const holdings = account.getByRole("table", { name: "Holdings" });
   await expect(holdings).toContainText("XYZ");
   await expect(holdings).toContainText("120");
-  await expect(holdings).toContainText("1,000.00");
+  await expect(holdings).toContainText("$1,000.00");
 
   // No prices are stored in the test database: values and returns say so instead of guessing.
   await page.goto("/portfolio");
@@ -75,7 +75,7 @@ test("add an account, import a contract note and a statement, see holdings", asy
 
   // Choose a benchmark for beta and tracking error; an unknown code needs its name.
   const code = securityCode("H");
-  await returns.getByText("Choose an index fund").click();
+  await returns.getByText("Choose an index fund", { exact: true }).click();
   await returns.getByLabel("Benchmark code").fill(code);
   await returns.getByRole("button", { name: "Save benchmark" }).click();
   await expect(returns.getByText(/is not in Orion yet/)).toBeVisible();

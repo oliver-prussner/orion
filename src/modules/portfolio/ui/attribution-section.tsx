@@ -1,20 +1,19 @@
 import { Fragment, type ReactNode } from "react";
 import type { SecurityRow } from "@/core/db/repositories/securities";
-import type { Attribution, Decimal, PlainDate } from "@/core/finance";
+import { priceText, signedPercent, type Attribution, type Decimal, type PlainDate } from "@/core/finance";
 import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { SmallPrint } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { grouped } from "./exposure-table";
 
 function percent(value: Decimal | null): string {
-  return value === null ? "–" : `${value.times(100).toDecimalPlaces(2, 4).toFixed(2)}%`;
+  return value === null ? "–" : signedPercent(value, 2).replace("+", "");
 }
 
 function signed(value: Decimal): string {
   return value.isNegative() ? "text-negative" : "";
 }
 
-const money = (value: Decimal) => <span className={signed(value)}>{grouped(value, 2)}</span>;
+const amount = (value: Decimal, currency: string) => <span className={signed(value)}>{priceText(value, currency)}</span>;
 const share = (value: Decimal) => <span className={signed(value)}>{percent(value)}</span>;
 
 /**
@@ -47,10 +46,10 @@ export function AttributionSection({
           Gain, {shortDate(a.from, today)} to {shortDate(a.to, today)}
         </p>
         <p className="figure-lg mt-1 text-2xl leading-tight font-semibold">
-          {grouped(a.gain, 2)} <span className="unit">{currency}</span>
+          {priceText(a.gain, currency)}
         </p>
         <p className="mt-1 mb-3 text-sm text-muted">{percent(a.return)} on the average money invested, made of:</p>
-        <Parts parts={a} against={[]} />
+        <Parts unit={currency} parts={a} against={[]} />
       </div>
 
       <ul className="flex flex-col gap-1 text-sm">
@@ -71,26 +70,26 @@ export function AttributionSection({
             )}
           </li>
         ))}
-        {a.benchmarks.length === 0 && <li className="text-muted">Set a benchmark below to see stock selection against the market.</li>}
+        {a.benchmarks.length === 0 && <li className="text-muted">Choose an index fund below to see how your picks did against the market.</li>}
       </ul>
 
       <PhoneTable
         label="Return by holding"
-        columns={["Holding", `Gain (${currency})`, "Contribution", "Own return", "Share of money"]}
+        columns={["Holding", "Gain", "Contribution", "Own return", "Share of money"]}
         rows={a.holdings.map((h) => ({
           id: h.securityId,
-          cells: [name(h.securityId), money(h.gain), share(h.contribution), percent(h.ownReturn), percent(h.weight)],
-          detail: <Parts parts={h} against={compared.map((b) => [b.label, b.selectionByHolding.get(h.securityId)!])} />,
+          cells: [name(h.securityId), amount(h.gain, currency), share(h.contribution), percent(h.ownReturn), percent(h.weight)],
+          detail: <Parts unit={currency} parts={h} against={compared.map((b) => [b.label, b.selectionByHolding.get(h.securityId)!])} />,
         }))}
       />
 
       <PhoneTable
         label="Return by sector"
-        columns={["Sector", `Gain (${currency})`, "Contribution", "Share of money"]}
+        columns={["Sector", "Gain", "Contribution", "Share of money"]}
         rows={a.sectors.map((s) => ({
           id: s.sector,
-          cells: [s.sector, money(s.gain), share(s.contribution), percent(s.weight)],
-          detail: <Parts parts={s} against={compared.map((b) => [b.label, b.selectionBySector.get(s.sector)!])} />,
+          cells: [s.sector, amount(s.gain, currency), share(s.contribution), percent(s.weight)],
+          detail: <Parts unit={currency} parts={s} against={compared.map((b) => [b.label, b.selectionBySector.get(s.sector)!])} />,
         }))}
       />
 
@@ -98,19 +97,19 @@ export function AttributionSection({
         Tap a row to see what its gain is made of. Contribution is a holding&apos;s gain over the average money invested in all holdings, so contributions add up to the return above.
         Selection is the contribution less what the same money would have made in the benchmark; selections add up to the difference from the
         benchmark. Currency is what exchange-rate moves added to foreign holdings. A benchmark&apos;s dividends are put back into it once Orion has
-        read them; &ldquo;before dividends&rdquo; understates the market by roughly its dividend yield. Sectors come from Allocation; set any missing ones there.
+        read them; &ldquo;before dividends&rdquo; understates the market by roughly its dividend yield. Set any missing sector under Where your money sits.
       </SmallPrint>
     </div>
   );
 }
 
 /** What a gain is made of, shown under its row. */
-function Parts({ parts, against }: { parts: { price: Decimal; currency: Decimal; dividends: Decimal; fees: Decimal }; against: readonly (readonly [string, Decimal])[] }) {
+function Parts({ parts, against, unit }: { unit: string; parts: { price: Decimal; currency: Decimal; dividends: Decimal; fees: Decimal }; against: readonly (readonly [string, Decimal])[] }) {
   const rows: [string, ReactNode][] = [
-    ["Share price", money(parts.price)],
-    ["Currency", money(parts.currency)],
-    ["Dividends", money(parts.dividends)],
-    ["Brokerage and fees", money(parts.fees.isZero() ? parts.fees : parts.fees.negated())],
+    ["Share price", amount(parts.price, unit)],
+    ["Currency", amount(parts.currency, unit)],
+    ["Dividends", amount(parts.dividends, unit)],
+    ["Brokerage and fees", amount(parts.fees.isZero() ? parts.fees : parts.fees.negated(), unit)],
     ...against.map(([label, value]): [string, ReactNode] => [`Selection vs ${label}`, share(value)]),
   ];
   return (

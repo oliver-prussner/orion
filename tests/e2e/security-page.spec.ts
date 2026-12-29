@@ -43,7 +43,7 @@ test("security page shows key facts, price changes and a chart", async ({ page }
   const section = page.getByRole("region", { name: "Price", exact: true });
   await expect(section).toContainText("ASX");
   const chart = section.getByRole("slider", { name: new RegExp(`${code} daily closes`) });
-  await expect(chart).toHaveAttribute("aria-valuetext", /: 11\.00 AUD$/);
+  await expect(chart).toHaveAttribute("aria-valuetext", /: \$11\.00$/);
   await expect(section).toContainText("$8.00 to $12.00");
   // One month before the last close (about 31 days ago) the latest close is 8.00 (40 days ago): 11 / 8 - 1 = +37.5%.
   await expect(chart.locator("..")).toContainText("+37.5%");
@@ -52,9 +52,9 @@ test("security page shows key facts, price changes and a chart", async ({ page }
   await expect(section).not.toContainText("3 months");
   // One step back along the line: the close of 20 days ago. Leaving the chart goes back to the latest.
   await chart.press("ArrowLeft");
-  await expect(chart).toHaveAttribute("aria-valuetext", /: 12\.00 AUD$/);
+  await expect(chart).toHaveAttribute("aria-valuetext", /: \$12\.00$/);
   await chart.blur();
-  await expect(chart).toHaveAttribute("aria-valuetext", /: 11\.00 AUD$/);
+  await expect(chart).toHaveAttribute("aria-valuetext", /: \$11\.00$/);
 
   // WCAG A/AA (issue #107).
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
