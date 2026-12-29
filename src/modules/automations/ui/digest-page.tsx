@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
+import { readableSignal } from "@/core/research/signal-text";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { DIGEST_DAYS, automationsToday, loadDailyDigest, type DailyDigest, type DigestItem } from "@/core/automations";
 import { companyHref } from "@/lib/company-links";
@@ -105,7 +106,7 @@ function Group({ title, items }: { title: string; items: readonly DigestItem[] }
                 )
               }
             >
-              <p>{datesInWords(i.reason, automationsToday())}</p>
+              <p>{datesInWords(readableSignal(i.reason), automationsToday())}</p>
               <p className="text-sm text-muted">
                 {sydneyTime(new Date(i.raisedAt))}
                 {i.pushed && ", sent to your phone"}

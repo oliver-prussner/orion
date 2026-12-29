@@ -63,7 +63,6 @@ export interface TimelineItem {
 }
 
 const KIND_NAMES: Record<string, string> = {
-  insider_trade: "Insider trade",
   short_position: "Short position",
   macro_release: "Release",
   shared_link: "Shared link",
@@ -77,10 +76,10 @@ const VERDICT_WORDS: Record<string, string> = { checked: "checked and current", 
 const short = (text: string, max = 160) => (text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text);
 const dateOf = (d: Date) => d.toISOString().slice(0, 10);
 
-/** "Insider trade: Form 4: ...". Announcements and filings go by their headline alone, since the source beside it says what they are. A title that already opens with its kind is not given it twice. */
+/** Announcements, filings and insider trades go by their headline alone, since the source beside it says what they are. A title that already opens with its kind is not given it twice. */
 function eventTitle(e: OrionEvent): string {
   const title = readableTitle(e);
-  if (e.kind === "announcement" || e.kind === "filing" || e.source === "sec-mentions") return title;
+  if (e.kind === "announcement" || e.kind === "filing" || e.kind === "insider_trade" || e.source === "sec-mentions") return title;
   const kind = KIND_NAMES[e.kind] ?? "Event";
   return title.toLowerCase().startsWith(kind.toLowerCase()) ? title : `${kind}: ${title}`;
 }
@@ -352,5 +351,5 @@ function valuationTitle(r: TimelineRows["valuations"][number]): string {
   const base = toDecimal(r.baseValuePerShare);
   const previous = r.previousBase === null ? null : toDecimal(r.previousBase);
   const was = previous !== null && !previous.equals(base) ? `, was ${priceText(previous, r.currency)}` : "";
-  return `Valuation v${r.versionNumber}: ${priceText(base, r.currency)} a share (base case)${was}`;
+  return `Your valuation: ${priceText(base, r.currency)} a share (base case)${was}`;
 }

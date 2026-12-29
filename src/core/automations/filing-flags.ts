@@ -1,3 +1,4 @@
+import { readableTitle } from "@/core/events/routine";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import { addDays, compareDates, dateInTimeZone, type PlainDate } from "@/core/finance";
 import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
@@ -131,7 +132,7 @@ export function flaggedFilings(events: readonly Pick<OrionEvent, "id" | "kind" |
       if (seen.has(key)) continue;
       seen.add(key);
     }
-    out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, title: e.title, occurredOn: e.occurredOn, source: e.source, url: e.url });
+    out.push({ eventId: e.id, securityIds: e.securities.map((s) => s.id), flag, timing: quiet, title: readableTitle(e), occurredOn: e.occurredOn, source: e.source, url: e.url });
   }
   return out;
 }

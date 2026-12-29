@@ -121,7 +121,7 @@ describe("riskSignals", () => {
       ["filing_red_flag", "filing:e1:s1", "material", "AAA: auditor change"],
       ["quiet_release", "quiet:e2:s2", "notable", "BBB: news released at a weekend"],
     ]);
-    expect(out[0]!.reason).toContain("8-K: change of auditor (2027-02-05, released after the close on a Friday).");
+    expect(out[0]!.reason).toContain("8-K: change of auditor. Announced 2027-02-05, after the close on a Friday.");
     expect(out[0]!.evidence).toEqual([{ source: "SEC EDGAR", url: "https://www.sec.gov/x" }]);
     expect(out[1]!.reason).toContain("Source: ASX announcement.");
   });
@@ -133,7 +133,7 @@ describe("riskSignals", () => {
     });
     expect(out.map((a) => [a.signal, a.key, a.materiality, a.title])).toEqual([["linked_news", "linked:e9:s1", "notable", "AAA: material news at ASX:ZZZ"]]);
     expect(out[0]!.reason).toBe(
-      "ASX:ZZZ: Wins a large contract (2027-02-08). Your links say AAA competes with ASX:ZZZ, so this can matter for AAA too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ASX announcement.",
+      "ASX:ZZZ: Wins a large contract. Announced 2027-02-08. Your links say AAA competes with ASX:ZZZ, so this can matter for AAA too, before its own news shows it. Check whether it touches your reasons for owning it. Source: ASX announcement.",
     );
     expect(linkPhrase("AAA", "linked through Lithium", "ASX:ZZZ")).toBe("AAA and ASX:ZZZ are linked through Lithium");
   });

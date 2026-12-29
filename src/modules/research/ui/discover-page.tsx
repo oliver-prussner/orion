@@ -223,7 +223,7 @@ function FoundByOrion({
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <div className="flex flex-col gap-1.5 pb-2">
-                    <p>{readableSignal(s.summary)}</p>
+                    <p>{datesInWords(readableSignal(s.summary), today)}</p>
                     {check && !("missing" in check) && <p>{priceCheckLine(check)}</p>}
                     {lastFour && <p>{lastFour}</p>}
                     {newest && <p>{datesInWords(newest, today)}</p>}
