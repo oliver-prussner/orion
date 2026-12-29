@@ -35,8 +35,10 @@ export function Approval({
   undo,
   fields = {},
   other,
+  after,
 }: {
-  tag: string;
+  /** Left out where every card on the screen waits the same way. */
+  tag?: string;
   title: ReactNode;
   children?: ReactNode;
   /** The button, as a verb: "Approve". */
@@ -52,6 +54,8 @@ export function Approval({
   fields?: Readonly<Record<string, string | readonly string[]>>;
   /** A second, quieter choice beside the button, such as a link or a Discard form. */
   other?: ReactNode;
+  /** Below the buttons: detail that is not needed to decide, folded. */
+  after?: ReactNode;
 }) {
   const [result, send, sending] = useSafeAction(action, START);
   const [closed, setClosed] = useState(false);
@@ -89,7 +93,7 @@ export function Approval({
       <div className="folds" data-open={!closed || undefined}>
         <div ref={card}>
           <div className="flex flex-col items-start gap-2.5 p-4 text-[0.9375rem] *:max-w-full">
-            <Tag tone={done ? "plain" : "attention"}>{tag}</Tag>
+            {tag && <Tag tone={done ? "plain" : "attention"}>{tag}</Tag>}
             <h3 className="text-[1.0625rem] leading-snug font-semibold">{title}</h3>
             {children}
             <div className="mt-1 flex flex-wrap items-center gap-3">
@@ -109,6 +113,7 @@ export function Approval({
             <p role="status" className={result.status === "error" || undone.status === "error" ? "text-sm text-negative" : "sr-only"}>
               {done ? doneText : result.status === "error" ? result.message : undone.status === "error" ? undone.message : ""}
             </p>
+            {after}
           </div>
         </div>
       </div>

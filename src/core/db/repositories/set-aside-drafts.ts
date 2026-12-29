@@ -5,6 +5,9 @@ import { auditLog, setAsideDrafts } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/** Postgres: the table does not exist. */
+const UNDEFINED_TABLE = "42P01";
+
 /**
  * Drafts ollie dismissed on "Waiting for you" (D-143): the screen stops asking
  * about them, and nothing is deleted. Every query filters by `userId`; every
@@ -12,9 +15,18 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  */
 export function setAsideDraftsRepository(db: Database, userId: string) {
   return {
-    async ids(): Promise<Set<string>> {
-      const rows = await db.select({ id: setAsideDrafts.draftId }).from(setAsideDrafts).where(eq(setAsideDrafts.userId, userId));
-      return new Set(rows.map((r) => r.id));
+    /**
+     * Draft id to the company it is about. Null while this database has no such table:
+     * a screen can go live before migration 0076 is run on it, and must open without Dismiss.
+     */
+    async all(): Promise<Map<string, string> | null> {
+      try {
+        const rows = await db.select({ id: setAsideDrafts.draftId, securityId: setAsideDrafts.securityId }).from(setAsideDrafts).where(eq(setAsideDrafts.userId, userId));
+        return new Map(rows.map((r) => [r.id, r.securityId]));
+      } catch (error) {
+        if (error instanceof Error && [error, error.cause].some((e) => (e as { code?: unknown } | undefined)?.code === UNDEFINED_TABLE)) return null;
+        throw error;
+      }
     },
 
     /** Stops asking about these drafts of one company. Ones already set aside stay so. */

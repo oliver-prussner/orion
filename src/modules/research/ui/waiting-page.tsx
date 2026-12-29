@@ -3,24 +3,28 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import type { LinkDraft } from "@/core/db/repositories/link-drafts";
-import { pricesRepository } from "@/core/db/repositories/prices";
-import { dateInTimeZone, priceText } from "@/core/finance";
+import { bearCasesRepository, type BearCaseRow } from "@/core/db/repositories/bear-cases";
+import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
+import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
+import { dateInTimeZone, type PlainDate } from "@/core/finance";
 import { loadProposedScoresOf, type ProposedScores } from "@/core/research/proposed-scores";
 import { orderByOpportunity } from "@/core/research/unfollowed";
 import { byCompany, loadWaiting, waitingNames, waitingParts, type CompanyWaiting } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
+import { DismissButton, Dismissable } from "@/lib/ui/dismissable";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, PageTitle, Section, Unfolds } from "@/lib/ui/kit";
+import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { OpenTopic } from "@/lib/ui/open-topic";
+import { ResultForm } from "@/lib/ui/result-form";
 import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { NewsCheckNote } from "./news-checks";
-import { BEAR_WORDS, draftWorth, lastPrice, loadCases, ReadyCases, WorthPerShare } from "./ready-cases";
+import { BEAR_WORDS, draftWorth, KeyFacts, lastPrice, loadCases, ReadFirst, ReadyCases, savedWorth, WorthPerShare } from "./ready-cases";
 import { ScoreDraftsWaiting } from "./score-drafts-waiting";
 import { AccountsToCheck, AccountsWaiting, checkDraft } from "./statements-waiting";
 import { ThesisDraftsWaiting } from "./thesis-drafts";
-import { acceptLinksAction, acceptWorkAction } from "./waiting-actions";
+import { acceptLinksAction, acceptWorkAction, askAgainAction, bringBackWorkAction, dismissWorkAction } from "./waiting-actions";
 
 /** The one place for everything Claude prepared that counts only once ollie says yes. */
 export function WaitingPage() {
@@ -36,9 +40,6 @@ export function WaitingPage() {
   );
 }
 
-/** Up to this many companies each show in full; more fold to a row each. */
-const WORK_OPEN = 3;
-
 const LINK = "inline-flex min-h-11 items-center underline";
 
 async function Content() {
@@ -49,7 +50,7 @@ async function Content() {
   const now = new Date();
   const today = dateInTimeZone(now, "Australia/Sydney");
   const waiting = await loadWaiting(db, user.id, now);
-  if (waitingParts(waiting).length === 0) {
+  if (waitingParts(waiting).length === 0 && waiting.dismissed.length === 0) {
     return (
       <div className="mt-6">
         <Empty
@@ -64,14 +65,19 @@ async function Content() {
       </div>
     );
   }
-  const [names, closes, proposed, cases] = await Promise.all([
+  const workIds = waiting.work.map((w) => w.securityId);
+  const [names, closes, proposed, cases, caseScores, savedValues, savedBears] = await Promise.all([
     waitingNames(db, waiting),
     pricesRepository(db).latestCloses([...waiting.work, ...waiting.scores].map((w) => w.securityId), today),
     loadProposedScoresOf(db, user.id, [...new Set(waiting.scores.map((s) => s.securityId))], today, { scoreDrafts: waiting.scores }),
     loadCases(db, user.id, waiting.cases, now),
+    loadProposedScoresOf(db, user.id, waiting.cases.map((c) => c.securityId), today),
+    valuationsRepository(db, user.id).latestIntrinsicValues(workIds),
+    bearCasesRepository(db, user.id).latestPublishedOf(workIds),
   ]);
   const codes = new Map([...names].map(([id, n]) => [id, n.code]));
   const code = (id: string) => codes.get(id) ?? "Unknown security";
+  const nameOf = (id: string) => names.get(id)?.name ?? code(id);
   const chance = (id: string) => proposed.get(id)?.opportunity?.total ?? null;
   const byChance = <T extends { readonly securityId: string }>(items: readonly T[]) => orderByOpportunity([...items].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId))), (x) => chance(x.securityId));
   const rest = byCompany(waiting, codes, new Set(waiting.statements.filter((s) => checkDraft(s.body).file).map((s) => s.id)));
@@ -79,41 +85,25 @@ async function Content() {
   return (
     <div className="mt-6 flex flex-col gap-8">
       <OpenTopic />
-      {cases.length > 0 && <ReadyCases cases={cases} />}
+      {cases.length > 0 && <ReadyCases cases={cases} scores={caseScores} canDismiss={waiting.canDismiss} />}
       {work.length > 0 && (
         <Section title="Company by company" id="company-work">
-          {work.length > WORK_OPEN && <p className="mb-2.5 text-sm text-muted">Best score first. Open a company to read what Claude prepared and accept all of it with one press.</p>}
+          <p className="mb-2.5 text-sm text-muted">Best score first.{waiting.canDismiss && " Dismiss keeps the drafts on the company's page and stops asking."}</p>
           <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2" aria-labelledby="company-work">
-            {work.map((w) => {
-              const close = closes.get(w.securityId);
-              const total = chance(w.securityId);
-              return (
-                <li key={w.securityId}>
-                  <details className="group/topic card" open={work.length <= WORK_OPEN}>
-                    <summary className="flex min-h-11 items-center gap-3 px-4 py-3 text-[0.9375rem] leading-snug">
-                      <span className="min-w-0 flex-1">
-                        <h3 id={`company-${w.securityId}`} className="scroll-mt-6 font-semibold">
-                          {names.get(w.securityId)?.name ?? code(w.securityId)}
-                        </h3>
-                        <span className="mt-0.5 block text-[0.84375rem] text-muted">
-                          {w.valuation ? `Likely worth ${draftWorth(w.valuation.inputs).base}${close ? `, price ${priceText(close.close, close.currency)}` : ""}` : code(w.securityId)}
-                        </span>
-                      </span>
-                      {total && (
-                        <span className="shrink-0 text-right">
-                          <span className="figure block font-semibold">{total.toFixed(0)}</span>
-                          <span className="mt-0.5 block text-[0.84375rem] text-muted">Draft score</span>
-                        </span>
-                      )}
-                      <Unfolds />
-                    </summary>
-                    <div className="border-t border-border *:border-0 *:bg-transparent">
-                      <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(close, today)} scores={proposed.get(w.securityId)} />
-                    </div>
-                  </details>
-                </li>
-              );
-            })}
+            {work.map((w) => (
+              <li key={w.securityId} id={`company-${w.securityId}`} className="scroll-mt-4">
+                <Work
+                  work={w}
+                  canDismiss={waiting.canDismiss}
+                  code={code(w.securityId)}
+                  name={nameOf(w.securityId)}
+                  close={closes.get(w.securityId)}
+                  today={today}
+                  scores={proposed.get(w.securityId)}
+                  accepted={{ value: savedValues.get(w.securityId), verdict: savedBears.get(w.securityId)?.verdict }}
+                />
+              </li>
+            ))}
           </ul>
         </Section>
       )}
@@ -156,85 +146,147 @@ async function Content() {
           </ul>
         </Section>
       )}
+      {waiting.dismissed.length > 0 && (
+        <Section title="Dismissed" id="dismissed">
+          <p className="mb-2.5 text-sm text-muted">Still on each company&apos;s page. A newer draft is asked about as usual.</p>
+          <Folded
+            label="Dismissed"
+            shown={5}
+            items={[...waiting.dismissed]
+              .sort((a, b) => nameOf(a.securityId).localeCompare(nameOf(b.securityId)))
+              .map((d) => (
+                <li key={d.securityId} id={`company-${d.securityId}`} className="flex scroll-mt-4 flex-wrap items-center gap-x-4 py-1.5">
+                  <Link href={companyHref(d.securityId)} className="tap min-w-0 flex-1 font-semibold">
+                    {nameOf(d.securityId)}
+                  </Link>
+                  <ResultForm action={askAgainAction} button="Ask me again" label={`Ask me again: ${nameOf(d.securityId)}`} className="text-sm">
+                    <input type="hidden" name="securityId" value={d.securityId} />
+                    {d.draftIds.map((id) => (
+                      <input key={id} type="hidden" name="draftId" value={id} />
+                    ))}
+                  </ResultForm>
+                </li>
+              ))}
+          />
+        </Section>
+      )}
     </div>
   );
 }
 
-/** Everything waiting for one company, accepted together with one press (D-131). A newer report shows, and is saved with, what changed since the one ollie accepted (D-125). */
-function Work({ work: { securityId, statements, report, valuation, bearCase, quality, opportunity }, code, name, price, scores }: { work: CompanyWaiting; code: string; name: string; price: string | null; scores: ProposedScores | undefined }) {
+/**
+ * Everything waiting for one company, accepted or dismissed together with one press
+ * (D-131, D-143). What a decision needs is in sight; the rest is behind "Read it
+ * first". A newer report shows, and is saved with, what changed since the one ollie
+ * accepted (D-125). `accepted` fills in for a value or case against that is not waiting.
+ */
+function Work({
+  work: { securityId, statements, report, valuation, bearCase, quality, opportunity },
+  code,
+  name,
+  close,
+  today,
+  scores,
+  accepted,
+  canDismiss,
+}: {
+  work: CompanyWaiting;
+  code: string;
+  name: string;
+  close: StoredClose | undefined;
+  today: PlainDate;
+  scores: ProposedScores | undefined;
+  canDismiss: boolean;
+  accepted: { value: LatestIntrinsicValue | undefined; verdict: BearCaseRow["verdict"] | undefined };
+}) {
   const scored = [opportunity, quality].filter((s) => s !== null);
-  const n = statements.length + [report, valuation, bearCase].filter(Boolean).length + scored.length;
   const parts = [statements.length > 0 && "accounts", report && (report.first ? "report" : "newer report"), valuation && "valuation", bearCase && "case against it", scored.length > 0 && (scored.length === 1 ? "score" : `${scored.length} scores`)].filter((p) => typeof p === "string");
   const what = new Intl.ListFormat("en-GB").format(parts);
-  return (
+  const draftIds = [...statements, report && { id: report.versionId }, valuation, bearCase, ...scored].flatMap((d) => (d ? [d.id] : []));
+  const n = draftIds.length;
+  const worth = valuation ? draftWorth(valuation.inputs) : accepted.value ? savedWorth(accepted.value) : null;
+  const card = (
     <Approval
-      tag="Decide"
-      title={what.charAt(0).toUpperCase() + what.slice(1)}
-      label={n === 1 ? "Accept as mine" : `Accept ${n === 2 ? "both" : `all ${n}`} as mine`}
+      title={name}
+      label={n === 1 ? "Accept" : `Accept ${n === 2 ? "both" : `all ${n}`}`}
       doneLabel="Accepted"
       doneText={`${name}: ${what} accepted.`}
       action={acceptWorkAction}
       fields={{ securityId, statements: statements.map((s) => s.id), ...(quality && { qualityScore: quality.id }), ...(opportunity && { opportunityScore: opportunity.id }), ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
-    >
-      <p className="text-[0.84375rem] text-muted">{code}</p>
-      {valuation && (
-        <div className="w-full">
-          <WorthPerShare value={draftWorth(valuation.inputs)} price={price} />
-        </div>
-      )}
-      {report && <p className="leading-relaxed">{report.summary}</p>}
-      {report?.changes && !report.summary.includes(report.changes) && (
-        <details className="w-full">
-          <summary className="flex min-h-11 items-center font-semibold">What changed since the report you accepted</summary>
-          <p className="leading-relaxed whitespace-pre-line">{report.changes}</p>
-        </details>
-      )}
-      {bearCase && (
-        <details className="w-full" open={n === 1}>
-          <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</summary>
-          <p className="leading-relaxed">{bearCase.summary}</p>
-        </details>
-      )}
-      {scored.length > 0 && (
-        <dl aria-label="Draft scores" className="w-full divide-y divide-border border-y border-border">
-          {scored.map(({ kind }) => (
-            <div key={kind} className="flex items-baseline justify-between gap-4 py-2.5">
-              <dt>{kind === "quality" ? "How good the business is" : "Whether now is a good time to buy"}</dt>
-              <dd className="shrink-0 font-semibold">{scores?.[kind]?.total ? <span className="figure">{scores[kind].total.toFixed(0)} of 100</span> : "Too little evidence"}</dd>
+      other={<DismissButton label={`Dismiss ${name}`} />}
+      after={
+        <ReadFirst>
+          {valuation && (
+            <div className="w-full">
+              <WorthPerShare value={draftWorth(valuation.inputs)} price={lastPrice(close, today)} />
             </div>
+          )}
+          {report && <p className="leading-relaxed">{report.summary}</p>}
+          {report?.changes && !report.summary.includes(report.changes) && (
+            <details className="w-full">
+              <summary className="flex min-h-11 items-center font-semibold">What changed since the report you accepted</summary>
+              <p className="leading-relaxed whitespace-pre-line">{report.changes}</p>
+            </details>
+          )}
+          {bearCase && (
+            <div>
+              <h4 className="font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</h4>
+              <p className="mt-1 leading-relaxed">{bearCase.summary}</p>
+            </div>
+          )}
+          {scored.length > 0 && (
+            <dl aria-label="Draft scores" className="w-full divide-y divide-border border-y border-border">
+              {scored.map(({ kind }) => (
+                <div key={kind} className="flex items-baseline justify-between gap-4 py-2.5">
+                  <dt>{kind === "quality" ? "How good the business is" : "Whether now is a good time to buy"}</dt>
+                  <dd className="shrink-0 font-semibold">{scores?.[kind]?.total ? <span className="figure">{scores[kind].total.toFixed(0)} of 100</span> : "Too little evidence"}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {scored.length > 0 && report && !report.first && <p className="text-[0.84375rem] text-muted">Worked out without the newer report, so accepting it can move them a little.</p>}
+          {statements.map((s) => (
+            <details key={s.id} className="w-full">
+              <summary className="flex min-h-11 items-center font-semibold">Accounts copied from its report ({s.periods.join(", ")})</summary>
+              <AccountsToCheck draft={s} file={checkDraft(s.body).file!} folded={false} />
+            </details>
           ))}
-        </dl>
-      )}
-      {scored.length > 0 && report && !report.first && <p className="text-[0.84375rem] text-muted">Worked out without the newer report, so accepting it can move them a little.</p>}
-      {statements.map((s) => (
-        <details key={s.id} className="w-full">
-          <summary className="flex min-h-11 items-center font-semibold">Accounts copied from its report ({s.periods.join(", ")})</summary>
-          <AccountsToCheck draft={s} file={checkDraft(s.body).file!} folded={false} />
-        </details>
-      ))}
-      <p className="flex flex-wrap gap-x-5 font-medium">
-        {report && (
-          <Link href={`/research/${report.versionId}`} className={LINK}>
-            Report
-          </Link>
-        )}
-        {valuation && (
-          <Link href={`/valuation?security=${securityId}&draft=${valuation.id}`} className={LINK}>
-            Valuation
-          </Link>
-        )}
-        {bearCase && (
-          <Link href={`/research/bear-case/${bearCase.id}`} className={LINK}>
-            Case against
-          </Link>
-        )}
-        {scored.length > 0 && (
-          <Link href={companyHref(securityId, "scores")} className={LINK}>
-            Scores and reasons
-          </Link>
-        )}
+          <p className="flex flex-wrap gap-x-5 font-medium">
+            {report && (
+              <Link href={`/research/${report.versionId}`} className={LINK}>
+                Report
+              </Link>
+            )}
+            {valuation && (
+              <Link href={`/valuation?security=${securityId}&draft=${valuation.id}`} className={LINK}>
+                Valuation
+              </Link>
+            )}
+            {bearCase && (
+              <Link href={`/research/bear-case/${bearCase.id}`} className={LINK}>
+                Case against
+              </Link>
+            )}
+            {scored.length > 0 && (
+              <Link href={companyHref(securityId, "scores")} className={LINK}>
+                Scores and reasons
+              </Link>
+            )}
+          </p>
+        </ReadFirst>
+      }
+    >
+      <p className="-mt-2 text-[0.84375rem] text-muted">
+        {code} · {parts.join(", ").replace("case against it", "case against")}
       </p>
+      <KeyFacts value={worth} close={close} verdict={bearCase?.verdict ?? accepted.verdict ?? null} score={scores?.opportunity?.total ?? null} />
     </Approval>
+  );
+  if (!canDismiss) return card;
+  return (
+    <Dismissable doneText={`${name} dismissed.`} action={dismissWorkAction} undo={bringBackWorkAction} fields={{ securityId, draftId: draftIds }}>
+      {card}
+    </Dismissable>
   );
 }
 
