@@ -65,7 +65,7 @@ function Digest({ d }: { d: DailyDigest }) {
           >
             <List label="Research that may be out of date">
               {d.needsReResearch.map((s) => (
-                <LinkRow key={s.securityId} href={companyHref(s.securityId)} title={s.code} detail={`${datesInWords(s.reason, automationsToday())}.`} />
+                <LinkRow key={s.securityId} href={companyHref(s.securityId)} title={s.code} detail={`${s.reason.charAt(0).toUpperCase()}${datesInWords(s.reason, automationsToday()).slice(1)}.`} />
               ))}
             </List>
           </Section>

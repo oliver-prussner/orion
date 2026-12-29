@@ -56,7 +56,7 @@ export function Section({ title, id, action, children }: { title: string; id?: s
         <h2 id={headingId} className="scroll-mt-4 text-lg font-semibold">
           {title}
         </h2>
-        {action && <div className="text-sm">{action}</div>}
+        {action && <div className="shrink-0 text-sm">{action}</div>}
       </div>
       {children}
     </section>
