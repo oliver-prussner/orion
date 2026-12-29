@@ -92,6 +92,8 @@ export function quarterTrends(periods: readonly ReportedPeriod[]): QuarterTrend[
 
 /** Sales growth must change by this much from one quarter to the next (5 points)... */
 export const QUARTER_GROWTH_POINTS = toDecimal("0.05");
+/** ...and by this share of the growth before it: from 60% to 54% is not a turn, from 20% to 14% is... */
+export const QUARTER_GROWTH_SHARE = toDecimal("0.25");
 /** ...and the operating margin by this much on a year earlier (3 points). */
 export const QUARTER_MARGIN_POINTS = toDecimal("0.03");
 /** A turn up also needs sales growing at least this fast. */
@@ -117,7 +119,8 @@ export function quarterTurn(trends: readonly QuarterTrend[], day: PlainDate): Qu
   if (latest.periodEnd > day || addDays(latest.periodEnd, QUARTER_FRESH_DAYS) < day) return null;
   if (!latest.revenueGrowth || !previous.revenueGrowth || !latest.marginChange) return null;
   const change = latest.revenueGrowth.minus(previous.revenueGrowth);
-  if (change.gte(QUARTER_GROWTH_POINTS) && latest.revenueGrowth.gte(QUARTER_MIN_GROWTH) && latest.marginChange.gte(QUARTER_MARGIN_POINTS)) return { direction: "up", latest, previous };
-  if (change.lte(QUARTER_GROWTH_POINTS.neg()) && latest.marginChange.lte(QUARTER_MARGIN_POINTS.neg())) return { direction: "down", latest, previous };
+  if (change.abs().lt(QUARTER_GROWTH_POINTS) || change.abs().lt(previous.revenueGrowth.abs().times(QUARTER_GROWTH_SHARE))) return null;
+  if (change.gt(0) && latest.revenueGrowth.gte(QUARTER_MIN_GROWTH) && latest.marginChange.gte(QUARTER_MARGIN_POINTS)) return { direction: "up", latest, previous };
+  if (change.lt(0) && latest.marginChange.lte(QUARTER_MARGIN_POINTS.neg())) return { direction: "down", latest, previous };
   return null;
 }

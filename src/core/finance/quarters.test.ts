@@ -62,6 +62,13 @@ describe("quarterTrends and quarterTurn", () => {
     expect(quarterTurn(with2026(["90", "9"], ["105", "15"]), day)).toBeNull();
   });
 
+  it("ignores a change that is small beside fast growth", () => {
+    const day = d("2026-08-15");
+    // 60% to 54% is a tenth of the growth; 60% to 45% is a quarter of it.
+    expect(quarterTurn(with2026(["160", "16"], ["154", "7.7"]), day)).toBeNull();
+    expect(quarterTurn(with2026(["160", "16"], ["145", "7.25"]), day)).toMatchObject({ direction: "down" });
+  });
+
   it("says nothing about an old quarter or one with a gap before it", () => {
     const turned = with2026(["110", "11"], ["120", "18"]);
     expect(quarterTurn(turned, d("2026-10-08"))).not.toBeNull();
