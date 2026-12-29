@@ -10,7 +10,7 @@ import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { longDate, shortDate } from "@/lib/ui/dates";
 import { Empty, Halves, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { loadWaitFor } from "@/core/research/pick-price";

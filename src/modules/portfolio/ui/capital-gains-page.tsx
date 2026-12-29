@@ -7,7 +7,7 @@ import { loadCapitalGains } from "@/core/portfolio";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, PageTitle, Section } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { gainsYears } from "../services/gains-view";
 import { grouped, Notice } from "./exposure-table";
 import { GainsYears } from "./gains-years";

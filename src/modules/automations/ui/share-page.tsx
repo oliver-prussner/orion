@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { Suspense } from "react";
 import { automationsToday } from "@/core/automations";
 import { PageTitle } from "@/lib/ui/kit";
-import { LoadingRows } from "@/lib/ui/states";
+import { LoadingRows } from "@/lib/ui/loading-screen";
 import { sharePrefill } from "../services/share-form";
 import { ShareForm } from "./share-form";
 

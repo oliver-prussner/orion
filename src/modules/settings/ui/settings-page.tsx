@@ -4,7 +4,7 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import { usersRepository, type UserRow } from "@/core/db/repositories/users";
 import { databaseConfigured } from "@/core/db/server";
 import { Empty, LinkRow, List, PageTitle, Row, Section, TabBar } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { settingsModule } from "../index";
 import { currencyOptions, timeZoneOptions } from "../services/preferences";
 import { DataSourcesSection } from "./data-sources-section";

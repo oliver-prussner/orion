@@ -10,7 +10,7 @@ import { datesInWords, shortDate } from "@/lib/ui/dates";
 import { Disclosure } from "@/lib/ui/disclosure";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Halves, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { grouped, percent, tone } from "./format";
 import { PicksTrackRecord } from "./picks-track-record";
 import { WaitForLine } from "./wait-for-line";

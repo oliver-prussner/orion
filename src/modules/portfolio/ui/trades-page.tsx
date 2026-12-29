@@ -10,7 +10,7 @@ import type { PortfolioDatabase } from "@/core/portfolio";
 import { fullDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, PageTitle } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { stateOf, type AccountState } from "../services/account-state";
 import { AccountForm } from "./account-form";
 import { deleteTransactionAction } from "./actions";

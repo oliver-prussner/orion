@@ -8,7 +8,7 @@ import { orionExchange } from "@/core/research/universe";
 import { shortDate, savedDay } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { loadMarketScan, MARKET_SCAN_DEFINITIONS, type MarketScanRow } from "../services/market-scan";
 import { spotFromMarketScanAction } from "./market-scan-actions";
 import { all, readCriteria, RuleHead, ScreenForm, type Params } from "./screen-form";

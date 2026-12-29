@@ -7,7 +7,7 @@ import { companyHref } from "@/lib/company-links";
 import { datesInWords } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
 import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { sydneyTime } from "../services/describe";
 import { alertDoneAction, alertNotDoneAction } from "./actions";
 

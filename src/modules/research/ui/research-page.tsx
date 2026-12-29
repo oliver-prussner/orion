@@ -23,7 +23,7 @@ import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/s
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { saveAllScoreDraftsAction } from "./score-actions";
 import { newsChecksRepository, type NewsCheck } from "@/core/db/repositories/news-checks";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { NewsCheckNote } from "./news-checks";
 import { SavedTheses, ThesisDraftsWaiting } from "./thesis-drafts";
 

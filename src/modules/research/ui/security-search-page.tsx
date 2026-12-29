@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { addSecurityAction } from "./search-actions";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);

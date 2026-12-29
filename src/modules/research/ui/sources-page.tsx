@@ -5,7 +5,7 @@ import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { MIN_FOR_RATE, sourceTrackRecord, type PublisherRecord } from "@/core/research/source-track-record";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { percent } from "../services/predictions";
 
 /** Source track record (spec §18): which publishers and commentators proved right. */
