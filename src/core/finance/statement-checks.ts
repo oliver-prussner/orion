@@ -18,6 +18,8 @@ export interface CheckedLine {
 export interface CheckedStatement {
   readonly type: StandardStatement;
   readonly fiscalPeriod: string;
+  /** Whole currency units (or shares) per 1 in the lines. */
+  readonly unit?: Decimal;
   readonly lines: readonly CheckedLine[];
 }
 
@@ -28,6 +30,9 @@ export interface StatementCheckResult {
 
 /** Above this share of total assets, an unbalanced balance sheet is an error rather than a warning. */
 export const BALANCE_TOLERANCE = toDecimal("0.10");
+
+/** No company Orion follows is near this many shares, so more means whole shares were typed into a file in thousands or millions. */
+export const MAX_SHARES = toDecimal("100000000000");
 
 const STATEMENT_NAMES: Record<StandardStatement, string> = {
   income: "income statement",
@@ -104,6 +109,10 @@ export function checkStatement(statement: CheckedStatement): StatementCheckResul
     }
     notNegative("cost_of_revenue", "cost of revenue");
     notNegative("diluted_shares", "diluted shares");
+    const shares = get("diluted_shares");
+    if (shares && statement.unit?.greaterThan(1) && shares.times(statement.unit).greaterThan(MAX_SHARES)) {
+      errors.push(`${where}: diluted shares (${shares.toString()}) are not in the file's unit; write them in the same unit as the money lines.`);
+    }
   }
 
   if (statement.type === "cash_flow") {
