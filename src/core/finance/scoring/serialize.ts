@@ -1,6 +1,7 @@
-import type { Decimal } from "../decimal";
+import { plainDate } from "../dates";
+import { toDecimal, type Decimal } from "../decimal";
 import type { OpportunityVerdict } from "./opportunity";
-import type { ScoreInputs, ScoreResult, SubFactorInput } from "./types";
+import { RUBRIC_SCORES, type ScoreInputs, type ScoreResult, type SubFactorInput } from "./types";
 
 /**
  * JSON-safe copies of score results for storage (score_runs, D-041). Decimals become
@@ -50,6 +51,15 @@ export function storeInputs(inputs: ScoreInputs): Record<string, StoredInput> {
   const out: Record<string, StoredInput> = {};
   for (const [key, input] of Object.entries(inputs)) if (input) out[key] = storeInput(input);
   return out;
+}
+
+/** A stored input as the score engine reads it, keeping its original evidence date. */
+export function restoreInput(stored: StoredInput): SubFactorInput {
+  const evidence = { ...(stored.period === null ? {} : { period: stored.period }), asOf: plainDate(stored.asOf.slice(0, 10)), category: stored.category, source: stored.source };
+  if (stored.kind === "metric") return { kind: "metric", value: toDecimal(stored.value), evidence };
+  const score = RUBRIC_SCORES.find((r) => r === stored.score);
+  if (score === undefined) throw new Error(`Stored judgement has an unknown level: ${stored.score}`);
+  return { kind: "rubric", score, reason: stored.reason, evidence };
 }
 
 export function storePillars(result: ScoreResult): StoredPillar[] {
