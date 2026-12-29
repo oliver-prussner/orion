@@ -5,9 +5,9 @@ import { requireUserDb } from "@/core/auth/require-user-db";
 import type { LinkDraft } from "@/core/db/repositories/link-drafts";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { dateInTimeZone, priceText } from "@/core/finance";
-import { loadProposedScoresOf } from "@/core/research/proposed-scores";
+import { loadProposedScoresOf, type ProposedScores } from "@/core/research/proposed-scores";
 import { orderByOpportunity } from "@/core/research/unfollowed";
-import { loadWaiting, waitingNames, waitingParts, type CompanyWork } from "@/core/research/waiting";
+import { byCompany, loadWaiting, waitingNames, waitingParts, type CompanyWaiting } from "@/core/research/waiting";
 import { companyHref } from "@/lib/company-links";
 import { Approval } from "@/lib/ui/approval";
 import { Folded } from "@/lib/ui/folded";
@@ -18,7 +18,7 @@ import { ClaimChecksWaiting } from "./claim-checks-waiting";
 import { NewsCheckNote } from "./news-checks";
 import { BEAR_WORDS, draftWorth, lastPrice, loadCases, ReadyCases, WorthPerShare } from "./ready-cases";
 import { ScoreDraftsWaiting } from "./score-drafts-waiting";
-import { AccountsWaiting } from "./statements-waiting";
+import { AccountsToCheck, AccountsWaiting, checkDraft } from "./statements-waiting";
 import { ThesisDraftsWaiting } from "./thesis-drafts";
 import { acceptLinksAction, acceptWorkAction } from "./waiting-actions";
 
@@ -66,7 +66,7 @@ async function Content() {
   }
   const [names, closes, proposed, cases] = await Promise.all([
     waitingNames(db, waiting),
-    pricesRepository(db).latestCloses(waiting.work.map((w) => w.securityId), today),
+    pricesRepository(db).latestCloses([...waiting.work, ...waiting.scores].map((w) => w.securityId), today),
     loadProposedScoresOf(db, user.id, [...new Set(waiting.scores.map((s) => s.securityId))], today, { scoreDrafts: waiting.scores }),
     loadCases(db, user.id, waiting.cases, now),
   ]);
@@ -74,19 +74,15 @@ async function Content() {
   const code = (id: string) => codes.get(id) ?? "Unknown security";
   const chance = (id: string) => proposed.get(id)?.opportunity?.total ?? null;
   const byChance = <T extends { readonly securityId: string }>(items: readonly T[]) => orderByOpportunity([...items].sort((a, b) => code(a.securityId).localeCompare(code(b.securityId))), (x) => chance(x.securityId));
-  const work = byChance(waiting.work);
+  const rest = byCompany(waiting, codes, new Set(waiting.statements.filter((s) => checkDraft(s.body).file).map((s) => s.id)));
+  const work = byChance(rest.companies);
   return (
     <div className="mt-6 flex flex-col gap-8">
       <OpenTopic />
       {cases.length > 0 && <ReadyCases cases={cases} />}
-      {waiting.statements.length > 0 && (
-        <Section title="Company accounts" id="accounts">
-          <AccountsWaiting drafts={waiting.statements} folded />
-        </Section>
-      )}
       {work.length > 0 && (
-        <Section title="Research and valuations" id="company-work">
-          {work.length > WORK_OPEN && <p className="mb-2.5 text-sm text-muted">Best score first. Open a company to read it and accept it.</p>}
+        <Section title="Company by company" id="company-work">
+          {work.length > WORK_OPEN && <p className="mb-2.5 text-sm text-muted">Best score first. Open a company to read what Claude prepared and accept all of it with one press.</p>}
           <ul className="grid grid-cols-1 items-start gap-3 lg:grid-cols-2" aria-labelledby="company-work">
             {work.map((w) => {
               const close = closes.get(w.securityId);
@@ -112,7 +108,7 @@ async function Content() {
                       <Unfolds />
                     </summary>
                     <div className="border-t border-border *:border-0 *:bg-transparent">
-                      <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(close, today)} />
+                      <Work work={w} code={code(w.securityId)} name={names.get(w.securityId)?.name ?? code(w.securityId)} price={lastPrice(close, today)} scores={proposed.get(w.securityId)} />
                     </div>
                   </details>
                 </li>
@@ -121,14 +117,19 @@ async function Content() {
           </ul>
         </Section>
       )}
+      {rest.statements.length > 0 && (
+        <Section title="Company accounts" id="accounts">
+          <AccountsWaiting drafts={rest.statements} folded />
+        </Section>
+      )}
       {waiting.theses.length > 0 && (
         <Section title="Your reasons for owning">
           <ThesisDraftsWaiting drafts={waiting.theses} labels={codes} />
         </Section>
       )}
-      {waiting.scores.length > 0 && (
+      {rest.scores.length > 0 && (
         <Section title="Scores">
-          <ScoreDraftsWaiting drafts={byChance(waiting.scores)} names={names} proposed={proposed} />
+          <ScoreDraftsWaiting drafts={byChance(rest.scores)} names={names} proposed={proposed} />
         </Section>
       )}
       {waiting.claims.length > 0 && (
@@ -159,19 +160,21 @@ async function Content() {
   );
 }
 
-/** One company's report, valuation and case against, accepted together with one press. A newer report shows, and is saved with, what changed since the one ollie accepted (D-125). */
-function Work({ work: { securityId, report, valuation, bearCase }, code, name, price }: { work: CompanyWork; code: string; name: string; price: string | null }) {
-  const parts = [report && (report.first ? "report" : "newer report"), valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
+/** Everything waiting for one company, accepted together with one press (D-131). A newer report shows, and is saved with, what changed since the one ollie accepted (D-125). */
+function Work({ work: { securityId, statements, report, valuation, bearCase, quality, opportunity }, code, name, price, scores }: { work: CompanyWaiting; code: string; name: string; price: string | null; scores: ProposedScores | undefined }) {
+  const scored = [opportunity, quality].filter((s) => s !== null);
+  const n = statements.length + [report, valuation, bearCase].filter(Boolean).length + scored.length;
+  const parts = [statements.length > 0 && "accounts", report && (report.first ? "report" : "newer report"), valuation && "valuation", bearCase && "case against it", scored.length > 0 && (scored.length === 1 ? "score" : `${scored.length} scores`)].filter((p) => typeof p === "string");
   const what = new Intl.ListFormat("en-GB").format(parts);
   return (
     <Approval
       tag="Decide"
       title={what.charAt(0).toUpperCase() + what.slice(1)}
-      label={parts.length === 1 ? "Accept as mine" : `Accept ${parts.length === 2 ? "both" : `all ${parts.length}`} as mine`}
+      label={n === 1 ? "Accept as mine" : `Accept ${n === 2 ? "both" : `all ${n}`} as mine`}
       doneLabel="Accepted"
       doneText={`${name}: ${what} accepted.`}
       action={acceptWorkAction}
-      fields={{ securityId, ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
+      fields={{ securityId, statements: statements.map((s) => s.id), ...(quality && { qualityScore: quality.id }), ...(opportunity && { opportunityScore: opportunity.id }), ...(report && { research: report.versionId }), ...(valuation && { valuation: valuation.id }), ...(bearCase && { bearCase: bearCase.id }) }}
     >
       <p className="text-[0.84375rem] text-muted">{code}</p>
       {valuation && (
@@ -187,11 +190,28 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
         </details>
       )}
       {bearCase && (
-        <details className="w-full" open={parts.length === 1}>
+        <details className="w-full" open={n === 1}>
           <summary className="flex min-h-11 items-center font-semibold">The case against it ({BEAR_WORDS[bearCase.verdict]})</summary>
           <p className="leading-relaxed">{bearCase.summary}</p>
         </details>
       )}
+      {scored.length > 0 && (
+        <dl aria-label="Draft scores" className="w-full divide-y divide-border border-y border-border">
+          {scored.map(({ kind }) => (
+            <div key={kind} className="flex items-baseline justify-between gap-4 py-2.5">
+              <dt>{kind === "quality" ? "How good the business is" : "Whether now is a good time to buy"}</dt>
+              <dd className="shrink-0 font-semibold">{scores?.[kind]?.total ? <span className="figure">{scores[kind].total.toFixed(0)} of 100</span> : "Too little evidence"}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      {scored.length > 0 && report && !report.first && <p className="text-[0.84375rem] text-muted">Worked out without the newer report, so accepting it can move them a little.</p>}
+      {statements.map((s) => (
+        <details key={s.id} className="w-full">
+          <summary className="flex min-h-11 items-center font-semibold">Accounts copied from its report ({s.periods.join(", ")})</summary>
+          <AccountsToCheck draft={s} file={checkDraft(s.body).file!} folded={false} />
+        </details>
+      ))}
       <p className="flex flex-wrap gap-x-5 font-medium">
         {report && (
           <Link href={`/research/${report.versionId}`} className={LINK}>
@@ -206,6 +226,11 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
         {bearCase && (
           <Link href={`/research/bear-case/${bearCase.id}`} className={LINK}>
             Case against
+          </Link>
+        )}
+        {scored.length > 0 && (
+          <Link href={companyHref(securityId, "scores")} className={LINK}>
+            Scores and reasons
           </Link>
         )}
       </p>

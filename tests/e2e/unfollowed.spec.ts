@@ -64,10 +64,10 @@ test("a company Claude researched that ollie does not watch shows its sector and
   // Its waiting work opens at this company, however many others wait.
   const companyUrl = page.url();
   await page.getByRole("link", { name: /Check what Claude prepared/ }).click();
-  const waiting = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
+  const waiting = page.getByRole("list", { name: "Company by company" }).getByRole("listitem").filter({ hasText: name });
   await expect(waiting.getByRole("heading", { name, exact: true })).toBeInViewport();
   await expect(waiting).toContainText(/\d{2}\s*Draft score/);
-  await expect(waiting.getByRole("button", { name: "Accept all 3 as mine" })).toBeVisible();
+  await expect(waiting.getByRole("button", { name: "Accept all 4 as mine" })).toBeVisible();
 
   // Today and Discover lead to the same finds.
   await page.goto("/");

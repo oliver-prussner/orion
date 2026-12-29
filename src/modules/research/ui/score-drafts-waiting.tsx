@@ -11,7 +11,7 @@ export function ScoreDraftsWaiting({ drafts, names, proposed }: { drafts: readon
   const n = drafts.length;
   const companies = [...new Set(drafts.map((d) => d.securityId))].map((id) => ({ id, name: names.get(id)?.name ?? "Unknown security", code: names.get(id)?.code, kinds: [...new Set(drafts.filter((d) => d.securityId === id).map((d) => d.kind))].sort().reverse() }));
   const rows = companies.map((c) => (
-    <li key={c.id}>
+    <li key={c.id} id={`company-${c.id}`} className="scroll-mt-6">
       <Link href={companyHref(c.id, "scores")} className="flex min-h-11 flex-col justify-center py-2.5 leading-snug">
         <span className="font-semibold">{c.name}</span>
         <span className="mt-0.5 text-[0.84375rem] text-muted">

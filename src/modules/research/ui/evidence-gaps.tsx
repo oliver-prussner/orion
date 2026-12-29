@@ -18,7 +18,7 @@ const ACCEPT: readonly { on: Prepared; label: string; href: (securityId: string)
   { on: "accounts", label: "Import the accounts", href: () => "/research/statements#drafts" },
   { on: "research", label: "Read the research", href: (id) => companyHref(id, "research") },
   { on: "valuation", label: "Check the valuation", href: (id) => `/valuation?security=${id}` },
-  { on: "score", label: "See what Claude proposed", href: () => "/research/waiting#score-drafts" },
+  { on: "score", label: "See what Claude proposed", href: (id) => `/research/waiting#company-${id}` },
 ];
 
 const percent = (d: Decimal) => `${d.times(100).toFixed(0)}%`;

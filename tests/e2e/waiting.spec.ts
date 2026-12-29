@@ -30,6 +30,7 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
     await save("save_valuation_draft", { security: `ASX:${code}`, inputs: { ...exampleValuationInputs, currency: "AUD" } });
     await save("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security: ref }) });
     await save("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: ref }) });
+    await save("save_score_draft", { security: `ASX:${code}`, kind: "quality", templateId: "quality-standard", judgements: [{ key: "pricing_power", score: 7.5, reason: "Made-up." }] });
     await save("save_link_drafts", { security: `ASX:${code}`, links: [{ relation: "exposed-to", otherKind: "theme", other: `Made-up theme ${code}`, category: "speculation", note: "Made-up." }] });
 
     await page.setViewportSize({ width: 390, height: 664 });
@@ -37,29 +38,33 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
     await page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Approve what Claude prepared/ }).click();
     await expect(page).toHaveURL(/\/research\/waiting$/);
 
-    const card = page.getByRole("list", { name: "Research and valuations" }).getByRole("listitem").filter({ hasText: name });
+    const card = page.getByRole("list", { name: "Company by company" }).getByRole("listitem").filter({ hasText: name });
     // With more than a few companies waiting, each is folded to a row.
     const row = card.getByRole("heading", { name, exact: true });
     await expect(row).toBeVisible();
-    if (!(await card.getByRole("button", { name: "Accept all 3 as mine" }).isVisible())) await row.click();
+    if (!(await card.getByRole("button", { name: "Accept all 5 as mine" }).isVisible())) await row.click();
     await expect(card).toContainText("Most likely$17.31");
     await expect(card).toContainText("The case against it (moderate)");
     await expect(card.getByRole("link", { name: "Report", exact: true })).toBeVisible();
-    const accounts = page.getByRole("region", { name: "Company accounts" });
-    await expect(accounts).toContainText(code);
+    await expect(card.getByRole("link", { name: "Scores and reasons" })).toBeVisible();
+    await card.getByText(/^Accounts copied from its report/).click();
+    await expect(card.getByRole("link", { name: "open the report" })).toBeVisible();
+    // Nothing of this company is asked for a second time further down.
+    await expect(page.getByRole("region", { name: "Company accounts" }).filter({ hasText: code })).toHaveCount(0);
+    await expect(page.getByRole("list", { name: "Score proposals" }).filter({ hasText: code })).toHaveCount(0);
     await expect(page.getByRole("list", { name: "Proposed links" })).toContainText(`Made-up theme ${code}`);
     const axe = await (await axeBuilder(page)).analyze();
     expect(axe.violations).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-    await card.getByRole("button", { name: "Accept all 3 as mine" }).click();
-    await expect(card.getByRole("paragraph").filter({ hasText: `${name}: report, valuation and case against it accepted.` }).last()).toBeInViewport();
+    await card.getByRole("button", { name: "Accept all 5 as mine" }).click();
+    await expect(card.getByRole("paragraph").filter({ hasText: `${name}: accounts, report, valuation, case against it and score accepted.` }).last()).toBeInViewport();
     const links = page.getByRole("region", { name: "Links between companies" });
     await links.getByRole("button", { name: /^Add (it|all \d+)$/ }).click();
     await expect(links.getByRole("paragraph").filter({ hasText: /links? added\.$/i }).last()).toBeInViewport();
 
     await page.reload();
-    await expect(page.getByRole("region", { name: "Company accounts" })).toContainText(code);
+    await expect(page.getByText(`ASX: ${code}`)).toHaveCount(0);
     await expect(card).toHaveCount(0);
     await expect(page.getByText(`Made-up theme ${code}`)).toHaveCount(0);
 
@@ -77,7 +82,6 @@ test("everything Claude prepared is on one screen, reached from Today, with one 
     await accept.click();
     await expect(card.getByRole("paragraph").filter({ hasText: `${name}: newer report accepted.` }).last()).toBeInViewport();
     await page.reload();
-    await expect(page.getByRole("region", { name: "Company accounts" })).toContainText(code);
     await expect(card).toHaveCount(0);
   } finally {
     await client.end();

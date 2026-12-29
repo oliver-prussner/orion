@@ -126,7 +126,7 @@ export async function CompanyOverview({
       {(prepared.length > 0 || thesisProposed) && (
         <Section title="Waiting for you">
           <List label="Waiting for you">
-            {prepared.length > 0 && <LinkRow href={draft ? `/research/waiting#company-${securityId}` : "/research/waiting#score-drafts"} title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
+            {prepared.length > 0 && <LinkRow href={`/research/waiting#company-${securityId}`} title="Check what Claude prepared" detail={`${upperFirst(prepared.join(" and "))}. Nothing counts until you accept it`} />}
             {thesisProposed && <LinkRow href={companyHref(securityId, "thesis")} title="Check your reasons for owning it" detail="Claude drafted them for you to approve" />}
           </List>
         </Section>
