@@ -11,7 +11,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, Section } from "@/lib/ui/kit";
 import { LineChart, type ChartPeriod } from "@/lib/ui/line-chart";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { stateOf, type AccountState } from "../services/account-state";
 import { AttributionSection } from "./attribution-section";
 import { BenchmarkForm } from "./benchmark-form";

@@ -10,7 +10,7 @@ import { BackLink, Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Glide } from "@/lib/ui/glide";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { buildComparison, COMPARISON_METRICS, type ComparisonResult } from "../services/build-comparison";
 import { loadSideBySide, SIDE_BY_SIDE_MAX } from "../services/side-by-side";
 import { statementsDataSource } from "../services/statements-data-source";

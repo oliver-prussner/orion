@@ -24,7 +24,7 @@ import { buyBelowView, groupByBuyPrice, orderRows, parseWatchlistSort, splitRout
 import { addSearchResultAction, announcementAlertAction, deleteWatchlistAction, removeItemAction } from "./actions";
 import { AddItemForm, CreateWatchlistForm, ImportForm, ItemEditForm } from "./forms";
 import { requireUserDb } from "@/core/auth/require-user-db";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 

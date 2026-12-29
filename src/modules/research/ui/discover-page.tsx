@@ -21,7 +21,7 @@ import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
-import { LoadingScreen } from "@/lib/ui/states";
+import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { ResultForm } from "@/lib/ui/result-form";
 import { chooseIdeaAction } from "./idea-actions";
