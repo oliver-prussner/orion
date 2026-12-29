@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
-import { researchOrder, type PriceCheck } from "./price-check";
+import { priceCheckLine, researchOrder, type PriceCheck } from "./price-check";
 
 // Made-up companies.
 const priced = (pe: string | null, cashYield: string | null): PriceCheck => ({
@@ -36,5 +36,16 @@ describe("researchOrder", () => {
 
   it("keeps the search's order until prices are in", () => {
     expect(researchOrder([found("a"), found("b")], new Map()).map((c) => c.securityId)).toEqual(["a", "b"]);
+  });
+});
+
+describe("priceCheckLine", () => {
+  it("says what the reported profit would give when gains on investments change the figure, and only then", () => {
+    const check = priced("197", "0.004") as Exclude<PriceCheck, { missing: string }>;
+    expect(priceCheckLine(check)).not.toContain("counted");
+    expect(priceCheckLine({ ...check, reportedPe: toDecimal("106") })).toContain("197 times its FY2025 profit (106 times with gains and losses on investments counted)");
+    expect(priceCheckLine({ ...check, reportedPe: toDecimal("197.2") })).not.toContain("counted");
+    expect(priceCheckLine({ ...check, reportedPe: null })).toContain("(a loss with gains and losses on investments counted)");
+    expect(priceCheckLine({ ...check, pe: null, lossMaking: true, reportedPe: toDecimal("106") })).toContain("Made a loss in FY2025 (106 times with");
   });
 });

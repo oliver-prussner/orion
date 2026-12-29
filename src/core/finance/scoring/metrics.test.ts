@@ -54,6 +54,17 @@ describe("qualityMetricInputs", () => {
     expect(gaps).not.toHaveProperty("revenue_cagr_5y");
   });
 
+  it("measures growth and cash against what the business earned, not a gain on an investment (D-097)", () => {
+    // FY2026 also books a 100 gain at 30% tax: net income and profit before tax rise, cash does not. One tax rate for the year:
+    // profit before tax 16.1051 / 0.7 + 100, tax 30% of it, net income 16.1051 + 70.
+    const pretax = d("16.1051").dividedBy("0.7").plus(100);
+    const last = periods.at(-1)!;
+    const gained = [...periods.slice(0, -1), { ...last, lines: { ...last.lines, pretax_income: pretax, income_tax: pretax.times("0.3"), net_income: d("86.1051"), investment_gains: d("100") } }];
+    const { inputs } = qualityMetricInputs(gained, source);
+    expect(v(inputs.eps_cagr_5y)).toBe("0.1000");
+    expect(v(inputs.cash_conversion)).toBe("1.0000");
+  });
+
   it("leaves metrics out with a reason when history is too short", () => {
     const { inputs, gaps } = qualityMetricInputs(periods.slice(-2), source);
     expect(inputs.revenue_cagr_5y).toBeUndefined();

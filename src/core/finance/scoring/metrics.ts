@@ -1,3 +1,4 @@
+import { businessProfit } from "../business-profit";
 import { freeCashFlow } from "../cash-flow";
 import { daysBetween, type PlainDate } from "../dates";
 import { toDecimal, type Decimal } from "../decimal";
@@ -84,9 +85,14 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
     else gaps[key] = r.reason ?? "Not reported.";
   }
 
-  const conversion = ratioSeries(ratios, "fcf_conversion", last3);
+  // Against what the business earned (D-097): a gain on an investment brings in no operating cash, so it would read as poor conversion.
+  const conversion = annual.filter((p) => last3.includes(p.periodEnd)).flatMap((p) => {
+    const cash = freeCashFlow(p.lines);
+    const profit = businessProfit(p.lines);
+    return cash && profit?.greaterThan(0) ? [{ end: p.periodEnd, value: cash.dividedBy(profit) }] : [];
+  });
   if (conversion.length >= 2) put("cash_conversion", mean(conversion.map((r) => r.value)), conversion.at(-1)!.end, `${label(conversion[0]!.end)} to ${label(conversion.at(-1)!.end)}`);
-  else gaps.cash_conversion = `Cash conversion needs at least 2 years with positive net income; ${conversion.length} available.`;
+  else gaps.cash_conversion = `Cash conversion needs at least 2 years with a profit from the business; ${conversion.length} available.`;
 
   const growth = (key: string, maxYears: number, minYears: number, value: (p: ReportedPeriod) => Decimal | null, what: string, inMoney = true) => {
     const window = annual.slice(-(maxYears + 1));
@@ -114,7 +120,7 @@ export function qualityMetricInputs(periods: readonly ReportedPeriod[], from: Me
   const fcf = (p: ReportedPeriod) => freeCashFlow(p.lines);
   growth("share_growth_3y", 3, 1, line("diluted_shares"), "Share count growth", false);
   growth("revenue_cagr_5y", 5, 3, line("revenue"), "Revenue growth");
-  growth("eps_cagr_5y", 5, 3, perShare(line("net_income")), "EPS growth");
+  growth("eps_cagr_5y", 5, 3, perShare((p) => businessProfit(p.lines)), "EPS growth");
   growth("fcf_ps_cagr_5y", 5, 3, perShare(fcf), "Free cash flow per share growth");
   return { inputs, gaps };
 }
