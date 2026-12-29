@@ -155,6 +155,18 @@ describe("parseSecCompanyFacts", () => {
     expect(balance({ LongTermLineOfCredit: 300, Liabilities: 400, LiabilitiesCurrent: 150 }).long_term_debt).toBeUndefined();
   });
 
+  it("takes the interest paid in cash when no interest expense is given (D-103)", () => {
+    const income = (tags: Record<string, number>) =>
+      parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ NetIncomeLoss: 90, ...tags }).map(([tag, val]) => [tag, { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }] } }])) } }) }).find((s) => s.type === "income");
+    const interest = (tags: Record<string, number>) => { const item = income(tags)?.lineItems.find((l) => l.code === "interest_expense"); return item && [item.value.toString(), item.label]; };
+    expect(interest({ InterestExpense: 12, InterestPaidNet: 10 })).toEqual(["12", "Interest expense"]);
+    expect(interest({ InterestAndDebtExpense: 12, InterestPaidNet: 10 })).toEqual(["12", "Interest expense"]);
+    expect(interest({ InterestPaidNet: 10, InterestPaid: 11 })).toEqual(["10", "Interest paid in cash (no interest expense is given)"]);
+    expect(interest({ InterestPaid: 0 })?.[0]).toBe("0");
+    expect(interest({ InterestPaidNet: -3 })).toBeUndefined();
+    expect(interest({})).toBeUndefined();
+  });
+
   it("reads newer companies, whose CIK is text, and foreign annual reports", () => {
     const body = (cik: number | string, form: string) =>
       JSON.stringify({ cik, entityName: "EXAMPLE INC", facts: { "us-gaap": { NetIncomeLoss: { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val: 7, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-02-20" }] } } } } });

@@ -49,13 +49,13 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T08:15:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T08:25:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
   { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
   { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
-  { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"] },
+  { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense"] },
   {
     statement: "income",
     code: "pretax_income",
@@ -117,6 +117,10 @@ const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "Paym
 
 /** Tags for investments a company can sell within a year, the plainest first; the first one it uses for a year is read (D-098). */
 const SHORT_TERM_INVESTMENT_TAGS = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "DebtSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"] as const;
+
+/** Interest a company paid during the year, from its cash flow notes; read only when it gives no interest expense (D-103). */
+const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
+const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
 
 /** Tags for one kind of long-term borrowing each, read when a company gives no tag for the whole (D-102). */
 const LONG_TERM_DEBT_PARTS = [
@@ -225,6 +229,12 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const tag = totalRevenueTag((x) => filed(x, "income", end));
     const item = period.items.get("revenue");
     if (tag && item) period.items.set("revenue", { ...item, value: filed(tag, "income", end)! });
+  }
+  // Most give interest expense only inside a net figure, but nearly all say what interest they paid (D-103).
+  for (const [end, period] of periods.get("income") ?? []) {
+    if (period.items.has("interest_expense")) continue;
+    const paid = INTEREST_PAID_TAGS.map((tag) => filed(tag, "income", end)).find((v) => v !== undefined);
+    if (paid && !paid.isNegative()) period.items.set("interest_expense", { label: INTEREST_PAID_LABEL, code: "interest_expense", value: paid });
   }
   // Some give long-term debt only with the part due within a year in it (D-081). That part is current debt, so it comes off.
   for (const [end, period] of periods.get("balance_sheet") ?? []) {
