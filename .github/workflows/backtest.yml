@@ -7,11 +7,11 @@ name: Backtest
 on:
   push:
     branches: [main]
-    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/revenue-tags.test.ts"]
+    paths: [".github/workflows/backtest.yml", "scripts/backtest/**", "src/core/research/prescreen*.ts", "!scripts/backtest/signals.test.ts", "!scripts/backtest/revenue-tags.test.ts", "!scripts/backtest/tag-coverage.test.ts"]
   workflow_dispatch:
     inputs:
       part:
-        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about an hour) or revenue (which SEC revenue tag is the total, two minutes)"
+        description: "prescreen (SEC figures, about 10 minutes) returns (share returns from Tiingo, up to 6 hours, needs the TIINGO_API_KEY secret) signals (signal rules on US history, SEC data only, about an hour) or revenue (which SEC revenue tag is the total, and how many companies each tag reaches, five minutes)"
         type: choice
         options: [prescreen, returns, signals, revenue]
         default: prescreen
@@ -59,7 +59,7 @@ jobs:
         env:
           RUN_REVENUE_TAGS: "1"
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: npx vitest run scripts/backtest/revenue-tags.test.ts --reporter=verbose
+        run: npx vitest run scripts/backtest/revenue-tags.test.ts scripts/backtest/tag-coverage.test.ts --reporter=verbose
 
   returns:
     # Share returns (D-048): paced to the free Tiingo plan, prices kept in memory only (never cached or uploaded: the repository is public).
