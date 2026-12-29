@@ -40,8 +40,8 @@ import { CompanyWaiting } from "@/lib/ui/company-glide";
 import { fullDate, savedDay, shortDate } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Folded } from "@/lib/ui/folded";
-import { Empty, Fold, Halves, LinkRow, List, Section, TabBar, Topics } from "@/lib/ui/kit";
-import { CompanyHeader, CompanyOverview } from "./company-overview";
+import { Empty, Fold, Halves, LinkRow, Section, TabBar, Topics } from "@/lib/ui/kit";
+import { CompanyHeader, CompanyOverview, PriceRight } from "./company-overview";
 import { OpenPart } from "./open-part";
 import { requireUserDb } from "@/core/auth/require-user-db";
 
@@ -221,7 +221,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
       {part === "value" && (
         <Halves flush>
           <>
-          <ValuationLink securityId={securityId} />
+          <PriceRight db={db} userId={user.id} securityId={securityId} today={today} title="What it is worth" />
           <PriceSection db={db} userId={user.id} security={security} today={today} />
           </>
           <>
@@ -371,15 +371,5 @@ async function SecurityContent({ params, searchParams }: PageProps) {
         </Halves>
       )}
     </article>
-  );
-}
-
-function ValuationLink({ securityId }: { securityId: string }) {
-  return (
-    <Section title="What it is worth">
-      <List label="Valuation">
-        <LinkRow href={`/valuation?security=${securityId}`} title="Valuation" detail="What Orion thinks it is worth, and why" />
-      </List>
-    </Section>
   );
 }

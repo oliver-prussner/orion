@@ -888,13 +888,11 @@ const scoreSummary = (run: ScoreRun) => ({
   ...(run.verdict ? { verdict: { action: run.verdict.action, capped: run.verdict.capped, reasons: run.verdict.reasons } } : {}),
 });
 
-/** A score worked out from drafts, not saved: what it would be if ollie accepted them (D-096). */
-const proposedSummary = (s: ScoreResult | null) =>
-  s && { template: `${s.templateId} v${s.templateVersion}`, total: s.total?.toString() ?? null, range: { low: s.low.toString(), high: s.high.toString() }, grade: s.grade, evidenceCoverage: s.coverage.toString(), strongest: s.strongest, weakest: s.weakest };
-
+/** The scores a company's drafts would give if ollie accepted them (D-096): not saved, so without a run id. */
 async function proposedFor(ctx: ToolContext, securityId: string) {
-  const { quality, opportunity } = await loadProposedScores(ctx.db, ctx.userId, securityId, today(ctx));
-  return quality || opportunity ? { quality: proposedSummary(quality), opportunity: proposedSummary(opportunity) } : null;
+  const { runs } = await loadProposedScores(ctx.db, ctx.userId, securityId, today(ctx));
+  const summary = (run: ScoreRun | null) => run && { ...scoreSummary(run), runId: undefined };
+  return runs.quality || runs.opportunity ? { quality: summary(runs.quality), opportunity: summary(runs.opportunity) } : null;
 }
 
 const PROPOSED_NOTE = "ifDraftsAccepted is what the scores would be if ollie accepted the drafts waiting now. It is not saved and does not count yet: always call it a draft score.";

@@ -131,7 +131,7 @@ test("a company page opens at the section in its address and links to its valuat
   await expect(parts.getByRole("link", { name: "My notes" })).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("heading", { name: "Notes", exact: true })).toBeInViewport();
   await parts.getByRole("link", { name: "Value" }).click();
-  await page.getByRole("list", { name: "Valuation" }).getByRole("link").click();
+  await page.getByRole("region", { name: "What it is worth" }).getByRole("link").click();
   await expect(page).toHaveURL(new RegExp(`/valuation\\?security=${id}$`));
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

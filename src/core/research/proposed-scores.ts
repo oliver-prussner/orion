@@ -1,6 +1,7 @@
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository, type ReportListItem } from "@/core/db/repositories/research";
+import { unsavedRun, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/repositories/valuation-drafts";
 import { ValuationError, type PlainDate, type ScoreResult } from "@/core/finance";
@@ -16,7 +17,11 @@ import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError } from "@/core/
 export interface ProposedScores {
   readonly quality: ScoreResult | null;
   readonly opportunity: ScoreResult | null;
+  /** The same scores with what is behind them, as saved runs would hold them. */
+  readonly runs: { readonly quality: ScoreRun | null; readonly opportunity: ScoreRun | null };
 }
+
+const NOTHING: ProposedScores = { quality: null, opportunity: null, runs: { quality: null, opportunity: null } };
 
 /** A draft that no longer fits its template has no score to show; the Scores tab says why. */
 function attempt<T>(work: () => T): T | null {
@@ -58,11 +63,14 @@ export async function loadProposedScores(db: PortfolioDatabase, userId: string, 
   const drafts = await scoreDraftsRepository(db, userId).pending(securityId);
   const qualityDraft = drafts.find((d) => d.kind === "quality");
   const opportunityDraft = drafts.find((d) => d.kind === "opportunity");
-  if (!qualityDraft && !opportunityDraft) return { quality: null, opportunity: null };
+  if (!qualityDraft && !opportunityDraft) return NOTHING;
   const { statements } = await statementsWithDrafts(db, userId, securityId);
   const template = QUALITY_TEMPLATES.find((t) => t.id === qualityDraft?.templateId);
-  const quality = qualityDraft && template ? attempt(() => buildQualityScore({ template, statements, judgements: qualityDraft.judgements, metrics: qualityDraft.metrics, today }).result) : null;
-  if (!opportunityDraft) return { quality, opportunity: null };
+  const scoredQuality = qualityDraft && template ? attempt(() => buildQualityScore({ template, statements, judgements: qualityDraft.judgements, metrics: qualityDraft.metrics, today })) : null;
+  const qualityRun = scoredQuality && unsavedRun(securityId, scoredQuality);
+  const quality = scoredQuality?.result ?? null;
+  if (!opportunityDraft) return { quality, opportunity: null, runs: { quality: qualityRun, opportunity: null } };
   const { facts, gates } = await proposedOpportunity(db, userId, securityId, today, { statements, quality, versions: report?.versions });
-  return { quality, opportunity: attempt(() => buildOpportunityScore({ facts, gates, judgements: opportunityDraft.judgements, metrics: opportunityDraft.metrics, today }).result) };
+  const opportunity = attempt(() => buildOpportunityScore({ facts, gates, judgements: opportunityDraft.judgements, metrics: opportunityDraft.metrics, today }));
+  return { quality, opportunity: opportunity?.result ?? null, runs: { quality: qualityRun, opportunity: opportunity && unsavedRun(securityId, opportunity) } };
 }

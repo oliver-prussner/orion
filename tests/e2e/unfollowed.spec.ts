@@ -59,4 +59,16 @@ test("a company Claude researched that ollie does not watch shows its sector and
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("A draft valuation");
   await expect(page.getByRole("region", { name: "In short" })).toContainText("Draft report");
   await expect(page.getByRole("list", { name: "Scores" })).toContainText(/\d{2} of 100/);
+  await expect(page.getByRole("link", { name: /Check what Claude prepared/ })).toHaveAttribute("href", "/research/waiting");
+
+  const tabs = page.getByRole("navigation", { name: "Parts of this company" });
+  await tabs.getByRole("link", { name: "Value" }).click();
+  await expect(page.getByRole("region", { name: "What it is worth" })).toContainText("$17.31");
+  await tabs.getByRole("link", { name: "Scores" }).click();
+  const scored = page.getByRole("region", { name: "Opportunity", exact: true });
+  await expect(scored).toContainText("Draft. It counts once you accept it.");
+  await scored.getByRole("list", { name: "Opportunity, part by part" }).getByText("Catalysts and timing").click();
+  await expect(scored).toContainText("Claude's judgement: Made-up.");
+  await expect(page.getByRole("region", { name: "What's missing" })).toContainText("That becomes 85% once everything ready is saved.");
+  expect((await (await axeBuilder(page)).analyze()).violations).toEqual([]);
 });
