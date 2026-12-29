@@ -17,7 +17,7 @@ export function AddPromiseForm({ securityId }: { securityId: string }) {
             <option value="milestone">Promised milestone</option>
           </select>
         </label>
-        <label className={`${label} min-w-64 flex-1`}>
+        <label className={`${label} min-w-[min(16rem,100%)] flex-1`}>
           What was promised
           <input name="statement" required maxLength={500} placeholder="e.g. FY27 production 180 to 200 kt" className={input} />
         </label>
@@ -31,7 +31,7 @@ export function AddPromiseForm({ securityId }: { securityId: string }) {
           Due by
           <input name="dueBy" type="date" required className={input} />
         </label>
-        <label className={`${label} min-w-64 flex-1`}>
+        <label className={`${label} min-w-[min(16rem,100%)] flex-1`}>
           Where it was said
           <input name="sourceDescription" required maxLength={500} placeholder="e.g. FY26 results presentation, slide 4" className={input} />
         </label>
