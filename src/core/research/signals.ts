@@ -1,4 +1,4 @@
-import { addDays, compareDates, daysBetween, toDecimal, type DecimalInput, type PlainDate } from "@/core/finance";
+import { addDays, compareDates, daysBetween, toDecimal, type DecimalInput, type PlainDate, type QuarterTrend, type QuarterTurn } from "@/core/finance";
 import { tradedLikeNews, type DayTraded } from "@/core/marketdata/quality";
 import type { EvidenceCategory } from "@/core/sources/evidence";
 import type { IdeaCardAnswers } from "./idea-card";
@@ -76,6 +76,8 @@ export const SIGNAL_KINDS = [
   "class_action",
   "director_selling",
   "results_reaction",
+  "quarter_turned_up",
+  "quarter_turned_down",
 ] as const;
 export type SignalKind = (typeof SIGNAL_KINDS)[number];
 
@@ -104,6 +106,8 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   class_action: "Class action announced (ASX)",
   director_selling: "Directors selling (ASX)",
   results_reaction: "Strong reaction to results or guidance",
+  quarter_turned_up: "Latest quarter turning up",
+  quarter_turned_down: "Latest quarter turning down",
 };
 
 export interface Signal {
@@ -670,6 +674,29 @@ export function resultsReactionSignal(notice: ResultsNotice, days: readonly DayT
         first_available: firstAvailable(day.date, "the first close that shows the reaction", "verified_fact"),
         priced_in: answer("The news is public and the move above is already in the price. Whether more follows is not known.", "analytical_inference"),
       },
+    },
+  };
+}
+
+// --- The newest quarter -------------------------------------------------------
+
+/** Sales growth and operating margin of the newest quarter both turned the same way (D-109). */
+export function quarterTurnSignal(turn: QuarterTurn): Signal {
+  const up = turn.direction === "up";
+  const { latest, previous } = turn;
+  const whole = (v: DecimalInput) => pct(toDecimal(v).times(100));
+  const before = latest.operatingMargin!.minus(latest.marginChange!);
+  const name = (q: QuarterTrend) => `${q.fiscalPeriod}${q.derived ? " (the year less three quarters)" : ""}`;
+  const what = `In ${name(latest)} sales ${latest.revenueGrowth!.isNegative() ? "fell" : "grew"} ${whole(latest.revenueGrowth!.abs())} on a year earlier, after ${whole(previous.revenueGrowth!)} in ${name(previous)}, and the operating margin went from ${whole(before)} to ${whole(latest.operatingMargin!)}`;
+  return {
+    kind: up ? "quarter_turned_up" : "quarter_turned_down",
+    direction: up ? "opportunity" : "warning",
+    summary: `${what}. ${up ? "One good quarter is not a trend; check for one-off sales or costs." : "One bad quarter is not a trend; check for one-off costs such as a write-down."}`,
+    firstAvailableOn: latest.periodEnd,
+    card: {
+      what_happened: answer(`${what}.`, "company_reported"),
+      evidence: answer("Income statements in the company's SEC reports, compared by Orion with the same quarter a year earlier.", "company_reported"),
+      first_available: firstAvailable(latest.periodEnd, "end of the quarter; the report comes about 25 to 60 days after, a little before Orion reads it", "company_reported"),
     },
   };
 }

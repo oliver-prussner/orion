@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Quarterly results of US companies: single quarters of sales, operating and net income are stored from the SEC file Orion already reads, the fourth quarter is worked out from the year, get_company_figures returns the last eight, and a signal says when growth and margin both turn (D-109). No migration.
 - 2026-12-29 New signal, "Strong reaction to results or guidance": a one-day move of 8% or more on at least twice the usual trading when results or guidance came out opens an idea (rise) or warns (fall). Claims no edge, because later studies found the old one gone (D-108).
 - 2026-12-29 The best new finds on Today and in the weekly briefing say whether each draft score reaches the 65 a pick needs, so "best" is not read as "good enough".
 - 2026-12-29 A research report opens with what Claude concluded and one line per rating (a tap shows why), then the detail; the conclusion had been about five phone screens down. A claim number stays on the line of the words it backs up.

@@ -121,4 +121,6 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     caution: "Most of the move is over by the time anyone reads about it, and a jump can come from a one-off item or other news the same day. Treat it as a reason to read the results, not to act.",
     source: { label: "Subrahmanyam's review of both kinds of study, UCLA Anderson", url: "https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again" },
   },
+  quarter_turned_up: none("The results came out weeks before the figures reached Orion, so the price has usually moved. One large order or a cheap comparison can make one quarter look strong."),
+  quarter_turned_down: none("The results came out weeks before the figures reached Orion, so the price has usually moved. A write-down, a legal bill or one late order can make one quarter look weak."),
 };

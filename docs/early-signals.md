@@ -77,6 +77,8 @@ ASX companies announcing a class action: read from the announcement titles Orion
 
 A strong reaction to results or guidance: a one-day move of 8% or more on at least twice the usual trading, on the day of the notice or the next trading day, for companies with stored prices (D-108). No new source is read.
 
+The newest quarter of followed US companies: sales growth and operating margin both turning the same way, from the SEC accounts Orion already reads (D-109).
+
 **Free, tested, being built:**
 
 | Source | What it gives | Terms |

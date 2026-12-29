@@ -22,6 +22,8 @@ export interface StatementSyncTarget {
   readonly lastRetrievedAt: Date | null;
   /** End of the latest annual period stored from this provider. */
   readonly latestAnnualPeriodEnd: PlainDate | null;
+  /** End of the latest single quarter stored from this provider; absent or null when it has none. */
+  readonly latestQuarterEnd?: PlainDate | null;
 }
 
 interface SyncTargetRow {
@@ -32,6 +34,7 @@ interface SyncTargetRow {
   symbol: string | null;
   last_retrieved_at: string | Date | null;
   latest_annual_period_end: string | null;
+  latest_quarter_end: string | null;
 }
 
 export interface StoredFinancialStatement extends FinancialStatement {
@@ -304,13 +307,15 @@ export function financialStatementsRepository(db: Database) {
               order by si.valid_from desc limit 1) as symbol,
             (select max(r.retrieved_at) from financial_reports r where r.security_id = s.id and r.provider = ${provider}) as stored_at,
             (select max(r.period_end)::text from financial_reports r
-              where r.security_id = s.id and r.provider = ${provider} and r.period_length = 'annual') as latest_annual_period_end
+              where r.security_id = s.id and r.provider = ${provider} and r.period_length = 'annual') as latest_annual_period_end,
+            (select max(r.period_end)::text from financial_reports r
+              where r.security_id = s.id and r.provider = ${provider} and r.period_length = 'quarter') as latest_quarter_end
           from wanted w
           join securities s on s.id = w.security_id
           join exchanges e on e.id = s.exchange_id
           where s.status = 'active' and e.code in (${codes})
         )
-        select t.security_id, t.ticker, t.exchange_code, t.held, t.symbol, t.latest_annual_period_end,
+        select t.security_id, t.ticker, t.exchange_code, t.held, t.symbol, t.latest_annual_period_end, t.latest_quarter_end,
           greatest(t.stored_at, (
             select max(pr.retrieved_at) from provider_responses pr
             where ${options.rawRequestKeyPrefix ?? null}::text is not null and pr.provider = ${provider}
@@ -327,6 +332,7 @@ export function financialStatementsRepository(db: Database) {
         symbol: r.symbol,
         lastRetrievedAt: r.last_retrieved_at === null ? null : new Date(r.last_retrieved_at),
         latestAnnualPeriodEnd: r.latest_annual_period_end === null ? null : plainDate(r.latest_annual_period_end),
+        latestQuarterEnd: r.latest_quarter_end === null ? null : plainDate(r.latest_quarter_end),
       }));
     },
 
