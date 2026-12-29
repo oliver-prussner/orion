@@ -116,6 +116,9 @@ export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "cash_flow", code: "dividends_paid", label: "Dividends paid", concepts: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock"] },
 ];
 
+/** The company filed the count in thousands or millions, tagged as whole shares (D-149). */
+const SHARES_CORRECTED_LABEL = "Diluted shares (filed in thousands or millions, corrected from earnings per share)";
+
 const PROPERTY_TAG = "PaymentsToAcquirePropertyPlantAndEquipment";
 /** Tags for the same line, spending on software; the first one a company uses is read. */
 const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"] as const;
@@ -380,7 +383,7 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const times = profit.dividedBy(String(eps.val)).dividedBy(shares.value);
     // Rounded earnings per share and preferred dividends move this a little, never by hundreds of times.
     const scale = [1_000, 1_000_000].find((x) => times.greaterThan(x / 2) && times.lessThan(x * 2));
-    if (scale) period.items.set("diluted_shares", { ...shares, value: shares.value.times(scale) });
+    if (scale) period.items.set("diluted_shares", { ...shares, label: SHARES_CORRECTED_LABEL, value: shares.value.times(scale) });
   }
 
   // A foreign company's count is of ordinary shares, which its US-listed share may not equal (foreign-shares.ts).

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
 import { InMemoryRawResponseStore } from "../raw-store";
 import { ProviderError } from "../errors";
-import { fetchTiingoMonthly, parseTiingoPrices, tiingoTicker } from "./tiingo";
+import { fetchTiingoMonthly, parseTiingoDaily, parseTiingoPrices, tiingoTicker, TiingoProvider } from "./tiingo";
 
 // Shape of api.tiingo.com/tiingo/daily/<ticker>/prices?resampleFreq=monthly (made-up figures).
 const BODY = JSON.stringify([
@@ -47,5 +47,21 @@ describe("Tiingo monthly prices", () => {
     const again = await fetchTiingoMonthly(options, "BRK.B", plainDate("2020-01-01"), plainDate("2020-03-31"));
     expect(again.fromCache).toBe(true);
     expect(seen).toHaveLength(1);
+  });
+});
+
+describe("Tiingo daily prices (D-151)", () => {
+  const range = { from: plainDate("2026-12-10"), to: plainDate("2026-12-11") };
+  const body = '[{"date":"2026-12-09T00:00:00.000Z","close":9,"adjClose":9},{"date":"2026-12-10T00:00:00.000Z","open":10.1,"high":10.9,"low":10,"close":10.10,"adjClose":10.05,"volume":1200,"divCash":0,"splitFactor":1},{"date":"2026-12-11T00:00:00.000Z","close":0,"adjClose":0}]';
+
+  it("keeps the traded and the adjusted close, inside the dates asked for", () => {
+    const bars = parseTiingoDaily({ body }, range);
+    expect(bars.map((b) => [b.date, b.close.toString(), b.adjustedClose?.toString(), b.high?.toString(), b.volume?.toString(), b.currency])).toEqual([["2026-12-10", "10.1", "10.05", "10.9", "1200", "USD"]]);
+  });
+
+  it("needs a key and its own kind of symbol", () => {
+    const store = new InMemoryRawResponseStore();
+    expect(() => new TiingoProvider({ apiKey: "", store })).toThrow(ProviderError);
+    expect(() => new TiingoProvider({ apiKey: "k", store }).getDailyPrices({ provider: "eodhd", symbol: "AAA.US" }, range)).toThrow(ProviderError);
   });
 });

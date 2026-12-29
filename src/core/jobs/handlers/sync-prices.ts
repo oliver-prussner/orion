@@ -8,6 +8,8 @@ export const SYNC_PRICES_JOB = "sync-prices";
 
 /** EODHD's free plan allows 20 calls a day; keep 1 for Saturday's ASX symbol list and 1 for a hand-run check. */
 export const PRICE_CALLS_PER_RUN = 18;
+/** Tiingo's free plan allows 50 calls an hour and 1,000 a day (D-151). */
+export const US_PRICE_CALLS_PER_RUN = 45;
 /** On Sundays the corporate actions job needs most of the day's calls, so prices left over from Saturday get only a few. */
 export const PRICE_CALLS_ON_SUNDAY = 5;
 /** History fetched for a security with no stored prices (the free plan's limit). */
@@ -43,12 +45,16 @@ type Outcome =
  * A security that already has its market's newest close costs no call.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.
+ * With a second source for US shares (D-151), those use its calls instead, and
+ * fall back to the first source when it refuses the key or its limit is reached.
  */
 export function syncPricesHandler(deps: {
   provider: () => PriceProvider;
   prices: PricesRepository;
   providerId: string;
   callsPerRun?: number;
+  /** A source of its own for US shares; null when its key is not set. */
+  usProvider?: () => PriceProvider | null;
 }): JobHandler {
   return async (ctx) => {
     const payload = ctx.job.payload as { day?: unknown } | null;
@@ -71,27 +77,39 @@ export function syncPricesHandler(deps: {
     const unknown: string[] = [];
     let calls = 0;
     let limited = false;
+    const us = deps.usProvider?.() ?? null;
+    let usCalls = 0;
+    let usStopped = false;
 
     for (const target of due) {
-      const symbol = eodhdSymbol(target);
-      if (!symbol) {
+      const ownSymbol = eodhdSymbol(target);
+      if (!ownSymbol) {
         unknown.push(`${target.exchangeCode}:${target.ticker}`);
         continue;
       }
-      if (calls >= budget || limited) break;
-      calls++;
+      const viaUs: boolean = us !== null && !usStopped && usCalls < US_PRICE_CALLS_PER_RUN && EODHD_SUFFIX[target.exchangeCode] === "US";
+      if (!viaUs && (calls >= budget || limited)) {
+        if (us === null || usStopped) break;
+        continue;
+      }
+      if (viaUs) usCalls++;
+      else calls++;
+      const source: PriceProvider = viaUs ? us! : provider;
+      const symbol: string = viaUs ? target.ticker : ownSymbol;
       const from = target.latestDate ? addDays(target.latestDate, -PRICE_OVERLAP_DAYS) : addDays(day, -PRICE_HISTORY_DAYS);
       results[symbol] = await ctx.step(target.securityId, async (): Promise<Outcome> => {
         try {
-          const result = await provider.getDailyPrices({ provider: deps.providerId, symbol }, { from, to: addDays(day, -1) });
+          const result = await source.getDailyPrices({ provider: source.id, symbol }, { from, to: addDays(day, -1) });
           return { status: "stored", symbol, from, written: await deps.prices.upsert(target.securityId, result.data, result) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
-          if (error.kind === "rate_limited") limited = true;
           return { status: "failed", symbol, reason: error.kind };
         }
       });
-      if (results[symbol]?.status === "failed" && results[symbol].reason === "rate_limited") limited = true;
+      const outcome: Outcome | undefined = results[symbol];
+      if (outcome?.status !== "failed") continue;
+      if (viaUs) usStopped ||= outcome.reason === "rate_limited" || outcome.reason === "unauthorised";
+      else limited ||= outcome.reason === "rate_limited";
     }
 
     const done = Object.keys(results).length;
@@ -103,6 +121,7 @@ export function syncPricesHandler(deps: {
       fetched: done,
       waiting: due.length - done - unknown.length,
       rateLimited: limited,
+      ...(us ? { usCalls, usStopped } : {}),
       noSymbol: unknown,
       results,
     };

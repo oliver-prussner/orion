@@ -1052,3 +1052,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** The amount is the book figure; the stake can be worth more. It is the starting value for "other claims" in a new valuation, which whoever writes the valuation can change.
 - **Alternatives:** Allow a wider gap in the check (hides real errors).
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-151 US closes come from Tiingo's free plan once ollie has a key
+- **Decision:** With a `TIINGO_API_KEY` in Vercel, the morning price job reads US shares from Tiingo (at most 45 calls a run) and leaves EODHD's 18 calls to the ASX. If Tiingo refuses the key or its limit is reached, US shares go back to EODHD that day. Without a key nothing changes.
+- **Why:** On 30 December 2026 45 companies needed a price and EODHD's free plan allows 20 calls a day, so most were priced every third day and 10 of the 15 newly found companies had none. About half are US companies.
+- **Alternatives:** EODHD's paid plan (no spending yet, D-018); FMP (its terms forbid storing the data, D-092).
+- **Trade-offs:** ollie has to open one more free account. The free plan is for personal use only, so a second user needs a key of their own. It covers no ASX shares.
+- **Date:** 2026-12-30. **Status:** Built; waits for ollie's free account (extends D-030 and D-117).
