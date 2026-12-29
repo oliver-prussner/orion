@@ -44,6 +44,8 @@ export const SIGNAL_THRESHOLDS = {
   insiderLargeBuyUsd: "100000",
   /** Filings with an accounting red flag older than this are not turned into signals. */
   redFlagDays: 14,
+  /** Unless Orion itself only got the filing in that time, as when a company is new to it: then up to this many days old (D-124). */
+  redFlagCatchUpDays: 45,
   /** Price below the bear case counts only for companies with at least this quality score, once scores exist. */
   bearCaseMinQuality: 65,
   /** Results or guidance: a one-day move of at least this share on at least this many times the usual trading, on the day of the notice or the next trading day. */

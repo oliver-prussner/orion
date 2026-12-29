@@ -96,6 +96,10 @@ describe("signals", () => {
       form4("e3", "2026-12-18", "Made-up Fund", ["ten_percent_owner"], "9000000"),
       sec("e4", "2026-12-18", "filing", { form: "NT 10-Q", items: [] }),
       sec("e5", "2026-11-25", "filing", { form: "8-K", items: ["4.01"] }),
+      // As old as e5, but Orion only received it now, when it started reading the company (D-124).
+      { ...sec("e11", "2026-11-25", "filing", { form: "8-K", items: ["4.02"] }), retrievedAt: new Date("2026-12-18T10:00:00Z") },
+      // Too old for the insiders' 30 days, whatever the wider window reads.
+      form4("e12", "2026-11-15", "Made-up C", ["director"], "70000"),
       // Orion's wording comparisons: only the report that changed a lot becomes a signal.
       { ...sec("e6", "2026-12-15", "filing", { form: "10-K", changedALot: true, cosine: "0.9000", jaccard: "0.5500", comparedWithFiledOn: "2025-12-16" }), source: "sec-wording" },
       { ...sec("e7", "2026-12-16", "filing", { form: "10-Q", changedALot: false, cosine: "0.9990", jaccard: "0.9000", comparedWithFiledOn: "2025-12-16" }), source: "sec-wording" },
@@ -122,10 +126,10 @@ describe("signals", () => {
       prices: { latestCloses: async () => new Map() },
       eventsFor: () => ({ between: async () => rows as never }),
     });
-    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 5, opened: 1 });
+    expect(await handler(ctx("2026-12-19"))).toMatchObject({ recorded: 6, opened: 1 });
     expect(await handler(ctx("2026-12-20"))).toMatchObject({ recorded: 0 });
     const signals = await ideasRepository(db, BOB).signals(ids.SGA!);
-    expect(signals.map((s) => [s.kind, s.reference]).sort()).toEqual([["cautious_tone", "event:e8:tone"], ["insider_buying", "insider-buying:2026-12"], ["late_report", "event:e4"], ["substantial_holder", "event:e10"], ["wording_changed", "event:e6"]]);
+    expect(signals.map((s) => [s.kind, s.reference]).sort()).toEqual([["cautious_tone", "event:e8:tone"], ["figures_unreliable", "event:e11"], ["insider_buying", "insider-buying:2026-12"], ["late_report", "event:e4"], ["substantial_holder", "event:e10"], ["wording_changed", "event:e6"]]);
     expect(signals.find((s) => s.kind === "cautious_tone")?.summary).toContain('newly says "going concern"');
     expect(signals.find((s) => s.kind === "insider_buying")?.summary).toContain("US$ 50,000");
   });

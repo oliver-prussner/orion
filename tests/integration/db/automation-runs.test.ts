@@ -368,4 +368,14 @@ describe("running automations", () => {
     expect(raised.filter((x) => x.reason.includes("sales growth slowed")).map((x) => [x.securityId, x.title])).toEqual([[aaa, "AAA: latest quarter turning down"]]);
     expect(await runAutomation(deps(), a, { trigger: "manual", runDate: addDays(today, 1) })).toMatchObject({ alertsRaised: 0 });
   });
+
+  it("warns about a late report filed weeks ago that Orion only received now, not about its quiet release time (D-124)", async () => {
+    const today = dateInTimeZone(new Date(), "Australia/Sydney");
+    const filed = (externalId: string, title: string, form: string) => ({ externalId, kind: "filing" as const, category: "results" as const, occurredOn: addDays(today, -20), publishedAt: null, title, materiality: "material" as const, url: null, details: { form, items: [] }, securityIds: [aaa] });
+    await sharedEventsRepository(db).record("sec-edgar", [filed("made-up-nt", "NT 10-Q: late filing notice", "NT 10-Q"), filed("made-up-q", "10-Q: quarterly report", "10-Q")]);
+    const a = await repo().create({ name: "Risk signals 4", kind: "risk_signals", config: {}, schedule: "daily", minMateriality: "notable" });
+    await runAutomation(deps(), a, { trigger: "manual", runDate: today });
+    const raised = (await repo().listAlerts()).filter((x) => x.automationId === a.id && x.reason.includes("10-Q"));
+    expect(raised.map((x) => x.title)).toEqual(["AAA: report will be late"]);
+  });
 });

@@ -42,7 +42,12 @@ export interface OpportunityVerdict {
 export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResult | null, gates: OpportunityGates): OpportunityVerdict {
   const reasons: string[] = [];
   if (opportunity.total === null || gates.qualityGrade === "D" || quality?.total === null) {
-    reasons.push("Not enough evidence to score this opportunity.");
+    // The two scores are fixed in different places, so say which one is short.
+    reasons.push(
+      opportunity.total === null
+        ? "Too little evidence for an opportunity score. What's missing is listed on the company's Scores tab."
+        : "The company's quality score has too little evidence behind it, and a pick needs both scores. What's missing is listed on its Scores tab.",
+    );
     return { score: null, capped: false, action: "insufficient_evidence", reasons };
   }
   let score = opportunity.total;

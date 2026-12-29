@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { plainDate } from "@/core/finance";
-import { filingRedFlag, filingTiming, flaggedFilings } from "./filing-flags";
+import { filingRedFlag, filingTiming, flaggedFilings, isNewToOrion } from "./filing-flags";
 
 const sec = (form: string, items: string[] = []) => ({ kind: "filing" as const, title: `${form}: x`, details: { form, items }, source: "sec-edgar" });
 const asx = (title: string) => ({ kind: "announcement" as const, title, details: {}, source: "financial-filings" });
+
+describe("isNewToOrion", () => {
+  const e = (occurredOn: string, retrieved: string) => ({ occurredOn: plainDate(occurredOn), retrievedAt: new Date(`${retrieved}T10:00:00Z`) });
+  const day = plainDate("2027-03-31");
+
+  it("counts a filing as news when it, or Orion's copy of it, is recent (D-124)", () => {
+    expect(isNewToOrion(e("2027-03-25", "2027-03-25"), day, 7)).toBe(true);
+    expect(isNewToOrion(e("2027-03-10", "2027-03-10"), day, 7)).toBe(false);
+    // Filed three weeks ago, but Orion only started reading the company this week.
+    expect(isNewToOrion(e("2027-03-10", "2027-03-26"), day, 7)).toBe(true);
+    expect(isNewToOrion(e("2027-02-13", "2027-03-26"), day, 7)).toBe(false);
+  });
+});
 
 describe("filing red flags", () => {
   it("reads SEC forms and 8-K items", () => {

@@ -863,3 +863,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Make the job fail when one source does (its other sources would be read again on every retry).
 - **Trade-offs:** The history covers 14 days, so a longer outage shows the start of that window as its first day.
 - **Date:** 2026-12-29. **Status:** Decided.
+
+## D-124 A warning counts as new when Orion first receives it
+- **Decision:** Filing red flags (late reports, auditor changes, withdrawn figures, class actions, new substantial holders, changed wording or tone) become signals and alerts when they were filed recently, as before, or when Orion itself first stored them recently and they are at most 45 days old. A quiet release time still counts only in the week it happened.
+- **Why:** NVIDIA told SEC on 4 December 2026 that its quarterly report would be late. Orion first loaded its filings on 24 December, when the notice was already past the 14 days for signals and 7 for alerts, so ollie, who watches it, was never told. Every company added later would have the same blind spot. In Orion's own test (D-059) shares lagged for a year after a late report, so three weeks old is not too old.
+- **Also:** "Not enough evidence" now names the score that is short and where the missing items are listed. Six of the ten scored companies had an opportunity score with good evidence and only lacked a quality score, and the text said the opposite.
+- **Trade-offs:** 45 days covers what Orion loads for a new US company (30 days) and a slow start; older flags stay on the company's timeline only.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

@@ -1,4 +1,6 @@
 import type { OrionEvent } from "@/core/db/repositories/events";
+import { addDays, compareDates, dateInTimeZone, type PlainDate } from "@/core/finance";
+import { SIGNAL_THRESHOLDS } from "@/core/research/signals";
 
 /**
  * Filing red flags (ollie's early-signal list, 2026-12-25): an auditor change,
@@ -71,6 +73,17 @@ export function filingTiming(publishedAt: Date, timeZone: string): FilingTiming 
 
 /** Event categories where a quiet release time is worth pointing out: bad news is the kind that gets buried. */
 const BURIABLE = new Set(["governance", "guidance", "results", "other"]);
+
+/**
+ * Whether a filing is news on `day`: released in the last `days`, or stored by
+ * Orion in that time and not older than the catch-up limit. Without the second
+ * rule, a warning filed just before Orion started reading a company is never shown.
+ */
+export function isNewToOrion(e: Pick<OrionEvent, "occurredOn" | "retrievedAt">, day: PlainDate, days: number): boolean {
+  const from = addDays(day, -days);
+  if (compareDates(e.occurredOn, from) >= 0) return true;
+  return compareDates(dateInTimeZone(e.retrievedAt, "Australia/Sydney"), from) >= 0 && compareDates(e.occurredOn, addDays(day, -SIGNAL_THRESHOLDS.redFlagCatchUpDays)) >= 0;
+}
 
 export interface FlaggedFiling {
   readonly eventId: string;

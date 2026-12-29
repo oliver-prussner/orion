@@ -1,6 +1,6 @@
-import { addDays, compareDates, mergeStatements, plainDate, quarterTrends, quarterTurn, type PlainDate, type StatementInput } from "@/core/finance";
+import { addDays, mergeStatements, plainDate, quarterTrends, quarterTurn, type PlainDate, type StatementInput } from "@/core/finance";
 import type { EventsRepository, OrionEvent } from "@/core/db/repositories/events";
-import { filingRedFlag } from "@/core/automations/filing-flags";
+import { filingRedFlag, isNewToOrion } from "@/core/automations/filing-flags";
 import type { ScoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
@@ -173,14 +173,15 @@ function newStake(e: OrionEvent): Signal | null {
   return substantialHolderSignal({ holder: s.holder, noticeOn: e.occurredOn, beforePercent: "0", afterPercent: s.percent, notice: "Schedule 13D" });
 }
 
-/** Signals in the last month's stored filings: insider purchases (SEC) and red flags (SEC and ASX). */
+/** Signals in the last weeks' stored filings: insider purchases (SEC) and red flags (SEC and ASX). */
 async function filingSignals(events: Pick<EventsRepository, "between">, day: PlainDate): Promise<{ securityId: string; signal: Signal; reference: string }[]> {
   const out: { securityId: string; signal: Signal; reference: string }[] = [];
   const purchases = new Map<string, InsiderPurchase[]>();
   const directorTrades = new Map<string, DirectorTrade[]>();
   const directorSales = new Map<string, DirectorSale[]>();
-  const flagsFrom = addDays(day, -SIGNAL_THRESHOLDS.redFlagDays);
-  for (const e of await events.between(addDays(day, -SIGNAL_THRESHOLDS.insiderClusterDays), day)) {
+  // The insider and director rules look at their own 30 days.
+  for (const e of await events.between(addDays(day, -SIGNAL_THRESHOLDS.redFlagCatchUpDays), day)) {
+    const recent = isNewToOrion(e, day, SIGNAL_THRESHOLDS.redFlagDays);
     const bought = e.source === SEC_PROVIDER_ID ? insiderPurchase(e) : null;
     if (bought) for (const s of e.securities) purchases.set(s.id, [...(purchases.get(s.id) ?? []), bought]);
     if (e.source === ASX_NOTICES_SOURCE) {
@@ -191,7 +192,7 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
       const sales = all.filter((t) => t.side === "sell").map((t): DirectorSale => ({ director: t.director, disclosedOn: e.occurredOn, valueAud: t.valueAud }));
       const h = n.data.holding;
       // Index funds and custodians cross 5% as money moves through them, which says nothing about the company.
-      const holder = h?.status === "read" && h.sameCompany && !h.passive && compareDates(e.occurredOn, flagsFrom) >= 0 ? substantialHolderSignal({ ...h, noticeOn: e.occurredOn }) : null;
+      const holder = h?.status === "read" && h.sameCompany && !h.passive && recent ? substantialHolderSignal({ ...h, noticeOn: e.occurredOn }) : null;
       for (const s of e.securities) {
         if (trades.length > 0) directorTrades.set(s.id, [...(directorTrades.get(s.id) ?? []), ...trades]);
         if (sales.length > 0) directorSales.set(s.id, [...(directorSales.get(s.id) ?? []), ...sales]);
@@ -201,22 +202,22 @@ async function filingSignals(events: Pick<EventsRepository, "between">, day: Pla
     }
     if (e.source === WORDING_SOURCE) {
       const w = WordingDetails.safeParse(e.details);
-      if (w.success && w.data.changedALot && compareDates(e.occurredOn, flagsFrom) >= 0) {
+      if (w.success && w.data.changedALot && recent) {
         const signal = wordingChangedSignal({ ...w.data, filedOn: e.occurredOn, comparedWithFiledOn: plainDate(w.data.comparedWithFiledOn) });
         for (const s of e.securities) out.push({ securityId: s.id, signal, reference: `event:${e.id}` });
       }
-      if (w.success && w.data.tone && compareDates(e.occurredOn, flagsFrom) >= 0) {
+      if (w.success && w.data.tone && recent) {
         const signal = cautiousToneSignal({ ...w.data.tone, form: w.data.form, filedOn: e.occurredOn, comparedWithFiledOn: plainDate(w.data.comparedWithFiledOn) });
         for (const s of e.securities) out.push({ securityId: s.id, signal, reference: `event:${e.id}:tone` });
       }
       continue;
     }
     const stake = e.source === SEC_PROVIDER_ID ? newStake(e) : null;
-    if (stake && compareDates(e.occurredOn, flagsFrom) >= 0) for (const s of e.securities) out.push({ securityId: s.id, signal: stake, reference: `event:${e.id}` });
+    if (stake && recent) for (const s of e.securities) out.push({ securityId: s.id, signal: stake, reference: `event:${e.id}` });
     // An amended filing repeats old news.
     const amended = typeof e.details.form === "string" && e.details.form.endsWith("/A");
     // One class action signal a month per company: the source can list the same announcement twice.
-    const flag = amended || compareDates(e.occurredOn, flagsFrom) < 0 ? null : filingRedFlag(e);
+    const flag = amended || !recent ? null : filingRedFlag(e);
     if (flag) for (const s of e.securities) out.push({ securityId: s.id, signal: redFlagSignal(flag, { title: e.title, releasedOn: e.occurredOn }), reference: flag === "class_action" ? `class-action:${e.occurredOn.slice(0, 7)}` : `event:${e.id}` });
   }
   for (const [securityId, buys] of purchases) {
