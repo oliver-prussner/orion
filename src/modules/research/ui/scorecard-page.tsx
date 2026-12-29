@@ -306,7 +306,7 @@ function Decisions({ scores }: { scores: DecisionScores }) {
           <SmallPrint>
             <div className="flex flex-col gap-2">
             <p>
-              Total returns since the decision, dividends included. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
+              Total returns since the decision. Dividends count once Orion has read them for both the company and the benchmark. A buy or hold helped when the company beat {scores.benchmark ?? "the benchmark"} over the same days; a sell or pass helped when it
               did worse.
             </p>
             <p>

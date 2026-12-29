@@ -18,7 +18,7 @@ export function resolvePredictionsHandler(deps: {
   users: () => Promise<string[]>;
   predictionsFor: (userId: string) => Pick<PredictionsRepository, "syncFromValuations" | "due" | "recordResolution">;
   prices: Pick<PricesRepository, "latestCloses">;
-  actions: Pick<CorporateActionsRepository, "listForSecurities">;
+  actions: Pick<CorporateActionsRepository, "listForSecurities" | "readWindows">;
   /** Reported results recorded for a security (method 2 scenario predictions resolve on these). */
   reportedFor?: (userId: string, securityId: string) => Promise<readonly { fiscalPeriod: string; metric: string; value: Decimal; currency: string }[]>;
 }): JobHandler {
@@ -37,9 +37,10 @@ export function resolvePredictionsHandler(deps: {
         let notYet = 0;
         for (const p of await ledger.due(day)) {
           const onResults = p.resolutionRule.rule === "scenario_fundamentals";
-          const [closes, actions, reported] = await Promise.all([
+          const [closes, actions, windows, reported] = await Promise.all([
             onResults ? new Map() : deps.prices.latestCloses([p.securityId], p.resolvesOn),
             onResults ? [] : deps.actions.listForSecurities([p.securityId]),
+            onResults ? undefined : deps.actions.readWindows([p.securityId]),
             onResults && deps.reportedFor ? deps.reportedFor(userId, p.securityId) : [],
           ]);
           // One action per type and ex date, in case two providers report it.
@@ -49,6 +50,7 @@ export function resolvePredictionsHandler(deps: {
             close: close ? { date: close.date, close: close.close, currency: close.currency } : null,
             splits: unique.flatMap((a) => (a.type === "split" ? [{ exDate: a.exDate, from: a.from, to: a.to }] : [])),
             dividends: unique.flatMap((a) => (a.type === "dividend" ? [{ exDate: a.exDate, amount: a.amount, currency: a.currency }] : [])),
+            read: windows?.get(p.securityId),
             reported,
           });
           if (r.status === "waiting") {

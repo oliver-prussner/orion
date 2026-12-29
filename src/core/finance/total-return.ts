@@ -1,5 +1,5 @@
 import type { DividendEvent, SplitEvent } from "./calibration";
-import { compareDates } from "./dates";
+import { addDays, compareDates, type PlainDate } from "./dates";
 import { toDecimal } from "./decimal";
 import type { Valuation } from "./returns";
 
@@ -22,4 +22,18 @@ export function totalReturnSeries(closes: readonly Valuation[], splits: readonly
     }
     return { date: c.date, value: c.value.times(shares) };
   });
+}
+
+/** A fund pays about every three months; dividends count as known when they were read this recently. */
+export const READ_RECENTLY_DAYS = 45;
+
+/** The days a security's dividends and splits have been read for. */
+export interface ReadWindow {
+  readonly from: PlainDate;
+  readonly to: PlainDate;
+}
+
+/** Whether every dividend with an ex-date after `start` up to about `end` is known. */
+export function dividendsKnown(read: ReadWindow | undefined, start: PlainDate, end: PlainDate): boolean {
+  return read !== undefined && compareDates(read.from, addDays(start, 1)) <= 0 && compareDates(read.to, addDays(end, -READ_RECENTLY_DAYS)) >= 0;
 }

@@ -21,6 +21,7 @@ import {
   type DecisionScore,
   type RealisedGain,
   type PlainDate,
+  dividendsKnown,
 } from "@/core/finance";
 import { toLedgerEvents } from "@/core/portfolio";
 import { RESOLUTION_PRICE_WINDOW_DAYS } from "@/core/predictions";
@@ -71,7 +72,7 @@ function lastOnOrBefore(closes: readonly StoredClose[], date: PlainDate): Stored
 }
 
 /** Total return from the close on or before `from` (within the window) to the latest close up to `today`. */
-function totalReturn(closes: readonly StoredClose[], actions: readonly StoredCorporateAction[], from: PlainDate, today: PlainDate) {
+function totalReturn(closes: readonly StoredClose[], actions: readonly StoredCorporateAction[], from: PlainDate, today: PlainDate, withDividends: boolean) {
   const start = lastOnOrBefore(closes, from);
   const end = lastOnOrBefore(closes, today);
   if (!start || compareDates(start.date, addDays(from, -RESOLUTION_PRICE_WINDOW_DAYS)) < 0) return { error: `no stored close in the ${RESOLUTION_PRICE_WINDOW_DAYS} days up to ${from}` };
@@ -82,7 +83,7 @@ function totalReturn(closes: readonly StoredClose[], actions: readonly StoredCor
     start.date,
     end.date,
     unique.flatMap((a) => (a.type === "split" ? [{ exDate: a.exDate, from: a.from, to: a.to }] : [])),
-    unique.flatMap((a) => (a.type === "dividend" && a.currency === start.currency ? [{ exDate: a.exDate, amount: a.amount }] : [])),
+    unique.flatMap((a) => (withDividends && a.type === "dividend" && a.currency === start.currency ? [{ exDate: a.exDate, amount: a.amount }] : [])),
   );
   return { value: v.total.dividedBy(start.close).minus(1), to: end.date };
 }
@@ -97,9 +98,9 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
     return s ? `${s.exchangeCode}:${s.ticker}` : "unknown";
   };
   const earliest = decisions.map((d) => d.decidedOn as PlainDate).sort()[0];
-  const [closes, actions] = earliest
-    ? await Promise.all([pricesRepository(db).closesBetween(ids, addDays(earliest, -RESOLUTION_PRICE_WINDOW_DAYS), today), corporateActionsRepository(db).listForSecurities(ids)])
-    : [[], []];
+  const [closes, actions, read] = earliest
+    ? await Promise.all([pricesRepository(db).closesBetween(ids, addDays(earliest, -RESOLUTION_PRICE_WINDOW_DAYS), today), corporateActionsRepository(db).listForSecurities(ids), corporateActionsRepository(db).readWindows(ids)])
+    : [[], [], new Map()];
   const closesOf = (id: string) => closes.filter((c) => c.securityId === id);
   const actionsOf = (id: string) => actions.filter((a) => a.securityId === id);
 
@@ -146,9 +147,11 @@ export async function loadDecisionScores(db: Database, userId: string, today: Pl
     const security = label(decision.securityId);
     if (!benchmarkId) return { decision, security, status: "waiting", reason: "No benchmark set on an account." };
     const from = decision.decidedOn as PlainDate;
-    const s = totalReturn(closesOf(decision.securityId), actionsOf(decision.securityId), from, today);
+    // Dividends count on both sides or on neither (D-122).
+    const withDividends = [decision.securityId, benchmarkId].every((id) => dividendsKnown(read.get(id), from, today));
+    const s = totalReturn(closesOf(decision.securityId), actionsOf(decision.securityId), from, today, withDividends);
     if ("error" in s) return { decision, security, status: "waiting", reason: `${security}: ${s.error}.` };
-    const b = totalReturn(closesOf(benchmarkId), actionsOf(benchmarkId), from, s.to);
+    const b = totalReturn(closesOf(benchmarkId), actionsOf(benchmarkId), from, s.to, withDividends);
     const costs = costsFor(decision);
     if ("error" in b) return { decision, security, status: "waiting", reason: `Benchmark ${label(benchmarkId)}: ${b.error}.` };
     return { decision, security, status: "scored", from, to: s.to, score: scoreDecision(decision.action, s.value, b.value, total(costs)), costs };
