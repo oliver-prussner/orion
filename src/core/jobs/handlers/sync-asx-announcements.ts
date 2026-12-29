@@ -77,7 +77,8 @@ export function syncAsxAnnouncementsHandler(deps: {
 
     try {
       const decision = syncDecision(sydneyClock(now), await deps.creditsRemaining(apiKey));
-      if (!decision.run) return { status: "skipped", reason: decision.reason };
+      // Not a skip: news is being missed, and job health must say so (D-127).
+      if (!decision.run) return decision.outOfCredits ? { status: "failed", reason: "out_of_credits", detail: decision.reason } : { status: "skipped", reason: decision.reason };
       const resolved = await ctx.step("resolve-companies", async () => {
         let count = 0;
         let remaining: number | null = null;

@@ -166,4 +166,18 @@ describe("jobHealth", () => {
     ]);
     expect(healthSummary(h.problems)).toMatch(/^1 data source out of date: /);
   });
+
+  it("says at once that announcements stopped because the free credits ran out, counted from the last one read (D-127)", () => {
+    const h = jobHealth({
+      scheduled: [],
+      runs: [run("sync-asx-announcements", "succeeded", "2026-12-19T22:00:00Z")],
+      outcomes: [outcome("sync-asx-announcements", "2026-12-19T22:00:00Z")],
+      sources: FRESH,
+      failing: [{ type: "sync-asx-announcements", part: "whole-job", failures: 2, firstFailureAt: new Date("2026-12-19T21:00:00Z"), lastFailureAt: new Date("2026-12-19T22:00:00Z"), lastOkAt: new Date("2026-12-14T22:00:00Z"), reason: "out_of_credits" }],
+      now: NOW,
+    });
+    expect(h.problems.map((p) => p.text)).toEqual([
+      "ASX announcements (FinancialFilings): no new data since 2026-12-15, 5 days ago, because the month's free credits are used up. Company news since then is not in Orion, so no news here does not mean nothing happened. Orion catches up on the last two weeks when it can read them again.",
+    ]);
+  });
 });
