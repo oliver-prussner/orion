@@ -1,6 +1,6 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
-import { computeScore, OPPORTUNITY_V1, toDecimal, type Decimal, type OpportunityVerdict, type PlainDate, type ScoreInputs } from "@/core/finance";
+import { computeScore, OPPORTUNITY_CURRENT, toDecimal, type Decimal, type OpportunityVerdict, type PlainDate, type ScoreInputs } from "@/core/finance";
 import { clearsPicksBar, type OpportunityCard } from "./opportunity-cards";
 import { loadOpportunityFacts, verdictFor } from "./opportunity-facts";
 import { judgedInputs } from "./opportunity-refresh";
@@ -57,17 +57,17 @@ export interface CompanyPickPrice {
   readonly currency: string;
 }
 
-/** The pick price for one company from its latest opportunity score; null without a score of the current template or without a priced valuation. */
+/** The pick price for one company from its latest opportunity score; null without a score or without a priced valuation. */
 export async function loadPickPrice(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, latest?: ScoreRun): Promise<CompanyPickPrice | null> {
   const run = latest ?? (await scoreRunsRepository(db, userId).history(securityId, "opportunity", 1))[0];
-  if (!run || run.templateId !== OPPORTUNITY_V1.id || run.templateVersion !== OPPORTUNITY_V1.version) return null;
+  if (!run || run.templateId !== OPPORTUNITY_CURRENT.id) return null;
   const { at, factsAt, gates } = await loadOpportunityFacts(db, userId, securityId, today);
   if (!at || !at.price.greaterThan(0)) return null;
   const judged = judgedInputs(run);
   const result = findPickPrice(at.price, (price) => {
     const facts = factsAt(price);
     const inputs: ScoreInputs = { ...judged, ...facts.inputs };
-    return verdictFor(computeScore(OPPORTUNITY_V1, inputs, today), inputs, facts, gates);
+    return verdictFor(computeScore(OPPORTUNITY_CURRENT, inputs, today), inputs, facts, gates);
   });
   return { result, price: at.price, priceDate: at.date, currency: at.currency };
 }

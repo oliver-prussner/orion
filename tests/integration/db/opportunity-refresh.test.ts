@@ -5,10 +5,10 @@ import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { addDays, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
+import { addDays, computeScore, OPPORTUNITY_V1, plainDate, QUALITY_STANDARD_V1, toDecimal, type PlainDate } from "@/core/finance";
 import { loadPickPrice, loadWaitFor } from "@/core/research/pick-price";
 import { loadNewPicks } from "@/core/research/picks";
-import { judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
+import { judgedInputs, judgedOn, refreshOpportunityScore, refreshOpportunityScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { buildOpportunityScore, loadOpportunityFacts } from "@/modules/research/services/opportunity-score";
@@ -57,6 +57,19 @@ describe("refreshing opportunity scores (D-073)", () => {
     expect(await refreshOpportunityScores(db, ALICE, scoredOn)).toEqual({ checked: 1, updated: 0 });
     expect(await refreshOpportunityScores(db, BOB, scoredOn)).toEqual({ checked: 0, updated: 0 });
     expect(await runs().history(securityId, "opportunity")).toHaveLength(1);
+  });
+
+  it("moves a score made with the older version to the current one, keeping the judgements (D-079)", async () => {
+    const [current] = await runs().history(securityId, "opportunity");
+    const inputs = { ...judgedInputs(current!), price_to_bear: { kind: "metric" as const, value: toDecimal("1.5"), evidence: { asOf: scoredOn, category: 7, source: "Made-up" } } };
+    const old = computeScore(OPPORTUNITY_V1, inputs, scoredOn);
+    await runs().record({ securityId, result: old, inputs, verdict: { score: old.total, capped: false, action: "not_now", reasons: [] }, trigger: "user" });
+    const run = await refreshOpportunityScore(db, ALICE, securityId, scoredOn);
+    expect(run).toMatchObject({ templateVersion: 2, trigger: SCORE_REFRESH_TRIGGER });
+    expect(run!.inputs.price_to_bear).toBeUndefined();
+    expect(run!.inputs.catalyst_strength).toEqual(current!.inputs.catalyst_strength);
+    expect(run!.rawTotal.toString()).toBe(current!.rawTotal.toString());
+    expect(await refreshOpportunityScore(db, ALICE, securityId, scoredOn)).toBeNull();
   });
 
   it("scores again at a lower price, keeping the judgements and their dates, once", async () => {
