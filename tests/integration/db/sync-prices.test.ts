@@ -6,10 +6,9 @@ import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { plainDate } from "@/core/finance";
 import { CORPORATE_ACTION_CALLS_PER_RUN } from "@/core/jobs/handlers/sync-corporate-actions";
 import { PRICE_CALLS_ON_SUNDAY } from "@/core/jobs/handlers/sync-prices";
-import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, lastTradingDayBefore, syncPricesHandler } from "@/core/jobs";
+import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, syncPricesHandler } from "@/core/jobs";
 import { EodhdProvider } from "@/core/marketdata";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -132,6 +131,22 @@ describe("sync-prices job", () => {
     expect((await second.jobs.get(job.id))?.result).toMatchObject({ upToDate: 1, fetched: 2, waiting: 0 });
   });
 
+  it("spends no call on a market that was closed, so the calls go to companies still waiting", async () => {
+    // Everyone has 24 Dec's close. On 29 Dec only New York has traded since: ASX was shut from Christmas to Monday 28 Dec.
+    for (const t of ["HLD", "WAT", "BRK.B"]) {
+      await client.query(
+        `insert into prices_daily (security_id, date, close, currency, provider, licence, retrieved_at)
+         select $1, '2026-12-24', '1', currency, 'eodhd', 'personal', now() from securities where id = $1`,
+        [ids.get(t)!],
+      );
+    }
+    const t = runner();
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-29" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/eod/BRK-B.US"]);
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ upToDate: 2, fetched: 1, newestExpected: { ASX: "2026-12-24", NYSE: "2026-12-28" } });
+  });
+
   it("stops at the provider's daily limit without failing", async () => {
     status = 429;
     const t = runner();
@@ -148,10 +163,5 @@ describe("price sync helpers", () => {
     expect(eodhdSymbol({ symbol: null, ticker: "BRK.B", exchangeCode: "NYSE" })).toBe("BRK-B.US");
     expect(eodhdSymbol({ symbol: "XYZ.AU", ticker: "ABC", exchangeCode: "ASX" })).toBe("XYZ.AU");
     expect(eodhdSymbol({ symbol: null, ticker: "VOD", exchangeCode: "LSE" })).toBeNull();
-  });
-
-  it("knows the newest close at a morning run", () => {
-    expect(lastTradingDayBefore(plainDate("2026-12-14"))).toBe("2026-12-11"); // Monday -> Friday
-    expect(lastTradingDayBefore(plainDate("2026-12-16"))).toBe("2026-12-15");
   });
 });

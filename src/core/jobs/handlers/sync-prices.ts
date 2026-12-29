@@ -1,6 +1,6 @@
 import { addDays, dateParts, isBefore, plainDate, type PlainDate } from "@/core/finance";
 import type { PricesRepository, PriceSyncTarget } from "@/core/db/repositories/prices";
-import { ProviderError, type PriceProvider } from "@/core/marketdata";
+import { lastTradingDayBefore, ProviderError, type PriceProvider } from "@/core/marketdata";
 import { SP500_AUD } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
 
@@ -26,17 +26,6 @@ export function eodhdSymbol(target: Pick<PriceSyncTarget, "symbol" | "ticker" | 
   return suffix ? `${target.ticker.replace(/\./g, "-")}.${suffix}` : null;
 }
 
-/** The last weekday before `day`: the newest close that can exist at the morning run. */
-export function lastTradingDayBefore(day: PlainDate): PlainDate {
-  let d = addDays(day, -1);
-  for (;;) {
-    const { year, month, day: dd } = dateParts(d);
-    const weekday = new Date(Date.UTC(year, month - 1, dd)).getUTCDay();
-    if (weekday !== 0 && weekday !== 6) return d;
-    d = addDays(d, -1);
-  }
-}
-
 /** True for a Sunday. */
 export function isSunday(day: PlainDate): boolean {
   const { year, month, day: d } = dateParts(day);
@@ -51,6 +40,7 @@ type Outcome =
  * Daily job (#18): stores end-of-day prices for every security in a portfolio
  * or on a watchlist, every company researched or valued, and every account benchmark, within the provider's daily call limit. Held securities and
  * those longest without a price go first; the rest wait for the next run.
+ * A security that already has its market's newest close costs no call.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.
  */
@@ -64,7 +54,8 @@ export function syncPricesHandler(deps: {
     const payload = ctx.job.payload as { day?: unknown } | null;
     if (typeof payload?.day !== "string") throw new PermanentJobError("sync-prices payload needs a day (YYYY-MM-DD)");
     const day = plainDate(payload.day);
-    const newest = lastTradingDayBefore(day);
+    // A close that cannot exist yet is not worth a call: each market's own weekends and holidays count.
+    const newest = (exchangeCode: string) => lastTradingDayBefore(day, exchangeCode);
     let provider: PriceProvider;
     try {
       provider = deps.provider();
@@ -74,7 +65,7 @@ export function syncPricesHandler(deps: {
     }
 
     const targets = await deps.prices.syncTargets(deps.providerId, SP500_AUD);
-    const due = targets.filter((t) => t.latestDate === null || isBefore(t.latestDate, newest));
+    const due = targets.filter((t) => t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode)));
     const budget = deps.callsPerRun ?? (isSunday(day) ? PRICE_CALLS_ON_SUNDAY : PRICE_CALLS_PER_RUN);
     const results: Record<string, Outcome> = {};
     const unknown: string[] = [];
@@ -106,7 +97,7 @@ export function syncPricesHandler(deps: {
     const done = Object.keys(results).length;
     return {
       day,
-      newestExpected: newest,
+      newestExpected: Object.fromEntries([...new Set(targets.map((t) => t.exchangeCode))].map((code) => [code, newest(code)])),
       securities: targets.length,
       upToDate: targets.length - due.length,
       fetched: done,
