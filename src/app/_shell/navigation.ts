@@ -36,6 +36,7 @@ export const MORE: readonly MoreGroup[] = [
   {
     title: "Keep up",
     links: [
+      { label: "Waiting for you", hint: "What Claude prepared, one press for each", href: "/research/waiting" },
       { label: "Weekly briefing", hint: "The last seven days on one page", href: "/briefing" },
       { label: "Alerts", hint: "What Orion watches for, and what it found", href: "/automations" },
       { label: "How good are Orion's calls?", hint: "How past predictions turned out", href: "/research/scorecard" },

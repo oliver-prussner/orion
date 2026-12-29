@@ -296,7 +296,7 @@ function Picks({ data }: { data: DashboardData }) {
       <Section title="Orion's picks" id="top-opportunities">
         <Empty
           action={
-            <Link className="font-semibold text-accent" href={data.waitingScores > 0 ? "/research#score-drafts" : "/research"}>
+            <Link className="font-semibold text-accent" href={data.waitingScores > 0 ? "/research/waiting#score-drafts" : "/research"}>
               {data.waitingScores > 0 ? "See the proposed scores" : "Open Companies"}
             </Link>
           }

@@ -1645,7 +1645,7 @@ const saveThesisDraft = defineTool({
       draftId: result.draft.id,
       replacedWaitingDraft: result.replaced,
       nextStep: "ollie reads it and saves it as their thesis, or discards it. Until then it is not a thesis.",
-      reviewAt: `${ctx.origin}/research#thesis-drafts`,
+      reviewAt: `${ctx.origin}/research/waiting#thesis-drafts`,
     };
   },
 });

@@ -275,7 +275,8 @@ test("open a valuation proposed through the connector, then save it as a version
   await expect(page.getByText(/Version 1, valued/)).toBeVisible();
   await expect(page.getByText("$17.31").first()).toBeVisible();
   await page.goto("/valuation");
-  await expect(page.getByRole("region", { name: /proposed valuation/ })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "What companies are worth" })).toBeVisible();
+  await expect(waiting.getByRole("link", { name: new RegExp(`ASX:${code}`) })).toHaveCount(0);
 });
 
 test("value an explorer's projects with the risked NAV method (#198)", async ({ page }) => {

@@ -68,7 +68,7 @@ test("an opportunity score says what Orion cannot measure yet and saves the judg
   expect(axe.violations).toEqual([]);
 });
 
-test("score proposals from the connector can all be saved with one button from Research", async ({ page }) => {
+test("score proposals from the connector can all be saved with one button", async ({ page }) => {
   const code = `SD${String(Math.floor(Math.random() * 1e4)).padStart(4, "0")}`;
   const sql = postgres(process.env.DATABASE_URL!, { max: 1 });
   let draftId: string;
@@ -87,13 +87,13 @@ test("score proposals from the connector can all be saved with one button from R
   }
 
   await page.setViewportSize({ width: 390, height: 664 }); // a phone, where the result used to be off the screen
-  await page.goto("/research");
-  const waiting = page.getByRole("region", { name: "Waiting for you" });
+  await page.goto("/research/waiting");
+  const waiting = page.getByRole("region", { name: "Scores", exact: true });
   const proposals = waiting.getByRole("list", { name: "Score proposals" });
   await expect(proposals.getByRole("listitem").filter({ hasText: `ASX:${code}` })).toContainText("quality");
   await waiting.getByRole("button", { name: /^Save (all \d+ as my scores|as my score)$/ }).click();
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion's picks now use (it|them)\.$/ }).last()).toBeInViewport();
-  await page.reload();
+  await page.goto("/research");
   await expect(proposals.getByRole("listitem").filter({ hasText: `ASX:${code}` })).toHaveCount(0);
   await page.getByRole("heading", { name: "Your scores" }).click();
   await expect(page.getByRole("list", { name: "Scores you saved this week" })).toContainText("quality");

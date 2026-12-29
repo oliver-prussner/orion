@@ -131,4 +131,5 @@ export async function discardStatementsDraftAction(form: FormData): Promise<void
   if (!user || !id.success) return;
   await statementDraftsRepository(getDb(), user.id).discard(id.data);
   revalidatePath("/research/statements");
+  revalidatePath("/research/waiting");
 }

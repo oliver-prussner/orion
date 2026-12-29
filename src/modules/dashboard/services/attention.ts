@@ -4,6 +4,7 @@ import type { SecurityRow } from "@/core/db/repositories/securities";
 import { currency, daysBetween, missingLedgerEntries, plainDate, type Decimal, type PlainDate, type ReportedAction } from "@/core/finance";
 import { closesMissed, STALE_AFTER_CLOSES } from "@/core/marketdata/market-days";
 import { ruleText, type PortfolioRule, type PortfolioRules, type PortfolioSnapshot } from "@/core/portfolio";
+import { sentence } from "@/core/research/waiting";
 import { shortDate } from "@/lib/ui/dates";
 
 /** The market whose trading days a holding's price follows: Orion holds ASX (AUD) and US (USD) shares. */
@@ -163,29 +164,10 @@ export function alertItems(digest: Pick<DailyDigest, "actNow" | "reviewToday">):
   return items;
 }
 
-/** New companies whose whole case is ready (D-071), and news Claude thinks changes nothing (D-068). Each needs one press. */
-export function readyItems(waiting: { readonly newCompanies: readonly string[]; readonly newsChecks: readonly string[] }): AttentionItem[] {
-  const items: AttentionItem[] = [];
-  const { newCompanies: companies, newsChecks: news } = waiting;
-  if (companies.length > 0) {
-    items.push({
-      kind: "drafts",
-      tag: "Decide",
-      title: companies.length === 1 ? `${companies[0]} is a new company ready for you` : `${companies.length} new companies are ready for you`,
-      detail: `${companies.length === 1 ? "" : `${companies.join(", ")}. `}Read the case for and against, then decide.`,
-      href: "/research/discover#ready-cases",
-    });
-  }
-  if (news.length > 0) {
-    items.push({
-      kind: "drafts",
-      tag: "Decide",
-      title: news.length === 1 ? `Does the news on ${news[0]} change anything?` : `Does the news on ${news.length} companies change anything?`,
-      detail: `${news.length === 1 ? "" : `${news.join(", ")}. `}Claude read it and thinks not. Agree, or have the research redone.`,
-      href: "/research#needs-re-research",
-    });
-  }
-  return items;
+/** Everything Claude prepared that waits for a yes, as one row: the Waiting for you screen takes one press for each. */
+export function approvalItems(parts: readonly string[]): AttentionItem[] {
+  if (parts.length === 0) return [];
+  return [{ kind: "drafts", tag: "Decide", title: "Approve what Claude prepared", detail: `${sentence(parts)} One press for each.`, href: "/research/waiting" }];
 }
 
 /** How long Today points at a company that has just become a pick. */
@@ -224,46 +206,16 @@ export function foundItems(found: readonly { readonly name: string; readonly sta
   ];
 }
 
-/** Trades and drafts that only count once ollie accepts them. */
-export function draftItems(waiting: { readonly trades: number; readonly theses: readonly string[]; readonly scores: number; readonly research: readonly { readonly ticker: string; readonly versionId: string }[] }): AttentionItem[] {
-  const items: AttentionItem[] = [];
-  if (waiting.trades > 0) {
-    items.push({
+/** CommSec trades read from Gmail that only count once ollie adds them. */
+export function tradeItems(waiting: number): AttentionItem[] {
+  if (waiting === 0) return [];
+  return [
+    {
       kind: "drafts",
       tag: "Update",
-      title: waiting.trades === 1 ? "A CommSec trade to add" : `${waiting.trades} CommSec trades to add`,
+      title: waiting === 1 ? "A CommSec trade to add" : `${waiting} CommSec trades to add`,
       detail: "Orion read them from your Gmail. Add them so your portfolio is right.",
       href: "/portfolio/trades",
-    });
-  }
-  if (waiting.theses.length > 0) {
-    items.push({
-      kind: "drafts",
-      tag: "Decide",
-      title: waiting.theses.length === 1 ? `Your reasons for ${waiting.theses[0]} are drafted` : `${waiting.theses.length} sets of reasons to own are drafted`,
-      detail: `${waiting.theses.length === 1 ? "" : `${waiting.theses.join(", ")}. `}Read and save ${waiting.theses.length === 1 ? "them" : "the ones you agree with"}, so Orion can warn you when one fails.`,
-      href: "/research#thesis-drafts",
-    });
-  }
-  if (waiting.scores > 0) {
-    items.push({
-      kind: "drafts",
-      tag: "Decide",
-      title: waiting.scores === 1 ? "One proposed score to accept" : `${waiting.scores} proposed scores to accept`,
-      detail: "Orion's picks only use scores you have saved.",
-      href: "/research#score-drafts",
-    });
-  }
-  const [first] = waiting.research;
-  if (first) {
-    const one = waiting.research.length === 1;
-    items.push({
-      kind: "drafts",
-      tag: "Read",
-      title: one ? `New research on ${first.ticker} to read and publish` : `${waiting.research.length} research reports to read and publish`,
-      detail: one ? "It is a draft until you publish it." : `${waiting.research.map((r) => r.ticker).join(", ")}. Drafts until you publish them.`,
-      href: one ? `/research/${first.versionId}` : "/research",
-    });
-  }
-  return items;
+    },
+  ];
 }

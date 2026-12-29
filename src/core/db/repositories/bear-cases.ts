@@ -158,6 +158,12 @@ export function bearCasesRepository(db: Database, userId: string) {
         .orderBy(desc(bearCases.versionNumber));
     },
 
+    /** Every company whose newest bear case is still a draft. */
+    async drafts(): Promise<Map<string, BearCaseRow>> {
+      const rows = await db.selectDistinctOn([bearCases.securityId]).from(bearCases).where(eq(bearCases.userId, userId)).orderBy(bearCases.securityId, desc(bearCases.versionNumber));
+      return new Map(rows.filter((r) => r.status === "draft").map((r) => [r.securityId, r]));
+    },
+
     /** The newest published bear case of each of these securities, in one read. A security with none is absent. */
     async latestPublishedOf(securityIds: readonly string[]): Promise<Map<string, BearCaseRow>> {
       return latestOf(securityIds, "published", desc(bearCases.publishedAt));
