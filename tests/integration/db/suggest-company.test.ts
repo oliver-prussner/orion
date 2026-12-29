@@ -63,6 +63,19 @@ it("adds a listed US company Orion knows only from SEC's list, and no other", as
   expect(rest).toEqual([]);
 });
 
+it("shows the US company with the very ticker, however many ASX names hold its letters", async () => {
+  const master = securityMasterRepository(db);
+  for (let i = 0; i < 22; i++) await master.ensure({ exchangeCode: "ASX", ticker: `A${String(i).padStart(2, "0")}`, name: `Made-up Mustralia ${i} Limited`, type: "stock", currency: "AUD" }, ALICE, "test");
+  await master.ensure({ exchangeCode: "ASX", ticker: "ZZY", name: "Made-up Stralia Holdings", type: "stock", currency: "AUD" }, ALICE, "test");
+  await universeRepository(db).saveCompanies([{ cik: "31", name: "Learning Example Inc", ticker: "STRAL", exchange: "Nasdaq" }], NOW);
+  const found = await runTool(ORION_TOOLS.find((t) => t.name === "search_securities")!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, { query: "stral" });
+  const codes = (found as unknown as { result: { code: string }[] }).result.map((r) => r.code);
+  // A name with a word starting with the letters comes before names that only hold them.
+  expect(codes[0]).toBe("ASX:ZZY");
+  expect(codes).toContain("NASDAQ:STRAL");
+  expect(codes).toHaveLength(20);
+});
+
 it("asks SEC for nothing about an ASX company", async () => {
   expect(await suggest("ASX:AUS")).toMatchObject({ ok: true, result: { added: true, accounts: expect.stringContaining("get_statements_instructions") } });
   expect(await db.select().from(jobs)).toHaveLength(2);
