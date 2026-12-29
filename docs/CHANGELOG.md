@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 On Alerts and Settings, deleting a rule, news entry, date, device, passkey or Gmail key takes a second tap (`DeleteButton`), and the forms on Alerts keep what was typed when Orion refuses them (`ResultForm`).
 - 2026-12-29 The company screen sends its forms from the server (`ResultForm`, now in `src/lib/ui/result-form.tsx`), so less code loads on a phone, and a form Orion refuses keeps what was typed. Its scores and thesis forms no longer run wider than a phone when opened.
 - 2026-12-29 Polish across every screen (D-072): a screen has the same name as the links to it ("Dividends", "Where your money sits", "How good are Orion's calls?"), the bottom bar marks the place the back link leads to, dates read as "28 Dec 2026", two source marks side by side no longer run together, and a trade or note is deleted on the second tap (`src/lib/ui/delete-button.tsx`).
 - 2026-12-29 Stress test no longer says "Other markets" beside each holding when every share falls (PR 448 follow-up).

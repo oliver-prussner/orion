@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
-import { createAutomationAction, type FormState } from "./actions";
+import { useState } from "react";
+import { ResultForm, type FormResult } from "@/lib/ui/result-form";
+import { createAutomationAction } from "./actions";
 
-const INITIAL: FormState = { status: "idle", message: "" };
 const input = "min-h-11 w-full min-w-0 rounded border border-border px-3";
 const label = "flex min-w-0 flex-col gap-1.5 text-sm font-medium";
 
@@ -11,7 +11,6 @@ type Kind = "price_threshold" | "price_move" | "margin_of_safety" | "portfolio_s
 type Target = "security" | "watchlist" | "account" | "all";
 
 export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: string; name: string }[]; accounts: { id: string; name: string }[] }) {
-  const [state, action, pending] = useActionState(createAutomationAction, INITIAL);
   const [kind, setKind] = useState<Kind>("price_threshold");
   const [target, setTarget] = useState<Target>("security");
   const chooseKind = (next: Kind) => {
@@ -23,8 +22,20 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
   const [schedule, setSchedule] = useState("weekdays");
   const [basis, setBasis] = useState("intrinsic_value");
 
+  // The saved form goes back to its starting values; these choices have to go back with it.
+  async function save(prev: FormResult, form: FormData): Promise<FormResult> {
+    const result = await createAutomationAction(prev, form);
+    if (result.status === "ok") {
+      setKind("price_threshold");
+      setTarget("security");
+      setSchedule("weekdays");
+      setBasis("intrinsic_value");
+    }
+    return result;
+  }
+
   return (
-    <form action={action} className="flex flex-col gap-4" aria-label="Watch for something new">
+    <ResultForm action={save} label="Watch for something new" button="Start watching" primary className="flex flex-col gap-4">
       <div className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2">
         <label className={label}>
           Name
@@ -201,15 +212,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
             <option value="material">big things only</option>
           </select>
         </label>
-        <button type="submit" disabled={pending} className="btn-primary">
-          {pending ? "Adding…" : "Start watching"}
-        </button>
       </div>
-      {state.message && (
-        <p role="status" className={state.status === "error" ? "text-[0.9375rem] text-negative" : "text-[0.9375rem] font-medium text-positive"}>
-          {state.message}
-        </p>
-      )}
-    </form>
+    </ResultForm>
   );
 }

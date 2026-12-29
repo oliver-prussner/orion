@@ -3,10 +3,11 @@ import { eventSourceName, type OrionEvent } from "@/core/db/repositories/events"
 import { readableTitle } from "@/core/events/routine";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Row, Section, Tag } from "@/lib/ui/kit";
 import { deleteEventAction } from "./event-actions";
-import { NewEventForm } from "./later-forms";
+import { NewEventForm } from "./event-form";
 import { EVENT_CATEGORY_LABELS, EVENT_KIND_LABELS } from "./event-labels";
 
 /** News of the last 30 days (issue #199): announcements, filings and links typed in or shared. */
@@ -75,9 +76,7 @@ function NewsRow({ event: e, today }: { event: OrionEvent; today: string }) {
         e.manual && (
           <form action={deleteEventAction}>
             <input type="hidden" name="id" value={e.id} />
-            <button type="submit" className="inline-flex min-h-11 items-center text-sm font-semibold text-negative" aria-label={`Delete ${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`}>
-              Delete
-            </button>
+            <DeleteButton what={`${e.securities.map((s) => s.ticker).join(" ")} ${e.title}`} />
           </form>
         )
       }

@@ -5,6 +5,7 @@ import type { PushSubscriptionRow } from "@/core/db/repositories/push-subscripti
 import { datesInWords } from "@/lib/ui/dates";
 import { Turning } from "@/lib/ui/disclosure";
 import { Empty, Fold, List, Row, Section } from "@/lib/ui/kit";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Switch } from "@/lib/ui/switch";
 import { describeRule, sydneyTime } from "../services/describe";
 import { deleteAutomationAction, removePushSubscriptionAction, runNowAction, sendTestPushAction, toggleAutomationAction } from "./actions";
@@ -87,9 +88,7 @@ function Rule({ automation: a, target, lastRun, runs }: { automation: Automation
           )}
           <form action={deleteAutomationAction}>
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" className={`${quiet} text-negative`} aria-label={`Delete ${a.name}`}>
-              Delete
-            </button>
+            <DeleteButton what={a.name} />
           </form>
         </div>
         {runs && <History runs={runs} />}
@@ -166,9 +165,7 @@ function Phones({ devices, publicKey }: { devices: readonly PushSubscriptionRow[
                 right={
                   <form action={removePushSubscriptionAction}>
                     <input type="hidden" name="id" value={d.id} />
-                    <button type="submit" className={quiet} aria-label={`Remove ${d.label}`}>
-                      Remove
-                    </button>
+                    <DeleteButton word="Remove" what={d.label} />
                   </form>
                 }
               />

@@ -3,10 +3,11 @@ import type { CatalystEvent } from "@/core/db/repositories/catalysts";
 import { whenFrom, type PlainDate } from "@/core/finance";
 import { companyHref } from "@/lib/company-links";
 import { shortDate } from "@/lib/ui/dates";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Row, Section, Tag } from "@/lib/ui/kit";
 import { deleteCatalystAction } from "./catalyst-actions";
-import { NewCatalystForm } from "./later-forms";
+import { NewCatalystForm } from "./catalyst-form";
 import { CATALYST_KIND_LABELS } from "./catalyst-labels";
 
 /** Dates that may move a share price, soonest first. */
@@ -48,9 +49,7 @@ export function DatesPart({ events, today }: { events: readonly CatalystEvent[];
                 right={
                   <form action={deleteCatalystAction}>
                     <input type="hidden" name="id" value={e.id} />
-                    <button type="submit" className="inline-flex min-h-11 items-center text-sm font-semibold text-negative" aria-label={`Delete ${e.ticker} ${e.title}`}>
-                      Delete
-                    </button>
+                    <DeleteButton what={`${e.ticker} ${e.title}`} />
                   </form>
                 }
               />

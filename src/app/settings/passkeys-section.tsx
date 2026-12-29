@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { DeleteButton } from "@/lib/ui/delete-button";
 import { Empty, List, Row, Section } from "@/lib/ui/kit";
 import { passkeyErrorMessage, passkeysConfigured } from "@/core/auth/passkey-messages";
 
@@ -99,9 +100,9 @@ export function PasskeysSection() {
                   title={p.name}
                   detail={`Added ${formatDate(p.createdAt)}, last used ${formatDate(p.lastUsedAt)}`}
                   right={
-                    <button type="button" onClick={() => remove(p.id)} disabled={pending} aria-label={`Remove ${p.name}`} className="min-h-11 px-1 text-sm font-semibold text-negative disabled:opacity-60">
-                      Remove
-                    </button>
+                    <form action={() => remove(p.id)}>
+                      <DeleteButton word="Remove" what={p.name} />
+                    </form>
                   }
                 />
               ))}

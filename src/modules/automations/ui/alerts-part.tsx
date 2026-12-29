@@ -25,7 +25,7 @@ export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; t
         action={
           unread.length > 1 && (
             <form action={markAllReadAction}>
-              <button type="submit" className="min-h-8 font-semibold text-accent">
+              <button type="submit" className="-my-3 min-h-11 font-semibold text-accent">
                 Mark all done
               </button>
             </form>
