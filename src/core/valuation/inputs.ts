@@ -18,6 +18,7 @@ import {
   wacc,
   type DcfInputs,
   type DcfResult,
+  type Decimal,
   type DecimalInput,
   type ReverseDcfAssumption,
   type ScenarioName,
@@ -320,6 +321,12 @@ function steps(centre: string, step: string, count = 2): string[] {
   const values: string[] = [];
   for (let i = -count; i <= count; i++) values.push(c.plus(st.times(i)).toString());
   return values;
+}
+
+/** The value per share in each case and nothing else: for lists, where the full valuation would be worked out many times over. */
+export function scenarioValues(inputs: ValuationInputs): Record<"bear" | "base" | "bull", Decimal> {
+  const { bear, base, bull } = valueScenarios(scenarioSet(inputs)).results;
+  return { bear: bear.valuePerShare, base: base.valuePerShare, bull: bull.valuePerShare };
 }
 
 /**

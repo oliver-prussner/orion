@@ -9,9 +9,10 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
 import type { getDb } from "@/core/db/server";
-import { priceScale, type Decimal } from "@/core/finance";
+import { priceScale, ValuationError, type Decimal } from "@/core/finance";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
-import { shortDate, savedDay } from "@/lib/ui/dates";
+import { scenarioValues, type ValuationInputs } from "@/core/valuation/inputs";
+import { shortDate } from "@/lib/ui/dates";
 import { Empty, PageTitle, PriceScale, Section } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { percent, shareText } from "./format";
@@ -81,6 +82,23 @@ async function ValuationContent({ searchParams }: { searchParams: SearchParams }
   );
 }
 
+const PROPOSED_SHOWN = 6;
+
+/** How far the price is below the value, as a fraction of the value; null when the value is not above zero. */
+const marginOf = (value: Decimal, price: Decimal) => (value.greaterThan(0) ? value.minus(price).dividedBy(value) : null);
+
+const widestFirst = (a: { margin: Decimal | null }, b: { margin: Decimal | null }) => (a.margin && b.margin ? b.margin.comparedTo(a.margin) : a.margin ? -1 : b.margin ? 1 : 0);
+
+/** A draft's most likely value; null when its inputs can no longer be valued. */
+function draftValue(inputs: ValuationInputs): Decimal | null {
+  try {
+    return scenarioValues(inputs).base;
+  } catch (error) {
+    if (error instanceof ValuationError) return null;
+    throw error;
+  }
+}
+
 async function AllValuations({ db, userId }: { db: Database; userId: string }) {
   const valuations = valuationsRepository(db, userId);
   const [latest, expected, policy, waiting] = await Promise.all([
@@ -90,9 +108,36 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
     valuationDraftsRepository(db, userId).pending(),
   ]);
   const [prices, waitingFor] = await Promise.all([
-    pricesRepository(db).latestCloses(latest.map((v) => v.securityId)),
+    pricesRepository(db).latestCloses([...new Set([...latest, ...waiting].map((v) => v.securityId))]),
     securityMasterRepository(db).findByIdsWithExchange([...new Set(waiting.map((d) => d.securityId))]),
   ]);
+
+  const proposed = waiting.map((d) => {
+    const close = prices.get(d.securityId) ?? null;
+    const comparable = close !== null && close.currency === d.inputs.currency;
+    const value = draftValue(d.inputs);
+    return { d, close, comparable, value, margin: comparable && value ? marginOf(value, close.close) : null };
+  });
+  proposed.sort(widestFirst);
+  const cut = proposed.length <= PROPOSED_SHOWN + 1 ? proposed.length : PROPOSED_SHOWN;
+  const proposedRow = ({ d, close, comparable, value, margin }: (typeof proposed)[number]) => (
+    <li key={d.id}>
+      <Link href={`/valuation?security=${d.securityId}&draft=${d.id}`} className="flex items-start justify-between gap-3 py-3 leading-snug">
+        <span className="min-w-0">
+          <span className="block font-semibold">
+            {waitingFor.get(d.securityId)?.name ?? "A company"} <span className="text-[0.84375rem] font-normal text-muted">{waitingFor.get(d.securityId)?.ticker}</span>
+          </span>
+          <span className="mt-0.5 block text-[0.84375rem]">
+            {value ? <Standing margin={margin} comparable={comparable} priced={close !== null} /> : <span className="text-muted">These inputs give no value. Open it to see why.</span>}
+          </span>
+        </span>
+        <span className="shrink-0 text-right tabular-nums">
+          <span className="block font-semibold">{value ? shareText(value, d.inputs.currency) : "No value"}</span>
+          <span className="mt-0.5 block text-[0.84375rem] text-muted">{close ? `price ${shareText(close.close, close.currency)}` : "no price yet"}</span>
+        </span>
+      </Link>
+    </li>
+  );
 
   const rows = latest.map((v) => {
     const close = prices.get(v.securityId) ?? null;
@@ -105,12 +150,12 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
       close,
       comparable,
       // Below zero when the price is above the base value.
-      margin: comparable && v.baseValuePerShare.isPositive() && !v.baseValuePerShare.isZero() ? v.baseValuePerShare.minus(close.close).dividedBy(v.baseValuePerShare) : null,
+      margin: comparable ? marginOf(v.baseValuePerShare, close.close) : null,
       marks: comparable ? priceScale(close.close, { low: v.lowValuePerShare, base: v.baseValuePerShare, high: v.highValuePerShare }, buyBelow) : null,
     };
   });
   // The widest margin first; companies that can't be compared go last.
-  rows.sort((a, b) => (a.margin && b.margin ? b.margin.comparedTo(a.margin) : a.margin ? -1 : b.margin ? 1 : 0));
+  rows.sort(widestFirst);
 
   const compared = rows.filter((r) => r.margin);
   const valuationRow = ({ v, close, comparable, margin, marks }: (typeof rows)[number]) => (
@@ -151,22 +196,17 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
           <h2 id="waiting-heading" className="mt-2 text-lg font-semibold">
             {waiting.length} proposed {waiting.length === 1 ? "valuation" : "valuations"} to check
           </h2>
-          <ul className="mt-1 divide-y divide-border">
-            {waiting.map((d) => {
-              const sec = waitingFor.get(d.securityId);
-              return (
-                <li key={d.id}>
-                  <Link href={`/valuation?security=${d.securityId}&draft=${d.id}`} className="block py-3 leading-snug">
-                    <span className="block font-semibold">{sec?.name ?? "A company"}</span>
-                    <span className="mt-0.5 block text-[0.84375rem] text-muted">
-                      {sec && `${sec.exchangeCode}:${sec.ticker}. `}
-                      {d.source}, {shortDate(savedDay(d.createdAt))}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
+          <ul aria-label="Proposed valuations" className="mt-1 divide-y divide-border">
+            {proposed.slice(0, cut).map(proposedRow)}
           </ul>
+          {cut < proposed.length && (
+            <details className="border-t border-border">
+              <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Show {proposed.length - cut} more</summary>
+              <ul aria-label="More proposed valuations" className="divide-y divide-border border-t border-border">
+                {proposed.slice(cut).map(proposedRow)}
+              </ul>
+            </details>
+          )}
         </section>
       )}
       <Section title="Your valuations">
@@ -197,7 +237,7 @@ async function AllValuations({ db, userId }: { db: Database; userId: string }) {
 
 /** "Price is 30.7% below its value." */
 function Standing({ margin, comparable, priced }: { margin: Decimal | null; comparable: boolean; priced: boolean }) {
-  if (!margin) return <span className="text-muted">{priced && !comparable ? "The price and the value are in different currencies." : priced ? "Nothing to compare: the base value is zero." : "Compares once a price arrives."}</span>;
+  if (!margin) return <span className="text-muted">{priced && !comparable ? "The price and the value are in different currencies." : priced ? "Nothing to compare: the base value is not above zero." : "Compares once a price arrives."}</span>;
   if (margin.isNegative()) return <span className="text-negative">Price is {percent(margin.abs())} above its value</span>;
   return <span className="text-positive">Price is {percent(margin)} below its value</span>;
 }

@@ -242,7 +242,7 @@ function Drafts({ securityId, drafts, openDraftId }: { securityId: string; draft
               <dl className="grid grid-cols-3 gap-3 tabular-nums">
                 {(["bear", "base", "bull"] as const).map((s) => (
                   <div key={s}>
-                    <dt className="text-[0.84375rem] text-muted">{{ bear: "Bear", base: "Base", bull: "Bull" }[s]}</dt>
+                    <dt className="text-[0.84375rem] text-muted">{{ bear: "If it goes badly", base: "Most likely", bull: "If it goes well" }[s]}</dt>
                     <dd className="figure font-semibold">{shareText(outputs.scenarios[s].valuePerShare, outputs.currency)}</dd>
                   </div>
                 ))}
