@@ -11,6 +11,8 @@ export const SEC_EXCHANGES = ["NASDAQ", "NYSE"] as const;
 export const STATEMENT_CALLS_PER_RUN = 25;
 /** A 10-K is due 60 to 90 days after the year end; look from 60 days. */
 export const ANNUAL_REPORT_LAG_DAYS = 60;
+/** A quarterly report is due 40 to 45 days after the quarter ends, and many come sooner; look from 25 days (D-109). */
+export const QUARTERLY_REPORT_LAG_DAYS = 25;
 /** While a new annual report is expected but not yet filed, look again after this many days. */
 export const RECHECK_DAYS = 14;
 /** Re-read at least this often anyway, for restatements. */
@@ -23,21 +25,27 @@ type Outcome = { status: "stored"; cik: string; statements: number } | { status:
  * megabytes and is kept in the raw store, so statements are read when a new
  * annual report is due (ARCHITECTURE §6: fundamentals refreshed after results),
  * not every day: never stored; a new year's 10-K is due (60 days after the
- * next year end) and not looked for in the last 14 days; Orion has learnt to
- * read more lines since; or 180 days since.
+ * next year end) and not looked for in the last 14 days; for a company that
+ * reports quarters, the same once the next quarter's report can be out
+ * (D-109); Orion has learnt to read more lines since; or 180 days since.
  */
-export function statementsDue(target: Pick<StatementSyncTarget, "lastRetrievedAt" | "latestAnnualPeriodEnd">, now: Date): boolean {
+export function statementsDue(target: Pick<StatementSyncTarget, "lastRetrievedAt" | "latestAnnualPeriodEnd" | "latestQuarterEnd">, now: Date): boolean {
   if (target.lastRetrievedAt === null) return true;
   if (target.lastRetrievedAt < SEC_LINES_CHANGED_AT && now >= SEC_LINES_CHANGED_AT) return true;
   const daysSince = (now.getTime() - target.lastRetrievedAt.getTime()) / (24 * 60 * 60 * 1000);
   if (daysSince >= BACKSTOP_DAYS) return true;
   if (target.latestAnnualPeriodEnd === null) return daysSince >= RECHECK_DAYS;
-  const nextReportDue = addDays(addMonths(target.latestAnnualPeriodEnd, 12), ANNUAL_REPORT_LAG_DAYS);
-  return dateInTimeZone(now, "UTC") >= nextReportDue && daysSince >= RECHECK_DAYS;
+  if (daysSince < RECHECK_DAYS) return false;
+  const today = dateInTimeZone(now, "UTC");
+  if (target.latestQuarterEnd) {
+    const latest = target.latestQuarterEnd > target.latestAnnualPeriodEnd ? target.latestQuarterEnd : target.latestAnnualPeriodEnd;
+    if (today >= addDays(addMonths(latest, 3), QUARTERLY_REPORT_LAG_DAYS)) return true;
+  }
+  return today >= addDays(addMonths(target.latestAnnualPeriodEnd, 12), ANNUAL_REPORT_LAG_DAYS);
 }
 
 /**
- * Daily job: stores US companies' annual statements from SEC EDGAR for every
+ * Daily job: stores US companies' annual statements and quarterly income from SEC EDGAR for every
  * security someone holds, watches, researches, values, compares, uses as a
  * peer or has as an open idea. A security's CIK comes from SEC's ticker list the first time and is
  * kept, as ten digits, as its `sec-edgar` identifier. ASX statements have no free source

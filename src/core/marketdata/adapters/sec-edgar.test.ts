@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ProviderError } from "../errors";
 import { InMemoryRawResponseStore } from "../raw-store";
-import { fetchSecFrame, parseSecCompanyFacts, parseSecCompanyTickers, parseSecFrame, parseSecTickersExchange, SecEdgarProvider, secFrameKey, secTicker } from "./sec-edgar";
+import { fetchSecFrame, parseSecCompanyFacts, parseSecCompanyTickers, parseSecFrame, parseSecQuarters, parseSecTickersExchange, SecEdgarProvider, secFrameKey, secTicker } from "./sec-edgar";
 
 // Recorded from SEC EDGAR on 2026-12-16 (GitHub Actions run of the provider
 // evaluation): Coca-Cola's company facts, cut to the concepts Orion reads and to
@@ -304,5 +304,37 @@ describe("SEC listings", () => {
       { cik: "22", name: "Made Up Corp", ticker: "MUC", exchange: null },
     ]);
     expect(() => parseSecTickersExchange({ body: '{"fields":["cik"],"data":[]}' })).toThrow(ProviderError);
+  });
+});
+
+describe("parseSecQuarters", () => {
+  // Made-up company.
+  const q = (start: string, end: string, val: number, accn: string, fy: number, fp: string, filed: string, form = "10-Q") => ({ start, end, val, accn, fy, fp, form, filed });
+  const body = (tags: Record<string, object[]>) => ({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries(tags).map(([t, USD]) => [t, { units: { USD } }])) } }) });
+
+  it("reads single quarters, not the year to date, and labels each from its own report", () => {
+    const out = parseSecQuarters(
+      body({
+        Revenues: [
+          q("2025-04-01", "2025-06-30", 100, "a", 2025, "Q2", "2025-08-01"),
+          q("2025-01-01", "2025-06-30", 190, "a", 2025, "Q2", "2025-08-01"),
+          q("2026-04-01", "2026-06-30", 130, "b", 2026, "Q2", "2026-08-01"),
+          // The year-earlier figure as restated in the later report: newer figure, same label.
+          q("2025-04-01", "2025-06-30", 101, "b", 2026, "Q2", "2026-08-01"),
+          q("2025-01-01", "2025-12-31", 420, "c", 2025, "FY", "2026-02-01", "10-K"),
+        ],
+        OperatingIncomeLoss: [q("2026-04-01", "2026-06-30", -5, "b", 2026, "Q2", "2026-08-01")],
+      }),
+    );
+    expect(out.map((s) => [s.fiscalPeriod, s.periodEnd, s.periodLength, values(s)])).toEqual([
+      ["Q2 FY2025", "2025-06-30", "quarter", { revenue: "101" }],
+      ["Q2 FY2026", "2026-06-30", "quarter", { revenue: "130", operating_income: "-5" }],
+    ]);
+  });
+
+  it("keeps about three years, and gives nothing for a company without quarterly reports", () => {
+    const old = q("2020-04-01", "2020-06-30", 50, "z", 2020, "Q2", "2020-08-01");
+    expect(parseSecQuarters(body({ Revenues: [old, q("2026-04-01", "2026-06-30", 130, "b", 2026, "Q2", "2026-08-01")] }))).toHaveLength(1);
+    expect(parseSecQuarters(body({ Revenues: [q("2025-01-01", "2025-12-31", 420, "c", 2025, "FY", "2026-02-01", "10-K")] }))).toEqual([]);
   });
 });

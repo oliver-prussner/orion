@@ -11,7 +11,7 @@ import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { computeRatios, dateInTimeZone, mergeStatements, qualityMetricInputs, STANDARD_LINES } from "@/core/finance";
+import { computeRatios, dateInTimeZone, mergeStatements, qualityMetricInputs, quarterTrends, quarterTurn, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
@@ -56,10 +56,10 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
       for (const f of Object.values(facts["us-gaap"]?.NetIncomeLoss?.units ?? {}).flat()) forms.set(`${f.form} ${f.fp}`, (forms.get(`${f.form} ${f.fp}`) ?? 0) + 1);
       console.log(`  without accounts: ${Object.entries(facts).map(([k, v]) => `${k} ${Object.keys(v).length} tags`).join(", ")}; net income in ${[...forms].map(([k, n]) => `${k}: ${n}`).join(", ") || "none"}`);
     }
-    const reports = await db.execute<{ years: number; companies: number }>(sql`select years, count(*)::int companies from (select security_id, count(distinct period_end)::int years from financial_reports where superseded_at is null group by 1) x group by 1 order by 1`);
+    const reports = await db.execute<{ years: number; companies: number }>(sql`select years, count(*)::int companies from (select security_id, count(distinct period_end)::int years from financial_reports where period_length = 'annual' and superseded_at is null group by 1) x group by 1 order by 1`);
     for (const r of reports.rows) console.log(`  ${r.companies} companies with ${r.years} years of accounts`);
     const lines = await db.execute<{ code: string; companies: number }>(sql`
-      with newest as (select security_id, max(period_end) period_end from financial_reports where superseded_at is null group by 1)
+      with newest as (select security_id, max(period_end) period_end from financial_reports where period_length = 'annual' and superseded_at is null group by 1)
       select l.code, count(distinct r.security_id)::int companies
       from newest n join financial_reports r on r.security_id = n.security_id and r.period_end = n.period_end and r.superseded_at is null
       join financial_line_items l on l.report_id = r.id where l.code is not null group by 1`);
@@ -69,7 +69,7 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     // Companies without a borrowing or interest line in their newest year: which such tags their SEC facts hold for it.
     for (const [code, pattern] of [["interest_expense", /Interest(Expense|Paid|IncomeExpense|Costs)/], ["long_term_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/], ["current_debt", /Debt|Notes(Payable|AndLoans)|LineOfCredit|Borrowings/]] as const) {
       const lacking = await db.execute<{ body: string; period_end: string }>(sql`
-        with newest as (select security_id, max(period_end) period_end from financial_reports where superseded_at is null group by 1)
+        with newest as (select security_id, max(period_end) period_end from financial_reports where period_length = 'annual' and superseded_at is null group by 1)
         select distinct on (n.security_id) p.body, n.period_end::text from newest n
         join security_identifiers i on i.security_id = n.security_id and i.provider = 'sec-edgar'
         join provider_responses p on p.request_key = 'companyfacts/' || i.symbol
@@ -84,7 +84,7 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
 
     // Years among the last five with no borrowings at all: any sign of debt in the same SEC facts (balance, interest or cash flow tags that are not zero)?
     const noDebt = await db.execute<{ body: string; ends: string[] }>(sql`
-      with years as (select security_id, period_end, row_number() over (partition by security_id order by period_end desc) n from (select distinct security_id, period_end from financial_reports where superseded_at is null and statement_type = 'balance_sheet') y),
+      with years as (select security_id, period_end, row_number() over (partition by security_id order by period_end desc) n from (select distinct security_id, period_end from financial_reports where period_length = 'annual' and superseded_at is null and statement_type = 'balance_sheet') y),
       bare as (select y.security_id, array_agg(y.period_end::text order by y.period_end) ends from years y where n <= 5 and not exists (
         select 1 from financial_reports r join financial_line_items l on l.report_id = r.id where r.security_id = y.security_id and r.period_end = y.period_end and r.superseded_at is null and l.code in ('current_debt', 'long_term_debt')) group by 1)
       select distinct on (b.security_id) p.body, b.ends from bare b
@@ -114,6 +114,21 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     console.log(`  Quality figures from the accounts, of ${found.length}: ${[...given].map(([k, n]) => `${k} ${n}`).join(", ")}`);
     for (const [why, n] of gaps) console.log(`  gap (${n}) ${why}`);
     for (const [why, n] of roicGaps) console.log(`  return on capital missing in one of the last five years (${n}) ${why}`);
+    // Single quarters (D-109): how many each company has, how fresh, and how many fourth quarters could be worked out.
+    const quarters = await Promise.all(found.map(async (id) => ({ stored: await statements.listForSecurity(id, { periodLength: "quarter" }), trends: quarterTrends(mergeStatements(await statements.listForSecurity(id))) })));
+    const count = (pred: (q: (typeof quarters)[number]) => boolean) => quarters.filter(pred).length;
+    console.log(`  quarters stored per company: ${quarters.map((q) => q.stored.length).sort((a, b) => a - b).join(", ")}; unlabelled ${quarters.flatMap((q) => q.stored).filter((s) => !/^Q\d FY\d{4}$/.test(s.fiscalPeriod)).length} of ${quarters.flatMap((q) => q.stored).length}`);
+    console.log(`  newest quarter: growth known ${count((q) => !!q.trends.at(-1)?.revenueGrowth)}, margin change known ${count((q) => !!q.trends.at(-1)?.marginChange)}; fourth quarters worked out ${quarters.flatMap((q) => q.trends).filter((t) => t.derived).length}; turned ${JSON.stringify(quarters.flatMap((q) => quarterTurn(q.trends, day)?.direction ?? []))}`);
+    const odd = quarters.flatMap((q) =>
+      q.trends.filter((t, i) => {
+        const before = q.trends[i - 1]?.lines.revenue;
+        if (!t.derived || !t.lines.revenue || !before?.gt(0)) return false;
+        const ratio = t.lines.revenue.div(before);
+        return ratio.lt(0.5) || ratio.gt(2);
+      }),
+    );
+    // A worked-out quarter far from its neighbours means the year and the quarters were not counted the same way.
+    console.log(`  worked-out sales under half or over double the quarter before: ${odd.length}`);
     expect(Number(opened)).toBeGreaterThan(0);
   });
 });

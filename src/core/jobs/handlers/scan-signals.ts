@@ -1,4 +1,4 @@
-import { addDays, compareDates, plainDate, type PlainDate } from "@/core/finance";
+import { addDays, compareDates, mergeStatements, plainDate, quarterTrends, quarterTurn, type PlainDate, type StatementInput } from "@/core/finance";
 import type { EventsRepository, OrionEvent } from "@/core/db/repositories/events";
 import { filingRedFlag } from "@/core/automations/filing-flags";
 import type { ScoreRunsRepository } from "@/core/db/repositories/score-runs";
@@ -6,7 +6,7 @@ import { ASIC_SHORTS_PROVIDER_ID, SEC_PROVIDER_ID } from "@/core/marketdata";
 import type { IdeasRepository } from "@/core/db/repositories/ideas";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import type { ValuationsRepository } from "@/core/db/repositories/valuations";
-import { directorBuyingSignal, directorSellingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, redFlagSignal, resultsReactionSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorSale, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
+import { directorBuyingSignal, directorSellingSignal, insiderBuyingSignal, priceBelowBearCaseSignal, quarterTurnSignal, redFlagSignal, resultsReactionSignal, shortInterestSignal, substantialHolderSignal, cautiousToneSignal, wordingChangedSignal, SIGNAL_THRESHOLDS, type DirectorSale, type DirectorTrade, type InsiderPurchase, type ShortPosition, type Signal } from "@/core/research/signals";
 import { ASX_NOTICES_SOURCE, isPassiveHolder, NoticeDetails, noticeTrades } from "@/core/sources/financial-filings";
 import { PermanentJobError, type JobHandler } from "../runner";
 import { WORDING_SOURCE, WordingDetails } from "./compare-filing-wording";
@@ -28,6 +28,8 @@ export const SCAN_SIGNALS_JOB = "scan-signals";
  * read-asx-notices has read (D-058).
  * A big one-day move on heavy trading when results or guidance came out (once
  * per reaction, D-108).
+ * Sales growth and margin both turning in a US company's newest quarter (once
+ * per quarter, D-109).
  * Rules on 4C/5B reports are in core/research/signals and get wired as that
  * source is stored.
  * No provider calls.
@@ -41,6 +43,8 @@ export function scanSignalsHandler(deps: {
   scoresFor?: (userId: string) => Pick<ScoreRunsRepository, "latestBySecurity">;
   /** Short position events the user can see (ASIC, issue #199). */
   eventsFor?: (userId: string) => Pick<EventsRepository, "between">;
+  /** SEC accounts, quarters and years, of the US companies the user follows. */
+  usAccountsFor?: (userId: string) => Promise<ReadonlyMap<string, readonly StatementInput[]>>;
 }): JobHandler {
   return async (ctx) => {
     const payload = ctx.job.payload as { day?: unknown } | null;
@@ -87,6 +91,13 @@ export function scanSignalsHandler(deps: {
         }
         for (const f of deps.eventsFor && deps.prices.closesBetween ? await resultsReactions(deps.eventsFor(userId), deps.prices.closesBetween, day) : []) {
           const out = await ideas.recordSignal(f.securityId, f.signal, f.reference, day);
+          if (out.recorded) rec += 1;
+          if (out.openedIdea) open += 1;
+        }
+        for (const [securityId, statements] of deps.usAccountsFor ? await deps.usAccountsFor(userId) : []) {
+          const turn = quarterTurn(quarterTrends(mergeStatements(statements)), day);
+          if (!turn) continue;
+          const out = await ideas.recordSignal(securityId, quarterTurnSignal(turn), `quarter:${turn.latest.periodEnd}`, day);
           if (out.recorded) rec += 1;
           if (out.openedIdea) open += 1;
         }

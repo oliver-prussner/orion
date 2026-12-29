@@ -287,6 +287,11 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       scoresFor: (userId) => scoreRunsRepository(db, userId),
       eventsFor: (userId) => eventsRepository(db, userId),
       prices: pricesRepository(db),
+      usAccountsFor: async (userId) => {
+        const statements = financialStatementsRepository(db);
+        const followed = await statements.syncTargets(SEC_PROVIDER_ID, SEC_EXCHANGES, { userId, includeIdeas: true });
+        return statements.listForSecurities(followed.map((t) => t.securityId), { provider: SEC_PROVIDER_ID });
+      },
     }),
     [EVALUATE_THESES_JOB]: evaluateThesesHandler({
       targets: () => thesisEvaluationTargets(db),
