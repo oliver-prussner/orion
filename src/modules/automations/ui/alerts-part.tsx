@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { ALERT_LEVEL_LABELS, automationsToday } from "@/core/automations";
 import type { AlertRow } from "@/core/db/repositories/automations";
 import { companyHref } from "@/lib/company-links";
@@ -9,26 +10,43 @@ import { Empty, Section } from "@/lib/ui/kit";
 import { sydneyTime } from "../services/describe";
 import { alertDoneAction, alertNotDoneAction, dismissAlertAction, markAllReadAction, rateAlertAction } from "./actions";
 
-const LEVEL_ORDER: Record<AlertRow["level"], number> = { act_now: 0, review_today: 1, for_record: 2 };
+/** New alerts shown before the rest fold away; urgent ones never do. */
+const NEW_SHOWN = 10;
 /** Read alerts shown before the rest fold away. */
 const READ_SHOWN = 4;
 const ALERTS = "grid grid-cols-1 items-start gap-2.5 lg:grid-cols-2";
 
 /** What Orion found: unread alerts first, the urgent ones at the top (D-041), then the ones already read. */
-export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; tickers: ReadonlyMap<string, string> }) {
-  const unread = alerts.filter((a) => !a.readAt).sort((a, b) => LEVEL_ORDER[a.level] - LEVEL_ORDER[b.level]);
-  const read = alerts.filter((a) => a.readAt);
+export function AlertsPart({
+  unread,
+  unreadByLevel,
+  read,
+  openedAt,
+  tickers,
+}: {
+  /** The new ones, most urgent first. There can be more than were read. */
+  unread: readonly AlertRow[];
+  unreadByLevel: Readonly<Record<AlertRow["level"], number>>;
+  read: readonly AlertRow[];
+  openedAt: Date;
+  tickers: ReadonlyMap<string, string>;
+}) {
+  const total = unreadByLevel.act_now + unreadByLevel.review_today + unreadByLevel.for_record;
   const routine = unread.filter((a) => a.level === "for_record");
   // Routine ones stand aside while something wants a look; alone, they are the list.
-  const shown = routine.length === unread.length ? unread : unread.filter((a) => a.level !== "for_record");
+  const wanted = routine.length === unread.length ? unread : unread.filter((a) => a.level !== "for_record");
+  const urgent = unread.filter((a) => a.level === "act_now").length;
+  const cut = wanted.length <= NEW_SHOWN + 1 ? wanted.length : Math.max(NEW_SHOWN, urgent);
+  const left = total - unread.length;
   const row = (a: AlertRow) => <AlertCard key={a.id} alert={a} ticker={a.securityId ? tickers.get(a.securityId) : undefined} />;
   return (
     <div className="flex flex-col gap-7">
       <Section
-        title={unread.length === 0 ? "New" : `New (${unread.length})`}
+        title={total === 0 ? "New" : `New (${total})`}
         action={
-          unread.length > 1 && (
+          total > 1 && (
             <form action={markAllReadAction}>
+              <input type="hidden" name="openedAt" value={openedAt.toISOString()} />
               <button type="submit" className="-my-3 min-h-11 font-semibold text-accent">
                 Mark all done
               </button>
@@ -36,21 +54,24 @@ export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; t
           )
         }
       >
-        {unread.length === 0 ? (
+        {total === 0 ? (
           <Empty>You&apos;re all caught up. Orion checks every day and puts anything it finds here.</Empty>
         ) : (
           <>
             <ul className={ALERTS} aria-label="New alerts">
-              {shown.map(row)}
+              {wanted.slice(0, cut).map(row)}
             </ul>
-            {shown.length < unread.length && (
-              <details className="mt-2">
-                <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{routine.length} just for the record</summary>
-                <ul className={ALERTS} aria-label="Routine alerts">
-                  {routine.map(row)}
-                </ul>
-              </details>
+            {cut < wanted.length && (
+              <Fold label={`Show ${wanted.length - cut} more`} list="New alerts, continued">
+                {wanted.slice(cut).map(row)}
+              </Fold>
             )}
+            {wanted.length < unread.length && (
+              <Fold label={`${routine.length} just for the record`} list="Routine alerts">
+                {routine.map(row)}
+              </Fold>
+            )}
+            {left > 0 && <p className="mt-2 px-1 text-sm text-muted">{left} less urgent or older {left === 1 ? "one appears" : "ones appear"} here once these are done.</p>}
           </>
         )}
       </Section>
@@ -60,16 +81,24 @@ export function AlertsPart({ alerts, tickers }: { alerts: readonly AlertRow[]; t
             {read.slice(0, READ_SHOWN).map(row)}
           </ul>
           {read.length > READ_SHOWN && (
-            <details className="mt-2">
-              <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">Show {read.length - READ_SHOWN} more</summary>
-              <ul className={ALERTS} aria-label="Done alerts, continued">
-                {read.slice(READ_SHOWN).map(row)}
-              </ul>
-            </details>
+            <Fold label={`Show ${read.length - READ_SHOWN} more`} list="Done alerts, continued">
+              {read.slice(READ_SHOWN).map(row)}
+            </Fold>
           )}
         </Section>
       )}
     </div>
+  );
+}
+
+function Fold({ label, list, children }: { label: string; list: string; children: ReactNode }) {
+  return (
+    <details className="mt-2">
+      <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{label}</summary>
+      <ul className={ALERTS} aria-label={list}>
+        {children}
+      </ul>
+    </details>
   );
 }
 
