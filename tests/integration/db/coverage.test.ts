@@ -61,4 +61,21 @@ describe("coverage tiers (#253)", () => {
     expect(await tickers(ALICE)).toEqual(["RES", "UNI", "WAT"]);
     expect(await tickers(BOB)).toEqual(["PIN"]);
   });
+
+  it("adds open ideas to statement sync targets only when asked, and leaves dropped ones out", async () => {
+    const [idea] = (
+      await client.query<{ id: string }>(
+        `insert into securities (exchange_id, ticker, name, type, currency) select id, 'IDE', 'Idea Ltd (made-up)', 'stock', currency from exchanges where code = 'TST' returning id`,
+      )
+    ).rows;
+    const step = (stage: string, source: string | null, at: string) =>
+      client.query(`insert into idea_steps (user_id, security_id, stage, reason, source, occurred_on, created_at) values ($1, $2, $3, 'Made up', $4, '2026-12-20', $5)`, [ALICE, idea!.id, stage, source, at]);
+    const tickers = async (options: { userId?: string; includeIdeas?: boolean }) => (await financialStatementsRepository(db).syncTargets("sec-edgar", ["TST"], options)).map((t) => t.ticker);
+    await step("spotted", "Test", "2026-12-20T00:00:00Z");
+    expect(await tickers({})).not.toContain("IDE");
+    expect(await tickers({ includeIdeas: true })).toContain("IDE");
+    expect(await tickers({ includeIdeas: true, userId: BOB })).not.toContain("IDE");
+    await step("dropped", null, "2026-12-21T00:00:00Z");
+    expect(await tickers({ includeIdeas: true })).not.toContain("IDE");
+  });
 });
