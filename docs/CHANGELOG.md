@@ -4,6 +4,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Fixed: on the day a valuation was saved with that day's own price, Today and the company's Scores could fail to open (`priceNow` takes an `assumed` price).
+- 2026-12-29 Once you accept a new company's case on Discover, its card also says whether it is good enough to be one of Orion's picks at today's price, or the price at which it would be.
 - 2026-12-29 The weekly briefing, on screen and through the connector, gives the prices to wait for when there are no picks, as Today does (`loadWaitFor`).
 - 2026-12-29 Claude can say at what share price a company becomes one of Orion's picks: `explain_score` and `list_opportunities` return `pickPrice`.
 - 2026-12-29 The morning jobs look for new companies first, so a company Orion finds has its price and accounts the same morning, not the next (`DAILY_JOBS`).
@@ -16,7 +17,6 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 - 2026-12-29 Each company Orion finds shows how dear it is: its price against last year's profit and spare cash, on Discover and in `list_new_companies` (`core/research/price-check.ts`). No figure is given when its shares were split since its accounts. It is not part of the ranking (D-048).
 - 2026-12-29 Companies Orion finds can be steered with one press: "Research next" puts one first in line for Claude's drafts and "Not for me" drops it (Discover, recorded as pipeline steps), and Today says when the search has found new companies (`foundItems`).
 - 2026-12-29 US companies Orion finds itself get their annual accounts from SEC before anyone researches them (`includeIdeas` in `sync-statements`). ASX and FinancialFilings are unchanged, so no credits are spent on ideas.
-- 2026-12-29 Orion says what to wait for: a company's Scores and, when there are no picks, the Today screen show the share price at which it would become one of Orion's picks if nothing else changed, or that a lower price alone would not do it (`core/research/pick-price.ts`).
 - 2026-12-29 The first search for new US companies no longer waits for the first Saturday of the month: `rank-universe` runs on any morning until it has found someone, then monthly, never twice within 21 days (D-048).
 - 2026-12-29 On Alerts and Settings, deleting a rule, news entry, date, device, passkey or Gmail key takes a second tap (`DeleteButton`), and the forms on Alerts keep what was typed when Orion refuses them (`ResultForm`).
 - 2026-12-29 The offline page reopens Orion reliably: it asks Orion every two seconds until it answers. Before, it tried once on the phone's "online" signal and stayed up if that came too early (`public/offline.html`).
