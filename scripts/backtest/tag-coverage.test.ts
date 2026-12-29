@@ -135,6 +135,35 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
       console.log(`    all debt ${tag}: ${has.length} companies (${has.filter((c) => f.get(c)!.isZero()).length} say zero), ${more.length} not reached above; both given by ${both.length}: within 5% ${within("0.95", "1.05")}, within 15% ${within("0.85", "1.15")}, under half ${within("0", "0.5")}`);
     }
 
+    // Operating profit: companies that print none, and which sum gives it, judged on companies that do.
+    {
+      const y = `CY${YEAR}`;
+      const names = ["OperatingIncomeLoss", "CostsAndExpenses", "OperatingExpenses", "GrossProfit", "NonoperatingIncomeExpense", "InvestmentIncomeInterest", "OtherNonoperatingIncomeExpense", "IncomeLossFromEquityMethodInvestments", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", "InterestExpense", "InterestExpenseNonoperating"] as const;
+      const f = new Map<string, Map<string, Decimal>>();
+      for (const name of names) f.set(name, await frame(name, "USD", y));
+      const g = (name: (typeof names)[number], c: string) => f.get(name)!.get(c);
+      const sales = (c: string) => { const at2 = (tag: string) => revenue.get(tag)?.get(c); return at2(totalRevenueTag(at2)!)!; };
+      const pretax = (c: string) => g(names[8], c) ?? g(names[9], c);
+      const paid = (c: string) => g("InterestExpense", c) ?? g("InterestExpenseNonoperating", c);
+      const zero = toDecimal(0);
+      const sums: [string, (c: string) => Decimal | undefined][] = [
+        ["sales less costs and expenses", (c) => { const x = g("CostsAndExpenses", c); return x && sales(c).minus(x); }],
+        ["sales less costs and expenses, no interest inside", (c) => { const [x, p] = [g("CostsAndExpenses", c), pretax(c)]; return x && p && !sales(c).minus(x).minus(p).abs().lessThan(sales(c).times("0.001")) ? sales(c).minus(x) : undefined; }],
+        ["gross profit less operating expenses", (c) => { const [x, z] = [g("GrossProfit", c), g("OperatingExpenses", c)]; return x && z && x.minus(z); }],
+        ["profit before tax less all non-operating items", (c) => { const [p, z] = [pretax(c), g("NonoperatingIncomeExpense", c)]; return p && z && p.minus(z); }],
+        ["profit before tax plus interest expense", (c) => { const [p, z] = [pretax(c), paid(c)]; return p && z && p.plus(z); }],
+        ["profit before tax plus interest, less interest income, other items and associates", (c) => { const [p, z] = [pretax(c), paid(c)]; return p && z && p.plus(z).minus(g("InvestmentIncomeInterest", c) ?? zero).minus(g("OtherNonoperatingIncomeExpense", c) ?? zero).minus(g("IncomeLossFromEquityMethodInvestments", c) ?? zero); }],
+      ];
+      const lacks = companies.filter((c) => !g("OperatingIncomeLoss", c));
+      const nonBank = lacks.filter((c) => currentLiabilities.has(c));
+      console.log(`  operating profit: ${lacks.length} companies print none, ${nonBank.length} of them with current liabilities (not banks)`);
+      for (const [what, sum] of sums) {
+        const both = companies.filter((c) => g("OperatingIncomeLoss", c) && sum(c));
+        const off = (within: string) => both.filter((c) => sum(c)!.minus(g("OperatingIncomeLoss", c)!).abs().lessThanOrEqualTo(sales(c).times(within))).length;
+        console.log(`    ${what}: gives it for ${nonBank.filter((c) => sum(c)).length} of the ${nonBank.length}; where both are given (${both.length}) within 0.1% of sales ${off("0.001")}, 1% ${off("0.01")}, 2% ${off("0.02")}, 5% ${off("0.05")}`);
+      }
+    }
+
     // Interest expense: which other tag stands in for it, judged on companies that give both?
     const year = `CY${YEAR}`;
     const [known, profit] = [interest.slice(0, 3), await frame("OperatingIncomeLoss", "USD", year)];
