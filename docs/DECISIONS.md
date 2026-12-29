@@ -848,3 +848,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** An accumulation index (licensed); the data provider's adjusted closes (they change after every dividend, and stored ones are not read again).
 - **Trade-offs:** Franking credits are left out on both sides. A dividend can be missing for up to three weeks after it is paid.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-120).
+
+## D-122 Dividends count on both sides of a comparison or on neither
+- **Decision:** When a pick, a signal or a decision is measured against an index fund, dividends count only if Orion has read them for both over the whole time. Otherwise both are measured on price alone (splits always count).
+- **Why:** Since D-120 the index funds' dividends are read before those of most companies. Counting them on one side only would have made picks and signals look worse than they were, and before that a traded company looked better.
+- **Alternatives:** Read dividends for every company with a signal (more calls than the free plan leaves).
+- **Trade-offs:** The same pick's figures can move a little once its dividends have been read.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-120 and D-121).
