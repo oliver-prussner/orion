@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The quality score no longer leaves return on capital blank for businesses that need almost no capital: capital counts as at least a tenth of sales, and a year's return as at most 50% either way (D-145). The ratio on the company page is unchanged.
 - 2026-12-29 US companies that report no borrowings and show no sign of debt count as debt-free, so their return on capital, net debt and interest cover are no longer missing (D-144). The "Backtest" workflow, part `revenue`, checks the rule against companies whose debt is known.
 - 2026-12-29 Waiting for you is quicker to get through (D-143). Every company has one short card with the likely worth against the price, how strong the case against is and the draft score, and Accept and Dismiss buttons in sight. The reading is behind "Read it first". Dismissing deletes nothing: Undo is on the card, and dismissed companies are listed at the foot of the screen.
 - 2026-12-29 Added the table that remembers which drafts ollie dismissed (D-143, migration 0076). Nothing uses it yet.

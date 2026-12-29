@@ -1009,3 +1009,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read more debt tags: 16 tried, and together they reach only 55 more companies, often with a zero or one part of the debt. Leave it missing.
 - **Trade-offs:** Measured on 29 December 2026: of 250 companies without a debt line, 163 are now read as debt-free. Of 250 companies that owe more than 1% of their assets, with their debt lines taken out, none was. A company that names its debt only in words of its own and pays almost no interest would still be misread.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-081 and D-102).
+
+## D-145 The quality score counts a year's return on capital on at least a tenth of sales, and as no more than 50%
+- **Decision:** For the two return-on-capital factors of the quality score, a year's invested capital counts as at least 10% of its sales, and its return as between -50% and 50%. The ratio shown on the company page is unchanged. When either limit was used, the factor's source says so.
+- **Why:** Some of the best businesses need almost no capital, or run on money customers pay in advance. Their invested capital is near or below zero, so the return was missing (3 of the 15 companies in the 29 December search rehearsal) or swung by hundreds of points from small changes in cash, which scored as unstable.
+- **Alternatives:** Give full marks whenever capital is below zero (rewards a company that lost its capital and now barely breaks even). Leave it missing (counts as average).
+- **Trade-offs:** With capital at a tenth of sales, an after-tax margin of 1% scores as a 10% return and 2% as 20%, the top mark for most companies. A company with real capital under 10% of sales, such as some distributors, shows a lower return in the score than in its ratios. Both limits are judgements, not measured.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-104).
