@@ -109,7 +109,7 @@ export function PublishDebateForm({ debateId }: { debateId: string }) {
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="debateId" value={debateId} />
       <button type="submit" disabled={pending} className="btn-primary">
-        {pending ? "Publishing…" : "Publish debate"}
+        {pending ? "Accepting…" : "Accept debate"}
       </button>
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>

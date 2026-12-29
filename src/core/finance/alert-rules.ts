@@ -170,7 +170,7 @@ export function evaluateMarginOfSafety(
   }
   const buyBelow = rule.basis === "buy_below";
   const what = buyBelow ? "buy-below price" : "intrinsic value";
-  if (!value) return insufficient(buyBelow ? "No buy-below price yet (needs a valuation with expected returns and a required return in your policy)." : "No published valuation yet.");
+  if (!value) return insufficient(buyBelow ? "No buy-below price yet (needs a valuation with expected returns and a required return in your policy)." : "No accepted valuation yet.");
   if (!latest) return insufficient("No stored price yet.");
   if (!value.perShare.gt(ZERO)) throw new AlertRuleError("Intrinsic value must be above zero");
   if (value.currency !== latest.currency) {

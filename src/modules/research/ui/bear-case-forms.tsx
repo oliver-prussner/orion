@@ -107,7 +107,7 @@ export function PublishBearCaseForm({ bearCaseId }: { bearCaseId: string }) {
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="bearCaseId" value={bearCaseId} />
       <button type="submit" disabled={pending} className="btn-primary">
-        {pending ? "Publishing…" : "Publish bear case"}
+        {pending ? "Accepting…" : "Accept bear case"}
       </button>
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>

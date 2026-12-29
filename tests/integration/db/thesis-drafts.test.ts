@@ -43,7 +43,7 @@ beforeAll(async () => {
 
 describe("thesis drafts", () => {
   it("refuses a thesis for a company without published research", async () => {
-    await expect(thesisDraftsRepository(db, ALICE).create(draft(), PROPOSER, TODAY)).rejects.toThrow("no published research");
+    await expect(thesisDraftsRepository(db, ALICE).create(draft(), PROPOSER, TODAY)).rejects.toThrow("no accepted research");
     await researchRepository(db, ALICE).publish(versionId, { reviewDueOn: "2027-06-30" });
   });
 

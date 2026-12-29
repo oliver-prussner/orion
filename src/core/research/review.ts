@@ -51,7 +51,7 @@ export function defaultReviewDate(
     const date = addDays(resultsBy(periodEnd), READING_DAYS);
     return { date, basis: "after_results", reason: `A week after results for the period ending ${periodEnd} are due (by ${resultsBy(periodEnd)}).` };
   }
-  return { date: addMonths(publishedOn, intervalMonths), basis: "interval", reason: `${intervalMonths} months after publishing; no reporting dates are stored for this company.` };
+  return { date: addMonths(publishedOn, intervalMonths), basis: "interval", reason: `${intervalMonths} months after you accept it; no reporting dates are stored for this company.` };
 }
 
 const PERIOD_MONTHS = { quarter: 3, half_year: 6, annual: 12 } as const;

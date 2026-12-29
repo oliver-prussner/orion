@@ -1473,7 +1473,7 @@ const GAP_FILLERS = {
 
 /** Who fills a gap and with which tool; figures Orion works out from claims or a valuation need those, not a score proposal. */
 function whoFills(g: EvidenceGap): string {
-  if (g.filler === "claude_research" && g.key === "claims_checked") return /published research yet/.test(g.why) ? "claude: research the company first with save_research_draft" : "claude: read the sources with list_claims_to_check and save_claim_checks";
+  if (g.filler === "claude_research" && g.key === "claims_checked") return /accepted research yet/.test(g.why) ? "claude: research the company first with save_research_draft" : "claude: read the sources with list_claims_to_check and save_claim_checks";
   if (g.filler === "claude_research" && OPPORTUNITY_MEASURED_KEYS.has(g.key)) return "claude: a new valuation with save_valuation_draft, where one can fix it";
   return GAP_FILLERS[g.filler];
 }

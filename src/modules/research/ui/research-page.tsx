@@ -70,7 +70,7 @@ function AddResearch() {
           <TemplateForm />
         </Fold>
         <Fold summary="Import a research file">
-          <p className="mb-3 text-sm text-muted">Orion checks every section, claim and source. It stays a draft until you publish it.</p>
+          <p className="mb-3 text-sm text-muted">Orion checks every section, claim and source. It stays a draft until you accept it.</p>
           <ImportForm />
         </Fold>
         <Fold summary="Your research checklist">

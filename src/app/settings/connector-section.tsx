@@ -18,7 +18,7 @@ export function ConnectorSection() {
       <Section title="Claude connector">
         <List label="What Claude can do">
           <Row title="It can" detail="Read your portfolio, research, valuations, theses and watchlists, and save drafts for you to review." />
-          <Row title="It cannot" detail="It cannot publish, change transactions or trade." />
+          <Row title="It cannot" detail="It cannot accept drafts, change transactions or trade." />
         </List>
         <div className="mt-2.5">
           <Fold summary="Connect Claude">

@@ -468,7 +468,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
               {c.bearCase.summary} <span className="text-xs text-muted">(v{c.bearCase.versionNumber}, judged {BEAR_VERDICTS[c.bearCase.verdict]})</span>
             </>
           ) : (
-            <span className="text-muted">No published bear case</span>
+            <span className="text-muted">No accepted bear case</span>
           )}
           {c.bearValue && (
             <span className="block text-xs text-muted tabular-nums">

@@ -110,7 +110,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
   const links = {
     securityId,
     publishedVersionId: published?.id ?? null,
-    publishedVersionLabel: published ? `published research v${published.versionNumber} (as of ${fullDate(published.asOf)})` : null,
+    publishedVersionLabel: published ? `accepted research v${published.versionNumber} (as of ${fullDate(published.asOf)})` : null,
   };
   const checks = current ? latestChecks?.get(current.id) : undefined;
   const structure = current ? thesisState(current.pillars, checks) : null;
@@ -164,7 +164,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                     key={v.id}
                     href={`/research/${v.id}`}
                     title={`Research version ${v.versionNumber}`}
-                    detail={`${v.status === "published" ? `Published ${shortDate(savedDay(v.publishedAt!), today)}` : "Draft, waiting for you to read it"}${v.reviewDueOn ? ` · review by ${shortDate(v.reviewDueOn, today)}` : ""}`}
+                    detail={`${v.status === "published" ? `Accepted ${shortDate(savedDay(v.publishedAt!), today)}` : "Draft, waiting for you to read it"}${v.reviewDueOn ? ` · review by ${shortDate(v.reviewDueOn, today)}` : ""}`}
                   />
                 ))}
               />
@@ -182,7 +182,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                       key={b.id}
                       href={`/research/bear-case/${b.id}`}
                       title={VERDICT_LABELS[b.verdict]}
-                      detail={`Bear case ${b.versionNumber}, ${b.status === "published" ? `published ${shortDate(savedDay(b.publishedAt!), today)}` : "draft"}${
+                      detail={`Bear case ${b.versionNumber}, ${b.status === "published" ? `accepted ${shortDate(savedDay(b.publishedAt!), today)}` : "draft, waiting for you"}${
                         debates.has(b.id) ? ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered` : ""
                       }`}
                     />
@@ -191,7 +191,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               )}
               <Fold summary={bearCases.length === 0 ? "Get a case against" : "Get a new case against"}>
                 <p className="mb-4 text-sm text-muted">
-                  Written in a separate Claude chat that has not seen your research. A buy needs a published one from the last {bearCaseMaxAge} days
+                  Written in a separate Claude chat that has not seen your research. A buy needs one you accepted from the last {bearCaseMaxAge} days
                   {policy?.bearCaseMaxAgeDays ? ` (investment policy v${policy.versionNumber})` : ""}.
                 </p>
                 <BearCaseInstructionsForm securityId={securityId} />

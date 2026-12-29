@@ -47,7 +47,7 @@ export async function debateTemplateAction(_prev: DebateTemplateState, form: For
   const loaded = await loadBearCase(user.id, form.get("bearCaseId"));
   if (!loaded) return { status: "error", message: "That bear case was not found." };
   const { view, security } = loaded;
-  if (view.bearCase.status !== "published") return { status: "error", message: "Publish the bear case first." };
+  if (view.bearCase.status !== "published") return { status: "error", message: "Accept the bear case first." };
   const exchange = EXCHANGES.safeParse(security.exchangeCode);
   if (!exchange.success) return { status: "error", message: `Debates for ${security.exchangeCode} companies are not supported yet.` };
   const b = view.bearCase;
@@ -128,7 +128,7 @@ export async function publishDebateAction(_prev: DebatePublishState, form: FormD
     throw error;
   }
   revalidatePath("/research", "layout");
-  return { status: "idle", message: "Published." };
+  return { status: "idle", message: "Accepted." };
 }
 
 export async function deleteDebateDraftAction(form: FormData): Promise<void> {
@@ -156,7 +156,7 @@ export async function adoptKillCriterionAction(_prev: AdoptKillCriterionState, f
   const view = await bearCaseDebatesRepository(db, user.id).get(id.data);
   const point = view?.rounds[round.data];
   if (!view || !point) return { status: "error", message: "That debate point was not found." };
-  if (view.debate.status !== "published") return { status: "error", message: "Publish the debate first." };
+  if (view.debate.status !== "published") return { status: "error", message: "Accept the debate first." };
   if (point.outcome === "answered" || !point.suggestedKillCriterion) return { status: "error", message: "This point has nothing left open to add." };
   const journal = journalRepository(db, user.id);
   const thesis = (await journal.currentTheses([view.debate.securityId])).get(view.debate.securityId);

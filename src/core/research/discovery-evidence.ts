@@ -15,16 +15,16 @@ export interface DiscoveryEvidence {
 export const DISCOVERY_EVIDENCE_STEPS = [
   { key: "hasPrice", label: "a stored price" },
   { key: "qualityScore", label: "a full quality score" },
-  { key: "research", label: "published research" },
+  { key: "research", label: "accepted research" },
   { key: "valuation", label: "a valuation" },
-  { key: "bearCase", label: "a published bear case" },
+  { key: "bearCase", label: "an accepted bear case" },
   { key: "opportunityScore", label: "an opportunity score" },
 ] as const;
 
 /** Labels of the evidence still missing, in research order; empty when everything is in. */
 export function missingDiscoveryEvidence(e: DiscoveryEvidence): string[] {
   return DISCOVERY_EVIDENCE_STEPS.filter((s) => (s.key === "research" ? e.research !== "published" : !e[s.key])).map((s) =>
-    s.key === "research" && e.research === "draft" ? "published research (a draft exists)" : s.label,
+    s.key === "research" && e.research === "draft" ? "accepted research (a draft exists)" : s.label,
   );
 }
 

@@ -176,7 +176,7 @@ export function NewAutomationForm({ watchlists, accounts }: { watchlists: { id: 
               <span className="text-sm font-normal text-muted">
                 {basis === "buy_below"
                   ? "0% alerts once the price is at or below the buy-below price: the latest valuation's 3-year expected value at your required return plus 3%."
-                  : "Uses the latest published valuation."}
+                  : "Uses the latest accepted valuation."}
               </span>
             </label>
           </>

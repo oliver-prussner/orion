@@ -24,7 +24,7 @@ export function PublishForm({
       <input type="hidden" name="versionId" value={versionId} />
       {needsChangeSummary && (
         <label className="flex flex-col gap-1 text-[0.9375rem]">
-          What changed since the last published version, and why
+          What changed since the last version you accepted, and why
           <textarea name="changeSummary" required rows={3} maxLength={4000} className="w-full rounded border border-border bg-transparent p-2" />
         </label>
       )}
@@ -37,10 +37,10 @@ export function PublishForm({
       </label>
       <div>
         <button type="submit" disabled={pending} className="btn-primary">
-          {pending ? "Publishing…" : "Publish this version"}
+          {pending ? "Accepting…" : "Accept this report"}
         </button>
       </div>
-      <p className="text-[0.84375rem] text-muted">Once published, this version can no longer be changed or deleted. Corrections become a new version.</p>
+      <p className="text-[0.84375rem] text-muted">Once accepted, this version can no longer be changed or deleted. Corrections become a new version.</p>
       {state.status === "error" && (
         <p role="status" className="text-sm text-negative">
           {state.message}

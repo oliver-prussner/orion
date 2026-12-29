@@ -40,8 +40,8 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
   await bearSection.getByRole("button", { name: "Import bear case as draft" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Bear case 1" })).toBeVisible();
   const rounds = page.getByRole("region", { name: "Bull, bear and judge rounds" });
-  await expect(rounds).toContainText("Publish the bear case to run the rounds on it.");
-  await page.getByRole("button", { name: "Publish bear case" }).click();
+  await expect(rounds).toContainText("Accept the bear case to run the rounds on it.");
+  await page.getByRole("button", { name: "Accept bear case" }).click();
 
   await rounds.getByText("Run a debate").click();
   await rounds.getByRole("button", { name: "Make debate instructions" }).click();
@@ -73,8 +73,8 @@ test("run bull, bear and judge rounds on a published bear case", async ({ page }
 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
-  await page.getByRole("button", { name: "Publish debate" }).click();
-  await expect(page.getByRole("article").getByText(/Published \d+ \w+ \d{4}, as of/)).toBeVisible();
+  await page.getByRole("button", { name: "Accept debate" }).click();
+  await expect(page.getByRole("article").getByText(/Accepted \d+ \w+ \d{4}, as of/)).toBeVisible();
 
 
   // An open point becomes a kill criterion in a new thesis version.
