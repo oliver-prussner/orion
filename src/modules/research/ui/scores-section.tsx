@@ -90,7 +90,7 @@ function ScoreCard({ title, id, asks, run, previous, pick }: { title: string; id
         </ul>
         <p className="px-1 text-sm text-muted">
           Strongest: {lowerFirst(pillar(run.strongest))}. Weakest: {lowerFirst(pillar(run.weakest))}. Scored {fullDate(run.asOf)}, confidence {run.grade} on a scale of A to D.
-          {run.trigger === SCORE_REFRESH_TRIGGER && ` Orion worked this out again with the latest price, valuation and quality score. Your judgements are from ${judgedOn(run)}.`}
+          {run.trigger === SCORE_REFRESH_TRIGGER && ` Orion worked this out again with the latest ${run.kind === "quality" ? "accounts" : "price, valuation and quality score"}. Your judgements are from ${fullDate(judgedOn(run))}.`}
         </p>
       </div>
     </Section>

@@ -3,7 +3,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import type { PlainDate } from "@/core/finance";
-import { refreshOpportunityScore } from "@/core/research/opportunity-refresh";
+import { refreshCompanyScores, refreshOpportunityScore } from "@/core/research/opportunity-refresh";
 import { buildOpportunityScore, loadOpportunityFacts } from "./opportunity-score";
 import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "./quality-score";
 
@@ -17,6 +17,20 @@ export async function refreshAfterQuality(db: PortfolioDatabase, userId: string,
     await refreshOpportunityScore(db, userId, securityId, today);
   } catch (error) {
     console.error("Opportunity score not refreshed after a new quality score", error);
+  }
+}
+
+/**
+ * New accounts can fill figures a saved score lacked, so importing them works
+ * the company's scores out again (D-086). As above, a problem here never undoes the import.
+ */
+export async function refreshAfterStatements(db: PortfolioDatabase, userId: string, securityIds: Iterable<string>, today: PlainDate): Promise<void> {
+  for (const securityId of new Set(securityIds)) {
+    try {
+      await refreshCompanyScores(db, userId, securityId, today);
+    } catch (error) {
+      console.error("Scores not refreshed after new accounts", error);
+    }
   }
 }
 

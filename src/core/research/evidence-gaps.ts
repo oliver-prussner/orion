@@ -76,7 +76,7 @@ export function scoreEvidence({ template, run: anyRun, draft, measured }: ScoreE
       const gap = (filler: GapFiller, why: string) => gaps.push({ key: f.key, label: f.label, points, filler, why });
       const reason = automatic.has(f.key) ? (measured.gaps[f.key] ?? measured.gaps.all) : undefined;
       if (proposed.has(f.key)) gap("ollie", "Claude has proposed this. It counts once you save the proposed score.");
-      else if (has) gap("orion", "Orion has this now and counts it the next time the score is worked out.");
+      else if (has) gap("orion", "Orion has this now and counts it at its next morning run.");
       else if (reason) gap(measuredFiller(template.kind, reason), reason);
       else gap("claude_research", f.kind === "rubric" ? "A judgement from the company's reports and independent sources." : "A figure from the company's reports or independent sources.");
     }
