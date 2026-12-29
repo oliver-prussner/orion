@@ -87,7 +87,7 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
     console.log(`Prices to ${dayToDate(lastDay)}; buys on 1 July ${FIRST_BUY} to ${lastYear}`);
 
     const figures = new Map<string, UniverseFigure[]>();
-    for (const f of await figuresFor(Array.from({ length: lastYear - FIRST_BUY + 3 }, (_, i) => FIRST_BUY - 3 + i))) push(figures, f.cik.padStart(10, "0"), f);
+    for (const f of await figuresFor(Array.from({ length: lastYear - FIRST_BUY + 3 }, (_, i) => FIRST_BUY - 3 + i), { oldRevenue: true })) push(figures, f.cik.padStart(10, "0"), f);
     console.log(`${figures.size} companies with figures, ${tickers.size} with a ticker`);
 
     const industries = new Map<string, string>();
