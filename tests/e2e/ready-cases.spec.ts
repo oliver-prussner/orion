@@ -49,6 +49,8 @@ test("a new company's whole case is read on one card and accepted with one butto
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await card.getByRole("button", { name: "Accept it all as mine" }).click();
   await expect(card).toContainText("Orion's verdict:");
+  // The same card says what the price would have to do for it to be a pick.
+  await expect(card).toContainText("one of Orion's picks");
   await expect(card.getByRole("link", { name: "Record what you decide" })).toBeVisible();
   await expect(card.getByRole("button")).toHaveCount(0);
 });

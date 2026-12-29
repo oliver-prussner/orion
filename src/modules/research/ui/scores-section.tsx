@@ -1,4 +1,4 @@
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import type { Db } from "@/core/db/client";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { dateInTimeZone } from "@/core/finance";
@@ -12,6 +12,7 @@ import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/score-drafts";
 import { proposalFormValues } from "@/core/research/score-templates";
 import { discardScoreDraftAction } from "./score-actions";
+import { PickPriceLine } from "./pick-price-line";
 import { QualityScoreForm, type ScoreFormDefaults } from "./score-form";
 
 const ACTION_LABELS = {
@@ -42,31 +43,6 @@ function defaultsFrom(runs: readonly ScoreRun[]): ScoreFormDefaults {
     out[run.templateId] = d;
   }
   return out;
-}
-
-/** What the share price would have to do for this company to become one of Orion's picks. */
-function PickPriceLine({ pick }: { pick: CompanyPickPrice }) {
-  const { result, currency } = pick;
-  if (result.kind === "now") return <p>Good enough to be one of Orion&apos;s picks at today&apos;s price.</p>;
-  if (result.kind === "at") {
-    return (
-      <p>
-        <span className="font-medium">
-          Becomes one of Orion&apos;s picks at about {result.price.toFixed(2)} {currency}
-        </span>
-        <span className="text-muted">
-          {" "}
-          · {result.fall.times(100).toFixed(0)}% below the price of {pick.price.toFixed(2)} on {fullDate(pick.priceDate)}, if nothing else changes.
-        </span>
-      </p>
-    );
-  }
-  return (
-    <p className="text-muted">
-      A lower price alone would not make this one of Orion&apos;s picks{result.bestScore ? `: the best it scores, down to half today's price, is ${result.bestScore.toFixed(0)} out of 100` : ""}.
-      {result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}
-    </p>
-  );
 }
 
 function ScoreCard({ title, run, previous, pick }: { title: string; run: ScoreRun | undefined; previous: ScoreRun | undefined; pick?: CompanyPickPrice | null }) {
@@ -149,7 +125,7 @@ function DraftNote({ draft }: { draft: ScoreDraft | undefined }) {
   return (
     <div role="note" aria-label="Proposed score" className="flex flex-col gap-1 card p-3 text-sm">
       <p>
-        <span className="font-medium">Proposed by {draft.source}</span> on {fullDate(draft.createdAt.toISOString().slice(0, 10))}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
+        <span className="font-medium">Proposed by {draft.source}</span> on {fullDate(savedDay(draft.createdAt))}: {given} {given === 1 ? "factor" : "factors"} filled in below. Check each one, change
         what you disagree with and save the score as your own, or discard the proposal.
       </p>
       {draft.notes && <p className="text-muted">{draft.notes}</p>}

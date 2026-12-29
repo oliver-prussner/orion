@@ -37,7 +37,7 @@ import { ScoresSection } from "./scores-section";
 import { TimelineSection } from "./timeline-section";
 import { COMPANY_PARTS, companyPartHref, parseCompanyPart, type CompanySection } from "@/lib/company-links";
 import { CompanyWaiting } from "@/lib/ui/company-glide";
-import { fullDate } from "@/lib/ui/dates";
+import { fullDate, savedDay } from "@/lib/ui/dates";
 import { DeleteButton } from "@/lib/ui/delete-button";
 import { Fold, LinkRow, List, TabBar } from "@/lib/ui/kit";
 import { CompanyHeader, CompanyOverview } from "./company-overview";
@@ -182,7 +182,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                         Version {v.versionNumber}
                       </Link>{" "}
                       <span className="text-muted">
-                        {v.status === "published" ? `published ${fullDate(v.publishedAt!.toISOString().slice(0, 10))}` : "draft"} · as of {fullDate(v.asOf)}
+                        {v.status === "published" ? `published ${fullDate(savedDay(v.publishedAt!))}` : "draft"} · as of {fullDate(v.asOf)}
                         {v.reviewDueOn ? ` · review by ${fullDate(v.reviewDueOn)}` : ""}
                       </span>
                     </li>
@@ -207,7 +207,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                         Bear case {b.versionNumber}
                       </Link>{" "}
                       <span className="text-muted">
-                        {b.status === "published" ? `published ${fullDate(b.publishedAt!.toISOString().slice(0, 10))}` : "draft"} · as of {fullDate(b.asOf)} · {VERDICT_LABELS[b.verdict]}
+                        {b.status === "published" ? `published ${fullDate(savedDay(b.publishedAt!))}` : "draft"} · as of {fullDate(b.asOf)} · {VERDICT_LABELS[b.verdict]}
                         {debates.has(b.id) && ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered`}
                       </span>
                     </li>
@@ -261,7 +261,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
               {current ? (
                 <div className="flex flex-col gap-1 card p-4 text-sm">
                   <p className="text-xs text-muted">
-                    Version {current.versionNumber} · {fullDate(current.createdAt.toISOString().slice(0, 10))}
+                    Version {current.versionNumber} · {fullDate(savedDay(current.createdAt))}
                     {current.conviction ? ` · conviction ${current.conviction} of 5` : ""} {current.researchVersionId && <>· relies on {versionLabel(current.researchVersionId)}</>}
                   </p>
                   <p className="whitespace-pre-wrap">{current.statement}</p>
@@ -282,7 +282,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                     {theses.slice(1).map((t) => (
                       <li key={t.id}>
                         <span className="text-xs text-muted">
-                          Version {t.versionNumber} · {fullDate(t.createdAt.toISOString().slice(0, 10))}
+                          Version {t.versionNumber} · {fullDate(savedDay(t.createdAt))}
                         </span>
                         <p className="whitespace-pre-wrap">{t.statement}</p>
                         <p className="whitespace-pre-wrap text-muted">Would change my mind: {t.wouldChangeMyMind}</p>
@@ -351,7 +351,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                 {notes.map((n) => (
                   <li key={n.id} className="flex items-start justify-between gap-3 border-t border-border pt-2">
                     <div>
-                      <span className="text-xs text-muted">{fullDate(n.createdAt.toISOString().slice(0, 10))}</span>
+                      <span className="text-xs text-muted">{fullDate(savedDay(n.createdAt))}</span>
                       <p className="whitespace-pre-wrap">{n.body}</p>
                     </div>
                     <form action={deleteNoteAction}>

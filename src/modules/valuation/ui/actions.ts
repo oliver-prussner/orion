@@ -9,7 +9,8 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository, ValuationVersionError } from "@/core/db/repositories/valuations";
-import { plainDate, ValuationError } from "@/core/finance";
+import { dateInTimeZone, plainDate, ValuationError } from "@/core/finance";
+import { futureDateProblem } from "@/core/valuation/future-dates";
 import { formToExplorerInputs } from "../services/explorer-form";
 import { formToInputs, ValuationFormError, type FormValues } from "../services/form-inputs";
 import { loadComparablesInputs } from "../services/load-comparables";
@@ -23,6 +24,7 @@ export interface ValuationFormState {
 }
 
 const MAX_SNAPSHOT_CHARS = 20_000;
+const sydneyToday = () => dateInTimeZone(new Date(), "Australia/Sydney");
 
 /** Values the form's inputs (DCF, or the explorer form when `method` is "risked_nav") and saves them as a new immutable version. */
 export async function saveValuationAction(_prev: ValuationFormState, form: FormData): Promise<ValuationFormState> {
@@ -56,6 +58,8 @@ export async function saveValuationAction(_prev: ValuationFormState, form: FormD
   try {
     const explorer = values.method === "risked_nav";
     const inputs = explorer ? formToExplorerInputs(values) : formToInputs(values);
+    const future = futureDateProblem({ asOf: meta.data.asOf, priceDate: inputs.priceDate }, sydneyToday());
+    if (future) return { status: "error", message: future, values };
     const version = await valuationsRepository(db, user.id).saveVersion({
       securityId: meta.data.securityId,
       asOf: plainDate(meta.data.asOf),
@@ -128,6 +132,8 @@ export async function saveComparablesAction(form: FormData): Promise<void> {
   const { db, user } = ctx;
   const asOf = z.iso.date().safeParse(form.get("asOf"));
   if (!asOf.success) redirect(back("Choose the date the valuation reflects."));
+  const future = futureDateProblem({ asOf: asOf.data }, sydneyToday());
+  if (future) redirect(back(future));
   let error: string | undefined;
   try {
     const loaded = await loadComparablesInputs(db, user.id, securityId);

@@ -3,6 +3,13 @@
 const at = (date: string) => new Date(`${date}T00:00:00Z`);
 const SHORT = new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", day: "numeric", month: "short" });
 const LONG = new Intl.DateTimeFormat("en-AU", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
+const SYDNEY = new Intl.DateTimeFormat("en-CA", { timeZone: "Australia/Sydney", year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** The day something was saved, in Sydney: 8 am on the 29th there is still the 28th in UTC. */
+export function savedDay(instant: Date): string {
+  const part = Object.fromEntries(SYDNEY.formatToParts(instant).map((p) => [p.type, p.value]));
+  return `${part.year}-${part.month}-${part.day}`;
+}
 
 /** "29 Dec", with the year when it is not `today`'s. */
 export function shortDate(date: string, today?: string): string {

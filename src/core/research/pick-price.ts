@@ -1,7 +1,7 @@
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { computeScore, OPPORTUNITY_V1, toDecimal, type Decimal, type OpportunityVerdict, type PlainDate, type ScoreInputs } from "@/core/finance";
-import { clearsPicksBar } from "./opportunity-cards";
+import { clearsPicksBar, type OpportunityCard } from "./opportunity-cards";
 import { loadOpportunityFacts, verdictFor } from "./opportunity-facts";
 import { judgedInputs } from "./opportunity-refresh";
 
@@ -81,4 +81,27 @@ export function pickPriceSentence(pick: CompanyPickPrice | null): string {
     return `Becomes one of Orion's picks at about ${result.price.toFixed(2)} ${currency}, ${result.fall.times(100).toFixed(0)}% below the price of ${pick.price.toFixed(2)} on ${pick.priceDate}, if nothing else changes.`;
   }
   return `A lower price alone would not make it a pick, down to half today's price.${result.reasons.length > 0 ? ` ${result.reasons.join(" ")}` : ""}`;
+}
+
+/** How many of the best-scored companies "what to wait for" looks at. */
+export const WAIT_FOR_SHOWN = 3;
+
+export interface WaitFor {
+  readonly securityId: string;
+  readonly code: string;
+  /** "17.20 AUD". */
+  readonly price: string;
+  /** Whole percent below today's price. */
+  readonly percentLower: string;
+}
+
+/** With no picks today: which of the best-scored companies would become one at a lower price, the smallest fall first. `looked` is how many were tried. */
+export async function loadWaitFor(db: PortfolioDatabase, userId: string, cards: readonly Pick<OpportunityCard, "securityId" | "ticker">[], today: PlainDate): Promise<{ readonly looked: number; readonly waiting: readonly WaitFor[] }> {
+  const best = cards.slice(0, WAIT_FOR_SHOWN);
+  const found = await Promise.all(best.map(async (card) => ({ card, pick: await loadPickPrice(db, userId, card.securityId, today) })));
+  const waiting = found
+    .flatMap(({ card, pick }) => (pick?.result.kind === "at" ? [{ card, currency: pick.currency, price: pick.result.price, fall: pick.result.fall }] : []))
+    .sort((a, b) => a.fall.comparedTo(b.fall))
+    .map((w): WaitFor => ({ securityId: w.card.securityId, code: w.card.ticker, price: `${w.price.toFixed(2)} ${w.currency}`, percentLower: w.fall.times(100).toFixed(0) }));
+  return { looked: best.length, waiting };
 }

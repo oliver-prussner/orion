@@ -17,6 +17,7 @@ import { ResearchText } from "./research-text";
 import { ClaimList } from "./claim-list";
 import { fullDate, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { savedDay } from "@/lib/ui/dates";
 
 /** One independent bear case (issue #195): its arguments, claims and verdict. */
 export function BearCasePage({ params }: { params: Promise<{ bearCaseId: string }> }) {
@@ -50,7 +51,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
     <article className="flex flex-col gap-7">
       <PageTitle back={{ href: companyHref(b.securityId, "bear-case"), label: security?.ticker ?? "Back" }} title={`Bear case ${b.versionNumber}`}>
         {security ? `${security.name}. ` : ""}
-        {b.status === "published" ? `Published ${fullDate(b.publishedAt!.toISOString().slice(0, 10))}` : "Draft, not yet published"}, as of {fullDate(b.asOf)}.
+        {b.status === "published" ? `Published ${fullDate(savedDay(b.publishedAt!))}` : "Draft, not yet published"}, as of {fullDate(b.asOf)}.
       </PageTitle>
 
       {b.status === "draft" && (
@@ -99,7 +100,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
                   key={d.id}
                   href={`/research/debate/${d.id}`}
                   title={`Debate ${d.versionNumber}`}
-                  detail={`${d.status === "published" ? `Published ${fullDate(d.publishedAt!.toISOString().slice(0, 10))}` : "Draft"}. ${outcomeSummary(d.rounds as StoredDebateRound[])}`}
+                  detail={`${d.status === "published" ? `Published ${fullDate(savedDay(d.publishedAt!))}` : "Draft"}. ${outcomeSummary(d.rounds as StoredDebateRound[])}`}
                   tag={d.status === "draft" ? <Tag tone="attention">Review</Tag> : undefined}
                 />
               ))}
