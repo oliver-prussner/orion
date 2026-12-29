@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Decimal } from "@/core/finance";
-import { ENOUGH_EVIDENCE, type EvidenceGap, type GapFiller, type ScoreEvidence } from "@/core/research/evidence-gaps";
+import { companyHref } from "@/lib/company-links";
+import { ENOUGH_EVIDENCE, type EvidenceGap, type GapFiller, type Prepared, type ScoreEvidence } from "@/core/research/evidence-gaps";
 import { Section, Topic, Topics } from "@/lib/ui/kit";
 
 /** Who fills a gap, in the order to look at them. */
@@ -10,6 +11,14 @@ const GROUPS: readonly { filler: GapFiller; title: string }[] = [
   { filler: "claude_research", title: "For Claude to research" },
   { filler: "orion", title: "Orion is filling these" },
   { filler: "nobody", title: "Can't be known yet" },
+];
+
+/** Where ollie accepts what Claude prepared, in the order to do it: scores read the rest. */
+const ACCEPT: readonly { on: Prepared; label: string; href: (securityId: string) => string }[] = [
+  { on: "accounts", label: "Import the accounts", href: () => "/research/statements#drafts" },
+  { on: "research", label: "Read the research", href: (id) => companyHref(id, "research") },
+  { on: "valuation", label: "Check the valuation", href: (id) => `/valuation?security=${id}` },
+  { on: "score", label: "See what Claude proposed", href: () => "/research#score-drafts" },
 ];
 
 const percent = (d: Decimal) => `${d.times(100).toFixed(0)}%`;
@@ -24,7 +33,7 @@ function standing(e: ScoreEvidence): string {
 }
 
 /** What each score still lacks and who fills it (D-084). Nothing when every fact is known. */
-export function EvidenceGaps({ scores }: { scores: readonly (ScoreEvidence | null)[] }) {
+export function EvidenceGaps({ securityId, scores }: { securityId: string; scores: readonly (ScoreEvidence | null)[] }) {
   const open = scores.filter((s): s is ScoreEvidence => s !== null && s.gaps.length > 0);
   if (open.length === 0) return null;
   return (
@@ -49,11 +58,11 @@ export function EvidenceGaps({ scores }: { scores: readonly (ScoreEvidence | nul
                         </li>
                       ))}
                     </ul>
-                    {filler === "ollie" && gaps.some((g) => g.why.startsWith("Claude")) && (
-                      <Link href="/research#score-drafts" className="inline-flex min-h-11 items-center font-semibold underline">
-                        See what Claude proposed
+                    {ACCEPT.filter(({ on }) => gaps.some((g) => g.waitsOn === on)).map(({ on, label, href }) => (
+                      <Link key={on} href={href(securityId)} className="mr-5 inline-flex min-h-11 items-center font-semibold underline">
+                        {label}
                       </Link>
-                    )}
+                    ))}
                   </Topic>
                 ))}
             </Topics>

@@ -633,3 +633,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Accept matching checks without asking (breaks D-035, connector writes are drafts); keep one press each.
 - **Trade-offs:** ollie may accept a claim without reading its passage. The passage and who read it stay on the claim, and a later verdict still replaces it.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-044).
+
+## D-092 FMP is read by Claude, not stored by Orion
+- **Decision:** Orion does not pull data from Financial Modeling Prep (FMP). Claude reads it through ollie's own FMP connector, on the free plan, when a score of a large US company lacks something only analysts' figures show: whether results beat forecasts, and which way forecasts are moving. Only the short finding goes into a score proposal, with FMP and the date as its source, never FMP's tables.
+- **Why:** FMP's terms allow use with an AI assistant for one's own analysis but forbid building up a stored copy of its data, which is what a provider adapter in Orion would do. The free plan covers about 87 large US stocks, so it cannot help with ASX companies or the small ones the search finds, and US accounts already come from the SEC at no cost.
+- **Alternatives:** An adapter in `core/marketdata` (against the terms, for a handful of companies); a paid plan (no money is spent until Orion is proven, and the terms are the same).
+- **Trade-offs:** These two facts go out of date unless a Claude session looks again.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change). Terms and [plan](https://site.financialmodelingprep.com/api/pricing-md) read 2026-12-29.

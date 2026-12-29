@@ -57,4 +57,18 @@ describe("scoreEvidence (D-084)", () => {
     });
     expect([filler(e, "excess_return_3y"), filler(e, "price_to_200d"), filler(e, "bear_loss")]).toEqual(["ollie", "orion", "claude_research"]);
   });
+
+  it("sends ollie to what Claude has already prepared, so nobody prepares it twice", () => {
+    const quality = { template: QUALITY_STANDARD_V1, run: null, draft: null, measured: { inputs: {}, gaps: { interest_cover: "Interest expense not reported for FY2025.", eps_cagr_5y: "EPS growth needs at least 3 years of figures; 2 available." } } };
+    const waitsOn = (e: ScoreEvidence, key: string) => e.gaps.find((g) => g.key === key)?.waitsOn;
+    const accounts = scoreEvidence({ ...quality, waiting: new Set(["accounts"]) });
+    expect([filler(accounts, "interest_cover"), waitsOn(accounts, "interest_cover")]).toEqual(["ollie", "accounts"]);
+    expect([filler(accounts, "eps_cagr_5y"), filler(accounts, "governance")]).toEqual(["nobody", "claude_research"]);
+    expect(filler(scoreEvidence({ ...quality, waiting: new Set(["valuation", "research"]) }), "interest_cover")).toBe("claude_report");
+
+    const opportunity = { template: OPPORTUNITY_CURRENT, run: null, draft: null, measured: { inputs: {}, gaps: { bear_loss: "No valuation yet.", growth_gap: "Explorer valuations have no revenue forecast to compare with the price.", claims_checked: "No published research yet." } } };
+    const both = scoreEvidence({ ...opportunity, waiting: new Set(["valuation", "research"]) });
+    expect(["bear_loss", "claims_checked", "growth_gap"].map((k) => waitsOn(both, k))).toEqual(["valuation", "research", undefined]);
+    expect(filler(scoreEvidence(opportunity), "bear_loss")).toBe("claude_research");
+  });
 });

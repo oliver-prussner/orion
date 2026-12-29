@@ -1,0 +1,56 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
+import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
+import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
+import { plainDate } from "@/core/finance";
+import { loadCompanyEvidence, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up company and proposals.
+const ALICE = "00000000-0000-4000-8000-0000000d0841";
+const BOB = "00000000-0000-4000-8000-0000000d0842";
+const today = plainDate("2026-12-29");
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let securityId: string;
+
+const gap = (c: CompanyEvidence, kind: "quality" | "opportunity", key: string) => {
+  const g = c[kind]!.gaps.find((x) => x.key === key)!;
+  return [g.filler, g.waitsOn];
+};
+
+beforeAll(async () => {
+  const test = await createTestDatabase();
+  db = test.db;
+  await createUser(test.client, ALICE, "alice-gaps@example.com");
+  await createUser(test.client, BOB, "bob-gaps@example.com");
+  const sec = await test.client.query<{ id: string }>("insert into securities (exchange_id, ticker, name, type, currency) select id, 'GAP', 'Gap Example Ltd (made-up)', 'stock', 'AUD' from exchanges where code = 'ASX' returning id");
+  securityId = sec.rows[0]!.id;
+  for (const user of [ALICE, BOB]) {
+    for (const [kind, templateId, key] of [["quality", "quality-standard", "governance"], ["opportunity", "opportunity", "catalyst_strength"]] as const) {
+      await scoreDraftsRepository(db, user).create({ securityId, kind, templateId, judgements: { [key]: { score: 5, reason: "Made-up." } }, metrics: {}, notes: null, source: "test" });
+    }
+  }
+});
+
+describe("what a score lacks (D-084)", () => {
+  it("points ollie at accounts and a valuation already waiting, for their own company only", async () => {
+    const before = await loadCompanyEvidence(db, ALICE, securityId, today);
+    expect(gap(before, "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    expect(gap(before, "opportunity", "bear_loss")).toEqual(["claude_research", undefined]);
+
+    const accounts = { companyName: "Made-up", periods: ["FY2026"], body: "{}", source: "test" };
+    await statementDraftsRepository(db, ALICE).create({ ...accounts, exchange: "ASX", code: "OTHER" });
+    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+    const draft = await statementDraftsRepository(db, ALICE).create({ ...accounts, exchange: "ASX", code: "GAP" });
+    await valuationDraftsRepository(db, ALICE).create({ securityId, inputs: exampleValuationInputs, source: "test" });
+    const after = await loadCompanyEvidence(db, ALICE, securityId, today);
+    expect(gap(after, "quality", "roic_5y")).toEqual(["ollie", "accounts"]);
+    expect(gap(after, "opportunity", "bear_loss")).toEqual(["ollie", "valuation"]);
+    expect(gap(await loadCompanyEvidence(db, BOB, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+
+    // Decided either way, it no longer waits.
+    await statementDraftsRepository(db, ALICE).discard(draft.id);
+    expect(gap(await loadCompanyEvidence(db, ALICE, securityId, today), "quality", "roic_5y")).toEqual(["claude_report", undefined]);
+  });
+});

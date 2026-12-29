@@ -1383,7 +1383,7 @@ function proposalToExtend(run: ScoreRun | null, draft: ScoreDraft | null) {
 }
 
 const GAP_FILLERS = {
-  ollie: "ollie: save what is waiting",
+  ollie: "ollie: accept what is waiting",
   orion: "Orion: nothing to do",
   claude_report: "claude: copy the missing line from the annual report with save_statements",
   claude_research: "claude: look it up and add it with save_score_draft",
@@ -1401,21 +1401,23 @@ const listMissingEvidence = defineTool({
   name: "list_missing_evidence",
   title: "What each score still lacks",
   description:
-    "For every scored company: how much of each score is backed by evidence now and once ollie saves what waits (a score needs half), and every factor without evidence, what it is worth out of 100, why it is missing and who can fill it. Companies furthest from a quality score come first. `doNext` is the company Claude can help most, with `extend`: the judgements already made. A new proposal replaces the waiting one, so save_score_draft must repeat all of `extend` and add what you found. Fill only what you can cite, and leave a factor out when you cannot find it.",
+    "For every scored company: how much of each score is backed by evidence now and once ollie saves what waits (a score needs half), and how many facts Claude can still fill. Companies furthest from a quality score come first. Give a security for every factor that company lacks, what it is worth out of 100, why it is missing and who can fill it. `doNext` is the company Claude can help most, with `extend`: the judgements already made. A new proposal replaces the waiting one, so save_score_draft must repeat all of `extend` and add what you found. Fill only what you can cite, and leave a factor out when you cannot find it.",
   input: z.object({ security: SecurityRef.optional() }),
   readOnly: true,
   async run(ctx, { security }) {
     const only = security ? await resolveSecurity(ctx, security) : null;
     const all = only ? [await loadCompanyEvidence(ctx.db, ctx.userId, only.id, today(ctx))] : await loadEvidenceGaps(ctx.db, ctx.userId, today(ctx));
     const name = await scoredLabels(ctx, all.map((c) => c.securityId));
+    const fillable = (g: EvidenceGap) => g.filler === "claude_report" || g.filler === "claude_research";
     const describe = (e: ScoreEvidence | null) =>
       e && {
         backedNow: e.now.toDecimalPlaces(3).toString(),
         backedOnceSaved: e.next.toDecimalPlaces(3).toString(),
         enoughForAScore: e.next.greaterThanOrEqualTo(ENOUGH_EVIDENCE),
-        missing: e.gaps.map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: whoFills(g), why: g.why })),
+        forClaudeToFill: e.gaps.filter(fillable).length,
+        ...(only ? { missing: e.gaps.map((g) => ({ key: g.key, label: g.label, worth: g.points.toDecimalPlaces(2).toString(), who: whoFills(g), why: g.why })) } : {}),
       };
-    const forClaude = (c: CompanyEvidence) => [...(c.quality?.gaps ?? []), ...(c.opportunity?.gaps ?? [])].filter((g) => g.filler === "claude_report" || g.filler === "claude_research");
+    const forClaude = (c: CompanyEvidence) => [...(c.quality?.gaps ?? []), ...(c.opportunity?.gaps ?? [])].filter(fillable);
     const doNext = all.find((c) => forClaude(c).length > 0);
     return {
       doNext: doNext

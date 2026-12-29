@@ -219,7 +219,7 @@ export async function ScoresSection({ db, userId, securityId }: { db: Db; userId
       />
       <ScoreCard title="Opportunity" id="opportunity-score" asks="Whether now is a good time to buy." run={opportunity[0]} previous={opportunity[1]} pick={pick} />
       </Halves>
-      <EvidenceGaps scores={[evidence.quality, evidence.opportunity]} />
+      <EvidenceGaps securityId={securityId} scores={[evidence.quality, evidence.opportunity]} />
       <Section title={quality.length === 0 && opportunity.length === 0 ? "Score it" : "Score it again"} id="score-it">
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted">A new score adds to the history. The old one stays.</p>
