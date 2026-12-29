@@ -24,6 +24,27 @@ const ENTITY_LABELS: Record<string, string> = {
   relationships: "Company link",
   security_seen: "Last visit to a company page",
   connector_grants: "Claude connector approval",
+  alerts: "Alert",
+  automations: "Alert rule",
+  automation_runs: "Alert check",
+  events: "News item",
+  catalyst_events: "Date",
+  push_subscriptions: "Phone for alerts",
+  inbox_keys: "Gmail key",
+  inbox_documents: "Contract note",
+  inbox_emails: "Gmail email",
+  research_notes: "Note",
+  bear_cases: "Case against",
+  bear_case_debates: "Debate",
+  investment_decisions: "Decision",
+  investment_policy_versions: "Your limits",
+  outcomes: "Outcome",
+  retrospectives: "Look back",
+  pick_records: "Orion's pick",
+  idea_cards: "Idea",
+  idea_steps: "Idea step",
+  peer_sets: "Peer group",
+  comparison_sets: "Comparison",
 };
 
 /** Records only the Orion connector creates: Claude proposes them, ollie decides on them (D-035). */
@@ -33,7 +54,7 @@ const ACTION_LABELS: Record<string, string> = {
   create: "Created",
   update: "Changed",
   delete: "Deleted",
-  automation_run: "Automation run",
+  automation_run: "Ran",
 };
 
 const ACTOR_LABELS: Record<string, string> = { user: "You", system: "Orion", automation: "Automation" };
@@ -60,6 +81,12 @@ export interface FieldChange {
   field: string;
   before: string | null;
   after: string | null;
+}
+
+/** A stored field's name as words: "displayName" and "display_name" -> "Display name". */
+export function fieldName(field: string): string {
+  const words = field.replaceAll("_", " ").replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** A value from a JSON snapshot as short display text. */

@@ -4,6 +4,9 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 
 ## 2026-12-29
 - 2026-12-29 Stress test no longer says "Other markets" beside each holding when every share falls (PR 448 follow-up).
+- 2026-12-29 New look for Settings, the activity log and Ask Claude (D-072). Settings is three parts (`/settings?show=connections`, `data`): you, what Orion is connected to, and how its data is doing, problems first. The audit log is called the activity log, grouped by day in plain words. Ask Claude says how to ask in your own Claude and what to ask.
+- 2026-12-29 New look for the weekly briefing, daily digest, alerts and saving a shared link (D-072). Alerts is four short parts, each with its own address (`/automations?show=watching`, `news`, `dates`). Pressing Done on an alert closes it to one line with Undo (`markUnread`). The digest no longer repeats job problems, which Today already shows. The briefing says things in plain words and draws each price move as a bar. No migration.
+- 2026-12-29 Pull down at the top of any screen to read it again when Orion is opened from the Home Screen (`src/app/_shell/pull-to-refresh.tsx`). It shows what Orion already holds, including CommSec emails that have arrived; it does not ask Gmail or CommSec for anything.
 - 2026-12-29 Your rules in the new look (D-072): each limit is a bar against what you own, and Orion's suggested rules are accepted with one tap. Every change is still a new version.
 - 2026-12-29 Your own groups in the new look (D-072): each group against its target, and holdings not in a group yet wait in one card.
 - 2026-12-29 Best use of new money in the new look (D-072): each idea is a bar from its bad case to its expected return, against the return you require. What can't be ranked links to where its valuation goes.

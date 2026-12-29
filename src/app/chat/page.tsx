@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { chatModule } from "@/modules/chat";
 import { ChatPage } from "@/modules/chat/ui/chat-page";
 
-export const metadata: Metadata = { title: chatModule.label };
+export const metadata: Metadata = { title: "Ask Claude" };
 
 export default function Page() {
   return <ChatPage />;

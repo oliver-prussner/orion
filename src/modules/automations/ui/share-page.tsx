@@ -1,7 +1,8 @@
-import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { automationsToday } from "@/core/automations";
+import { PageTitle } from "@/lib/ui/kit";
+import { LoadingRows } from "@/lib/ui/states";
 import { sharePrefill } from "../services/share-form";
 import { ShareForm } from "./share-form";
 
@@ -12,16 +13,9 @@ const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v
 export function SharePage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <section className="page">
-      <h1 className="text-[1.6875rem] leading-tight font-bold tracking-tight">Save a shared link</h1>
-      <p className="mt-2 text-muted">
-        Link an article or announcement to the company it is about. It is kept with its source and date, and event automations alert on it. Shown under{" "}
-        <Link href="/automations" className="underline">
-          Automations
-        </Link>
-        .
-      </p>
-      <div className="mt-6">
-        <Suspense fallback={<p className="text-sm text-muted">Loading…</p>}>
+      <PageTitle title="Save a shared link" back={{ href: "/automations?show=news", label: "News" }}>Say which company it is about. Orion keeps it with its source and date, and shows it with that company&rsquo;s news.</PageTitle>
+      <div className="mt-6 max-w-xl">
+        <Suspense fallback={<LoadingRows heading={false} rows={4} />}>
           <ShareContent searchParams={searchParams} />
         </Suspense>
       </div>

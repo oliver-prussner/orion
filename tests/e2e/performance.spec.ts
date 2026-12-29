@@ -10,7 +10,9 @@ import { MODULES } from "@/app/_shell/modules";
 // measures the test data rather than the page. It is reported as an annotation instead.
 // JavaScript was 600 until 2026-12-29. The restyled Portfolio screens add about 17 KB to /portfolio: Next.js
 // fetches the code of every linked screen in the background once the page works, so a tap opens it at once.
-const BUDGET_KB = { javascript: 620, total: 900 };
+// Raised again from 620 the same day: Alerts now links back to More and Settings has three parts, so more
+// linked screens are fetched ahead. Their forms are left out (later-forms.tsx). None of this holds up the page.
+const BUDGET_KB = { javascript: 640, total: 900 };
 
 test.skip(!process.env.CI, "Budgets are measured on the production build in CI");
 

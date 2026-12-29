@@ -28,8 +28,8 @@ test("a link shared from another app is saved as an event for a company", async 
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations).toEqual([]);
 
-  await page.goto("/automations");
-  const row = page.getByRole("table", { name: "Announcements and filings" }).getByRole("row", { name: new RegExp(code) });
+  await page.goto("/automations?show=news");
+  const row = page.getByRole("list", { name: "News", exact: true }).getByRole("listitem").filter({ hasText: code });
   await expect(row).toContainText("Shared link (news.example.com)");
   await row.getByRole("button", { name: `Delete ${code} Share Test wins contract` }).click();
   await expect(row).toHaveCount(0);

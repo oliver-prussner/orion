@@ -106,8 +106,13 @@ describe("automations repository", () => {
     expect(await repo.markRead([alerts[0]!.id])).toBe(1);
     expect(await repo.markRead([alerts[0]!.id])).toBe(0);
     expect(await repo.unreadAlertCount()).toBe(before - 1);
+    // Undo puts it back once.
+    expect(await repo.markUnread(alerts[0]!.id)).toBe(true);
+    expect(await repo.markUnread(alerts[0]!.id)).toBe(false);
+    expect(await repo.unreadAlertCount()).toBe(before);
     expect(await repo.dismiss(alerts[1]!.id)).toBe(true);
     expect(await repo.dismiss(alerts[1]!.id)).toBe(false);
+    expect(await repo.markUnread(alerts[1]!.id)).toBe(false);
     const visible = (await repo.listAlerts()).map((x) => x.id);
     expect(visible).toContain(alerts[0]!.id);
     expect(visible).not.toContain(alerts[1]!.id);
@@ -127,6 +132,8 @@ describe("automations repository", () => {
     expect(await bob.getAlert(alerts[0]!.id)).toBeNull();
     expect(await bob.markRead([alerts[0]!.id])).toBe(0);
     expect(await bob.dismiss(alerts[0]!.id)).toBe(false);
+    await alice.markRead([alerts[0]!.id]);
+    expect(await bob.markUnread(alerts[0]!.id)).toBe(false);
     expect(await bob.delete(a.id)).toBe(false);
     await expect(bob.startRun({ automationId: a.id, trigger: "manual", runDate: "2026-12-16" })).rejects.toThrow(/not found/);
     const seen = await asUser(client, BOB, async (tx) => (await tx.query(`select id from alerts union all select id from automations`)).rows);
