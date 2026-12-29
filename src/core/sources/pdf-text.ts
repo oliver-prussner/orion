@@ -15,6 +15,10 @@ export interface PdfTextCell {
   x: number;
   y: number;
   page: number;
+  /** Width of the text in points, when the PDF gives one. */
+  width?: number;
+  /** True when a space came before the text in the same run. */
+  spaceBefore?: boolean;
 }
 
 /** Cells that share a baseline (within a small tolerance), left to right. */
@@ -39,6 +43,8 @@ export interface PdfTextOptions {
   maxBytes?: number;
   /** Refuse documents with more pages than this. Default 50. */
   maxPages?: number;
+  /** Read only these pages (1 is the first). Default: all of them. */
+  pages?: readonly number[];
 }
 
 const DEFAULT_MAX_BYTES = 5 * 1024 * 1024;
@@ -70,6 +76,7 @@ export async function extractPdfCells(bytes: Uint8Array, options: PdfTextOptions
     }
     const cells: PdfTextCell[] = [];
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+      if (options.pages && !options.pages.includes(pageNumber)) continue;
       const page = await pdf.getPage(pageNumber);
       const content = await page.getTextContent();
       for (const item of content.items) {
@@ -79,7 +86,15 @@ export async function extractPdfCells(bytes: Uint8Array, options: PdfTextOptions
         const x = item.transform[4];
         const y = item.transform[5];
         if (typeof x !== "number" || typeof y !== "number") continue;
-        cells.push({ text, x, y, page: pageNumber });
+        cells.push({
+          text,
+          x,
+          y,
+          page: pageNumber,
+          // The run's width counts spaces at its end; the trimmed text takes its share of it.
+          width: (item.width * item.str.trimEnd().length) / item.str.length,
+          ...(/^\s/.test(item.str) ? { spaceBefore: true } : {}),
+        });
       }
     }
     if (cells.length === 0) {
@@ -107,6 +122,26 @@ export function groupIntoLines(cells: readonly PdfTextCell[]): PdfTextLine[] {
   }
   for (const line of lines) line.cells.sort((a, b) => a.x - b.x);
   return lines;
+}
+
+/** A gap wider than this many points separates two columns of a table. */
+const COLUMN_GAP = 9;
+/** A gap narrower than this is kerning inside one word. */
+const WORD_GAP = 0.6;
+
+/** One line as text: columns kept apart with " | ", words with a space, pieces of one word joined. Pure. */
+export function lineText(line: PdfTextLine): string {
+  let out = "";
+  let end: number | null = null;
+  for (const cell of line.cells) {
+    if (out !== "") {
+      const gap = end === null ? null : cell.x - end;
+      out += gap === null ? " " : gap > COLUMN_GAP ? " | " : gap < WORD_GAP && !cell.spaceBefore ? "" : " ";
+    }
+    out += cell.text;
+    end = cell.width === undefined ? null : cell.x + cell.width;
+  }
+  return out;
 }
 
 function startsWithPdfHeader(bytes: Uint8Array): boolean {

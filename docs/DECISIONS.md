@@ -612,3 +612,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Count only claims ollie confirmed (every company would wait on a long list of presses for five points); a typed-in position size (goes out of date as the portfolio grows).
 - **Trade-offs:** A check by Claude counts before ollie has seen it, in this one factor only; the source line says how many of each. Average traded value says little about a day of bad news, when a small share can stop trading.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-041 and D-044).
+
+## D-089 Orion reads a company's report from the company's own website
+- **Decision:** A read-only connector tool, `read_report_pages`, opens a PDF report on the company's own website, finds terms in it and returns up to eight pages at a time with table columns kept apart. It opens one report when Claude asks, checks every address and redirect the way source checks do, respects the site's robots.txt, stops at 25 MB, and never opens asx.com.au. Nothing is stored; figures still reach Orion only through a statements file ollie imports.
+- **Why:** The figures most scores of Australian companies lack are in the notes of the annual report. Claude's web reader stops part-way through a long report, before the accounts, so copying them needed ollie's own computer to be on. The PDF reader (`unpdf`) was already in Orion for broker documents.
+- **Alternatives:** ollie's browser (only when their computer is on); a paid extraction service; FinancialFilings (credits used up until January); reading asx.com.au (its terms forbid robots).
+- **Trade-offs:** A company that puts its reports only on the ASX site, or blocks automated readers, still needs the browser. A scanned report has no text to read.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-031 and D-084).
