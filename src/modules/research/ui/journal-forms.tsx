@@ -1,3 +1,4 @@
+import { Unfolds } from "@/lib/ui/kit";
 import { ResultForm } from "@/lib/ui/result-form";
 import type { PillarFields } from "../services/thesis-form";
 import { addNoteAction, addThesisAction, recordDecisionAction, recordManualCheckAction } from "./journal-actions";
@@ -87,12 +88,13 @@ type Metrics = readonly { code: string; label: string; measure: string }[];
 function Reason({ n, pillar: p, metrics }: { n: number; pillar: PillarFields; metrics: Metrics }) {
   const [first, ...more] = p.indicators.map((ind, i) => <Watch key={i} k={`p${n}i${i + 1}`} n={i + 1} indicator={ind} metrics={metrics} />);
   return (
-    <details>
-      <summary className="flex min-h-11 cursor-pointer items-center text-[0.9375rem] font-semibold">
-        <span>
+    <details className="group/topic">
+      <summary className="flex min-h-11 cursor-pointer items-center gap-3 text-[0.9375rem] font-semibold">
+        <span className="min-w-0 flex-1">
           Reason {n}
           {p.title && <span className="font-normal text-muted">: {p.title}</span>}
         </span>
+        <Unfolds />
       </summary>
       <fieldset className="flex min-w-0 flex-col gap-3 pb-4">
         <legend className="sr-only">Reason {n}</legend>
@@ -159,19 +161,19 @@ function Watch({ k, n, indicator: ind, metrics }: { k: string; n: number; indica
 /** Records whether a manual indicator holds (issue #191). */
 export function ManualCheckForm({ thesisId, indicatorKey, label }: { thesisId: string; indicatorKey: string; label: string }) {
   return (
-    <ResultForm action={recordManualCheckAction} label={`Check: ${label}`} className="flex flex-wrap items-end gap-2" button="Record check">
+    <ResultForm action={recordManualCheckAction} label={`Check: ${label}`} className="mt-2 flex flex-wrap items-end gap-2" button="Record check">
       <input type="hidden" name="thesisId" value={thesisId} />
       <input type="hidden" name="indicatorKey" value={indicatorKey} />
-      <label className="flex flex-col gap-1 text-xs">
-        Holds?
+      <label className="flex flex-col gap-1 text-sm">
+        Still true?
         <select name="status" defaultValue="pass" className="rounded border border-border bg-transparent px-2 py-1 text-sm">
           <option value="pass">Yes</option>
           <option value="fail">No</option>
         </select>
       </label>
-      <label className="flex flex-col gap-1 text-xs">
+      <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
         Note
-        <input name="note" maxLength={2000} className="rounded border border-border bg-transparent px-2 py-1 text-sm" />
+        <input name="note" maxLength={2000} className="w-full rounded border border-border bg-transparent px-2 py-1 text-sm" />
       </label>
     </ResultForm>
   );

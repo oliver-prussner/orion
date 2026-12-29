@@ -51,7 +51,7 @@ test("structured thesis: pillars, kill criteria, a manual check and thesis healt
 
   // A failed manual check breaks the pillar and the thesis.
   const check = page.getByRole("form", { name: "Check: Renewal confirmed" });
-  await check.getByLabel("Holds?").selectOption("fail");
+  await check.getByLabel("Still true?").selectOption("fail");
   await check.getByLabel("Note").fill("Tender lost to a competitor");
   await check.getByRole("button", { name: "Record check" }).click();
   await expect(page.getByText("Do they still hold? Failed")).toBeVisible();
