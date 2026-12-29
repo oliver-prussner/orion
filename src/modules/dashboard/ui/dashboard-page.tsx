@@ -9,7 +9,7 @@ import { databaseConfigured } from "@/core/db/server";
 import { dateInTimeZone, signedDollars, type Decimal } from "@/core/finance";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import { longDate, shortDate } from "@/lib/ui/dates";
-import { Empty, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
+import { Empty, Halves, HeroValue, LinkRow, List, PageTitle, Row, Section, Tag, type HeroFigure } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/states";
 import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
@@ -57,17 +57,21 @@ async function TodayContent() {
     <>
       <p className="mt-0.5 text-[0.9375rem] text-muted">{longDate(data.asOf)}</p>
       <p className="mt-3 text-lg leading-snug font-medium">{todaySentence(data.attention, data.buyPrices)}</p>
-      <div className="mt-5 grid grid-cols-1 items-start gap-7 lg:grid-cols-2">
-        <PortfolioHero data={data} />
-        <ToDo items={data.attention} />
-        {layout
-          .filter((w) => w.visible)
-          .map((w) => {
-            const Widget = WIDGETS[w.id];
-            return <Widget key={w.id} data={data} />;
-          })}
-        <ArrangeToday layout={layout} />
-      </div>
+      <Halves>
+        <>
+          <PortfolioHero data={data} />
+          <ToDo items={data.attention} />
+        </>
+        <>
+          {layout
+            .filter((w) => w.visible)
+            .map((w) => {
+              const Widget = WIDGETS[w.id];
+              return <Widget key={w.id} data={data} />;
+            })}
+          <ArrangeToday layout={layout} />
+        </>
+      </Halves>
     </>
   );
 }
@@ -536,7 +540,7 @@ function ArrangeToday({ layout }: { layout: WidgetSetting[] }) {
   const label = (id: WidgetId) => DASHBOARD_WIDGETS.find((w) => w.id === id)!.label;
   const hidden = layout.filter((w) => !w.visible).length;
   return (
-    <details className="px-1 text-[0.9375rem] lg:col-span-2">
+    <details className="px-1 text-[0.9375rem]">
       <summary className="flex min-h-11 cursor-pointer items-center text-muted">Arrange this screen{hidden > 0 ? ` (${hidden} hidden)` : ""}</summary>
       <p className="mt-1 text-muted">Your portfolio and To do always come first. Choose the order of the rest and hide what you don&apos;t use.</p>
       <ol aria-label="Parts of this screen" className="card mt-3 divide-y divide-border px-4">
