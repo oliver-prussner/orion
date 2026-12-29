@@ -64,7 +64,7 @@ import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/re
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
-import { cheapList, cheapListRequests } from "@/core/research/cheap-list";
+import { cheapList, cheapListRequests, HEADLINE_METRICS, mayBeCheap } from "@/core/research/cheap-list";
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
 import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
@@ -2041,14 +2041,16 @@ const listCheapCompanies = defineTool({
     const day = today(ctx);
     const universe = universeRepository(ctx.db);
     const requests = cheapListRequests(day);
-    const [priced, figures, read, looks] = await Promise.all([
+    const [priced, headline, read, looks] = await Promise.all([
       universe.priced(),
-      universe.figures([...new Set([...universeStoredPeriods(latestCompleteYear(day)), ...requests.map((r) => r.period)])]),
+      universe.figures([`CY${latestCompleteYear(day)}`], undefined, { metrics: HEADLINE_METRICS }),
       universe.framesRead(),
       firstLooksRepository(ctx.db, ctx.userId).all().then(newestLooks),
     ]);
     if (priced.length === 0) return { note: "Orion has not read any prices from SEC yet. The daily job sync-rough-prices does, at about 9 am Sydney time.", companies: [] };
-    const list = cheapList(priced, figures, day, toDecimal(upTo));
+    const likely = mayBeCheap(priced, headline, day, toDecimal(upTo));
+    const periods = [...new Set([...universeStoredPeriods(latestCompleteYear(day)), ...requests.map((r) => r.period)])];
+    const list = cheapList(likely.companies, await universe.figures(periods, undefined, { ciks: likely.companies.map((c) => c.cik) }), day, toDecimal(upTo));
     const closes = await laterCloses(ctx.db, [...looks.values()]);
     const seen = (security: string) => {
       const look = looks.get(security);
@@ -2060,7 +2062,7 @@ const listCheapCompanies = defineTool({
     const share = (v: Decimal | null) => v && v.toFixed(3);
     const multiple = (v: Decimal | null) => v && v.toFixed(1);
     return {
-      checked: list.checked,
+      checked: likely.checked,
       found: kept.length,
       leftOut: { alreadyLookedAt: list.companies.length - fresh.length, financialOrProperty: fresh.length - kept.length, noCashFigure: list.noBalance, shareCountDoubtful: list.doubtfulShareCount },
       figuresNotReadYet: requests.filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period))).length,

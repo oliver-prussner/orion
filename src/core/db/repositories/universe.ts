@@ -138,10 +138,11 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
      * Figures for the given frame periods, the latest filing's figure for each
      * company, concept and period. `knownAt` reads what was known on that
      * date: by filing date where SEC's data sets gave one, else by when Orion
-     * read the figure. "Latest" is by the same date.
+     * read the figure. "Latest" is by the same date. `only` keeps the answer
+     * small: the whole market is about 200,000 rows.
      */
-    async figures(periods: readonly string[], knownAt?: Date): Promise<UniverseFigure[]> {
-      if (periods.length === 0) return [];
+    async figures(periods: readonly string[], knownAt?: Date, only: { ciks?: readonly string[]; metrics?: readonly string[] } = {}): Promise<UniverseFigure[]> {
+      if (periods.length === 0 || only.ciks?.length === 0 || only.metrics?.length === 0) return [];
       const rows = await db
         .selectDistinctOn([universeFigures.cik, universeFigures.concept, universeFigures.period], {
           cik: universeFigures.cik,
@@ -156,6 +157,8 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
           and(
             eq(universeFigures.provider, provider),
             inArray(universeFigures.period, [...periods]),
+            only.ciks ? inArray(universeFigures.cik, [...only.ciks]) : undefined,
+            only.metrics ? inArray(universeFigures.metric, [...only.metrics]) : undefined,
             knownAt ? sql`${knownFrom} <= ${knownAt.toISOString()}` : undefined,
           ),
         )

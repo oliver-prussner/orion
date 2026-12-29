@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The list of cheap US companies reads every figure only of companies that could make it, instead of about 200,000 rows each time, which keeps Orion inside the free database plan (`mayBeCheap` in `src/core/research/cheap-list.ts`).
 - 2026-12-29 Claude can list every cheap US company with more cash than loans that it has not looked at yet, with share pay counted as a cost, three years of spare cash, sales growth and share count beside it (`list_cheap_companies`, D-157). A reading list for first looks, never a signal.
 - 2026-12-29 Orion notices when a US company Claude passed over has come down to the price worth another look: it heads "Looked at" on Discover and goes back to the research list. The prices come from files SEC publishes twice a month, so they are two to six weeks old (`sync-rough-prices`, D-156, migration 0078).
 - 2026-12-29 Orion lists every company Claude valued roughly while searching, on Discover under Looked at: the price then, the rough values, the verdict, why, and when to look again. A company passed over is no longer shown as next to research and the search leaves it out for half a year (D-155, migration 0077, tools save_first_looks and list_first_looks).

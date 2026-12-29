@@ -117,10 +117,41 @@ export const SMALLEST_MARKET_VALUE = "30000000";
 const times = (value: Decimal, yearly: Decimal | null) => (yearly?.greaterThan(0) ? value.dividedBy(yearly) : null);
 const change = (from: Decimal | undefined, to: Decimal | undefined) => (from?.greaterThan(0) && to ? to.dividedBy(from).minus(1) : null);
 
+/** The figures `mayBeCheap` needs, of the newest full year. */
+export const HEADLINE_METRICS = ["net_income", "operating_cash_flow", "diluted_shares"] as const;
+
+/**
+ * Companies worth reading every figure of: a profit and cash from operations,
+ * and one of them large enough against the price before anything is taken off.
+ * Never leaves out one that `cheapList` would keep.
+ */
+export function mayBeCheap(priced: readonly PricedCompany[], headline: readonly UniverseFigure[], today: PlainDate, most: Decimal): { checked: number; companies: PricedCompany[] } {
+  const period = `CY${latestCompleteYear(today)}`;
+  const byCik = new Map<string, UniverseFigure[]>();
+  for (const f of headline) {
+    if (f.period !== period) continue;
+    const own = byCik.get(f.cik);
+    if (own) own.push(f);
+    else byCik.set(f.cik, [f]);
+  }
+  let checked = 0;
+  const companies = priced.filter((p) => {
+    const values = (metric: (typeof HEADLINE_METRICS)[number]) => (byCik.get(p.cik) ?? []).filter((f) => f.metric === metric).map((f) => f.value);
+    const best = (all: Decimal[]) => all.reduce((a, b) => (b.greaterThan(a) ? b : a), toDecimal(0));
+    const shares = values("diluted_shares").filter((v) => v.greaterThan(0));
+    const income = values("net_income");
+    if (!orionExchange(p.exchange) || shares.length === 0 || income.length === 0) return false;
+    checked++;
+    const [profit, cash] = [best(income), best(values("operating_cash_flow"))];
+    if (profit.isZero() || cash.isZero()) return false;
+    const fewest = shares.reduce((a, b) => (b.lessThan(a) ? b : a));
+    return fewest.times(p.close).lessThanOrEqualTo(most.times(profit.greaterThan(cash) ? profit : cash));
+  });
+  return { checked, companies };
+}
+
 export interface CheapList {
   readonly companies: readonly CheapCompany[];
-  /** Companies with a price and figures for the year. */
-  readonly checked: number;
   /** Cheap enough, but without a balance sheet to compare cash with loans. */
   readonly noBalance: number;
   readonly doubtfulShareCount: number;
@@ -133,7 +164,6 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
   const wanted = new Set(priced.map((p) => p.cik));
   for (const f of figures) if (wanted.has(f.cik)) byCik.set(f.cik, [...(byCik.get(f.cik) ?? []), f]);
   const [quarterBefore, quarterNow] = quarterPeriods(today);
-  let checked = 0;
   let noBalance = 0;
   let doubtfulShareCount = 0;
   const companies: { company: CheapCompany; rank: Decimal }[] = [];
@@ -146,7 +176,6 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
     const [latest, prior] = [of(year), of(year - 1)];
     const shares = latest?.lines.diluted_shares;
     if (!exchange || !latest || !shares?.greaterThan(0) || !latest.lines.net_income) continue;
-    checked++;
     const marketValue = shares.times(p.close);
     if (marketValue.lessThan(SMALLEST_MARKET_VALUE)) continue;
 
@@ -217,5 +246,5 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
       },
     });
   }
-  return { companies: companies.sort((a, b) => a.rank.comparedTo(b.rank)).map((c) => c.company), checked, noBalance, doubtfulShareCount };
+  return { companies: companies.sort((a, b) => a.rank.comparedTo(b.rank)).map((c) => c.company), noBalance, doubtfulShareCount };
 }

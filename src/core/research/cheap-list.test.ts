@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { plainDate, toDecimal } from "@/core/finance";
-import { cheapList, cheapListRequests, newestQuarter, type PricedCompany } from "./cheap-list";
+import { cheapList, cheapListRequests, mayBeCheap, newestQuarter, type PricedCompany } from "./cheap-list";
 import type { UniverseFigure } from "./universe";
 
 // Made-up companies.
@@ -65,11 +65,20 @@ describe("cheap US companies with more cash than loans (D-157)", () => {
   it("leaves out losses, more loans than cash, no cash figure, tiny companies and share counts that cannot be right", () => {
     expect(list({ "net_income 2025": -1 }).companies).toEqual([]);
     expect(list({ "long_term_debt 2025": 40 }).companies).toEqual([]);
-    expect(list({ "cash 2025": undefined })).toMatchObject({ companies: [], noBalance: 1, checked: 1 });
+    expect(list({ "cash 2025": undefined })).toMatchObject({ companies: [], noBalance: 1 });
     expect(list({}, company({ close: toDecimal("1.5") })).companies).toEqual([]);
     // 4m shares: $32m against $30m of profit, as when the count is wrong.
     expect(list({ "diluted_shares 2025": 4, "net_income 2025": 30, "operating_income 2025": 40 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
     expect(list({ "shareholders_equity 2025": 2000 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
+  });
+
+  it("reads every figure only of companies that could make the list", () => {
+    // $152m against the larger of $14m profit and $22m cash from operations: 6.9 times.
+    const likely = (over: Record<string, number>, most: string) => mayBeCheap([company()], figures({ ...BASE, ...over }), TODAY, toDecimal(most));
+    expect(likely({}, "7")).toMatchObject({ checked: 1, companies: [{ cik: "1" }] });
+    expect(likely({}, "6.9")).toMatchObject({ checked: 1, companies: [] });
+    expect(likely({ "net_income 2025": -1 }, "10")).toMatchObject({ checked: 1, companies: [] });
+    expect(mayBeCheap([company({ cik: "9" })], figures(BASE), TODAY, toDecimal("10"))).toEqual({ checked: 0, companies: [] });
   });
 
   it("uses cash with restricted cash only when nothing else is stated, and says so", () => {
