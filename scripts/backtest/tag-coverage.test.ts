@@ -135,6 +135,31 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
       console.log(`    all debt ${tag}: ${has.length} companies (${has.filter((c) => f.get(c)!.isZero()).length} say zero), ${more.length} not reached above; both given by ${both.length}: within 5% ${within("0.95", "1.05")}, within 15% ${within("0.85", "1.15")}, under half ${within("0", "0.5")}`);
     }
 
+    // Profit before tax: companies that give none, and whether profit after tax plus the tax gives it, judged on companies that do.
+    {
+      const y = `CY${YEAR}`;
+      const names = ["IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesMinorityInterestAndIncomeLossFromEquityMethodInvestments", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesDomestic", "IncomeLossFromContinuingOperationsBeforeIncomeTaxesForeign", "IncomeTaxExpenseBenefit", "NetIncomeLoss", "ProfitLoss", "IncomeLossFromContinuingOperations", "IncomeLossFromDiscontinuedOperationsNetOfTax", "IncomeLossFromEquityMethodInvestments"] as const;
+      const f = new Map<string, Map<string, Decimal>>();
+      for (const name of names) f.set(name, await frame(name, "USD", y));
+      const g = (i: number, c: string) => f.get(names[i]!)!.get(c);
+      const given = (c: string) => g(0, c) ?? g(1, c);
+      const zero = toDecimal(0);
+      const after = (c: string) => g(6, c) ?? g(5, c);
+      const sums: [string, (c: string) => Decimal | undefined][] = [
+        ["home plus foreign", (c) => { const [a, b] = [g(2, c), g(3, c)]; return a && b && a.plus(b); }],
+        ["profit plus tax", (c) => { const [a, t] = [after(c), g(4, c)]; return a && t && a.plus(t); }],
+        ["profit plus tax, less discontinued operations", (c) => { const [a, t] = [g(7, c) ?? after(c)?.minus(g(8, c) ?? zero), g(4, c)]; return a && t && a.plus(t); }],
+        ["profit plus tax, only without discontinued operations or associates", (c) => { const [a, t] = [after(c), g(4, c)]; return a && t && !g(8, c) && !g(9, c) ? a.plus(t) : undefined; }],
+      ];
+      const lacks = companies.filter((c) => !given(c));
+      console.log(`  profit before tax: ${lacks.length} companies give none, ${lacks.filter((c) => currentLiabilities.has(c)).length} of them not banks`);
+      for (const [what, sum] of sums) {
+        const both = companies.filter((c) => given(c) && !given(c)!.isZero() && sum(c));
+        const off = (within: string) => both.filter((c) => sum(c)!.minus(given(c)!).abs().lessThanOrEqualTo(given(c)!.abs().times(within))).length;
+        console.log(`    before tax, ${what}: gives it for ${lacks.filter((c) => sum(c)).length}; where both are given (${both.length}) within 1% ${off("0.01")}, 5% ${off("0.05")}, 20% ${off("0.2")}`);
+      }
+    }
+
     // Operating profit: companies that print none, and which sum gives it, judged on companies that do.
     {
       const y = `CY${YEAR}`;
