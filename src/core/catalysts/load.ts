@@ -6,6 +6,7 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { eventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { secReportDates } from "@/core/db/repositories/sec-report-dates";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type * as schema from "@/core/db/schema";
 import { addDays, dateParts, type PlainDate } from "@/core/finance";
@@ -41,13 +42,14 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
   // Typed-in dates count even for a company ollie no longer follows.
   const manual = await catalystsRepository(db, userId).between(from, to, securityIds);
   const ids = securityIds ? [...securityIds] : [...new Set([...(await followedSecurities(db, userId, today)).map((s) => s.id), ...manual.map((m) => m.securityId)])];
-  const [listings, events, yearEnds, quarterly, theses, actions] = await Promise.all([
+  const [listings, events, yearEnds, quarterly, theses, actions, usReports] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, -PAST_DAYS), today, ids) : Promise.resolve([]),
     financialStatementsRepository(db).latestAnnualPeriodEnds(ids),
     cashFlowReportsRepository(db, userId).securitiesWithReports(ids),
     ids.length > 0 ? journalRepository(db, userId).currentTheses(ids) : Promise.resolve(new Map()),
     corporateActionsRepository(db).listForSecurities(ids),
+    secReportDates(db, ids, addDays(from, -PAST_DAYS)),
   ]);
 
   const past = new Map<string, PastReport[]>();
@@ -61,6 +63,13 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
       const reportDate = typeof e.details.reportDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(e.details.reportDate) ? (e.details.reportDate as PlainDate) : null;
       if (kind === "annual_filing" && reportDate && (!tenK.has(s.id) || reportDate > tenK.get(s.id)!)) tenK.set(s.id, reportDate);
     }
+  }
+
+  // SEC's stored filing list reaches back further than the events, which start when Orion first read the company.
+  for (const r of usReports) {
+    const own = past.get(r.securityId) ?? [];
+    if (!own.some((o) => o.kind === r.kind && o.date === r.date)) past.set(r.securityId, [...own, { kind: r.kind, date: r.date }]);
+    if (r.kind === "annual_filing" && r.reportDate && (!tenK.has(r.securityId) || r.reportDate > tenK.get(r.securityId)!)) tenK.set(r.securityId, r.reportDate);
   }
 
   const companies: CompanyInput[] = [];

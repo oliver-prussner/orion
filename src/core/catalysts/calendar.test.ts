@@ -40,7 +40,7 @@ describe("expectedCompanyDates", () => {
       { kind: "half_year_results" as const, date: d("2027-02-18") },
     ];
     const got = expectedCompanyDates(asx({ past }), d("2027-01-01"), d("2027-12-31"));
-    expect(got.find((e) => e.kind === "results")).toMatchObject({ eventDate: "2027-08-20", sourceDescription: "A year after last year's (20 August 2026); due by 31 August 2027. Year end assumed to be 30/6." });
+    expect(got.find((e) => e.kind === "results")).toMatchObject({ eventDate: "2027-08-19", sourceDescription: "52 weeks after last year's (20 August 2026); due by 31 August 2027. Year end assumed to be 30/6." });
     expect(got.find((e) => e.kind === "half_year_results")).toBeUndefined();
   });
 
@@ -66,6 +66,25 @@ describe("expectedCompanyDates", () => {
       ["quarterly_filing", "2027-08-14"],
     ]);
     expect(got[0]!.sourceDescription).not.toContain("assumed");
+  });
+
+  it("expects a US company's results on last year's weekday, in place of the later report deadline", () => {
+    const past = [
+      { kind: "earnings" as const, date: d("2026-01-06") }, // an early hint, not the results
+      { kind: "earnings" as const, date: d("2026-01-28") }, // a Wednesday
+      { kind: "annual_filing" as const, date: d("2026-02-10") },
+      { kind: "quarterly_filing" as const, date: d("2026-05-01") }, // no announcement that quarter
+    ];
+    const us = asx({ market: "US", yearEnd: { month: 12, day: 31, assumed: false }, past });
+    const got = expectedCompanyDates(us, d("2027-01-01"), d("2027-06-30"));
+    expect(got.map((e) => [e.kind, e.eventDate, e.title])).toEqual([
+      ["results", "2027-01-27", "Results, period ended 31 December 2026 (expected)"],
+      ["quarterly_filing", "2027-04-30", "Quarterly report (Form 10-Q), period ended 31 March 2027 (expected)"],
+    ]);
+    expect(got[0]!.watch).toHaveLength(1);
+    // Results out, report still to come; and last year's day passed without results.
+    expect(expectedCompanyDates({ ...us, past: [...past, { kind: "earnings", date: d("2027-01-26") }] }, d("2027-01-27"), d("2027-03-31")).map((e) => [e.kind, e.eventDate])).toEqual([["annual_filing", "2027-02-09"]]);
+    expect(expectedCompanyDates(us, d("2027-02-01"), d("2027-03-31")).map((e) => [e.kind, e.eventDate])).toEqual([["annual_filing", "2027-02-09"]]);
   });
 
   it("gives nothing for other markets", () => {
