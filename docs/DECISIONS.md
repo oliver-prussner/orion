@@ -654,3 +654,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Block publishing until every claim is checked (stops ollie over a source that has gone offline); a paid API job (no money is spent until Orion is proven).
 - **Trade-offs:** Each new report costs a session about one page read per source. Verdicts stay drafts until ollie accepts them (D-035, D-091). The session that wrote a claim often checks it too, so it is told to open the source again. A claim whose check ollie dismissed is not raised by the daily task again.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-044 and D-091).
+
+## D-096 Companies ollie does not follow show the score their drafts give
+- **Decision:** Companies has a section "Not on your watchlist": every company with research, a valuation or a score, saved or drafted, that ollie neither owns nor watches, with its code, sector and opportunity score, best first. Until ollie accepts the drafts, Orion works the score out from them as accepting them would, labels it "Draft score" and saves nothing. The company page shows the draft report, scores and valuation the same way. Claude can record a missing sector (`save_sectors`), never change one.
+- **Why:** ollie asked to see what Claude found and how it scores. New finds had only drafts, so the ten large companies ollie named were the only ones with a number.
+- **Alternatives:** Save the scores without asking (reverses D-035); show the drafts' judgements without a total (not what was asked, and hard to compare).
+- **Trade-offs:** A draft score can change before it counts, so picks, alerts and the track record keep to saved scores.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
