@@ -6,6 +6,8 @@ import { sourceTrackRecord } from "./source-track-record";
 let n = 0;
 const row = (publisher: string, category: string, outcome: TrackRecordRow["outcome"] = null, verdict: TrackRecordRow["verdict"] = null): TrackRecordRow => ({
   claimId: `c${n++}`,
+  text: `Claim ${n}`,
+  securityId: null,
   category,
   publisher,
   outcome,
@@ -38,5 +40,17 @@ describe("sourceTrackRecord (hand-worked)", () => {
     expect(co!.reviews.reliability!.toFixed(4)).toBe("0.6667");
     // An outcome on a factual claim does not count as a forecast.
     expect(sourceTrackRecord([row("X", "company_reported", "right")])[0]!.forecasts).toMatchObject({ right: 0, open: 0 });
+  });
+
+  it("treats copies of one publisher's documents as that publisher", () => {
+    const names = ["Example Co", "Example Co (ASX release, via EQS)", "Example Co, SEC EDGAR", "News Wire X", "NewsWireX"];
+    expect(sourceTrackRecord(names.map((p) => row(p, "company_reported"))).map((r) => [r.publisher, r.claims])).toEqual([["Example Co", 3], ["News Wire X", 2]]);
+  });
+
+  it("counts a claim repeated in a later version once, keeping the answer recorded on the older copy", () => {
+    const first = { ...row("Example Broker", "external_opinion", "right", "checked"), text: "Sales will rise 10%." };
+    const again = { ...first, claimId: "later", text: "Sales  will rise 10%.", outcome: null, verdict: null };
+    const [r] = sourceTrackRecord([first, again, { ...again, securityId: "another company" }]);
+    expect(r).toMatchObject({ claims: 2, forecasts: { right: 1, open: 1 }, reviews: { checked: 1 } });
   });
 });

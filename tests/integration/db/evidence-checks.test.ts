@@ -140,8 +140,8 @@ describe("claim checks (issue #238)", () => {
     const rows = await repo.trackRecordRows();
     expect(rows).toEqual(
       expect.arrayContaining([
-        { claimId, category: "company_reported", publisher: "Test Resources Ltd", verdict: "conflicting", outcome: null },
-        { claimId: guidance.id, category: "company_guidance", publisher: "Test Resources Ltd", verdict: null, outcome: "partly" },
+        expect.objectContaining({ claimId, category: "company_reported", publisher: "Test Resources Ltd", verdict: "conflicting", outcome: null }),
+        expect.objectContaining({ claimId: guidance.id, text: "FY2027 revenue of $150 million expected.", category: "company_guidance", publisher: "Test Resources Ltd", verdict: null, outcome: "partly" }),
       ]),
     );
     expect(await evidenceChecksRepository(db, BOB).trackRecordRows()).toEqual([]);
