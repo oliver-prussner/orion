@@ -193,6 +193,39 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return rows.map(readable);
     },
 
+    /** The newest day a close is stored for, over all companies; null before the first. */
+    async latestCloseDay(): Promise<PlainDate | null> {
+      const [row] = await db.select({ day: sql<string | null>`max(${universeCompanies.closeOn})::text` }).from(universeCompanies).where(eq(universeCompanies.provider, provider));
+      return row?.day ? plainDate(row.day) : null;
+    },
+
+    /** Stores closes by ticker, letters and digits only (BRKB); an older close never replaces a newer one. Returns how many companies got one. */
+    async saveCloses(closes: ReadonlyMap<string, { close: string; on: string }>): Promise<number> {
+      const rows = [...closes];
+      let written = 0;
+      for (let i = 0; i < rows.length; i += BATCH) {
+        const values = sql.join(rows.slice(i, i + BATCH).map(([symbol, c]) => sql`(${symbol}, ${c.close}::numeric, ${c.on}::date)`), sql`, `);
+        const result = await db
+          .update(universeCompanies)
+          .set({ close: sql`v.close`, closeOn: sql`v.close_on`, updatedAt: sql`now()` })
+          .from(sql`(values ${values}) as v(symbol, close, close_on)`)
+          .where(and(eq(universeCompanies.provider, provider), sql`regexp_replace(upper(${universeCompanies.ticker}), '[^A-Z0-9]', '', 'g') = v.symbol`, sql`(${universeCompanies.closeOn} is null or ${universeCompanies.closeOn} < v.close_on)`))
+          .returning({ id: universeCompanies.id });
+        written += result.length;
+      }
+      return written;
+    },
+
+    /** The stored closes of companies on NASDAQ or NYSE, by ticker as Orion writes it (BRK.B). */
+    async closesOf(tickers: readonly string[]): Promise<Map<string, { close: Decimal; on: PlainDate }>> {
+      if (tickers.length === 0) return new Map();
+      const rows = await db
+        .select({ ticker: universeCompanies.ticker, close: universeCompanies.close, on: universeCompanies.closeOn })
+        .from(universeCompanies)
+        .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), inArray(universeCompanies.ticker, tickers.map((t) => t.replaceAll(".", "-"))), isNotNull(universeCompanies.close), isNotNull(universeCompanies.closeOn)));
+      return new Map(rows.map((r) => [r.ticker!.replaceAll("-", "."), { close: toDecimal(r.close!), on: plainDate(r.on!) }]));
+    },
+
     /** Newest full-year diluted share count by ticker, as SEC writes it, of companies on NASDAQ or NYSE. */
     async latestDilutedShares(tickers: readonly string[]): Promise<Map<string, { periodEnd: PlainDate; value: Decimal }>> {
       if (tickers.length === 0) return new Map();

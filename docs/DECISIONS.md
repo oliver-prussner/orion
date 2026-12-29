@@ -1080,3 +1080,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Save each as a research draft (they are far too thin for that, and would fill "Waiting for you"). Drop the idea for ollie (dropping is ollie's own decision).
 - **Trade-offs:** These are quick estimates, and the screen says so. They are kept by exchange and code, so a company that changes its code is not recognised. Orion does not watch the prices of companies it does not follow, so it does not yet say when one falls to its "look again" price.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-088).
+
+## D-156 Rough closes of US companies nobody follows come from SEC's fails-to-deliver files
+- **Decision:** A daily job, `sync-rough-prices`, looks for the file of undelivered shares SEC publishes twice a month, which carries the closing price of nearly every US share, and keeps each company's newest close with its day in `universe_companies`. When a company Claude passed over has since come down to the "look again" price named with it, it heads "Looked at" on Discover, counts as next to research again, and is named in `lookAgainNow` by `list_first_looks`. A followed company uses its normal stored price when that is newer.
+- **Why:** By 30 December 2026 about 460 companies had been looked at, most of them passed over only because of the price. Watching those prices with EODHD, Tiingo or a quote service would use up the free limits.
+- **Alternatives:** Tiingo's free plan (500 companies a month, and it needs ollie's account; it serves followed companies). Asking a research session to check hundreds of prices by hand.
+- **Trade-offs:** These prices are two to six weeks old, so they say "look now", never what a share costs today. They are not adjusted for splits, so a fall below 40% of the price then is taken for a split and ignored. The files are not kept in the raw store, because SEC keeps every one since 2004. ASX companies nobody follows still have no price.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-155).

@@ -9,17 +9,24 @@ export interface HttpOptions {
   readonly timeoutMs?: number;
 }
 
+/** The body as text. */
+export async function fetchProviderText(provider: ProviderId, url: string, request: string, options: HttpOptions = {}): Promise<{ contentType: string; body: string }> {
+  const response = await get(provider, url, request, options);
+  return { contentType: response.headers.get("content-type") ?? "", body: await response.text() };
+}
+
+/** The body as bytes, for a zip. */
+export async function fetchProviderBytes(provider: ProviderId, url: string, request: string, options: HttpOptions = {}): Promise<{ contentType: string; body: Buffer }> {
+  const response = await get(provider, url, request, options);
+  return { contentType: response.headers.get("content-type") ?? "", body: Buffer.from(await response.arrayBuffer()) };
+}
+
 /**
- * GETs a provider URL and returns the body untouched. Maps every failure to a
+ * GETs a provider URL and returns the response, body untouched. Maps every failure to a
  * ProviderError so callers can tell retryable problems from permanent ones.
  * `request` is the description used in error messages; it must hold no secrets.
  */
-export async function fetchProviderText(
-  provider: ProviderId,
-  url: string,
-  request: string,
-  options: HttpOptions = {},
-): Promise<{ contentType: string; body: string }> {
+async function get(provider: ProviderId, url: string, request: string, options: HttpOptions): Promise<Response> {
   const fetchImpl = options.fetchImpl ?? fetch;
   let response: Response;
   try {
@@ -41,5 +48,5 @@ export async function fetchProviderText(
             : "unavailable";
     throw new ProviderError(provider, kind, `HTTP ${response.status} for ${request}`);
   }
-  return { contentType: response.headers.get("content-type") ?? "", body: await response.text() };
+  return response;
 }
