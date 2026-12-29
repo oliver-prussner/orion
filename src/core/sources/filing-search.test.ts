@@ -16,7 +16,7 @@ describe("searchFilings", () => {
     expect(new Headers(init?.headers).get("user-agent")).toBe("Contact");
     expect(result).toEqual({
       total: 42,
-      results: [{ company: "EXAMPLE CO (EXC) (CIK 0000012345)", form: "8-K", document: "EX-99.1", filed: "2026-05-01", url: "https://www.sec.gov/Archives/edgar/data/12345/000123456726000001/ex99%201.htm" }],
+      results: [{ company: "EXAMPLE CO (EXC) (CIK 0000012345)", form: "8-K", type: "EX-99.1", document: null, filed: "2026-05-01", url: "https://www.sec.gov/Archives/edgar/data/12345/000123456726000001/ex99%201.htm" }],
     });
   });
 

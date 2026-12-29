@@ -65,6 +65,8 @@ export interface FilingSearch {
   readonly forms?: readonly string[];
   readonly from?: string;
   readonly to?: string;
+  /** At most 100, SEC's own page size. */
+  readonly limit?: number;
 }
 
 export async function searchFilings(search: FilingSearch, options: FilingSearchOptions = {}) {
@@ -89,12 +91,13 @@ export async function searchFilings(search: FilingSearch, options: FilingSearchO
   const { hits } = parsed.data;
   return {
     total: hits.total.value,
-    results: hits.hits.slice(0, MAX_FILINGS_FOUND).map(({ _id, _source: s }) => {
+    results: hits.hits.slice(0, search.limit ?? MAX_FILINGS_FOUND).map(({ _id, _source: s }) => {
       const file = _id.slice(_id.indexOf(":") + 1);
       return {
         company: s.display_names.join("; ").replace(/\s+/g, " ").trim() || null,
         form: s.form ?? null,
-        document: s.file_description || s.file_type || null,
+        type: s.file_type ?? null,
+        document: s.file_description || null,
         filed: s.file_date,
         ...(s.period_ending ? { periodEnd: s.period_ending } : {}),
         url: `https://www.sec.gov/Archives/edgar/data/${Number(s.ciks[0])}/${s.adsh.replaceAll("-", "")}/${encodeURIComponent(file)}`,

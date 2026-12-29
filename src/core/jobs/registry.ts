@@ -65,6 +65,9 @@ import { SYNC_PUBLIC_RECORDS_JOB, syncPublicRecordsHandler } from "./handlers/sy
 import { fetchTrialUpdates } from "@/core/sources/public-records/clinical-trials";
 import { fetchRecalls } from "@/core/sources/public-records/openfda-recalls";
 import { fetchTenements } from "@/core/sources/public-records/wa-tenements";
+import { FIND_FILING_MENTIONS_JOB, findFilingMentionsHandler } from "./handlers/find-filing-mentions";
+import { searchFilings } from "@/core/sources/filing-search";
+import { readWebPage } from "@/core/sources/web-page";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -181,6 +184,18 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       fetchFilings: (cik) => fetchSecFilings({ store, userAgent: secUserAgent() }, cik),
       fetchDocument: (url) => fetchSecDocument({ userAgent: secUserAgent() }, url),
       statements: financialStatementsRepository(db),
+      events: sharedEventsRepository(db),
+    }),
+    [FIND_FILING_MENTIONS_JOB]: findFilingMentionsHandler({
+      targets: async () => {
+        const followed = new Set((await Promise.all((await allUserIds(db)).map((id) => followedSecurityIds(db, id)))).flatMap((ids) => [...ids]));
+        return (await securityMasterRepository(db).listActive()).filter((s) => s.type === "stock" && followed.has(s.id));
+      },
+      search: (q) => searchFilings(q, { secUserAgent: secUserAgent() }),
+      lines: async (url, words) => {
+        const page = await readWebPage(url, { find: [words], secUserAgent: secUserAgent() });
+        return "found" in page ? page.found.map((f) => f.line) : [];
+      },
       events: sharedEventsRepository(db),
     }),
     [COMPRESS_RAW_RESPONSES_JOB]: compressRawResponsesHandler({ compress: (before, limit) => compressOldProviderResponses(db, before, limit) }),
@@ -386,6 +401,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: SYNC_MACRO_RELEASES_JOB, ...MARKETS_CLOSED, hourly: true },
   // ollie's CommSec alert and investor-relations emails (#250) become events, every hour.
   { type: CONVERT_INBOX_EMAILS_JOB, ...MARKETS_CLOSED, hourly: true },
+  // Other companies' US filings that name a followed company (D-136): what customers, suppliers and rivals say.
+  { type: FIND_FILING_MENTIONS_JOB, ...MARKETS_CLOSED },
   // Checks on the stored prices and statements, after the syncs above.
   { type: CHECK_DATA_QUALITY_JOB, ...MARKETS_CLOSED },
   // Raw provider bodies older than a year are gzip-compressed, 200 a day (#257); nothing is deleted.

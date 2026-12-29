@@ -6,6 +6,9 @@
  * chosen for the test and not followed by anyone.
  */
 import { describe, it } from "vitest";
+import type { ProviderEvent } from "@/core/db/repositories/events";
+import { findFilingMentionsHandler } from "@/core/jobs/handlers/find-filing-mentions";
+import type { JobContext } from "@/core/jobs/runner";
 import { searchFilings } from "@/core/sources/filing-search";
 import { readWebPage } from "@/core/sources/web-page";
 
@@ -29,23 +32,34 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("filing search", () => {
   });
 });
 
-/**
- * How often other companies' US filings name an ASX or smaller US company, to
- * judge whether watching for it would tell anyone something or just add noise.
- */
+/** The daily check for who names a followed company (D-136), on well-known companies and with nothing stored. */
 describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("filings naming another company", () => {
-  it("shows who names a few well-known companies in 90 days", { timeout: 300_000 }, async () => {
-    const names = ["BlueScope Steel", "James Hardie", "Cochlear Limited", "Computershare", "Ansell", "Lynas", "Orica", "Nufarm", "Audinate", "Catapult Sports", "Codan", "Xero", "Universal Display", "Crocs", "Trex Company"];
-    const from = new Date(Date.now() - 90 * 86_400_000).toISOString().slice(0, 10);
-    for (const name of names) {
-      await new Promise((resolve) => setTimeout(resolve, 1_000));
-      try {
-        const { total, results } = await searchFilings({ words: `"${name}"`, forms: ["8-K", "10-K", "10-Q", "6-K", "20-F", "S-4"], from }, { secUserAgent });
-        const others = results.filter((r) => !(r.company ?? "").toLowerCase().includes(name.toLowerCase().split(" ")[0]!));
-        console.log(`  naming ${name}: ${total} documents; others: ${others.slice(0, 12).map((r) => `${(r.company ?? "").replace(/ \(.*/, "")} ${r.form} ${r.document?.slice(0, 40)}`).join(" | ")}`);
-      } catch (error) {
-        console.log(`  naming ${name}: ${String(error)}`);
-      }
+  it("shows who names a few well-known companies in a week", { timeout: 400_000 }, async () => {
+    const names = ["BlueScope Steel Limited", "James Hardie Industries PLC", "COMPUTERSHARE LIMITED", "Lynas Rare Earths Limited", "Orica Limited", "XERO LIMITED", "Crocs, Inc.", "Trex Company, Inc.", "Block, Inc.", "Universal Display Corporation", "BHP Group Limited", "Woodside Energy Group Ltd", "Telix Pharmaceuticals Limited"];
+    for (const weeksAgo of [0, 7]) {
+      const stored: ProviderEvent[] = [];
+      const steps: string[] = [];
+      const handler = findFilingMentionsHandler({
+        now: () => new Date(Date.now() - weeksAgo * 7 * 86_400_000),
+        targets: async () => names.map((name) => ({ id: name, name, ticker: "-", exchangeCode: "ASX" })),
+        search: (q) => searchFilings(q, { secUserAgent }),
+        lines: async (url, words) => {
+          const page = await readWebPage(url, { find: [words], secUserAgent });
+          return "found" in page ? page.found.map((f) => f.line) : [];
+        },
+        events: {
+          known: async () => new Set<string>(),
+          record: async (_source, events) => {
+            stored.push(...events);
+            return events.length;
+          },
+        },
+      });
+      const ctx = { job: {}, step: async <T,>(key: string, fn: () => Promise<T>) => { const r = await fn(); steps.push(`${key}: ${JSON.stringify(r)}`); return r; } } as unknown as JobContext;
+      const started = Date.now();
+      console.log(`  mentions, ${weeksAgo} weeks ago: ${JSON.stringify(await handler(ctx))} in ${Date.now() - started} ms`);
+      for (const s of steps) console.log(`  mentions step ${s}`);
+      for (const e of stored) console.log(`  mentions found ${e.occurredOn} ${e.title}`);
     }
   });
 });

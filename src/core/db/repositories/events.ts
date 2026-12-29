@@ -27,6 +27,7 @@ const SOURCE_NAMES: Record<string, string> = {
   "rba-cash-rate": "Reserve Bank of Australia",
   "asx-notices": "ASX, via FinancialFilings, read by Orion",
   "sec-wording": "SEC EDGAR, compared by Orion:",
+  "sec-mentions": "SEC EDGAR",
   austender: "AusTender, Commonwealth of Australia (CC BY 3.0 AU)",
   usaspending: "USAspending.gov",
 };
