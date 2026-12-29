@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Comparing your returns with an index fund counts the fund's dividends once Orion has read them, and says "before dividends" until then (D-121).
 - 2026-12-29 Dividends and splits are also read for every company with a forecast, pick or decision to measure, so Orion's track record counts them (D-120).
 - 2026-12-29 Dividends and splits are also read for shares received in a takeover or demerger, not only for shares bought.
 - 2026-12-29 When a share price jumps 25% or more with nothing to explain it, Orion looks up on Sunday whether the shares were split, so its track record doesn't count a split as a loss (D-119).

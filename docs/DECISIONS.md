@@ -841,3 +841,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read them on the day a forecast is measured (many fall due on the same day, more than the free plan's calls).
 - **Trade-offs:** With a few companies a Sunday, each one is read about once a month, which is soon enough for forecasts of a year or more.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-119).
+
+## D-121 Compare returns with an index fund that keeps its dividends
+- **Decision:** An index fund's return puts each dividend back into the fund at the close of its ex-date, and follows its splits. Orion reads them on Sundays from the day before the portfolio's first trade. Until the whole period has been read, the comparison uses the price only and says "before dividends".
+- **Why:** The portfolio's own return counts its dividends, so a price-only index was too easy to beat, by about its dividend yield each year.
+- **Alternatives:** An accumulation index (licensed); the data provider's adjusted closes (they change after every dividend, and stored ones are not read again).
+- **Trade-offs:** Franking credits are left out on both sides. A dividend can be missing for up to three weeks after it is paid.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-120).

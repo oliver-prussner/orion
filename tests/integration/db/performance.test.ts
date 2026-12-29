@@ -1,7 +1,8 @@
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeAll, describe, expect, it } from "vitest";
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { portfolioRepository, type NewTransaction } from "@/core/db/repositories/portfolio";
-import { plainDate } from "@/core/finance";
+import { plainDate, toDecimal } from "@/core/finance";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { accountPerformance, accountPerformanceReport } from "@/core/portfolio";
 import { createTestDatabase, createUser } from "./test-database";
@@ -157,6 +158,24 @@ describe("accountPerformanceReport", () => {
     const fund = a.benchmarks[0]!;
     expect([fund.label, fund.benchmarkReturn!.toFixed(4), fund.excess!.toFixed(6)]).toEqual(["fund", "0.0500", "0.056931"]);
     expect(fund.selectionByHolding.get(aud)!.toFixed(6)).toBe("0.056931");
+
+    // A dividend counts only once the fund's dividends are known to be read for the whole period (D-121).
+    const compared = async () => {
+      const b = (await accountPerformanceReport(db, ALICE, id, plainDate("2026-07-06"), {})).attribution!.benchmarks[0]!;
+      return [b.withDividends, b.benchmarkReturn!.toFixed(4)];
+    };
+    await corporateActionsRepository(db).upsert(bmk, [{ type: "dividend", exDate: plainDate("2026-07-02"), payDate: null, amount: toDecimal("2.1"), currency: "AUD", frankingPercent: null }], { provider: "eodhd", licence: "personal", retrievedAt: new Date() });
+    expect(await compared()).toEqual([false, "0.0500"]);
+    expect((await corporateActionsRepository(db).syncTargets("eodhd")).find((t) => t.securityId === bmk)).toMatchObject({ firstTradeDate: "2026-06-30", traded: false });
+    const read = async (from: string, day: string) => {
+      const job = await client.query<{ id: string }>("insert into jobs (type, payload, status) values ('sync-corporate-actions', $1, 'succeeded') returning id", [{ day }]);
+      await client.query("insert into job_steps (job_id, step_key, result) values ($1, $2, $3)", [job.rows[0]!.id, bmk, { status: "stored", from }]);
+    };
+    await read("2026-07-03", "2026-07-05");
+    expect(await compared()).toEqual([false, "0.0500"]);
+    await read("2026-06-30", "2026-07-05");
+    // No close on 2 July, so 2.1 goes in at 105 on 6 July: 105 x (1 + 2.1 / 105) = 107.1.
+    expect(await compared()).toEqual([true, "0.0710"]);
   });
 
   it("shows what exchange-rate moves did to a foreign holding (hand-worked)", async () => {

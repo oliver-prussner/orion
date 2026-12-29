@@ -48,8 +48,10 @@ export interface HoldingAttribution {
 
 export interface BenchmarkComparison {
   readonly label: string;
-  /** Benchmark price return over the same dates; null without prices at both ends. */
+  /** Benchmark return over the same dates; null without prices at both ends. */
   readonly benchmarkReturn: Decimal | null;
+  /** False when its dividends are not known, so the return is its price only. */
+  readonly withDividends: boolean;
   /** Portfolio return less the benchmark's. */
   readonly excess: Decimal | null;
   /** Selection effect per holding (same order as `holdings`) and per sector. */
@@ -96,7 +98,7 @@ export interface AttributionInput {
   readonly fees: ReadonlyMap<string, Decimal>;
   /** Sector per security; others count as "Not set". */
   readonly sectors: ReadonlyMap<string, string>;
-  readonly benchmarks: readonly { readonly label: string; readonly closes: readonly Valuation[] }[];
+  readonly benchmarks: readonly { readonly label: string; readonly closes: readonly Valuation[]; readonly withDividends?: boolean }[];
 }
 
 const ZERO = new Decimal(0);
@@ -189,12 +191,12 @@ export function attributePerformance(input: AttributionInput): Attribution {
     const a = valueOn(b.closes, from);
     const z = valueOn(b.closes, to);
     if (!a || !z || a.isZero() || portfolioReturn === null) {
-      return { label: b.label, benchmarkReturn: null, excess: null, selectionByHolding: new Map(), selectionBySector: new Map(), note: !a || !z ? `No ${b.label} price within a week of ${!a ? from : to}.` : "Nothing was invested on average, so there is no return to compare." };
+      return { label: b.label, withDividends: b.withDividends ?? false, benchmarkReturn: null, excess: null, selectionByHolding: new Map(), selectionBySector: new Map(), note: !a || !z ? `No ${b.label} price within a week of ${!a ? from : to}.` : "Nothing was invested on average, so there is no return to compare." };
     }
     const r = z.dividedBy(a).minus(1);
     const byHolding = new Map(holdings.map((h) => [h.securityId, h.contribution.minus(h.weight.times(r))]));
     const bySector = new Map(sectors.map((s) => [s.sector, s.contribution.minus(s.weight.times(r))]));
-    return { label: b.label, benchmarkReturn: r, excess: portfolioReturn.minus(r), selectionByHolding: byHolding, selectionBySector: bySector, note: null };
+    return { label: b.label, withDividends: b.withDividends ?? false, benchmarkReturn: r, excess: portfolioReturn.minus(r), selectionByHolding: byHolding, selectionBySector: bySector, note: null };
   });
 
   return {

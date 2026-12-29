@@ -1,3 +1,4 @@
+import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { fxRatesRepository } from "@/core/db/repositories/fx-rates";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -16,6 +17,7 @@ import {
   eventSecurityIds,
   linkedSecurities,
   measurePerformance,
+  totalReturnSeries,
   type CurrencyCode,
   type PerformanceOutcome,
   type PlainDate,
@@ -111,7 +113,20 @@ export async function accountPerformanceReport(
     start,
     to,
   );
-  const closesOf = (id: string) => benchmarkCloses.filter((c) => c.securityId === id).map((c) => ({ date: c.date, value: c.close }));
+  const actionsRepo = corporateActionsRepository(db);
+  const fundIds = benchmarks.map((b) => b.securityId);
+  const fundActions = await actionsRepo.listForSecurities(fundIds);
+  const closesOf = (id: string, withDividends = false) => {
+    const own = benchmarkCloses.filter((c) => c.securityId === id);
+    const currencyOf = own.at(-1)?.currency;
+    // One action per type and ex date, in case two providers report it.
+    const actions = [...new Map(fundActions.filter((a) => a.securityId === id).map((a) => [`${a.type}:${a.exDate}`, a])).values()];
+    return totalReturnSeries(
+      own.map((c) => ({ date: c.date, value: c.close })),
+      actions.flatMap((a) => (a.type === "split" ? [a] : [])),
+      actions.flatMap((a) => (withDividends && a.type === "dividend" && a.currency === currencyOf ? [a] : [])),
+    );
+  };
   // With no start date asked for, measure over the longest stretch that has prices
   // (the free price plan keeps about a year of history).
   const performance = measurePerformance(days, {
@@ -123,6 +138,7 @@ export async function accountPerformanceReport(
 
   const result = performance.result;
   const period = days.filter((d) => !isBefore(d.date, result.from) && !isAfter(d.date, result.to));
+  const dividendsKnown = await actionsRepo.readSince(fundIds, addDays(result.from, 1), result.to);
   const held = [...new Set(period.flatMap((d) => d.holdings.map((h) => h.securityId)))];
   try {
     const { dividends, fees } = dividendsAndFees(base, events, result.from, result.to);
@@ -132,7 +148,10 @@ export async function accountPerformanceReport(
       dividends,
       fees,
       sectors: await sectorsRepository(db, userId).forSecurities(held),
-      benchmarks: benchmarks.map((b) => ({ label: b.label, closes: closesOf(b.securityId) })),
+      benchmarks: benchmarks.map((b) => {
+        const withDividends = dividendsKnown.has(b.securityId);
+        return { label: b.label, closes: closesOf(b.securityId, withDividends), withDividends };
+      }),
     });
     return { performance, attribution, attributionNote: null };
   } catch (error) {

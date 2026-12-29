@@ -1,6 +1,6 @@
 import { and, asc, eq, gt, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
-import { currency, plainDate, toDecimal, type PlainDate } from "@/core/finance";
+import { addDays, currency, plainDate, toDecimal, type PlainDate } from "@/core/finance";
 import type { CorporateAction, Licence, ProviderId } from "@/core/marketdata/types";
 import * as schema from "../schema";
 import { corporateActions, corporateActionSyncs } from "../schema";
@@ -35,6 +35,9 @@ type TargetRow = {
 };
 
 const rowsOf = <T>(result: unknown): T[] => (Array.isArray(result) ? (result as T[]) : ((result as { rows: T[] }).rows ?? []));
+
+/** A fund pays about every three months; its dividends count as known when they were read this recently. */
+export const READ_RECENTLY_DAYS = 45;
 
 /**
  * Dividends and splits as providers reported them (issue #170). Reference data
@@ -106,7 +109,7 @@ export function corporateActionsRepository(db: Database) {
      * with an older price; then those with a forecast or pick to measure
      * (D-120), the longest since they were last asked about first.
      */
-    async syncTargets(provider: ProviderId): Promise<CorporateActionSyncTarget[]> {
+    async syncTargets(provider: ProviderId, comparison?: { exchangeCode: string; ticker: string }): Promise<CorporateActionSyncTarget[]> {
       const result = await db.execute(sql`
         with traded as (
           -- Shares received in a takeover or demerger are held from that day, though never bought.
@@ -116,6 +119,12 @@ export function corporateActionsRepository(db: Database) {
         ), jumped as (
           select security_id, min(subject_date) - 7 as since from data_quality_issues
           where "check" = 'price_jump' and resolved_at is null group by security_id
+        ), funds as (
+          -- Index funds a portfolio is compared with, from the day before its first trade (D-121).
+          select a.benchmark_security_id as security_id, t.trade_date - 1 as since from accounts a join transactions t on t.account_id = a.id
+          where a.benchmark_security_id is not null
+          ${comparison ? sql`union all select s.id, t.trade_date - 1 from securities s join exchanges e on e.id = s.exchange_id cross join transactions t
+            where e.code = ${comparison.exchangeCode} and s.ticker = ${comparison.ticker}` : sql``}
         ), measured as (
           select m.security_id, min(m.since) as since from (
             select security_id, made_on as since from predictions
@@ -123,7 +132,8 @@ export function corporateActionsRepository(db: Database) {
             union all select benchmark_security_id, price_date from pick_records
             -- Decisions count too, mostly those not to buy, with the index fund they are held against.
             union all select security_id, decided_on from investment_decisions
-            union all select a.benchmark_security_id, d.decided_on from accounts a join investment_decisions d on d.user_id = a.user_id) m
+            union all select a.benchmark_security_id, d.decided_on from accounts a join investment_decisions d on d.user_id = a.user_id
+            union all select security_id, since from funds) m
           where m.security_id is not null group by m.security_id
         ), wanted as (
           select security_id, first_trade, traded, false as jumped from traded
@@ -147,7 +157,9 @@ export function corporateActionsRepository(db: Database) {
         left join corporate_action_syncs c on c.security_id = s.id and c.provider = ${provider}
         left join asked a on a.security_id = s.id::text
         where s.status = 'active'
-        order by t.traded desc, c.checked_at asc nulls first, t.jumped desc, a.at asc nulls first, s.ticker`);
+        order by t.traded desc, c.checked_at asc nulls first, t.jumped desc,
+          -- An index fund pays about every three months, so it goes first once three weeks have passed.
+          (s.id in (select security_id from funds) and coalesce(a.at < now() - interval '21 days', true)) desc, a.at asc nulls first, s.ticker`);
       return rowsOf<TargetRow>(result).map((r) => ({
         securityId: r.security_id,
         ticker: r.ticker,
@@ -158,6 +170,21 @@ export function corporateActionsRepository(db: Database) {
         checkedAt: r.checked_at === null ? null : new Date(r.checked_at),
         checkedTo: r.checked_to === null ? null : plainDate(r.checked_to),
       }));
+    },
+
+    /**
+     * Which of the securities have every dividend and split known from `since` to about `to`: read from that day or
+     * earlier, and read again within `READ_RECENTLY_DAYS` of `to`. The Sunday job's own record says what it read.
+     */
+    async readSince(securityIds: readonly string[], since: PlainDate, to: PlainDate): Promise<Set<string>> {
+      if (securityIds.length === 0) return new Set();
+      const result = await db.execute<{ security_id: string }>(sql`
+        select st.step_key as security_id from job_steps st join jobs j on j.id = st.job_id
+        where j.type = 'sync-corporate-actions' and st.result->>'status' = 'stored'
+          and st.step_key in (${sql.join(securityIds.map((id) => sql`${id}`), sql`, `)})
+        group by st.step_key
+        having min(st.result->>'from') <= ${since}::text and max(j.payload->>'day') >= ${addDays(to, -READ_RECENTLY_DAYS)}::text`);
+      return new Set(rowsOf<{ security_id: string }>(result).map((r) => r.security_id));
     },
 
     /** Which of the securities have had their actions read from any provider at least once. */
