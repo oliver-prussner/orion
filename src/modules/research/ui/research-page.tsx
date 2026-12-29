@@ -8,6 +8,7 @@ import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repos
 import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
 import { shortDate } from "@/lib/ui/dates";
 import { Approval } from "@/lib/ui/approval";
+import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Empty, Fold, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -175,14 +176,14 @@ function Company({
   return (
     <LinkRow
       href={companyHref(security.id)}
-      title={security.name}
+      title={<CompanyGlide id={security.id} part="name" text={security.name} />}
       detail={
         <>
           {facts.join(" · ")}
           {status && <span className={`block font-semibold ${status.waiting ? "text-attention" : "text-foreground"}`}>{status.text}</span>}
         </>
       }
-      right={price ? priceText(price, close.currency) : "No price yet"}
+      right={price ? <CompanyGlide id={security.id} part="price" text={priceText(price, close.currency)} className="figure" /> : "No price yet"}
       rightDetail={value ? standing : "Not valued yet"}
     />
   );
