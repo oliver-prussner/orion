@@ -12,7 +12,8 @@ import { expectedReturnsNow, portfolioSnapshot, RANKING_YEARS } from "@/core/por
 import { currentThesisStates } from "@/core/theses/current";
 import { opportunityView, type OpportunityRow, type OpportunityView } from "../services/opportunities";
 import { companyHref } from "@/lib/company-links";
-import { Empty, LinkRow, List, PageTitle, Section } from "@/lib/ui/kit";
+import { Folded } from "@/lib/ui/folded";
+import { Empty, LinkRow, PageTitle, Section } from "@/lib/ui/kit";
 import { returnMarks, type ReturnMarks } from "../services/return-scale";
 import { grouped, Notice } from "./exposure-table";
 import { requireUserDb } from "@/core/auth/require-user-db";
@@ -109,11 +110,13 @@ function Tables({ view, required }: { view: OpportunityView; required: Decimal |
       )}
       {unranked.length > 0 && (
         <Section title="Can't be ranked yet">
-          <List label="Can't be ranked yet">
-            {unranked.map((u) => (
+          <Folded
+            label="Can't be ranked yet"
+            shown={4}
+            items={unranked.map((u) => (
               <LinkRow key={u.securityId} href={companyHref(u.securityId, "price")} title={u.label} detail={`${u.held ? "You own it" : "You watch it"}. ${u.unrankedReason}`} />
             ))}
-          </List>
+          />
         </Section>
       )}
     </div>

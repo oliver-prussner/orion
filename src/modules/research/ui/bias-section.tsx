@@ -1,3 +1,4 @@
+import { Topic } from "@/lib/ui/kit";
 import type { Db } from "@/core/db/client";
 import type { PlainDate } from "@/core/finance";
 import { BIAS_LABELS } from "@/core/research/bias-checks";
@@ -10,10 +11,12 @@ import { biasFlagsFor } from "@/core/research/bias-inputs";
 export async function BiasSection({ db, userId, securityId, today }: { db: Db; userId: string; securityId: string; today: PlainDate }) {
   const flags = await biasFlagsFor(db, userId, securityId, today);
   return (
-    <section aria-labelledby="bias-checks" className="flex flex-col gap-3">
-      <h2 id="bias-checks" className="text-lg font-semibold">
-        Bias checks
-      </h2>
+    <Topic
+      id="bias-checks"
+      title="Bias checks"
+      waits={flags.length > 0}
+      answer={flags.length === 0 ? "No flags" : `${flags.length} ${flags.length === 1 ? "thing" : "things"} to look at again: ${[...new Set(flags.map((f) => BIAS_LABELS[f.kind]))].join(", ")}`}
+    >
       <p className="text-sm text-muted">
         Rules over your own theses, decisions and trades against stored prices. A flag is a prompt to look again, not a verdict. An automation can send these as a weekly review.
       </p>
@@ -29,6 +32,6 @@ export async function BiasSection({ db, userId, securityId, today }: { db: Db; u
           ))}
         </ul>
       )}
-    </section>
+    </Topic>
   );
 }

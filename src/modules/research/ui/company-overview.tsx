@@ -64,7 +64,7 @@ export async function CompanyHeader({
       </div>
       {last && (
         <p className="shrink-0 text-right tabular-nums">
-          <span className="block text-xl font-bold">
+          <span className="figure-lg block text-xl font-bold">
             <CompanyGlide id={security.id} part="price" text={priceText(last.close, last.currency)} className="figure" />
           </span>
           {move && <span className={`block text-sm font-medium ${move.isNegative() ? "text-negative" : move.isZero() ? "text-muted" : "text-positive"}`}>{signedPercent(move)} in a week</span>}

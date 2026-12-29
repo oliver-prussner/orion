@@ -20,7 +20,7 @@ test("a quality score is saved from judgements and shown with its grade (D-041)"
 
   await page.goto(`/research/security/${securityId}?show=scores`);
   const section = page.getByRole("region", { name: "Scores" });
-  await expect(section).toContainText("No scores yet.");
+  await expect(section).toContainText("Not scored yet.");
   await section.getByText("Score quality", { exact: true }).click();
   const form = section.getByRole("form", { name: "Score quality" });
   await form.getByLabel("Competitive advantage").selectOption("7.5");
@@ -28,9 +28,9 @@ test("a quality score is saved from judgements and shown with its grade (D-041)"
   await form.getByRole("button", { name: "Save quality score" }).click();
   // No statements and one judgement: too little evidence for a total.
   await expect(form.getByRole("status")).toHaveText("Saved. Not enough evidence for a total yet (grade D).");
-  await expect(section).toContainText("No total");
-  await expect(section).toContainText("grade D");
-  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="scores"]').analyze();
+  await expect(section).toContainText("Not enough evidence for a score yet");
+  await expect(section).toContainText("confidence D on a scale of A to D");
+  const axe = await (await axeBuilder(page)).include("#scores").analyze();
   expect(axe.violations).toEqual([]);
 });
 
@@ -58,7 +58,7 @@ test("an opportunity score says what Orion cannot measure yet and saves the judg
   await form.getByRole("button", { name: "Save opportunity score" }).click();
   await expect(form.getByRole("status")).toHaveText("Saved. Not enough evidence for a score yet.");
   await expect(section).toContainText("Not enough evidence");
-  const axe = await (await axeBuilder(page)).include('section[aria-labelledby="scores"]').analyze();
+  const axe = await (await axeBuilder(page)).include("#scores").analyze();
   expect(axe.violations).toEqual([]);
 });
 

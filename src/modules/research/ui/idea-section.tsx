@@ -1,4 +1,5 @@
 import { fullDate, savedDay } from "@/lib/ui/dates";
+import { Fold, Topic } from "@/lib/ui/kit";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { signalOutlooksRepository } from "@/core/db/repositories/signal-outlooks";
@@ -26,14 +27,15 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
   const current = history.at(-1)?.stage ?? null;
   const stages = nextIdeaStages(current).map((s) => ({ value: s, label: IDEA_STAGE_LABELS[s], meaning: IDEA_STAGE_MEANINGS[s] }));
   return (
-    <section aria-labelledby="idea-pipeline" className="mt-10">
-      <h2 id="idea-pipeline" className="text-lg font-semibold">
-        Idea pipeline
-      </h2>
+    <Topic
+      id="idea-pipeline"
+      title="Idea pipeline"
+      answer={current ? `${IDEA_STAGE_LABELS[current]} since ${fullDate(history.at(-1)!.occurredOn)}` : "Not in the pipeline"}
+    >
       {history.length === 0 ? (
-        <p className="mt-2 text-sm text-muted">Not in the idea pipeline. Record where you spotted it to start.</p>
+        <p className="text-sm text-muted">Not in the idea pipeline. Record where you spotted it to start.</p>
       ) : (
-        <ol className="mt-2 flex flex-col gap-2 text-sm">
+        <ol className="flex flex-col gap-2 text-sm">
           {history.map((s) => (
             <li key={s.id}>
               <strong>{IDEA_STAGE_LABELS[s.stage]}</strong> on {fullDate(s.occurredOn)}
@@ -43,10 +45,10 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
         </ol>
       )}
       {signals.length > 0 && (
-        <section aria-labelledby="idea-signals" className="mt-6">
-          <h3 id="idea-signals" className="font-semibold">
+        <section aria-labelledby="idea-signals" className="mt-3">
+          <h4 id="idea-signals" className="font-semibold">
             Signals
-          </h3>
+          </h4>
           <ul className="mt-2 flex flex-col gap-1 text-sm">
             {signals.map((s) => (
               <li key={s.id}>
@@ -58,10 +60,10 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
           </ul>
         </section>
       )}
-      <section aria-labelledby="opportunity-card" className="mt-6">
-        <h3 id="opportunity-card" className="font-semibold">
+      <section aria-labelledby="opportunity-card" className="mt-3 flex flex-col gap-2">
+        <h4 id="opportunity-card" className="font-semibold">
           Opportunity card
-        </h3>
+        </h4>
         {card ? (
           <>
             <p className="mt-1 text-sm text-muted">
@@ -85,9 +87,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
         ) : (
           <p className="mt-1 text-sm text-muted">No card yet. Answer what you can; leave the rest unknown.</p>
         )}
-        <details className="mt-3">
-          <summary className="cursor-pointer text-sm underline">{card ? "Write a new version" : "Write the card"}</summary>
-          <div className="mt-2">
+        <Fold summary={card ? "Write a new version" : "Write the card"}>
             <IdeaCardForm
               key={securityId}
               securityId={securityId}
@@ -98,12 +98,11 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
                 return { key: f.key, label: f.label, text: a?.status === "answered" ? a.text : "", category: a?.status === "answered" ? a.category : "" };
               })}
             />
-          </div>
-        </details>
+        </Fold>
       </section>
-      <div className="mt-3">
+      <div className="mt-3 border-t border-border pt-4">
         <IdeaStepForm key={`${history.length}`} securityId={securityId} stages={stages} today={today} />
       </div>
-    </section>
+    </Topic>
   );
 }

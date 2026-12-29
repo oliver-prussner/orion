@@ -138,6 +138,7 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   await page.getByRole("textbox", { name: "Reasons" }).fill("Wait for the study.");
   await page.getByRole("button", { name: "Record decision" }).click();
   await expect(page.getByRole("table", { name: "Decisions, newest first" })).toContainText("Wait for the study.");
+  await page.getByText("Add a note").click();
   await page.getByRole("textbox", { name: "Note", exact: true }).fill("Check offtake terms.");
   await page.getByRole("button", { name: "Add note" }).click();
   await expect(page.getByText("Check offtake terms.")).toBeVisible();
