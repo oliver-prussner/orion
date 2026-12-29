@@ -553,3 +553,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Lower the cut-off (lets in dear companies too); wait for the first quarterly review (little evidence by then either); a separate score for high-risk companies (two numbers for one question).
 - **Trade-offs:** A pick can now lose more. The bear case, the risk rating and the "special situation: small size" label carry that warning.
 - **Date:** 2026-12-29. **Status:** Decided (ollie approved; refines D-041 and D-073).
+
+## D-080 The search reads the other tags companies use for debt, equity, profit and spending
+- **Decision:** `UNIVERSE_CONCEPTS` reads seven more SEC tags, each used only when the ones before it are missing: two for long-term debt, two for capital spending, and one each for equity, net income and operating cash flow. An idea from the search says when debt was not found, so borrowings are checked first. The search waits, and is retried, while more than a tenth of SEC's figures are still unread, so it never ranks companies on half of them.
+- **Why:** A figure that is missing drops out of the pre-screen, so a company whose debt sits under another tag was not marked down for it. Of 2,850 companies with sales of US$100m or more in 2025, 1,491 had no debt figure under the one tag read. The two added tags reach 690 of them. The others reach 166 more companies for equity, 132 for net income and 57 for operating cash flow. Re-run the count with the "Backtest" workflow, part `revenue`.
+- **Alternatives:** Read every debt tag (20 were tried; the rest hold one kind of note or loan, so they could show a heavy borrower as a light one); treat missing debt as none (guesses about what sinks companies).
+- **Trade-offs:** `LongTermDebt` includes the part due within a year, and equity can include outside shareholders' part, so a few ratios are slightly off. About 800 companies still have no debt figure; many have no debt.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-047 and D-048).

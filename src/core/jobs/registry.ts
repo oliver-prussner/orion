@@ -103,6 +103,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [RANK_UNIVERSE_JOB]: rankUniverseHandler({
       lastFoundOn: () => lastDiscoveryDay(db),
       universe: universeRepository(db),
+      framesRead: () => universeRepository(db).framesRead(),
       users: () => allUserIds(db),
       ideasFor: (userId) => ideasRepository(db, userId),
       followed: (userId) => followedSecurityIds(db, userId),
