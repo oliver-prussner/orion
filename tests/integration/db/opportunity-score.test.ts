@@ -48,7 +48,14 @@ describe("opportunity score from Orion's records", () => {
     // The expectation gap is worked out again at today's close, with no stored statements to compare with.
     expect(facts.inputs.growth_gap?.evidence.source).toMatch(/At 15 \(2026-12-19\) the price assumes .* no stored history to compare with\.$/);
     expect(facts.inputs.growth_gap?.evidence.asOf).toBe("2026-12-19");
-    expect(gates).toEqual({ hasBearCase: false, killCriterionBroken: false, quality: null, newsSinceValuation: null });
+    // From 10 to 15 overnight with no trading stored: it may be a share merger, so a pick waits for a new valuation (D-118).
+    expect(gates).toEqual({
+      hasBearCase: false, killCriterionBroken: false, quality: null, oldPriceFrom: null,
+      newsSinceValuation: "2026-12-19: the share price jumped 50% between two closes without the trading to explain it, so the shares may have been split or merged, or a price is wrong",
+    });
+    // The same close is too old to act on after 14 days.
+    expect((await loadOpportunityFacts(db, ALICE, securityId, addDays(today, 14))).gates.oldPriceFrom).toBeNull();
+    expect((await loadOpportunityFacts(db, ALICE, securityId, addDays(today, 15))).gates.oldPriceFrom).toBe("2026-12-19");
 
     const score = buildOpportunityScore({
       facts,

@@ -820,3 +820,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** EODHD's paid plan (no spending yet, D-018); a second free source (FMP's terms forbid storing its data, D-092).
 - **Trade-offs:** With 40 companies, one ollie does not own is priced about every third day, and its score and alerts use that price. A search that finds many companies delays the others by a day.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; replaces the price order of issue #253).
+
+## D-118 A pick needs a recent price that can be compared with its value
+- **Decision:** A company cannot be a buy candidate or a special situation while its newest price is more than 14 days old. A move of 25% or more between two closes on less than twice the usual trading also counts as news since the valuation (D-115): it holds a pick back and is named in the alert that a price fell below its value. Only a new valuation clears that one.
+- **Why:** With more companies than price calls (D-117), a price can stop arriving without anyone noticing, and a pick at an old price cannot be bought. Orion reads splits only for shares ollie has traded, so a two for one split of any other company would have halved its price against an unchanged value per share and looked like a bargain.
+- **Alternatives:** Read splits for every company (more calls from a free plan that has none to spare); correct the values for a guessed split (a wrong guess is worse than waiting).
+- **Trade-offs:** Splits smaller than about four for three are not noticed, and a real jump on quiet trading waits for a new valuation. In the prices stored on 29 December, no move of 25% or more would have been held back.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-115 to D-117).

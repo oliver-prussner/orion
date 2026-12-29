@@ -196,7 +196,7 @@ describe("opportunityVerdict", () => {
       asOf,
     );
   const quality = (score: RubricScore) => computeScore(tiny, { m1: metric(String(score)), m2: metric(String(4 - (score * 4) / 10)), r1: judged(score) }, asOf);
-  const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null };
+  const gates = { belowRequiredReturn: false, hasBearCase: true, killCriterionBroken: false, policyBreach: false, qualityGrade: "A" as const, newsSinceValuation: null, oldPriceFrom: null };
 
   it("labels a high-quality, high-opportunity company a buy candidate", () => {
     // Opportunity: every factor 10 except price_to_200d 7.5 (half of 15 points' pillar) -> 100 - 1.875 = 98.1.
@@ -229,6 +229,13 @@ describe("opportunityVerdict", () => {
     expect(opportunityVerdict(opp("0.15"), quality(2.5), old).action).toBe("not_now");
     // Nothing to hold back when it is no pick anyway.
     expect(opportunityVerdict(opp("0.15"), quality(10), { ...old, belowRequiredReturn: true }).reasons).toHaveLength(1);
+  });
+
+  it("holds back a pick whose price is too old to buy at (D-118)", () => {
+    const old = { ...gates, oldPriceFrom: "2027-01-04" };
+    const good = opportunityVerdict(opp("0.15"), quality(10), old);
+    expect([good.action, good.reasons]).toEqual(["wait_for_price", ["Not a buy candidate yet: Orion's newest price is from 2027-01-04, too old to act on."]]);
+    expect(opportunityVerdict(opp("0.15"), quality(2.5), old).action).toBe("not_now");
   });
 
   it("reports insufficient evidence when the quality grade is D", () => {

@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A company can't be a pick on a price more than 14 days old, or after a jump of 25% or more on ordinary trading that looks like a share split, until it is valued again (D-118).
 - 2026-12-29 Morning price calls take turns after holdings (D-117): companies with no price yet, then the longest without a new one, instead of every researched company first. `syncTargets` in `src/core/db/repositories/prices.ts`. No migration.
 - 2026-12-29 A fall of 10% or more in a day on heavy trading, with no announcement in Orion to explain it, also holds a pick back until the valuation is redone (D-116): `newsLikeFall` in `src/core/research/news-like-fall.ts`. No migration.
 - 2026-12-29 A company is not called a buy candidate or special situation, and is not a pick, while results or a big announcement are newer than its valuation (D-115): `newsSinceValuation` in `opportunityVerdict`, read by `readOpportunities`. An alert that a price is below its value or buy-below price names that news too. The daily refresh applies it to saved scores. No migration.
