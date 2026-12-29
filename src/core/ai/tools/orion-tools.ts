@@ -960,7 +960,7 @@ const listNewCompanies = defineTool({
   name: "list_new_companies",
   title: "New companies to research",
   description:
-    "Companies Orion found (or ollie noted) that ollie has not decided on: the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
+    "Companies Orion found (or ollie noted) that ollie has not decided on: those ollie asked to have researched next (stage triaged), then the monthly discovery candidates in rank order, then other open ideas, newest first. Each says why it surfaced, which evidence is in, and its next step with who does it: claude (write a draft), orion (collects prices and accounts overnight) or ollie (reviews drafts, decides). `doNext` is the company to work on now (one already under way before a new one); do that one step, save the draft, and stop. Surfacing is a first look at past figures, never a reason to buy.",
   input: z.object({ limit: z.number().int().min(1).max(50).default(20) }),
   readOnly: true,
   async run(ctx, { limit }) {

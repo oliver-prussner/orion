@@ -6,6 +6,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { plainDate, toDecimal } from "@/core/finance";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { IDEA_CHOICES } from "@/core/research/ideas";
 import { prescreenSignal } from "@/core/research/signals";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
@@ -15,6 +16,7 @@ const ALICE = "00000000-0000-4000-8000-0000000c0e01";
 const BOB = "00000000-0000-4000-8000-0000000c0e02";
 const NOW = new Date("2027-01-03T01:00:00Z");
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+let client: Awaited<ReturnType<typeof createTestDatabase>>["client"];
 let first: string;
 let second: string;
 
@@ -37,7 +39,7 @@ const list = async (userId = ALICE) => (await call(userId, "list_new_companies")
 
 beforeAll(async () => {
   const t = await createTestDatabase();
-  db = t.db;
+  ({ db, client } = t);
   await createUser(t.client, ALICE, "alice-new@example.com");
   await createUser(t.client, BOB, "bob-new@example.com");
   const securities = securityMasterRepository(db);
@@ -55,6 +57,20 @@ describe("list_new_companies", () => {
     const r = await list();
     expect(r.companies.map((c) => c.security)).toEqual(["ASX:EGX", "NYSE:EXTW"]);
     expect(r.doNext).toMatchObject({ security: "ASX:EGX", next: { step: "research", who: "claude" } });
+  });
+
+  it("puts a company ollie asked for first, and leaves out one that is not for them", async () => {
+    const carol = "00000000-0000-4000-8000-0000000c0e03";
+    await createUser(client, carol, "carol-new@example.com");
+    const ideas = ideasRepository(db, carol);
+    const day = plainDate("2027-01-02");
+    for (const id of [first, second]) await ideas.addStep(id, { stage: "spotted", reason: "Made up", source: "Test", occurredOn: day });
+    expect((await list(carol)).doNext?.security).toBe("NYSE:EXTW");
+    await ideas.addStep(first, { ...IDEA_CHOICES.research_next, occurredOn: day });
+    expect((await list(carol)).companies.map((c) => c.security)).toEqual(["ASX:EGX", "NYSE:EXTW"]);
+    expect((await list(carol)).doNext?.security).toBe("ASX:EGX");
+    await ideas.addStep(first, { ...IDEA_CHOICES.not_for_me, occurredOn: day });
+    expect((await list(carol)).companies.map((c) => c.security)).toEqual(["NYSE:EXTW"]);
   });
 
   it("moves on once drafts are in, and finishes a started company before a new one", async () => {

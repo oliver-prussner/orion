@@ -21,7 +21,7 @@ import { loadPortfolioRules, portfolioChange, portfolioSnapshot, type PortfolioC
 import { currentThesisStates } from "@/core/theses/current";
 import { dailyDigest } from "@/core/automations";
 import { followedSecurities } from "@/core/briefing/load";
-import { alertItems, attentionItems, brokenThesisItems, draftItems, missingEntryItems, policyItems, readyItems, type AttentionItem } from "./attention";
+import { alertItems, attentionItems, brokenThesisItems, draftItems, foundItems, missingEntryItems, policyItems, readyItems, type AttentionItem } from "./attention";
 import { buyBelowFromExpected, loadOpportunityCards, type OpportunityCards } from "./opportunities";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -134,6 +134,7 @@ export async function loadDashboard(db: PortfolioDatabase, userId: string, asOf:
     ...broken,
     ...policyItems(rules),
     ...readyItems({ newCompanies: ready.map((c) => c.name), newsChecks: newsChecks.filter((c) => staleIds.has(c.securityId)).map((c) => ticker(c.securityId)) }),
+    ...foundItems(newCompanies, asOf),
     ...draftItems({ trades: inbox.length, theses: thesisDrafts.map((d) => ticker(d.securityId)), scores: scoreDrafts.filter((d) => !readyIds.has(d.securityId)).length, research: research.drafts.filter((d) => !readyIds.has(d.securityId)) }),
     ...missingEntryItems(snapshot, actions),
     ...alertRows.filter((i) => i.kind !== "act-now"),
