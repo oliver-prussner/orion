@@ -6,10 +6,12 @@ import { corporateActionsRepository } from "@/core/db/repositories/corporate-act
 import { eventsRepository } from "@/core/db/repositories/events";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { journalRepository } from "@/core/db/repositories/journal";
+import { researchRepository } from "@/core/db/repositories/research";
 import { secReportDates } from "@/core/db/repositories/sec-report-dates";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import type * as schema from "@/core/db/schema";
-import { addDays, dateParts, type PlainDate } from "@/core/finance";
+import { addDays, dateParts, plainDate, type PlainDate } from "@/core/finance";
+import { AnalystFieldsSchema } from "@/core/research/analyst-fields";
 import { readPillars, type ThesisPillar } from "@/core/theses/structure";
 import { buildCalendar, DEFAULT_YEAR_END, pastReportOf, type CalendarEntry, type CompanyInput, type Market, type PastReport } from "./calendar";
 
@@ -42,13 +44,14 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
   // Typed-in dates count even for a company ollie no longer follows.
   const manual = await catalystsRepository(db, userId).between(from, to, securityIds);
   const ids = securityIds ? [...securityIds] : [...new Set([...(await followedSecurities(db, userId, today)).map((s) => s.id), ...manual.map((m) => m.securityId)])];
-  const [listings, events, yearEnds, quarterly, theses, actions, usReports] = await Promise.all([
+  const [listings, events, yearEnds, quarterly, theses, actions, accepted, usReports] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange(ids),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, -PAST_DAYS), today, ids) : Promise.resolve([]),
     financialStatementsRepository(db).latestAnnualPeriodEnds(ids),
     cashFlowReportsRepository(db, userId).securitiesWithReports(ids),
     ids.length > 0 ? journalRepository(db, userId).currentTheses(ids) : Promise.resolve(new Map()),
     corporateActionsRepository(db).listForSecurities(ids),
+    researchRepository(db, userId).latestAnalystFields(ids),
     secReportDates(db, ids, addDays(from, -PAST_DAYS)),
   ]);
 
@@ -94,7 +97,14 @@ export async function loadCalendar(db: Database, userId: string, today: PlainDat
   const tickers = new Map([...listings].map(([id, l]) => [id, l.ticker]));
   const dividends = actions.flatMap((a) => (a.type === "dividend" ? [{ securityId: a.securityId, ticker: tickers.get(a.securityId) ?? "", exDate: a.exDate, payDate: a.payDate, provider: a.provider }] : []));
 
+  const research = [...accepted].flatMap(([securityId, v]) => {
+    const fields = AnalystFieldsSchema.safeParse(v.analyst);
+    if (!fields.success) return [];
+    return fields.data.catalysts.map((c) => ({ securityId, ticker: tickers.get(securityId) ?? "", date: plainDate(c.date), confirmed: c.certainty === "confirmed", description: c.description, whatToWatch: c.whatToWatch, asOf: plainDate(v.asOf) }));
+  });
+
   return buildCalendar({
+    research,
     from,
     to,
     companies,

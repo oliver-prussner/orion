@@ -152,3 +152,39 @@ describe("pastReportOf", () => {
     expect(pastReportOf(e)).toBe(kind);
   });
 });
+
+describe("dates from accepted research", () => {
+  const from = d("2027-01-01");
+  const to = d("2027-06-30");
+  const said = (date: string, description: string, confirmed = false, whatToWatch?: string) => ({ securityId: "s1", ticker: "AAA", date: d(date), confirmed, description, whatToWatch, asOf: d("2026-12-20") });
+  const build = (research: ReturnType<typeof said>[], company: Partial<CompanyInput> = {}, manual: Parameters<typeof buildCalendar>[0]["manual"] = []) =>
+    buildCalendar({ from, to, companies: [asx(company)], dividends: [], manual, market: false, research }).map((e) => [e.eventDate, e.kind, e.confirmed, e.title]);
+
+  it("adds events, and says when only the month is known", () => {
+    expect(build([said("2027-03-10", "Court ruling on the plant"), said("2027-04-01", "Results of the phase 2 trial")])).toEqual([
+      ["2027-02-28", "half_year_results", false, "Half-year results (Appendix 4D), period ended 31 December 2026 (expected)"],
+      ["2027-03-10", "other", false, "Court ruling on the plant (expected)"],
+      ["2027-04-01", "other", false, "Results of the phase 2 trial (expected)"],
+    ]);
+    const [entry] = buildCalendar({ from: d("2027-04-01"), to, companies: [asx()], dividends: [], manual: [], market: false, research: [said("2027-04-01", "Plant opens", false, "First shipment")] });
+    expect(entry).toMatchObject({ sourceDescription: "Your accepted research of 20 December 2026; the day may not be known, only the month", watch: ["First shipment"] });
+  });
+
+  it("uses an announced results day, or a worked-out one in place of a bare deadline", () => {
+    expect(build([said("2027-02-17", "Half-year result", true)])).toEqual([["2027-02-17", "results", true, "Half-year result"]]);
+    expect(build([said("2027-02-23", "Half-year result, likely in late February")])).toEqual([["2027-02-23", "results", false, "Half-year result, likely in late February"]]);
+    // Only the month: the ordinary expectation says more.
+    expect(build([said("2027-02-01", "Half-year result")]).map((e) => e[0])).toEqual(["2027-02-28"]);
+    // Last year's pattern beats a guess, not an announcement.
+    const past = [{ kind: "half_year_results" as const, date: d("2026-02-19") }];
+    expect(build([said("2027-02-23", "Half-year result")], { past }).map((e) => e[0])).toEqual(["2027-02-18"]);
+    expect(build([said("2027-02-23", "Half-year result", true)], { past }).map((e) => e[0])).toEqual(["2027-02-23"]);
+  });
+
+  it("gives way to a date typed in", () => {
+    const typed = { id: "m1", securityId: "s1", ticker: "AAA", kind: "results" as const, eventDate: d("2027-02-16"), confirmed: true, title: "Half-year results", sourceDescription: "Company", sourceUrl: null };
+    expect(build([said("2027-02-17", "Half-year result", true)], {}, [typed]).map((e) => e[0])).toEqual(["2027-02-16"]);
+    const same = { ...typed, kind: "other" as const, eventDate: d("2027-03-10"), title: "Court ruling" };
+    expect(build([said("2027-03-10", "Court ruling")], {}, [same]).filter((e) => e[0] === "2027-03-10")).toHaveLength(1);
+  });
+});

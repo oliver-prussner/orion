@@ -961,3 +961,9 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A paid earnings calendar (costs money). FMP's free one covers a few US companies and may not be kept.
 - **Trade-offs:** Still an expectation, and labelled so; a date ollie types in wins. The 52-week rule was measured on US companies only; for ASX companies it rests on the same habit of keeping the weekday.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-138 Dates in accepted research go on the calendar by themselves
+- **Decision:** The dated events in the newest report ollie accepted appear on Coming up, in reminders and in the briefing without being copied over one by one. A results day the company has announced replaces the expected one; one the research worked out replaces only a bare legal deadline, not last year's pattern (D-137); a date ollie typed in wins over both. A draft's dates stay off until it is accepted, and a newer accepted report replaces the older one's dates.
+- **Why:** Accepting a report already says ollie trusts it. One more press for each date is easy to miss, and then the calendar misses court dates, trial results and announced results days that Orion already knows.
+- **Trade-offs:** Dates the research gives as a month sit on the first of it and say so. "Add to calendar" stays on drafts, for a date wanted before the report is accepted.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

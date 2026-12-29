@@ -393,6 +393,18 @@ export function researchRepository(db: Database, userId: string) {
       });
     },
 
+    /** The structured analyst fields of each security's newest published report, where it has them. */
+    async latestAnalystFields(securityIds: readonly string[]): Promise<Map<string, { analyst: unknown; asOf: string }>> {
+      if (securityIds.length === 0) return new Map();
+      const rows = await db
+        .selectDistinctOn([researchReports.securityId], { securityId: researchReports.securityId, analyst: researchVersions.analyst, asOf: researchVersions.asOf })
+        .from(researchVersions)
+        .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
+        .where(and(eq(researchVersions.userId, userId), eq(researchVersions.status, "published"), inArray(researchReports.securityId, [...securityIds])))
+        .orderBy(researchReports.securityId, desc(researchVersions.versionNumber));
+      return new Map(rows.flatMap((r) => (r.analyst ? [[r.securityId, { analyst: r.analyst, asOf: r.asOf }] as const] : [])));
+    },
+
     /**
      * Research status per security id (none, draft, published, review due) for
      * watchlists, holdings and the dashboard. `today` is a plain date in Sydney.

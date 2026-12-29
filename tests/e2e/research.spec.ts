@@ -112,13 +112,12 @@ test("make instructions, import research, review, publish", async ({ page }) => 
   const readAgain = page.locator("dl div", { hasText: "Read again by" });
   await expect(readAgain).toContainText(reviewBy.slice(0, 4));
 
-  // Analyst view (issue #248): metrics to track, and a catalyst copied to the calendar once.
+  // Analyst view (issue #248): metrics to track, and its dates go on the calendar by themselves (D-138).
   const analyst = page.getByRole("region", { name: "Analyst view" });
   await expect(analyst).toContainText("Cash at bank");
   await expect(analyst).toContainText("worrying below 20 A$m");
-  const addCatalyst = analyst.getByRole("button", { name: "Add to calendar Made-up feasibility study release" });
-  if (await addCatalyst.isVisible()) await addCatalyst.click();
-  await expect(analyst.getByText("In the catalyst calendar")).toBeVisible();
+  await expect(analyst.getByRole("button", { name: /^Add to calendar/ })).toHaveCount(0);
+  await expect(analyst.getByText("On your calendar while this is your latest accepted report").first()).toBeVisible();
   const publishedUrl = page.url();
 
   // Source track record (spec §18): guidance claim C3 is settled as partly true and counts for its publisher.
