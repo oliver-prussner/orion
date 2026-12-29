@@ -58,6 +58,7 @@ To run it again: the "Backtest" workflow, part `signals` (about 15 minutes), the
 | US class action filed | About 4% down around the filing, then 0.6% a month behind over a year; no gap by two years (1996 to 2007). A second study found nothing in the first 30 trading days | [Bauer and Braun, 2010](https://core.ac.uk/download/357562143.pdf); [Klock, 2015](https://core.ac.uk/download/228477267.pdf) |
 | Contract worth 10% of sales or more | +1.8% over the 15 days around the award; smaller contracts nothing | Ferris and others, 2024 |
 | Trial result, early-stage biotech | Large move on the day; no reliable drift found | [Study of 13,807 trials](https://pmc.ncbi.nlm.nih.gov/articles/PMC9439234/) |
+| Big share price move at results | US, 1987 to 2004: the strongest reactions beat the weakest by 7.55% a year. Later work found drift gone by 2006 outside the smallest companies, so Orion's centre is zero | [Brandt and others, summarised by Quantpedia](https://quantpedia.com/strategies/post-earnings-announcement-effect/); [Martineau and Subrahmanyam, reviewed by UCLA Anderson](https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again) |
 | Any published effect | Returns 58% lower after publication | McLean and Pontiff, 2016 |
 
 The figures a signal uses, with its caution, are in `src/core/research/signal-effects.ts`.
@@ -73,6 +74,8 @@ Across the whole US market: every Form 4 from companies on NASDAQ and NYSE, read
 ASX director and substantial-holder notices of followed companies: the text of each is read, a few a day within the free credits, for directors buying or selling on market and new or growing holders (D-058). Selling warns when one director sells A$1 million or more, or two or more sell, within 30 days, as a signal and an alert. Index funds, custodians and banks' trading desks are left out.
 
 ASX companies announcing a class action: read from the announcement titles Orion already stores, once a month per company at most. Titles about a settlement, ruling or update are left out. Federal Court lists are not used (updated every two to three months, reuse reserved).
+
+A strong reaction to results or guidance: a one-day move of 8% or more on at least twice the usual trading, on the day of the notice or the next trading day, for companies with stored prices (D-108). No new source is read.
 
 **Free, tested, being built:**
 

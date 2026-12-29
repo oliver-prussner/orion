@@ -114,4 +114,11 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     caution: "Directors also sell to pay tax, buy a house or spread their money, and may keep most of their shares; the notice says how many are left. The longer figures count from the sale, a few days before the notice. For small and medium companies the one-year result could be chance.",
     source: { label: "Study of Australian directors' trades, 2005 to 2015", url: "https://core.ac.uk/download/212722098.pdf" },
   },
+  results_reaction: {
+    // The published gain (7.55% a year between the strongest and weakest reactions) is not used: a later study found it gone outside the smallest companies.
+    excess: null,
+    finding: "US shares that jumped at results used to keep beating those that fell for months afterwards. Later work found that gone by 2006, except among the smallest companies.",
+    caution: "Most of the move is over by the time anyone reads about it, and a jump can come from a one-off item or other news the same day. Treat it as a reason to read the results, not to act.",
+    source: { label: "Subrahmanyam's review of both kinds of study, UCLA Anderson", url: "https://anderson-review.ucla.edu/is-post-earnings-announcement-drift-a-thing-again" },
+  },
 };
