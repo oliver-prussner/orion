@@ -145,7 +145,7 @@ function HoldingsTable({ state, securities, currency }: { state: AccountState; s
                 </Link>
               </td>
               <td className={cell}>{grouped(h.quantity, h.quantity.isInteger() ? 0 : 4)}</td>
-              <td className={cell}>{grouped(h.costBase.dividedBy(h.quantity), 4)}</td>
+              <td className={cell}>{exactPriceText(h.costBase.dividedBy(h.quantity), currency)}</td>
               <td className={cell}>{grouped(h.costBase, 2)}</td>
             </tr>
           ))}

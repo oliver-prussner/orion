@@ -108,10 +108,13 @@ const UUID = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 /** One of Orion's own record ids, which say nothing to the reader. */
 const isRecordId = (value: unknown) => typeof value === "string" && value.replace(UUID, "") === "" && value !== "";
 
+/** Stored code words that ollie knows by another name. */
+const VALUE_WORDS: Record<string, string> = { published: "accepted", dcf: "Cash flows", risked_nav: "Explorer" };
+
 /** Dates in words, code words as words, and long working decimals cut to four places. */
 function plainValue(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}(T[\d:.]+Z?)?$/.test(value)) return fullDate(value.includes("T") ? dateInTimeZone(new Date(value), "Australia/Sydney") : value);
-  if (value === "published") return "accepted";
+  if (Object.hasOwn(VALUE_WORDS, value)) return VALUE_WORDS[value]!;
   if (/^[a-z]+(_[a-z]+)+$/.test(value)) return value.replaceAll("_", " ");
   if (/^-?\d+\.\d{5,}$/.test(value)) return toDecimal(value).toDecimalPlaces(4).toString();
   return value;
