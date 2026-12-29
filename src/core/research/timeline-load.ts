@@ -66,7 +66,8 @@ export async function loadSinceLastLooked(db: Database, userId: string, security
       items.filter((i) => i.securityId === id),
       cutoffs.get(id)!,
     );
-    if (fresh.length > 0) out.push({ securityId: id, seenAt: seen.get(id) ?? null, summary: sinceSummary(fresh) });
+    const summary = sinceSummary(fresh);
+    if (summary.total > 0) out.push({ securityId: id, seenAt: seen.get(id) ?? null, summary });
   }
   return out;
 }
