@@ -5,6 +5,7 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 ## 2026-12-29
 - 2026-12-29 Searching for a company puts its ticker first, then names with a word starting with what you typed, and no longer hides a US company behind twenty ASX names that only contain the letters ("STRA" is inside every "Australia").
 - 2026-12-29 After the free ASX announcement credits run out, Orion goes on reading from exactly where it stopped, up to 45 days back instead of 14, so a long wait for new credits loses no company news (D-139, `sync-asx-announcements.ts`).
+- 2026-12-29 Average costs on Trades read "$10.00", not "10.0000"; the activity log names valuation methods in words; "Open valuation" stays on one line.
 - 2026-12-29 The dates in a report you have accepted (court dates, trial results, announced results days) go on Coming up, reminders and the briefing by themselves, instead of one press each (D-138).
 - 2026-12-29 Waiting notes say "no price from the 10 days up to 30 Dec 2026" instead of "no stored close", with no doubled full stop; the watchlist's order links, names on the waiting screen and "See the decision" are easier to hit with a thumb.
 - 2026-12-29 Claude sees a company's coming results, meetings and dividend dates beside its figures (`get_company_figures`, `comingDates`), marked expected or confirmed, for forecasts and scores.

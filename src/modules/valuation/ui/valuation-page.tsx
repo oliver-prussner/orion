@@ -258,7 +258,7 @@ function StartForm() {
         Code
         <input name="code" {...codeKeys} required maxLength={6} placeholder="BHP" className={`${INPUT} uppercase`} />
       </label>
-      <button type="submit" className="btn-primary col-span-full">
+      <button type="submit" className="btn-primary col-span-full whitespace-nowrap">
         Open valuation
       </button>
     </form>
