@@ -118,6 +118,23 @@ describe.skipIf(!process.env.RUN_REVENUE_TAGS)("SEC tag coverage", () => {
       console.log(`  ${both.length} companies give the whole and ${n} part tag(s): sum within 5% of the whole ${share((r) => r.greaterThanOrEqualTo("0.95") && r.lessThanOrEqualTo("1.05"))}, below ${share((r) => r.lessThan("0.95"))}, above ${share((r) => r.greaterThan("1.05"))}.`);
     }
 
+    // No borrowings at all under the tags read today: which tag for all of a company's debt stands in, judged on companies that give both?
+    const soon = await read(["DebtCurrent", "LongTermDebtCurrent", "LongTermDebtAndCapitalLeaseObligationsCurrent", "CommercialPaper", "ShortTermBorrowings", "OtherShortTermBorrowings"]);
+    const first = (frames: Map<string, Decimal>[], cik: string) => frames.map((f) => f.get(cik)).find((v) => v !== undefined);
+    const nothing = companies.filter((c) => ![...whole, ...total, ...soon.slice(0, 3)].some((f) => f.has(c)) && values(parts, c).length !== 1);
+    console.log(`  ${nothing.length} companies give no borrowings under the tags read today; ${nothing.filter(paysInterest).length} of them paid over US$1m of interest, ${nothing.filter((c) => !interest.some((m) => m.get(c)?.greaterThan(0))).length} give no interest at all, ${nothing.filter((c) => currentLiabilities.has(c)).length} have current liabilities (so are not banks).`);
+    const reachedAll = new Set<string>();
+    for (const tag of ["DebtLongtermAndShorttermCombinedAmount", "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "NotesPayable", "NotesAndLoansPayable", "LoansPayable", "LoansPayableToBank", "LineOfCredit", "SecuredDebt", "UnsecuredDebt", "SeniorNotes", "ConvertibleNotesPayable", "ConvertibleDebt", "OtherBorrowings", "DebtInstrumentCarryingAmount", "LongTermDebtFairValue", "DebtInstrumentFaceAmount"]) {
+      const f = await frame(tag, "USD", instant);
+      const has = nothing.filter((c) => f.has(c) && currentLiabilities.has(c));
+      const more = has.filter((c) => !reachedAll.has(c));
+      for (const c of more) reachedAll.add(c);
+      const known = (c: string) => { const later = first(whole, c); return later && later.plus(first([soon[0]!, soon[1]!, soon[2]!], c) ?? 0); };
+      const both = companies.filter((c) => f.get(c)?.greaterThan(0) && known(c)?.greaterThan(0));
+      const within = (low: string, high: string) => both.filter((c) => { const r = f.get(c)!.dividedBy(known(c)!); return r.greaterThanOrEqualTo(low) && r.lessThanOrEqualTo(high); }).length;
+      console.log(`    all debt ${tag}: ${has.length} companies (${has.filter((c) => f.get(c)!.isZero()).length} say zero), ${more.length} not reached above; both given by ${both.length}: within 5% ${within("0.95", "1.05")}, within 15% ${within("0.85", "1.15")}, under half ${within("0", "0.5")}`);
+    }
+
     // Interest expense: which other tag stands in for it, judged on companies that give both?
     const year = `CY${YEAR}`;
     const [known, profit] = [interest.slice(0, 3), await frame("OperatingIncomeLoss", "USD", year)];
