@@ -46,7 +46,7 @@ describe("Orion connector tools", () => {
   it("names every tool once and marks only the draft saves as writes", () => {
     const names = ORION_TOOLS.map((t) => t.name);
     expect(new Set(names).size).toBe(names.length);
-    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company"]);
+    expect(ORION_TOOLS.filter((t) => !t.readOnly).map((t) => t.name)).toEqual(["save_signal_review", "save_research_draft", "save_statements", "save_claim_checks", "save_bear_case", "save_valuation_draft", "save_score_draft", "save_link_drafts", "save_thesis_draft", "save_news_check", "suggest_company", "save_sectors"]);
   });
 
   it("saves a research file as a draft, then reads it back with claims and sources", async () => {
@@ -514,6 +514,18 @@ describe("Orion connector tools", () => {
       ],
     });
     expect(twice).toMatchObject({ ok: false, message: "Give each factor once: pricing_power." });
+  });
+
+  it("records a sector only where there is none, and only for the user", async () => {
+    const row = () => client.query("select ss.user_id, ss.sector, ss.source from security_sectors ss join securities s on s.id = ss.security_id where s.ticker = 'EGX'").then((r) => r.rows);
+    await client.query("delete from security_sectors where security_id in (select id from securities where ticker = 'EGX')");
+    const first = await call(ALICE, "save_sectors", { items: [{ security: "EGX", sector: "Materials" }] });
+    expect(first).toMatchObject({ ok: true, result: { recorded: [{ security: "ASX:EGX", sector: "Materials" }], leftAsTheyWere: [] } });
+    expect(await row()).toEqual([{ user_id: ALICE, sector: "Materials", source: "Claude via the Orion connector" }]);
+    const again = await call(ALICE, "save_sectors", { items: [{ security: "EGX", sector: "Energy" }] });
+    expect(again).toMatchObject({ ok: true, result: { recorded: [], leftAsTheyWere: [{ security: "ASX:EGX", sector: "Materials" }] } });
+    expect(await row()).toHaveLength(1);
+    expect(await call(ALICE, "save_sectors", { items: [{ security: "EGX", sector: "Software" }] })).toMatchObject({ ok: false });
   });
 
   it("saves proposed links as drafts, refuses a code Orion does not have, and records nothing until accepted", async () => {

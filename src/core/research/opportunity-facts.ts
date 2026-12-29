@@ -12,7 +12,7 @@ import { researchRepository } from "@/core/db/repositories/research";
 import { scoreRunsRepository, type ScoreRun } from "@/core/db/repositories/score-runs";
 import { sectorsRepository } from "@/core/db/repositories/sectors";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
-import { valuationsRepository } from "@/core/db/repositories/valuations";
+import { valuationsRepository, type ValuationVersion } from "@/core/db/repositories/valuations";
 import { addDays, currency, dateInTimeZone, mergeStatements, opportunityVerdict, plainDate, toDecimal, type OpportunityVerdict, type Decimal, type PlainDate, type ScoreInputs, type ScoreResult } from "@/core/finance";
 import { returnAdjustment } from "@/core/predictions";
 import { loadTrackRecord } from "@/core/predictions/load-track-record";
@@ -31,12 +31,12 @@ import { MOVING_AVERAGE_DAYS, opportunityFacts, type ClaimsRead, type Opportunit
 export interface OpportunityGatesInput {
   readonly hasBearCase: boolean;
   readonly killCriterionBroken: boolean;
-  /** The latest quality score, if any. */
-  readonly quality: ScoreRun | null;
+  /** The latest quality score, if any; a proposed one before it is saved. */
+  readonly quality: ScoreRun | ScoreResult | null;
 }
 
 /** The verdict reads only a quality score's total and grade; a stored run carries both. */
-function qualityResult(run: ScoreRun | null): ScoreResult | null {
+function qualityResult(run: ScoreRun | ScoreResult | null): ScoreResult | null {
   if (!run) return null;
   return { ...run, asOf: plainDate(run.asOf), pillars: [], missing: run.missing };
 }
@@ -56,6 +56,14 @@ export function verdictFor(result: ScoreResult, inputs: ScoreInputs, facts: Oppo
   });
 }
 
+/** Drafts read as if ollie had accepted them, to say what a company would score (D-096). A saved record is used where a draft is absent. */
+export interface ProposedEvidence {
+  readonly researchVersionId: string | null;
+  readonly valuation: Pick<Extract<ValuationVersion, { method: "dcf" }>, "method" | "versionNumber" | "asOf" | "currency" | "inputs" | "outputs"> | null;
+  readonly bearCase: { readonly asOf: string } | null;
+  readonly quality: ScoreResult | null;
+}
+
 /** Calendar days of closes to read for a 200-trading-day average (with holidays to spare). */
 const CLOSE_WINDOW_DAYS = 320;
 
@@ -69,11 +77,13 @@ export interface OpportunityReading {
 }
 
 /** How much of the latest published research was held against its sources; null without published research. */
-async function readClaims(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<ClaimsRead | null> {
+async function readClaims(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, proposedVersionId: string | null): Promise<ClaimsRead | null> {
   const research = researchRepository(db, userId);
   const status = (await research.statusBySecurity([securityId], today)).get(securityId);
-  if (status?.status !== "published" && status?.status !== "review_due") return null;
-  const view = await research.getVersion(status.versionId);
+  const published = status?.status === "published" || status?.status === "review_due" ? { versionId: status.versionId, on: dateInTimeZone(status.publishedAt, "Australia/Sydney") } : null;
+  const read = proposedVersionId ? { versionId: proposedVersionId, on: today } : published;
+  if (!read) return null;
+  const view = await research.getVersion(read.versionId);
   const ids = [...new Set((view?.sections ?? []).flatMap((s) => s.claims).filter((c) => c.source !== null).map((c) => c.id))];
   const checks = evidenceChecksRepository(db, userId);
   const [reviews, earlier] = await Promise.all([checks.latestClaimReviews(ids), checks.latestClaimChecks(ids)]);
@@ -91,7 +101,7 @@ async function readClaims(db: PortfolioDatabase, userId: string, securityId: str
       days.push(plainDate(check.sourceReadOn));
     }
   }
-  return { publishedOn: dateInTimeZone(status.publishedAt, "Australia/Sydney"), sourced: ids.length, confirmed, awaiting, looked: days.length, lookedOn: days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : null };
+  return { publishedOn: read.on, sourced: ids.length, confirmed, awaiting, looked: days.length, lookedOn: days.length > 0 ? days.reduce((a, b) => (a > b ? a : b)) : null };
 }
 
 /** The most the policy lets ollie hold in one company today, in the share's currency; or why that is not known. */
@@ -113,9 +123,12 @@ async function largestPosition(db: PortfolioDatabase, userId: string, today: Pla
 }
 
 /** Loads everything the measured half and the hard rules need for one security, once per screen. */
-export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => {
+export const loadOpportunityFacts = cache((db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate): Promise<OpportunityReading> => readOpportunity(db, userId, securityId, today));
+
+/** The same, reading `proposed` drafts as if they were saved. */
+export async function readOpportunity(db: PortfolioDatabase, userId: string, securityId: string, today: PlainDate, proposed?: ProposedEvidence): Promise<OpportunityReading> {
   const prices = pricesRepository(db);
-  const [[latest], policy, closes, latestCloses, trackRecord, sectors, bearCase, theses, quality, statements, claims] = await Promise.all([
+  const [[saved], policy, closes, latestCloses, trackRecord, sectors, savedBearCase, theses, quality, statements, claims] = await Promise.all([
     valuationsRepository(db, userId).listVersions(securityId),
     investmentPolicyRepository(db, userId).effective(),
     prices.closesBetween([securityId], addDays(today, -CLOSE_WINDOW_DAYS), today),
@@ -126,8 +139,10 @@ export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: 
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, [securityId]),
     scoreRunsRepository(db, userId).history(securityId, "quality", 1),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
-    readClaims(db, userId, securityId, today),
+    readClaims(db, userId, securityId, today, proposed?.researchVersionId ?? null),
   ]);
+  const latest = proposed?.valuation ?? saved;
+  const bearCase = proposed?.bearCase ?? savedBearCase;
   const close = latestCloses.get(securityId) ?? null;
   const latestClose = close ? { date: close.date, close: close.close, currency: close.currency } : null;
   const growthAt = latest?.method === "dcf" ? impliedGrowthReader(latest.inputs, companyHistory(mergeStatements(companyStatements(statements)))) : null;
@@ -172,7 +187,7 @@ export const loadOpportunityFacts = cache(async (db: PortfolioDatabase, userId: 
     gates: {
       hasBearCase: bearCase !== null && addDays(plainDate(bearCase.asOf), maxAge) >= today,
       killCriterionBroken: thesis ? brokenSummary(thesis.state).length > 0 : false,
-      quality: quality[0] ?? null,
+      quality: proposed?.quality ?? quality[0] ?? null,
     },
   };
-});
+}

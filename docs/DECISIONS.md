@@ -662,3 +662,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Import every file again with the new code (work for ollie, same figures); change the stored lines (rewrites what was imported); widen `capital_expenditure` itself (loses the split a reader may want).
 - **Trade-offs:** An unusual label is missed until its file gives it the code. US accounts from the SEC count software and other intangible assets only when the company files them beside a plain property line; a broader line may already include them, so nothing is added to it. The monthly search over all US companies still uses property and equipment alone. Scores, and valuations started from now on, move for companies with large software or mine spending; saved valuations do not change.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).
+
+## D-096 Companies ollie does not follow show the score their drafts give
+- **Decision:** Companies has a section "Not on your watchlist": every company with research, a valuation or a score, saved or drafted, that ollie neither owns nor watches, with its code, sector and opportunity score, best first. Until ollie accepts the drafts, Orion works the score out from them as accepting them would, labels it "Draft score" and saves nothing. The company page shows the draft report, scores and valuation the same way. Claude can record a missing sector (`save_sectors`), never change one.
+- **Why:** ollie asked to see what Claude found and how it scores. New finds had only drafts, so the ten large companies ollie named were the only ones with a number.
+- **Alternatives:** Save the scores without asking (reverses D-035); show the drafts' judgements without a total (not what was asked, and hard to compare).
+- **Trade-offs:** A draft score can change before it counts, so picks, alerts and the track record keep to saved scores.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

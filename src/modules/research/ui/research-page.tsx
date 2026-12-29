@@ -12,6 +12,7 @@ import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Tag, Topic, Top
 import { orderByOpportunity, standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import type { StaleItem } from "@/core/research/staleness";
+import { loadUnfollowed, type UnfollowedCompany } from "../services/unfollowed";
 import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
@@ -108,13 +109,14 @@ async function ResearchContent() {
   const today = dateInTimeZone(now, "Australia/Sydney");
   const lately = new Date(now.getTime() - SAVED_SHOWN_MS);
   const reading = researchRepository(db, user.id).listReports();
-  const [reports, stale, savedDrafts, savedTheses, newsChecks, waiting] = await Promise.all([
+  const [reports, stale, savedDrafts, savedTheses, newsChecks, waiting, { companies: unfollowed, followed }] = await Promise.all([
     reading,
     loadStaleResearch(db, user.id, today),
     scoreDraftsRepository(db, user.id).usedSince(lately),
     thesisDraftsRepository(db, user.id).savedSince(lately),
     newsChecksRepository(db, user.id).pending(),
     loadWaiting(db, user.id, now, { reports: reading }),
+    loadUnfollowed(db, user.id, today, reading),
   ]);
   const [draftLabels, scores] = await Promise.all([
     securityMasterRepository(db).findByIdsWithExchange([...new Set([...savedDrafts, ...savedTheses].map((d) => d.securityId))]),
@@ -128,7 +130,8 @@ async function ResearchContent() {
   ]);
   const parts = waitingParts(waiting);
   const staleIds = new Set(stale.map((s) => s.securityId));
-  const companies = orderByOpportunity(reports, (r) => allScores.get(r.security.id)?.opportunity?.total ?? null);
+  const listed = new Set(unfollowed.map((c) => c.id));
+  const companies = orderByOpportunity(reports.filter((r) => followed.has(r.security.id) || !listed.has(r.security.id)), (r) => allScores.get(r.security.id)?.opportunity?.total ?? null);
   const labels = new Map([...draftLabels].map(([id, s]) => [id, `${s.exchangeCode}:${s.ticker}`]));
 
   return (
@@ -138,9 +141,10 @@ async function ResearchContent() {
           <LinkRow href="/research/waiting" tag={<Tag tone="attention">Decide</Tag>} title="Waiting for you" detail={sentence(parts)} opens />
         </List>
       )}
+      {unfollowed.length > 0 && <Unfollowed companies={unfollowed} />}
       <Section title="Your companies">
         {companies.length === 0 ? (
-          <Empty>No research yet. Ask Claude to research a company and it appears here for you to read, or import a file below.</Empty>
+          <Empty>{unfollowed.length > 0 ? "No research yet on a company you own or watch." : "No research yet."} Ask Claude to research a company and it appears here for you to read, or import a file below.</Empty>
         ) : (
           <List label="Your companies">
             {companies.map((r) => (
@@ -159,6 +163,49 @@ async function ResearchContent() {
       )}
       <StaleQueue items={stale} today={today} checks={new Map(newsChecks.map((c) => [c.securityId, c]))} />
     </div>
+  );
+}
+
+/** How many show before "Show the rest". */
+const UNFOLLOWED_SHOWN = 8;
+
+function UnfollowedRow({ company: c }: { company: UnfollowedCompany }) {
+  return (
+    <LinkRow
+      href={companyHref(c.id)}
+      title={<CompanyGlide id={c.id} part="name" text={c.name} />}
+      detail={`${c.code} · ${c.sector ?? "sector not known yet"}`}
+      right={c.score?.total ? c.score.total.toFixed(0) : c.score ? "Too early to score" : "Not scored yet"}
+      rightDetail={c.score?.total ? (c.score.draft ? "Draft score" : "Orion score") : c.score ? "More evidence needed" : c.hasReport ? "Report ready" : "Being researched"}
+    />
+  );
+}
+
+/** Companies Claude worked on that ollie neither owns nor watches, best score first. */
+function Unfollowed({ companies }: { companies: readonly UnfollowedCompany[] }) {
+  const rest = companies.slice(UNFOLLOWED_SHOWN);
+  return (
+    <Section title="Not on your watchlist" id="not-on-your-watchlist">
+      <p className="mb-2.5 text-sm text-muted">
+        Claude researched these, and you don&apos;t own or watch them. Scores are out of 100 for how good a buy each looks now.{companies.some((c) => c.score?.draft) && " A draft score counts once you accept it."}
+      </p>
+      <List label="Not on your watchlist">
+        {companies.slice(0, UNFOLLOWED_SHOWN).map((c) => (
+          <UnfollowedRow key={c.id} company={c} />
+        ))}
+      </List>
+      {rest.length > 0 && (
+        <div className="mt-3">
+          <Fold summary={`Show ${rest.length} more`}>
+            <ul aria-label="More companies not on your watchlist" className="divide-y divide-border">
+              {rest.map((c) => (
+                <UnfollowedRow key={c.id} company={c} />
+              ))}
+            </ul>
+          </Fold>
+        </div>
+      )}
+    </Section>
   );
 }
 
