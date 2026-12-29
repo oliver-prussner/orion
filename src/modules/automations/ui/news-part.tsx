@@ -10,6 +10,9 @@ import { deleteEventAction } from "./event-actions";
 import { NewEventForm } from "./event-form";
 import { EVENT_CATEGORY_LABELS, EVENT_KIND_LABELS } from "./event-labels";
 
+/** Routine notices sent with the page, newest first. A busy month has over a thousand, which made the screen slow to open. */
+const ROUTINE_SENT = 60;
+
 /** News of the last 30 days (issue #199): announcements, filings and links typed in or shared. */
 export function NewsPart({ items, followed, today }: { items: readonly OrionEvent[]; followed: ReadonlySet<string>; today: string }) {
   // Entries added by hand and shared links always stay in view.
@@ -27,8 +30,9 @@ export function NewsPart({ items, followed, today }: { items: readonly OrionEven
         )}
         {rest.length > 0 && (
           <details>
-            <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{rest.length} routine or about other companies</summary>
-            <Folded label="Routine notices and other companies" shown={20} items={rest.map(row)} />
+            <summary className="flex min-h-11 cursor-pointer items-center px-1 text-[0.9375rem] font-semibold text-accent">{rest.length.toLocaleString("en-AU")} routine or about other companies</summary>
+            <Folded label="Routine notices and other companies" shown={20} items={rest.slice(0, ROUTINE_SENT).map(row)} />
+            {rest.length > ROUTINE_SENT && <p className="mt-2 px-1 text-sm text-muted">These are the newest {ROUTINE_SENT}. Each company&apos;s page has all of its own.</p>}
           </details>
         )}
         <Fold summary="Add an announcement yourself">

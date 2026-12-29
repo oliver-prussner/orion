@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Alerts > News sends only the newest 60 routine notices with the screen; 1,500 of them made it 2.7 MB. The count stays the true one, and each company's page still has all of its own.
 - 2026-12-29 Today and Companies open faster when thousands of checked claims wait: the database picks them and sends only what the list shows (`waitingClaimChecks`).
 - 2026-12-29 Alerts copes with more than 100 new ones: the count is the true one, urgent alerts come first however old, ten show and the rest fold, and "Mark all done" clears every alert that was there when the screen opened, not only the newest 100 (`alertsForScreen`, `markAllRead`).
 - 2026-12-29 "Waiting for you" stays short however much is drafted: proposed links show six and fold the rest, several proposed sets of reasons show the main reason with the detail one press away, and the "all" buttons take up to 2,000 links and 1,000 scores or reasons (they refused above 200 and 100).
