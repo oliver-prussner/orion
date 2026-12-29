@@ -637,6 +637,12 @@ input.uppercase::placeholder {
 .phone-table :is(tbody, tfoot) .name {
   font-weight: 600;
 }
+/* Room above and below a name that takes three lines. */
+.phone-table thead th,
+.phone-table .name:not(:has(button)),
+.phone-table .name button {
+  padding-block: 0.5rem;
+}
 .phone-table[data-moved] .name {
   box-shadow: 1px 0 0 var(--border);
 }

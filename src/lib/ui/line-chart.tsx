@@ -32,7 +32,7 @@ const TONES = { up: "text-positive", down: "text-negative" } as const;
  * period changes. Dragging up or down still scrolls the page, and the arrow keys
  * move along the line one point at a time.
  */
-export function LineChart({ label, unit, points, periods, start }: { label: string; unit: string; points: readonly ChartPoint[]; periods: readonly ChartPeriod[]; /** The period shown first. */ start: string }) {
+export function LineChart({ label, points, periods, start }: { label: string; points: readonly ChartPoint[]; periods: readonly ChartPeriod[]; /** The period shown first. */ start: string }) {
   const [periodId, setPeriodId] = useState(start);
   const [at, setAt] = useState<number | null>(null);
   const period = periods.find((p) => p.id === periodId) ?? periods[0]!;
@@ -62,7 +62,7 @@ export function LineChart({ label, unit, points, periods, start }: { label: stri
         <p className="text-sm text-muted">{here.day}</p>
         <p className="flex flex-wrap items-baseline justify-between gap-x-3">
           <span className="figure-lg text-[1.75rem] leading-tight font-semibold">
-            <RollingNumber text={here.text} still /> <span className="unit">{unit}</span>
+            <RollingNumber text={here.text} still />
           </span>
           <span className="inline-flex items-baseline gap-2 text-sm text-muted">
             <RollingNumber text={period.change} className={`text-base font-semibold ${period.tone ? TONES[period.tone] : ""}`} /> {period.label}
@@ -76,7 +76,7 @@ export function LineChart({ label, unit, points, periods, start }: { label: stri
         aria-valuemin={0}
         aria-valuemax={last}
         aria-valuenow={index}
-        aria-valuetext={`${here.day}: ${here.text} ${unit}`}
+        aria-valuetext={`${here.day}: ${here.text}`}
         className="relative h-44 cursor-crosshair touch-pan-y select-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);

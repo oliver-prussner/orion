@@ -40,7 +40,7 @@ export function AllocationPage() {
   return (
     <section className="page">
       <PageTitle title="Where your money sits" back={{ href: "/portfolio", label: "Portfolio" }}>
-        Where your money sits, and how much rides on one company.
+        How your holdings are split, and how much rides on one company.
       </PageTitle>
       <Suspense fallback={<LoadingScreen parts={["heading", "figure", "bars"]} />}>
         <AllocationContent />

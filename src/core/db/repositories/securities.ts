@@ -120,16 +120,13 @@ export function securityMasterRepository(db: Database) {
     },
 
     /**
-     * Rewrites stored names that are all capitals the way people write them.
-     * Only capitals change, so it is reference data tidied by a job, not
+     * Rewrites stored names the way people write them (`readableCompanyName`).
+     * Only capitals and stray full stops change, so it is reference data tidied by a job, not
      * audited per user. Returns how many changed.
      */
     async tidyNames(): Promise<number> {
-      const shouting = await db
-        .select({ id: securities.id, name: securities.name })
-        .from(securities)
-        .where(sql`${securities.name} = upper(${securities.name}) and ${securities.name} ~ '[A-Z]{2}'`);
-      const changed = shouting.flatMap((s) => {
+      const stored = await db.select({ id: securities.id, name: securities.name }).from(securities);
+      const changed = stored.flatMap((s) => {
         const name = readableCompanyName(s.name);
         return name === s.name ? [] : [{ id: s.id, name }];
       });

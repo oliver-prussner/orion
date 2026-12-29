@@ -10,7 +10,8 @@ import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { isSector, sectorsRepository, type Sector } from "@/core/db/repositories/sectors";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { getDb } from "@/core/db/server";
-import { LedgerError, type Decimal } from "@/core/finance";
+import { exactPriceText, groupDigits, LedgerError, priceText, toDecimal, type Decimal } from "@/core/finance";
+import { readableCompanyName } from "@/core/research/company-name";
 import type { ApprovalResult } from "@/lib/ui/approval";
 import { PdfTextError } from "@/core/sources/pdf-text";
 import { StatementError } from "../import/commsec-statement";
@@ -142,14 +143,14 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
       reference: r.draft.externalReference,
       type: r.draft.type,
       code: r.draft.code,
-      securityName: r.security.name,
+      securityName: readableCompanyName(r.security.name),
       newSecurity: r.security.status === "new",
       tradeDate: r.draft.tradeDate,
       settlementDate: r.draft.settlementDate,
-      quantity: r.draft.quantity,
-      price: r.draft.price,
-      amount: r.draft.amount,
-      fees: r.draft.fees,
+      quantity: groupDigits(toDecimal(r.draft.quantity), toDecimal(r.draft.quantity).decimalPlaces()),
+      price: exactPriceText(toDecimal(r.draft.price), r.draft.currency),
+      amount: priceText(toDecimal(r.draft.amount), r.draft.currency),
+      fees: priceText(toDecimal(r.draft.fees), r.draft.currency),
       alreadyImported: r.status === "already_imported",
     }));
     const fresh = rows.filter((r) => !r.alreadyImported).length;

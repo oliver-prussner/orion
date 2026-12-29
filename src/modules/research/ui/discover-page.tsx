@@ -447,10 +447,10 @@ function value(v: ScreenValue, field: ScreenField | undefined): string {
 function Results({ results, byId, criteria }: { results: readonly ScreenResult[]; byId: ReadonlyMap<string, DiscoveryEntry>; criteria: readonly ScreenCriterion[] }) {
   const passing = results.filter((r) => r.passedAll).length;
   return (
-    <Section title={`Results: ${passing} of ${results.length} pass every criterion`}>
+    <Section title={`Results: ${passing} of ${results.length} pass every rule`}>
       <PhoneTable
         label="Screen results"
-        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={`${c.operator === "at_least" ? "\u2265" : "\u2264"} ${format(c.threshold, fieldOf(c.field))}`} />), "Passed"]}
+        columns={["Company", ...criteria.map((c) => <RuleHead key={c.field + c.operator} label={fieldOf(c.field)?.label ?? c.field} rule={`${c.operator === "at_least" ? "at least" : "at most"} ${format(c.threshold, fieldOf(c.field))}`} />), "Passed"]}
         rows={results.slice(0, RESULT_LIMIT).map((r) => {
           const entry = byId.get(r.securityId)!;
           return {

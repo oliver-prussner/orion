@@ -35,13 +35,13 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   await page.goto("/research/discover");
   await page.getByRole("link", { name: "US market scan" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "US market scan" })).toBeVisible();
-  const form = page.getByRole("region", { name: "Criteria" });
-  await form.getByLabel("Field 1").selectOption({ label: "Operating (EBIT) margin" });
-  await form.getByLabel("Threshold 1").fill("25");
+  const form = page.getByRole("region", { name: "Rules" });
+  await form.getByLabel("Figure 1").selectOption({ label: "Operating (EBIT) margin" });
+  await form.getByLabel("This number 1").fill("25");
   await form.getByRole("button", { name: "Run scan" }).click();
 
-  const results = page.getByRole("region", { name: /pass every criterion/ });
-  await expect(results.getByRole("columnheader", { name: "Operating (EBIT) margin at least 25.0%" })).toBeVisible();
+  const results = page.getByRole("region", { name: /pass every rule/ });
+  await expect(results.getByRole("columnheader", { name: "Operating (EBIT) margin at least 25%" })).toBeVisible();
   const row = results.getByRole("row", { name: new RegExp(`Made-up Strong Margins ${suffix}`) });
   await expect(row).toContainText("30.0%");
   await expect(results).not.toContainText(`Made-up Thin Margins ${suffix}`);
@@ -55,7 +55,7 @@ test("the US market scan screens every filer and adds one to the idea pipeline (
   await page.getByRole("link", { name: "See your ideas" }).click();
   const board = page.getByRole("region", { name: "Your ideas" });
   await expect(board.getByRole("link", { name: new RegExp(`NASDAQ:${ticker}`) })).toBeVisible();
-  await expect(board).toContainText("Passed the US market scan");
+  await expect(board).toContainText("Operating (EBIT) margin 30.0% (you asked for at least 25%)");
 
   // Adding it again is refused with the reason.
   await page.goto("/research/discover/market?field=operating_margin&op=at_least&min=0.25");

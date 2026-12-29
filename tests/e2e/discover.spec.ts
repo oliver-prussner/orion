@@ -17,11 +17,11 @@ test("coverage tiers and a transparent screen", async ({ page }) => {
   await parts.getByRole("link", { name: "Screen" }).click();
   await expect(page.getByRole("region", { name: "Coverage" })).toContainText("Universe");
 
-  await page.getByLabel("Field 1").selectOption({ label: "Gross margin (latest year)" });
-  await page.getByLabel("Threshold 1").fill("50");
+  await page.getByLabel("Figure 1").selectOption({ label: "Gross margin (latest year)" });
+  await page.getByLabel("This number 1").fill("50");
   await page.getByRole("button", { name: "Run screen" }).click();
-  await expect(page.getByRole("heading", { name: /^Results: \d+ of \d+ pass every criterion$/ })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Gross margin (latest year) ≥ 50.0%" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^Results: \d+ of \d+ pass every rule$/ })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: "Gross margin (latest year) at least 50.0%" })).toBeVisible();
   await expect(page.getByRole("region", { name: "Screen", exact: true }).getByText("Gross margin (latest year):")).toBeVisible();
 
   // A threshold that is not a number is refused with the reason.

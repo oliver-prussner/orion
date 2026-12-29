@@ -2,9 +2,13 @@ import { and, asc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
+import { readableCompanyName } from "@/core/research/company-name";
 import { matchRank } from "../match-rank";
 import * as schema from "../schema";
 import { providerResponses, universeCompanies, universeFigures } from "../schema";
+
+/** SEC's list gives a third of its names in capitals; they are stored as received and read the way people write them. */
+const readable = <T extends { name: string }>(row: T): T => ({ ...row, name: readableCompanyName(row.name) });
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -186,7 +190,7 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), isNotNull(universeCompanies.ticker), or(ilike(universeCompanies.ticker, `${escaped.replace(".", "-")}%`), ilike(universeCompanies.name, `%${escaped}%`))))
         .orderBy(matchRank(universeCompanies.ticker, universeCompanies.name, ticker, escaped.replace(".", "-"), escaped), asc(universeCompanies.ticker))
         .limit(limit);
-      return rows;
+      return rows.map(readable);
     },
 
     /** Newest full-year diluted share count by ticker, as SEC writes it, of companies on NASDAQ or NYSE. */
@@ -236,15 +240,16 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
         .from(universeCompanies)
         .where(and(eq(universeCompanies.provider, provider), eq(universeCompanies.cik, cik)));
-      return row ?? null;
+      return row ? readable(row) : null;
     },
 
     async companies(): Promise<UniverseCompany[]> {
-      return db
+      const rows = await db
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
         .from(universeCompanies)
         .where(eq(universeCompanies.provider, provider))
         .orderBy(asc(universeCompanies.name));
+      return rows.map(readable);
     },
 
     /** When the universe was last refreshed, or null if never. */
