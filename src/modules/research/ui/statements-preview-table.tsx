@@ -13,8 +13,7 @@ const LINES = [
 /** Key figures, one column per period as the annual report prints them, to compare before importing. */
 export function PreviewTable({ rows, unitNote }: { rows: readonly PreviewRow[]; unitNote: string }) {
   return (
-    // w-0 with min-w-full: the table never makes the card around it wider than the screen.
-    <div className="w-0 min-w-full">
+    <div>
       <p className="mb-2 text-sm text-muted">Compare these with the report ({unitNote}).</p>
       <PhoneTable
         label="Key figures to compare with the report"

@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { Fold } from "@/lib/ui/kit";
 import type { Db } from "@/core/db/client";
 import { describeAccuracy, loadRetrospective, metricLabel, millions, signedPercent } from "../services/retrospective";
@@ -10,7 +11,7 @@ import { OutcomeForm, RecordFromStatements, RetrospectiveForm, type Choice } fro
  */
 export async function RetrospectiveSection({ db, userId, securityId, currency, today, decisions }: { db: Db; userId: string; securityId: string; currency: string; today: string; decisions: readonly Choice[] }) {
   const view = await loadRetrospective(db, userId, securityId);
-  const valuations: Choice[] = view.versions.map((v) => ({ id: v.versionId, label: `Valuation v${v.versionNumber} (as of ${v.asOf})` }));
+  const valuations: Choice[] = view.versions.map((v) => ({ id: v.versionId, label: `Valuation v${v.versionNumber} (as of ${fullDate(v.asOf)})` }));
   const decisionLabel = (id: string | null) => decisions.find((d) => d.id === id)?.label;
   const valuationLabel = (id: string | null) => valuations.find((v) => v.id === id)?.label;
 
@@ -55,14 +56,14 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
           return i === 0 ? (
             <div key={v.versionId} className="flex flex-col gap-2">
               <p className="text-sm">
-                Valuation v{v.versionNumber} (as of {v.asOf}), {v.currency}. {summary ?? "No results reported yet for its forecast years."}
+                Valuation v{v.versionNumber} (as of {fullDate(v.asOf)}), {v.currency}. {summary ?? "No results reported yet for its forecast years."}
               </p>
               <Fold summary="Every year of the forecast">{table}</Fold>
             </div>
           ) : (
             <details key={v.versionId} className="text-sm">
               <summary className="cursor-pointer text-muted">
-                Valuation v{v.versionNumber} (as of {v.asOf}){summary ? `: ${summary}` : ""}
+                Valuation v{v.versionNumber} (as of {fullDate(v.asOf)}){summary ? `: ${summary}` : ""}
               </summary>
               <div className="mt-2">{table}</div>
             </details>
@@ -127,7 +128,7 @@ export async function RetrospectiveSection({ db, userId, securityId, currency, t
             {view.retrospectives.map((r) => (
               <li key={r.id} className="flex flex-col gap-1 card p-4">
                 <p className="text-xs text-muted">
-                  {r.writtenOn} · {decisionLabel(r.decisionId) ?? "The company overall"}
+                  {fullDate(r.writtenOn)} · {decisionLabel(r.decisionId) ?? "The company overall"}
                   {valuationLabel(r.valuationVersionId) ? ` · ${valuationLabel(r.valuationVersionId)}` : ""}
                 </p>
                 {r.wentRight && <p className="whitespace-pre-wrap"><span className="font-medium">Went right: </span>{r.wentRight}</p>}

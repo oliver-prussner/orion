@@ -1,25 +1,13 @@
-"use client";
+import { ResultForm } from "@/lib/ui/result-form";
+import { addPromiseAction, resolvePromiseAction } from "./credibility-actions";
 
-import { useActionState } from "react";
-import { addPromiseAction, resolvePromiseAction, type PromiseState } from "./credibility-actions";
-
-const INITIAL: PromiseState = { status: "idle", message: "" };
 const input = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 const label = "flex flex-col gap-1 text-sm";
 
-function Status({ state }: { state: PromiseState }) {
-  return (
-    <p role="status" className={`text-sm ${state.status === "error" ? "text-negative" : "text-muted"}`}>
-      {state.message}
-    </p>
-  );
-}
-
 /** Records a guidance figure or a promised milestone (issue #254). */
 export function AddPromiseForm({ securityId }: { securityId: string }) {
-  const [state, action, pending] = useActionState(addPromiseAction, INITIAL);
   return (
-    <form action={action} aria-label="Record a management promise" className="flex flex-col gap-3">
+    <ResultForm action={addPromiseAction} label="Record a management promise" className="flex flex-col gap-3" button="Record promise">
       <input type="hidden" name="securityId" value={securityId} />
       <div className="flex flex-wrap items-end gap-3">
         <label className={label}>
@@ -52,21 +40,14 @@ export function AddPromiseForm({ securityId }: { securityId: string }) {
           <input name="sourceUrl" type="url" maxLength={1000} placeholder="https://" className={input} />
         </label>
       </div>
-      <div className="flex items-center gap-3">
-        <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm">
-          Record promise
-        </button>
-        <Status state={state} />
-      </div>
-    </form>
+    </ResultForm>
   );
 }
 
 /** Records what happened to one promise; it is fixed afterwards. */
 export function ResolvePromiseForm({ id, statement }: { id: string; statement: string }) {
-  const [state, action, pending] = useActionState(resolvePromiseAction, INITIAL);
   return (
-    <form action={action} aria-label={`Record the outcome of ${statement}`} className="flex flex-wrap items-end gap-2">
+    <ResultForm action={resolvePromiseAction} label={`Record the outcome of ${statement}`} className="flex flex-wrap items-end gap-2" button="Record outcome">
       <input type="hidden" name="id" value={id} />
       <label className={label}>
         Outcome
@@ -88,10 +69,6 @@ export function ResolvePromiseForm({ id, statement }: { id: string; statement: s
         Note (optional)
         <input name="resolutionNote" maxLength={1000} className={input} />
       </label>
-      <button type="submit" disabled={pending} className="rounded border border-border px-3 py-1.5 text-sm">
-        Record outcome
-      </button>
-      <Status state={state} />
-    </form>
+    </ResultForm>
   );
 }

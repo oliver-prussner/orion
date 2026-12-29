@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { ReactNode } from "react";
 import { AnalystFieldsSchema, WORRY_LABELS, type AnalystFields } from "@/core/research/analyst-fields";
 import { Section } from "@/lib/ui/kit";
@@ -56,7 +57,7 @@ export function AnalystSection({ analyst, versionId, calendarTitles }: { analyst
               {a.catalysts.map((c, i) => (
                 <li key={i} className="flex flex-col items-start gap-2 py-3">
                   <p>
-                    <span className="figure font-semibold">{c.date}</span> <span className="text-muted">({c.certainty})</span>
+                    <span className="figure font-semibold">{fullDate(c.date)}</span> <span className="text-muted">({c.certainty})</span>
                     <span className="mt-0.5 block">
                       {c.description}
                       {c.whatToWatch ? <span className="text-muted">. Watch: {c.whatToWatch}</span> : null}

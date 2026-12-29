@@ -38,7 +38,7 @@ import { ClassifiedList } from "./classified-list";
 export function AllocationPage() {
   return (
     <section className="page">
-      <PageTitle title="Allocation" back={{ href: "/portfolio", label: "Portfolio" }}>
+      <PageTitle title="Where your money sits" back={{ href: "/portfolio", label: "Portfolio" }}>
         Where your money sits, and how much rides on one company.
       </PageTitle>
       <Suspense fallback={<PageLoading />}>

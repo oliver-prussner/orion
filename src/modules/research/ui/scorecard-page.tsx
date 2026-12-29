@@ -23,7 +23,7 @@ const NOTE = "text-[0.9375rem] text-muted";
 export function ScorecardPage() {
   return (
     <section className="page">
-      <PageTitle title="Prediction scorecard" back={{ href: "/research", label: "Companies" }}>
+      <PageTitle title="How good are Orion's calls?" back={{ href: "/research", label: "Companies" }}>
         Every valuation predicts something. This is how those predictions turned out. Nothing here can be edited afterwards.
       </PageTitle>
       <div className="mt-6">

@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { Fold } from "@/lib/ui/kit";
 import Link from "next/link";
 import type { Db } from "@/core/db/client";
@@ -6,7 +7,8 @@ import { relationshipsRepository, RELATIONSHIP_WORDING, type LinkEnd, type Relat
 import { EvidenceLabel } from "./evidence-label";
 import { removeRelationshipAction } from "./relationship-actions";
 import { ENTITY_KIND_LABELS } from "./relationship-choices";
-import { AddRelationshipForm, EndRelationshipForm, LinkDraftDecision } from "./relationship-forms";
+import { AddRelationshipForm } from "./add-relationship-form";
+import { EndRelationshipForm, LinkDraftDecision } from "./relationship-forms";
 
 /** Where a link end goes: a security page or an entity page. */
 export function LinkEndLink({ end }: { end: LinkEnd }) {
@@ -42,9 +44,9 @@ export function LinkDetails({ r }: { r: RelationshipView }) {
           )}
         </>
       )}
-      {r.validFrom && `, since ${r.validFrom}`}
-      {r.validTo && `, ended ${r.validTo}`}
-      {`, recorded ${r.recordedAt.toISOString().slice(0, 10)}`}
+      {r.validFrom && `, since ${fullDate(r.validFrom)}`}
+      {r.validTo && `, ended ${fullDate(r.validTo)}`}
+      {`, recorded ${fullDate(r.recordedAt.toISOString().slice(0, 10))}`}
       {r.note && `. ${r.note}`}
     </span>
   );
@@ -156,7 +158,7 @@ export async function RelationshipsSection({ db, userId, securityId, label, toda
                         </a>
                       </>
                     )}
-                    {d.validFrom && `, since ${d.validFrom}`}
+                    {d.validFrom && `, since ${fullDate(d.validFrom)}`}
                     {d.note && `. ${d.note}`}
                   </span>
                 </div>

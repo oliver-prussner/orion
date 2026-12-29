@@ -96,7 +96,7 @@ test("theses proposed through the connector are saved with one button from Resea
   // The card says it is done where it was pressed, then closes to one line.
   await expect(waiting.getByRole("paragraph").filter({ hasText: /Orion now tests news against them\.$/ }).last()).toBeInViewport();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Theses you saved this week" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Reasons you saved this week" })).toBeVisible();
   await expect(waiting.getByRole("article", { name: new RegExp(code) })).toHaveCount(0);
 
   await page.goto(`/research/security/${securityId}?show=notes`);

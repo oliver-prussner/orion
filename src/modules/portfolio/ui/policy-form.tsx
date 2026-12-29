@@ -1,5 +1,5 @@
 import { savePolicyAction } from "./actions";
-import { ResultForm } from "./result-form";
+import { ResultForm } from "@/lib/ui/result-form";
 
 const field = "rounded border border-border bg-transparent px-2 py-1.5 text-sm";
 

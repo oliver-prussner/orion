@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { signedInUser } from "@/core/auth/server";
 import { automationRunDeps, automationsToday, runAutomation } from "@/core/automations";
-import { automationsRepository } from "@/core/db/repositories/automations";
+import { automationsRepository, type AutomationsRepository } from "@/core/db/repositories/automations";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -13,6 +13,7 @@ import { getDb } from "@/core/db/server";
 import { pushAlerts, vapidConfigFromEnv, webPushSender } from "@/core/notifications/push";
 import { AutomationFormError, parseAutomationForm } from "../services/automation-form";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import type { ApprovalResult } from "@/lib/ui/approval";
 
 export interface FormState {
   status: "idle" | "ok" | "error";
@@ -46,7 +47,7 @@ export async function createAutomationAction(_prev: FormState, form: FormData): 
     throw error;
   }
   revalidatePath(PATH);
-  return { status: "ok", message: "Automation added. It runs at the next scheduled time, or press Run now." };
+  return { status: "ok", message: "Now watching. It is checked at the next set time, or press Check now." };
 }
 
 async function withAutomation(form: FormData, fn: (userId: string, id: string) => Promise<void>) {
@@ -80,10 +81,31 @@ export async function runNowAction(form: FormData): Promise<void> {
   });
 }
 
-export async function markAlertReadAction(form: FormData): Promise<void> {
-  await withAutomation(form, async (userId, id) => {
-    await automationsRepository(getDb(), userId).markRead([id]);
+/**
+ * Marks one alert done. The screens are not refreshed here, so the card can show
+ * "Done" with its Undo where it stands; the lists catch up on the next visit.
+ */
+export async function alertDoneAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  return changeAlert(form, async (repo, id) => {
+    await repo.markRead([id]);
+    return { status: "done", message: "" };
   });
+}
+
+/** The Undo beside "Done". */
+export async function alertNotDoneAction(_prev: ApprovalResult, form: FormData): Promise<ApprovalResult> {
+  return changeAlert(form, async (repo, id) => {
+    await repo.markUnread(id);
+    return { status: "done", message: "" };
+  });
+}
+
+async function changeAlert(form: FormData, change: (repo: AutomationsRepository, id: string) => Promise<ApprovalResult>): Promise<ApprovalResult> {
+  const ctx = await requireUserDb();
+  if (!ctx.ok) return { status: "error", message: ctx.message };
+  const id = Id.safeParse(form.get("id"));
+  if (!id.success) return { status: "error", message: "That alert no longer exists." };
+  return change(automationsRepository(ctx.db, ctx.user.id), id.data);
 }
 
 /** Rates an alert for the proof-of-value check (D-033): was it worth reading? */

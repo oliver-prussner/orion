@@ -1,3 +1,4 @@
+import { shortDate } from "@/lib/ui/dates";
 import type { PickSummary } from "@/core/research/opportunity-cards";
 import type { PicksTrackRecordSummary } from "@/core/research/picks";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
@@ -165,16 +166,17 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
 
   const headlines: string[] = [];
   const broken = theses.filter((t) => t.health === "broken");
-  if (broken.length > 0) headlines.push(`${broken.length === 1 ? "A thesis has" : `${broken.length} theses have`} a broken pillar: ${broken.map((t) => t.code).join(", ")}.`);
+  if (broken.length > 0) headlines.push(`A reason for owning has failed: ${broken.map((t) => t.code).join(", ")}.`);
   const material = events.filter((e) => e.material);
-  if (material.length > 0) headlines.push(`${material.length} material ${material.length === 1 ? "event" : "events"} this week, ${material.filter((e) => e.touchesThesis).length} on a company with a thesis.`);
+  const touching = material.filter((e) => e.touchesThesis).length;
+  if (material.length > 0) headlines.push(`${material.length} big news ${material.length === 1 ? "item" : "items"} this week${touching > 0 ? `, ${touching} on a company you have written reasons for` : ""}.`);
   const big = moves.filter((m) => toDecimal(m.changePercent).abs().gte(10));
   if (big.length > 0) headlines.push(`Moved 10% or more: ${big.map((m) => `${m.code} ${toDecimal(m.changePercent).isPositive() && !toDecimal(m.changePercent).isZero() ? "+" : ""}${m.changePercent}%`).join(", ")}.`);
   if (reviewsDue.length > 0) headlines.push(`${reviewsDue.length} research ${reviewsDue.length === 1 ? "review is" : "reviews are"} due.`);
   const reporting = upcoming.filter((u) => u.code !== "Market" && /results|report|10-K|10-Q|Appendix/i.test(u.title));
   if (reporting.length > 0) headlines.push(`Reporting next week: ${[...new Set(reporting.map((u) => u.code))].join(", ")}.`);
   const rba = upcoming.find((u) => u.title.startsWith("RBA"));
-  if (rba) headlines.push(`RBA cash rate decision on ${rba.date}.`);
+  if (rba) headlines.push(`RBA cash rate decision on ${shortDate(rba.date, input.today)}.`);
   const sinceLastLooked = (input.sinceLastLooked ?? [])
     .map((s) => ({
       securityId: s.securityId,
@@ -189,11 +191,11 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   const stress = input.stress ?? null;
   if (stress?.worst && toDecimal(stress.worst.changePercent).lte(-10)) {
     headlines.push(
-      `Hardest stress-test hit: "${stress.worst.name}" would take ${toDecimal(stress.worst.changePercent).abs().toFixed(2)}% off the portfolio${stress.worst.drivers.length > 0 ? `, mostly ${stress.worst.drivers.map((d) => d.code).join(", ")}` : ""}.`,
+      `Worst case tested: "${stress.worst.name}" would take ${toDecimal(stress.worst.changePercent).abs().toFixed(2)}% off the portfolio${stress.worst.drivers.length > 0 ? `, mostly ${stress.worst.drivers.map((d) => d.code).join(", ")}` : ""}.`,
     );
   }
-  if (stress && stress.movesTogether.length > 0) headlines.push(`Holdings moving together, counted as one position against the policy limit: ${stress.movesTogether.map((g) => g.join(" + ")).join("; ")}.`);
-  if (headlines.length === 0) headlines.push("A quiet week: no broken theses, material events, big moves or reviews due.");
+  if (stress && stress.movesTogether.length > 0) headlines.push(`Moving together, so counted as one holding against your limit: ${stress.movesTogether.map((g) => g.join(" + ")).join("; ")}.`);
+  if (headlines.length === 0) headlines.push("A quiet week: no failed reasons, big news, big moves or reviews due.");
 
   const risk = stress ? { currency: stress.baseCurrency, worst: stress.worst, movesTogether: stress.movesTogether } : null;
   return { from, to: input.today, moves, events, theses, reviewsDue, ideas: { open, recent }, upcoming, risk, sinceLastLooked, headlines };

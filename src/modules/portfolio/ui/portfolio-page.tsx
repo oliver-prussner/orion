@@ -229,7 +229,7 @@ async function HealthCheck({ db, userId, today, snapshot }: { db: PortfolioDatab
           />
         )}
       </List>
-      {rules.status === "checked" && rules.suggested && <p className="mt-2 px-1 text-[0.84375rem] text-muted">These are Orion&apos;s suggested limits. Set your own under Your limits.</p>}
+      {rules.status === "checked" && rules.suggested && <p className="mt-2 px-1 text-[0.84375rem] text-muted">These are Orion&apos;s suggested limits. <Link href="/portfolio/policy" className="font-semibold text-foreground underline underline-offset-2">Set your own</Link>.</p>}
     </Section>
   );
 }
@@ -241,7 +241,7 @@ const TOOLS = [
   { href: "/portfolio/fit", title: "What if I buy this?", detail: "Try an amount before you commit" },
   { href: "/portfolio/opportunities", title: "Best use of new money", detail: "What you hold against what you could hold" },
   { href: "/portfolio/stress-test", title: "Stress test", detail: "What a crash, gold or the dollar would do" },
-  { href: "/portfolio/capital-gains", title: "Tax: capital gains", detail: "Gains and losses by financial year" },
+  { href: "/portfolio/capital-gains", title: "Capital gains", detail: "What you made on sales, by tax year" },
   { href: "/portfolio/classifications", title: "Your own groups", detail: "Split holdings your way and set targets" },
 ] as const;
 

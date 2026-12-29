@@ -10,10 +10,10 @@ export function ResearchText({ text }: { text: string }) {
     <>
       {paragraphs.map((p, i) => (
         <p key={i} className="whitespace-pre-wrap">
-          {p.split(/(\[C\d{1,4}\])/).map((piece, j) => {
+          {p.split(/(\[C\d{1,4}\])/).map((piece, j, pieces) => {
             const ref = /^\[(C\d{1,4})\]$/.exec(piece)?.[1];
             return ref ? (
-              <a key={j} href={`#${ref}`} className="align-super text-xs text-accent underline">
+              <a key={j} href={`#${ref}`} className={`align-super text-xs text-accent underline${pieces[j - 1] === "" && j > 1 ? " ml-1" : ""}`}>
                 {ref}
               </a>
             ) : (

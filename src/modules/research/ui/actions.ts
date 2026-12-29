@@ -1,5 +1,6 @@
 "use server";
 
+import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -107,7 +108,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
       const { file, warnings } = checkResearchFile(input.text);
       return {
         status: "checked",
-        message: `The file is valid: research on ${file.security.name} (${file.security.exchange}: ${file.security.code}) as of ${file.asOf}.`,
+        message: `The file is valid: research on ${file.security.name} (${file.security.exchange}: ${file.security.code}) as of ${fullDate(file.asOf)}.`,
         warnings: warnings.map((w) => w.message),
       };
     }

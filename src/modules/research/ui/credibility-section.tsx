@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { Fold } from "@/lib/ui/kit";
 import { credibilityRepository, type ManagementPromise } from "@/core/db/repositories/credibility";
 import type { getDb } from "@/core/db/server";
@@ -39,7 +40,7 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
           {pending.map((p) => (
             <li key={p.id} className="card px-4 py-3 text-sm">
               <p>
-                <span className="font-medium">{p.statement}</span> <span className="text-muted">({p.kind === "guidance" ? "guidance" : "milestone"}, said {p.madeOn}, due {p.dueBy}{compareDates(p.dueBy, today) < 0 ? ", past due" : ""})</span>
+                <span className="font-medium">{p.statement}</span> <span className="text-muted">({p.kind === "guidance" ? "guidance" : "milestone"}, said {fullDate(p.madeOn)}, due {fullDate(p.dueBy)}{compareDates(p.dueBy, today) < 0 ? ", past due" : ""})</span>
               </p>
               <p className="text-muted">
                 Source: {p.sourceUrl ? <a className="underline" href={p.sourceUrl} rel="noreferrer" target="_blank">{p.sourceDescription}</a> : p.sourceDescription}
@@ -72,9 +73,9 @@ export async function CredibilitySection({ db, userId, securityId, today }: { db
             {resolved.map((p) => (
               <tr key={p.id} className="border-t border-border">
                 <td className="py-1 pr-3">{p.statement}</td>
-                <td className="py-1 pr-3">{p.dueBy}</td>
+                <td className="py-1 pr-3">{fullDate(p.dueBy)}</td>
                 <td className="py-1 pr-3">
-                  {OUTCOME_TEXT[p.outcome!]} on {p.resolvedOn}
+                  {OUTCOME_TEXT[p.outcome!]} on {fullDate(p.resolvedOn!)}
                   {p.resolutionNote ? ` (${p.resolutionNote})` : ""}
                 </td>
                 <td className="py-1 pr-3">{p.resolutionSource}</td>

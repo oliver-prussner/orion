@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import { cashFlowReportsRepository } from "@/core/db/repositories/cash-flows";
 import { eventsRepository } from "@/core/db/repositories/events";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -32,7 +33,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
       <p className="text-sm text-muted">For explorers and early-stage companies: enter each quarter&apos;s Appendix 4C or 5B to see how long the cash lasts and what the next raise could cost holders.</p>
       {waiting && (
         <p role="note" className="rounded border border-border px-3 py-2 text-sm">
-          A newer quarterly report arrived on {waiting.occurredOn}:{" "}
+          A newer quarterly report arrived on {fullDate(waiting.occurredOn)}:{" "}
           {waiting.url ? (
             <a href={waiting.url} className="underline" rel="noreferrer" target="_blank">
               {waiting.title}
@@ -46,7 +47,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
       {view && (
         <div className="flex flex-col gap-1 text-sm">
           <p>
-            Quarter ended {view.latest.quarterEnded}: burn {view.latest.currency} {money(view.runway.burn)}, funding {view.latest.currency} {money(view.runway.funding)}, runway{" "}
+            Quarter ended {fullDate(view.latest.quarterEnded)}: burn {view.latest.currency} {money(view.runway.burn)}, funding {view.latest.currency} {money(view.runway.funding)}, runway{" "}
             <span className="font-medium">{quarters(view.runway.quarters)}</span>.
           </p>
           <p>
@@ -82,7 +83,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
           <tbody>
             {reports.map((r) => (
               <tr key={r.id}>
-                <td className="py-1 pr-3">{r.quarterEnded}</td>
+                <td className="py-1 pr-3">{fullDate(r.quarterEnded)}</td>
                 <td className="py-1 pr-3">Appendix {r.form}</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{money(r.cash)}</td>
                 <td className="py-1 pr-3 text-right tabular-nums">{money(r.operating)}</td>
@@ -99,7 +100,7 @@ export async function CashFlowSection({ db, userId, securityId, currency, today 
                 <td className="py-1">
                   <form action={deleteCashFlowReportAction}>
                     <input type="hidden" name="id" value={r.id} />
-                    <button type="submit" className="text-xs underline" aria-label={`Delete the quarter ended ${r.quarterEnded}`}>
+                    <button type="submit" className="text-xs underline" aria-label={`Delete the quarter ended ${fullDate(r.quarterEnded)}`}>
                       Delete
                     </button>
                   </form>

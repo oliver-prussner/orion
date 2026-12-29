@@ -30,7 +30,7 @@ export const MORE: readonly MoreGroup[] = [
     links: [
       { label: "Discover", hint: "Companies Orion has found, and screens you can run", href: "/research/discover" },
       { label: "Compare", hint: "Two or more companies side by side", href: "/comparisons" },
-      { label: "Value a company", hint: "Work out what a share is worth", href: "/valuation" },
+      { label: "What companies are worth", hint: "Your valuations, and a new one", href: "/valuation" },
     ],
   },
   {
@@ -55,12 +55,12 @@ const within = (pathname: string, href: string) => pathname === href || pathname
 /** The place a screen belongs to, or undefined where there is no menu (sign-in). */
 export function activePlace(pathname: string): Place["id"] | undefined {
   if (pathname === "/" || within(pathname, "/digest")) return "today";
+  // Reached from More too, but these screens lead back to Companies.
+  if (within(pathname, "/research")) return "companies";
   if (within(pathname, "/more") || MORE.some((g) => g.links.some((l) => within(pathname, l.href)))) return "more";
   switch (findActiveModule(pathname)?.slug) {
     case "portfolio":
       return "portfolio";
-    case "research":
-      return "companies";
     case "watchlists":
       return "watchlist";
     default:

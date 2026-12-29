@@ -101,6 +101,8 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
+  /* A space as wide as a digit reads as a gap: "1 of 4". */
+  word-spacing: -0.3em;
 }
 
 /*
@@ -248,6 +250,17 @@
   }
 }
 
+/* A group of fields is as wide as the screen, not as wide as its longest answer. */
+main fieldset {
+  min-inline-size: 0;
+}
+main fieldset :is(div, label) {
+  min-width: 0;
+}
+main :is(input, select, textarea) {
+  max-width: 100%;
+}
+
 /*
  * Form fields and bordered buttons, in one place. Unlayered on purpose: it wins
  * over the small sizes older screens ask for. Phones get fields at least 44 px
@@ -257,6 +270,7 @@ main :is(input:not([type="checkbox"], [type="radio"], [type="hidden"], [type="fi
   background-color: var(--card);
   border-color: var(--border-strong);
   border-radius: 0.5rem;
+  padding-inline: 0.75rem;
 }
 main :is(button, a, summary).border {
   background-color: var(--card);
@@ -265,6 +279,22 @@ main :is(button, a, summary).border {
 }
 main :is(input[type="checkbox"], input[type="radio"]) {
   accent-color: var(--accent);
+}
+main input[type="file"] {
+  max-width: 100%;
+  font-size: 0.9375rem;
+  color: var(--muted);
+}
+main input[type="file"]::file-selector-button {
+  min-height: 2.75rem;
+  margin-right: 0.75rem;
+  padding-inline: 1rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 0.5rem;
+  background-color: var(--card);
+  color: var(--foreground);
+  font-weight: 600;
+  cursor: pointer;
 }
 main button:not(:disabled) {
   cursor: pointer;
@@ -376,6 +406,8 @@ input.uppercase::placeholder {
 /* Opens and closes to the height of what is inside it. The child holds the content. */
 .folds {
   display: grid;
+  /* A wide table inside scrolls in its own box; it must not widen the card. */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: 0fr;
   opacity: 0;
   visibility: hidden;
@@ -463,6 +495,8 @@ input.uppercase::placeholder {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.035em;
+  /* A space as wide as a digit reads as a gap: "1 of 4". */
+  word-spacing: -0.3em;
 }
 .phone-table thead th {
   height: 2.5rem;

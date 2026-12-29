@@ -1,5 +1,6 @@
 "use server";
 
+import { fullDate } from "@/lib/ui/dates";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -97,7 +98,7 @@ export async function debateImportAction(_prev: DebateImportState, form: FormDat
     if (form.get("step") !== "import") {
       const { file, warnings } = checkDebateFile(text, view, security);
       const n = file.rounds.length;
-      return { status: "checked", message: `The file is valid: ${n} round${n === 1 ? "" : "s"} on bear case ${file.bearCaseVersion}, as of ${file.asOf}.`, warnings };
+      return { status: "checked", message: `The file is valid: ${n} round${n === 1 ? "" : "s"} on bear case ${file.bearCaseVersion}, as of ${fullDate(file.asOf)}.`, warnings };
     }
     const result = await importDebateFile({ debates: bearCaseDebatesRepository(db, user.id), aiRuns: aiRunsRepository(db, user.id) }, text, view, {
       id: security.id,

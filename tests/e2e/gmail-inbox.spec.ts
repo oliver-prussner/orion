@@ -17,8 +17,9 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
   await expect(page.getByRole("article", { name: new RegExp(name) })).toBeVisible();
 
   // Create a key; the script shown carries it and this site's address.
-  await page.goto("/settings");
+  await page.goto("/settings?show=connections");
   const section = page.getByRole("region", { name: "Contract notes from Gmail" });
+  await section.getByText(/^Connect (another )?Gmail$/).click();
   await section.getByLabel("Key name").fill(`Script ${stamp}`);
   await section.getByRole("button", { name: "Create key and script" }).click();
   const script = await section.getByLabel("Script to paste into Google Apps Script").inputValue();
@@ -46,7 +47,7 @@ test("a contract note sent by the Gmail script waits on Portfolio and imports on
   await expect(page.getByRole("article", { name: new RegExp(name) }).getByRole("table", { name: "Holdings" })).toContainText(code);
 
   // WCAG A/AA (issue #107) on the settings section.
-  await page.goto("/settings");
+  await page.goto("/settings?show=connections");
   const results = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

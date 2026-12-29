@@ -7,13 +7,17 @@ import { PasskeysSection } from "./passkeys-section";
 
 export const metadata: Metadata = { title: settingsModule.label };
 
-export default function Page() {
+export default function Page({ searchParams }: PageProps<"/settings">) {
   return (
-    <>
-      <SettingsPage />
-      <PasskeysSection />
-      <ConnectorSection />
-      <GmailSection />
-    </>
+    <SettingsPage
+      searchParams={searchParams}
+      passkeys={<PasskeysSection />}
+      connections={
+        <>
+          <GmailSection />
+          <ConnectorSection />
+        </>
+      }
+    />
   );
 }

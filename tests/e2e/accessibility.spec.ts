@@ -9,6 +9,9 @@ import { MODULES } from "@/app/_shell/modules";
 const WCAG_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
 
 const PAGES = [...MODULES.map((m) => ({ name: m.label, path: m.href })), { name: "More", path: "/more" }, { name: "Sign in", path: "/login" },
+  ...["watching", "news", "dates"].map((show) => ({ name: `Alerts, ${show}`, path: `/automations?show=${show}` })),
+  ...["connections", "data"].map((show) => ({ name: `Settings, ${show}`, path: `/settings?show=${show}` })),
+  { name: "Activity log", path: "/settings/audit-log" },
   { name: "Offline", path: "/offline.html" },
 ];
 

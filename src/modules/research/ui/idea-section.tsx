@@ -1,3 +1,4 @@
+import { fullDate } from "@/lib/ui/dates";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { signalOutlooksRepository } from "@/core/db/repositories/signal-outlooks";
@@ -35,7 +36,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
         <ol className="mt-2 flex flex-col gap-2 text-sm">
           {history.map((s) => (
             <li key={s.id}>
-              <strong>{IDEA_STAGE_LABELS[s.stage]}</strong> on {s.occurredOn}
+              <strong>{IDEA_STAGE_LABELS[s.stage]}</strong> on {fullDate(s.occurredOn)}
               {s.source ? <span className="text-muted"> (from {s.source})</span> : null}: {s.reason}
             </li>
           ))}
@@ -50,7 +51,7 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
             {signals.map((s) => (
               <li key={s.id}>
                 <strong>{SIGNAL_LABELS[s.kind] ?? s.kind}</strong>
-                {s.direction === "warning" ? " (warning)" : ""}, first available {s.firstAvailableOn}: {s.summary}
+                {s.direction === "warning" ? " (warning)" : ""}, first available {fullDate(s.firstAvailableOn)}: {s.summary}
                 <SignalOutlookDetails outlook={outlookOf.get(s.id) ?? null} lessons={lessons} />
               </li>
             ))}
@@ -64,10 +65,10 @@ export async function IdeaSection({ db, userId, securityId, today }: { db: Datab
         {card ? (
           <>
             <p className="mt-1 text-sm text-muted">
-              Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {card.createdAt.toISOString().slice(0, 10)}: {answeredCount(card.answers)} of{" "}
+              Version {card.versionNumber} by {card.source === "ollie" ? "you" : `signal ${card.source}`} on {fullDate(card.createdAt.toISOString().slice(0, 10))}: {answeredCount(card.answers)} of{" "}
               {IDEA_CARD_FIELDS.length} questions answered
               {judgementAnswers(card.answers).length > 0 ? `, ${judgementAnswers(card.answers).length} resting on judgement rather than a source` : ""}.
-              {card.firstAvailableOn ? ` First available ${card.firstAvailableOn}.` : ""}
+              {card.firstAvailableOn ? ` First available ${fullDate(card.firstAvailableOn)}.` : ""}
             </p>
             <dl className="mt-2 flex flex-col gap-2 text-sm">
               {IDEA_CARD_FIELDS.map((f) => {
