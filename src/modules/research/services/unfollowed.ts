@@ -9,7 +9,7 @@ import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { Decimal, PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { orderByOpportunity } from "./company-overview";
-import { loadProposedScores } from "./proposed-scores";
+import { loadProposedScores } from "@/core/research/proposed-scores";
 
 /** A company Claude has worked on that ollie neither owns nor watches. */
 export interface UnfollowedCompany {

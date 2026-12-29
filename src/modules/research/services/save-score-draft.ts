@@ -4,8 +4,8 @@ import { scoreDraftsRepository, type ScoreDraft } from "@/core/db/repositories/s
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import type { PlainDate } from "@/core/finance";
 import { refreshCompanyScores, refreshOpportunityScore } from "@/core/research/opportunity-refresh";
-import { buildOpportunityScore, loadOpportunityFacts } from "./opportunity-score";
-import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "./quality-score";
+import { buildOpportunityScore, loadOpportunityFacts } from "@/core/research/opportunity-score";
+import { buildQualityScore, QUALITY_TEMPLATES, QualityScoreError, type Judgement, type ManualMetric } from "@/core/research/quality-score";
 
 /**
  * The opportunity verdict reads the quality score, so a new quality score works

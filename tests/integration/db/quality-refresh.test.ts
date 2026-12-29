@@ -9,7 +9,7 @@ import { refreshQualityScore } from "@/core/research/quality-refresh";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { importStatementsFile } from "@/core/statements";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
-import { buildQualityScore } from "@/modules/research/services/quality-score";
+import { buildQualityScore } from "@/core/research/quality-score";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up company, accounts and judgements.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { currency, plainDate, QUALITY_BANK_V1, QUALITY_BIOTECH_V1, QUALITY_EXPLORER_V1, QUALITY_PRODUCER_V1, QUALITY_REIT_V1, QUALITY_STANDARD_V1, toDecimal, type StatementInput } from "@/core/finance";
-import { buildQualityScore, describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, QualityScoreError, suggestQualityTemplate } from "./quality-score";
+import { buildQualityScore, describeTemplate, latestAnnualRevenue, QUALITY_TEMPLATES, QualityScoreError, suggestQualityTemplate } from "@/core/research/quality-score";
 
 const d = toDecimal;
 const today = plainDate("2026-12-19");

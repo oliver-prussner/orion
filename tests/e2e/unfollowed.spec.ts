@@ -54,6 +54,7 @@ test("a company Claude researched that ollie does not watch shows its sector and
 
   await row.click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
+  await expect(page.getByText(`ASX: ${code} · Materials`)).toBeVisible();
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("$17.31");
   await expect(page.getByRole("region", { name: "Is the price right?" })).toContainText("A draft valuation");
   await expect(page.getByRole("region", { name: "In short" })).toContainText("Draft report");
