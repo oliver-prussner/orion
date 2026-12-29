@@ -1,13 +1,15 @@
 import Link from "next/link";
 import { claimHomePath, type WaitingClaimCheck } from "@/core/db/repositories/evidence-checks";
 import { Approval } from "@/lib/ui/approval";
+import { Folded } from "@/lib/ui/folded";
 import { acceptMatchingChecksAction } from "./evidence-actions";
 
 /** Claims Claude read against their sources: one press for those that match, a link for each that does not (D-091). */
 export function ClaimChecksWaiting({ checks, labels }: { checks: readonly WaitingClaimCheck[]; labels: ReadonlyMap<string, string> }) {
   const label = (securityId: string) => labels.get(securityId) ?? "Unknown security";
   const matching = checks.filter((c) => c.verdict === "supported");
-  const others = checks.filter((c) => c.verdict !== "supported");
+  // A source that says otherwise is worse than one without the passage, so it comes first.
+  const others = checks.filter((c) => c.verdict !== "supported").sort((a, b) => Number(b.verdict === "contradicted") - Number(a.verdict === "contradicted"));
   const n = matching.length;
   const versions = [...new Set(matching.map((c) => c.versionId))]
     .map((id) => {
@@ -25,28 +27,36 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
           doneLabel="Accepted"
           doneText={n === 1 ? "Claim marked as checked." : `${n} claims marked as checked.`}
           action={acceptMatchingChecksAction}
-          fields={{ checkId: matching.map((c) => c.checkId) }}
+          fields={{ checkIds: matching.map((c) => c.checkId).join(",") }}
         >
           <p className="text-muted">Claude opened each source and found the passage behind the claim. Open a company to read them.</p>
-          <ul className="w-full divide-y divide-border border-y border-border" aria-label="Claims that match">
-            {versions.map((v) => (
-              <li key={v.id}>
-                <Link href={v.href} className="flex min-h-11 items-center justify-between gap-3">
-                  <span className="font-semibold">{v.label}</span>
-                  <span className="text-muted">
-                    {v.count} {v.count === 1 ? "claim" : "claims"}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <div className="w-full">
+            <Folded
+              label="Claims that match"
+              shown={5}
+              inCard
+              items={versions.map((v) => (
+                <li key={v.id}>
+                  <Link href={v.href} className="flex min-h-11 items-center justify-between gap-3">
+                    <span className="font-semibold">{v.label}</span>
+                    <span className="text-muted">
+                      {v.count} {v.count === 1 ? "claim" : "claims"}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            />
+          </div>
         </Approval>
       )}
       {others.length > 0 && (
         <div className="card flex flex-col gap-2 p-4 text-[0.9375rem]">
           <p className="font-semibold">{others.length === 1 ? "One claim does not match its source" : `${others.length} claims do not match their sources`}</p>
-          <ul className="divide-y divide-border border-y border-border" aria-label="Claims that do not match">
-            {others.map((c) => (
+          <Folded
+            label="Claims that do not match"
+            shown={5}
+              inCard
+            items={others.map((c) => (
               <li key={c.checkId}>
                 <Link href={`${claimHomePath(c)}#${c.ref}`} className="flex min-h-11 flex-col justify-center py-2">
                   <span className="font-semibold">
@@ -56,7 +66,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
                 </Link>
               </li>
             ))}
-          </ul>
+          />
         </div>
       )}
     </div>

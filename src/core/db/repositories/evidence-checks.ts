@@ -86,6 +86,25 @@ const FOUND: Record<ClaimCheckVerdict, string> = {
   not_found: "not found in the source",
 };
 
+/** Rows written at once: Postgres takes at most 65,535 values in one statement. */
+const ROWS_PER_INSERT = 500;
+
+function chunks<T>(rows: readonly T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(rows.length / size) }, (_, i) => rows.slice(i * size, (i + 1) * size));
+}
+
+interface VersionInUse {
+  readonly versionId: string;
+  readonly versionNumber: number;
+  readonly status: string;
+  readonly securityId: string;
+}
+
+/** Whether a newer version stands in this one's place: any newer one for a draft, a published one for a published one. */
+function isReplaced(v: VersionInUse, all: readonly VersionInUse[]): boolean {
+  return all.some((w) => w.securityId === v.securityId && w.versionNumber > v.versionNumber && (w.status === "published" || v.status === "draft"));
+}
+
 /** Latest row per key, from rows sorted newest first. */
 function latestBy<T>(rows: readonly T[], key: (row: T) => string): Map<string, T> {
   const out = new Map<string, T>();
@@ -113,13 +132,15 @@ export function evidenceChecksRepository(db: Database, userId: string) {
         row,
         review: { id: randomUUID(), userId, claimId: row.claimId, verdict: REVIEW_FOR_CHECK[row.verdict], note: `${row.checkedBy}: ${FOUND[row.verdict]} (read ${row.sourceReadOn}).`.slice(0, 1000), reviewedAt: at },
       }));
-      await tx.insert(claimReviews).values(entries.map((e) => e.review));
-      await tx.insert(auditLog).values(
-        entries.flatMap(({ row, review }) => [
-          { userId, actor: "user" as const, action: "update" as const, entityType: "claim_checks", entityId: row.id, before: { status: "pending" }, after: { status: "accepted", claimReviewId: review.id } },
-          { userId, actor: "user" as const, action: "create" as const, entityType: "claim_reviews", entityId: review.id, after: { claimId: row.claimId, verdict: review.verdict, note: review.note } },
-        ]),
-      );
+      for (const part of chunks(entries, ROWS_PER_INSERT)) {
+        await tx.insert(claimReviews).values(part.map((e) => e.review));
+        await tx.insert(auditLog).values(
+          part.flatMap(({ row, review }) => [
+            { userId, actor: "user" as const, action: "update" as const, entityType: "claim_checks", entityId: row.id, before: { status: "pending" }, after: { status: "accepted", claimReviewId: review.id } },
+            { userId, actor: "user" as const, action: "create" as const, entityType: "claim_reviews", entityId: review.id, after: { claimId: row.claimId, verdict: review.verdict, note: review.note } },
+          ]),
+        );
+      }
       return rows.length;
     });
   }
@@ -219,13 +240,14 @@ export function evidenceChecksRepository(db: Database, userId: string) {
     /**
      * Every claim whose newest check waits for ollie, once each, with the newest
      * research version or the bear case that makes it. A claim ollie marked outdated or
-     * conflicting is left out: their word stands until they change it there.
+     * conflicting is left out: their word stands until they change it there. So is a claim made only in a
+     * version that a newer one has replaced: nothing rests on it any more.
      */
     async waitingClaimChecks(): Promise<WaitingClaimCheck[]> {
       const waiting = await db.select({ claimId: claimChecks.claimId }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.status, "pending")));
       const ids = [...new Set(waiting.map((w) => w.claimId))];
       if (ids.length === 0) return [];
-      const [latest, reviews, inResearch, inBearCases] = await Promise.all([
+      const [latest, reviews, inResearch, inBearCases, versions, cases] = await Promise.all([
         repo.latestClaimChecks(ids),
         repo.latestClaimReviews(ids),
         db
@@ -244,9 +266,17 @@ export function evidenceChecksRepository(db: Database, userId: string) {
           .innerJoin(bearCases, eq(bearCases.id, bearCaseClaimLinks.bearCaseId))
           .where(and(eq(bearCaseClaimLinks.userId, userId), inArray(bearCaseClaimLinks.claimId, ids)))
           .orderBy(desc(bearCases.versionNumber), bearCaseClaimLinks.ref),
+        db
+          .select({ versionId: researchVersions.id, versionNumber: researchVersions.versionNumber, status: researchVersions.status, securityId: researchReports.securityId })
+          .from(researchVersions)
+          .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
+          .where(eq(researchVersions.userId, userId)),
+        db.select({ versionId: bearCases.id, versionNumber: bearCases.versionNumber, status: bearCases.status, securityId: bearCases.securityId }).from(bearCases).where(eq(bearCases.userId, userId)),
       ]);
+      const replaced = new Set([versions, cases].flatMap((all) => all.filter((v) => isReplaced(v, all)).map((v) => v.versionId)));
       const places = [...inResearch.map((p) => ({ ...p, kind: "research" as const })), ...inBearCases.map((p) => ({ ...p, kind: "bear_case" as const }))];
       return [...latestBy(places, (p) => p.claimId).values()].flatMap(({ claimId, ...place }) => {
+        if (replaced.has(place.versionId)) return [];
         const check = latest.get(claimId);
         const verdict = reviews.get(claimId)?.verdict;
         if (check?.status !== "pending" || (verdict && verdict !== "checked")) return [];
@@ -288,8 +318,7 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       const inUse = (kind: ClaimHome, all: typeof versions, open: readonly { versionId: string }[]): UncheckedClaims[] =>
         all.flatMap((v) => {
           const n = open.filter((o) => o.versionId === v.versionId).length;
-          const replaced = all.some((w) => w.securityId === v.securityId && w.versionNumber > v.versionNumber && (w.status === "published" || v.status === "draft"));
-          return n === 0 || replaced ? [] : [{ ...v, kind, unchecked: n }];
+          return n === 0 || isReplaced(v, all) ? [] : [{ ...v, kind, unchecked: n }];
         });
       return [...inUse("research", versions, inResearch), ...inUse("bear_case", cases, inBearCases)];
     },

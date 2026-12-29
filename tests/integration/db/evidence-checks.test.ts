@@ -181,4 +181,32 @@ describe("accepting every check that matches (D-091)", () => {
     const audit = await client.query<{ n: number }>("select count(*)::int as n from audit_log where entity_id = $1 or entity_id = $2", [saved.find((c) => c.claimId === match.id)!.id, reviews.get(match.id)!.id]);
     expect(audit.rows[0]?.n).toBe(3);
   });
+
+  it("accepts more than a thousand at once, and drops claims of a version that a newer one replaced", async () => {
+    const deps = { research: researchRepository(db, BOB), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, BOB) };
+    const { version: old } = await importResearchFile(deps, BOB, JSON.stringify(exampleResearchFile()), "one.json");
+    const repo = evidenceChecksRepository(db, BOB);
+    // 1,200 more claims in the first section, each with a check that found it.
+    await client.query("insert into claims (user_id, text, category) select $1, 'Made-up claim ' || n, 'analytical_inference' from generate_series(1, 1200) n", [BOB]);
+    await client.query(
+      `insert into claim_links (user_id, claim_id, research_section_id, ref)
+       select $1, id, (select id from research_sections where version_id = $2 limit 1), 'C' || (1000 + substring(text from '[0-9]+$')::int) from claims where user_id = $1 and text like 'Made-up claim %'`,
+      [BOB, old.id],
+    );
+    await client.query(
+      "insert into claim_checks (user_id, claim_id, verdict, excerpt, source_read_on, checked_by) select $1, id, 'supported', 'Made-up passage', '2026-12-28', 'Claude' from claims where user_id = $1 and text like 'Made-up claim %'",
+      [BOB],
+    );
+    const shown = (await repo.waitingClaimChecks()).map((c) => c.checkId);
+    expect(shown).toHaveLength(1200);
+
+    const { version: newer } = await importResearchFile(deps, BOB, JSON.stringify({ ...exampleResearchFile(), summary: "A made-up update." }), "two.json");
+    expect(newer.versionNumber).toBe(old.versionNumber + 1);
+    expect(await repo.waitingClaimChecks()).toEqual([]);
+    expect(await repo.acceptSupportedChecks(shown)).toBe(0);
+
+    await deps.research.deleteDraft(newer.id);
+    expect(await repo.acceptSupportedChecks(shown)).toBe(1200);
+    expect(await repo.waitingClaimChecks()).toEqual([]);
+  });
 });

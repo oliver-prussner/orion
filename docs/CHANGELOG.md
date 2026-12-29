@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 On "Waiting for you", long lists of checked claims show five rows and fold the rest, and claims whose source says otherwise come first. "Accept all" takes more than 1,000 claims, and claims made only in a report or bear case that a newer one replaced no longer wait.
+- 2026-12-29 Accepting a newer report no longer starts from an empty box: "What changed" is filled in with the report's own words when its summary says what it replaces, and can be edited (`proposedChange`).
 - 2026-12-29 "Waiting for you" loads about 30% faster with a slow database: the new companies' cases are read beside the rest, and only a report's summary is read instead of the whole report (`loadCases`, `versionSummary`).
 - 2026-12-29 Shares that came only from a takeover or demerger now count in returns, in "This week" on Today, in the daily portfolio summary and in the check for missing dividends. Their prices were never read there, so Performance said prices were missing and named the company "?" (`eventSecurityIds`).
 - 2026-12-29 A company the price source has no prices for no longer takes one of the 18 calls every morning: it waits its turn from the day it was last asked about (D-117).

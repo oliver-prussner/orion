@@ -22,6 +22,7 @@ import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, typ
 import { deleteDraftAction } from "./actions";
 import { checkSourcesAction } from "./evidence-actions";
 import { Facts, fullDate, Jumps, PartsBar, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
+import { proposedChange } from "../services/proposed-change";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
 import { AnalystSection } from "./analyst-section";
@@ -284,7 +285,7 @@ function VersionView({
 
       {isDraft && (
         <WaitingCard id="review" title="Accept this report">
-          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
+          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} proposedChange={hasPublished ? proposedChange(version.summary) : null} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />
             <button type="submit" className="min-h-11 text-sm text-muted underline hover:text-negative">

@@ -165,7 +165,7 @@ function Work({ work: { securityId, report, valuation, bearCase }, code, name, p
   const parts = [first && "report", valuation && "valuation", bearCase && "case against it"].filter((p) => p !== null);
   const newer = update && (
     <Link href={`/research/${update.versionId}`} className={`${LINK} font-semibold`}>
-      Read the newer report and say what changed
+      Read and accept the newer report
     </Link>
   );
   if (parts.length === 0) {
