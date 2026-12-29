@@ -83,7 +83,10 @@ function withoutOwnName(title: string, securities: Repeatable["securities"]): st
   const colon = title.indexOf(":");
   const prefix = colon > 0 ? normaliseCompanyName(title.slice(0, colon)) : "";
   const own = prefix !== "" && securities.some((s) => normaliseCompanyName(s.name) === prefix || s.ticker.toLowerCase() === prefix);
-  return (own && title.slice(colon + 1).trim()) || title;
+  const headline = (own && title.slice(colon + 1).trim()) || title;
+  // ASX forms end with the code: "Proposed issue of securities - CMM".
+  const code = / - ([A-Z0-9]{3,6})$/.exec(headline)?.[1];
+  return code && securities.some((s) => s.ticker === code) ? headline.slice(0, -(code.length + 3)).trim() : headline;
 }
 
 /** "US$3,915,375" is "US$3.9 million": how much an insider sold matters to the nearest hundred thousand. */

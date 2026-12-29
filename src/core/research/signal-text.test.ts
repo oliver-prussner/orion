@@ -7,7 +7,7 @@ describe("readableSignal", () => {
       readableSignal(
         "Ranked 4 of 2454 US companies on Orion's discovery pre-screen: 100.0/100 (confidence A, 6 of 6 factors measured) from CY2025 SEC figures. Operating margin 48.2%; Debt to equity 0.00x. Strongest: balance_sheet; weakest: cash. No price or valuation is checked yet.",
       ),
-    ).toBe("Ranked 4 of 2,454 US companies on its 2025 accounts, scoring 100 out of 100. Operating margin 48.2%; Debt to equity 0.00x. Strongest on balance sheet, weakest on cash generation. No price or valuation is checked yet.");
+    ).toBe("Ranked 4 of 2,454 US companies on its 2025 accounts, scoring 100 out of 100. Operating margin 48.2%; Little or no debt. Strongest on balance sheet, weakest on cash generation. No price or valuation is checked yet.");
   });
 
   it("says so when some figures were missing", () => {
@@ -26,6 +26,8 @@ describe("readableSignal", () => {
       'The 10-Q filed 2026-12-09 newly says "material weakness", and uses 54.13 cautious words per 10,000, against 39.97 a year earlier.',
       'The quarterly report (10-Q) filed 2026-12-09 newly says "material weakness", and uses 54 cautious words in every 10,000, against 40 a year earlier.',
     ],
+    ["Free cash flow / net income 128.6%; Revenue growth, latest year 115.1%; Debt to equity 0.31x.", "Free cash flow 128.6% of profit; Sales grew 115.1% in the latest year; Debt 0.31 times equity."],
+    ["Revenue growth, latest year -4.2%", "Sales fell 4.2% in the latest year"],
     ['Announced a class action ("Example Limited: Class Action")', 'Announced a class action ("Example Limited: Class Action")'],
   ])("puts %s in the screens' words", (stored, shown) => expect(readableSignal(stored)).toBe(shown));
 });

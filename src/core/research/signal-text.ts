@@ -18,6 +18,10 @@ export function readableSignal(summary: string): string {
       (_, rank: string, of: string, score: string, measured: string, factors: string, year: string) =>
         `Ranked ${grouped(rank)} of ${grouped(of)} US companies on its ${year} accounts, scoring ${score.replace(/\.0$/, "")} out of 100${measured === factors ? "" : ` with ${measured} of ${factors} figures known`}.`,
     )
+    .replace(/\bFree cash flow \/ net income (\d[\d,]*\.\d)%/, (_, share: string) => `Free cash flow ${share}% of profit`)
+    .replace(/\bRevenue growth, latest year (-?)(\d[\d,]*\.\d)%/, (_, sign: string, growth: string) => `Sales ${sign ? "fell" : "grew"} ${growth}% in the latest year`)
+    .replace(/\bDebt to equity 0\.00x/, "Little or no debt")
+    .replace(/\bDebt to equity (\d+\.\d+)x/, "Debt $1 times equity")
     .replace(/Strongest: (\w+); weakest: (\w+)\./, (_, best: string, worst: string) => `Strongest on ${pillar(best)}, weakest on ${pillar(worst)}.`)
     .replace(/ \("(NT 10-[KQ]|NT 20-F)[^"]*"\)/, " (form $1)")
     .replace(/^NT (10-[KQ]|20-F): late filing notice: the \1 will be late \(([^)]*)\)/, (_, form: string, when: string) => `Its ${REPORTS[form]} will be late (NT ${form}). Announced ${when.replace(", released ", ", ")}`)

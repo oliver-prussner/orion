@@ -46,6 +46,7 @@ describe("readableTitle", () => {
     expect(filed("SC 13D", "Example Fund holds 6.1% and may seek a say in the company")).toBe("Example Fund holds 6.1% and may seek a say in the company (SC 13D)");
     const own = { title: "Made-up Mining Limited: Class Action", details: {}, securities: [sec] };
     expect(readableTitle(own)).toBe("Class Action");
+    expect(readableTitle({ ...own, title: `Proposed issue of securities - ${sec.ticker}` })).toBe("Proposed issue of securities");
     expect(readableTitle({ ...own, securities: [sec, { ...sec, id: "s2", name: "OTHER LTD", ticker: "OTH" }] })).toBe(own.title);
     expect(readableTitle({ ...own, title: "Update: Class Action" })).toBe("Update: Class Action");
   });
