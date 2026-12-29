@@ -26,7 +26,6 @@ function latestRun<S extends FoundSignal>(signals: readonly S[], prefix: string)
 
 /**
  * Discovery candidates: the latest US pre-screen in rank order, the latest
- * search for smaller companies that look cheap and improving, the latest
  * inflection screen (companies turning up), then the ASX follow-ups of the
  * last 90 days, newest first.
  */
@@ -34,7 +33,7 @@ export function foundByOrion<S extends FoundSignal>(signals: readonly S[], now: 
   const prescreens = signals.filter((s) => s.kind === "discovery_prescreen");
   const since = now.getTime() - ASX_FOUND_DAYS * 24 * 3600 * 1000;
   const asx = prescreens.filter((s) => s.reference.startsWith("prescreen-asx:") && s.createdAt.getTime() >= since).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  return [...latestRun(prescreens, "prescreen:"), ...latestRun(signals.filter((s) => s.kind === "discovery_mispriced"), "mispriced:"), ...latestRun(signals.filter((s) => s.kind === "discovery_inflection"), "inflection:"), ...asx];
+  return [...latestRun(prescreens, "prescreen:"), ...latestRun(signals.filter((s) => s.kind === "discovery_inflection"), "inflection:"), ...asx];
 }
 
 /** Drafts already waiting for ollie on one company. */
