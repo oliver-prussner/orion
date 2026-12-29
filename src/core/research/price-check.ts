@@ -90,6 +90,10 @@ export function priceCheckLine(check: PriceCheck | undefined): string {
       ? "it spent more cash than it made"
       : `it made ${check.cashYield.times(100).toFixed(1)}% of its price in spare cash`
     : "its spare cash is not known";
-  const profit = check.pe ? `Priced at ${check.pe.toFixed(check.pe.lessThan(10) ? 1 : 0)} times its ${check.fiscalPeriod} profit` : check.lossMaking ? `Made a loss in ${check.fiscalPeriod}` : `Its ${check.fiscalPeriod} profit is not known`;
+  const times = (pe: Decimal) => pe.toFixed(pe.lessThan(10) ? 1 : 0);
+  // Said only when leaving the gains out changes the figure ollie would read.
+  const reported = check.reportedPe === undefined ? null : check.reportedPe && check.pe && times(check.reportedPe) === times(check.pe) ? null : check.reportedPe ? `${times(check.reportedPe)} times with gains and losses on investments counted` : "a loss with gains and losses on investments counted";
+  const aside = reported ? ` (${reported})` : "";
+  const profit = check.pe ? `Priced at ${times(check.pe)} times its ${check.fiscalPeriod} profit${aside}` : check.lossMaking ? `Made a loss in ${check.fiscalPeriod}${aside}` : `Its ${check.fiscalPeriod} profit is not known`;
   return `${profit}, and ${cash}.`;
 }

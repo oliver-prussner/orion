@@ -31,6 +31,14 @@ describe("priceMultiples", () => {
     expect(m.pe?.toFixed(0)).toBe("20");
   });
 
+  it("prices what the business earned, not gains on investments, and keeps the reported figure beside it", () => {
+    // Gains 80m before tax at 25% (40m / 160m): business profit = 120m - 80m x 0.75 = 60m. 2,000m / 60m = 33.33; reported 2,000m / 120m = 16.67.
+    const m = priceMultiples(at("40"), period({ net_income: toDecimal(120_000_000), pretax_income: toDecimal(160_000_000), income_tax: toDecimal(40_000_000), investment_gains: toDecimal(80_000_000) }));
+    if ("missing" in m) throw new Error(m.missing);
+    expect([m.pe?.toFixed(2), m.reportedPe?.toFixed(2)]).toEqual(["33.33", "16.67"]);
+    expect(priceMultiples(at("40"), period())).not.toHaveProperty("reportedPe");
+  });
+
   it("turns the price into the currency of the accounts first", () => {
     // A$64 at 0.625 = US$40, so the same 2,000m, 20 times and 6% as above.
     const m = priceMultiples(at("64", "AUD"), period(), toDecimal("0.625"));
