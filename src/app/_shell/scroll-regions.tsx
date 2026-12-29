@@ -41,10 +41,24 @@ export function ScrollRegions() {
   useEffect(() => {
     const main = document.querySelector("main");
     if (!main) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // On the next frame, so a table is a keyboard stop as soon as it shows; then at most every 100 ms.
+    let frame = 0;
+    let rest: ReturnType<typeof setTimeout> | undefined;
+    let again = false;
     const schedule = () => {
-      clearTimeout(timer);
-      timer = setTimeout(run, 100);
+      if (frame || rest) {
+        again = true;
+        return;
+      }
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        again = false;
+        run();
+        rest = setTimeout(() => {
+          rest = undefined;
+          if (again) schedule();
+        }, 100);
+      });
     };
     // Fires when a box changes size, for example when a closed section opens.
     const sizes = new ResizeObserver(schedule);
@@ -56,7 +70,8 @@ export function ScrollRegions() {
     content.observe(main, { childList: true, subtree: true, characterData: true });
     schedule();
     return () => {
-      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      clearTimeout(rest);
       sizes.disconnect();
       content.disconnect();
     };
