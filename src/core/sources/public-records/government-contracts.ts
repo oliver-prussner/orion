@@ -114,7 +114,12 @@ export function parseAustender(raw: string): ContractsPage {
 
 export async function fetchAustender(url: string, fetchImpl: FetchLike = fetch): Promise<ContractsPage> {
   if (!url.startsWith(AUSTENDER_HOST)) throw new ProviderError(AUSTENDER_PROVIDER_ID, "unsupported", "not an AusTender address");
-  const { body } = await fetchProviderText(AUSTENDER_PROVIDER_ID, url, "contracts published", { fetchImpl, headers: HEADERS });
+  // Days without a contract, such as public holidays, are answered with an error (seen 2026-12-29); they are an empty page.
+  const emptyAware: FetchLike = async (input, init) => {
+    const response = await fetchImpl(input, init);
+    return response.status === 400 && /no records found/i.test(await response.clone().text()) ? new Response('{"releases":[]}') : response;
+  };
+  const { body } = await fetchProviderText(AUSTENDER_PROVIDER_ID, url, "contracts published", { fetchImpl: emptyAware, headers: HEADERS });
   return parseAustender(body);
 }
 

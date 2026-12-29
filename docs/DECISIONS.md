@@ -855,3 +855,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read dividends for every company with a signal (more calls than the free plan leaves).
 - **Trade-offs:** The same pick's figures can move a little once its dividends have been read.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-120 and D-121).
+
+## D-123 A source that keeps failing is reported even when its job finishes
+- **Decision:** Job health also reads what each step of a job answered. A source that has failed every time since it last worked, at least twice and over 20 hours or more, is listed under "Needs fixing" on Settings and in the late-data line on Today, once per source, with the reason. Per-company steps count as one source that is down only when every company fails.
+- **Why:** The ABS stopped answering on 23 December 2026 and nobody was told for six days, because each hourly job caught the error, noted it and counted as working.
+  The daily scan of US insider buying had the same fault: without a list of tickers it found zero filings and looked like a quiet day, so it now says it had nothing to match against.
+- **Alternatives:** Make the job fail when one source does (its other sources would be read again on every retry).
+- **Trade-offs:** The history covers 14 days, so a longer outage shows the start of that window as its first day.
+- **Date:** 2026-12-29. **Status:** Decided.

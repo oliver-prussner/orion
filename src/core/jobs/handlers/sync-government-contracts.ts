@@ -23,6 +23,8 @@ import { PermanentJobError, type JobHandler } from "../runner";
 export const SYNC_GOVERNMENT_CONTRACTS_JOB = "sync-government-contracts";
 /** Days read each run, so a missed day or a late entry is picked up. */
 export const AUSTENDER_DAYS = 3;
+/** After an outage the days nothing could be read are read again, up to this many. */
+export const AUSTENDER_CATCH_UP_DAYS = 14;
 export const USASPENDING_DAYS = 10;
 /** Pages of 100 read per run. AusTender gives every contract whatever its size, more than 500 in three days, so it needs more. */
 export const AUSTENDER_PAGES = 30;
@@ -94,7 +96,7 @@ export function contractEvent({ contract: c, securityId, revenue }: Found): Prov
   };
 }
 
-type SourceResult = { status: "read"; contracts: number; matched: number; noted: number; signals: number; complete: boolean } | { status: "failed"; reason: string };
+type SourceResult = { status: "read"; contracts: number; matched: number; noted: number; signals: number; complete: boolean } | { status: "failed"; reason: string; detail?: string };
 
 /**
  * Daily job: new Australian and US federal government contracts of listed
@@ -113,6 +115,8 @@ export function syncGovernmentContractsHandler(deps: {
   universe: Pick<UniverseRepository, "companies" | "latestRevenue">;
   statements: Pick<FinancialStatementsRepository, "listForSecurity">;
   events: Pick<SharedEventsRepository, "record">;
+  /** When AusTender first failed since it last answered; null when it answered last time. */
+  austenderDownSince?: () => Promise<Date | null>;
   users: () => Promise<string[]>;
   ideasFor: (userId: string) => Pick<IdeasRepository, "recordSignal">;
   now?: () => Date;
@@ -143,13 +147,16 @@ export function syncGovernmentContractsHandler(deps: {
           return await read();
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
-          return { status: "failed", reason: error.kind };
+          return { status: "failed", reason: error.kind, detail: error.message };
         }
       });
 
     const australia = await attempt(AUSTENDER_PROVIDER_ID, async () => {
       const contracts: GovernmentContract[] = [];
-      let url: string | null = austenderUrl(new Date(now.getTime() - AUSTENDER_DAYS * 86_400_000), now);
+      const down = (await deps.austenderDownSince?.()) ?? null;
+      const daysBack = (days: number, from = now) => from.getTime() - days * 86_400_000;
+      const since = Math.max(Math.min(daysBack(AUSTENDER_DAYS), down ? daysBack(AUSTENDER_DAYS, down) : Infinity), daysBack(AUSTENDER_CATCH_UP_DAYS));
+      let url: string | null = austenderUrl(new Date(since), now);
       for (let page = 0; url && page < AUSTENDER_PAGES; page++) {
         const r: ContractsPage = await deps.austender(url);
         contracts.push(...r.contracts);
@@ -168,6 +175,8 @@ export function syncGovernmentContractsHandler(deps: {
     });
 
     const us = await attempt(USASPENDING_PROVIDER_ID, async () => {
+      const companies = new Map((await deps.universe.companies()).flatMap((c) => (universeListing(c) ? [[c.cik, c] as const] : [])));
+      if (companies.size === 0) return { status: "failed", reason: "no_companies" };
       const contracts: GovernmentContract[] = [];
       let more = true;
       for (let page = 1; more && page <= USASPENDING_PAGES; page++) {
@@ -175,7 +184,6 @@ export function syncGovernmentContractsHandler(deps: {
         contracts.push(...r.contracts);
         more = r.hasMore;
       }
-      const companies = new Map((await deps.universe.companies()).map((c) => [c.cik, c]));
       const matcher = companyMatcher(
         [...companies.values()].flatMap((c) => {
           const listing = universeListing(c);

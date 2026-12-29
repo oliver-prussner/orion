@@ -10,6 +10,7 @@ import { compressOldProviderResponses, providerResponsesRepository } from "@/cor
 import type * as schema from "@/core/db/schema";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
+import { dataStatusRepository } from "@/core/db/repositories/data-status";
 import { eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { storeSkippedYears } from "@/core/db/repositories/company-statements";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
@@ -47,8 +48,9 @@ import { SYNC_ASX_ANNOUNCEMENTS_JOB, syncAsxAnnouncementsHandler } from "./handl
 import { creditCheck, creditsRemaining, fetchFinancials, filingMarkdown, FINANCIAL_FILINGS_PROVIDER_ID, listFilings, parseFinancials, resolveCompany, SIGNAL_CANDIDATE_CODES } from "@/core/sources/financial-filings";
 import { PRESCREEN_ASX_JOB, prescreenAsxHandler } from "./handlers/prescreen-asx";
 import { READ_ASX_NOTICES_JOB, readAsxNoticesHandler } from "./handlers/read-asx-notices";
+import { HISTORY_DAYS } from "./health";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
-import { fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
+import { AUSTENDER_PROVIDER_ID, fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
 import { SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
 import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handlers/compare-filing-wording";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
@@ -190,6 +192,10 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_GOVERNMENT_CONTRACTS_JOB]: syncGovernmentContractsHandler({
       austender: (url) => fetchAustender(url),
       usaspending: (q) => fetchUsaspending(q),
+      austenderDownSince: async () => {
+        const failing = await dataStatusRepository(db).failingParts(new Date(Date.now() - HISTORY_DAYS * 86_400_000));
+        return failing.find((f) => f.type === SYNC_GOVERNMENT_CONTRACTS_JOB && f.part === AUSTENDER_PROVIDER_ID)?.firstFailureAt ?? null;
+      },
       securities: securityMasterRepository(db),
       universe: universeRepository(db),
       statements: financialStatementsRepository(db),

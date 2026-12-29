@@ -47,6 +47,39 @@ export interface SourceFreshness {
   needed?: boolean;
 }
 
+/** A source inside a job that keeps failing while the job itself finishes (D-123). */
+export interface FailingSource {
+  type: string;
+  part: string;
+  failures: number;
+  firstFailureAt: Date;
+  lastFailureAt: Date;
+  reason: string | null;
+}
+
+/** A source must fail at least twice, this many hours apart, before it is flagged: one bad hour is normal. */
+export const SOURCE_FAILING_HOURS = 20;
+
+/** Sources with a stable step name, in plain words. A series of one source ("abs:cpi") uses the part before the colon. */
+const SOURCE_NAMES: Record<string, string> = {
+  "sync-macro-releases/abs": "Australian inflation, jobs, growth and wage figures (ABS)",
+  "sync-macro-releases/cash-rate": "The cash rate (RBA)",
+  "sync-government-contracts/austender": "Australian government contracts (AusTender)",
+  "sync-government-contracts/usaspending": "US government contracts (USAspending)",
+  "scan-insider-buying/whole-job": "Insider buying across US companies (SEC)",
+  "sync-short-positions/whole-job": "Short positions (ASIC)",
+  "sync-asx-announcements/whole-job": "ASX announcements (FinancialFilings)",
+};
+
+const REASONS: Record<string, string> = {
+  unavailable: "it is not answering",
+  rate_limited: "its limit on requests was reached",
+  unauthorised: "it refuses access",
+  invalid_response: "its answers no longer have the expected layout",
+  not_found: "its page is gone",
+  no_companies: "Orion has no list of US company tickers to match it to",
+};
+
 export type JobState = "ok" | "failing" | "overdue" | "never-succeeded" | "never-run" | "waiting";
 
 export interface JobHealthRow {
@@ -61,7 +94,7 @@ export interface JobHealthRow {
 }
 
 export interface HealthProblem {
-  kind: "job-failing" | "job-overdue" | "job-never-succeeded" | "job-never-run" | "source-stale" | "source-empty";
+  kind: "job-failing" | "job-overdue" | "job-never-succeeded" | "job-never-run" | "source-failing" | "source-stale" | "source-empty";
   /** The job type or the source name. */
   subject: string;
   /** Plain-language description for the dashboard and the digest. */
@@ -81,6 +114,8 @@ export interface JobHealthInput {
   /** Last success and failure per type over all history. */
   outcomes: readonly JobOutcomeTimes[];
   sources: readonly SourceFreshness[];
+  /** Sources inside jobs that have failed every time since they last worked. */
+  failing?: readonly FailingSource[];
   now: Date;
 }
 
@@ -143,6 +178,27 @@ function jobProblem(row: JobHealthRow, today: PlainDate): HealthProblem | null {
   }
 }
 
+/** One problem per source: the four ABS series that fail together are one fault. */
+function sourceProblems(failing: readonly FailingSource[], today: PlainDate): HealthProblem[] {
+  const bySource = new Map<string, FailingSource[]>();
+  for (const f of failing) {
+    if (f.failures < FAILURES_IN_A_ROW || f.lastFailureAt.getTime() - f.firstFailureAt.getTime() < SOURCE_FAILING_HOURS * 3_600_000) continue;
+    const key = `${f.type}/${f.part.split(":")[0]}`;
+    bySource.set(key, [...(bySource.get(key) ?? []), f]);
+  }
+  return [...bySource].map(([key, parts]) => {
+    const { type, part, reason } = parts[0]!;
+    const name = SOURCE_NAMES[key] ?? (part === "every-company" ? `Every company in scheduled job ${type}` : part === "whole-job" ? `The source of scheduled job ${type}` : `${key.split("/")[1]} in scheduled job ${type}`);
+    const first = parts.reduce((min, p) => (p.firstFailureAt < min ? p.firstFailureAt : min), parts[0]!.firstFailureAt);
+    const date = dateInTimeZone(first, HEALTH_TIME_ZONE);
+    return {
+      kind: "source-failing",
+      subject: key,
+      text: `${name}: no new data since ${date}, ${plural(daysBetween(date, today), "day")} ago${reason ? `, because ${REASONS[reason] ?? reason}` : ""}. Orion keeps trying, and older figures stay.`,
+    };
+  });
+}
+
 /**
  * The health of every scheduled job (and any other system job seen in the
  * history) and of the reference data stores, worst problems first: failing
@@ -165,8 +221,9 @@ export function jobHealth(input: JobHealthInput): JobHealth {
     .filter((row) => scheduled.has(row.type) || row.state === "failing" || row.state === "never-succeeded")
     .sort((a, b) => a.type.localeCompare(b.type));
 
-  const order: HealthProblem["kind"][] = ["job-failing", "job-never-succeeded", "job-overdue", "job-never-run", "source-stale", "source-empty"];
+  const order: HealthProblem["kind"][] = ["job-failing", "job-never-succeeded", "job-overdue", "job-never-run", "source-failing", "source-stale", "source-empty"];
   const problems: HealthProblem[] = rows.flatMap((row) => jobProblem(row, today) ?? []);
+  problems.push(...sourceProblems(input.failing ?? [], today));
   if (anyHistory) {
     for (const source of input.sources) {
       if (source.needed === false) continue;

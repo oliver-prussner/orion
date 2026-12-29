@@ -32,6 +32,12 @@ describe("AusTender", () => {
     expect(parseAustender(page([], { next: "https://example.com/next" })).next).toBeNull();
     await expect(fetchAustender("https://example.com/x")).rejects.toThrow(/not an AusTender/);
   });
+  it("reads days without contracts as an empty page, not a failure", async () => {
+    const answer = (message: string) => async () => new Response(JSON.stringify({ errorCode: 100, message }), { status: 400 });
+    const url = austenderUrl(new Date("2026-12-25T00:00:00Z"), new Date("2026-12-26T00:00:00Z"));
+    expect(await fetchAustender(url, answer("No Records found for Date Range ['2026-12-25T00:00:00Z'-'2026-12-26T00:00:00Z']"))).toEqual({ contracts: [], next: null, hasMore: false });
+    await expect(fetchAustender(url, answer("Bad date"))).rejects.toThrow(/HTTP 400/);
+  });
   it("builds the address and rejects an unexpected body", () => {
     expect(austenderUrl(new Date("2026-12-20T00:00:00.000Z"), new Date("2026-12-21T00:00:00.000Z"))).toBe("https://api.tenders.gov.au/ocds/findByDates/contractPublished/2026-12-20T00:00:00Z/2026-12-21T00:00:00Z");
     expect(() => parseAustender("<html>")).toThrow(/not JSON/);

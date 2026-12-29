@@ -85,7 +85,7 @@ describe("ABS release events", () => {
       cpi: { status: "stored", period: "2026-Q3", added: 1 },
       unemployment: { status: "stored", period: "2026-Q3", added: 1 },
       gdp: { status: "stored", period: "2026-Q3", added: 1 },
-      wages: { status: "failed", reason: "unavailable" },
+      wages: { status: "failed", reason: "unavailable", detail: expect.stringContaining("unavailable") },
     });
     // 22:00 UTC on 18 Dec is 19 Dec in Sydney.
     expect(recorded.filter((e) => e.externalId.startsWith("abs:")).map((e) => e.occurredOn)).toEqual(["2026-12-19", "2026-12-19", "2026-12-19"]);
