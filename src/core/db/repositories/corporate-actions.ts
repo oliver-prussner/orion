@@ -15,9 +15,9 @@ export interface CorporateActionSyncTarget {
   readonly exchangeCode: string;
   /** The provider's own symbol from security_identifiers, if mapped. */
   readonly symbol: string | null;
-  /** First trade in the security, by anyone: actions before it do not matter. For an untraded one, the first forecast or pick, or a week before its unexplained price jump. */
+  /** First trade in the security, by anyone: actions before it do not matter. For an untraded one, the first forecast, pick or decision, or a week before its unexplained price jump. */
   readonly firstTradeDate: PlainDate;
-  /** False when it is read only to explain a price jump (D-119) or to measure a forecast or pick (D-120). */
+  /** False when it is read only to explain a price jump (D-119) or to measure a forecast, pick or decision (D-120). */
   readonly traded: boolean;
   readonly checkedAt: Date | null;
   readonly checkedTo: PlainDate | null;
@@ -120,7 +120,10 @@ export function corporateActionsRepository(db: Database) {
           select m.security_id, min(m.since) as since from (
             select security_id, made_on as since from predictions
             union all select security_id, price_date from pick_records
-            union all select benchmark_security_id, price_date from pick_records) m
+            union all select benchmark_security_id, price_date from pick_records
+            -- Decisions count too, mostly those not to buy, with the index fund they are held against.
+            union all select security_id, decided_on from investment_decisions
+            union all select a.benchmark_security_id, d.decided_on from accounts a join investment_decisions d on d.user_id = a.user_id) m
           where m.security_id is not null group by m.security_id
         ), wanted as (
           select security_id, first_trade, traded, false as jumped from traded

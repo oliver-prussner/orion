@@ -835,8 +835,8 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A split can stay unknown for up to a week. A flag that turns out not to be a split costs two of Sunday's spare calls each week it stays open.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-118).
 
-## D-120 Read dividends for every company with a forecast or pick to measure
-- **Decision:** Sunday's spare calls, after the companies ollie has traded and those with an unexplained price jump, go to companies with a stored forecast or a recorded pick (and the pick's index fund), the longest since last asked first. They are read from the day of the first forecast or pick.
+## D-120 Read dividends for every company with a forecast, pick or decision to measure
+- **Decision:** Sunday's spare calls, after the companies ollie has traded and those with an unexplained price jump, go to companies with a stored forecast, a recorded pick or a recorded decision (and the index fund each is held against), the longest since last asked first. They are read from the day of the first one.
 - **Why:** A forecast is measured on price plus dividends, but dividends were read only for shares ollie has traded, so most companies with forecasts would have been marked as earning less than they did.
 - **Alternatives:** Read them on the day a forecast is measured (many fall due on the same day, more than the free plan's calls).
 - **Trade-offs:** With a few companies a Sunday, each one is read about once a month, which is soon enough for forecasts of a year or more.

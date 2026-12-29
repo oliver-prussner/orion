@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { corporateActionsRepository } from "@/core/db/repositories/corporate-actions";
 import { dataQualityRepository } from "@/core/db/repositories/data-quality";
 import { jobsRepository } from "@/core/db/repositories/jobs";
+import { journalRepository } from "@/core/db/repositories/journal";
 import { portfolioRepository } from "@/core/db/repositories/portfolio";
 import { predictionsRepository } from "@/core/db/repositories/predictions";
 import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
@@ -93,6 +94,9 @@ describe("sync-corporate-actions job", () => {
     expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
     expect(calls).toEqual(["/api/div/HLD.AU", "/api/splits/HLD.AU", "/api/div/FOR.AU", "/api/splits/FOR.AU"]);
     expect((await order()).map(([ticker]) => ticker)).toEqual(["HLD", "WAT", "FOR"]);
+    // A decision not to buy is measured too, from its own day.
+    await journalRepository(db, ALICE).recordDecision({ securityId: ids.get("WAT")!, action: "pass", decidedOn: "2026-12-11", reasons: "Made-up reason." });
+    expect((await order())[1]).toEqual(["WAT", "2026-12-11"]);
     await dataQualityRepository(db).reconcile(added.rows[0]!.id, [{ securityId: added.rows[0]!.id, check: "price_jump", subjectDate: plainDate("2026-12-10"), detail: "Made up" }], new Date());
     expect((await order())[1]).toEqual(["FOR", "2026-12-03"]);
   });
