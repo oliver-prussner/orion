@@ -49,12 +49,14 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T08:25:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T09:07:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
   { statement: "income", code: "cost_of_revenue", label: "Cost of revenue", concepts: ["CostOfGoodsAndServicesSold", "CostOfRevenue"] },
   { statement: "income", code: "operating_income", label: "Operating income", concepts: ["OperatingIncomeLoss"] },
+  // Filled below: several tags, and the depreciation line can already hold it.
+  { statement: "income", code: "impairment", label: "Write-downs of assets (impairments)", concepts: [] },
   { statement: "income", code: "interest_expense", label: "Interest expense", concepts: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense"] },
   {
     statement: "income",
@@ -121,6 +123,12 @@ const SHORT_TERM_INVESTMENT_TAGS = ["ShortTermInvestments", "MarketableSecuritie
 /** Interest a company paid during the year, from its cash flow notes; read only when it gives no interest expense (D-103). */
 const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
 const INTEREST_PAID_LABEL = "Interest paid in cash (no interest expense is given)";
+
+/** Tags for write-downs of a company's own assets (D-107). One can be the total of others, so only the largest is read. */
+const IMPAIRMENT_TAGS = [
+  "GoodwillAndIntangibleAssetImpairment", "GoodwillImpairmentLoss", "AssetImpairmentCharges", "ImpairmentOfLongLivedAssetsHeldForUse", "ImpairmentOfIntangibleAssetsExcludingGoodwill",
+  "ImpairmentOfIntangibleAssetsIndefinitelivedExcludingGoodwill", "ImpairmentOfIntangibleAssetsFinitelived", "OperatingLeaseImpairmentLoss",
+] as const;
 
 /** Tags for one kind of long-term borrowing each, read when a company gives no tag for the whole (D-102). */
 const LONG_TERM_DEBT_PARTS = [
@@ -229,6 +237,17 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     const tag = totalRevenueTag((x) => filed(x, "income", end));
     const item = period.items.get("revenue");
     if (tag && item) period.items.set("revenue", { ...item, value: filed(tag, "income", end)! });
+  }
+  // Write-downs, added back in EBITDA (D-101, D-107), unless the depreciation line jumped by as much: then it already holds them.
+  for (const [end, period] of periods.get("income") ?? []) {
+    const largest = IMPAIRMENT_TAGS.map((tag) => filed(tag, "income", end)).filter((v): v is Decimal => v !== undefined && v.greaterThan(0)).reduce<Decimal | null>((a, b) => (a && a.greaterThan(b) ? a : b), null);
+    if (!largest) continue;
+    const cashFlow = periods.get("cash_flow");
+    const depreciation = cashFlow?.get(end)?.items.get("depreciation_amortization")?.value;
+    const priorEnd = [...(cashFlow?.keys() ?? [])].find((e) => { const days = daysBetween(plainDate(e), plainDate(end)); return days >= ANNUAL_MIN_DAYS && days <= ANNUAL_MAX_DAYS; });
+    const before = priorEnd && cashFlow?.get(priorEnd)?.items.get("depreciation_amortization")?.value;
+    if (depreciation && before && largest.greaterThan(before.times("0.3")) && depreciation.greaterThanOrEqualTo(before.plus(largest).times("0.9"))) continue;
+    period.items.set("impairment", { label: SEC_LINES.find((l) => l.code === "impairment")!.label, code: "impairment", value: largest });
   }
   // Most give interest expense only inside a net figure, but nearly all say what interest they paid (D-103).
   for (const [end, period] of periods.get("income") ?? []) {
