@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { toDecimal } from "../decimal";
 import { reverseDcf, reverseDcfSolver, ValuationError, type DcfInputs } from "./index";
 
 /**
@@ -69,5 +70,40 @@ describe("reverseDcf", () => {
     const beyond = (price: string) => { try { reverseDcf(inputs, price, "revenue_growth"); return "solved"; } catch (e) { return (e as ValuationError).priceBeyond; } };
     expect([beyond("1000"), beyond("0.0001"), beyond("0")]).toEqual(["above", "below", null]);
     expect(() => reverseDcf(inputs, "0", "ebit_margin")).toThrow(ValuationError);
+  });
+
+  /**
+   * A thin-margin business over two years, no net debt, revenue R1 = 100u and R2 = 100u² with u = 1 + g.
+   *   NOPAT = 3.5% of R, NWC = 10% of R: FCF1 = 10 - 6.5u, FCF2 = 10u - 6.5u².
+   *   EV = FCF1/1.1 + FCF2 x (1 + 1.02/0.08)/1.21 = (10 + 118.5u - 81.25u²)/1.1; per share = that / 10.
+   * It climbs from 4.449 at g = -50% to 4.837 near -27%, then falls below zero well before 100%.
+   *   u = 0.6 gives 51.85/11 = 4.71364, and so does u = 0.8585.
+   *   4.00 is only met at u = 1.0659, on the way down.
+   */
+  const thin = (growth: string): DcfInputs => ({
+    ...inputs,
+    debt: "0",
+    cash: "0",
+    years: ["FY2027", "FY2028"].map((label) => ({ ...inputs.years[0]!, label, revenueGrowth: growth, ebitMargin: "0.05" })),
+  });
+  const beyondOf = (growth: string, price: string) => {
+    try {
+      return reverseDcf(thin(growth), price, "revenue_growth").implied.toFixed(4);
+    } catch (e) {
+      return [(e as ValuationError).message.match(/between (.*) gives/)?.[1], (e as ValuationError).priceBeyond];
+    }
+  };
+
+  it("finds the lowest growth the price needs when the value falls away at high growth (D-140)", () => {
+    const r = reverseDcf(thin("0"), toDecimal("51.85").dividedBy(11), "revenue_growth");
+    expect(fixed(r.implied)).toBe("-0.40000000");
+    expect(r.monotonic).toBe(false);
+  });
+
+  it("does not take the growth at which the value collapses for what the price needs (D-140)", () => {
+    expect(beyondOf("0", "4")).toEqual(["-50% and 5%", "below"]);
+    // The forecast is past the point where the value fell below the price, so nothing is claimed.
+    expect(beyondOf("0.10", "4")).toEqual(["-50% and 5%", null]);
+    expect(beyondOf("0", "5")).toEqual(["-50% and 100%", "above"]);
   });
 });

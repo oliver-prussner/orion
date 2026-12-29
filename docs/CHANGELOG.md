@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 The growth a share price assumes is now found for businesses with thin margins too (D-140). Orion used to say no growth fitted the price, or picked a growth at which the value collapses, for some of the cheapest companies; their opportunity score then missed that factor.
 - 2026-12-29 Searching for a company puts its ticker first, then names with a word starting with what you typed, and no longer hides a US company behind twenty ASX names that only contain the letters ("STRA" is inside every "Australia").
 - 2026-12-29 After the free ASX announcement credits run out, Orion goes on reading from exactly where it stopped, up to 45 days back instead of 14, so a long wait for new credits loses no company news (D-139, `sync-asx-announcements.ts`).
 - 2026-12-29 Average costs on Trades read "$10.00", not "10.0000"; the activity log names valuation methods in words; "Open valuation" stays on one line.
