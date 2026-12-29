@@ -175,7 +175,7 @@ function UnfollowedRow({ company: c, today }: { company: UnfollowedCompany; toda
     <LinkRow
       href={companyHref(c.id)}
       title={<CompanyGlide id={c.id} part="name" text={c.name} />}
-      detail={`${c.code} · ${c.sector ?? "sector not known yet"} · ${shortDate(savedDay(c.researchedAt), today)}`}
+      detail={`${c.code} · ${c.sector ?? "sector not known yet"} · ${shortDate(savedDay(c.researchedAt), today).replaceAll(" ", "\u00a0")}`}
       right={c.score?.total ? c.score.total.toFixed(0) : c.score ? "Too early to score" : "Not scored yet"}
       rightDetail={c.score?.total ? (c.score.draft ? "Draft score" : "Orion score") : c.score ? "More evidence needed" : c.hasReport ? "Report ready" : "Being researched"}
     />
