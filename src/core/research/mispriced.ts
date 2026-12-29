@@ -1,4 +1,4 @@
-import { freeCashFlow, type Decimal, type ReportedPeriod } from "@/core/finance";
+import { freeCashFlow, looksLikeSplit, type Decimal, type ReportedPeriod } from "@/core/finance";
 
 /**
  * Rules for a second discovery search, tested and not used (D-082): smaller US
@@ -81,7 +81,8 @@ export function mispricedFigures({ periods, price, priceChange, publicFloat }: M
     marginChange: margin && priorMargin ? margin.minus(priorMargin) : null,
     freeCashFlow: freeCash(latest),
     priorFreeCashFlow: freeCash(prior),
-    dilution: change(prior?.lines.diluted_shares, shares),
+    // A split or a consolidation says nothing about new shares sold (D-130).
+    dilution: prior && looksLikeSplit(prior, latest) ? null : change(prior?.lines.diluted_shares, shares),
     netCash: cash ? cash.greaterThanOrEqualTo(debt ?? 0) : null,
     priceChange,
   };

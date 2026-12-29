@@ -29,6 +29,8 @@ export class ClaimOutcomeError extends Error {
 /** One sourced claim with its latest review and outcome, for a publisher's track record. */
 export interface TrackRecordRow {
   readonly claimId: string;
+  readonly text: string;
+  readonly securityId: string | null;
   readonly category: string;
   readonly publisher: string;
   readonly verdict: ClaimVerdict | null;
@@ -406,13 +408,14 @@ export function evidenceChecksRepository(db: Database, userId: string) {
       return latestBy(rows, (r) => r.claimId);
     },
 
-    /** Every sourced claim of this user with its publisher, latest review and latest outcome. */
+    /** Every sourced claim of this user with its publisher, latest review and latest outcome, oldest claim first. */
     async trackRecordRows(): Promise<TrackRecordRow[]> {
       const rows = await db
-        .select({ claimId: claims.id, category: claims.category, publisher: sources.publisher })
+        .select({ claimId: claims.id, text: claims.text, securityId: claims.securityId, category: claims.category, publisher: sources.publisher })
         .from(claims)
         .innerJoin(sources, and(eq(sources.id, claims.sourceId), eq(sources.userId, userId)))
-        .where(eq(claims.userId, userId));
+        .where(eq(claims.userId, userId))
+        .orderBy(claims.createdAt, claims.id);
       const ids = rows.map((r) => r.claimId);
       const [reviews, outcomes] = await Promise.all([repo.latestClaimReviews(ids), repo.latestClaimOutcomes(ids)]);
       return rows.map((r) => ({ ...r, verdict: reviews.get(r.claimId)?.verdict ?? null, outcome: outcomes.get(r.claimId)?.outcome ?? null }));

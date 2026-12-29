@@ -139,4 +139,20 @@ describe("qualityMetricInputs", () => {
   it("returns nothing for a company without annual statements", () => {
     expect(qualityMetricInputs([], source).gaps).toEqual({ all: "No annual statements stored." });
   });
+
+  it("starts per-share growth after a split, and does not score it as new shares (D-130)", () => {
+    // Ten for one in FY2023: 100 -> 1000 shares while equity stays at 250.
+    const split = periods.map((p, i) => (i >= 2 ? { ...p, lines: { ...p.lines, diluted_shares: d("1000") } } : p));
+    const { inputs } = qualityMetricInputs(split, source);
+    expect(inputs.share_growth_3y).toMatchObject({ value: d("0") });
+    // FY2023 to FY2026: profit and shares give 10% a year, as before the split.
+    const eps = inputs.eps_cagr_5y;
+    expect(eps?.kind === "metric" && eps.value.toFixed(4)).toBe("0.1000");
+    expect(eps?.evidence.period).toBe("FY2023 to FY2026");
+    // Split in the newest year: nothing to compare with yet, and it says why.
+    const latest = periods.map((p, i) => (i === 5 ? { ...p, lines: { ...p.lines, diluted_shares: d("1000") } } : p));
+    const { gaps } = qualityMetricInputs(latest, source);
+    expect(gaps.share_growth_3y).toMatch(/10 times its old level in FY2026 .* looks like a split/);
+    expect(gaps.eps_cagr_5y).toMatch(/looks like a split/);
+  });
 });

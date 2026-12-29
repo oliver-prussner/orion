@@ -37,7 +37,8 @@ async function SourcesContent() {
       </div>
     );
   const rated = records.filter((r) => r.forecasts.hitRate).sort((a, b) => b.forecasts.hitRate!.comparedTo(a.forecasts.hitRate!));
-  const settled = records.filter((r) => !r.forecasts.hitRate);
+  const unrated = records.filter((r) => !r.forecasts.hitRate);
+  const anySettled = records.some((r) => r.forecasts.right + r.forecasts.partly + r.forecasts.wrong > 0);
   return (
     <div className={`mt-5 grid grid-cols-1 items-start gap-7 ${rated.length > 0 ? "lg:grid-cols-2" : ""}`}>
       {rated.length > 0 && (
@@ -46,7 +47,8 @@ async function SourcesContent() {
         </Section>
       )}
       <Section title={rated.length > 0 ? "Not enough settled yet" : "Publishers"}>
-        <Publishers label="Publishers" records={settled} />
+        {!anySettled && <p className="mb-1 text-[0.9375rem] text-muted">No forecast has settled yet, so nobody has a rate.</p>}
+        <Publishers label="Publishers" records={unrated} />
       </Section>
       <Fold summary="How this is worked out">
         <p className="max-w-prose text-muted">
@@ -90,8 +92,9 @@ function Publishers({ label, records }: { label: string; records: readonly Publi
               </div>
             )}
             <p className="mt-1 text-[0.84375rem] text-muted">
-              {settled > 0 ? `${f.right} right, ${f.partly} partly, ${f.wrong} wrong` : "No forecast settled"}
-              {f.open > 0 ? `, ${f.open} open` : ""}. {r.claims} claim{r.claims === 1 ? "" : "s"} cited
+              {settled > 0 && `${f.right} right, ${f.partly} partly, ${f.wrong} wrong. `}
+              {f.open > 0 && `${f.open} forecast${f.open === 1 ? "" : "s"} still open. `}
+              {r.claims} claim{r.claims === 1 ? "" : "s"} cited
               {reviewed > 0 ? `, ${r.reviews.checked} of ${reviewed} checked held up${r.reviews.reliability ? ` (${percent(r.reviews.reliability)})` : ""}` : ""}.
             </p>
           </li>

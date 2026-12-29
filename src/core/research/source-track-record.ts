@@ -10,6 +10,8 @@ import { toDecimal, type Decimal } from "@/core/finance";
  *   Hit rate counts "right" as 1 and "partly" as a half.
  * - Reliability: of its claims ollie reviewed against the source, how many
  *   were found current rather than out of date or in conflict.
+ * A claim repeated word for word in a later version of a report counts once,
+ * with the latest answer recorded on any copy of it.
  * Rates are null below MIN_FOR_RATE, so one claim does not make a reputation.
  */
 
@@ -22,16 +24,33 @@ export interface PublisherRecord {
   readonly reviews: { readonly checked: number; readonly outdated: number; readonly conflicting: number; readonly reliability: Decimal | null };
 }
 
-/** Publisher names compared without case or extra spaces, shown as first seen. */
-const keyOf = (publisher: string) => publisher.trim().replace(/\s+/g, " ").toLowerCase();
+/** "Visa Inc. (SEC EDGAR)" and "Visa Inc., SEC EDGAR" are Visa: where the copy was read does not change who said it. */
+const speaker = (publisher: string) => {
+  const name = publisher.trim().replace(/\s+/g, " ");
+  return name.replace(/\s*\([^)]*\)$/, "").replace(/, SEC EDGAR$/i, "") || name;
+};
+
+/** Names compared without case or spaces, so "StockWire X" and "StockWireX" are one publisher. */
+const keyOf = (publisher: string) => speaker(publisher).replace(/\s/g, "").toLowerCase();
+
+/** One row per claim: a new version of a report repeats most claims of the last one. Rows come oldest first. */
+function distinctClaims(rows: readonly TrackRecordRow[]): TrackRecordRow[] {
+  const by = new Map<string, TrackRecordRow>();
+  for (const r of rows) {
+    const key = JSON.stringify([keyOf(r.publisher), r.securityId, r.category, r.text.trim().replace(/\s+/g, " ")]);
+    const before = by.get(key);
+    by.set(key, before ? { ...r, outcome: r.outcome ?? before.outcome, verdict: r.verdict ?? before.verdict } : r);
+  }
+  return [...by.values()];
+}
 
 export function sourceTrackRecord(rows: readonly TrackRecordRow[]): PublisherRecord[] {
   type Acc = { publisher: string; claims: number; open: number; right: number; partly: number; wrong: number; checked: number; outdated: number; conflicting: number };
   const by = new Map<string, Acc>();
-  for (const r of rows) {
+  for (const r of distinctClaims(rows)) {
     const k = keyOf(r.publisher);
     if (k === "") continue;
-    const a = by.get(k) ?? { publisher: r.publisher.trim().replace(/\s+/g, " "), claims: 0, open: 0, right: 0, partly: 0, wrong: 0, checked: 0, outdated: 0, conflicting: 0 };
+    const a = by.get(k) ?? { publisher: speaker(r.publisher), claims: 0, open: 0, right: 0, partly: 0, wrong: 0, checked: 0, outdated: 0, conflicting: 0 };
     a.claims += 1;
     if (isForwardLooking(r.category)) {
       if (r.outcome === null) a.open += 1;

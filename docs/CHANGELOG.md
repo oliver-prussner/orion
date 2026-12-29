@@ -3,6 +3,9 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 A share split no longer reads as new shares sold, nor a consolidation as a buyback, in the quality score, the cheap-company search and the turnaround check (D-130).
+- 2026-12-29 "Which sources have been right" counts each publisher once: copies of one company's documents ("(ASX release)", "(SEC EDGAR)") are that company, and a claim repeated in a later version of a report counts once and keeps the answer recorded on the older copy.
+- 2026-12-29 A signal's worst case reads "close to a total loss" when the range reaches the bottom, not "below -100%", which can't happen.
 - 2026-12-29 Each measured factor of a score reads in its own unit: "28.2% a year" and "13.6 times", not "0.2817" and "13.6186" (`factorValue`). Dates in their explanations are in words.
 - 2026-12-29 Trades no longer show Orion's own record key as the number of a dividend it recorded, and the notes about a missing index price write dates in words.
 - 2026-12-29 Only the newest draft waits for ollie (D-129): a newer valuation or accounts draft sets the waiting one aside, as scores and theses already did, and older valuation drafts are hidden. New connector tool `withdraw_draft` lets Claude take back its own draft with a reason.

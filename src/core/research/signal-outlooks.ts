@@ -195,9 +195,13 @@ export async function loadSignalTrackRecord(db: Database, userId: string, today:
 
 export const percent = (d: Decimal, digits = 0) => `${d.greaterThan(0) ? "+" : ""}${d.times(100).toFixed(digits)}%`;
 
+/** The bottom of a range is cut off at losing everything, so "below -100%" would describe the impossible. */
+const NEAR_TOTAL_LOSS = "-0.95";
+
 /** One estimate in words, with both sides of the range. */
 export function outlookLine(e: StoredSignalOutlook["estimates"][number]): string {
-  return `${e.months === 1 ? "1 month" : `${e.months} months`}: half the time between ${percent(e.low50)} and ${percent(e.high50)} against the market; one time in ten below ${percent(e.low80)}, one in ten above ${percent(e.high80)}. Centre ${percent(e.expected, 1)}; ${e.beatProbability.times(100).toFixed(0)}% chance of beating it.`;
+  const worst = e.low80.greaterThan(NEAR_TOTAL_LOSS) ? `below ${percent(e.low80)}` : "close to a total loss";
+  return `${e.months === 1 ? "1 month" : `${e.months} months`}: half the time between ${percent(e.low50)} and ${percent(e.high50)} against the market; one time in ten ${worst}, one in ten above ${percent(e.high80)}. Centre ${percent(e.expected, 1)}; ${e.beatProbability.times(100).toFixed(0)}% chance of beating it.`;
 }
 
 export interface SignalRecordRow {
