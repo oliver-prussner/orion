@@ -179,7 +179,7 @@ export function parseStatementsFile(raw: string): StatementsFileResult {
         continue;
       }
       const checked = addUp("other_capital_expenditure", addUp("investment_gains", lines.map((l) => ({ label: l.label, code: l.code ?? null, value: toDecimal(l.value) }))));
-      const result = checkStatement({ type: part.type, fiscalPeriod: label, lines: checked });
+      const result = checkStatement({ type: part.type, fiscalPeriod: label, unit, lines: checked });
       errors.push(...result.errors);
       warnings.push(...result.warnings);
       statements.push({

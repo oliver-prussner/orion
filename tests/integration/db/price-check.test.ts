@@ -24,7 +24,7 @@ async function company(ticker: string, options: { accounts?: boolean; yearEnd?: 
     const line = (code: string, value: string) => ({ label: code, code, value: toDecimal(value) });
     const base = { fiscalPeriod: "FY2025", periodStart: plainDate("2025-01-01"), accountingStandard: "us_gaap" as const, periodEnd: plainDate("2025-12-31"), periodLength: "annual" as const, currency: "USD" as const, unit: toDecimal(1_000_000) };
     const statements: FinancialStatement[] = [
-      { ...base, type: "income", lineItems: [line("net_income", "100"), line("diluted_shares", "50000000")] },
+      { ...base, type: "income", lineItems: [line("net_income", "100"), line("diluted_shares", "50")] },
       { ...base, type: "cash_flow", lineItems: [line("operating_cash_flow", "150"), line("capital_expenditure", "30")] },
     ];
     await financialStatementsRepository(db).upsert(id, statements, at);
