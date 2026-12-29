@@ -21,7 +21,8 @@ const GROUPS: Readonly<Record<FirstLookVerdict, { title: string; about: string }
 };
 
 const SIGN: Readonly<Record<string, string>> = { AUD: "A$", USD: "US$" };
-const money = (v: Decimal, currency: string) => `${SIGN[currency] ?? `${currency} `}${v.toFixed(2)}`;
+/** Cents, or tenths of a cent for a share under a dollar that has them. */
+const money = (v: Decimal, currency: string) => `${SIGN[currency] ?? `${currency} `}${v.toFixed(v.lessThan(1) && v.decimalPlaces() > 2 ? 3 : 2)}`;
 
 /** "Rough value US$1.00 to US$4.00, middle US$3.00: 20% above its price of US$2.50 on 28 Dec." */
 export function lookValueLine(look: FirstLook, today: PlainDate): string {
