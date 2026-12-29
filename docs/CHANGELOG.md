@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 Claims are always checked (D-093). Saving research or a bear case tells Claude to check every claim before it stops, `list_claims_to_check` without a company lists everything in use that still has unchecked claims, and bear case claims can be checked and accepted like research claims, on the bear case page and on the waiting card.
 - 2026-12-29 FMP's free plan looked at and not built into Orion: its terms forbid a stored copy and it covers only large US stocks. Claude reads it through ollie's connector instead (D-092).
 - 2026-12-29 "What's missing" now says when the accounts, a valuation or the research that would fill a gap are already waiting for ollie, with a link to each, and Claude is no longer asked to prepare them again. `list_missing_evidence` without a company returns a short list.
 - 2026-12-29 "Loss against gain" on a valuation never shows a loss above 100%: a bear value below zero counts as a share worth nothing (`downsideToUpside`). Saved versions are not rewritten; the screen works it out from their values.

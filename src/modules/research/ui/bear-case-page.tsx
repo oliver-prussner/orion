@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { z } from "zod";
 import { bearCaseDebatesRepository, type StoredDebateRound } from "@/core/db/repositories/bear-case-debates";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
+import { evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { databaseConfigured } from "@/core/db/server";
 import { SEVERITY_LABELS, VERDICT_LABELS, type BearCaseSeverity } from "@/core/research/bear-case-file";
@@ -40,12 +41,18 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
   const view = await bearCasesRepository(db, user.id).get(bearCaseId);
   if (!view) notFound();
   const b = view.bearCase;
-  const [security, debates] = await Promise.all([
+  const checks = evidenceChecksRepository(db, user.id);
+  const claimIds = view.arguments.flatMap((a) => a.claims.map((c) => c.id));
+  const [security, debates, reviews, claimChecks, outcomes] = await Promise.all([
     securityMasterRepository(db)
       .findByIdsWithExchange([b.securityId])
       .then((m) => m.get(b.securityId)),
     bearCaseDebatesRepository(db, user.id).listForBearCase(b.id),
+    checks.latestClaimReviews(claimIds),
+    checks.latestClaimChecks(claimIds),
+    checks.latestClaimOutcomes(claimIds),
   ]);
+  const verdicts = new Map([...reviews].map(([id, r]) => [id, r.verdict] as const));
 
   return (
     <article className="flex flex-col gap-7">
@@ -81,7 +88,7 @@ async function BearCaseContent({ params }: { params: Promise<{ bearCaseId: strin
                 <p className="text-[0.84375rem] text-muted">What would prove it wrong</p>
                 <p className="mt-0.5">{a.whatWouldProveItWrong}</p>
               </div>
-              <ClaimList claims={a.claims} />
+              <ClaimList claims={a.claims} verdicts={verdicts} versionId={b.id} claimChecks={claimChecks} outcomes={outcomes} />
             </section>
           </li>
         ))}

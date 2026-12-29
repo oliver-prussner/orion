@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, ne, notExists } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import type { SourceCheck } from "@/core/sources/check-url";
 import * as schema from "../schema";
-import { auditLog, claimChecks, claimLinks, claimOutcomes, claimReviews, claims, researchReports, researchSections, researchVersions, sourceChecks, sources } from "../schema";
+import { auditLog, bearCaseClaimLinks, bearCases, claimChecks, claimLinks, claimOutcomes, claimReviews, claims, researchReports, researchSections, researchVersions, sourceChecks, sources } from "../schema";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -43,13 +43,32 @@ export interface NewClaimCheck {
   readonly note: string | null;
 }
 
+/** What makes a claim: a research version, or an independent bear case. */
+export type ClaimHome = "research" | "bear_case";
+
+/** The page that shows a claim's research version or bear case. */
+export const claimHomePath = (home: { readonly kind: ClaimHome; readonly versionId: string }) => (home.kind === "bear_case" ? `/research/bear-case/${home.versionId}` : `/research/${home.versionId}`);
+
+/** Research or a bear case in use with sourced claims nobody has held against their sources yet. */
+export interface UncheckedClaims {
+  readonly kind: ClaimHome;
+  /** The research version's or bear case's id. */
+  readonly versionId: string;
+  readonly versionNumber: number;
+  readonly status: "draft" | "published";
+  readonly securityId: string;
+  readonly unchecked: number;
+}
+
 /** A check waiting for ollie, with where to read the claim it is about. */
 export interface WaitingClaimCheck {
+  readonly kind: ClaimHome;
   readonly checkId: string;
   readonly verdict: ClaimCheckVerdict;
   /** The claim's marker in the research, e.g. C3. */
   readonly ref: string;
   readonly text: string;
+  /** The research version's or, for a bear case's claim, the bear case's id. */
   readonly versionId: string;
   readonly securityId: string;
 }
@@ -199,14 +218,14 @@ export function evidenceChecksRepository(db: Database, userId: string) {
 
     /**
      * Every claim whose newest check waits for ollie, once each, with the newest
-     * research version that makes it. A claim ollie marked outdated or
+     * research version or the bear case that makes it. A claim ollie marked outdated or
      * conflicting is left out: their word stands until they change it there.
      */
     async waitingClaimChecks(): Promise<WaitingClaimCheck[]> {
       const waiting = await db.select({ claimId: claimChecks.claimId }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.status, "pending")));
       const ids = [...new Set(waiting.map((w) => w.claimId))];
       if (ids.length === 0) return [];
-      const [latest, reviews, places] = await Promise.all([
+      const [latest, reviews, inResearch, inBearCases] = await Promise.all([
         repo.latestClaimChecks(ids),
         repo.latestClaimReviews(ids),
         db
@@ -218,13 +237,61 @@ export function evidenceChecksRepository(db: Database, userId: string) {
           .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
           .where(and(eq(claimLinks.userId, userId), inArray(claimLinks.claimId, ids)))
           .orderBy(desc(researchVersions.versionNumber), claimLinks.ref),
+        db
+          .select({ claimId: claims.id, text: claims.text, ref: bearCaseClaimLinks.ref, versionId: bearCases.id, securityId: bearCases.securityId })
+          .from(bearCaseClaimLinks)
+          .innerJoin(claims, and(eq(claims.id, bearCaseClaimLinks.claimId), eq(claims.userId, userId)))
+          .innerJoin(bearCases, eq(bearCases.id, bearCaseClaimLinks.bearCaseId))
+          .where(and(eq(bearCaseClaimLinks.userId, userId), inArray(bearCaseClaimLinks.claimId, ids)))
+          .orderBy(desc(bearCases.versionNumber), bearCaseClaimLinks.ref),
       ]);
+      const places = [...inResearch.map((p) => ({ ...p, kind: "research" as const })), ...inBearCases.map((p) => ({ ...p, kind: "bear_case" as const }))];
       return [...latestBy(places, (p) => p.claimId).values()].flatMap(({ claimId, ...place }) => {
         const check = latest.get(claimId);
         const verdict = reviews.get(claimId)?.verdict;
         if (check?.status !== "pending" || (verdict && verdict !== "checked")) return [];
         return [{ ...place, checkId: check.id, verdict: check.verdict }];
       });
+    },
+
+    /**
+     * Research and bear cases still in use (the newest published one and any
+     * later draft) with sourced claims that have no review and no check at all.
+     * A claim whose check ollie dismissed is not raised again here.
+     */
+    async uncheckedClaims(): Promise<UncheckedClaims[]> {
+      const unchecked = and(
+        eq(claims.userId, userId),
+        isNotNull(claims.sourceId),
+        notExists(db.select({ id: claimReviews.id }).from(claimReviews).where(and(eq(claimReviews.userId, userId), eq(claimReviews.claimId, claims.id)))),
+        notExists(db.select({ id: claimChecks.id }).from(claimChecks).where(and(eq(claimChecks.userId, userId), eq(claimChecks.claimId, claims.id)))),
+      );
+      const [versions, inResearch, cases, inBearCases] = await Promise.all([
+        db
+          .select({ versionId: researchVersions.id, versionNumber: researchVersions.versionNumber, status: researchVersions.status, securityId: researchReports.securityId })
+          .from(researchVersions)
+          .innerJoin(researchReports, eq(researchReports.id, researchVersions.reportId))
+          .where(eq(researchVersions.userId, userId)),
+        db
+          .selectDistinct({ versionId: researchSections.versionId, claimId: claims.id })
+          .from(claims)
+          .innerJoin(claimLinks, and(eq(claimLinks.claimId, claims.id), eq(claimLinks.userId, userId)))
+          .innerJoin(researchSections, eq(researchSections.id, claimLinks.researchSectionId))
+          .where(unchecked),
+        db.select({ versionId: bearCases.id, versionNumber: bearCases.versionNumber, status: bearCases.status, securityId: bearCases.securityId }).from(bearCases).where(eq(bearCases.userId, userId)),
+        db
+          .selectDistinct({ versionId: bearCaseClaimLinks.bearCaseId, claimId: claims.id })
+          .from(claims)
+          .innerJoin(bearCaseClaimLinks, and(eq(bearCaseClaimLinks.claimId, claims.id), eq(bearCaseClaimLinks.userId, userId)))
+          .where(unchecked),
+      ]);
+      const inUse = (kind: ClaimHome, all: typeof versions, open: readonly { versionId: string }[]): UncheckedClaims[] =>
+        all.flatMap((v) => {
+          const n = open.filter((o) => o.versionId === v.versionId).length;
+          const replaced = all.some((w) => w.securityId === v.securityId && w.status === "published" && w.versionNumber > v.versionNumber);
+          return n === 0 || replaced ? [] : [{ ...v, kind, unchecked: n }];
+        });
+      return [...inUse("research", versions, inResearch), ...inUse("bear_case", cases, inBearCases)];
     },
 
     /**

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { WaitingClaimCheck } from "@/core/db/repositories/evidence-checks";
+import { claimHomePath, type WaitingClaimCheck } from "@/core/db/repositories/evidence-checks";
 import { Approval } from "@/lib/ui/approval";
 import { acceptMatchingChecksAction } from "./evidence-actions";
 
@@ -12,7 +12,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
   const versions = [...new Set(matching.map((c) => c.versionId))]
     .map((id) => {
       const own = matching.filter((c) => c.versionId === id);
-      return { id, label: label(own[0]!.securityId), count: own.length };
+      return { id, href: claimHomePath(own[0]!), label: `${label(own[0]!.securityId)}${own[0]!.kind === "bear_case" ? " bear case" : ""}`, count: own.length };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return (
@@ -31,7 +31,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
           <ul className="w-full divide-y divide-border border-y border-border" aria-label="Claims that match">
             {versions.map((v) => (
               <li key={v.id}>
-                <Link href={`/research/${v.id}`} className="flex min-h-11 items-center justify-between gap-3">
+                <Link href={v.href} className="flex min-h-11 items-center justify-between gap-3">
                   <span className="font-semibold">{v.label}</span>
                   <span className="text-muted">
                     {v.count} {v.count === 1 ? "claim" : "claims"}
@@ -48,7 +48,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
           <ul className="divide-y divide-border border-y border-border" aria-label="Claims that do not match">
             {others.map((c) => (
               <li key={c.checkId}>
-                <Link href={`/research/${c.versionId}#${c.ref}`} className="flex min-h-11 flex-col justify-center py-2">
+                <Link href={`${claimHomePath(c)}#${c.ref}`} className="flex min-h-11 flex-col justify-center py-2">
                   <span className="font-semibold">
                     {label(c.securityId)}, {c.verdict === "contradicted" ? "the source says otherwise" : "not found in the source"}
                   </span>
