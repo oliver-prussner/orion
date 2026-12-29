@@ -11,8 +11,12 @@ import type { ThesisPillar } from "@/core/theses/structure";
  *   and, if it reports quarterly cash flows, lodge them within a month of the
  *   quarter's end (Listing Rules 4.7B, 5.5). A US company files its 10-K within
  *   90 days and 10-Qs within 45 days at the latest (60 and 40 for the largest).
- *   When Orion saw last year's report, the expected date is a year on from it;
- *   otherwise it is the latest date the rules allow. These are always expected
+ *   Most tell the market earlier, in an 8-K under item 2.02, and that is the day
+ *   the shares move, so a company that did so last year is expected to again.
+ *   When Orion saw last year's report, the expected date is 52 weeks on from it,
+ *   the same weekday: right to the day for half of 30 US results checked on
+ *   29 Dec 2026 and within a week for 29, against 1 in 30 for the same date (D-137).
+ *   Otherwise it is the latest date the rules allow. These are always expected
  *   dates, never confirmed.
  * - Ex-dividend and payment dates the price provider has published (confirmed).
  * - Dates ollie typed in (catalyst_events), which win over an expected date of
@@ -62,7 +66,8 @@ export type Market = "ASX" | "US" | "other";
 
 /** A past report Orion saw (event or filing), used to date next year's. */
 export interface PastReport {
-  readonly kind: "results" | "half_year_results" | "quarterly_report" | "agm" | "annual_filing" | "quarterly_filing";
+  /** "earnings" is a US company's results announcement (8-K item 2.02), which comes before its 10-K or 10-Q. */
+  readonly kind: "results" | "half_year_results" | "quarterly_report" | "agm" | "annual_filing" | "quarterly_filing" | "earnings";
   readonly date: PlainDate;
 }
 
@@ -154,6 +159,12 @@ const US_RULES: readonly Rule[] = [
   { kind: "quarterly_filing", label: "Quarterly report (Form 10-Q)", periods: (ye) => [3, 6, 9].map((m) => monthsAfter(ye, -m)), deadline: (p) => addDays(p, 45), why: "SEC: 10-Q within 40 to 45 days of the quarter's end, by company size" },
 ];
 
+const US_EARNINGS: readonly Rule[] = US_RULES.map((r) => ({ ...r, kind: "earnings", label: "Results" }));
+/** An 8-K this soon after a period's end is an early hint or about the period before, not its results. */
+const TOO_SOON_DAYS = 8;
+/** 52 weeks: companies keep the weekday, not the date. */
+const YEAR_OF_WEEKS_DAYS = 364;
+
 const fmt = (d: PlainDate) => {
   const { year, month, day } = dateParts(d);
   return `${day} ${["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][month - 1]} ${year}`;
@@ -161,29 +172,38 @@ const fmt = (d: PlainDate) => {
 
 /** Expected reporting dates for one company between `from` and `to` (inclusive). */
 export function expectedCompanyDates(c: CompanyInput, from: PlainDate, to: PlainDate): CalendarEntry[] {
-  const rules = c.market === "ASX" ? [...ASX_RULES, ...(c.quarterlyReporter ? [ASX_QUARTERLY] : [])] : c.market === "US" ? US_RULES : [];
+  const rules: readonly Rule[] = c.market === "ASX" ? [...ASX_RULES, ...(c.quarterlyReporter ? [ASX_QUARTERLY] : [])] : c.market === "US" ? [...(c.past.some((r) => r.kind === "earnings") ? US_EARNINGS : []), ...US_RULES] : [];
+  const announced = new Set<PlainDate>();
   const out: CalendarEntry[] = [];
   const { year: y0 } = dateParts(from);
   const { year: y1 } = dateParts(to);
   for (const rule of rules) {
+    const kind: CalendarKind = rule.kind === "earnings" ? "results" : rule.kind;
     const periods = new Set<PlainDate>();
     for (let y = y0 - 1; y <= y1 + 1; y++) for (const p of rule.periods(yearEndIn(y, c.yearEnd))) periods.add(p);
     for (const p of [...periods].sort()) {
       const deadline = rule.deadline(p);
-      const window = (end: PlainDate) => (r: PastReport) => r.kind === rule.kind && r.date > end && r.date <= addDays(rule.deadline(end), LATE_SLACK_DAYS);
+      const window = (end: PlainDate) => (r: PastReport) => r.kind === rule.kind && r.date > (rule.kind === "earnings" ? addDays(end, TOO_SOON_DAYS) : end) && r.date <= addDays(rule.deadline(end), LATE_SLACK_DAYS);
       // Already out for this period: nothing to expect.
       if (c.past.some(window(p))) continue;
+      // The report usually comes with the results or days later: one date to watch, not two.
+      if (announced.has(p)) continue;
       const lastYear = c.past.filter(window(addYears(p, -1))).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
       let date = deadline;
       let basis = `Latest date allowed (${rule.why})`;
       if (lastYear) {
-        const anniversary = addYears(lastYear.date, 1);
+        const anniversary = addDays(lastYear.date, YEAR_OF_WEEKS_DAYS);
         if (anniversary >= from) {
           date = anniversary;
-          basis = `A year after last year's (${fmt(lastYear.date)}); due by ${fmt(deadline)}`;
+          basis = `52 weeks after last year's (${fmt(lastYear.date)}); due by ${fmt(deadline)}`;
         } else {
           basis = `Last year's came on ${fmt(lastYear.date)} and this one has not been seen yet; due by ${fmt(deadline)}`;
         }
+      }
+      // Results are only expected on last year's pattern; without it the report's own deadline is the date to show.
+      if (rule.kind === "earnings") {
+        if (!lastYear || date === deadline) continue;
+        announced.add(p);
       }
       if (date < from || date > to) continue;
       const assumed = c.yearEnd.assumed ? ` Year end assumed to be ${c.yearEnd.day}/${c.yearEnd.month}.` : "";
@@ -191,14 +211,14 @@ export function expectedCompanyDates(c: CompanyInput, from: PlainDate, to: Plain
         id: `expected:${c.securityId}:${rule.kind}:${p}`,
         securityId: c.securityId,
         ticker: c.ticker,
-        kind: rule.kind,
+        kind,
         eventDate: date,
         confirmed: false,
         title: `${rule.label}, period ended ${fmt(p)} (expected)`,
         sourceDescription: `${basis}.${assumed}`,
         sourceUrl: null,
         manual: false,
-        watch: watchFor(rule.kind, c.pillars),
+        watch: watchFor(kind, c.pillars),
       });
     }
   }

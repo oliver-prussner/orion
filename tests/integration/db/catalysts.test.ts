@@ -134,7 +134,7 @@ describe("catalyst reminders", () => {
     const entries = await loadCalendar(db, ALICE, plainDate("2027-08-09"), plainDate("2027-08-09"), plainDate("2027-08-20"));
     expect(entries.map((e) => [e.ticker, e.kind, e.eventDate])).toEqual([
       [null, "rate_decision", "2027-08-10"],
-      ["ZZQ", "results", "2027-08-19"],
+      ["ZZQ", "results", "2027-08-18"],
     ]);
     expect(entries[1]).toMatchObject({ confirmed: false, watch: ["Margins hold: the new figures test Gross margin"] });
 
@@ -144,7 +144,7 @@ describe("catalyst reminders", () => {
     const raised = (await automationsRepository(db, ALICE).listAlerts()).filter((x) => x.automationId === a.id);
     const zeta = raised.find((x) => x.securityId === zzq)!;
     expect(zeta.title).toBe("ZZQ: Full-year results (Appendix 4E), period ended 30 June 2027 (expected) in 10 days");
-    expect(zeta.reason).toContain("A year after last year's (19 August 2026); due by 31 August 2027.");
+    expect(zeta.reason).toContain("52 weeks after last year's (19 August 2026); due by 31 August 2027.");
     expect(zeta.reason).toContain("Watch: Margins hold: the new figures test Gross margin.");
     expect(raised.find((x) => x.title.startsWith("Market: RBA cash rate decision"))).toMatchObject({ securityId: null, materiality: "notable" });
   });
