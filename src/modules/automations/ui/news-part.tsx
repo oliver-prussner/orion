@@ -6,7 +6,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Row, Section, Tag } from "@/lib/ui/kit";
 import { deleteEventAction } from "./event-actions";
-import { NewEventForm } from "./event-form";
+import { NewEventForm } from "./later-forms";
 import { EVENT_CATEGORY_LABELS, EVENT_KIND_LABELS } from "./event-labels";
 
 /** News of the last 30 days (issue #199): announcements, filings and links typed in or shared. */

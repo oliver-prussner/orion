@@ -8,7 +8,7 @@ import { LoadingScreen } from "@/lib/ui/states";
 import { settingsModule } from "../index";
 import { currencyOptions, timeZoneOptions } from "../services/preferences";
 import { DataSourcesSection } from "./data-sources-section";
-import { PreferencesForm } from "./forms";
+import { PreferencesForm } from "./later-forms";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
