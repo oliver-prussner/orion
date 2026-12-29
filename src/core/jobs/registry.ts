@@ -52,6 +52,8 @@ import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handl
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
 import { RECORD_PICKS_JOB, recordPicksHandler } from "./handlers/record-picks";
+import { REFRESH_SCORES_JOB, refreshScoresHandler } from "./handlers/refresh-scores";
+import { refreshOpportunityScores } from "@/core/research/opportunity-refresh";
 import { RECORD_SIGNAL_OUTLOOKS_JOB, recordSignalOutlooksHandler } from "./handlers/record-signal-outlooks";
 import { recordSignalOutlooks } from "@/core/research/signal-outlooks";
 import { recordWeeklyPicks } from "@/core/research/picks";
@@ -279,6 +281,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       events: sharedEventsRepository(db),
       credibilityFor: (userId) => credibilityRepository(db, userId),
     }),
+    [REFRESH_SCORES_JOB]: refreshScoresHandler({ users: () => allUserIds(db), refresh: (userId, day) => refreshOpportunityScores(db, userId, day) }),
     [RECORD_PICKS_JOB]: recordPicksHandler({ users: () => allUserIds(db), record: (userId, day) => recordWeeklyPicks(db, userId, day) }),
     [RECORD_SIGNAL_OUTLOOKS_JOB]: recordSignalOutlooksHandler({ users: () => allUserIds(db), record: (userId, day) => recordSignalOutlooks(db, userId, day) }),
     [RESOLVE_PREDICTIONS_JOB]: resolvePredictionsHandler({
@@ -357,6 +360,8 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   { type: RESOLVE_PREDICTIONS_JOB, ...MARKETS_CLOSED },
   // Director and substantial-holder notices of followed ASX companies (D-058): at most 4 a day, 6 credits each, never into the reserve.
   { type: READ_ASX_NOTICES_JOB, ...MARKETS_CLOSED },
+  // Opportunity scores at the latest close, valuation and quality score (D-073), before signals and picks read them.
+  { type: REFRESH_SCORES_JOB, ...MARKETS_CLOSED },
   // Signals (#203): rules that open ideas, on the prices, valuations, scores and short positions stored above.
   { type: SCAN_SIGNALS_JOB, ...MARKETS_CLOSED },
   // What each new signal is expected to lead to, written before the result is known (D-054).
