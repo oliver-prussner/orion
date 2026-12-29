@@ -22,8 +22,9 @@ const TAGS: Record<string, string> = {
   total_liabilities: "Liabilities",
   short_investments: "ShortTermInvestments",
   debt_due: "DebtCurrent",
+  cash_with_restricted: "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents",
 };
-const BALANCES = new Set(["cash", "long_term_debt", "shareholders_equity", "total_assets", "total_liabilities", "short_investments", "debt_due"]);
+const BALANCES = new Set(["cash", "long_term_debt", "shareholders_equity", "total_assets", "total_liabilities", "short_investments", "debt_due", "cash_with_restricted"]);
 /** Figures in millions, by "metric period". */
 const figures = (values: Record<string, number>, cik = "1"): UniverseFigure[] =>
   Object.entries(values).map(([key, v]) => {
@@ -69,6 +70,12 @@ describe("cheap US companies with more cash than loans (D-157)", () => {
     // 4m shares: $32m against $30m of profit, as when the count is wrong.
     expect(list({ "diluted_shares 2025": 4, "net_income 2025": 30, "operating_income 2025": 40 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
     expect(list({ "shareholders_equity 2025": 2000 })).toMatchObject({ companies: [], doubtfulShareCount: 1 });
+  });
+
+  it("uses cash with restricted cash only when nothing else is stated, and says so", () => {
+    expect(list({ "cash_with_restricted 2025": 99 }).companies[0]).toMatchObject({ cashWithRestricted: false });
+    const c = list({ "cash 2025": undefined, "cash_with_restricted 2025": 12 }).companies[0]!;
+    expect([String(c.cash), c.cashWithRestricted]).toEqual(["42000000", true]);
   });
 
   it("does not count loans due within a year twice when the debt tag holds them already", () => {

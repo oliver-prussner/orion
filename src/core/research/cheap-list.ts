@@ -12,6 +12,8 @@ import { BALANCE_TOLERANCE_DAYS, latestCompleteYear, orionExchange, orionTicker,
 /** Figures read only for this list, beside those of the company search. */
 const EXTRA = {
   share_pay: ["ShareBasedCompensation"],
+  /** For companies that state no cash under the usual tag. Counts cash they may not spend, such as customers' money. */
+  cash_with_restricted: ["CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"],
   /** Bonds, bills and term deposits held for up to a year. A company files one of these; the largest is used. */
   short_investments: ["ShortTermInvestments", "MarketableSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent"],
   /** Loans to repay within a year. The largest is used. */
@@ -52,6 +54,7 @@ export function cheapListRequests(today: PlainDate): CheapListRequest[] {
   const balance = [`CY${year}Q4I`];
   return [
     ...want("share_pay", EXTRA.share_pay, [year - 2, year - 1, year].map((y) => `CY${y}`)),
+    ...want("cash_with_restricted", EXTRA.cash_with_restricted, balance),
     ...want("short_investments", EXTRA.short_investments, balance),
     ...want("debt_due", EXTRA.debt_due, balance),
     ...want("operating_leases", EXTRA.operating_leases, balance),
@@ -87,6 +90,8 @@ export interface CheapCompany {
   /** Null when the company states none under the usual tag: spare cash is then before share pay. */
   readonly sharePay: Decimal | null;
   readonly cash: Decimal;
+  /** The cash figure also counts money it may not spend. */
+  readonly cashWithRestricted: boolean;
   /** Loans and finance leases. */
   readonly loans: Decimal;
   readonly operatingLeases: Decimal | null;
@@ -163,17 +168,18 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
     }
 
     // Balances must belong to the year end, as in the company search.
-    const largest = (metric: "short_investments" | "debt_due" | "operating_leases") =>
+    const largest = (metric: "cash_with_restricted" | "short_investments" | "debt_due" | "operating_leases") =>
       EXTRA[metric]
         .map((tag) => at(metric, tag, `CY${year}Q4I`))
         .filter((f) => f && Math.abs(Date.parse(f.periodEnd) - Date.parse(latest.periodEnd)) <= BALANCE_TOLERANCE_DAYS * 86_400_000)
         .map((f) => f!.value)
         .reduce<Decimal | null>((a, b) => (a?.greaterThan(b) ? a : b), null);
-    if (!latest.lines.cash) {
+    const held = latest.lines.cash ?? largest("cash_with_restricted");
+    if (!held) {
       noBalance++;
       continue;
     }
-    const cash = latest.lines.cash.plus(largest("short_investments") ?? 0);
+    const cash = held.plus(largest("short_investments") ?? 0);
     const dueSoon = largest("debt_due");
     // The tag LongTermDebt holds the part due within a year already.
     const longTerm = latest.lines.long_term_debt;
@@ -200,6 +206,7 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
         timesCashThreeYears,
         sharePay: sharePayIn(year),
         cash,
+        cashWithRestricted: !latest.lines.cash,
         loans,
         operatingLeases: largest("operating_leases"),
         salesGrowth: change(prior?.lines.revenue, latest.lines.revenue),

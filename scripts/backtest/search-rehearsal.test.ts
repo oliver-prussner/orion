@@ -49,7 +49,7 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
       const answer = await runTool(ORION_TOOLS.find((t) => t.name === "list_cheap_companies")!, { db, userId: USER, origin: "https://orion.example", now: new Date() }, { upTo, limit: 100 });
       if (!answer.ok) throw new Error(JSON.stringify(answer));
       const { companies, checked, found, leftOut, figuresNotReadYet } = answer.result as { companies: Record<string, unknown>[] } & Record<string, unknown>;
-      const filled = Object.fromEntries(["sharePay", "timesSpareCashThreeYears", "salesGrowth", "newestQuarterSalesGrowth", "shareCountChange", "operatingLeases", "maybeForeign"].map((k) => [k, companies.filter((c) => c[k] !== null && c[k] !== undefined).length]));
+      const filled = Object.fromEntries(["sharePay", "timesSpareCashThreeYears", "salesGrowth", "newestQuarterSalesGrowth", "shareCountChange", "operatingLeases", "cashIncludesRestricted", "maybeForeign"].map((k) => [k, companies.filter((c) => c[k] !== null && c[k] !== undefined).length]));
       console.log(`  cheap, up to ${upTo} times: ${JSON.stringify({ checked, found, leftOut, figuresNotReadYet, shown: companies.length, filled })}`);
       expect(companies.length).toBeGreaterThan(0);
     }

@@ -2064,7 +2064,7 @@ const listCheapCompanies = defineTool({
       found: kept.length,
       leftOut: { alreadyLookedAt: list.companies.length - fresh.length, financialOrProperty: fresh.length - kept.length, noCashFigure: list.noBalance, shareCountDoubtful: list.doubtfulShareCount },
       figuresNotReadYet: requests.filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period))).length,
-      units: "US$ millions unless a share price; growth and changes are fractions (0.05 is 5%); null is not known. sharePay null means spare cash is before share pay. maybeForeign is read from the name: one traded share may stand for several ordinary shares, so check before trusting the multiples.",
+      units: "US$ millions unless a share price; growth and changes are fractions (0.05 is 5%); null is not known. sharePay null means spare cash is before share pay. cashIncludesRestricted: cash also counts money it may not spend, such as customers' funds. maybeForeign is read from the name: one traded share may stand for several ordinary shares, so check before trusting the multiples.",
       companies: kept.slice(offset, offset + limit).map((c) => ({
         security: c.security,
         name: c.name,
@@ -2082,6 +2082,7 @@ const listCheapCompanies = defineTool({
         salesGrowth: share(c.salesGrowth),
         newestQuarterSalesGrowth: share(c.quarterSalesGrowth),
         shareCountChange: share(c.sharesChange),
+        ...(c.cashWithRestricted ? { cashIncludesRestricted: true } : {}),
         ...(c.maybeForeign ? { maybeForeign: true } : {}),
         ...(c.financialOrProperty ? { financialOrProperty: true } : {}),
       })),
