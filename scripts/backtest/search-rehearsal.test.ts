@@ -13,6 +13,8 @@ import { jobsRepository } from "@/core/db/repositories/jobs";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { computeRatios, dateInTimeZone, lastFourQuarters, mergeStatements, qualityMetricInputs, quarterTrends, quarterTurn, STANDARD_LINES } from "@/core/finance";
 import { createJobHandlers, createJobRunner, SYNC_STATEMENTS_JOB, SYNC_UNIVERSE_JOB } from "@/core/jobs";
+import { paddedCik } from "@/core/marketdata";
+import { readWebPage } from "@/core/sources/web-page";
 import { RANK_UNIVERSE_JOB } from "@/core/jobs/handlers/rank-universe";
 import { createTestDatabase, createUser } from "../../tests/integration/db/test-database";
 
@@ -131,6 +133,22 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     );
     // A worked-out quarter far from its neighbours means the year and the quarters were not counted the same way.
     console.log(`  worked-out sales under half or over double the quarter before: ${odd.length}`);
+    // Can the page reader Claude's research uses (D-134) open real annual reports on sec.gov, and how long does it take?
+    const filers = (await db.execute<{ symbol: string }>(sql`select symbol from security_identifiers where provider = 'sec-edgar' limit 3`)).rows;
+    for (const { symbol } of filers) {
+      const secUserAgent = process.env.SEC_USER_AGENT;
+      const response = await fetch(`https://data.sec.gov/submissions/CIK${paddedCik(symbol)}.json`, { headers: { "user-agent": secUserAgent ?? "Orion (private, non-commercial research tool)" } });
+      const { recent } = ((await response.json()) as { filings: { recent: Record<"form" | "accessionNumber" | "primaryDocument", string[]> } }).filings;
+      const i = recent.form.findIndex((f) => f === "10-K" || f === "20-F");
+      if (i === -1) continue;
+      const started = Date.now();
+      const url = `https://www.sec.gov/Archives/edgar/data/${Number(symbol)}/${recent.accessionNumber[i]!.replaceAll("-", "")}/${recent.primaryDocument[i]}`;
+      const outcome = await readWebPage(url, { find: ["net income", "total current assets"], ...(secUserAgent ? { secUserAgent } : {}) }).then(
+        (r) => `${r.parts} parts, ${"found" in r ? r.found.length : 0} lines found, ${"found" in r ? r.found.filter((f) => f.line.includes(" | ")).length : 0} of them table rows`,
+        (e: unknown) => String(e),
+      );
+      console.log(`  annual report on sec.gov: ${outcome}, ${Date.now() - started} ms`);
+    }
     expect(Number(opened)).toBeGreaterThan(0);
   });
 });

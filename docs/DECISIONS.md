@@ -933,3 +933,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Leave it blank (loses the debt check); use the total as it is (counts money held for others as the company's own).
 - **Trade-offs:** Restricted cash a company does not name stays in the figure. The market-wide search still uses only the plain line.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-134 Orion reads web pages for Claude's research
+- **Decision:** A read-only connector tool, `read_web_page`, opens one web page or sec.gov filing when Claude asks and returns the lines that hold given terms, or the text in parts, and the page's links if wanted. It shares one careful door with `read_report_pages`: https only, every redirect checked, robots.txt respected for Orion and also for Claude's own name, one request a second to a site, at most 20 MB, and never asx.com.au, its document site or fnarena.com. SEC gets the contact name it asks for; no other site does. Nothing is stored.
+- **Why:** Claude's own web reader allows 100 pages an hour, shared by every research thread, and shortens long filings. Researching companies all day runs into that limit.
+- **Alternatives:** A paid reading or search service (costs money); a headless browser on the server (heavy, and used to get round blocks); reading only on ollie's computer (only when it is on).
+- **Trade-offs:** Pages built by scripts have no text to read, and some sites turn away servers. For those Claude still uses its own reader. It does not search the web.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-089).
