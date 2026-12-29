@@ -7,7 +7,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | Tool | What it does | Writes |
 | --- | --- | --- |
 | `get_portfolio` | Accounts and holdings valued at the latest stored prices | No |
-| `search_securities` | Find listings in the security master | No |
+| `search_securities` | Find listings by ticker or name: those Orion holds, and US companies on SEC's list that `suggest_company` can add | No |
 | `list_research` | Every research report and version | No |
 | `get_research` | One version in full, claims with evidence category and source | No |
 | `get_valuations` | Saved DCF versions with bear, base and bull values | No |
@@ -41,7 +41,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_score_draft` | Saves proposed score judgements for one company as a draft; ollie checks them in the score form on the company page and saves the score, or discards it. A newer proposal replaces one still waiting for the same company and kind | Draft only |
 | `save_thesis_draft` | Proposes a thesis for one researched company (statement, what would change ollie's mind, sell conditions, 1 to 3 pillars with kill criteria); ollie saves or discards it (D-064) | Draft only |
 | `save_news_check` | Says that the news on a company's re-research entry changes nothing, with its size and a source; ollie agrees or dismisses it (D-068). Never clears results | Draft only |
-| `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (US, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
+| `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `read_report_pages` | Finds terms in a company's PDF report and reads up to eight of its pages, from the company's own website and never asx.com.au. For annual reports a web reader cuts off before the accounts (D-089) | No |
 | `save_link_drafts` | Proposes up to 15 links for one company (competitors, suppliers, customers, exposures, directors), each with its evidence category and source; ollie accepts or discards each on the company page | Draft only |
 | `get_scores` | Current quality and opportunity scores (D-041) with range, grade and evidence coverage; for one company also recent history | No |
