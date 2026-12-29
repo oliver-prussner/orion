@@ -93,6 +93,7 @@ const CROSS_USER_READERS: Record<string, string> = {
   allUserIds: "Server-only jobs' list of every user id, each then served as its owner.",
   lastDiscoveryDay: "Server-only discovery job, one run for everyone: the day it last found a company; returns a date only.",
   licenceHolderId: "Which account holds the personal-use licence (D-053); returns an id only.",
+  storeSkippedYears: "Server-only daily repair of shared statements from accepted files; audited to the person who accepted each file.",
   writeStatements: "Shared statements writer used by jobs and imports; no user rows.",
 };
 

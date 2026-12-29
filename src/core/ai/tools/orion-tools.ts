@@ -1409,7 +1409,9 @@ function proposalToExtend(run: ScoreRun | null, draft: ScoreDraft | null) {
   if (draft) return { from: "the proposal waiting for ollie", templateId: draft.templateId, judgements: Object.entries(draft.judgements).map(([key, j]) => ({ key, ...j })), metrics: Object.entries(draft.metrics).map(([key, m]) => ({ key, ...m })) };
   if (!run) return null;
   const automatic = automaticKeys(run.kind);
-  const inputs = Object.entries(run.inputs);
+  // A score made with an earlier version can hold factors the template no longer has; a proposal with one is refused.
+  const current = new Set(scoreTemplate(run.kind, run.templateId)?.pillars.flatMap((p) => p.subFactors.map((f) => f.key)));
+  const inputs = Object.entries(run.inputs).filter(([key]) => current.has(key));
   return {
     from: "ollie's saved score",
     templateId: run.templateId,

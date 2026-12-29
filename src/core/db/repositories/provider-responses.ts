@@ -68,6 +68,22 @@ export function providerResponsesRepository(db: Database): RawResponseStore {
   };
 }
 
+export interface ResponseBody {
+  readonly body: string;
+  readonly bodySha256: string;
+  readonly retrievedAt: Date;
+}
+
+/** Every different body kept for one request, oldest first. */
+export async function responseBodies(db: Database, provider: string, requestKey: string): Promise<ResponseBody[]> {
+  const rows = await db
+    .select({ body: providerResponses.body, bodyGzip: providerResponses.bodyGzip, bodySha256: providerResponses.bodySha256, retrievedAt: providerResponses.retrievedAt })
+    .from(providerResponses)
+    .where(and(eq(providerResponses.provider, provider), eq(providerResponses.requestKey, requestKey)))
+    .orderBy(asc(providerResponses.retrievedAt));
+  return rows.map((r) => ({ body: bodyText(r), bodySha256: r.bodySha256, retrievedAt: r.retrievedAt }));
+}
+
 /** The body as received, from the text or the compressed copy. */
 function bodyText(row: { body: string | null; bodyGzip: Uint8Array | null }): string {
   if (row.body !== null) return row.body;
