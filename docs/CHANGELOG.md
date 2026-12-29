@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-29 With an iPhone held sideways, both menus and the page stay clear of the camera cutout. A missing page no longer marks Today in the bottom menu. A Watchlist screen with no lists shows one main button, "Create watchlist", instead of an "Add" that led nowhere.
 - 2026-12-29 Screens say "your reasons" where a few still said "thesis" (the company timeline, alerts, saving Claude's proposals, bias checks, Settings). Recording a decision asks why the buy checks do not fit only when the decision is to buy.
 - 2026-12-29 A new company's waiting case goes back to Claude when results or a big announcement come out after its valuation was drafted (D-113): `newsSinceDraft` in `src/core/research/staleness.ts`, used by `nextResearchStep`. No migration.
 - 2026-12-29 The "changed since the research" queue also covers companies ollie neither owns nor watches but that have accepted research, a valuation or a score (D-112), so a pick never rests on work done before new results or a 10% price move. Turned-down companies stay out. `loadStaleResearch` in `src/core/research/staleness-load.ts`; no migration.
