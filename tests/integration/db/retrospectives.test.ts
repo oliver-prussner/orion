@@ -38,6 +38,7 @@ describe("retrospectives", () => {
     const [stored] = await retrospectivesRepository(db, ALICE).forecastsForSecurity(securityId);
     expect(stored).toMatchObject({ versionId: version.id, versionNumber: 1, currency: "AUD" });
     expect(stored!.forecasts).toHaveLength(18);
+    expect(await retrospectivesRepository(db, ALICE).forecastsBySecurity()).toEqual(new Map([[securityId, [stored]]]));
 
     const comparisons = compareForecasts(stored!.forecasts, await outcomes.current(securityId), stored!.currency);
     const revenue = comparisons.find((c) => c.fiscalPeriod === "FY2027" && c.metric === "revenue")!;
@@ -70,6 +71,7 @@ describe("retrospectives", () => {
   it("keeps each user's retrospectives and forecasts to themselves", async () => {
     expect((await asUser(client, BOB, (tx) => tx.query("select id from retrospectives"))).rows).toHaveLength(0);
     expect(await retrospectivesRepository(db, BOB).forecastsForSecurity(securityId)).toEqual([]);
+    expect((await retrospectivesRepository(db, BOB).forecastsBySecurity()).size).toBe(0);
     const [decision] = (await client.query<{ id: string }>("select id from investment_decisions limit 1")).rows;
     await expect(retrospectivesRepository(db, BOB).write({ securityId, decisionId: decision!.id, writtenOn: plainDate("2027-09-01"), lessons: "x" })).rejects.toThrow();
   });

@@ -2,7 +2,7 @@ import type { Db } from "@/core/db/client";
 import { financialStatementsRepository } from "@/core/db/repositories/financial-statements";
 import { outcomesRepository, type Outcome } from "@/core/db/repositories/outcomes";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { retrospectivesRepository, type Retrospective } from "@/core/db/repositories/retrospectives";
+import { retrospectivesRepository, type Retrospective, type VersionForecasts } from "@/core/db/repositories/retrospectives";
 import {
   compareForecasts,
   OUTCOME_METRIC_DEFINITIONS,
@@ -35,6 +35,15 @@ export interface RetrospectiveView {
   readonly statementProviders: readonly string[];
 }
 
+/** One company's forecasts, version by version, against what it reported. */
+function reviewVersions(securityId: string, forecasts: readonly VersionForecasts[], outcomes: readonly Outcome[]): VersionReview[] {
+  const corrected = correctedVersions(forecasts.map((v) => ({ ...v, securityId })));
+  return forecasts.map((v) => {
+    const comparisons = compareForecasts(v.forecasts, outcomes, v.currency);
+    return { versionId: v.versionId, versionNumber: v.versionNumber, correctedBy: corrected.get(v.versionId) ?? null, asOf: v.asOf, currency: v.currency, comparisons, summary: summariseAccuracy(comparisons) };
+  });
+}
+
 /** Forecasts of every valuation version against the recorded outcomes, plus the lessons log (issue #98). */
 export async function loadRetrospective(db: Db, userId: string, securityId: string): Promise<RetrospectiveView> {
   const retro = retrospectivesRepository(db, userId);
@@ -44,11 +53,7 @@ export async function loadRetrospective(db: Db, userId: string, securityId: stri
     retro.listForSecurity(securityId),
     financialStatementsRepository(db).listForSecurity(securityId, { periodLength: "annual" }),
   ]);
-  const corrected = correctedVersions(forecasts.map((v) => ({ ...v, securityId })));
-  const versions = forecasts.map((v) => {
-    const comparisons = compareForecasts(v.forecasts, outcomes, v.currency);
-    return { versionId: v.versionId, versionNumber: v.versionNumber, correctedBy: corrected.get(v.versionId) ?? null, asOf: v.asOf, currency: v.currency, comparisons, summary: summariseAccuracy(comparisons) };
-  });
+  const versions = reviewVersions(securityId, forecasts, outcomes);
   return { versions, outcomes, retrospectives, statementProviders: [...new Set(statements.map((s) => s.provider))].sort() };
 }
 
@@ -86,13 +91,16 @@ export interface ForecastAccuracyRow {
  * Reads the existing forecasts and outcomes stores; nothing is copied.
  */
 export async function loadForecastAccuracy(db: Db, userId: string): Promise<{ rows: ForecastAccuracyRow[]; overall: ForecastAccuracySummary }> {
-  const latest = await valuationsRepository(db, userId).listLatest();
+  const [latest, forecasts, outcomes] = await Promise.all([
+    valuationsRepository(db, userId).listLatest(),
+    retrospectivesRepository(db, userId).forecastsBySecurity(),
+    outcomesRepository(db, userId).listCurrent(),
+  ]);
   const all: ForecastComparison[] = [];
   const rows: ForecastAccuracyRow[] = [];
-  const views = await Promise.all(latest.map((v) => loadRetrospective(db, userId, v.securityId)));
-  for (const [i, v] of latest.entries()) {
-    const view = views[i]!;
-    const comparisons = view.versions.filter((x) => x.correctedBy === null).flatMap((x) => x.comparisons);
+  for (const v of latest) {
+    const versions = reviewVersions(v.securityId, forecasts.get(v.securityId) ?? [], outcomes.filter((o) => o.securityId === v.securityId));
+    const comparisons = versions.filter((x) => x.correctedBy === null).flatMap((x) => x.comparisons);
     all.push(...comparisons);
     rows.push({ securityId: v.securityId, security: `${v.exchangeCode}:${v.ticker}`, summary: summariseAccuracy(comparisons) });
   }

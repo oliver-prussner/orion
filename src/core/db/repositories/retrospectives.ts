@@ -56,6 +56,28 @@ const blankToNull = (v: string | null | undefined) => (v?.trim() ? v.trim() : nu
  * version stored, so they can be checked against outcomes.
  */
 export function retrospectivesRepository(db: Database, userId: string) {
+  async function readForecasts(securityId?: string): Promise<Map<string, VersionForecasts[]>> {
+    const rows = await db
+      .select({ version: valuationVersions, forecast: valuationForecasts })
+      .from(valuationVersions)
+      .innerJoin(valuationForecasts, eq(valuationForecasts.versionId, valuationVersions.id))
+      .where(and(eq(valuationVersions.userId, userId), securityId ? eq(valuationVersions.securityId, securityId) : undefined))
+      .orderBy(desc(valuationVersions.versionNumber), asc(valuationForecasts.year), asc(valuationForecasts.metric));
+    const bySecurity = new Map<string, VersionForecasts[]>();
+    const points = new Map<string, ForecastPoint[]>();
+    for (const { version, forecast } of rows) {
+      let forecasts = points.get(version.id);
+      if (!forecasts) {
+        forecasts = [];
+        points.set(version.id, forecasts);
+        const v: VersionForecasts = { versionId: version.id, versionNumber: version.versionNumber, savedAt: version.createdAt, method: version.method, asOf: plainDate(version.asOf), currency: currency(version.currency), forecasts };
+        bySecurity.set(version.securityId, [...(bySecurity.get(version.securityId) ?? []), v]);
+      }
+      forecasts.push({ fiscalPeriod: forecast.fiscalPeriod, metric: forecast.metric, scenario: forecast.scenario as ForecastScenario, value: toDecimal(forecast.value) });
+    }
+    return bySecurity;
+  }
+
   return {
     async write(input: NewRetrospective): Promise<Retrospective> {
       const lessons = input.lessons.trim();
@@ -105,19 +127,12 @@ export function retrospectivesRepository(db: Database, userId: string) {
 
     /** Stored forecasts of every valuation version of a security, newest version first. */
     async forecastsForSecurity(securityId: string): Promise<VersionForecasts[]> {
-      const rows = await db
-        .select({ version: valuationVersions, forecast: valuationForecasts })
-        .from(valuationVersions)
-        .innerJoin(valuationForecasts, eq(valuationForecasts.versionId, valuationVersions.id))
-        .where(and(eq(valuationVersions.userId, userId), eq(valuationVersions.securityId, securityId)))
-        .orderBy(desc(valuationVersions.versionNumber), asc(valuationForecasts.year), asc(valuationForecasts.metric));
-      const byVersion = new Map<string, { versionId: string; versionNumber: number; savedAt: Date; method: string; asOf: PlainDate; currency: CurrencyCode; forecasts: ForecastPoint[] }>();
-      for (const { version, forecast } of rows) {
-        const v = byVersion.get(version.id) ?? { versionId: version.id, versionNumber: version.versionNumber, savedAt: version.createdAt, method: version.method, asOf: plainDate(version.asOf), currency: currency(version.currency), forecasts: [] };
-        v.forecasts.push({ fiscalPeriod: forecast.fiscalPeriod, metric: forecast.metric, scenario: forecast.scenario as ForecastScenario, value: toDecimal(forecast.value) });
-        byVersion.set(version.id, v);
-      }
-      return [...byVersion.values()];
+      return (await readForecasts(securityId)).get(securityId) ?? [];
+    },
+
+    /** The same for every valued security in one read, by security id. */
+    async forecastsBySecurity(): Promise<Map<string, VersionForecasts[]>> {
+      return readForecasts();
     },
   };
 }
