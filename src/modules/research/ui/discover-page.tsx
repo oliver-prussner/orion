@@ -2,6 +2,8 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { requireUserDb } from "@/core/auth/require-user-db";
+import { loadUnfollowed } from "@/core/research/unfollowed";
+import { researchRepository } from "@/core/db/repositories/research";
 import { ideasRepository, type IdeaSignal, type IdeaStep } from "@/core/db/repositories/ideas";
 import { relationshipsRepository } from "@/core/db/repositories/relationships";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
@@ -105,13 +107,28 @@ async function Signals({ db, userId, today }: PartProps) {
 async function Found({ db, userId, today }: PartProps) {
   const now = new Date();
   const ideasRepo = ideasRepository(db, userId);
-  const [ideas, signals, newCompanies] = await Promise.all([ideasRepo.pipeline(), ideasRepo.signals(), loadNewCompanies(db, userId, now)]);
+  const [ideas, signals, newCompanies, { companies: finds }] = await Promise.all([
+    ideasRepo.pipeline(),
+    ideasRepo.signals(),
+    loadNewCompanies(db, userId, now),
+    loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
+  ]);
+  const best = finds[0];
   const found = foundByOrion(signals, now);
   const ready = newCompanies.filter((c) => c.next.who === "ollie");
   const ids = found.map((s) => s.securityId);
   const [securities, evidence, checks] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids)]);
   return (
     <>
+      {best && (
+        <List label="Researched by Claude">
+          <LinkRow
+            href="/research#not-on-your-watchlist"
+            title={finds.length === 1 ? "1 company Claude researched" : `${finds.length} companies Claude researched`}
+            detail={`You don't own or watch ${finds.length === 1 ? "it" : "them"}.${best.score?.total ? ` Best score: ${best.name}, ${best.score.total.toFixed(0)}${best.score.draft ? " as a draft" : ""}.` : ""}`}
+          />
+        </List>
+      )}
       {ready.length > 0 && (
         <List label="New companies ready for you">
           <LinkRow href="/research/waiting#ready-cases" tag={<Tag tone="attention">Decide</Tag>} title={ready.length === 1 ? "A new company is ready for you" : `${ready.length} new companies are ready for you`} detail={`${new Intl.ListFormat("en-GB").format(ready.map((c) => c.name))}. The whole case is written.`} />

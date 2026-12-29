@@ -8,8 +8,15 @@ import { valuationDraftsRepository } from "@/core/db/repositories/valuation-draf
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
 import type { Decimal, PlainDate } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
-import { orderByOpportunity } from "./company-overview";
 import { loadProposedScores } from "@/core/research/proposed-scores";
+
+/** Highest opportunity score first; companies without one keep their order, after the rest. */
+export function orderByOpportunity<T>(items: readonly T[], score: (item: T) => Decimal | null): T[] {
+  return items
+    .map((item, i) => ({ item, i, k: score(item) }))
+    .sort((a, b) => (a.k && b.k ? b.k.comparedTo(a.k) || a.i - b.i : a.k ? -1 : b.k ? 1 : a.i - b.i))
+    .map((x) => x.item);
+}
 
 /** A company Claude has worked on that ollie neither owns nor watches. */
 export interface UnfollowedCompany {
