@@ -41,7 +41,20 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     const { prescreened, listed, turning, wrongIndustry, recorded, opened } = await run(RANK_UNIVERSE_JOB);
     console.log(`  ${JSON.stringify({ prescreened, listed, turning, wrongIndustry, recorded, opened })}`);
 
-    await run(SYNC_STATEMENTS_JOB);
+    const accounts = await run(SYNC_STATEMENTS_JOB);
+    const outcomes = Object.values(accounts.results as Record<string, { status: string; reason?: string; statements?: unknown }>);
+    console.log(`  ${outcomes.length} companies asked for; ${(accounts.notListedBySec as string[]).length} not on SEC's list`);
+    for (const o of outcomes.filter((x) => x.status !== "stored")) console.log(`  ${o.status}: ${o.reason}`);
+    // Companies without accounts: which reports SEC's facts come from (forms and counts only).
+    const without = await db.execute<{ symbol: string }>(sql`select i.symbol from security_identifiers i where i.provider = 'sec-edgar' and not exists (select 1 from financial_reports r where r.security_id = i.security_id)`).catch(() => null);
+    for (const { symbol } of without?.rows ?? []) {
+      const [raw] = (await db.execute<{ body: string }>(sql`select body from provider_responses where request_key = ${`companyfacts/${symbol}`} limit 1`)).rows;
+      if (!raw) continue;
+      const facts = (JSON.parse(raw.body) as { facts: Record<string, Record<string, { units: Record<string, { form: string; fp: string | null; start?: string; end: string }[]> }>> }).facts;
+      const forms = new Map<string, number>();
+      for (const f of Object.values(facts["us-gaap"]?.NetIncomeLoss?.units ?? {}).flat()) forms.set(`${f.form} ${f.fp}`, (forms.get(`${f.form} ${f.fp}`) ?? 0) + 1);
+      console.log(`  without accounts: ${Object.entries(facts).map(([k, v]) => `${k} ${Object.keys(v).length} tags`).join(", ")}; net income in ${[...forms].map(([k, n]) => `${k}: ${n}`).join(", ") || "none"}`);
+    }
     const reports = await db.execute<{ years: number; companies: number }>(sql`select years, count(*)::int companies from (select security_id, count(distinct period_end)::int years from financial_reports where superseded_at is null group by 1) x group by 1 order by 1`);
     for (const r of reports.rows) console.log(`  ${r.companies} companies with ${r.years} years of accounts`);
     const lines = await db.execute<{ code: string; companies: number }>(sql`
