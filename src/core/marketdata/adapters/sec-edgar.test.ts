@@ -196,6 +196,22 @@ describe("parseSecCompanyFacts", () => {
     expect(parseSecCompanyFacts({ body: body(1, "6-K") })).toHaveLength(0);
   });
 
+  it("reads cash from the cash flow total, less restricted cash, when there is no cash line (D-133)", () => {
+    const at = (val: number) => [{ end: "2025-12-31", val, accn: "a", fy: 2025, fp: "FY", form: "10-K", filed: "2026-02-20" }];
+    const cash = (tags: Record<string, number>) =>
+      parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE INC", facts: { "us-gaap": Object.fromEntries(Object.entries({ Assets: 1000, ...tags }).map(([tag, v]) => [tag, { units: { USD: at(v) } }])) } }) })[0]!
+        .lineItems.find((l) => l.code === "cash")?.value.toString();
+    const total = { CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents: 100 };
+    expect(cash({ ...total, AssetsCurrent: 300 })).toBe("100");
+    expect(cash({ ...total, AssetsCurrent: 300, RestrictedCashCurrent: 15, RestrictedCashNoncurrent: 5 })).toBe("80");
+    // Its own cash line comes first.
+    expect(cash({ ...total, AssetsCurrent: 300, CashAndCashEquivalentsAtCarryingValue: 70 })).toBe("70");
+    // No current assets (a bank), more cash than current assets, or restricted cash counted twice: left missing.
+    expect(cash(total)).toBeUndefined();
+    expect(cash({ ...total, AssetsCurrent: 90 })).toBeUndefined();
+    expect(cash({ ...total, AssetsCurrent: 300, RestrictedCash: 60, RestrictedCashCurrent: 60 })).toBeUndefined();
+  });
+
   it("marks the share count of a foreign company, whose US-listed share may stand for several", () => {
     const label = (form: string) =>
       parseSecCompanyFacts({ body: JSON.stringify({ cik: 1, entityName: "EXAMPLE PLC", facts: { "us-gaap": { WeightedAverageNumberOfDilutedSharesOutstanding: { units: { shares: [{ start: "2025-01-01", end: "2025-12-31", val: 500, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-04-20" }] } } } } }) })[0]!.lineItems.map((l) => l.label);

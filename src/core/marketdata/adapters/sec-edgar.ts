@@ -49,7 +49,7 @@ interface LineDefinition {
  * (sync-statements), so years already stored gain the new lines without
  * waiting for the next annual report. Move it forward with every change.
  */
-export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T15:20:00Z");
+export const SEC_LINES_CHANGED_AT = new Date("2026-12-29T16:20:00Z");
 
 export const SEC_LINES: readonly LineDefinition[] = [
   { statement: "income", code: "revenue", label: "Revenue", concepts: [...SEC_REVENUE_TAGS, "SalesRevenueNet"] },
@@ -119,6 +119,14 @@ const SOFTWARE_TAGS = ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "Paym
 
 /** Tags for investments a company can sell within a year, the plainest first; the first one it uses for a year is read (D-098). */
 const SHORT_TERM_INVESTMENT_TAGS = ["ShortTermInvestments", "MarketableSecuritiesCurrent", "DebtSecuritiesCurrent", "AvailableForSaleSecuritiesDebtSecuritiesCurrent", "AvailableForSaleSecuritiesCurrent"] as const;
+
+/**
+ * One in ten larger companies gives no cash line SEC can read, only the cash flow statement's total, which holds
+ * restricted cash too (D-133). The restricted cash a company names comes off it.
+ */
+const CASH_TOTAL_TAG = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents";
+const RESTRICTED_CASH_TAGS = ["RestrictedCashAndCashEquivalentsAtCarryingValue", "RestrictedCashCurrent", "RestrictedCashNoncurrent", "RestrictedCashAndCashEquivalentsNoncurrent", "RestrictedCash", "RestrictedCashAndCashEquivalents"] as const;
+const CASH_TOTAL_LABEL = "Cash, from the cash flow statement (may hold some restricted cash)";
 
 /** Interest a company paid during the year, from its cash flow notes; read only when it gives no interest expense (D-103). */
 const INTEREST_PAID_TAGS = ["InterestPaidNet", "InterestPaid"] as const;
@@ -285,6 +293,16 @@ export function parseSecCompanyFacts(raw: Pick<RawResponse, "body">): FinancialS
     if (!software && !intangibles) continue;
     const code = "other_capital_expenditure";
     period.items.set(code, { label: SEC_LINES.find((l) => l.code === code)!.label, code, value: (software ?? toDecimal(0)).plus(intangibles ?? toDecimal(0)) });
+  }
+
+  for (const [end, period] of periods.get("balance_sheet") ?? []) {
+    const total = period.items.has("cash") ? undefined : filed(CASH_TOTAL_TAG, "balance_sheet", end);
+    const current = period.items.get("current_assets")?.value;
+    // Without current assets it is mostly a bank or insurer, whose cash is not spare.
+    if (!total || !current) continue;
+    const value = RESTRICTED_CASH_TAGS.reduce((n, tag) => n.minus(filed(tag, "balance_sheet", end) ?? 0), total);
+    if (value.isNegative() || value.greaterThan(current)) continue;
+    period.items.set("cash", { label: CASH_TOTAL_LABEL, code: "cash", value });
   }
 
   // Money kept in short-term investments counts with cash (D-098). A year's balance under a new tag is sometimes
