@@ -2,6 +2,7 @@ import { shortDate } from "@/lib/ui/dates";
 import type { PickSummary } from "@/core/research/opportunity-cards";
 import type { WaitFor } from "@/core/research/pick-price";
 import type { PicksTrackRecordSummary } from "@/core/research/picks";
+import type { NewFind } from "@/core/research/unfollowed";
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { OrionEvent } from "@/core/db/repositories/events";
 import type { IdeaStep } from "@/core/db/repositories/ideas";
@@ -70,7 +71,7 @@ export interface WeeklyBriefing {
   readonly events: readonly { readonly id: string; readonly occurredOn: PlainDate; readonly codes: string; readonly title: string; readonly material: boolean; readonly touchesThesis: boolean; readonly url: string | null }[];
   readonly theses: readonly { readonly securityId: string; readonly code: string; readonly health: "broken" | "watch"; readonly detail: string }[];
   readonly reviewsDue: readonly { readonly securityId: string; readonly code: string; readonly dueOn: PlainDate }[];
-  readonly ideas: { readonly open: Readonly<Record<string, number>>; readonly recent: readonly { readonly code: string; readonly stage: string; readonly reason: string; readonly on: PlainDate }[] };
+  readonly ideas: { readonly open: Readonly<Record<string, number>>; readonly recent: readonly { readonly securityId: string; readonly name: string; readonly code: string; readonly stage: string; readonly reason: string; readonly on: PlainDate }[] };
   /** The coming week's dates: reporting dates, dividends, RBA decisions, index rebalances (issue #115). */
   readonly upcoming: readonly { readonly id: string; readonly date: PlainDate; readonly code: string; readonly title: string; readonly confirmed: boolean; readonly source: string; readonly watch: readonly string[] }[];
   /** The targeted scenario that would hurt the portfolio most and the holdings that move together (portfolio risk, D2). */
@@ -94,6 +95,8 @@ export interface WeeklyBriefing {
   readonly headlines: readonly string[];
   /** Orion's picks this week (up to five above the opportunity cut-off); empty means no strong ideas. Set by the loader. */
   readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[]; /** With no picks: the best-scored companies' prices to wait for. */ readonly waitFor?: { readonly looked: number; readonly waiting: readonly WaitFor[] } };
+  /** Best companies Claude found that ollie does not follow; their draft scores cannot make them picks until ollie accepts (D-096). Set by the loader. */
+  readonly newFinds?: readonly NewFind[];
   /** How past picks did after 3, 6 and 12 months (D-052). Set by the loader. */
   readonly picksTrackRecord?: PicksTrackRecordSummary;
 }
@@ -158,7 +161,7 @@ export function weeklyBriefing(input: BriefingInput): WeeklyBriefing {
   for (const i of input.ideas) if (i.stage !== "decided" && i.stage !== "dropped") open[IDEA_STAGE_LABELS[i.stage as IdeaStage]] = (open[IDEA_STAGE_LABELS[i.stage as IdeaStage]] ?? 0) + 1;
   const recent = input.ideas
     .filter((i) => i.occurredOn > from && i.occurredOn <= input.today)
-    .map((i) => ({ code: `${i.exchangeCode}:${i.ticker}`, stage: IDEA_STAGE_LABELS[i.stage], reason: i.reason, on: i.occurredOn }));
+    .map((i) => ({ securityId: i.securityId, name: i.securityName, code: `${i.exchangeCode}:${i.ticker}`, stage: IDEA_STAGE_LABELS[i.stage], reason: i.reason, on: i.occurredOn }));
 
   const next = addDays(input.today, BRIEFING_DAYS);
   const upcoming = input.upcoming

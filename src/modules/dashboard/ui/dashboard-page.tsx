@@ -22,6 +22,7 @@ import { riskWords, weeklyPicks, type OpportunityCard } from "../services/opport
 import { todaySentence } from "../services/today";
 import { layoutAction } from "./actions";
 import { grouped, percent, tone } from "./format";
+import { NewFinds } from "./new-finds";
 import { PicksTrackRecord } from "./picks-track-record";
 import { WaitForLine } from "./wait-for-line";
 
@@ -384,21 +385,6 @@ function Picks({ data }: { data: DashboardData }) {
         </div>
       </details>
     </Section>
-  );
-}
-
-/** The best new finds, which cannot be picks until ollie accepts their drafts. */
-function NewFinds({ finds }: { finds: DashboardData["newFinds"] }) {
-  if (finds.length === 0) return null;
-  return (
-    <div className="mt-3">
-      <p className="mb-2.5 text-sm text-muted">Best new finds. A draft score counts, and can become a pick, once you accept it.</p>
-      <List label="Best new finds">
-        {finds.map((c) => (
-          <LinkRow key={c.id} href={companyHref(c.id)} title={c.name} detail={c.sector ? `${c.code} · ${c.sector}` : c.code} right={c.score!.total!.toFixed(0)} rightDetail="Draft score" />
-        ))}
-      </List>
-    </div>
   );
 }
 

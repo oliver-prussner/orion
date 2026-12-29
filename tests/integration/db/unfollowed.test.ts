@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { researchRepository } from "@/core/db/repositories/research";
@@ -69,6 +70,13 @@ describe("loadUnfollowed", () => {
     const proposed = await loadProposedScores(db, ALICE, found, TODAY);
     expect(row!.score).toEqual({ total: proposed.opportunity!.total, draft: true });
     expect((await scoreRunsRepository(db, ALICE).latestBySecurity([found])).size).toBe(0);
+    // The weekly briefing names it too, apart from the picks, and only for this user.
+    const briefing = await loadWeeklyBriefing(db, ALICE, TODAY);
+    const draftScore = proposed.opportunity!.total!.toFixed(0);
+    expect(briefing.picks!.items).toEqual([]);
+    expect(briefing.newFinds).toEqual([{ securityId: found, name: "Example EGF", code: "EGF", sector: "Materials", draftScore }]);
+    expect(briefing.headlines).toContain(`Best new find: Example EGF, draft score ${draftScore} out of 100, waiting for you.`);
+    expect((await loadWeeklyBriefing(db, BOB, TODAY)).newFinds).toEqual([]);
     // Claude is told the same draft scores, apart from the saved ones, and only for this user.
     const scores = (userId: string) => runTool(ORION_TOOLS.find((t) => t.name === "get_scores")!, { db, userId, origin: "https://orion.example", now: NOW }, {});
     expect(await scores(ALICE)).toMatchObject({ ok: true, result: { companies: [{ security: "ASX:EGF", quality: null, opportunity: null, ifDraftsAccepted: { opportunity: { total: proposed.opportunity!.total!.toString() } } }] } });

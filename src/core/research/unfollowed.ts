@@ -29,6 +29,22 @@ export interface UnfollowedCompany {
   readonly hasReport: boolean;
 }
 
+const NEW_FINDS_SHOWN = 3;
+
+/** The best few that cannot be picks yet, because their score is a draft waiting for ollie (D-096). Give it `loadUnfollowed`'s order. */
+export function bestNewFinds(companies: readonly UnfollowedCompany[]): NewFind[] {
+  return companies.flatMap((c) => (c.score?.draft && c.score.total ? [{ securityId: c.id, name: c.name, code: c.code, sector: c.sector, draftScore: c.score.total.toFixed(0) }] : [])).slice(0, NEW_FINDS_SHOWN);
+}
+
+export interface NewFind {
+  readonly securityId: string;
+  readonly name: string;
+  readonly code: string;
+  readonly sector: string | null;
+  /** Out of 100, as it would be saved if ollie accepted the drafts. */
+  readonly draftScore: string;
+}
+
 /** Best score first. Companies ollie turned down are left out. */
 export async function loadUnfollowed(db: PortfolioDatabase, userId: string, today: PlainDate, reading: Promise<readonly ReportListItem[]>): Promise<{ companies: UnfollowedCompany[]; followed: ReadonlySet<string> }> {
   const [reports, followed, valuations, drafts, runs, pipeline] = await Promise.all([

@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { pickSummaries } from "@/core/research/opportunity-cards";
 import { loadWaitFor } from "@/core/research/pick-price";
+import { bestNewFinds, loadUnfollowed } from "@/core/research/unfollowed";
 import { loadPicksTrackRecord, loadWeeklyPicks, picksTrackRecordSummary, trackRecordLine } from "@/core/research/picks";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { loadCalendar } from "@/core/catalysts/load";
@@ -47,7 +48,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
@@ -59,6 +60,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
     // Orion's picks: the opportunity card's top companies that clear the cut-off, held, watched or found.
     loadWeeklyPicks(db, userId, today),
     loadPicksTrackRecord(db, userId, today),
+    loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
@@ -69,7 +71,9 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   // No headline when nothing has an opportunity score yet: a quiet week stays one line.
   const pickLine =
     cards.length === 0 ? [] : [items.length === 0 ? "Orion's picks: no strong ideas this week." : `Orion's picks: ${items.map((i) => i.code).join(", ")}.`];
+  const newFinds = bestNewFinds(unfollowed.companies);
+  if (newFinds[0]) pickLine.push(`Best new find: ${newFinds[0].name}, draft score ${newFinds[0].draftScore} out of 100, waiting for you.`);
   const recordLine = trackRecordLine(trackRecord);
   if (recordLine) pickLine.push(recordLine);
-  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, picksTrackRecord: trackRecord };
+  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, picksTrackRecord: trackRecord };
 }

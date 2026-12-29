@@ -12,6 +12,7 @@ import { Folded } from "@/lib/ui/folded";
 import { Empty, Fold, Halves, LinkRow, List, PageTitle, Row, Section, Tag } from "@/lib/ui/kit";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 import { grouped, percent, tone } from "./format";
+import { NewFinds } from "./new-finds";
 import { PicksTrackRecord } from "./picks-track-record";
 import { WaitForLine } from "./wait-for-line";
 
@@ -64,7 +65,7 @@ function Briefing({ b }: { b: WeeklyBriefing }) {
           <ComingUp b={b} />
         </>
         <>
-          {b.picks && <Picks picks={b.picks} />}
+          {b.picks && <Picks picks={b.picks} newFinds={b.newFinds ?? []} />}
           <NewSince b={b} />
           <Risk risk={b.risk} />
           <Reviews b={b} />
@@ -342,7 +343,7 @@ function Ideas({ b }: { b: WeeklyBriefing }) {
               label="Idea steps this week"
               shown={3}
               items={b.ideas.recent.map((i) => (
-                <Row key={`${i.code}-${i.on}-${i.stage}`} title={i.code} detail={i.reason && datesInWords(i.reason, b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
+                <LinkRow key={`${i.code}-${i.on}-${i.stage}`} href={companyHref(i.securityId)} title={i.name} detail={i.reason && datesInWords(i.reason, b.to)} right={<span className="text-sm">{i.stage}</span>} rightDetail={shortDate(i.on, b.to)} />
               ))}
             />
           )}
@@ -353,12 +354,12 @@ function Ideas({ b }: { b: WeeklyBriefing }) {
 
 const FOLLOWED = { held: "you own it", watched: "you watch it", found: "found by Orion" } as const;
 
-function Picks({ picks }: { picks: NonNullable<WeeklyBriefing["picks"]> }) {
+function Picks({ picks, newFinds }: { picks: NonNullable<WeeklyBriefing["picks"]>; newFinds: NonNullable<WeeklyBriefing["newFinds"]> }) {
   return (
     <Section title="Orion's picks">
       {picks.items.length === 0 ? (
         <Empty>
-          <strong className="text-foreground">No strong ideas this week.</strong> Nothing Orion has scored is good enough at today&rsquo;s price. Waiting is a decision too.
+          <strong className="text-foreground">No strong ideas this week.</strong> None of your saved scores is good enough at today&rsquo;s price. Waiting is a decision too.
           {picks.waitFor && <WaitForLine {...picks.waitFor} />}
         </Empty>
       ) : (
@@ -392,6 +393,7 @@ function Picks({ picks }: { picks: NonNullable<WeeklyBriefing["picks"]> }) {
           ))}
         </ol>
       )}
+      <NewFinds finds={newFinds} />
       <p className="mt-2 px-1 text-[0.84375rem] text-muted">A guide for research, not advice. A pick needs {picks.cutoff} out of 100 or more.</p>
     </Section>
   );
