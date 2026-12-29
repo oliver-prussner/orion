@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+import { plainDate } from "./dates";
+import { toDecimal } from "./decimal";
+import { priceMultiples } from "./price-multiples";
+import type { ReportedPeriod } from "./ratios";
+
+// Made-up company: 50m shares, profit 100m, operating cash 150m, investment 30m.
+const lines = { diluted_shares: toDecimal(50_000_000), net_income: toDecimal(100_000_000), operating_cash_flow: toDecimal(150_000_000), capital_expenditure: toDecimal(30_000_000) };
+const period = (over: Partial<ReportedPeriod["lines"]> = {}): ReportedPeriod => ({ fiscalPeriod: "FY2025", periodEnd: plainDate("2025-12-31"), periodLength: "annual", currency: "USD", lines: { ...lines, ...over } });
+const at = (close: string, currency: "USD" | "AUD" = "USD") => ({ close: toDecimal(close), currency });
+
+describe("priceMultiples", () => {
+  it("divides market value by profit, and free cash flow by market value", () => {
+    // 40 x 50m = 2,000m; / 100m = 20 times; (150m - 30m) / 2,000m = 6%.
+    const m = priceMultiples(at("40"), period());
+    if ("missing" in m) throw new Error(m.missing);
+    expect([m.marketValue.toFixed(0), m.pe?.toFixed(2), m.cashYield?.toFixed(4), m.lossMaking]).toEqual(["2000000000", "20.00", "0.0600", false]);
+  });
+
+  it("gives no P/E for a loss, and a negative yield when cash was burnt", () => {
+    // (20m - 30m) / 2,000m = -0.5%.
+    const m = priceMultiples(at("40"), period({ net_income: toDecimal(-5), operating_cash_flow: toDecimal(20_000_000) }));
+    if ("missing" in m) throw new Error(m.missing);
+    expect([m.pe, m.lossMaking, m.cashYield?.toFixed(4)]).toEqual([null, true, "-0.0050"]);
+  });
+
+  it("leaves out the yield when investment is not reported, rather than treating it as zero", () => {
+    const m = priceMultiples(at("40"), period({ capital_expenditure: undefined }));
+    if ("missing" in m) throw new Error(m.missing);
+    expect(m.cashYield).toBeNull();
+    expect(m.pe?.toFixed(0)).toBe("20");
+  });
+
+  it("says why when it cannot be worked out", () => {
+    expect(priceMultiples(at("40", "AUD"), period())).toEqual({ missing: "Its accounts are in USD and its price in AUD." });
+    expect(priceMultiples(at("40"), period({ diluted_shares: undefined }))).toEqual({ missing: "Its accounts don't give the number of shares." });
+    expect(priceMultiples(at("0"), period())).toHaveProperty("missing");
+    expect(priceMultiples(at("40"), period({ net_income: undefined, operating_cash_flow: undefined }))).toHaveProperty("missing");
+  });
+});

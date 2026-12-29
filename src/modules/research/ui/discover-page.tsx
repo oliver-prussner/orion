@@ -9,6 +9,7 @@ import type { getDb } from "@/core/db/server";
 import { dateInTimeZone, type Decimal, type PlainDate } from "@/core/finance";
 import { COVERAGE_TIERS, type CoverageTier, type ScreenCriterion, type ScreenResult, type ScreenValue } from "@/core/research/discovery";
 import { discoveryEvidenceLine, type DiscoveryEvidence } from "@/core/research/discovery-evidence";
+import { loadPriceChecks, priceCheckLine, type PriceCheck } from "@/core/research/price-check";
 import { loadFoundEvidence } from "@/core/research/found-evidence";
 import { IDEA_STAGE_LABELS, IDEA_STAGES, type IdeaChoice, type IdeaStage } from "@/core/research/ideas";
 import { foundByOrion, isOpenIdea } from "@/core/research/new-companies";
@@ -118,11 +119,11 @@ async function Found({ db, userId, today }: PartProps) {
   const [ideas, signals, newCompanies] = await Promise.all([ideasRepo.pipeline(), ideasRepo.signals(), loadNewCompanies(db, userId, now)]);
   const found = foundByOrion(signals, now);
   const ids = found.map((s) => s.securityId);
-  const [securities, evidence] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today)]);
+  const [securities, evidence, checks] = await Promise.all([securityMasterRepository(db).findByIdsWithExchange(ids), loadFoundEvidence(db, userId, ids, today), loadPriceChecks(db, ids)]);
   return (
     <>
       <ReadyCases db={db} userId={userId} companies={newCompanies} now={now} />
-      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} />
+      <FoundByOrion signals={found} securities={securities} stageOf={new Map(ideas.map((i) => [i.securityId, i.stage]))} evidence={evidence} checks={checks} />
     </>
   );
 }
@@ -141,11 +142,13 @@ function FoundByOrion({
   securities,
   stageOf,
   evidence,
+  checks,
 }: {
   signals: readonly IdeaSignal[];
   securities: ReadonlyMap<string, { ticker: string; exchangeCode: string; name: string }>;
   stageOf: ReadonlyMap<string, IdeaStage>;
   evidence: ReadonlyMap<string, DiscoveryEvidence>;
+  checks: ReadonlyMap<string, PriceCheck>;
 }) {
   const shown = signals.filter((s) => isOpenIdea(stageOf.get(s.securityId) ?? null));
   const closed = signals.length - shown.length;
@@ -168,6 +171,7 @@ function FoundByOrion({
                     {stage && `, ${IDEA_STAGE_LABELS[stage].toLowerCase()}`}
                   </span>
                 </Link>
+                <p className="mt-1.5">{priceCheckLine(checks.get(s.securityId))}</p>
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
                   <p className="pb-1">{s.summary}</p>

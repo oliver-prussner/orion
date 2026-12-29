@@ -41,6 +41,7 @@ export * from "./thesis-health";
 export * from "./statement-checks";
 export * from "./short-interest";
 export * from "./cash-flow";
+export * from "./price-multiples";
 export * from "./scoring/index";
 export * from "./credibility";
 export * from "./attribution";
