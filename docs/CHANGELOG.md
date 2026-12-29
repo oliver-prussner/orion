@@ -5,6 +5,11 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 ## 2026-12-29
 - 2026-12-29 An opportunity score with no verdict says why: the company's quality score does not have enough evidence. The company page showed only the number, and Claude was told "not enough evidence to score this opportunity" beside a score of 37 (`opportunityVerdict`, `scores-section.tsx`). Each such score is stored once more with the new reason at the next daily refresh.
 - 2026-12-29 Dates in reasons, score cards, the trades list and saved comparisons read "24 Dec 2026", not "2026-12-24". The portfolio review lists a missing reason once when one order filled as several trades. `explain_score` explains a draft score when no saved one exists, and calls it a draft.
+- 2026-12-29 Director forms titled "Appendix 3Y" are read as routine like the other director forms, so they no longer mark research as out of date.
+- 2026-12-29 Orion warns when an ASX company announces that its founders or directors sold shares, such as Pro Medicus on 23 December (D-126).
+- 2026-12-29 A Claude session that researches a company again is given the versions Orion already holds, so a finding is not lost when a new version replaces the report, and is asked to say what changed (D-125).
+- 2026-12-29 A newer version of a report can be accepted with one press on Waiting for you, and records everything that changed since the version ollie accepted, not only the newest draft's changes (D-125).
+- 2026-12-29 Warnings filed before Orion started reading a company are no longer missed, such as NVIDIA's late report of 4 December, and "not enough evidence" now names the score that is short (D-124).
 - 2026-12-29 Insider trades in the briefing and in alerts say "Form 4" and write the person's name normally, not "4: SMITH ANNA J" (`readableTitle`).
 - 2026-12-29 Company names that came in capitals only read normally: "Step One Clothing Limited", not "STEP ONE CLOTHING LIMITED" (`readableCompanyName`). New names are tidied when stored and older ones by the daily listings job (`tidyNames`); only capitals change.
 - 2026-12-29 "What changed" and "New since you last looked" list an announcement once when the source sent it twice, as News already did.

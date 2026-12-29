@@ -92,13 +92,18 @@ describe("acceptCase", () => {
     expect(await valuationsRepository(db, ALICE).listVersions(securityId)).toHaveLength(1);
   });
 
-  it("never publishes an update to published research, which needs a reason for the change", async () => {
+  it("publishes an update to accepted research with what changed (D-125), and never an older draft than the newest", async () => {
     await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary: "A second made-up version." }) });
+    await save("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), summary: "Made-up. This version corrects a date." }) });
     const versions = (await researchRepository(db, ALICE).listReports()).find((r) => r.security.id === securityId)!.versions;
-    const draft = versions.find((v) => v.status === "draft")!;
-    const ids = { statements: [], research: draft.id, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null };
-    expect(await acceptCase(db, ALICE, securityId, ids, NOW)).toEqual({ saved: 0, problem: null });
-    // It stays a draft for the review page.
-    expect((await researchRepository(db, ALICE).getVersion(draft.id))?.version.status).toBe("draft");
+    const [newest, older] = versions.filter((v) => v.status === "draft").sort((a, b) => b.versionNumber - a.versionNumber);
+    const ids = (research: string) => ({ statements: [], research, valuation: null, bearCase: null, qualityScore: null, opportunityScore: null });
+    expect(await acceptCase(db, ALICE, securityId, ids(older!.id), NOW)).toEqual({ saved: 0, problem: null });
+    expect((await researchRepository(db, ALICE).getVersion(older!.id))?.version.status).toBe("draft");
+    expect(await acceptCase(db, ALICE, securityId, ids(newest!.id), NOW)).toEqual({ saved: 1, problem: null });
+    expect((await researchRepository(db, ALICE).getVersion(newest!.id))?.version).toMatchObject({
+      status: "published",
+      changeSummary: `Version ${newest!.versionNumber}: This version corrects a date.\n\nVersion ${older!.versionNumber}: Its summary now says: A second made-up version.`,
+    });
   });
 });

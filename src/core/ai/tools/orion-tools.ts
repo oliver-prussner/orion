@@ -47,7 +47,8 @@ import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
 import { PLAYBOOK_IDS } from "@/core/research/playbooks";
-import { researchSessionPrompt } from "@/core/research/template";
+import { proposedChange } from "@/core/research/proposed-change";
+import { researchSessionPrompt, SAY_WHAT_CHANGED } from "@/core/research/template";
 import { BACKTEST_PERIOD, backtestTable } from "@/core/research/signal-backtest-results";
 import { loadSignalTrackRecord, marksToReview, outlookLine, percent, signalRecordRows } from "@/core/research/signal-outlooks";
 import { MIN_SIGNALS_FOR_LESSON, REVIEW_CAUSE_KEYS, REVIEW_CAUSES } from "@/core/research/signal-reviews";
@@ -469,7 +470,7 @@ const getResearchInstructions = defineTool({
   name: "get_research_instructions",
   title: "Research instructions",
   description:
-    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft.",
+    "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft. When Orion already holds research on the company, `earlierVersions` lists it: a new file replaces the whole report, so carry over what still holds.",
   input: z.object({
     exchange: z.enum(EXCHANGES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
@@ -482,7 +483,17 @@ const getResearchInstructions = defineTool({
   readOnly: true,
   async run(ctx, input) {
     const checklist = await researchChecklistRepository(ctx.db, ctx.userId).current();
-    return { instructions: researchSessionPrompt({ ...input, asOf: today(ctx) }, checklist) };
+    const versions = [...((await researchRepository(ctx.db, ctx.userId).listReports()).find((r) => r.security.exchange === input.exchange && r.security.ticker === input.code)?.versions ?? [])].sort((a, b) => b.versionNumber - a.versionNumber);
+    return {
+      instructions: researchSessionPrompt({ ...input, asOf: today(ctx) }, checklist),
+      // A new file replaces the whole report, so a finding of an earlier version that it leaves out is lost.
+      ...(versions.length > 0 && {
+        earlierVersions: {
+          whatToDo: `Orion already holds research on this company. Read the newest version in full with get_research and its versionId, and skim the summaries of the others. Check each of their findings again: keep what still holds, correct what changed, and leave a finding out only when it no longer holds or matters. An earlier version is never itself a source. ${SAY_WHAT_CHANGED}`,
+          versions: versions.map((v) => ({ versionId: v.id, versionNumber: v.versionNumber, status: v.status, asOf: v.asOf, summary: v.summary })),
+        },
+      }),
+    };
   },
 });
 
@@ -537,7 +548,12 @@ const saveResearchDraft = defineTool({
         saved: "draft",
         versionId: result.version.id,
         versionNumber: result.version.versionNumber,
-        warnings: result.warnings.map((w) => w.message),
+        warnings: [
+          ...result.warnings.map((w) => w.message),
+          ...(result.version.versionNumber > 1 && !proposedChange(result.version.summary)
+            ? [`The summary does not say what changed from version ${result.version.versionNumber - 1}, so ollie cannot see it when accepting. ${SAY_WHAT_CHANGED}`]
+            : []),
+        ],
         sectorMissing: await sectorMissing(ctx, (await resolveSecurity(ctx, `${result.file.security.exchange}:${result.file.security.code}`)).id),
         nextStep: checkNext(`versionId ${result.version.id}`),
         reviewAt: `${ctx.origin}/research/${result.version.id}`,

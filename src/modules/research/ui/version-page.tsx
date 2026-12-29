@@ -18,11 +18,11 @@ import { dateInTimeZone, plainDate } from "@/core/finance";
 import { claimCheckSummary, evidenceStatus, type EvidenceStatus } from "@/core/research/evidence-status";
 import { ASSESSMENT_DIMENSIONS, ResearchFigureSchema } from "@/core/research/report-file";
 import { auditFigures, type FigureAudit } from "@/core/research/figure-audit";
+import { changesSinceAccepted, proposedChange } from "@/core/research/proposed-change";
 import { DEFAULT_REVIEW_INTERVAL_MONTHS, defaultReviewDate, reportingRhythm, type ReviewDate } from "@/core/research/review";
 import { deleteDraftAction } from "./actions";
 import { checkSourcesAction } from "./evidence-actions";
 import { Facts, fullDate, Jumps, PartsBar, ReadingSkeleton, WaitingCard, WaitingLink } from "./reading";
-import { proposedChange } from "../services/proposed-change";
 import { PublishForm } from "./publish-form";
 import { RefreshForm } from "./refresh-form";
 import { AnalystSection } from "./analyst-section";
@@ -101,6 +101,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
     <VersionView
       view={view}
       hasPublished={hasPublished}
+      changes={hasPublished ? (changesSinceAccepted(versions, view.version.versionNumber) ?? proposedChange(view.version.summary)) : null}
       review={review}
       refreshes={refreshes}
       canRefresh={canRefresh}
@@ -118,6 +119,7 @@ async function VersionContent({ params }: { params: Promise<{ versionId: string 
 function VersionView({
   view,
   hasPublished,
+  changes,
   review,
   refreshes,
   canRefresh,
@@ -138,6 +140,7 @@ function VersionView({
   verdicts: ReadonlyMap<string, ClaimVerdict>;
   view: VersionView;
   hasPublished: boolean;
+  changes: string | null;
   review: ReviewDate | null;
   refreshes: { id: string; versionNumber: number; asOf: string } | null;
   canRefresh: boolean;
@@ -285,7 +288,7 @@ function VersionView({
 
       {isDraft && (
         <WaitingCard id="review" title="Accept this report">
-          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} proposedChange={hasPublished ? proposedChange(version.summary) : null} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
+          <PublishForm versionId={version.id} needsChangeSummary={hasPublished} proposedChange={changes} defaultReviewDueOn={review?.date ?? ""} reviewReason={review?.reason ?? ""} />
           <form action={deleteDraftAction}>
             <input type="hidden" name="versionId" value={version.id} />
             <button type="submit" className="min-h-11 text-sm text-muted underline hover:text-negative">

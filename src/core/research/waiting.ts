@@ -11,12 +11,14 @@ import { valuationDraftsRepository, type ValuationDraft } from "@/core/db/reposi
 import { dateInTimeZone } from "@/core/finance";
 import type { PortfolioDatabase } from "@/core/portfolio";
 import { loadNewCompanies, type NewCompany } from "./new-companies-load";
+import { changesSinceAccepted } from "./proposed-change";
 import { loadStaleResearch } from "./staleness-load";
 
 /** One company's written work that counts once ollie accepts it. The newest draft of each kind. */
 export interface CompanyWork {
   readonly securityId: string;
-  readonly report: { readonly versionId: string; readonly summary: string; readonly first: boolean } | null;
+  /** `changes`: what changed since the version ollie accepted, null for a first report. */
+  readonly report: { readonly versionId: string; readonly summary: string; readonly first: boolean; readonly changes: string | null } | null;
   readonly valuation: ValuationDraft | null;
   readonly bearCase: BearCaseRow | null;
 }
@@ -80,7 +82,7 @@ export async function loadWaiting(
 
   const drafts = new Map(reports.flatMap((r) => {
     const found = newestDraft(r.versions);
-    return found ? [[r.security.id, { versionId: found.draft.id, summary: found.draft.summary, first: found.first }] as const] : [];
+    return found ? [[r.security.id, { versionId: found.draft.id, summary: found.draft.summary, first: found.first, changes: changesSinceAccepted(r.versions, found.draft.versionNumber) }] as const] : [];
   }));
   const ids = [...new Set([...drafts.keys(), ...valuations.map((v) => v.securityId), ...bearCases.keys()])].filter((id) => !inCase.has(id));
   return {
