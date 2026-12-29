@@ -130,6 +130,9 @@ describe("parseSecCompanyFacts", () => {
     const body = (cik: number | string, form: string) =>
       JSON.stringify({ cik, entityName: "EXAMPLE INC", facts: { "us-gaap": { NetIncomeLoss: { units: { USD: [{ start: "2025-01-01", end: "2025-12-31", val: 7, accn: "a", fy: 2025, fp: "FY", form, filed: "2026-02-20" }] } } } } });
     for (const [cik, form] of [["0002000001", "10-K"], [1, "20-F"], [1, "40-F"]] as const) expect(parseSecCompanyFacts({ body: body(cik, form) })).toHaveLength(1);
+    // A year's total with no start date is left out instead of stopping the whole company.
+    const undated = body(1, "10-K").replace('"start":"2025-01-01",', "");
+    expect(parseSecCompanyFacts({ body: undated })).toHaveLength(0);
     // A foreign company's half-year report is not an annual one.
     expect(parseSecCompanyFacts({ body: body(1, "6-K") })).toHaveLength(0);
   });
