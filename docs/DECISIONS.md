@@ -705,7 +705,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **How it is read:** As in D-095, stored accounts are recognised by their printed label, and a line that carries the code decides. When both the income and the cash flow statement print the write-down, it counts once. A line that mixes it with restructuring or depreciation is not used.
 - **Alternatives:** Keep it out (no figure in the years it matters most); take write-downs out of profit and returns too (hides money that was wasted).
 - **Trade-offs:** Write-downs still show a price paid too high; the capital allocation judgement is where that counts. US accounts from the SEC do not get this line, because their depreciation total can already include it. Saved scores move at the next daily refresh.
-- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065).
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; extends D-065). The US exception is replaced by D-107.
 
 ## D-102 One kind of long-term debt counts when a US company gives no whole
 - **Decision:** When a US company's yearly accounts have no SEC tag for long-term debt as a whole, but exactly one tag for a kind of it (convertible notes, senior notes, a line of credit and so on), that is its long-term debt. With two or more kinds, or a figure larger than everything due after a year, it stays missing. Tags for the whole always win.
@@ -743,3 +743,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Try growth beyond 100% a year (a number nobody believes, with the same score); keep it missing.
 - **Trade-offs:** It relies on the base case's other figures, such as margins. If those are wrong the factor is wrong too, as before.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change; refines D-079, with D-105).
+
+## D-107 US write-downs are added back in EBITDA too
+- **Decision:** The yearly accounts Orion stores for a US company now have the `impairment` line (D-101), read from SEC tags for write-downs of goodwill, brands, plant and leases. Only the largest tag of a year is used, because one can be the total of others. It is left out when the depreciation line rose by as much in the same year, since it then already holds the write-down.
+- **Why:** D-101 left US accounts out for fear of counting a write-down twice. Counted on 2025 figures, that is rare: of 133 US companies with a large goodwill write-down, the depreciation line rose by as much in 7. Leaving it out turned EBITDA negative for 44 companies whose operations earned money, and since D-105 those with debt would score 0 for it.
+- **Alternatives:** Add the tags together (counts goodwill twice where a total is given); keep US accounts out (wrong far more often).
+- **Trade-offs:** When a company writes down several kinds and gives no total, only the largest is added back, so EBITDA is a little low. `AssetImpairmentCharges` can include a write-down that is not in operating income.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change; replaces the US exception in D-101).
