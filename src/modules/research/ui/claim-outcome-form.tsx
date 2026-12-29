@@ -11,7 +11,7 @@ export function ClaimOutcomeForm({ claimId, versionId, label }: { claimId: strin
   const { state, pending, form } = useKeptForm(recordClaimOutcomeAction, INITIAL);
   return (
     <details className="text-xs">
-      <summary className="cursor-pointer text-muted">Did it come true?</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center text-muted">Did it come true?</summary>
       <form {...form} aria-label={`Record outcome of claim ${label}`} className="mt-1 flex flex-wrap items-end gap-2">
         <input type="hidden" name="versionId" value={versionId} />
         <input type="hidden" name="claimId" value={claimId} />

@@ -58,7 +58,7 @@ function Digest({ d }: { d: DailyDigest }) {
           <Section
             title="Research that may be out of date"
             action={
-              <Link className="font-semibold text-accent" href="/research#needs-re-research">
+              <Link className="tap font-semibold text-accent" href="/research#needs-re-research">
                 See the queue
               </Link>
             }
@@ -73,7 +73,7 @@ function Digest({ d }: { d: DailyDigest }) {
         <p className="max-w-prose text-sm text-muted">
           Unread alerts from the last {DIGEST_DAYS} days. Each is a reason to look, never an instruction to trade.
           {d.forTheRecord > 0 && ` ${d.forTheRecord} routine ${d.forTheRecord === 1 ? "one is" : "ones are"} kept with the rest.`}{" "}
-          <Link className="font-semibold text-accent" href="/automations">
+          <Link className="tap font-semibold text-accent" href="/automations">
             See all alerts
           </Link>
         </p>

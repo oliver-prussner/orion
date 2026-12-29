@@ -7,7 +7,7 @@ import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, toDecimal, type Decimal, type Health, type RankedOpportunity } from "@/core/finance";
+import { dateInTimeZone, toDecimal, type Decimal, type Health, type RankedOpportunity, type StoredVerdict } from "@/core/finance";
 import { expectedReturnsNow, portfolioSnapshot, RANKING_YEARS } from "@/core/portfolio";
 import { currentThesisStates } from "@/core/theses/current";
 import { opportunityView, type OpportunityRow, type OpportunityView } from "../services/opportunities";
@@ -16,18 +16,12 @@ import { Folded } from "@/lib/ui/folded";
 import { Empty, LinkRow, PageTitle, Section } from "@/lib/ui/kit";
 import { returnMarks, type ReturnMarks } from "../services/return-scale";
 import { grouped, Notice } from "./exposure-table";
+import { verdictWords } from "@/core/research/opportunity-words";
 import { requireUserDb } from "@/core/auth/require-user-db";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
 
 const TIERS: Record<string, string> = { quality: "Quality", value: "Value", growth: "Growth", speculative: "Speculative" };
 const HEALTH: Record<Health, string> = { intact: "Intact", watch: "On watch", broken: "Broken" };
-const ACTIONS: Record<string, string> = {
-  buy_candidate: "Buy candidate",
-  wait_for_price: "Wait for price",
-  special_situation: "Special situation",
-  not_now: "Not now",
-  insufficient_evidence: "Not enough evidence",
-};
 const pct = (v: Decimal) => `${grouped(v.times(100), 1).replace("-", "\u2212")}%`;
 
 /** Opportunity cost (Stage C decision quality, issue #194): holdings and watched securities ranked on expected return. */
@@ -78,10 +72,10 @@ async function Content() {
 }
 
 /** The capped score and action of an opportunity score run (the verdict), or the raw total when the run has no verdict. */
-function opportunityScore(run: { verdict: { score: string | null; action: string } | null; total: Decimal | null; asOf: string } | undefined): OpportunityRow["score"] {
+function opportunityScore(run: { verdict: StoredVerdict | null; total: Decimal | null; asOf: string } | undefined): OpportunityRow["score"] {
   if (!run) return null;
-  if (run.verdict) return { value: run.verdict.score === null ? null : toDecimal(run.verdict.score), action: run.verdict.action, asOf: run.asOf };
-  return { value: run.total, action: run.total === null ? "insufficient_evidence" : "", asOf: run.asOf };
+  if (run.verdict) return { value: run.verdict.score === null ? null : toDecimal(run.verdict.score), action: verdictWords(run.verdict), asOf: run.asOf };
+  return { value: run.total, action: run.total === null ? "not enough evidence" : "", asOf: run.asOf };
 }
 
 function Tables({ view, required }: { view: OpportunityView; required: Decimal | null }) {
@@ -174,7 +168,7 @@ function Ranked({ r, row, marks, required }: { r: RankedOpportunity; row: Opport
           {score && (
             <span>
               {score.value ? `Score ${grouped(score.value, 0)}` : "Not enough evidence for a score"}
-              {score.value && score.action ? `, ${(ACTIONS[score.action] ?? score.action).toLowerCase()}` : ""}.{" "}
+              {score.value && score.action ? `, ${score.action}` : ""}.{" "}
             </span>
           )}
           <span>{facts.join(". ")}.</span>

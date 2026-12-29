@@ -89,6 +89,16 @@
   }
 }
 
+/* A text link or button with a thumb-sized press area (about 44 px tall) that takes no extra room. */
+@utility tap {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.25rem;
+  }
+}
+
 /* A white box on the tinted page. Add your own padding. */
 @utility card {
   background: var(--card);
@@ -302,6 +312,24 @@
   }
   main summary {
     cursor: pointer;
+  }
+  /* A plain fold shows that it opens: an arrow after its words, or at the right edge of a box. */
+  main summary.flex:not(:has(svg))::after {
+    content: "";
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    margin-left: 0.375rem;
+    background: currentColor;
+    opacity: 0.75;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: transform var(--move) var(--ease-snap);
+  }
+  main details[open] > summary.flex:not(:has(svg))::after {
+    transform: rotate(180deg);
+  }
+  main details.card > summary.flex:not(:has(svg))::after {
+    margin-left: auto;
   }
   main td.tabular-nums {
     font-family: var(--font-mono);

@@ -15,7 +15,7 @@ export function SignalOutlookDetails({ outlook, lessons = [] }: { outlook: Store
   const { basis } = outlook;
   return (
     <details className="mt-1 text-xs">
-      <summary className="cursor-pointer underline">What usually follows (estimate of {fullDate(outlook.madeOn)})</summary>
+      <summary className="flex min-h-11 cursor-pointer items-center underline">What usually follows (estimate of {fullDate(outlook.madeOn)})</summary>
       <ul className="mt-1 flex flex-col gap-1">
         {outlook.estimates.map((e) => (
           <li key={e.months}>{outlookLine(e)}</li>

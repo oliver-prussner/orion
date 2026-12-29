@@ -15,6 +15,7 @@ import { dashboardModule } from "../index";
 import type { AttentionItem } from "../services/attention";
 import { pushSubscriptionsRepository } from "@/core/db/repositories/push-subscriptions";
 import { vapidConfigFromEnv } from "@/core/notifications/push";
+import { verdictTitle } from "@/core/research/opportunity-words";
 import { loadWaitFor } from "@/core/research/pick-price";
 import { DASHBOARD_WIDGETS, readLayout, type WidgetId, type WidgetSetting } from "../services/layout";
 import { COMING_UP_DAYS, loadDashboard, type CurrencyTotals, type DashboardData } from "../services/load-dashboard";
@@ -33,7 +34,7 @@ export function DashboardPage() {
       <PageTitle
         title={dashboardModule.label}
         action={
-          <Link className="text-[0.9375rem] font-semibold text-accent" href="/briefing">
+          <Link className="tap text-[0.9375rem] font-semibold text-accent" href="/briefing">
             Weekly briefing
           </Link>
         }
@@ -190,7 +191,7 @@ function Changes({ data }: { data: DashboardData }) {
       id="changes"
       action={
         data.changes.length > 0 && (
-          <Link className="font-semibold text-accent" href="/briefing">
+          <Link className="tap font-semibold text-accent" href="/briefing">
             See it all
           </Link>
         )
@@ -199,7 +200,7 @@ function Changes({ data }: { data: DashboardData }) {
       {data.followed === 0 ? (
         <Empty
           action={
-            <Link className="font-semibold text-accent" href="/watchlists">
+            <Link className="tap font-semibold text-accent" href="/watchlists">
               Make a watchlist
             </Link>
           }
@@ -247,7 +248,7 @@ function BuyPrices({ data }: { data: DashboardData }) {
       {data.buyPrices.length === 0 ? (
         <Empty
           action={
-            <Link className="font-semibold text-accent" href="/valuation">
+            <Link className="tap font-semibold text-accent" href="/valuation">
               Value a company
             </Link>
           }
@@ -276,14 +277,6 @@ function BuyPrices({ data }: { data: DashboardData }) {
   );
 }
 
-const ACTION_LABELS = {
-  buy_candidate: "Buy candidate",
-  wait_for_price: "Good company, wait for a better price",
-  special_situation: "Special situation",
-  not_now: "Not now",
-  insufficient_evidence: "Not enough evidence",
-} as const;
-
 const BEAR_VERDICTS = { strong: "strong", moderate: "moderate", weak: "weak", insufficient_evidence: "not enough evidence" } as const;
 
 /**
@@ -297,7 +290,7 @@ function Picks({ data }: { data: DashboardData }) {
       <Section title="Orion's picks" id="top-opportunities">
         <Empty
           action={
-            <Link className="font-semibold text-accent" href={data.waitingScores > 0 ? "/research/waiting#score-drafts" : "/research"}>
+            <Link className="tap font-semibold text-accent" href={data.waitingScores > 0 ? "/research/waiting#score-drafts" : "/research"}>
               {data.waitingScores > 0 ? "See the proposed scores" : "Open Companies"}
             </Link>
           }
@@ -334,7 +327,7 @@ function Picks({ data }: { data: DashboardData }) {
             <li key={c.securityId} aria-label={`${i + 1}. ${c.ticker}`}>
               <details>
                 <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-3">
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block font-semibold">
                       {i + 1}. {c.ticker}
                     </span>
@@ -363,10 +356,10 @@ function Picks({ data }: { data: DashboardData }) {
               <ul aria-label="Other scored companies" className="mt-1 flex flex-col text-sm">
                 {others.map((c) => (
                   <li key={c.securityId}>
-                    <Link className="flex min-h-9 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
+                    <Link className="flex min-h-11 items-center justify-between gap-3 hover:underline" href={companyHref(c.securityId, "scores")}>
                       <span>
                         <span className="font-medium">{c.ticker}</span>
-                        {c.action && <span className="text-muted"> · {ACTION_LABELS[c.action]}</span>}
+                        {c.action && <span className="text-muted"> · {verdictTitle({ action: c.action, reasons: c.reasons })}</span>}
                       </span>
                       <span className="shrink-0 tabular-nums">{c.score.toFixed(1)}/100</span>
                     </Link>
@@ -402,7 +395,7 @@ async function ClosestPicks({ cards, asOf }: { cards: readonly OpportunityCard[]
       {devices?.length === 0 && (
         <span className="mt-2 block text-muted">
           Orion can tell you when one becomes a pick.{" "}
-          <Link className="font-semibold text-accent" href="/automations?show=watching#on-your-phone">
+          <Link className="tap font-semibold text-accent" href="/automations?show=watching#on-your-phone">
             Turn on phone alerts
           </Link>
         </span>
@@ -418,7 +411,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
   return (
     <>
       <div className="flex flex-wrap items-baseline gap-x-3">
-        <Link className="font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
+        <Link className="tap font-semibold text-accent" href={companyHref(c.securityId, "scores")}>
           Open {c.ticker}
         </Link>
         <span className="text-xs text-muted">{FOLLOWED_WORDS[c.followed]}</span>
@@ -427,7 +420,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
         <dt className="text-muted">Opportunity</dt>
         <dd className="tabular-nums">
           {c.score.toFixed(1)}/100 (range {c.range.low.toFixed(0)}–{c.range.high.toFixed(0)}){c.capped && " after a hard rule"}
-          {c.action && <> · {ACTION_LABELS[c.action]}</>}
+          {c.action && <> · {verdictTitle({ action: c.action, reasons: c.reasons })}</>}
         </dd>
         <dt className="text-muted">Buy below</dt>
         <dd className="tabular-nums">
@@ -499,7 +492,7 @@ function PickCard({ card: c }: { card: OpportunityCard }) {
               ))}
             </ul>
           )}
-          <Link className="block text-xs underline" href="/portfolio/fit">
+          <Link className="tap block text-xs underline" href="/portfolio/fit">
             Try an amount in Portfolio fit
           </Link>
         </dd>
@@ -563,7 +556,7 @@ function ArrangeToday({ layout }: { layout: WidgetSetting[] }) {
       </ol>
       <form action={layoutAction} className="mt-3">
         <input type="hidden" name="op" value="reset" />
-        <button type="submit" className="text-muted underline">
+        <button type="submit" className="tap text-muted underline">
           Reset to the usual order
         </button>
       </form>

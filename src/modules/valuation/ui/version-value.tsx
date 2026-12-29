@@ -224,7 +224,7 @@ function Returns({ version: v, adjustment }: { version: ValuationVersion; adjust
       {adjustment && (
         <p className="mt-2 text-[0.9375rem]" role="note" aria-label="Forecast track record">
           {adjustment.note}{" "}
-          <Link href="/research/scorecard#track-record" className="font-semibold text-accent">
+          <Link href="/research/scorecard#track-record" className="tap font-semibold text-accent">
             See the record
           </Link>
         </p>

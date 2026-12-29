@@ -14,7 +14,7 @@ export function ThesisDraftDecision({ draftId }: { draftId: string }) {
       <button type="submit" name="decision" value="save" disabled={pending} className="rounded border border-border px-3 py-1.5 disabled:opacity-60">
         Save as my reasons
       </button>
-      <button type="submit" name="decision" value="discard" disabled={pending} className="text-muted underline disabled:opacity-60">
+      <button type="submit" name="decision" value="discard" disabled={pending} className="tap text-muted underline disabled:opacity-60">
         Discard
       </button>
       {state.message && (

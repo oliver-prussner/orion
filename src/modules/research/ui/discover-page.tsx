@@ -25,6 +25,7 @@ import { shortDate } from "@/lib/ui/dates";
 import { Empty, Fold, LinkRow, List, PageTitle, Section, TabBar, Tag } from "@/lib/ui/kit";
 import { PhoneTable } from "@/lib/ui/phone-table";
 import { LoadingScreen } from "@/lib/ui/loading-screen";
+import { foundFigures } from "../services/found-figures";
 import { loadDiscovery, SCREEN_FIELDS, type DiscoveryEntry, type ScreenField } from "../services/discovery";
 import { ResultForm } from "@/lib/ui/result-form";
 import { chooseIdeaAction } from "./idea-actions";
@@ -176,6 +177,8 @@ function FoundByOrion({
           {shown.map((s) => {
             const sec = securities.get(s.securityId);
             const stage = stageOf.get(s.securityId);
+            const check = checks.get(s.securityId);
+            const figures = foundFigures(check, quarters.get(s.securityId));
             const newest = latestQuarterLine(quarters.get(s.securityId));
             const lastFour = lastFourLine(quarters.get(s.securityId));
             return (
@@ -187,12 +190,28 @@ function FoundByOrion({
                     {stage && `, ${IDEA_STAGE_LABELS[stage].toLowerCase()}`}
                   </span>
                 </Link>
-                <p className="mt-1.5">{priceCheckLine(checks.get(s.securityId))}</p>
-                {lastFour && <p className="mt-1.5">{lastFour}</p>}
-                {newest && <p className="mt-1.5">{newest}</p>}
+                {(!check || "missing" in check) && <p className="mt-1.5">{priceCheckLine(check)}</p>}
+                {figures.length > 0 && (
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3 tabular-nums sm:grid-cols-4">
+                    {figures.map((f) => (
+                      <div key={f.label}>
+                        <dt className="text-[0.84375rem] text-muted">{f.label}</dt>
+                        <dd className="font-semibold">
+                          {f.value}
+                          {f.note && <span className="block text-[0.84375rem] font-normal text-muted">{f.note}</span>}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
                 <details className="mt-1">
                   <summary className="flex min-h-11 items-center text-[0.9375rem] text-muted">Why it surfaced</summary>
-                  <p className="pb-1">{s.summary}</p>
+                  <div className="flex flex-col gap-1.5 pb-2">
+                    <p>{s.summary}</p>
+                    {check && !("missing" in check) && <p>{priceCheckLine(check)}</p>}
+                    {lastFour && <p>{lastFour}</p>}
+                    {newest && <p>{newest}</p>}
+                  </div>
                 </details>
                 {evidence.has(s.securityId) && <p className="text-[0.84375rem] text-muted">{discoveryEvidenceLine(evidence.get(s.securityId)!)}</p>}
                 {stage === "triaged" && evidence.get(s.securityId)?.research === "none" && <p className="mt-1 text-[0.84375rem] font-semibold">You asked for this one next.</p>}
@@ -210,7 +229,7 @@ function FoundByOrion({
       {closed > 0 && (
         <p className="mt-3 text-[0.9375rem] text-muted">
           {closed} {closed === 1 ? "company you have" : "companies you have"} decided on or turned down {closed === 1 ? "is" : "are"} not shown here.{" "}
-          <Link className="font-semibold text-accent" href="/research/discover?show=ideas">
+          <Link className="tap font-semibold text-accent" href="/research/discover?show=ideas">
             See every idea
           </Link>
         </p>
