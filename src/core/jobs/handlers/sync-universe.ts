@@ -1,6 +1,6 @@
 import { dateParts, plainDate, type PlainDate } from "@/core/finance";
 import type { UniverseRepository } from "@/core/db/repositories/universe";
-import { ProviderError, type ProviderResult, type SecFrame, type SecListing } from "@/core/marketdata";
+import { ProviderError, secFrameKey, type ProviderResult, type SecFrame, type SecListing } from "@/core/marketdata";
 import { latestCompleteYear, universeSyncRequests } from "@/core/research/universe";
 import { PermanentJobError, type JobHandler } from "../runner";
 
@@ -27,12 +27,12 @@ export interface UniverseSource {
  * The figures can arrive first from SEC's quarterly data sets (#241), which
  * carry no tickers. Without tickers no company counts as listed and discovery
  * finds nobody, so while no listing is stored the list is read on any day.
- * Likewise a frame with no figure stored at all, such as a tag Orion has only
- * just learned to read, is read on any day instead of up to a month later.
+ * Likewise a frame never read yet, such as a tag Orion has only just learned
+ * to read, is read on any day instead of up to a month later.
  */
 export function syncUniverseHandler(deps: {
   source: () => UniverseSource;
-  universe: Pick<UniverseRepository, "saveCompanies" | "ensureCompanies" | "saveFigures" | "hasListings" | "storedFrames">;
+  universe: Pick<UniverseRepository, "saveCompanies" | "ensureCompanies" | "saveFigures" | "hasListings" | "framesRead">;
   /** Run on any day (tests and hand-run checks); otherwise on the first Saturday of the month. */
   anyDay?: boolean;
   now?: () => Date;
@@ -43,9 +43,8 @@ export function syncUniverseHandler(deps: {
     const day = plainDate(payload.day);
     const full = deps.anyDay || isFirstSaturday(day);
     const year = latestCompleteYear(day);
-    const all = universeSyncRequests(year);
-    const stored = full ? new Set<string>() : await deps.universe.storedFrames([...new Set(all.map((r) => r.period))]);
-    const requests = all.filter((r) => !stored.has(`${r.concept} ${r.period}`));
+    const read = full ? new Set<string>() : await deps.universe.framesRead();
+    const requests = universeSyncRequests(year).filter((r) => !read.has(secFrameKey(r.concept, r.unit, r.period)));
     const needListings = full || !(await deps.universe.hasListings());
     if (!needListings && requests.length === 0) return { day, skipped: "Runs on the first Saturday of each month." };
 
@@ -90,6 +89,6 @@ export function syncUniverseHandler(deps: {
     }
     const failed = Object.values(frames).filter((f) => "failed" in f).length;
     if (failed > 0 && failed === Object.keys(frames).length) throw new Error(`sync-universe: every frame failed (${failed}).`);
-    return { day, years, ...(full ? {} : { early: "Only what was not stored at all; the rest follows on the first Saturday." }), companies, frames, failed };
+    return { day, years, ...(full ? {} : { early: "Only what had never been read; the rest follows on the first Saturday." }), companies, frames, failed };
   };
 }

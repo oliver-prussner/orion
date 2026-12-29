@@ -1,6 +1,6 @@
 /**
  * Would the "mispriced" search rules (mispriced.ts) have worked? Each 1 July
- * from 2012, every smaller US company is ranked by each rule on the accounts
+ * and 1 October from 2012, every smaller US company is ranked by each rule on the accounts
  * public by then and bought at the next close, then held one, two and three
  * years. Run by the "Backtest" workflow (part `mispriced`), which downloads
  * SEC's files into SIGNALS_DIR as for the signal rules; skipped otherwise.
@@ -23,6 +23,8 @@ import { figuresFor } from "./sec-frames";
 
 const dir = process.env.MISPRICED_DIR ?? "";
 const FIRST_BUY = 2012;
+/** The rule is chosen on July buys; October is the same accounts at other prices, to see that the month did not make the result. */
+const BUY_DAYS = ["07-01", "10-01"] as const;
 /** Rules are chosen on buys before this year and have to hold up on the later ones. */
 const CHECK_FROM = 2019;
 /** As many as the monthly search opens a run. */
@@ -98,8 +100,8 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
     };
 
     const results = new Map<string, HeldResult[]>();
-    for (let year = FIRST_BUY; year <= lastYear; year += 1) {
-      const buy = plainDate(`${year}-07-01`);
+    for (const start of BUY_DAYS) for (let year = FIRST_BUY; year <= lastYear; year += 1) {
+      const buy = plainDate(`${year}-${start}`);
       const day = epochDay(buy);
       const pool: Candidate[] = [];
       const dropped = { price: 0, figures: 0, industry: 0 };
@@ -119,7 +121,7 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
           continue;
         }
         const held = new Map<number, Held>();
-        for (const m of HOLDS) if (epochDay(plainDate(`${year + m / 12}-07-25`)) <= lastDay) {
+        for (const m of HOLDS) if (epochDay(plainDate(`${year + m / 12}-${start}`)) + 25 <= lastDay) {
           const h = heldFor(series!, priced.at, m);
           if (h) held.set(m, h);
         }
@@ -137,10 +139,11 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
         const ranked = rankMispriced(rule, pool);
         counts.push(`${rule} ${ranked.length}`);
         cohorts[`${rule} best 15`] = ranked.slice(0, PICKS);
+        cohorts[`${rule} best 30`] = ranked.slice(0, 30);
         cohorts[`${rule} best 50`] = ranked.slice(0, 50);
         cohorts[`${rule} with insiders`] = ranked.slice(0, Math.ceil(ranked.length / 2)).filter((c) => c.insiders);
       }
-      console.log(`${year}: ${pool.length} searched (${dropped.price} without a price, ${dropped.figures} outside size or figures, ${dropped.industry} other industries); pass: ${counts.join(", ")}`);
+      console.log(`${buy}: ${pool.length} searched (${dropped.price} without a price, ${dropped.figures} outside size or figures, ${dropped.industry} other industries); pass: ${counts.join(", ")}`);
       for (const m of HOLDS) {
         const known = pool.flatMap((c) => c.held.get(m)?.change ?? []);
         if (known.length === 0) continue;
@@ -149,7 +152,7 @@ describe.runIf(dir)("mispriced search rules on US history (SEC data)", () => {
         const index = heldFor(fund, from, m)!.change;
         for (const [name, list] of Object.entries(cohorts)) for (const c of list) {
           const h = c.held.get(m);
-          if (h) push(results, `${name}|${m}`, { ...h, year, index, peers });
+          if (h) push(results, `${start} ${name}|${m}`, { ...h, year, index, peers });
         }
       }
     }

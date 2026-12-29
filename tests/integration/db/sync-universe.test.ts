@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { jobsRepository } from "@/core/db/repositories/jobs";
+import { providerResponsesRepository } from "@/core/db/repositories/provider-responses";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { toDecimal } from "@/core/finance";
 import { createJobRunner, isFirstSaturday, SYNC_UNIVERSE_JOB, syncUniverseHandler, type UniverseSource } from "@/core/jobs";
-import { ProviderError, type SecFrame } from "@/core/marketdata";
+import { ProviderError, secFrameKey, type SecFrame } from "@/core/marketdata";
 import { plainDate } from "@/core/finance";
 import { universeCompanyFigures } from "@/core/research/universe";
 import { createTestDatabase } from "./test-database";
@@ -22,8 +23,11 @@ function source(values: Record<string, string>, failing: string[] = []): Univers
       { cik: "1", name: "Example Widgets Inc.", ticker: "EXW", exchange: "Nasdaq" },
       { cik: "1", name: "Example Widgets Inc.", ticker: "EXW-B", exchange: "Nasdaq" },
     ]),
-    frame: async (concept, _unit, period) => {
+    frame: async (concept, unit, period) => {
       if (failing.includes(`${concept} ${period}`)) throw new ProviderError("sec-edgar", "unavailable", "down");
+      // The real source keeps every response it receives in the raw store.
+      const requestKey = secFrameKey(concept, unit, period);
+      await providerResponsesRepository(db).save({ provider: "sec-edgar", licence: "public", requestKey, request: requestKey, contentType: "application/json", body: `{"key":"${requestKey}"}`, retrievedAt: new Date("2026-12-05T00:00:00Z") });
       const value = values[`${concept} ${period}`];
       const end = period.startsWith("CY2024") ? "2024-12-31" : "2025-12-31";
       const rows: SecFrame["rows"] = value
@@ -85,27 +89,34 @@ describe("sync-universe", () => {
     expect(figures.find((f) => f.concept === "NetIncomeLoss" && f.cik === "1")?.value.toString()).toBe("12");
   });
 
-  it("reads the ticker list and any figures it has none of on any day, then waits for the first Saturday", async () => {
+  it("reads the ticker list and any frame it has never read on any day, then waits for the first Saturday", async () => {
     const repo = universeRepository(db);
-    // Figures loaded first from SEC's quarterly data sets: a name but no ticker.
+    // Figures loaded first from SEC's quarterly data sets: a name but no ticker, and one revenue tag of the two filed.
     await repo.ensureCompanies([{ cik: "1", name: "EXAMPLE WIDGETS INC" }], new Date("2026-12-24T00:00:00Z"));
+    const contract = "RevenueFromContractWithCustomerExcludingAssessedTax";
+    await repo.saveFiledFigures([{ cik: "1", metric: "revenue", concept: contract, period: "CY2025", periodEnd: "2025-12-31", value: "90", accession: "0000000001-26-000001", filedOn: "2026-02-20" }], new Date("2026-12-24T00:00:00Z"));
     expect(await repo.hasListings()).toBe(false);
-    expect(await run(source(VALUES), "2026-12-29")).toMatchObject({ status: "succeeded" });
+    const down = "PaymentsToAcquireProductiveAssets CY2025";
+    expect(await run(source(VALUES, [down]), "2026-12-29")).toMatchObject({ status: "succeeded" });
     expect(await repo.hasListings()).toBe(true);
     expect((await repo.company("1"))?.ticker).toBe("EXW");
-    expect((await repo.figures(["CY2025"])).filter((f) => f.cik === "1")).toHaveLength(2);
-    // From then on the list and the stored figures wait for the first Saturday. Only frames that came back empty are asked for again.
+    // The same filing's other revenue tag is kept beside the first.
+    const revenue = (await repo.figures(["CY2025"])).filter((f) => f.cik === "1" && f.metric === "revenue");
+    expect(revenue.map((f) => `${f.concept} ${f.value}`).sort()).toEqual([`${contract} 90`, "Revenues 120"]);
+    // From then on everything waits for the first Saturday, but for the frame that failed.
     let calls = 0;
     const read: string[] = [];
-    const later = { ...VALUES, "PaymentsToAcquireProductiveAssets CY2025": "9" };
+    const later = source({ ...VALUES, [down]: "9" });
     const counting: UniverseSource = {
-      listings: () => ((calls += 1), source(later).listings()),
-      frame: (concept, unit, period) => (read.push(`${concept} ${period}`), source(later).frame(concept, unit, period)),
+      listings: () => ((calls += 1), later.listings()),
+      frame: (concept, unit, period) => (read.push(`${concept} ${period}`), later.frame(concept, unit, period)),
     };
     await run(counting, "2026-12-30");
     expect(calls).toBe(0);
-    for (const key of Object.keys(VALUES)) expect(read).not.toContain(key);
-    expect((await repo.figures(["CY2025"])).find((f) => f.cik === "1" && f.concept === "PaymentsToAcquireProductiveAssets")?.value.toString()).toBe("9");
+    expect(read).toEqual([down]);
+    expect((await repo.figures(["CY2025"])).find((f) => f.cik === "1" && `${f.concept} ${f.period}` === down)?.value.toString()).toBe("9");
+    await run(counting, "2026-12-31");
+    expect(read).toEqual([down]);
   });
 
   it("carries on where it stopped when a run is cut off", async () => {
