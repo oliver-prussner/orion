@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { freeCashFlow, mergeStatements } from "@/core/finance";
+import type { FinancialStatement } from "@/core/marketdata/types";
 import { MAX_STATEMENTS_FILE_BYTES, parseStatementsFile, type StatementsFile } from "./file";
 import { exampleStatementsFile } from "./fixtures/example-statements";
 import { checkStatementsFile, StatementsImportError } from "./import";
@@ -31,6 +33,19 @@ describe("parseStatementsFile", () => {
     const lines = result.statements.find((s) => s.type === "income" && s.fiscalPeriod === file.periods[0]!.fiscalPeriod)!.lineItems;
     expect(lines.filter((l) => l.code === "investment_gains").map((l) => [l.label, l.value.toString()])).toEqual([["Total added up by Orion: Fair value gain on shares + Loss on sale of a business", "100"]]);
     expect(lines.filter((l) => l.label === "Fair value gain on shares")).toMatchObject([{ code: null }]);
+  });
+
+  it("adds several payments for lasting assets into one coded line, counted once in free cash flow", () => {
+    const file = example();
+    const before = mergeStatements((parse(file) as { statements: FinancialStatement[] }).statements).at(-1)!.lines;
+    file.periods[0]!.cashFlow.push({ label: "Payments for software", code: "other_capital_expenditure", value: "120" }, { label: "Payments for capitalised development", code: "other_capital_expenditure", value: "80" });
+    const result = parse(file);
+    if (!result.ok) throw new Error(result.errors.join("\n"));
+    const lines = mergeStatements(result.statements).at(-1)!.lines;
+    expect(lines.other_capital_expenditure!.toString()).toBe("200000");
+    expect(freeCashFlow(before)!.minus(freeCashFlow(lines)!).toString()).toBe("200000");
+    file.periods[0]!.cashFlow.push({ label: "Payments for mine properties", code: "other_capital_expenditure", value: "-900" });
+    expect(parse(file).ok).toBe(false);
   });
 
   it("records figures copied through Morningstar DatAnalysis and asks for a spot check", () => {

@@ -1,4 +1,4 @@
-import { toDecimal, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
+import { freeCashFlow, toDecimal, type Decimal, type PlainDate, type ReportedPeriod } from "@/core/finance";
 
 /**
  * Inflection screen (issue #203): flags businesses that are turning up, as
@@ -58,11 +58,7 @@ const margin = (p: ReportedPeriod | undefined) => {
   const o = p?.lines.operating_income;
   return r && o && r.greaterThan(0) ? o.dividedBy(r) : null;
 };
-const fcf = (p: ReportedPeriod | undefined) => {
-  const ocf = p?.lines.operating_cash_flow;
-  const capex = p?.lines.capital_expenditure;
-  return ocf && capex ? ocf.minus(capex) : null;
-};
+const fcf = (p: ReportedPeriod | undefined) => (p ? freeCashFlow(p.lines) : null);
 
 /**
  * Inflection checks on three consecutive years (oldest first; the oldest needs
