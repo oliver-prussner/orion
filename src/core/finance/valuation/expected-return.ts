@@ -1,4 +1,4 @@
-import { toDecimal, type Decimal, type DecimalInput } from "../decimal";
+import { Decimal, toDecimal, type DecimalInput } from "../decimal";
 import { ValuationError } from "./errors";
 
 /**
@@ -62,7 +62,7 @@ export function expectedReturns(outcomes: readonly ScenarioOutcome[], price: Dec
 }
 
 export interface DownsideToUpside {
-  /** Fall from the price to the bear value, as a fraction of the price; zero when the bear value is above the price. */
+  /** Fall from the price to the bear value, as a fraction of the price; zero when the bear value is above the price, and never more than all of it. */
   readonly downside: Decimal;
   /** Rise from the price to the bull value, as a fraction of the price; zero when the bull value is below the price. */
   readonly upside: Decimal;
@@ -73,7 +73,8 @@ export interface DownsideToUpside {
 export function downsideToUpside(bearValue: DecimalInput, bullValue: DecimalInput, price: DecimalInput): DownsideToUpside {
   const p = toDecimal(price);
   if (!p.greaterThan(0)) throw new ValuationError("Price must be above zero.");
-  const bear = toDecimal(bearValue);
+  // Shareholders can lose no more than they paid, so a bear value below zero is a share worth nothing.
+  const bear = Decimal.max(toDecimal(bearValue), 0);
   const bull = toDecimal(bullValue);
   const downside = bear.lessThan(p) ? p.minus(bear).dividedBy(p) : toDecimal(0);
   const upside = bull.greaterThan(p) ? bull.minus(p).dividedBy(p) : toDecimal(0);
