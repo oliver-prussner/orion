@@ -160,7 +160,11 @@ const searchSecurities = defineTool({
       const listing = universeListing(c);
       return listing && !held.has(label(listing)) ? [{ code: label(listing), name: c.name, type: "stock", currency: "USD", addWith: "suggest_company" }] : [];
     });
-    return [...rows.map((s) => ({ code: label(s), name: s.name, type: s.type, currency: s.currency })), ...others].slice(0, 20);
+    const known = rows.map((s) => ({ code: label(s), name: s.name, type: s.type, currency: s.currency }));
+    // Room for both: twenty ASX names holding the letters must not hide the US company with that very ticker.
+    const forOthers = Math.max(10, 20 - known.length);
+    const forKnown = 20 - Math.min(others.length, forOthers);
+    return [...known.slice(0, forKnown), ...others.slice(0, forOthers)];
   },
 });
 

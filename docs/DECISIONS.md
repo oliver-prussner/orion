@@ -889,7 +889,7 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Decision:** When FinancialFilings' free credits for the month run low, the announcement job now reports a failure ("out of credits") instead of a skip. Data status, Today and the daily digest then say since when no announcement was read, and that silence is not good news. It shows after two runs, without the 20 hours other sources get, because a spent allowance does not mend within the day.
 - **Why:** The credits ran out on 25 December 2026. The job "succeeded" every hour while reading nothing, so nothing in Orion said that company news had stopped. NEXTDC's board rejected a proposal from its largest holder on 29 December and Orion did not have the announcement.
 - **Alternatives:** Pay for more credits (no money is spent before the proof gate); read asx.com.au (its terms forbid it).
-- **Trade-offs:** The line stays on Today until the credits renew. A pause longer than two weeks leaves a gap, because the catch-up reads 14 days.
+- **Trade-offs:** The line stays on Today until the credits renew. A pause longer than two weeks leaves a gap, because the catch-up reads 14 days (45 since D-139).
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
 ## D-128 A company with late or withdrawn accounts is not opened as a find
@@ -966,4 +966,11 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Decision:** The dated events in the newest report ollie accepted appear on Coming up, in reminders and in the briefing without being copied over one by one. A results day the company has announced replaces the expected one; one the research worked out replaces only a bare legal deadline, not last year's pattern (D-137); a date ollie typed in wins over both. A draft's dates stay off until it is accepted, and a newer accepted report replaces the older one's dates.
 - **Why:** Accepting a report already says ollie trusts it. One more press for each date is easy to miss, and then the calendar misses court dates, trial results and announced results days that Orion already knows.
 - **Trade-offs:** Dates the research gives as a month sit on the first of it and say so. "Add to calendar" stays on drafts, for a date wanted before the report is accepted.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
+## D-139 After a pause, ASX announcements are read from where Orion stopped, up to 45 days back
+- **Decision:** Each run of the announcement sync records how far it read, and the next one goes on from there, or from the newest announcement it kept if that is later. After a pause it goes back up to 45 days instead of 14. Replaces the 14 days in D-127.
+- **Why:** The free credits ran out on 25 December 2026 and FinancialFilings does not publish when they renew. If that is a month after sign-up, 14 days would have lost about 12 days of announcements for good. A run also resumed from the last announcement it kept, so after 500 filings with none from a followed company it would have read the same ones again every hour.
+- **Alternatives:** Read the companies' own investor pages daily. Tested on eight on 29 December: three listed dated announcements in a form Orion can read (CSL, Aristocrat, Capricorn Metals), and Capricorn's stopped on 4 December. The others build the list with scripts, take it from the ASX (whose terms forbid robots), show no dates or only results, or turn servers away.
+- **Trade-offs:** A month's catch-up is estimated at about 100 of the 500 credits, from 13 pages for the three days to 25 December, spread over two or three days of hourly runs.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).

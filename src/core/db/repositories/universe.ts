@@ -2,6 +2,7 @@ import { and, asc, eq, ilike, inArray, isNotNull, like, or, sql } from "drizzle-
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { plainDate, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { UniverseFigure } from "@/core/research/universe";
+import { matchRank } from "../match-rank";
 import * as schema from "../schema";
 import { providerResponses, universeCompanies, universeFigures } from "../schema";
 
@@ -183,7 +184,7 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
         .select({ cik: universeCompanies.cik, name: universeCompanies.name, ticker: universeCompanies.ticker, exchange: universeCompanies.exchange })
         .from(universeCompanies)
         .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), isNotNull(universeCompanies.ticker), or(ilike(universeCompanies.ticker, `${escaped.replace(".", "-")}%`), ilike(universeCompanies.name, `%${escaped}%`))))
-        .orderBy(sql`upper(${universeCompanies.ticker}) = upper(${ticker}) desc`, asc(universeCompanies.ticker))
+        .orderBy(matchRank(universeCompanies.ticker, universeCompanies.name, ticker, escaped.replace(".", "-"), escaped), asc(universeCompanies.ticker))
         .limit(limit);
       return rows;
     },

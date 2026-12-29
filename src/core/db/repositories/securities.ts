@@ -1,6 +1,7 @@
 import { and, asc, eq, ilike, inArray, or, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { readableCompanyName } from "@/core/research/company-name";
+import { matchRank } from "../match-rank";
 import * as schema from "../schema";
 import { auditLog, exchanges, securities } from "../schema";
 
@@ -39,7 +40,7 @@ export function securityMasterRepository(db: Database) {
         .from(securities)
         .innerJoin(exchanges, eq(securities.exchangeId, exchanges.id))
         .where(and(eq(securities.status, "active"), or(ilike(securities.ticker, `${escaped}%`), ilike(securities.name, `%${escaped}%`))))
-        .orderBy(sql`upper(${securities.ticker}) = upper(${q}) desc`, asc(securities.ticker))
+        .orderBy(matchRank(securities.ticker, securities.name, q, escaped, escaped), asc(securities.ticker))
         .limit(limit);
       return rows.map((r) => ({ ...r.security, exchangeCode: r.exchangeCode }));
     },
