@@ -101,8 +101,10 @@ describe("refreshing opportunity scores (D-073)", () => {
       looked: 1,
       waiting: [{ securityId, code: "RF", price: `${pick!.result.price.toFixed(2)} AUD`, percentLower: pick!.result.fall.times(100).toFixed(0) }],
     });
-    const later = addDays(scoredOn, 1);
-    await close(later, pick!.result.price.toFixed(4, 1));
+    // Down a few percent a day: a fall this big in one day, with no trading to explain it, waits for a new valuation (D-118).
+    const later = addDays(scoredOn, 10);
+    const target = pick!.result.price;
+    for (let day = 1; day <= 10; day += 1) await close(addDays(scoredOn, day), toDecimal(15).minus(toDecimal(15).minus(target).times(day).div(10)).toFixed(4, 1));
     const run = await refreshOpportunityScore(db, ALICE, securityId, later);
     expect(run!.verdict!.action).toBe("special_situation");
     expect((await loadPickPrice(db, ALICE, securityId, later))!.result).toEqual({ kind: "now" });

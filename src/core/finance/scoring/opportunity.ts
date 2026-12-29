@@ -19,6 +19,8 @@ export interface OpportunityGates {
   readonly qualityGrade: ConfidenceGrade | null;
   /** Results or a big announcement after the valuation, as "2027-02-20: Half year results"; null when there is none (D-115). */
   readonly newsSinceValuation: string | null;
+  /** The date of the price the score reads, when that is too old to act on (D-118); null when it is recent. */
+  readonly oldPriceFrom: string | null;
 }
 
 export type OpportunityAction = "buy_candidate" | "wait_for_price" | "special_situation" | "not_now" | "insufficient_evidence";
@@ -62,6 +64,11 @@ export function opportunityVerdict(opportunity: ScoreResult, quality: ScoreResul
       action = "wait_for_price";
       reasons.push(`Not a buy candidate yet: ${blocks.join("; ")}.`);
     }
+  }
+  // Values and score may be right, but nobody can buy at an old price.
+  if (gates.oldPriceFrom && (action === "buy_candidate" || action === "special_situation")) {
+    action = action === "buy_candidate" ? "wait_for_price" : "not_now";
+    reasons.push(`Not a buy candidate yet: Orion's newest price is from ${gates.oldPriceFrom}, too old to act on.`);
   }
   // A price that fell on bad news looks cheap against values worked out before it.
   if (gates.newsSinceValuation && (action === "buy_candidate" || action === "special_situation")) {

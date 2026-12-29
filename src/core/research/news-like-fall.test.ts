@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { addDays, plainDate, toDecimal } from "@/core/finance";
-import { newsLikeFall } from "./news-like-fall";
+import { newsLikeFall, unexplainedJump } from "./news-like-fall";
 
 // Made-up prices: ten quiet days at 10 on 100 shares a day, then one more day.
 const start = plainDate("2027-02-01");
@@ -23,5 +23,20 @@ describe("newsLikeFall (D-116)", () => {
     // A five for one split: five times the shares, the same money.
     expect(newsLikeFall(then("2", "500"), valued)).toBeNull();
     expect(newsLikeFall(then("8.5", "500", 30), valued)).toBeNull();
+  });
+});
+
+describe("unexplainedJump (D-118)", () => {
+  it("finds a split after the valuation, either way", () => {
+    // Five for one: 2 against 10 is a drop of 80% on the same money. One for five: 50 against 10 is a rise of 400%.
+    expect(unexplainedJump(then("2", "500"), valued)).toMatchObject({ on: "2027-02-11", text: expect.stringMatching(/^the share price dropped 80%/) });
+    expect(unexplainedJump(then("50", "20"), valued)?.text).toMatch(/jumped 400%/);
+    expect(unexplainedJump(then("2", "500"), plainDate("2027-02-11"))).toBeNull();
+  });
+
+  it("leaves real news and ordinary moves alone", () => {
+    // 7 against 10 on 10 times the shares is 7 times the money.
+    expect(unexplainedJump(then("7", "1000"), valued)).toBeNull();
+    expect(unexplainedJump(then("8", "100"), valued)).toBeNull();
   });
 });
