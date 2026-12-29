@@ -59,6 +59,16 @@ describe("universe figures", () => {
     expect(interestRead(all, 2024)).toBe(false);
   });
 
+  it("counts finance leases as debt, once (D-153)", () => {
+    const debt = (figures: UniverseFigure[]) => ratio(universeCompanyFigures("1", figures, [2024, 2025]), "debt_to_equity")?.value?.toString();
+    const leases = [fig("finance_leases", "FinanceLeaseLiability", "CY2025Q4I", "2025-12-31", "21"), fig("finance_leases", "FinanceLeaseLiabilityNoncurrent", "CY2025Q4I", "2025-12-31", "20")];
+    // (14 + 21) / 70, not 14 + 21 + 20.
+    expect(debt([...decemberCompany, ...leases])).toBe("0.5");
+    // This debt tag holds the leases already: 14 / 70.
+    const together = decemberCompany.map((f) => (f.metric === "long_term_debt" ? { ...f, concept: "LongTermDebtAndCapitalLeaseObligations" } : f));
+    expect(debt([...together, ...leases])).toBe("0.2");
+  });
+
   it("takes the last calendar year once filers have had time to report", () => {
     expect(latestCompleteYear(plainDate("2026-12-19"))).toBe(2025);
     expect(latestCompleteYear(plainDate("2026-04-14"))).toBe(2024);
