@@ -7,13 +7,13 @@ import { researchRepository, type ReportListItem } from "@/core/db/repositories/
 import { pricesRepository, type StoredClose } from "@/core/db/repositories/prices";
 import { valuationsRepository, type LatestIntrinsicValue } from "@/core/db/repositories/valuations";
 import { dateInTimeZone, priceText, toDecimal } from "@/core/finance";
-import { shortDate } from "@/lib/ui/dates";
+import { savedDay, shortDate } from "@/lib/ui/dates";
 import { CompanyGlide } from "@/lib/ui/company-glide";
 import { Empty, Fold, Halves, LinkRow, List, PageTitle, Section, Tag, Topic, Topics } from "@/lib/ui/kit";
 import { standingWords } from "../services/company-overview";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import type { StaleItem } from "@/core/research/staleness";
-import { loadUnfollowed, orderByOpportunity, type UnfollowedCompany } from "@/core/research/unfollowed";
+import { loadUnfollowed, newestFirst, orderByOpportunity, type UnfollowedCompany } from "@/core/research/unfollowed";
 import { ChecklistSection } from "./checklist-section";
 import { ImportForm } from "./import-form";
 import { TemplateForm } from "./template-form";
@@ -142,7 +142,7 @@ async function ResearchContent() {
           <LinkRow href="/research/waiting" tag={<Tag tone="attention">Decide</Tag>} title="Waiting for you" detail={sentence(parts)} opens />
         </List>
       )}
-      {unfollowed.length > 0 && <Unfollowed companies={unfollowed} />}
+      {unfollowed.length > 0 && <Unfollowed companies={newestFirst(unfollowed)} today={today} />}
       <Section title="Your companies">
         {companies.length === 0 ? (
           <Empty>{unfollowed.length > 0 ? "No research yet on a company you own or watch." : "No research yet."} Ask Claude to research a company and it appears here for you to read, or import a file below.</Empty>
@@ -170,29 +170,29 @@ async function ResearchContent() {
 /** How many show before "Show the rest". */
 const UNFOLLOWED_SHOWN = 8;
 
-function UnfollowedRow({ company: c }: { company: UnfollowedCompany }) {
+function UnfollowedRow({ company: c, today }: { company: UnfollowedCompany; today: string }) {
   return (
     <LinkRow
       href={companyHref(c.id)}
       title={<CompanyGlide id={c.id} part="name" text={c.name} />}
-      detail={`${c.code} · ${c.sector ?? "sector not known yet"}`}
+      detail={`${c.code} · ${c.sector ?? "sector not known yet"} · ${shortDate(savedDay(c.researchedAt), today).replaceAll(" ", "\u00a0")}`}
       right={c.score?.total ? c.score.total.toFixed(0) : c.score ? "Too early to score" : "Not scored yet"}
       rightDetail={c.score?.total ? (c.score.draft ? "Draft score" : "Orion score") : c.score ? "More evidence needed" : c.hasReport ? "Report ready" : "Being researched"}
     />
   );
 }
 
-/** Companies Claude worked on that ollie neither owns nor watches, best score first. */
-function Unfollowed({ companies }: { companies: readonly UnfollowedCompany[] }) {
+/** Companies Claude worked on that ollie neither owns nor watches, newest research first. */
+function Unfollowed({ companies, today }: { companies: readonly UnfollowedCompany[]; today: string }) {
   const rest = companies.slice(UNFOLLOWED_SHOWN);
   return (
     <Section title="Not on your watchlist" id="not-on-your-watchlist">
       <p className="mb-2.5 text-sm text-muted">
-        Claude researched these, and you don&apos;t own or watch them. Scores are out of 100 for how good a buy each looks now.{companies.some((c) => c.score?.draft) && " A draft score counts once you accept it."}
+        Claude researched these, and you don&apos;t own or watch them. Newest first. Scores are out of 100 for how good a buy each looks now.{companies.some((c) => c.score?.draft) && " A draft score counts once you accept it."}
       </p>
       <List label="Not on your watchlist">
         {companies.slice(0, UNFOLLOWED_SHOWN).map((c) => (
-          <UnfollowedRow key={c.id} company={c} />
+          <UnfollowedRow key={c.id} company={c} today={today} />
         ))}
       </List>
       {rest.length > 0 && (
@@ -200,7 +200,7 @@ function Unfollowed({ companies }: { companies: readonly UnfollowedCompany[] }) 
           <Fold summary={`Show ${rest.length} more`}>
             <ul aria-label="More companies not on your watchlist" className="divide-y divide-border">
               {rest.map((c) => (
-                <UnfollowedRow key={c.id} company={c} />
+                <UnfollowedRow key={c.id} company={c} today={today} />
               ))}
             </ul>
           </Fold>

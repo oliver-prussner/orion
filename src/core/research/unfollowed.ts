@@ -28,7 +28,12 @@ export interface UnfollowedCompany {
   /** The opportunity score, saved or as it would be; null total when the evidence is too thin, null when nothing is proposed. */
   readonly score: { readonly total: Decimal | null; readonly draft: boolean } | null;
   readonly hasReport: boolean;
+  /** When the newest report, valuation or score proposal was saved. A saved score is worked out again by itself, so it only counts when there is nothing else. */
+  readonly researchedAt: Date;
 }
+
+/** Newest research first; saved at the same moment, the better score first. Give it `loadUnfollowed`'s order. */
+export const newestFirst = (companies: readonly UnfollowedCompany[]): UnfollowedCompany[] => [...companies].sort((a, b) => b.researchedAt.getTime() - a.researchedAt.getTime());
 
 const NEW_FINDS_SHOWN = 3;
 
@@ -74,6 +79,13 @@ export async function loadUnfollowed(db: PortfolioDatabase, userId: string, toda
     sectorsRepository(db, userId).forSecurities(ids),
     loadProposedScoresOf(db, userId, ids.filter((id) => toScore.includes(id)), today, { reports, valuationDrafts: valuations, scoreDrafts: drafts }),
   ]);
+  const savedAt = new Map<string, Date>();
+  const note = (id: string, at: Date | undefined) => {
+    if (at && at > (savedAt.get(id) ?? new Date(0))) savedAt.set(id, at);
+  };
+  for (const r of reports) for (const v of r.versions) note(r.security.id, v.createdAt);
+  for (const d of [...valuations, ...drafts]) note(d.securityId, d.createdAt);
+  for (const id of ids) if (!savedAt.has(id)) for (const run of [runs.get(id)?.opportunity, runs.get(id)?.quality]) note(id, run?.createdAt);
   const companies = ids.flatMap((id): UnfollowedCompany[] => {
     const s = securities.get(id);
     if (!s) return [];
@@ -87,6 +99,7 @@ export async function loadUnfollowed(db: PortfolioDatabase, userId: string, toda
         sector: sectors.get(id) ?? null,
         score: saved ? { total: saved.total, draft: false } : draft ? { total: draft.total, draft: true } : null,
         hasReport: reports.some((r) => r.security.id === id),
+        researchedAt: savedAt.get(id) ?? new Date(0),
       },
     ];
   });

@@ -1003,6 +1003,13 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Trade-offs:** A dismissed draft still counts in the draft score shown on Companies. Accepting without opening makes it easier to accept unread, so the card names the case against and the worst case beside the button.
 - **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
 
+## D-144 Not on your watchlist shows the newest research first
+- **Decision:** The list on Companies is ordered by when the newest report, valuation or score proposal was saved, and each row says the day beside the sector. Changes only the order set in D-096. Today, Discover and the weekly briefing still name the best score.
+- **Why:** Claude researches companies around the clock, so the question on opening the list is what is new. Under best-first, new work that had no score yet sat at the bottom, folded away.
+- **Alternatives:** Keep best first with a "new" label (new rows stay folded); a switch between the two orders (one more thing to press; add it if ollie misses the old order).
+- **Trade-offs:** The best score is no longer at the top of this list.
+- **Date:** 2026-12-29. **Status:** Decided (free and easy to change).
+
 ## D-145 A US company that says nothing about borrowings has none, unless something in its accounts points to debt
 - **Decision:** When a US company's annual accounts give no borrowings line, Orion stores current and long-term borrowings as zero, labelled "None reported (nothing in the accounts points to borrowings)". It does so only if the year shows no balance under any other debt tag, no debt drawn or repaid above 1% of total assets, and no interest above 0.1% of total assets. Banks and insurers are left out. Otherwise the figure stays missing.
 - **Why:** Companies without debt mostly leave the line out instead of writing zero. Orion then had no return on capital, net debt or interest cover for them, and a missing factor counts as average, so the companies with the cleanest balance sheets lost the points they had earned. Of 2,386 US companies with sales of US$100m or more, 381 give no debt line.

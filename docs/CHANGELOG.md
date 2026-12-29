@@ -5,6 +5,8 @@ What was built, newest first. One line per change, dated, with the issue or PR a
 ## 2026-12-29
 - 2026-12-29 The quality score no longer leaves return on capital blank for businesses that need almost no capital: capital counts as at least a tenth of sales, and a year's return as at most 50% either way (D-146). The ratio on the company page is unchanged.
 - 2026-12-29 US companies that report no borrowings and show no sign of debt count as debt-free, so their return on capital, net debt and interest cover are no longer missing (D-145). The "Backtest" workflow, part `revenue`, checks the rule against companies whose debt is known.
+- 2026-12-29 US companies that file under SEC's leftovers industry code (7389) no longer get "Industrials" as a guess: card networks file there too. They show "sector not known yet" until the sector is recorded, and a guess already stored is ignored.
+- 2026-12-29 "Not on your watchlist" on Companies shows the newest research first, with the day beside each company's sector and score (D-144).
 - 2026-12-29 Waiting for you is quicker to get through (D-143). Every company has one short card with the likely worth against the price, how strong the case against is and the draft score, and Accept and Dismiss buttons in sight. The reading is behind "Read it first". Dismissing deletes nothing: Undo is on the card, and dismissed companies are listed at the foot of the screen.
 - 2026-12-29 Added the table that remembers which drafts ollie dismissed (D-143, migration 0076). Nothing uses it yet.
 - 2026-12-29 A proposed valuation that lands 50 times away from the share price is refused with the likely cause, usually a share count entered in millions (D-142).

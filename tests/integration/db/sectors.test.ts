@@ -106,6 +106,12 @@ describe("sectorsRepository", () => {
         [ubb, "Utilities"],
       ]),
     );
+    // A guess stored from SEC's leftovers code is not a sector; the user's own still shows.
+    await shared.set(uaa, "Industrials", "SEC SIC 7389 (Services-Business Services, NEC)", "2026-12-24");
+    expect((await sectorsRepository(db, CAROL).forSecurities([uaa])).has(uaa)).toBe(false);
+    await sectorsRepository(db, CAROL).fillMissing([{ securityId: uaa, sector: "Financials" }], "test", "system");
+    expect((await sectorsRepository(db, CAROL).forSecurities([uaa])).get(uaa)).toBe("Financials");
+    await shared.set(uaa, "Information Technology", "SEC SIC 3571", "2026-12-25");
     // Shared rows are readable by any signed-in user but not writable through row-level security.
     const seen = await asUser(client, CAROL, (tx) => tx.query<{ value: string }>("select value from security_classifications order by value"));
     expect(seen.rows.map((r) => r.value)).toEqual(["Energy", "Information Technology"]);

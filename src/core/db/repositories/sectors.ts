@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, notLike, sql } from "drizzle-orm";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import * as schema from "../schema";
 import { auditLog, SECTORS, securityClassifications, securitySectors } from "../schema";
@@ -27,7 +27,8 @@ export function sectorsRepository(db: Database, userId: string) {
         db
           .select({ securityId: securityClassifications.securityId, sector: securityClassifications.value })
           .from(securityClassifications)
-          .where(and(eq(securityClassifications.scheme, "gics_sector"), inArray(securityClassifications.securityId, ids))),
+          // Orion once guessed a sector from SEC's leftovers code, which holds companies of every kind (see sectorForSic).
+          .where(and(eq(securityClassifications.scheme, "gics_sector"), inArray(securityClassifications.securityId, ids), notLike(securityClassifications.source, "SEC SIC 7389%"))),
       ]);
       const out = new Map<string, Sector>();
       for (const r of shared) if (isSector(r.sector)) out.set(r.securityId, r.sector);

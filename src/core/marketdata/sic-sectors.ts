@@ -6,7 +6,9 @@
  * source. A sector set by hand always wins and is never overwritten. Known
  * misfits: internet companies filed under 7370-7379 (for example search or
  * social media) land in Information Technology, where GICS puts them in
- * Communication Services; set those by hand.
+ * Communication Services; set those by hand. 7389, "business services not
+ * elsewhere classified", holds card networks beside call centres, so it says
+ * nothing about the sector and gives none.
  */
 
 export type GicsSector =
@@ -85,10 +87,14 @@ const RANGES: readonly (readonly [from: number, to: number, sector: GicsSector])
   [8700, 8799, "Industrials"], // engineering, research, management services
 ];
 
+/** The leftovers code: companies of any sector file under it. */
+const CATCH_ALL = 7389;
+
 /** The sector for a SIC code, or null when there is no sensible match (for example 9995, blank-cheque companies). */
 export function sectorForSic(sic: string): GicsSector | null {
   if (!/^\d{3,4}$/.test(sic)) return null;
   const code = Number(sic);
+  if (code === CATCH_ALL) return null;
   for (const [from, to, sector] of RANGES) if (code >= from && code <= to) return sector;
   return null;
 }
