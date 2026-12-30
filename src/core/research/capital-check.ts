@@ -33,6 +33,24 @@ export function tagWords(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1).replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
 }
 
+/** Plain words for the tags whose own words run long. */
+const LABELS: readonly (readonly [RegExp, string])[] = [
+  [/PaymentAwardOptionsOutstandingNumber$/, "Options outstanding"],
+  [/PaymentAwardOptionsOutstandingWeightedAverageExercisePrice$/, "Options outstanding: average exercise price"],
+  [/PaymentAwardOptionsExercisableNumber$/, "Options exercisable now"],
+  [/PaymentAwardOptionsExercisableWeightedAverageExercisePrice$/, "Options exercisable now: average exercise price"],
+  [/EquityInstrumentsOtherThanOptionsNonvestedNumber$/, "Unvested shares"],
+  [/^AntidilutiveSecuritiesExcluded/, "Left out of the diluted count"],
+  [/^ClassOfWarrantOrRightOutstanding$/, "Warrants outstanding"],
+  [/^ClassOfWarrantOrRightExercisePriceOfWarrantsOrRights1?$/, "Warrant exercise price"],
+  [/^ClassOfWarrantOrRightNumberOfSecuritiesCalledByWarrantsOrRights$/, "Shares the warrants buy"],
+  [/^DebtInstrumentConvertibleConversionPrice1$/, "Conversion price"],
+  [/^DebtInstrumentConvertibleConversionRatio1$/, "Shares for each US$1,000 of notes"],
+  [/^CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents$/, "Cash with restricted cash"],
+  [/^CashAndCashEquivalentsAtCarryingValue$/, "Cash and cash equivalents"],
+];
+const labelOf = (concept: string) => LABELS.find(([tag]) => tag.test(concept))?.[1] ?? tagWords(concept);
+
 const SHARES = "shares";
 const PRICE = "USD/shares";
 const MONEY = "USD";
@@ -65,11 +83,21 @@ export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
 
 const nameOf = (members: readonly string[]) => (members.length === 0 ? null : members.map(tagWords).join(", "));
 
-const asLine = (f: SecInstanceFact): CapitalLine => ({ what: tagWords(f.concept), of: nameOf(f.members), value: f.value, unit: f.unit, on: f.to, ...(f.from ? { from: f.from } : {}) });
+const asLine = (f: SecInstanceFact): CapitalLine => ({ what: labelOf(f.concept), of: nameOf(f.members), value: f.value, unit: f.unit, on: f.to, ...(f.from ? { from: f.from } : {}) });
 
-/** One of each: a report states the same figure in several places. */
+/** The same figure in millions, as the notes give what the balance sheet has in thousands. */
+const isRounded = (a: Decimal, b: Decimal) => a.minus(b).abs().lessThanOrEqualTo(b.abs().times("0.005"));
+
+/** One of each: a report states the same figure in several places, some of them rounded. The one with the most digits stays. */
 function distinct(lines: readonly CapitalLine[]): CapitalLine[] {
-  return [...new Map(lines.map((l) => [`${l.what}|${l.of}|${l.value}|${l.unit}|${l.on}`, l])).values()];
+  const digits = (v: Decimal) => v.toString().replace(/\.|0+$/g, "").length;
+  const out: CapitalLine[] = [];
+  for (const line of lines) {
+    const at = out.findIndex((l) => l.what === line.what && l.of === line.of && l.unit === line.unit && l.on === line.on && isRounded(line.value, l.value));
+    if (at === -1) out.push(line);
+    else if (digits(line.value) > digits(out[at]!.value)) out[at] = line;
+  }
+  return out;
 }
 
 /** Of figures over a period, only the newest quarter's: the year to date repeats them. */
@@ -150,6 +178,9 @@ export const CASH_FLOW_ITEMS = {
   equipment: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
   software: ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"],
   sharePay: ["ShareBasedCompensation"],
+  cashIntoReceivables: ["IncreaseDecreaseInAccountsReceivable", "IncreaseDecreaseInReceivables", "IncreaseDecreaseInAccountsAndOtherReceivables"],
+  cashIntoInventories: ["IncreaseDecreaseInInventories"],
+  cashFromPayables: ["IncreaseDecreaseInAccountsPayable", "IncreaseDecreaseInAccountsPayableAndAccruedLiabilities", "IncreaseDecreaseInAccountsPayableTrade"],
   buybacks: ["PaymentsForRepurchaseOfCommonStock"],
   sharesSold: ["ProceedsFromIssuanceOfCommonStock"],
 } as const;
@@ -264,43 +295,71 @@ function around(line: string, at: number): string {
   return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
 }
 
-const REPORT_SIGNS: readonly (readonly [string, RegExp])[] = [
-  ["warrants already paid for", /\bpre-?funded warrants?\b[^.]{0,200}\d|\d[^.]{0,200}\bpre-?funded warrants?\b/i],
-  ["share split or consolidation", /\b(reverse (stock|share) split|share consolidation|\d+-for-\d+ (stock|share) split)\b/i],
-  ["may not last a year", /\bsubstantial doubt\b/i],
-  ["loan terms broken or waived", /\b(not in compliance with|breach(ed)? of|waive[rd]?\b)[^.]{0,80}\bcovenants?\b|\bcovenants?\b[^.]{0,80}\b(waive[rd]?|not in compliance|breach)/i],
-  ["class action", /\b(putative |purported )?class action\b/i],
-  ["shareholder rights plan", /\b(stockholder|shareholder)? ?rights (plan|agreement)\b[^.]{0,120}\b(acquir|beneficial|dividend|preferred)/i],
-  ["receivables sold", /\b(receivables? (purchase|securitization|sales?) (agreement|facility|program)|factoring (agreement|arrangement|facility))\b/i],
+interface Sign {
+  readonly about: string;
+  readonly sign: RegExp;
+  /** Left out: the same words about what might happen, or about something else. */
+  readonly not?: RegExp;
+}
+/** Risk factors say all of this could happen; only what did is wanted. */
+const COULD_HAPPEN = /\b(could|may|might|would) (be|become|result|have|also|not)\b|\bhave often been\b|\bif (we|not)\b/i;
+const REPORT_SIGNS: readonly Sign[] = [
+  { about: "warrants already paid for", sign: /\bpre-?funded warrants?\b.{0,250}\d|\d.{0,250}\bpre-?funded warrants?\b/i },
+  { about: "share split or consolidation", sign: /\b(reverse (stock|share) split|share consolidation|\w+-for-\w+ (stock|share) split)\b/i },
+  { about: "may not last a year", sign: /\bsubstantial doubt\b/i, not: /\b(no|not raise|alleviated?)\b/i },
+  { about: "loan terms broken or waived", sign: /\b(was|were|is|are) not in compliance with\b[^.]{0,120}\b(covenants?|credit|loan|indenture)|\b(obtained|received|granted) (a |an )?(\w+ )?waivers?\b|\blenders? (agreed to )?waived?\b/i, not: COULD_HAPPEN },
+  { about: "class action", sign: /\bclass action\b.*\b(filed|named|v\.|captioned|settle\w*)|\b(filed|named|v\.|captioned|settle\w*)\b.*\bclass action\b/i, not: COULD_HAPPEN },
+  { about: "shareholder rights plan", sign: /\b(stockholder|shareholder)s?['’]? rights plan\b|\bpreferred (share|stock) purchase right\b|\bpoison pill\b/i, not: COULD_HAPPEN },
+  { about: "receivables sold", sign: /\b(receivables? (purchase|securitization|sales?) (agreement|facility|program)|factoring (agreement|arrangement|facility))\b/i },
 ];
 const QUOTES_A_SIGN = 2;
 
-/** Quotes from a report on what its tagged figures leave out. A risk listed as possible is told from one that happened by reading the quote. */
+/** Quotes from a report on what its tagged figures leave out: sentences before table rows. */
 export function reportQuotes(lines: readonly string[]): Quote[] {
-  return REPORT_SIGNS.flatMap(([about, sign]) => {
-    const found = new Set<string>();
+  return REPORT_SIGNS.flatMap(({ about, sign, not }) => {
+    const [prose, rows] = [new Set<string>(), new Set<string>()];
     for (const line of lines) {
-      const m = sign.exec(line);
-      if (m) found.add(around(line, m.index));
-      if (found.size === QUOTES_A_SIGN) break;
+      const list = line.includes(" | ") ? rows : prose;
+      if (list.size === QUOTES_A_SIGN || line.length < 30) continue;
+      const said = sentences(line).find((x) => sign.test(x) && !not?.test(x));
+      if (said) list.add(around(said, sign.exec(said)!.index));
     }
-    return [...found].map((quote) => ({ about, quote }));
+    return [...prose, ...rows].slice(0, QUOTES_A_SIGN).map((quote) => ({ about, quote }));
   });
 }
 
-const DEAL = /\b(sold|sell|issu(ed?|ance)|sale|purchased?|repurchased?|offering|notes?|loans?|credit|borrow(ed|ings?)|warrants?|split|consolidat\w+|acqui\w+|merger|dividends?|tender\w*|redeem\w*|redemption|convert\w*|conversion|prepa(y|id)\w*)\b/i;
-const AMOUNT = /(\$|US\$)\s?\d|\b\d[\d,.]*\s+(million|billion|shares|warrants)\b|\b(\d+|one)-for-\w+/i;
-const BOILERPLATE = /par value|forward-looking|incorporated by reference|emerging growth|check mark|Commission File|exhibit (no|number)/i;
-const QUOTES_A_FILING = 3;
+/** Cut after a full stop, but not after "Inc." or "No.". */
+function sentences(line: string): string[] {
+  return line.split(/(?<=[.;])(?<!\b(?:Inc|Corp|Co|Ltd|No|Nos|vs?|al|Mr|Ms|Dr|U\.S|L\.P|N\.V|S\.A)\.)\s+(?=[A-Z“"(])/);
+}
 
-/** The sentences of a later filing that state an amount of shares or money changing hands. */
-export function dealQuotes(lines: readonly string[]): string[] {
+const DEAL = /\b(sold|sell(ing)?|issu(ed?|ance)|sales?|purchased?|repurchased?|repurchases|offer(ing)?|notes?|loans?|credit|dr[ea]w|borrow(ed|ings?)?|warrants?|split|consolidat\w+|acqui\w+|merger|dividends?|tender\w*|redeem\w*|redemption|convert\w*|conversion|prepa(y|id)\w*|receive[ds]?|pa(y|id))\b/i;
+const AMOUNT = /(\$|€|£|¥)\s?\d|\b\d[\d,.]*\s+(million|billion|shares|warrants)\b|\b(\d+|one)-for-\w+/i;
+const BOILERPLATE = /\bpar value\b.*\bper share$|forward-looking|qualified in (its|their) entirety|emerging growth|check mark|Commission File|exhibit (no|number)|denominations? of|registration fee/i;
+const QUOTES_A_FILING = 3;
+/** A prospectus says on its first pages what is sold; the rest is terms. */
+const PROSPECTUS_LINES = 150;
+const ITEM = /^Item\s*\d+\.\d+/i;
+const LAST_ITEM = /^Item\s*9\.01|^SIGNATURES?$/i;
+
+/** What a later filing says: how its first item opens, then the sentences that state amounts of shares or money. */
+export function dealQuotes(form: string, lines: readonly string[]): string[] {
   const out = new Set<string>();
-  for (const line of lines) {
-    const m = AMOUNT.exec(line);
-    if (!m || line.length < 40 || !DEAL.test(line) || BOILERPLATE.test(line)) continue;
-    out.add(around(line, m.index));
+  let body = lines.slice(0, PROSPECTUS_LINES);
+  if (/^8-K/.test(form)) {
+    const start = lines.findIndex((l) => ITEM.test(l));
+    if (start !== -1) {
+      const end = lines.findIndex((l, i) => i > start && LAST_ITEM.test(l));
+      body = lines.slice(start, end === -1 ? undefined : end);
+      const opening = body.find((l) => l.length > 80 && !ITEM.test(l));
+      if (opening) out.add(around(opening, 0));
+    }
+  }
+  for (const said of body.filter((l) => !l.includes(" | ")).flatMap(sentences)) {
     if (out.size === QUOTES_A_FILING) break;
+    const m = AMOUNT.exec(said);
+    // The opening is cut at a fixed length, so a sentence may already stand in it.
+    if (m && said.length >= 40 && DEAL.test(said) && !BOILERPLATE.test(said) && ![...out].some((q) => q.includes(said.slice(0, 100)) && q.length < QUOTE_LENGTH)) out.add(around(said, m.index));
   }
   return [...out];
 }

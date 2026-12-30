@@ -27,7 +27,7 @@ export interface CapitalSheet {
   readonly beyondCover: Decimal | null;
   readonly figures: CapitalFigures;
   /** Groups the newest report leaves out, taken from the last annual report. */
-  readonly fromAnnual: { readonly url: string; readonly groups: readonly CapitalGroup[] } | null;
+  readonly fromAnnual: { readonly balanceDay: PlainDate; readonly url: string; readonly groups: readonly CapitalGroup[] } | null;
   readonly trailing: TrailingYear | null;
   readonly quotes: readonly Quote[];
   readonly later: readonly { readonly form: string; readonly filedOn: PlainDate; readonly about: readonly string[]; readonly url: string; readonly quotes: readonly string[]; readonly read: boolean; readonly split: boolean }[];
@@ -98,7 +98,7 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
     const newest = capitalFigures(facts, balanceDay);
     const older = annual && annual !== report && annualFacts ? capitalFigures(annualFacts, annual.reportDate!) : null;
     // What a quarterly report may leave out: staff shares, warrants and loan terms in full. A blank for cash or loans stays one.
-    const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
+    const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms", "leases"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
     const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };
 
     const text = await optional(() => fetchSecDocument(sec, report.url));
@@ -107,7 +107,7 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
     for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
       const lines = reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
       if (lines) reads++;
-      later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
+      later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(filing.form, lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
     }
 
     const cover = coverCount(facts);
@@ -120,7 +120,7 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
       averageBasic,
       beyondCover: sharesBeyondCover(cover, averageBasic),
       figures: { ...newest, groups },
-      fromAnnual: filled.length > 0 ? { url: annual!.url, groups: filled } : null,
+      fromAnnual: filled.length > 0 ? { balanceDay: annual!.reportDate!, url: annual!.url, groups: filled } : null,
       trailing,
       quotes: text ? reportQuotes(htmlText(text, report.url).lines) : [],
       later,
