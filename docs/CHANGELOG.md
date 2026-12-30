@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-30
+- 2026-12-30 London screens start from the Takeover Panel's list of companies under offer, read when needed and not kept (D-169). The FCA's announcement store turns programs away until its API opens, expected in late 2027.
 - 2026-12-30 Claude can ask Orion when the companies it keeps on hold report next, and which have reported since it looked (`list_coming_dates`, D-168, `src/core/catalysts/look-dates.ts`), instead of keeping those dates by hand.
 - 2026-12-30 London, Toronto and Xetra shares get daily closes from EODHD's free plan, so look-again prices there are watched about once a week (D-167, `sync-prices.ts`, `eodhd.ts`). Pence become pounds, and a first close that disagrees with the price someone looked up is refused.
 - 2026-12-30 Research, valuations, bear cases, debates and accounts can be saved for companies on OTC, LSE, HKEX, TSX, NZX, SGX, XETRA, EURONEXT and TSE as well (D-166, migration 0079, `src/core/marketdata/exchanges.ts`). It refuses a London price given in pence, and puts a valuation there on the "Needs re-research" list after 30 days.
