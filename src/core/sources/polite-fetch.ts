@@ -1,4 +1,4 @@
-import { unsafeUrlReason, type FetchLike } from "./check-url";
+import { unsafeUrlReason, type FetchLike } from "./safe-url";
 import { robotsAllow } from "./robots";
 
 /**
@@ -78,7 +78,7 @@ async function takeTurn(host: string, options: PoliteFetchOptions, nextTurn: Map
 }
 
 /** The site's robots.txt, "" when it has none, null when it could not be read (RFC 9309: that counts as "do not read"). */
-async function robotsText(url: URL, agent: string, options: PoliteFetchOptions, fetchImpl: FetchLike): Promise<string | null> {
+async function robotsText(url: URL, agent: string, options: Pick<PoliteFetchOptions, "now">, fetchImpl: FetchLike): Promise<string | null> {
   const now = (options.now ?? Date.now)();
   const kept = mannersOf(fetchImpl).robots;
   const known = kept.get(url.origin);
@@ -96,6 +96,17 @@ async function robotsText(url: URL, agent: string, options: PoliteFetchOptions, 
   }
   kept.set(url.origin, { text, at: now });
   return text;
+}
+
+const robotsOpen = (robots: string, url: URL) => ROBOTS_NAMES.every((name) => robotsAllow(robots, name, url.pathname + url.search));
+
+/** Whether a site lets programs open this address: by its terms, as far as Orion knows them, and by its robots.txt. */
+export async function siteRules(url: string, agent: string, fetchImpl: FetchLike): Promise<"open" | "closed" | "unreadable"> {
+  if (reportUrlProblem(url)) return "closed";
+  const at = new URL(url);
+  const robots = await robotsText(at, agent, {}, fetchImpl);
+  if (robots === null) return "unreadable";
+  return substackHosted(robots) || !robotsOpen(robots, at) ? "closed" : "open";
 }
 
 async function readCapped(response: Response, { maxBytes, noun }: PoliteFetchOptions): Promise<Uint8Array> {
@@ -141,7 +152,7 @@ export async function politeFetch(url: string, options: PoliteFetchOptions): Pro
     const at = new URL(current);
     const agent = under(hostOf(current), "sec.gov") && options.secUserAgent ? options.secUserAgent : AGENT;
     const robots = await robotsText(at, agent, options, fetchImpl);
-    if (robots === null || !ROBOTS_NAMES.every((name) => robotsAllow(robots, name, at.pathname + at.search))) {
+    if (robots === null || !robotsOpen(robots, at)) {
       throw new ReportReadError("Not opened: the site asks automated readers to stay out (robots.txt), or its rules could not be read.");
     }
     if (substackHosted(robots)) throw new ReportReadError("Not opened: Substack hosts this site, and its terms forbid automated reading. Use the company's own website, or sec.gov for a US company.");
