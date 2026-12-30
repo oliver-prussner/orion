@@ -21,7 +21,7 @@ export const EODHD_PROVIDER_ID = "eodhd";
 const BASE_URL = "https://eodhd.com/api";
 
 /** Trading currency by EODHD exchange suffix. Only exchanges Orion uses are listed. */
-const EXCHANGE_CURRENCY: Record<string, CurrencyCode> = { AU: currency("AUD"), US: currency("USD"), LSE: currency("GBP"), TO: currency("CAD"), XETRA: currency("EUR") };
+const EXCHANGE_CURRENCY: Record<string, CurrencyCode> = { AU: currency("AUD"), US: currency("USD"), LSE: currency("GBP"), TO: currency("CAD"), V: currency("CAD"), XETRA: currency("EUR"), ST: currency("SEK"), HE: currency("EUR") };
 
 /** London shares that trade in pounds are quoted in pence; those that trade in dollars or euros are not (checked on BP, 30 Dec 2026). */
 const PENCE_SUFFIX = "LSE";

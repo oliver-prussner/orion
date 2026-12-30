@@ -74,7 +74,7 @@ describe("opportunity score from Orion's records", () => {
 
   it("measures the claims checked and how easily the shares trade, for that user only (D-087)", async () => {
     const before = (await loadOpportunityFacts(db, ALICE, securityId, today)).facts;
-    expect(before.gaps).toMatchObject({ claims_checked: "No accepted research yet.", liquidity_multiple: "No stored price yet. Orion collects prices for ASX, NASDAQ, NYSE, LSE, TSX, XETRA only." });
+    expect(before.gaps).toMatchObject({ claims_checked: "No accepted research yet.", liquidity_multiple: "No stored price yet. Orion collects prices for ASX, NASDAQ, NYSE, LSE, TSX, TSXV, XETRA, STO, HEL only." });
     // The newest 20 closes trade 100 shares a day: 19 at 10 and one at 15, 1,025 a day on average.
     await client.query(`update prices_daily set volume = '100' where security_id = $1`, [securityId]);
     const book = portfolioRepository(db, ALICE);

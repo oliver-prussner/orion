@@ -12,11 +12,14 @@ export const LISTING_EXCHANGES = {
   LSE: "GBP",
   HKEX: "HKD",
   TSX: "CAD",
+  TSXV: "CAD",
   NZX: "NZD",
   SGX: "SGD",
   XETRA: "EUR",
   EURONEXT: "EUR",
   TSE: "JPY",
+  STO: "SEK",
+  HEL: "EUR",
 } as const;
 
 export type ListingExchange = keyof typeof LISTING_EXCHANGES;
@@ -29,7 +32,7 @@ export const FOLLOWED_EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
 export const isFollowedExchange = (exchange: string): boolean => (FOLLOWED_EXCHANGES as readonly string[]).includes(exchange);
 
 /** Followed exchanges plus those whose daily closes EODHD's free plan has as well (D-167); the rest have no source yet. */
-export const PRICED_EXCHANGES = [...FOLLOWED_EXCHANGES, "LSE", "TSX", "XETRA"] as const;
+export const PRICED_EXCHANGES = [...FOLLOWED_EXCHANGES, "LSE", "TSX", "TSXV", "XETRA", "STO", "HEL"] as const;
 
 /** Exchanges Orion reads prices for without following their companies' news or accounts. */
 export const PRICED_ABROAD: readonly string[] = PRICED_EXCHANGES.filter((e) => !isFollowedExchange(e));

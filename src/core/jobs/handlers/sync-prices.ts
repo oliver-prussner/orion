@@ -19,14 +19,14 @@ export const PRICE_HISTORY_DAYS = 365;
 export const PRICE_OVERLAP_DAYS = 5;
 
 /** EODHD exchange suffix per Orion exchange code. */
-const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "US", LSE: "LSE", TSX: "TO", XETRA: "XETRA" };
+const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "US", LSE: "LSE", TSX: "TO", TSXV: "V", XETRA: "XETRA", STO: "ST", HEL: "HE" };
 
 /**
- * Calls kept each day for companies abroad that Claude passed over (D-167): each is read about once a week, so its fall to
- * the price worth another look is noticed. At most a quarter of a short day's calls.
+ * Calls kept each day for companies abroad that Claude passed over (D-167): those on hold come first, each at most
+ * every two weeks, so a fall to the price worth another look is noticed. With 25 on hold (30 Dec 2026) that keeps up. At most a quarter of a short day's calls.
  */
 export const ABROAD_LOOK_CALLS = 2;
-const ABROAD_LOOK_EVERY_DAYS = 7;
+const ABROAD_LOOK_EVERY_DAYS = 14;
 /** A first close abroad further than this many times from the price someone looked up is another company or another unit. */
 const MISMATCH_TIMES = 3;
 const REFERENCE_WITHIN_DAYS = 10;

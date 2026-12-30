@@ -11,7 +11,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  * The newest close Orion holds for companies looked at (D-156), by listing: the
  * stored price of a followed company, else SEC's late one for a US company.
  * An ASX company nobody follows is read when the morning prices leave calls
- * over (D-161), and one in London, Toronto or on Xetra about once a week
+ * over (D-161), and one on another exchange EODHD covers every two weeks or so
  * (D-167). On other exchanges Orion reads none.
  */
 export async function laterCloses(db: Database, looks: readonly FirstLook[]): Promise<Map<string, LaterClose>> {

@@ -202,7 +202,7 @@ export function pricesRepository(db: Database) {
      * ASX companies Claude passed over with a price worth another look (D-161),
      * for the calls the morning prices leave over, across all users (server job
      * only): those not read for four weeks first, nearest to that price first.
-     * With `everyDays`, only those not read for that long, in turn (D-167).
+     * With `everyDays`, only those not read for that long, in turn, companies on hold before those set aside (D-167).
      */
     async lookTargets(provider: ProviderId, day: PlainDate, limit: number, { exchanges: codes, everyDays }: { exchanges: readonly string[]; everyDays: number | null } = { exchanges: ["ASX"], everyDays: null }): Promise<PriceSyncTarget[]> {
       if (limit <= 0) return [];
@@ -212,7 +212,7 @@ export function pricesRepository(db: Database) {
           from first_looks where exchange_code in (${sql.join(codes.map((c) => sql`${c}`), sql`, `)})
           order by user_id, exchange_code, ticker, looked_on desc, created_at desc, id desc
         ), wanted as (
-          select exchange_code, ticker, min(price / look_again_below) as above from newest
+          select exchange_code, ticker, min(price / look_again_below) as above, bool_or(verdict = 'on_hold') as on_hold from newest
           where verdict <> 'full_case' and look_again_below > 0 and look_again_below < price and looked_on > ${day}::date - ${LOOK_LASTS_DAYS}::int
           group by 1, 2
         ), tried as (
@@ -232,7 +232,7 @@ export function pricesRepository(db: Database) {
         left join lateral (select max(p.date) as latest from prices_daily p where p.security_id = s.id) c on true
         left join tried t on t.security_id = s.id::text
         ${everyDays === null ? sql`` : sql`where coalesce(greatest(c.latest, t.day) <= ${day}::date - ${everyDays}::int, true)`}
-        order by ${everyDays === null ? sql`coalesce(greatest(c.latest, t.day) > ${day}::date - 28, false)` : sql`greatest(c.latest, t.day) nulls first`}, w.above, s.ticker
+        order by ${everyDays === null ? sql`coalesce(greatest(c.latest, t.day) > ${day}::date - 28, false)` : sql`w.on_hold desc, greatest(c.latest, t.day) nulls first`}, w.above, s.ticker
         limit ${limit}`);
       return rowsOf<SyncTargetRow>(result).map(toTarget);
     },

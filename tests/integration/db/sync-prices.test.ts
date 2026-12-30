@@ -170,7 +170,7 @@ describe("sync-prices job", () => {
 
   it("reads passed-over companies abroad in turn, and stores a price only when it agrees with the one looked up (D-167)", async () => {
     // Every company is served BHP's closes, 55.65 to 56.10, which are pence in London.
-    const look = async (exchange: string, ticker: string, currency: string, price: string, below: string) => {
+    const look = async (exchange: string, ticker: string, currency: string, price: string, below: string, verdict = "on_hold") => {
       const { rows } = await client.query<{ id: string }>(
         `insert into securities (exchange_id, ticker, name, type, currency) select id, $2, 'Test ' || $2::text, 'stock', $3 from exchanges where code = $1 returning id`,
         [exchange, ticker, currency],
@@ -178,19 +178,21 @@ describe("sync-prices job", () => {
       ids.set(ticker, rows[0]!.id);
       await client.query(
         `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below)
-         values ($1, $2, $3::text, 'Test ' || $3::text, '2026-12-02', $4, $5, '2026-12-02', 'on_hold', 'Made-up reason.', $6)`,
-        [ALICE, exchange, ticker, currency, price, below],
+         values ($1, $2, $3::text, 'Test ' || $3::text, '2026-12-02', $4, $5, '2026-12-02', $7, 'Made-up reason.', $6)`,
+        [ALICE, exchange, ticker, currency, price, below, verdict],
       );
     };
     await look("LSE", "GOOD", "GBP", "0.58", "0.57");
     await look("TSX", "WRONG", "CAD", "4.10", "3.00");
+    // Set aside, so it waits until those on hold have had their turn.
+    await look("STO", "ASIDE-B", "SEK", "56.00", "50.00", "set_aside");
     await look("HKEX", "0001", "HKD", "56.00", "50.00");
 
     const t = runner(8);
     const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-12" } });
     expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
     expect(calls.slice(0, 2).sort()).toEqual(["/api/eod/GOOD.LSE", "/api/eod/WRONG.TO"]);
-    expect(calls.join()).not.toContain("0001");
+    expect(calls.join()).not.toMatch(/0001|ASIDE/);
     const results = ((await t.jobs.get(job.id))?.result as { results: Record<string, unknown> }).results;
     expect(results["WRONG.TO"]).toMatchObject({ status: "failed", reason: "price_mismatch" });
     const closes = await pricesRepository(db).latestCloses([ids.get("GOOD")!, ids.get("WRONG")!]);
@@ -203,10 +205,12 @@ describe("sync-prices job", () => {
     const later = await laterCloses(db, looks);
     expect(looks.filter((l) => cameDown(l, later.get(listingKey(l)))).map((l) => l.ticker)).toEqual(["GOOD"]);
 
-    // Neither is asked for again within the week, refused or not.
-    const again = (day: string) => pricesRepository(db).lookTargets("eodhd", plainDate(day), 9, { exchanges: ["LSE", "TSX"], everyDays: 7 }).then((x) => x.map((l) => l.ticker).sort());
-    expect(await again("2026-12-15")).toEqual([]);
-    expect(await again("2026-12-19")).toEqual(["GOOD", "WRONG"]);
+    // Neither is asked for again within two weeks, refused or not.
+    const again = (day: string) => pricesRepository(db).lookTargets("eodhd", plainDate(day), 9, { exchanges: ["LSE", "TSX", "STO"], everyDays: 14 }).then((x) => x.map((l) => l.ticker));
+    expect(await again("2026-12-15")).toEqual(["ASIDE-B"]);
+    const dueAgain = await again("2026-12-26");
+    expect(dueAgain.slice(0, 2).sort()).toEqual(["GOOD", "WRONG"]);
+    expect(dueAgain[2]).toBe("ASIDE-B");
   });
 
   it("spends no call on a researched company abroad before someone looked up its price", async () => {
