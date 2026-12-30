@@ -29,6 +29,7 @@
  *   situations    How SEC's filing search lists spin-offs, stakes, bankruptcies and sold units: counts and field names only (SEC_USER_AGENT)
  *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
+ *   share-facts  What well-known US companies' newest reports tag about share counts, warrants, options and convertible loans (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -52,7 +53,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "share-facts"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -326,6 +327,31 @@ async function main(): Promise<void> {
         }
       }
       log({ provider: "sec-edgar", companies: Object.keys(known).length, oneByOneMs: Date.now() - started });
+      break;
+    }
+    case "share-facts": {
+      const { fetchSecFilings, fetchSecInstance, InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
+      const { addDays, plainDate } = await import("../../src/core/finance/index.ts");
+      const options = { userAgent: process.env.SEC_USER_AGENT ?? "", store: new InMemoryRawResponseStore() };
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": options.userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      for (const ticker of ["KO", "GOOGL", "GERN", "PLUG", "SNAP", "LCID", "NVAX", "OCGN", "MARA", "CVNA"]) {
+        const cik = Object.values(listed).find((c) => c.ticker === ticker)?.cik_str;
+        try {
+          const filings = (await fetchSecFilings(options, String(cik), addDays(plainDate(isoDate(today)), -250))).data;
+          const report = filings.find((f) => f.form === "10-Q" || f.form === "10-K");
+          if (!report) throw new Error("no report");
+          const started = Date.now();
+          const facts = await fetchSecInstance(options, report.url);
+          log({ provider: "sec-edgar", ticker, url: report.url, reportDate: report.reportDate, filed: report.filingDate, facts: facts.length, ms: Date.now() - started, since: filings.filter((f) => f.filingDate >= report.filingDate && !/^(3|4|5|144|SC|SCHEDULE)/.test(f.form)).map((f) => `${f.filingDate} ${f.form} ${f.items.join("+")}`) });
+          const newest = facts.reduce((a, f) => (f.concept !== "EntityCommonStockSharesOutstanding" && f.to > a ? f.to : a), "");
+          const wanted = facts.filter((f) => f.to >= (report.reportDate ?? newest) && (f.unit === "shares" || /warrant|conver|exercise|dilut/i.test(f.concept)));
+          for (const f of wanted.slice(0, 110)) log({ provider: "x", t: ticker, c: f.concept, own: f.own || undefined, v: f.value.toString(), u: f.unit, from: f.from ?? undefined, to: f.to, m: f.members.length ? f.members : undefined });
+          results.push(true);
+        } catch (error) {
+          log({ provider: "sec-edgar", ticker, error: String(error) });
+          results.push(false);
+        }
+      }
       break;
     }
     case "form4-failures": {
