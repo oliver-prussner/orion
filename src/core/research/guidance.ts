@@ -47,37 +47,73 @@ const EXPECTS = /\b(expect(s|ed|ing)?|anticipat(es?|ed|ing)|guidance|outlook|for
 const PERIOD = /\b(full[- ]year|fiscal|quarter|20\d\d|FY ?\d\d)\b/i;
 /** Where the guide's section ends. */
 const NEXT_SECTION = /^(conference call|webcast|forward[- ]looking|cautionary|about\b|non-gaap|use of non-gaap|contacts?\b|investor|media|condensed|consolidated|segment (results|information)|share repurchase|dividend|quarterly results|\W*key metrics)/i;
-const LEGAL = /forward-looking statements?|without unreasonable effort|\bitem 10\(e\)|risk factors|not a guarantee|undertakes? no obligation|private securities litigation|should not be considered|webcast|dial(ing|-in)/i;
+const LEGAL = /forward-looking statements?|without unreasonable effort|\bitem 10\(e\)|risk factors|not a guarantee|undertakes? no obligation|private securities litigation|should not be considered|webcast|dial(ing|-in)|all rights reserved|further clarification/i;
 const ONE_OFF = /\b(restructuring|severance|transaction[- ]related|integration|acquisition[- ]related|legal settlements?|litigation|one-time|non-recurring|impairments?|strategic (review|initiatives?)|exit costs?)\b/i;
 const CASH = /\bfree cash flow\b/i;
 const PROFIT = /\badj(\.|usted)? ebitda\b/i;
 
 const digits = (s: string) => (s.match(/\d/g) ?? []).length;
 const isRow = (line: string) => line.includes(" | ");
-const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= 12 && !LEGAL.test(line);
+/** Legal words stand on slides full of figures too. */
+const isSlide = (line: string) => line.length >= SLIDE && !isRow(line) && digits(line) >= (LEGAL.test(line) ? 40 : 14) && sentences(line).length * 90 < line.length;
 const clip = (line: string, most = LINE_KEPT) => (line.length <= most ? line : `${line.slice(0, line.lastIndexOf(" ", most))}…`);
 
-/** Where a slide's title stands: at its start or, as some are read, at its end. */
-const titled = (slide: string, sign: RegExp) => sign.test(slide.slice(0, 140)) || sign.test(slide.slice(-170));
+/** A slide's title stands at its start or, as some are read, at its end; one that names the guide twice is about it too. */
+const isGuideSlide = (slide: string) => GUIDE.test(slide.slice(0, 140)) || GUIDE.test(slide.slice(-170)) || (slide.match(new RegExp(GUIDE.source, "gi")) ?? []).length > 1;
 
-export function guidanceLines(lines: readonly string[], year: number): GuidanceLines {
+/** A title over the guide, and not a headline about it or a sentence. */
+const isGuideHeading = (line: string) => line.length <= 80 && GUIDE.test(line) && !/^[•◦■–\-]|[.;]$|\b(raises?|updates?|reports?|releases?|narrows?|lowers?|reaffirms?|reconcil\w+|we|our|and (raises|updates))\b/i.test(line);
+const isGuideRow = (line: string) => isRow(line) && line.length <= 260 && /\b(outlook|guidance|forecast|targets?)\b/i.test(line) && !/reconcil/i.test(line);
+/** Lines of plain text in a row before a table is over. */
+const TABLE_ENDS_AFTER = 2;
+
+/** The rows under one that names the guide, such as "Metric | Current full year outlook". */
+function tableFrom(lines: readonly string[], at: number): string[] {
+  const out: string[] = [];
+  let plain = 0;
+  for (const l of lines.slice(at, at + 26)) {
+    plain = isRow(l) ? 0 : plain + 1;
+    if (plain === TABLE_ENDS_AFTER || LEGAL.test(l) || l.length > LINE_KEPT) break;
+    out.push(l);
+  }
+  return out;
+}
+
+/** The fiscal year the guide is for: the one its sentences name most. */
+function guideYear(lines: readonly string[], filed: number): number {
+  const votes = new Map<number, number>();
+  for (const line of lines) {
+    if (!EXPECTS.test(line) || LEGAL.test(line)) continue;
+    for (const [, long, short] of line.matchAll(/\b(?:(20\d\d)|FY ?'?(\d\d))\b/g)) {
+      const year = long ? Number(long) : 2000 + Number(short);
+      if (year >= filed && year <= filed + 1) votes.set(year, (votes.get(year) ?? 0) + 1);
+    }
+  }
+  return (votes.get(filed + 1) ?? 0) > (votes.get(filed) ?? 0) ? filed + 1 : filed;
+}
+
+export function guidanceLines(lines: readonly string[], filedIn: number): GuidanceLines {
+  const year = guideYear(lines, filedIn);
   const guide = new Set<string>();
   const cash = new Set<string>();
   const costs = new Set<string>();
   const next = new Set<string>();
+  /** The same cost comes back in each table: its first row is enough. */
+  const named = new Set<string>();
   const nextYear = new RegExp(`\\b(${year + 1}|FY ?'?${String(year + 1).slice(2)}|next (fiscal )?year)\\b`, "i");
 
   for (const [i, line] of lines.entries()) {
     if (isSlide(line)) {
-      if (titled(line, GUIDE) || (GUIDE.test(line) && nextYear.test(line))) guide.add(clip(line, SLIDE_KEPT));
+      if (isGuideSlide(line) || (GUIDE.test(line) && nextYear.test(line))) guide.add(clip(line, SLIDE_KEPT));
       else if (CASH.test(line) && /\binterest\b/i.test(line) && /\btax/i.test(line)) cash.add(clip(line, SLIDE_KEPT));
       continue;
     }
-    // A short line naming the guide, with figures soon after it, opens its section.
-    if (line.length <= HEADING && GUIDE.test(line) && !FIGURE.test(line)) {
+    if (isGuideRow(line)) for (const l of tableFrom(lines, i)) guide.add(clip(l));
+    // A title naming the guide, with figures soon after it, opens its section.
+    if (!isRow(line) && isGuideHeading(line)) {
       const section: string[] = [];
       for (const l of lines.slice(i + 1, i + 40)) {
-        if (l.length <= HEADING && NEXT_SECTION.test(l)) break;
+        if (!isRow(l) && l.length <= HEADING && NEXT_SECTION.test(l)) break;
         if (!LEGAL.test(l)) section.push(l);
       }
       const last = section.findLastIndex((l) => FIGURE.test(l) || (isRow(l) && digits(l) > 1));
@@ -89,12 +125,14 @@ export function guidanceLines(lines: readonly string[], year: number): GuidanceL
       const start = before.findLastIndex((l) => /^(adj(\.|usted)? ebitda|net cash (provided|from|\(used)|(net )?cash (flows? )?(provided|from) (by )?operat|operating cash flow)/i.test(l) && isRow(l));
       if (start !== -1) for (const l of [...before.slice(start), line]) if (isRow(l)) cash.add(clip(l));
     }
-    if (isRow(line)) {
-      if (ONE_OFF.test(line.split(" | ")[0]!) && digits(line) > 1) costs.add(clip(line));
-      continue;
+    const cells = line.split(" | ");
+    if (isRow(line) && ONE_OFF.test(cells[0]!) && cells[0]!.length < HEADING && digits(line) > 1 && !named.has(cells[0]!)) {
+      named.add(cells[0]!);
+      costs.add(clip(line));
     }
-    if (LEGAL.test(line)) continue;
-    for (const said of sentences(line)) {
+    // Some releases set their text in a table.
+    for (const said of cells.filter((c) => !isRow(line) || c.length > 200).flatMap(sentences)) {
+      if (LEGAL.test(said)) continue;
       const m = FIGURE.exec(said);
       if (!m) continue;
       if (nextYear.test(said) && EXPECTS.test(said)) next.add(aroundMatch(said, m.index));

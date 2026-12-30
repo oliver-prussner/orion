@@ -66,7 +66,6 @@ async function readSource(filing: SecFiling, parts: readonly Part[], { sec, opti
       documents.push({ ...exhibit, unreadable: true });
       continue;
     }
-    // The year the results are for: announcements in the first months still speak of the year before as this one's base.
     const found = guidanceLines(lines, Number(filing.filingDate.slice(0, 4)));
     const kept = Object.fromEntries(parts.filter((p) => found[p].length > 0).map((p) => [p, found[p]]));
     documents.push({ ...exhibit, ...kept });
