@@ -1,3 +1,4 @@
+import { isFollowedExchange, LISTING_EXCHANGES, type ListingExchange, listingNote } from "@/core/marketdata/exchanges";
 import { STANDARD_LINES } from "@/core/finance/statement-lines";
 import { z } from "zod";
 import { MODELS } from "@/core/ai/models";
@@ -25,7 +26,7 @@ import {
 export const RESEARCH_TEMPLATE_VERSION = 4;
 
 export interface ResearchRequest {
-  exchange: "ASX" | "NASDAQ" | "NYSE";
+  exchange: ListingExchange;
   code: string;
   name: string;
   /** Today's date in Sydney, which becomes the file's asOf. */
@@ -33,6 +34,10 @@ export interface ResearchRequest {
   /** Company-type playbook (issue #237); "general" when not given. */
   playbook?: PlaybookId;
 }
+
+/** What changes for a company on an exchange Orion does not follow (D-166). */
+const elsewhere = (exchange: ListingExchange): string =>
+  isFollowedExchange(exchange) ? "" : `\n\n${listingNote(exchange)} If the shares trade in another currency than ${LISTING_EXCHANGES[exchange]}, add it to \`security\`, such as \`"currency": "USD"\`.`;
 
 const categoryLines = EVIDENCE_CATEGORIES.map(
   (c) => `${c.number}. \`${c.id}\`: ${c.label}.${c.needsSource ? " Must cite a source." : " No source needed; say what it rests on."}`,
@@ -160,7 +165,7 @@ ${researchJsonSchema()}
 
 ## Your task
 
-Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Search for and read the company's latest reports and filings before writing. Return the JSON file only.`;
+Research ${request.name} (${request.exchange}: ${request.code.toUpperCase()}). The research date is ${request.asOf}. Search for and read the company's latest reports and filings before writing. Return the JSON file only.${elsewhere(request.exchange)}`;
 }
 
 /** Orion reads this sentence back out of the summary as the note ollie accepts (`proposedChange`, D-125). */

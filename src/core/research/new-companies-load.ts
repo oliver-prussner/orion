@@ -1,3 +1,4 @@
+import { isFollowedExchange } from "@/core/marketdata/exchanges";
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
 import { bearCasesRepository } from "@/core/db/repositories/bear-cases";
 import { eventsRepository } from "@/core/db/repositories/events";
@@ -107,7 +108,7 @@ export async function loadNewCompanies(db: Database, userId: string, now: Date):
     };
     const stage = steps.get(id)?.stage ?? null;
     const look = looks.get(`${sec.exchangeCode}:${sec.ticker}`);
-    const step = nextResearchStep(e, {
+    const step = nextResearchStep(isFollowedExchange(sec.exchangeCode) ? e : { ...e, hasPrice: true }, { // No price will ever come for the others.
       valuation: draftIds.valuation !== null,
       bearCase: draftIds.bearCase !== null,
       qualityScore: draftIds.qualityScore !== null,

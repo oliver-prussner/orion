@@ -548,7 +548,7 @@ describe("Orion connector tools", () => {
 
   it("explains unknown securities and invalid input instead of failing", async () => {
     expect(await call(ALICE, "get_journal", { security: "ASX:NOPE" })).toMatchObject({ ok: false, message: expect.stringContaining("ASX:NOPE is not in Orion") });
-    expect(await call(ALICE, "get_journal", { security: "LSE:VOD" })).toMatchObject({ ok: false, message: expect.stringContaining("Unknown exchange") });
+    expect(await call(ALICE, "get_journal", { security: "BSE:VOD" })).toMatchObject({ ok: false, message: expect.stringContaining("Unknown exchange") });
     expect(await call(ALICE, "search_securities", { query: "" })).toMatchObject({ ok: false, message: "The input is not valid." });
   });
 

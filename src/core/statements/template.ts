@@ -1,3 +1,4 @@
+import type { ListingExchange } from "@/core/marketdata/exchanges";
 import { STANDARD_LINES } from "@/core/finance";
 import { MAX_STATEMENTS_FILE_BYTES, STATEMENT_UNITS, STATEMENTS_FILE_FORMAT, STATEMENTS_FILE_VERSION } from "./file";
 
@@ -8,7 +9,7 @@ import { MAX_STATEMENTS_FILE_BYTES, STATEMENT_UNITS, STATEMENTS_FILE_FORMAT, STA
  */
 
 export interface StatementsRequest {
-  exchange: "ASX" | "NASDAQ" | "NYSE";
+  exchange: ListingExchange;
   code: string;
   name: string;
   /** Today's date in Sydney, used as the retrieval date. */

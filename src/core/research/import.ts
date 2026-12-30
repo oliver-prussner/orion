@@ -1,3 +1,4 @@
+import { LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
 import { importManualRun } from "@/core/ai/gateway";
 import type { AiRunsRepository } from "@/core/db/repositories/ai-runs";
 import type { ResearchRepository, ResearchVersionRow } from "@/core/db/repositories/research";
@@ -35,8 +36,6 @@ export interface ResearchImportResult {
   warnings: ResearchFileWarning[];
 }
 
-const CURRENCY = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" } as const;
-
 /** Checks a file without storing anything. */
 export function checkResearchFile(raw: string): { file: ResearchFile; warnings: ResearchFileWarning[] } {
   const result = parseResearchFile(raw);
@@ -53,7 +52,7 @@ export async function importResearchFile(deps: ResearchImportDeps, userId: strin
   const { exchange, code, name } = file.security;
   const security = await deps.securities.ensure(
     // Research files do not say stock or ETF; new listings start as stock and can be corrected later.
-    { exchangeCode: exchange, ticker: code, name, type: "stock", currency: CURRENCY[exchange] },
+    { exchangeCode: exchange, ticker: code, name, type: "stock", currency: file.security.currency ?? LISTING_EXCHANGES[exchange] },
     userId,
     `research import ${fileName}`,
   );

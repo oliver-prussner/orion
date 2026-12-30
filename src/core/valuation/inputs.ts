@@ -170,6 +170,9 @@ export function scenarioSet(inputs: ValuationInputs): ScenarioSet {
   };
 }
 
+/** A London price this many times above even the bull value is in pence, not pounds. */
+const PENCE_TIMES = 10;
+
 /** A value this many times away from the share price says a figure is in the wrong unit, not that the shares are cheap. */
 const WRONG_UNIT_TIMES = 50;
 
@@ -183,6 +186,9 @@ export function wrongUnitProblem(inputs: ValuationInputs, outputs: ValuationOutp
   const price = toDecimal(outputs.price.price);
   const base = toDecimal(outputs.scenarios.base.valuePerShare);
   const bull = toDecimal(outputs.scenarios.bull.valuePerShare);
+  // London quotes shares in pence, which only this comparison can notice.
+  if (inputs.currency === "GBP" && bull.greaterThan(0) && bull.times(PENCE_TIMES).lessThan(price))
+    return `The price of ${price.toString()} is more than ${PENCE_TIMES} times the bull value of ${bull.toSignificantDigits(4).toFixed()} a share, so it is probably in pence. Give it in pounds: ${price.dividedBy(100).toString()}.`;
   const high = base.greaterThan(price.times(WRONG_UNIT_TIMES));
   const low = bull.greaterThan(0) && bull.times(WRONG_UNIT_TIMES).lessThan(price);
   if (!high && !low) return null;

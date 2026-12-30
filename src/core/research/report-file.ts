@@ -1,3 +1,5 @@
+import { type CurrencyCode, SUPPORTED_CURRENCIES } from "@/core/finance";
+import { isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
 import { STANDARD_LINES, type StandardLineCode } from "@/core/finance/statement-lines";
 import { z } from "zod";
 import { sourceTypeEnum } from "@/core/db/schema/evidence";
@@ -147,13 +149,18 @@ const BaseSchema = z.strictObject({
   format: z.literal(RESEARCH_FILE_FORMAT),
   formatVersion: z.union(SUPPORTED_RESEARCH_FILE_VERSIONS.map((v) => z.literal(v))),
   security: z.strictObject({
-    exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z
       .string()
       .trim()
       .toUpperCase()
       .regex(/^[A-Z0-9.\-]{1,10}$/, "Use the ticker, e.g. WA1 or MSFT."),
     name: text(200),
+    /** The currency the shares trade in, when it is not the usual one of an exchange Orion does not follow (D-166). */
+    currency: z.enum(SUPPORTED_CURRENCIES as [CurrencyCode, ...CurrencyCode[]]).optional(),
+  }).refine((s) => !s.currency || !isFollowedExchange(s.exchange) || s.currency === LISTING_EXCHANGES[s.exchange], {
+    path: ["currency"],
+    message: "Leave currency out for ASX, NASDAQ and NYSE: their shares trade in the exchange's own currency.",
   }),
   /** Date the research reflects; information after this date is not considered. */
   asOf: isoDate,

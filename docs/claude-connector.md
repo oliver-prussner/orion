@@ -26,7 +26,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `get_company_figures` | One company's stored annual accounts, ratios, last close, how dear it is, coming results and dividend dates, and the base-year part of a DCF ready for `save_valuation_draft`, with what is still missing | No |
 | `list_watchlists` | Watchlists with items and last closes | No |
 | `get_research_instructions` | Orion's research template, checklist, company-type playbook and JSON Schema | No |
-| `save_research_draft` | Checks a research file and saves it as a draft | Draft only |
+| `save_research_draft` | Checks a research file and saves it as a draft. Also for companies on OTC, LSE, HKEX, TSX, NZX, SGX, XETRA, EURONEXT and TSE, which it adds to Orion; Orion collects no prices there (D-166) | Draft only |
 | `get_statements_instructions` | How to copy a company's statements from its annual report into Orion's statements file (#188) | No |
 | `save_statements` | Checks a statements file and saves it as a draft; ollie imports or discards it on `/research/statements` (D-035) | Draft only |
 | `list_missing_evidence` | For each scored company: how much of its scores is backed by evidence and how many facts Claude can still fill. With a security: every factor without evidence, what it is worth, why, and who can fill it (ollie, Orion or Claude); work already waiting for ollie is never listed for Claude | Read only |

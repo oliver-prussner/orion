@@ -554,6 +554,13 @@
       "when": 1798586851278,
       "tag": "0078_rough_us_closes",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1798603497996,
+      "tag": "0079_listing_exchanges",
+      "breakpoints": true
     }
   ]
 }

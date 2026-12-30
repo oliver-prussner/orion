@@ -1,3 +1,4 @@
+import { LISTING_EXCHANGE_CODES } from "@/core/marketdata/exchanges";
 import type { StandardLineCode } from "@/core/finance/statement-lines";
 import { z } from "zod";
 import {
@@ -67,7 +68,7 @@ export const StatementsFileSchema = z.strictObject({
   format: z.literal(STATEMENTS_FILE_FORMAT),
   version: z.literal(STATEMENTS_FILE_VERSION),
   company: z.strictObject({
-    exchange: z.enum(["ASX", "NASDAQ", "NYSE"]),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z
       .string()
       .trim()

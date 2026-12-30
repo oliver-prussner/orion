@@ -1,0 +1,71 @@
+import { beforeAll, describe, expect, it } from "vitest";
+import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { LISTING_EXCHANGE_CODES, LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
+import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
+import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
+import { exampleValuationInputs } from "@/core/valuation/example-inputs";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up companies and figures (D-166).
+const ALICE = "00000000-0000-4000-8000-0000000c1f01";
+let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+
+const call = (name: string, input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: new Date() }, input);
+const research = (security: object) => call("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), security }) });
+const held = async (exchange: string, code: string) => (await securityMasterRepository(db).findActive(exchange, [code])).get(code);
+const LONDON = { exchange: "LSE", code: "MUP", name: "Made-up Magazines plc" };
+
+beforeAll(async () => {
+  const t = await createTestDatabase();
+  db = t.db;
+  await createUser(t.client, ALICE, "alice-exchanges@example.com");
+});
+
+describe("a full case on an exchange Orion does not follow", () => {
+  it("saves research, valuation, bear case and accounts for a London company", async () => {
+    expect(await call("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security: LONDON }) })).toMatchObject({ ok: false, message: expect.stringContaining("Save its research first") });
+    expect(await research(LONDON)).toMatchObject({ ok: true });
+    expect(await held("LSE", "MUP")).toMatchObject({ currency: "GBP" });
+    expect(await call("save_valuation_draft", { security: "LSE:MUP", inputs: { ...exampleValuationInputs, currency: "GBP" } })).toMatchObject({ ok: true, result: { security: "LSE:MUP", currency: "GBP" } });
+    expect(await call("save_bear_case", { file: JSON.stringify({ ...exampleBearCaseFile(), security: LONDON }) })).toMatchObject({ ok: true, result: { security: "LSE:MUP" } });
+    expect(await call("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: LONDON }) })).toMatchObject({ ok: true });
+  });
+
+  it("refuses a London price given in pence", async () => {
+    const saved = await call("save_valuation_draft", { security: "LSE:MUP", inputs: { ...exampleValuationInputs, currency: "GBP" } });
+    const bull = Number((saved as { result: { valuePerShare: { bull: string } } }).result.valuePerShare.bull);
+    const priced = (price: number) => call("save_valuation_draft", { security: "LSE:MUP", inputs: { ...exampleValuationInputs, currency: "GBP", price: price.toFixed(2) } });
+    expect(await priced(bull * 30)).toMatchObject({ ok: false, message: expect.stringContaining("probably in pence") });
+    expect(await priced(bull * 2)).toMatchObject({ ok: true });
+  });
+
+  it("does not wait for a price that never comes", async () => {
+    expect(await call("suggest_company", { security: "LSE:MUP", why: "Made-up reason that is long enough.", foundIn: "Made-up list" })).toMatchObject({ ok: true, result: { price: expect.stringContaining("Orion collects no prices") } });
+    const list = (await call("list_new_companies", {})) as { result: { companies: { security: string; next: { step: string } }[] } };
+    expect(list.result.companies.find((c) => c.security === "LSE:MUP")!.next.step).toBe("quality_score");
+  });
+
+  it("takes the shares' own currency there, but not on an exchange Orion follows", async () => {
+    expect(await research({ exchange: "LSE", code: "MUD", name: "Made-up Dollar Fund", currency: "USD" })).toMatchObject({ ok: true });
+    expect(await held("LSE", "MUD")).toMatchObject({ currency: "USD" });
+    expect(await research({ exchange: "ASX", code: "MUD", name: "Made-up Dollar Fund", currency: "USD" })).toMatchObject({ ok: false });
+  });
+
+  it("has every exchange in the database, in its usual currency", async () => {
+    for (const exchange of LISTING_EXCHANGE_CODES) {
+      const s = await securityMasterRepository(db).ensure({ exchangeCode: exchange, ticker: "MUX", name: "Made-up Everywhere", type: "stock", currency: LISTING_EXCHANGES[exchange] }, ALICE, "test");
+      expect(s.ticker).toBe("MUX");
+    }
+  });
+
+  it("tells the writer about pence and prices only where it matters", async () => {
+    const text = async (tool: string, exchange: string) => ((await call(tool, { exchange, code: "MUP", name: "Made-up" })) as { result: { instructions: string } }).result.instructions;
+    for (const tool of ["get_research_instructions", "get_bear_case_instructions"]) {
+      expect(await text(tool, "LSE")).toContain("in pounds, so 250p is 2.50");
+      expect(await text(tool, "TSX")).toContain("Orion collects no prices");
+      expect(await text(tool, "ASX")).not.toContain("Orion collects no prices");
+    }
+  });
+});

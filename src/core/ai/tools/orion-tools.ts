@@ -1,3 +1,4 @@
+import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES, type ListingExchange, listingNote } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
@@ -96,14 +97,12 @@ import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./
  * the AI.
  */
 
-const EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
-
 const SecurityRef = z
   .string()
   .trim()
   .min(1)
   .max(24)
-  .describe('Ticker, optionally with its exchange: "WA1", "ASX:WA1" or "NASDAQ:MSFT". A bare ticker means ASX.');
+  .describe('Ticker, optionally with its exchange: "WA1", "ASX:WA1", "NASDAQ:MSFT" or "LSE:XYZ". A bare ticker means ASX.');
 
 const today = (ctx: ToolContext) => dateInTimeZone(ctx.now, "Australia/Sydney");
 
@@ -112,9 +111,9 @@ export async function resolveSecurity(ctx: ToolContext, ref: string): Promise<Se
   const [first, second] = ref.toUpperCase().split(":");
   const exchange = second === undefined ? "ASX" : first!;
   const ticker = (second ?? first ?? "").trim();
-  if (!(EXCHANGES as readonly string[]).includes(exchange)) throw new ToolInputError(`Unknown exchange "${exchange}". Use ASX, NASDAQ or NYSE.`);
+  if (!Object.hasOwn(LISTING_EXCHANGES, exchange)) throw new ToolInputError(`Unknown exchange "${exchange}". Use one of ${LISTING_EXCHANGE_CODES.join(", ")}.`);
   const found = (await securityMasterRepository(ctx.db).findActive(exchange, [ticker])).get(ticker);
-  if (!found) throw new ToolInputError(`${exchange}:${ticker} is not in Orion. Use search_securities to find the right code.`);
+  if (!found) throw new ToolInputError(`${exchange}:${ticker} is not in Orion. ${isFollowedExchange(exchange) ? "Use search_securities to find the right code." : "Save its research first with save_research_draft: that adds the company."}`);
   return { ...found, exchangeCode: exchange };
 }
 
@@ -500,7 +499,7 @@ const getResearchInstructions = defineTool({
   description:
     "Orion's research template for one company: the seven sections, evidence rules, ollie's checklist, the company-type playbook and the JSON Schema of the research file. Read get_company_figures first for the accounts Orion already holds. Then follow this, search the web for primary sources, then pass the finished JSON to save_research_draft. When Orion already holds research on the company, `earlierVersions` lists it: a new file replaces the whole report, so carry over what still holds. `accountsWarnings` lists late reports, withdrawn figures and auditor changes of the past year that Orion has stored.",
   input: z.object({
-    exchange: z.enum(EXCHANGES),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
     name: z.string().trim().min(1).max(200),
     playbook: z
@@ -607,7 +606,7 @@ const getStatementsInstructions = defineTool({
   description:
     "How to copy one company's income statement, balance sheet and cash flow from its annual report into Orion's statements file: rules, Orion's line codes and the JSON format. For companies Orion has no statements source for, such as ASX listings, and for US companies whose SEC data leaves out a line their annual report has. Then pass the JSON to save_statements.",
   input: z.object({
-    exchange: z.enum(EXCHANGES),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z.string().trim().toUpperCase().regex(/^[A-Z0-9.\-]{1,10}$/, "A ticker such as WA1"),
     name: z.string().trim().min(1).max(200),
   }),
@@ -668,7 +667,7 @@ const getBearCaseInstructions = defineTool({
   description:
     "Orion's instructions for an independent bear case on one company: the strongest honest case against owning it, with sourced claims, and the JSON Schema of the bear case file. Best written in a new chat that has not seen the research or ollie's reasons, so it stays independent. Then pass the JSON to save_bear_case.",
   input: z.object({
-    exchange: z.enum(EXCHANGES),
+    exchange: z.enum(LISTING_EXCHANGE_CODES),
     code: z
       .string()
       .trim()
@@ -2004,7 +2003,7 @@ const suggestCompany = defineTool({
   name: "suggest_company",
   title: "Add a company worth researching",
   description:
-    "Puts a company you found on Orion's list of companies to research (list_new_companies), so Orion fetches its accounts and price before anyone writes about it. Call it before researching a company that Orion holds nothing on. A US company's accounts come from SEC, usually within the hour, and are then in get_company_figures; its price comes with the next morning's prices. An ASX company's accounts have no free feed: copy them with get_statements_instructions. `why` says in one to three plain sentences what could make it worth far more and what you read; `foundIn` names where. It is a company to look at, never a reason to buy, and it stays on record, so add only ones you mean to research. Refused for a company ollie has marked not for them.",
+    "Puts a company you found on Orion's list of companies to research (list_new_companies), so Orion fetches its accounts and price before anyone writes about it. Call it before researching a company that Orion holds nothing on. A US company's accounts come from SEC, usually within the hour, and are then in get_company_figures; its price comes with the next morning's prices. An ASX company's accounts have no free feed: copy them with get_statements_instructions. A company on another exchange (LSE, TSX and so on) has no price feed either, and is added by saving its research. `why` says in one to three plain sentences what could make it worth far more and what you read; `foundIn` names where. It is a company to look at, never a reason to buy, and it stays on record, so add only ones you mean to research. Refused for a company ollie has marked not for them.",
   input: z.object({ security: SecurityRef, why: z.string().trim().min(20).max(800), foundIn: z.string().trim().min(3).max(200) }),
   readOnly: false,
   async run(ctx, { security, why, foundIn }) {
@@ -2028,18 +2027,14 @@ const suggestCompany = defineTool({
       name: sec.name,
       added: stage === null,
       ...(stage === null ? {} : { note: "It was on the list already." }),
-      accounts: stored ? "stored: read them with get_company_figures" : fromSec ? "asked for from SEC, usually here within the hour" : "no free feed for ASX accounts: copy them with get_statements_instructions",
-      price: (await pricesRepository(ctx.db).latestCloses([sec.id])).has(sec.id) ? "stored" : "comes with the next morning's prices",
+      accounts: stored ? "stored: read them with get_company_figures" : fromSec ? "asked for from SEC, usually here within the hour" : "no free feed for this company's accounts: copy them with get_statements_instructions",
+      price: (await pricesRepository(ctx.db).latestCloses([sec.id])).has(sec.id) ? "stored" : isFollowedExchange(sec.exchangeCode) ? "comes with the next morning's prices" : listingNote(sec.exchangeCode as ListingExchange),
       link: `${ctx.origin}/research/security/${sec.id}`,
     };
   },
 });
 
-/** Where a company looked at may trade, with the usual currency of its shares. Orion follows only the first three. */
-const LOOK_EXCHANGES = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD", OTC: "USD", LSE: "GBP", HKEX: "HKD", TSX: "CAD", NZX: "NZD", SGX: "SGD", XETRA: "EUR", EURONEXT: "EUR", TSE: "JPY" } as const;
-type LookExchange = keyof typeof LOOK_EXCHANGES;
-const followed = (exchange: LookExchange) => (EXCHANGES as readonly string[]).includes(exchange);
-const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${Object.keys(LOOK_EXCHANGES).join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${Object.keys(LOOK_EXCHANGES).join(", ")}.`);
+const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${LISTING_EXCHANGE_CODES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${LISTING_EXCHANGE_CODES.join(", ")}.`);
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
 const MAX_LOOKS = 40;
 
@@ -2047,7 +2042,7 @@ const MAX_LOOKS = 40;
 async function listingNames(ctx: ToolContext, listings: readonly string[]): Promise<Map<string, string>> {
   const names = new Map<string, string>();
   const master = securityMasterRepository(ctx.db);
-  for (const exchange of EXCHANGES) {
+  for (const exchange of FOLLOWED_EXCHANGES) {
     const tickers = [...new Set(listings.filter((l) => l.startsWith(`${exchange}:`)).map((l) => l.slice(exchange.length + 1)))];
     for (const [ticker, s] of await master.findActive(exchange, tickers)) names.set(`${exchange}:${ticker}`, s.name);
     if (exchange === "ASX") continue;
@@ -2095,13 +2090,13 @@ const saveFirstLooks = defineTool({
     const day = today(ctx);
     const names = await listingNames(ctx, looks.filter((l) => !l.name).map((l) => l.security));
     const parsed = looks.map((l): FirstLook => {
-      const [exchangeCode, ticker] = l.security.split(":") as [LookExchange, string];
+      const [exchangeCode, ticker] = l.security.split(":") as [ListingExchange, string];
       const [bear, base, bull] = [l.bear, l.base, l.bull].map((v) => (v === undefined ? undefined : toDecimal(v)));
       const values = bear && base && bull ? { bear, base, bull } : null;
       const price = toDecimal(l.price);
       const name = l.name ?? names.get(l.security);
       if (!name) problems.push(`${l.security}: Orion does not know this listing. Check the code, or give the company's name.`);
-      if (l.currency && l.currency !== LOOK_EXCHANGES[exchangeCode] && followed(exchangeCode)) problems.push(`${l.security}: shares on ${exchangeCode} are priced in ${LOOK_EXCHANGES[exchangeCode]}.`);
+      if (l.currency && l.currency !== LISTING_EXCHANGES[exchangeCode] && isFollowedExchange(exchangeCode)) problems.push(`${l.security}: shares on ${exchangeCode} are priced in ${LISTING_EXCHANGES[exchangeCode]}.`);
       if (!price.greaterThan(0)) problems.push(`${l.security}: the price must be above zero.`);
       if (!values && (bear || base || bull)) problems.push(`${l.security}: give bear, base and bull, or none of them.`);
       if (values && (values.bear.greaterThan(values.base) || values.base.greaterThan(values.bull))) problems.push(`${l.security}: bear must not be above base, nor base above bull.`);
@@ -2111,7 +2106,7 @@ const saveFirstLooks = defineTool({
         ticker,
         companyName: name ?? l.security,
         lookedOn: plainDate(l.lookedOn),
-        currency: l.currency ?? LOOK_EXCHANGES[exchangeCode],
+        currency: l.currency ?? LISTING_EXCHANGES[exchangeCode],
         price,
         priceDate: plainDate(l.priceDate),
         values,
