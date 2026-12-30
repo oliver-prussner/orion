@@ -210,7 +210,7 @@ export function pricesRepository(db: Database) {
       const result = await db.execute<SyncTargetRow>(sql`
         with newest as (
           select distinct on (user_id, exchange_code, ticker) exchange_code, ticker, looked_on, verdict, price, look_again_below
-          from first_looks where exchange_code in (${sql.join(codes.map((c) => sql`${c}`), sql`, `)})
+          from first_looks where withdrawn_at is null and exchange_code in (${sql.join(codes.map((c) => sql`${c}`), sql`, `)})
           order by user_id, exchange_code, ticker, looked_on desc, created_at desc, id desc
         ), wanted as (
           select exchange_code, ticker, min(price / look_again_below) as above, bool_or(verdict = 'on_hold') as on_hold from newest
@@ -249,7 +249,7 @@ export function pricesRepository(db: Database) {
         from securities s
         join exchanges e on e.id = s.exchange_id
         join lateral (
-          select l.price::text as price, l.price_date::text as day, l.currency from first_looks l where l.exchange_code = e.code and l.ticker = s.ticker
+          select l.price::text as price, l.price_date::text as day, l.currency from first_looks l where l.exchange_code = e.code and l.ticker = s.ticker and l.withdrawn_at is null
           union all select v.inputs->>'price', v.inputs->>'priceDate', v.inputs->>'currency' from valuation_versions v where v.security_id = s.id
           union all select d.inputs->>'price', d.inputs->>'priceDate', d.inputs->>'currency' from valuation_drafts d where d.security_id = s.id
         ) x on x.currency = s.currency and x.price is not null and x.day is not null

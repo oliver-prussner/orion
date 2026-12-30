@@ -159,6 +159,10 @@ describe("sync-prices job", () => {
     // The one read lately goes behind the one never read.
     const order = async () => (await pricesRepository(db).lookTargets("eodhd", plainDate("2026-12-14"), 9)).map((l) => l.ticker);
     expect(await order()).toEqual(["FAR", "WAT", "NEAR"]);
+    // One taken back is not watched (D-174).
+    await client.query("update first_looks set withdrawn_at = now(), withdrawn_reason = 'Slip' where ticker = 'FAR'");
+    expect(await order()).toEqual(["WAT", "NEAR"]);
+    await client.query("update first_looks set withdrawn_at = null, withdrawn_reason = null where ticker = 'FAR'");
 
     // With no call to spare, none is made for them.
     calls = [];

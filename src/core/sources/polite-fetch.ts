@@ -18,7 +18,7 @@ const SITE_GAP_MS = 1_000;
 const MAX_WAIT_MS = 30_000;
 const AGENT = "Orion report reader (private research tool)";
 /** Sites whose terms forbid automated reading or any re-use. markitdigital.com serves the ASX's announcements. */
-const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai", "quartr.com", "itiger.com", "listedcompany.com", "stocktitan.net", "finance.yahoo.com", "247wallst.com", "tradingview.com", "shorted.com.au", "allmind.ai", "dripcalc.com"];
+const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai", "quartr.com", "itiger.com", "listedcompany.com", "stocktitan.net", "finance.yahoo.com", "247wallst.com", "tradingview.com", "shorted.com.au", "allmind.ai", "dripcalc.com", "fool.com.au", "fool.com", "grafa.com", "stockwirex.com"];
 /** What reads a page is Claude, so a site that turns Claude away is not read under Orion's name either. */
 const ROBOTS_NAMES = ["orion", "claude-user"];
 

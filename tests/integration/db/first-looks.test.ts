@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
@@ -191,6 +191,20 @@ describe("first looks (D-155)", () => {
     expect(audit.rows).toHaveLength(2);
     // Saved again later, it counts as new.
     expect(await call("save_first_looks", { looks: [slip] }, NOW, DORA)).toMatchObject({ result: { saved: 1 } });
+  });
+
+  it("gives dated ASX closes from Orion's prices and iShares' lists, and names what neither has (D-175)", async () => {
+    const list = (rows: string) => `Fund Holdings as of,"08-Jan-2027"\nTicker,Name,Price,Exchange,Currency\n${rows}`;
+    vi.stubGlobal("fetch", async (url: string) => (url.endsWith("robots.txt") ? new Response("") : new Response(list(url.includes("ISO_") ? '"SMLX","SMALL EXAMPLE","0.40","ASX - All Markets","AUD"' : '"BIGX","BIG EXAMPLE","12.30","ASX - All Markets","AUD"'))));
+    try {
+      expect(await call("get_asx_closes", { securities: ["ASX:SMLX", "ASX:BIGX", "ASX:TINYX"] })).toMatchObject({
+        ok: true,
+        result: { closes: [{ security: "ASX:SMLX", close: "0.4", on: "2027-01-08", rounded: true }, { security: "ASX:BIGX", close: "12.3" }], notFound: ["ASX:TINYX"], credit: expect.stringContaining("BlackRock") },
+      });
+      expect(await call("get_asx_closes", { securities: ["NYSE:BIGX"] })).toMatchObject({ ok: false });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("opens empty on a database without the table or its newest column yet", async () => {
