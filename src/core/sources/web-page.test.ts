@@ -48,7 +48,7 @@ describe("readWebPage", () => {
       expect(fetchImpl.mock.calls.some(([u]) => u === url)).toBe(false);
     }
     const open = site(html("<p>no</p>"));
-    for (const host of ["www.asx.com.au", "cdn-api.markitdigital.com", "www.fnarena.com", "stockanalysis.com", "www.marketindex.com.au", "gloom.sh", "finsee.ai", "web.quartr.com", "www.itiger.com", "ir.listedcompany.com", "www.stocktitan.net", "au.finance.yahoo.com", "finance.yahoo.com", "247wallst.com", "www.tradingview.com", "www.shorted.com.au", "allmind.ai"]) await expect(readWebPage(address(host), { fetchImpl: open })).rejects.toThrow("terms forbid");
+    for (const host of ["www.asx.com.au", "cdn-api.markitdigital.com", "www.fnarena.com", "stockanalysis.com", "www.marketindex.com.au", "gloom.sh", "finsee.ai", "web.quartr.com", "www.itiger.com", "ir.listedcompany.com", "www.stocktitan.net", "au.finance.yahoo.com", "finance.yahoo.com", "247wallst.com", "www.tradingview.com", "www.shorted.com.au", "allmind.ai", "dripcalc.com"]) await expect(readWebPage(address(host), { fetchImpl: open })).rejects.toThrow("terms forbid");
     expect(open).not.toHaveBeenCalled();
   });
 
