@@ -6,6 +6,7 @@ import { journalRepository } from "@/core/db/repositories/journal";
 import { researchRepository } from "@/core/db/repositories/research";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { ThesisDraftError, thesisDraftsRepository, type NewThesisDraft } from "@/core/db/repositories/thesis-drafts";
+import { addDays, dateInTimeZone } from "@/core/finance";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { importResearchFile } from "@/core/research/import";
 import { createTestDatabase, createUser } from "./test-database";
@@ -13,7 +14,8 @@ import { createTestDatabase, createUser } from "./test-database";
 const ALICE = "00000000-0000-4000-8000-00000000000a";
 const BOB = "00000000-0000-4000-8000-00000000000b";
 const PROPOSER = "Claude via the Orion connector";
-const TODAY = "2026-12-29";
+// The day of the run: a review date has to be in the future.
+const TODAY = dateInTimeZone(new Date(), "Australia/Sydney");
 let client: PGlite;
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 let securityId: string;
@@ -44,7 +46,7 @@ beforeAll(async () => {
 describe("thesis drafts", () => {
   it("refuses a thesis for a company without published research", async () => {
     await expect(thesisDraftsRepository(db, ALICE).create(draft(), PROPOSER, TODAY)).rejects.toThrow("no accepted research");
-    await researchRepository(db, ALICE).publish(versionId, { reviewDueOn: "2027-06-30" });
+    await researchRepository(db, ALICE).publish(versionId, { reviewDueOn: addDays(TODAY, 180) });
   });
 
   it("stores one waiting proposal per company, and a newer one replaces it", async () => {
@@ -104,7 +106,7 @@ describe("thesis drafts", () => {
 
   it("is proposed and read back through the connector, without becoming a thesis", async () => {
     const call = (name: string, input: unknown) =>
-      runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: new Date("2026-12-29T00:00:00Z") } as Parameters<typeof runTool>[1], input);
+      runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: new Date() } as Parameters<typeof runTool>[1], input);
     const { securityId: _id, ...body } = draft();
     void _id;
     const before = (await client.query("select id from theses")).rows.length;
