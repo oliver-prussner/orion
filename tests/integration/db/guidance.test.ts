@@ -32,6 +32,11 @@ describe("guidance lines (D-173)", () => {
     expect(found.guideYear).toBe(2026);
   });
 
+  it("stops at a title in capitals once the guide has its figures, and says no line twice", () => {
+    const said = "We expect full-year 2026 sales of $400 million.";
+    expect(guidanceLines(["2026 FINANCIAL GUIDANCE", "THE YEAR AHEAD", said, "CAPITAL ALLOCATION", "We paid $7 million of dividends."], 2026).guide).toEqual(["2026 FINANCIAL GUIDANCE", "THE YEAR AHEAD", said]);
+  });
+
   it("ends a guide table at its last row", () => {
     const found = guidanceLines(["Measure | Prior guidance | Current guidance", "Adj. EBITDA | $50 million | $55 million", "About the numbers", "Made Up was founded in a shed.", "Shed | 1 | 2"], 2026);
     expect(found.guide).toEqual(["Measure | Prior guidance | Current guidance", "Adj. EBITDA | $50 million | $55 million"]);

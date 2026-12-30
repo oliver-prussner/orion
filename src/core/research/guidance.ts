@@ -56,6 +56,9 @@ const NOT_A_COST = /\bexclud|\bbefore\b|depreciation|^selling\b/i;
 const CASH = /\bfree cash flow\b/i;
 const PROFIT = /\badj(\.|usted)? ebitda\b/i;
 
+/** A section title set in capitals, as "CAPITAL ALLOCATION". */
+const isCapitals = (line: string) => /[A-Z]{3}.* .*[A-Z]{3}/.test(line) && !/[a-z]{2}/.test(line);
+
 const digits = (s: string) => (s.match(/\d/g) ?? []).length;
 const isRow = (line: string) => line.includes(" | ");
 /** Legal words stand on slides full of figures too. */
@@ -117,7 +120,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
     if (!isRow(line) && isGuideHeading(line)) {
       const section: string[] = [];
       for (const l of lines.slice(i + 1, i + 40)) {
-        if (!isRow(l) && l.length <= HEADING && NEXT_SECTION.test(l)) break;
+        if (!isRow(l) && l.length <= HEADING && (NEXT_SECTION.test(l) || (isCapitals(l) && !GUIDE.test(l) && section.some((s) => FIGURE.test(s))))) break;
         if (!LEGAL.test(l)) section.push(l);
       }
       const last = section.findLastIndex((l) => FIGURE.test(l) || (isRow(l) && digits(l) > 1));
@@ -134,13 +137,14 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       named.add(cells[0]!);
       costs.add(clip(line));
     }
+    const quoted = guide.has(clip(line));
     // Some releases set their text in a table.
     for (const said of cells.filter((c) => !isRow(line) || c.length > 200).flatMap(sentences)) {
       if (LEGAL.test(said)) continue;
       const m = FIGURE.exec(said);
       if (!m) continue;
       if (nextYear.test(said) && EXPECTS.test(said)) next.add(aroundMatch(said, m.index));
-      else if (EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\banticipat/i.test(said))) guide.add(aroundMatch(said, m.index));
+      else if (!quoted && EXPECTS.test(said) && PERIOD.test(said) && (GUIDE.test(said) || /\bexpects?\b|\banticipat/i.test(said))) guide.add(aroundMatch(said, m.index));
       if (ONE_OFF.test(said) && (EXPECTS.test(said) || PROFIT.test(said))) costs.add(aroundMatch(said, m.index));
     }
   }
