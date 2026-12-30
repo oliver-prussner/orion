@@ -21,6 +21,9 @@ const REQUEST = "GET rba.gov.au/statistics/tables/csv/f1-data.csv";
 const MONTHS: Record<string, number> = { Jan: 1, Feb: 2, Mar: 3, Apr: 4, May: 5, Jun: 6, Jul: 7, Aug: 8, Sep: 9, Oct: 10, Nov: 11, Dec: 12 };
 
 function rbaDate(text: string): PlainDate | null {
+  // Monthly and quarterly tables write 30/09/2026.
+  const plain = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text.trim());
+  if (plain) return dateFromParts(Number(plain[3]), Number(plain[2]), Number(plain[1]));
   const match = /^(\d{2})-([A-Z][a-z]{2})-(\d{4})$/.exec(text.trim());
   const month = match ? MONTHS[match[2]!] : undefined;
   if (!match || month === undefined) return null;

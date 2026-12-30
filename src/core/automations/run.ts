@@ -2,7 +2,7 @@ import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, 
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import { readableTitle } from "@/core/events/routine";
-import { eventSourceName, type EventsRepository } from "@/core/db/repositories/events";
+import { eventSourceName, type EventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -172,6 +172,12 @@ function previousStatuses(run: AutomationRunRow | null): Map<string, RuleStatus>
     if (r?.status === "fired" || r?.status === "clear" || r?.status === "insufficient_data") out.set(target, r.status);
   }
   return out;
+}
+
+/** Who says so. An entry from an email or found by Claude names that itself; any other of ollie's own was typed in. */
+function saidBy(e: Pick<OrionEvent, "manual" | "source" | "sourceDescription" | "details">): string {
+  if (!e.manual) return eventSourceName(e.source, e.details);
+  return e.details.via === "email" || e.details.via === "claude" ? (e.sourceDescription ?? "Not named") : `typed in from ${e.sourceDescription}`;
 }
 
 function plural(n: number, word: string, many = `${word}s`): string {
@@ -415,7 +421,7 @@ async function alertEvents(deps: AutomationRunDeps, automation: AutomationRow, r
     );
     if (materialOnly && triage.materiality !== "material") continue;
     const materiality = triage.materiality;
-    const source = e.manual ? (e.details.via === "email" ? e.sourceDescription : `typed in from ${e.sourceDescription}`) : eventSourceName(e.source, e.details);
+    const source = saidBy(e);
     const reason = `${EVENT_KIND_LABELS[e.kind] ?? "Event"} on ${e.occurredOn}, rated ${materiality}. ${triage.reasons.join(" ")} Source: ${source}.`;
     results[e.id] = { status: "fired", reason, materiality };
     if (!meetsMateriality(materiality, automation.minMateriality)) continue;
@@ -506,7 +512,7 @@ async function checkRiskSignals(deps: AutomationRunDeps, automation: AutomationR
         percent: typeof e.details.percent === "string" ? e.details.percent : "?",
         changePoints: typeof e.details.changePoints === "string" ? e.details.changePoints : null,
         material: e.materiality === "material",
-        source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details),
+        source: saidBy(e),
         url: e.url,
       })),
     );
@@ -585,7 +591,7 @@ async function linkedEvents(deps: AutomationRunDeps, runDate: PlainDate, scoped:
       const named = new Set(e.securities.map((s) => s.id));
       for (const l of links) {
         if (!named.has(l.relatedId) || named.has(l.securityId)) continue;
-        out.push({ eventId: e.id, securityId: l.securityId, relatedLabel: l.relatedLabel, via: l.via, title: readableTitle(e), occurredOn: e.occurredOn, source: e.manual ? `typed in from ${e.sourceDescription}` : eventSourceName(e.source, e.details), url: e.url });
+        out.push({ eventId: e.id, securityId: l.securityId, relatedLabel: l.relatedLabel, via: l.via, title: readableTitle(e), occurredOn: e.occurredOn, source: saidBy(e), url: e.url });
       }
     }
     return out;

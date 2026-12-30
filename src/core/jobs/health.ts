@@ -75,7 +75,7 @@ const SOURCE_NAMES: Record<string, string> = {
 
 /** What a gap means for ollie, where "older figures stay" would not say it. */
 const SINCE_THEN: Record<string, string> = {
-  "sync-asx-announcements/whole-job": "Company news since then is not in Orion, so no news here does not mean nothing happened. When it can read them again, Orion goes back to where it stopped, up to 45 days.",
+  "sync-asx-announcements/whole-job": "Of the company news since then, Orion has only what Claude found on the web, so no news here does not mean nothing happened. When it can read them again, Orion goes back to where it stopped, up to 45 days.",
 };
 
 const REASONS: Record<string, string> = {

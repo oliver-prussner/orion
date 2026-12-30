@@ -1129,3 +1129,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** A date field of its own (the looks already saved are never changed, so they would have none). Put each on the research list by itself (a date going by says nothing about whether the news was good, and a hundred at once would bury the new companies).
 - **Trade-offs:** The list says the news should be out, not that it is. A month named in passing ("the July to October fall") can give a needless date.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-155).
+
+## D-163 While the ABS does not answer, its headline figures come from the RBA
+- **Decision:** When the ABS data service fails, the hourly job reads the same inflation, unemployment, growth and wage figure from the Reserve Bank's statistical tables (G4, H5, H1, H4). It is stored under the ABS's own id for the period, so it is recorded once, and says where it was read. Quarterly growth is worked out from the RBA's level of real GDP.
+- **Why:** The ABS service has answered HTTP 503 since 23 December 2026. On 30 December the RBA's tables gave exactly the four figures the ABS had given on 20 December.
+- **Alternatives:** The ABS website (its robots rules keep automated readers out). Wait (new figures in January would be missed).
+- **Trade-offs:** The RBA can be some hours or a day later than the ABS, and rounds to one decimal.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-164 Claude finds ASX company news while the free announcement credits are used up
+- **Decision:** Two connector tools. `list_news_to_find` names the ASX companies ollie follows and the day from which news is missing, only while the feed is stopped. `save_company_news` records what a Claude session found, with the page it opened. It is ollie's own entry, marked as found by Claude, and can be deleted. Once Orion reads the announcement itself, that replaces it in lists.
+- **Why:** FinancialFilings' free credits ran out on 25 December 2026 and nobody publishes when they renew. No free source of ASX announcements may be read by a program: the ASX forbids it, Listcorp turns readers away, and only three of eight company sites could be read (D-139). A Claude session searches the web within ollie's subscription.
+- **Alternatives:** CommSec's market sensitive announcement alerts by email, which Orion already turns into events (none has reached the mailbox yet; both can run together). Paid credits (no money is spent before the proof gate). Drafts ollie must accept first (D-035): news waiting for a press is late, and like an email alert it changes no figure, score or valuation.
+- **Trade-offs:** A search can miss an announcement, so the "news has stopped" line stays. The day and kind are Claude's reading. An alert can come twice, once for each source.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-127 and D-139).

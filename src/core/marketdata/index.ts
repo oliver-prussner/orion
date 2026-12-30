@@ -17,6 +17,7 @@ export * from "./sic-sectors";
 export * from "./adapters/asic-short-positions";
 export * from "./adapters/rba-cash-rate";
 export * from "./adapters/abs-releases";
+export * from "./adapters/rba-abs-figures";
 export * from "./adapters/tiingo";
 export * from "./adapters/sec-fsds";
 export * from "./adapters/sec-fails-prices";

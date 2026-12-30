@@ -1,0 +1,12 @@
+H5 LABOUR FORCE,,
+Title,Unemployment,Unemployment rate
+Description,Unemployed persons,Unemployed persons as percentage of labour force
+Frequency,Monthly,Monthly
+Type,Seasonally adjusted,Seasonally adjusted
+Units,'000,Per cent
+Source,ABS,ABS
+Publication date,18-Dec-2026,18-Dec-2026
+Series ID,GLFSUPSA,GLFSURSA
+30/09/2026,734.7,4.7
+31/10/2026,751.9,4.9
+30/11/2026,747.8,4.8

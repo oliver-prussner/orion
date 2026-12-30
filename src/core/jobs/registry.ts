@@ -31,7 +31,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { allUserIds, licenceHolderId } from "@/core/db/repositories/users";
 import { followedSecurityIds } from "@/core/db/repositories/watchlists";
-import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchFailsCloses, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
+import { EODHD_PROVIDER_ID, EodhdProvider, ProviderError, fetchAbsSeries, fetchRbaCopy, fetchForm4, fetchRbaCashRate, fetchForm4Submission, fetchSchedule13d, fetchFailsCloses, fetchSecDailyIndex, fetchSecDocument, fetchSecFilings, InMemoryRawResponseStore, fetchSecFrame, fetchSecIndustry, fetchSecListings, SEC_LINES_CHANGED_AT, SEC_PROVIDER_ID, latestAsicShortPositions, RbaFxProvider, SecEdgarProvider, TiingoProvider } from "@/core/marketdata";
 import { SYNC_FX_JOB, syncFxHandler } from "./handlers/sync-fx";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler } from "./handlers/check-data-quality";
 import { SYNC_CORPORATE_ACTIONS_JOB, syncCorporateActionsHandler } from "./handlers/sync-corporate-actions";
@@ -319,6 +319,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
     [SYNC_MACRO_RELEASES_JOB]: syncMacroReleasesHandler({
       fetchCashRate: () => fetchRbaCashRate({ store }),
       fetchAbs: (series) => fetchAbsSeries({ store }, series),
+      fetchRbaCopy: (series) => fetchRbaCopy({ store }, series),
       events: sharedEventsRepository(db),
     }),
     [CHECK_DATA_QUALITY_JOB]: checkDataQualityHandler({

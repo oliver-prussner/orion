@@ -2,7 +2,7 @@ import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { addDays, countsForeignShares, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, countsForeignShares, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -11,12 +11,15 @@ import { loadCompanyTimeline } from "@/core/research/timeline-load";
 import { MIN_FOR_RATE, sourceTrackRecord } from "@/core/research/source-track-record";
 import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
+import { BIG_NEWS } from "@/core/jobs/handlers/convert-inbox-emails";
+import { SYNC_ASX_ANNOUNCEMENTS_JOB } from "@/core/jobs/handlers/sync-asx-announcements";
 import { SYNC_STATEMENTS_JOB } from "@/core/jobs/handlers/sync-statements";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { loadPortfolioReview } from "@/core/briefing/portfolio-review";
 import { aiRunsRepository } from "@/core/db/repositories/ai-runs";
 import { claimHomePath, evidenceChecksRepository } from "@/core/db/repositories/evidence-checks";
+import { EVENT_CATEGORIES, eventsRepository, sharedEventsRepository } from "@/core/db/repositories/events";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { jobsRepository } from "@/core/db/repositories/jobs";
 import { journalRepository } from "@/core/db/repositories/journal";
@@ -43,7 +46,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type Decimal, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -77,6 +80,8 @@ import { startingFigures } from "@/core/valuation/starting-figures";
 import { runValuation, valuationInputsSchema, withMedianWeights, type ValuationInputs } from "@/core/valuation/inputs";
 import { checkStatementsFile, MAX_STATEMENTS_FILE_BYTES, statementsSessionPrompt, StatementsImportError } from "@/core/statements";
 import { findInReport, MAX_PAGES_PER_READ, readReportPages, ReportReadError } from "@/core/sources/report-pages";
+import { FINANCIAL_FILINGS_PROVIDER_ID } from "@/core/sources/financial-filings";
+import { reportUrlProblem } from "@/core/sources/polite-fetch";
 import { MAX_FILINGS_FOUND, searchFilings } from "@/core/sources/filing-search";
 import { MAX_FIND_TERMS, readWebPage } from "@/core/sources/web-page";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
@@ -644,7 +649,7 @@ const getDailyDigest = defineTool({
   name: "get_daily_digest",
   title: "Daily digest",
   description:
-    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired, plus dataHealth: scheduled jobs failing or overdue and market data gone stale (figures built on stale data need care). Use it to open a daily check-in; suggest what to review, never a trade.",
+    "The unread alerts of the last seven days that ask for ollie, by level (D-041): act now (a broken kill criterion, a raise, takeover or guidance change at a holding, a price at its margin of safety) and review today (other material events, price rules, catalysts, bias flags), each with why it fired, plus dataHealth: scheduled jobs failing or overdue and market data gone stale (figures built on stale data need care; when ASX announcements have stopped, list_news_to_find says which companies to search for). Use it to open a daily check-in; suggest what to review, never a trade.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -1865,6 +1870,115 @@ const saveNewsCheck = defineTool({
   },
 });
 
+/** Old news is not worth a search: the announcement feed itself catches up 45 days (D-139). */
+const NEWS_SEARCH_DAYS = 45;
+/** Behind by a day is a weekend or a holiday, not a stopped feed. */
+const FEED_BEHIND_DAYS = 2;
+const MAX_NEWS = 20;
+
+/** The day through which Orion read ASX announcements itself; null when it never has. */
+async function asxNewsReadThrough(ctx: ToolContext): Promise<PlainDate | null> {
+  const readTo = await jobsRepository(ctx.db).latestResultText(SYNC_ASX_ANNOUNCEMENTS_JOB, "readTo");
+  const kept = await sharedEventsRepository(ctx.db).latestPublishedAt(FINANCIAL_FILINGS_PROVIDER_ID);
+  const newest = [readTo ? new Date(readTo) : null, kept].flatMap((d) => (d ? [d.getTime()] : []));
+  return newest.length === 0 ? null : dateInTimeZone(new Date(Math.max(...newest)), "Australia/Sydney");
+}
+
+const listNewsToFind = defineTool({
+  name: "list_news_to_find",
+  title: "ASX companies whose news Orion has stopped reading",
+  description:
+    "Orion reads ASX announcements from a free service whose monthly allowance can run out. While that has stopped, this lists the ASX companies ollie follows, those held first, with the day from which their news is missing, so you can look for it yourself: search the web for each company's announcements since `from`, open the company's own investor page or a news report with read_web_page, and record what you find with save_company_news. Never open asx.com.au. `found` is what was recorded already. An empty list means Orion is reading announcements itself and there is nothing to do.",
+  input: z.object({}),
+  readOnly: true,
+  async run(ctx) {
+    const day = today(ctx);
+    const readThrough = await asxNewsReadThrough(ctx);
+    if (readThrough && daysBetween(readThrough, day) <= FEED_BEHIND_DAYS) return { readThrough, companies: [], note: "Orion is reading ASX announcements itself." };
+    const earliest = addDays(day, -NEWS_SEARCH_DAYS);
+    const from = readThrough && readThrough > earliest ? readThrough : earliest;
+    const targets = await financialStatementsRepository(ctx.db).syncTargets(FINANCIAL_FILINGS_PROVIDER_ID, ["ASX"], { userId: ctx.userId });
+    const names = await securityMasterRepository(ctx.db).findActive("ASX", targets.map((t) => t.ticker));
+    const events = (await eventsRepository(ctx.db, ctx.userId).between(from, day, targets.map((t) => t.securityId))).filter((e) => e.kind === "announcement" && e.manual);
+    return {
+      readThrough,
+      from,
+      companies: [...targets]
+        .sort((a, b) => Number(b.held) - Number(a.held) || a.ticker.localeCompare(b.ticker))
+        .map((t) => ({
+          security: `ASX:${t.ticker}`,
+          name: names.get(t.ticker)?.name ?? t.ticker,
+          held: t.held,
+          found: events.filter((e) => e.securities.some((s) => s.id === t.securityId)).map((e) => ({ on: e.occurredOn, title: e.title })),
+        })),
+    };
+  },
+});
+
+const saveCompanyNews = defineTool({
+  name: "save_company_news",
+  title: "Record company news you found",
+  description:
+    "Records announcements by ASX companies ollie follows that you found on the web while Orion's own feed has stopped (list_news_to_find). Each needs the company's own headline or a plain one of your own without opinion, the day the company announced it (not the day of the article), and the https address of a page you opened that says so: the company's own page first, else a news report. Only what the company announced: no share price moves, broker views or rumours, and nothing you could not open. It shows as found by Claude, can raise an alert, and ollie can delete it; it changes no figure, score or valuation. News already recorded is passed over. Up to 20 a call.",
+  input: z.object({
+    news: z
+      .array(
+        z.object({
+          security: SecurityRef,
+          announcedOn: z.iso.date(),
+          title: z.string().trim().min(8).max(200),
+          category: z.enum(EVENT_CATEGORIES).describe("capital is a share issue or buy-back, ownership a holder or director dealing, governance a board, court or regulator matter."),
+          url: z.url({ protocol: /^https$/ }).max(2000),
+          publisher: z.string().trim().min(2).max(80).describe("Whose page it is, such as the company's name or a newspaper."),
+        }),
+      )
+      .min(1)
+      .max(MAX_NEWS),
+  }),
+  readOnly: false,
+  async run(ctx, { news }) {
+    const day = today(ctx);
+    const readThrough = await asxNewsReadThrough(ctx);
+    const followed = new Set((await financialStatementsRepository(ctx.db).syncTargets(FINANCIAL_FILINGS_PROVIDER_ID, ["ASX"], { userId: ctx.userId })).map((t) => t.securityId));
+    const problems: string[] = [];
+    const checked: { sec: Awaited<ReturnType<typeof resolveSecurity>>; on: PlainDate; item: (typeof news)[number] }[] = [];
+    for (const item of news) {
+      const sec = await resolveSecurity(ctx, item.security);
+      const on = plainDate(item.announcedOn);
+      const refused = reportUrlProblem(item.url);
+      if (refused) problems.push(`${label(sec)}: ${refused}.`);
+      if (sec.exchangeCode !== "ASX" || !followed.has(sec.id)) problems.push(`${label(sec)}: only ASX companies ollie follows. US filings are read by Orion.`);
+      if (on > day || daysBetween(on, day) > NEWS_SEARCH_DAYS) problems.push(`${label(sec)}: the day must be within the last ${NEWS_SEARCH_DAYS} days and not in the future.`);
+      else if (readThrough && on < readThrough) problems.push(`${label(sec)}: Orion read ASX announcements itself through ${readThrough}, so it has this one.`);
+      checked.push({ sec, on, item });
+    }
+    if (problems.length > 0) throw new ToolInputError(`Nothing was saved. ${[...new Set(problems)].join(" ")}`);
+    const repo = eventsRepository(ctx.db, ctx.userId);
+    const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    let saved = 0;
+    for (const { sec, on, item } of checked) {
+      const near = (await repo.between(addDays(on, -1), addDays(on, 1), [sec.id])).filter((e) => e.securities.some((s) => s.id === sec.id));
+      // One page can list several announcements, so the address alone is no repeat.
+      if (near.some((e) => words(e.title) === words(item.title) || (e.occurredOn === on && e.category === item.category && e.url === item.url))) continue;
+      await repo.addOwned(
+        {
+          securityIds: [sec.id],
+          kind: "announcement",
+          category: item.category,
+          occurredOn: on,
+          title: item.title,
+          materiality: BIG_NEWS.has(item.category) ? "material" : "notable",
+          sourceDescription: `${item.publisher}, found on the web by Claude on ${day}`,
+          url: item.url,
+        },
+        { actor: "system", publishedAt: null, details: { via: "claude", foundOn: day } },
+      );
+      saved++;
+    }
+    return { saved, alreadyRecorded: news.length - saved, nextStep: "Nothing for ollie to accept. News that touches a holding or a reason for owning shows as an alert." };
+  },
+});
+
 /** How many companies Claude may add in a day: each one is meant to be researched, and takes a price call. */
 const SUGGESTIONS_PER_DAY = 10;
 const SUGGESTED_BY = "Claude's search: ";
@@ -2241,6 +2355,8 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveLinkDrafts,
   saveThesisDraft,
   saveNewsCheck,
+  listNewsToFind,
+  saveCompanyNews,
   suggestCompany,
   saveFirstLooks,
   listFirstLooks,

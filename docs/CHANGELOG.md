@@ -3,6 +3,8 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-30
+- 2026-12-30 While the free ASX announcement credits are used up, Claude can find and record the news of followed ASX companies (`list_news_to_find`, `save_company_news`, D-164).
+- 2026-12-30 Australian inflation, jobs, growth and wage figures come from the RBA's tables while the ABS does not answer (D-163).
 - 2026-12-30 A company Claude passed over until a result or other dated event comes back once that date has gone by, in `list_first_looks` and the weekly briefing (D-162).
 - 2026-12-30 The weekly briefing names companies Claude passed over that have since become cheap enough for another look.
 - 2026-12-30 A passed-over ASX company is priced with calls the morning price job has left, and an over-the-counter US one from SEC's files, so its look-again price can fire (D-161). ASX prices start once US prices come from Tiingo.
