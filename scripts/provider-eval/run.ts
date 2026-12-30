@@ -277,57 +277,18 @@ async function main(): Promise<void> {
       break;
     }
     case "situations": {
-      const since = isoDate(new Date(today.getTime() - 45 * 86_400_000));
-      const ua = { "User-Agent": process.env.SEC_USER_AGENT ?? "Orion provider evaluation" };
-      const queries: [string, Record<string, string>][] = [
-        ["spin-off registrations", { forms: "10-12B" }],
-        ["spin-off registrations, with words", { q: "distribution", forms: "10-12B" }],
-        ["stakes, new name", { forms: "SCHEDULE 13D" }],
-        ["stakes, old name", { forms: "SC 13D" }],
-        ["buy-back offers", { forms: "SC TO-I" }],
-        ["8-K bankruptcy", { q: '"chapter 11"', forms: "8-K" }],
-        ["8-K emerged", { q: '"emerged from chapter 11"', forms: "8-K" }],
-        ["8-K emerged, plan effective", { q: '"effective date of the plan"', forms: "8-K" }],
-        ["8-K sold unit", { q: '"completed the sale" OR "completed the disposition" OR "completed the divestiture"', forms: "8-K" }],
-        ["8-K split plan", { q: '"intention to separate" OR "plan to separate" OR "tax-free spin-off"', forms: "8-K" }],
-        ["8-K rights offering", { q: '"rights offering"', forms: "8-K" }],
-        ["8-K index", { q: '"removed from the S&P"', forms: "8-K" }],
-        ["8-K item only", { q: '"Item 2.01"', forms: "8-K" }],
-        ["8-K page two", { q: '"Item 2.01"', forms: "8-K", from: "100" }],
-      ];
-      for (const [what, params] of queries) {
-        const url = new URL("https://efts.sec.gov/LATEST/search-index");
-        for (const [k, v] of Object.entries({ ...params, dateRange: "custom", startdt: since, enddt: to })) url.searchParams.set(k, v);
-        results.push(
-          await evaluate(
-            { provider: "sec-search", what },
-            url.toString(),
-            (json) => {
-              const hits = (json as { hits?: { total?: unknown; hits?: { _source: Record<string, unknown> }[] } }).hits;
-              const rows = hits?.hits ?? [];
-              const tally = (of: (s: Record<string, unknown>) => string[]) => {
-                const out: Record<string, number> = {};
-                for (const r of rows) for (const k of of(r._source)) out[k] = (out[k] ?? 0) + 1;
-                return out;
-              };
-              return {
-                total: hits?.total,
-                rows: rows.length,
-                filings: new Set(rows.map((r) => r._source.adsh)).size,
-                fields: Object.keys(rows[0]?._source ?? {}),
-                forms: tally((s) => [String(s.form)]),
-                fileTypes: tally((s) => [String(s.file_type)]),
-                items: tally((s) => (Array.isArray(s.items) ? s.items.map(String) : ["none"])),
-                parties: tally((s) => [String(Array.isArray(s.ciks) ? s.ciks.length : 0)]),
-                newest: rows.map((r) => String(r._source.file_date)).sort().at(-1),
-                oldest: rows.map((r) => String(r._source.file_date)).sort()[0],
-                first: rows[0]?._source,
-              };
-            },
-            ua,
-          ),
-        );
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+      // The rules the connector tool uses, on the last 45 days. Everything printed is public at SEC.
+      const { FILED_SITUATION_KINDS, filedSituations } = await import("../../src/core/sources/special-situations.ts");
+      for (const kind of FILED_SITUATION_KINDS) {
+        const started = Date.now();
+        try {
+          const { companies, cutShort } = await filedSituations(kind, isoDate(new Date(today.getTime() - 45 * 86_400_000)), to, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
+          log({ provider: "sec-search", kind, ms: Date.now() - started, companies: companies.length, cutShort, listed: companies.filter((c) => c.tickers.length > 0).length, first: companies.slice(0, 12).map((c) => [c.name, c.tickers.join(","), c.filed, c.form, c.items.join(","), c.by.join("; ").slice(0, 40)].join(" | ")) });
+          results.push(true);
+        } catch (error) {
+          log({ provider: "sec-search", kind, ms: Date.now() - started, error: String(error) });
+          results.push(false);
+        }
       }
       break;
     }

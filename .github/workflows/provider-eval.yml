@@ -46,4 +46,4 @@ jobs:
         env:
           EODHD_API_KEY: ${{ secrets.EODHD_API_KEY }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
-        run: node scripts/provider-eval/run.ts "${{ matrix.part }}"
+        run: npx --no-install tsx scripts/provider-eval/run.ts "${{ matrix.part }}"

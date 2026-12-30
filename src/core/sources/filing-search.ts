@@ -55,6 +55,7 @@ const SecAnswer = z.object({
           file_date: z.string(),
           period_ending: z.string().nullish(),
           adsh: z.string(),
+          items: z.array(z.string()).nullish(),
         }),
       }),
     ),
@@ -62,7 +63,8 @@ const SecAnswer = z.object({
 });
 
 export interface FilingSearch {
-  readonly words: string;
+  /** Left out, it lists every filing of the given forms, newest first. */
+  readonly words?: string;
   /** Ticker, as SEC's own search box takes it. */
   readonly company?: string;
   readonly forms?: readonly string[];
@@ -70,11 +72,20 @@ export interface FilingSearch {
   readonly to?: string;
   /** At most 100, SEC's own page size. */
   readonly limit?: number;
+  /** How many documents to pass over, in SEC's pages of 100. */
+  readonly offset?: number;
 }
 
-export async function searchFilings(search: FilingSearch, options: FilingSearchOptions = {}) {
+/** The address of the document SEC names in a hit's id ("accession:file"). */
+export function filingUrl(id: string, cik: string, accession: string): string {
+  return `https://www.sec.gov/Archives/edgar/data/${Number(cik)}/${accession.replaceAll("-", "")}/${encodeURIComponent(id.slice(id.indexOf(":") + 1))}`;
+}
+
+/** One page of SEC's answer, as it gives it. */
+export async function filingHits(search: FilingSearch, options: FilingSearchOptions = {}) {
   const url = new URL("https://efts.sec.gov/LATEST/search-index");
-  url.searchParams.set("q", search.words);
+  if (search.words) url.searchParams.set("q", search.words);
+  if (search.offset) url.searchParams.set("from", String(search.offset));
   if (search.company) url.searchParams.set("entityName", search.company);
   if (search.forms?.length) url.searchParams.set("forms", search.forms.join(","));
   if (search.from || search.to) {
@@ -91,11 +102,14 @@ export async function searchFilings(search: FilingSearch, options: FilingSearchO
   }
   const parsed = SecAnswer.safeParse(json);
   if (!parsed.success) throw new ReportReadError(`${NAME} sent an answer in a form Orion does not know.`);
-  const { hits } = parsed.data;
+  return parsed.data.hits;
+}
+
+export async function searchFilings(search: FilingSearch & { readonly words: string }, options: FilingSearchOptions = {}) {
+  const hits = await filingHits(search, options);
   return {
     total: hits.total.value,
     results: hits.hits.slice(0, search.limit ?? MAX_FILINGS_FOUND).map(({ _id, _source: s }) => {
-      const file = _id.slice(_id.indexOf(":") + 1);
       return {
         company: s.display_names.join("; ").replace(/\s+/g, " ").trim() || null,
         form: s.form ?? null,
@@ -103,7 +117,7 @@ export async function searchFilings(search: FilingSearch, options: FilingSearchO
         document: s.file_description || null,
         filed: s.file_date,
         ...(s.period_ending ? { periodEnd: s.period_ending } : {}),
-        url: `https://www.sec.gov/Archives/edgar/data/${Number(s.ciks[0])}/${s.adsh.replaceAll("-", "")}/${encodeURIComponent(file)}`,
+        url: filingUrl(_id, s.ciks[0]!, s.adsh),
       };
     }),
   };
