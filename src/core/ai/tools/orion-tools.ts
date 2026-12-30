@@ -2,7 +2,7 @@ import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { addDays, countsForeignShares, lastFourQuarters, listedPart, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, countsForeignShares, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -1917,8 +1917,11 @@ const suggestCompany = defineTool({
   },
 });
 
-const LISTING_CURRENCY: Readonly<Record<(typeof EXCHANGES)[number], string>> = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD" };
-const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${EXCHANGES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), 'Give the exchange too: "ASX:WA1" or "NASDAQ:MSFT".');
+/** Where a company looked at may trade, with the usual currency of its shares. Orion follows only the first three. */
+const LOOK_EXCHANGES = { ASX: "AUD", NASDAQ: "USD", NYSE: "USD", OTC: "USD", LSE: "GBP", HKEX: "HKD", TSX: "CAD", NZX: "NZD", SGX: "SGD", XETRA: "EUR", EURONEXT: "EUR", TSE: "JPY" } as const;
+type LookExchange = keyof typeof LOOK_EXCHANGES;
+const followed = (exchange: LookExchange) => (EXCHANGES as readonly string[]).includes(exchange);
+const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${Object.keys(LOOK_EXCHANGES).join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${Object.keys(LOOK_EXCHANGES).join(", ")}.`);
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
 const MAX_LOOKS = 40;
 
@@ -1945,7 +1948,7 @@ const saveFirstLooks = defineTool({
   name: "save_first_looks",
   title: "Record companies you looked at",
   description:
-    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
+    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Companies on other exchanges can be recorded too (OTC, LSE, HKEX, TSX, NZX, SGX, XETRA, EURONEXT, TSE) with their name; Orion reads no prices for these. Give London prices in pounds, not pence. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
   input: z.object({
     looks: z
       .array(
@@ -1953,6 +1956,7 @@ const saveFirstLooks = defineTool({
           security: Listing,
           name: z.string().trim().min(2).max(120).optional().describe("Only for a company Orion does not list; it fills in the rest."),
           lookedOn: z.iso.date(),
+          currency: z.enum(SUPPORTED_CURRENCIES as [string, ...string[]]).optional().describe("Only outside ASX, NASDAQ and NYSE, when the share is not priced in its exchange's usual currency."),
           price: Amount,
           priceDate: z.iso.date(),
           bear: Amount.optional(),
@@ -1973,12 +1977,13 @@ const saveFirstLooks = defineTool({
     const day = today(ctx);
     const names = await listingNames(ctx, looks.filter((l) => !l.name).map((l) => l.security));
     const parsed = looks.map((l): FirstLook => {
-      const [exchangeCode, ticker] = l.security.split(":") as [(typeof EXCHANGES)[number], string];
+      const [exchangeCode, ticker] = l.security.split(":") as [LookExchange, string];
       const [bear, base, bull] = [l.bear, l.base, l.bull].map((v) => (v === undefined ? undefined : toDecimal(v)));
       const values = bear && base && bull ? { bear, base, bull } : null;
       const price = toDecimal(l.price);
       const name = l.name ?? names.get(l.security);
       if (!name) problems.push(`${l.security}: Orion does not know this listing. Check the code, or give the company's name.`);
+      if (l.currency && l.currency !== LOOK_EXCHANGES[exchangeCode] && followed(exchangeCode)) problems.push(`${l.security}: shares on ${exchangeCode} are priced in ${LOOK_EXCHANGES[exchangeCode]}.`);
       if (!price.greaterThan(0)) problems.push(`${l.security}: the price must be above zero.`);
       if (!values && (bear || base || bull)) problems.push(`${l.security}: give bear, base and bull, or none of them.`);
       if (values && (values.bear.greaterThan(values.base) || values.base.greaterThan(values.bull))) problems.push(`${l.security}: bear must not be above base, nor base above bull.`);
@@ -1988,7 +1993,7 @@ const saveFirstLooks = defineTool({
         ticker,
         companyName: name ?? l.security,
         lookedOn: plainDate(l.lookedOn),
-        currency: LISTING_CURRENCY[exchangeCode],
+        currency: l.currency ?? LOOK_EXCHANGES[exchangeCode],
         price,
         priceDate: plainDate(l.priceDate),
         values,

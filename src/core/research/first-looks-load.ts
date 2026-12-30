@@ -14,7 +14,7 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  */
 export async function laterCloses(db: Database, looks: readonly FirstLook[]): Promise<Map<string, LaterClose>> {
   const out = new Map<string, LaterClose>();
-  const us = looks.filter((l) => l.currency === "USD");
+  const us = looks.filter((l) => l.exchangeCode === "NASDAQ" || l.exchangeCode === "NYSE");
   const rough = await universeRepository(db).closesOf([...new Set(us.map((l) => l.ticker))]);
   for (const l of us) {
     const close = rough.get(l.ticker);

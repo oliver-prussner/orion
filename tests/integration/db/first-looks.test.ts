@@ -48,6 +48,16 @@ describe("first looks (D-155)", () => {
     expect(await call("save_first_looks", { looks: [{ ...nameless, security: "ASX:NONE" }] })).toMatchObject({ ok: false });
   });
 
+  it("records a company on an exchange Orion does not follow, and never gives it a US company's price", async () => {
+    await universeRepository(db).saveCompanies([{ cik: "32", name: "Same Code Corp", ticker: "SAME", exchange: "NYSE" }], NOW);
+    await universeRepository(db).saveCloses(new Map([["SAME", { close: "6", on: plainDate("2027-01-09") }]]));
+    const abroad = { ...look, name: "Abroad Example plc" };
+    expect(await call("save_first_looks", { looks: [{ ...abroad, security: "LSE:SAME", currency: "USD" }, { ...abroad, security: "HKEX:0128" }, { ...abroad, security: "OTC:FREX" }] })).toMatchObject({ ok: true, result: { saved: 3 } });
+    expect(await call("list_first_looks", { securities: ["LSE:SAME", "HKEX:0128", "OTC:FREX"] })).toMatchObject({ result: { lookAgainNow: [], neverLookedAt: [], looks: expect.arrayContaining([expect.objectContaining({ security: "LSE:SAME", currency: "USD" }), expect.objectContaining({ security: "HKEX:0128", currency: "HKD" }), expect.objectContaining({ security: "OTC:FREX", currency: "USD" })]) } });
+    expect(await call("save_first_looks", { looks: [{ ...abroad, security: "NYSE:WRNG", currency: "GBP" }] })).toMatchObject({ ok: false });
+    expect(await call("save_first_looks", { looks: [{ ...abroad, security: "MOON:WRNG" }] })).toMatchObject({ ok: false });
+  });
+
   it("refuses values out of order, half a set of values, and dates that cannot be, saving nothing", async () => {
     const bad = (over: object) => call("save_first_looks", { looks: [{ ...look, security: "NYSE:BAD", ...over }] });
     for (const over of [{ bear: "10" }, { bull: undefined }, { lookedOn: "2027-01-11" }, { priceDate: "2027-01-10" }, { price: "0" }, { security: "BAD" }]) expect(await bad(over)).toMatchObject({ ok: false });
