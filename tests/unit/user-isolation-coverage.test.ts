@@ -79,6 +79,7 @@ const CROSS_USER_READERS: Record<string, string> = {
   corporateActionsRepository: "Shared dividends and splits; reads which securities are traded, not whose.",
   dataStatusRepository: "System job status for Settings; no user rows.",
   eventSourceName: "Names the shared source of a provider event.",
+  eventOrigin: "Pure wording: names who an event already in hand came from; reads no table.",
   financialStatementsRepository: "Shared statements; reads which securities anyone follows, not whose.",
   jobsRepository: "The job queue (system level).",
   normaliseChecklist: "Pure text clean-up of a checklist; no database reads.",
