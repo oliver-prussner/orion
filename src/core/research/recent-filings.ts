@@ -69,18 +69,18 @@ const FORM_END = /form 40-f|12g3-?2\(b\)|12g-32\(b\)|regulation s-t rule 101/i;
 const FORM_LINES = 60;
 
 /** The first words that say something. */
-export function openingWords(lines: readonly string[]): string {
+export function openingWords(lines: readonly string[], chars = OPENING_CHARS): string {
   const form = lines.slice(0, FORM_LINES).findLastIndex((l) => FORM_END.test(l));
   const text = lines
     .slice(form + 1)
     .filter((l) => !LABEL.test(l.trim()) && !/^[\W_]*$/.test(l))
-    .slice(0, 12)
+    .slice(0, 40)
     .join(" ")
     .replace(/\s+/g, " ")
     .trim()
     // Often on one line with the headline.
     .replace(/^(EX-99\S* \d+ \S+\.html? )?((EX-|Exhibit )99\S* )?/i, "");
-  return text.length > OPENING_CHARS ? `${text.slice(0, OPENING_CHARS).replace(/\s\S*$/, "")} …` : text;
+  return text.length > chars ? `${text.slice(0, chars).replace(/\s\S*$/, "")} …` : text;
 }
 
 export function loadRecentFilings(companies: SecCompanies, securities: readonly string[], today: PlainDate, days: number, options: SecReadingOptions): Promise<(RecentFilings | SecProblem)[]> {
@@ -97,7 +97,7 @@ export function loadRecentFilings(companies: SecCompanies, securities: readonly 
 }
 
 /** One announcement with its attachments; `open` false only lists it. */
-export async function announcement(filing: SecFiling, open: boolean, { sec, optional }: SecReading): Promise<RecentFiling> {
+export async function announcement(filing: SecFiling, open: boolean, { sec, optional }: SecReading, chars = OPENING_CHARS): Promise<RecentFiling> {
   const about = filing.items.filter((i) => i !== ATTACHED).map((i) => ITEMS[i] ?? `item ${i}`);
   const base = { form: filing.form, filedOn: filing.filingDate, ...(about.length > 0 ? { about } : {}), url: filing.url };
   if (!open) return { ...base, notOpened: true };
@@ -116,6 +116,6 @@ export async function announcement(filing: SecFiling, open: boolean, { sec, opti
 
   async function opening(url: string): Promise<string> {
     const html = /\.html?$/i.test(url) ? await optional(() => fetchSecDocument(sec, url)) : null;
-    return html === null ? "" : openingWords(htmlText(html, url).lines);
+    return html === null ? "" : openingWords(htmlText(html, url).lines, chars);
   }
 }

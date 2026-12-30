@@ -12,6 +12,12 @@ const PAST_DAYS = 230;
 const EXHIBITS_READ = 4;
 /** A foreign company's announcements opened to find its last two results; one that buys back shares files every week. */
 const FOREIGN_OPENED = 30;
+/** Far enough into a 6-K to pass the company's address and contents before its headline. */
+const FOREIGN_WORDS = 700;
+/** Results a foreign company files again weeks later as full accounts, which hold no guide, are a third day to read. */
+const RESULT_DAYS = 3;
+/** A company that reports each quarter has newer results than this. */
+const OLD_RESULTS_DAYS = 110;
 const LATER_READ = 3;
 /** A results release and the accounts are often two filings of one day. */
 const SAME_DAY_READ = 3;
@@ -31,6 +37,7 @@ export interface CompanyGuidance {
   /** Presentations and notices since the newest results. */
   readonly since: readonly GuidanceSource[];
   readonly notFound: readonly string[];
+  readonly caution?: string;
 }
 
 const PARTS = { guide: "a guide", profitToCash: "a table from profit or operating cash to free cash flow", oneOffCosts: "one-off costs", nextYear: "a word on next year" } as const;
@@ -43,7 +50,7 @@ export function loadGuidance(companies: SecCompanies, securities: readonly strin
     const filings = all.filter((f) => f.form === "8-K");
     const results = filings.filter((f) => f.items.includes("2.02"));
     const [newest, before] = results;
-    if (!newest) return foreignGuidance(security, all.filter((f) => f.form === "6-K"), reading);
+    if (!newest) return foreignGuidance(security, all.filter((f) => f.form === "6-K"), today, reading);
     const later = filings.filter((f) => f.filingDate > newest.filingDate && f.items.some((i) => i === "7.01" || i === "8.01")).slice(0, LATER_READ);
 
     const now = await readSource(newest, ALL, reading);
@@ -55,22 +62,28 @@ export function loadGuidance(companies: SecCompanies, securities: readonly strin
 }
 
 /** A foreign company's results, found by their first words; everything it filed on those days is read. */
-async function foreignGuidance(security: string, filings: readonly SecFiling[], reading: SecReading): Promise<CompanyGuidance | SecProblem> {
+async function foreignGuidance(security: string, filings: readonly SecFiling[], today: PlainDate, reading: SecReading): Promise<CompanyGuidance | SecProblem> {
   const days: PlainDate[] = [];
   for (const f of filings.slice(0, FOREIGN_OPENED)) {
-    if (days.length === 2) break;
+    if (days.length === RESULT_DAYS) break;
     if (days.includes(f.filingDate)) continue;
-    const { opensWith, attachments } = await announcement(f, true, reading);
+    const { opensWith, attachments } = await announcement(f, true, reading, FOREIGN_WORDS);
     if (looksLikeResults(opensWith ?? attachments?.[0]?.opensWith ?? "")) days.push(f.filingDate);
   }
-  const [newest, before] = days;
-  if (!newest) return { security, problem: "No results announcement found at SEC in the last seven months. For a foreign company look through list_recent_filings, or its own website." };
+  if (days.length === 0) return { security, problem: "No results announcement found at SEC in the last seven months. For a foreign company look through list_recent_filings, or its own website." };
   const readDay = async (day: PlainDate, parts: readonly Part[]): Promise<GuidanceSource> => {
     const documents: GuidanceSource["documents"][number][] = [];
     for (const f of filings.filter((x) => x.filingDate === day).slice(0, SAME_DAY_READ)) documents.push(...(await readSource(f, parts, reading)).documents);
     return { filedOn: day, documents };
   };
-  return assemble(security, await readDay(newest, ALL), before ? await readDay(before, ["guide"]) : null, []);
+  const read: GuidanceSource[] = [];
+  for (const day of days) read.push(await readDay(day, ALL));
+  // One line is not a guide: accounts speak of forecasts too.
+  const guided = read.findIndex((s) => s.documents.some((d) => (d.guide?.length ?? 0) > 1));
+  const at = Math.max(guided, 0);
+  const old = read[at + 1];
+  const answer = assemble(security, read[at]!, old ? { filedOn: old.filedOn, documents: old.documents.map(({ type, url, unreadable, guideYear, guide }) => ({ type, url, ...(unreadable ? { unreadable } : {}), ...(guide ? { guideYear, guide } : {}) })) } : null, read.slice(0, at));
+  return addDays(days[0]!, OLD_RESULTS_DAYS) < today ? { ...answer, caution: "These are the newest results found, and they are over three months old. The company may report only twice a year, or newer results were not recognised: check list_recent_filings." } : answer;
 }
 
 function assemble(security: string, now: GuidanceSource, old: GuidanceSource | null, since: readonly GuidanceSource[]): CompanyGuidance {
