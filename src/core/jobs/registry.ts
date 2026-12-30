@@ -54,7 +54,7 @@ import { READ_ASX_NOTICES_JOB, readAsxNoticesHandler } from "./handlers/read-asx
 import { HISTORY_DAYS } from "./health";
 import { SYNC_GOVERNMENT_CONTRACTS_JOB, syncGovernmentContractsHandler } from "./handlers/sync-government-contracts";
 import { AUSTENDER_PROVIDER_ID, fetchAustender, fetchUsaspending } from "@/core/sources/public-records/government-contracts";
-import { SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
+import { daysReadIn, SCAN_INSIDER_BUYING_JOB, scanInsiderBuyingHandler } from "./handlers/scan-insider-buying";
 import { COMPARE_FILING_WORDING_JOB, compareFilingWordingHandler } from "./handlers/compare-filing-wording";
 import { SYNC_MACRO_RELEASES_JOB, syncMacroReleasesHandler } from "./handlers/sync-macro-releases";
 import { EVALUATE_THESES_JOB, evaluateThesesHandler } from "./handlers/evaluate-theses";
@@ -182,6 +182,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       securities: securityMasterRepository(db),
       events: sharedEventsRepository(db),
       users: () => allUserIds(db),
+      daysRead: async () => daysReadIn(await jobsRepository(db).resultsSince(SCAN_INSIDER_BUYING_JOB, new Date(Date.now() - 10 * 24 * 60 * 60 * 1000))),
       ideasFor: (userId) => ideasRepository(db, userId),
     }),
     [READ_ASX_NOTICES_JOB]: readAsxNoticesHandler({

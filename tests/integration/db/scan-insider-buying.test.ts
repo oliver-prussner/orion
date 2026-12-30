@@ -6,7 +6,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate, toDecimal } from "@/core/finance";
 import { ProviderError, type Form4Summary, type SecFiling, type SecIndexEntry } from "@/core/marketdata";
-import { scanInsiderBuyingHandler } from "@/core/jobs/handlers/scan-insider-buying";
+import { daysReadIn, scanInsiderBuyingHandler } from "@/core/jobs/handlers/scan-insider-buying";
 import type { JobContext } from "@/core/jobs/runner";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -40,7 +40,7 @@ const filed: Record<string, [string, string, Form4Summary]> = {
 };
 const entry = (id: string): SecIndexEntry => ({ form: "4", cik: filed[id]![0], filedOn: plainDate(filed[id]![1]), accessionNumber: id, url: id });
 
-function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; closed?: string[]; noTickers?: boolean } = {}) {
+function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; closed?: string[]; noTickers?: boolean; unread?: string[] } = {}) {
   return scanInsiderBuyingHandler({
     fetchIndex: async (day) => {
       if (options.closed?.includes(day)) return null;
@@ -61,6 +61,7 @@ function handler(options: { index?: SecIndexEntry[] | null; read?: string[]; clo
     securities: securityMasterRepository(db),
     events: sharedEventsRepository(db),
     users: async () => [ALICE],
+    daysRead: async () => new Set(["2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21", "2026-12-22"].filter((d) => !options.unread?.includes(d))),
     ideasFor: (u) => ideasRepository(db, u),
     pause: async () => {},
   });
@@ -118,6 +119,14 @@ describe("scan-insider-buying", () => {
   it("reads the last published day after a US holiday, skipping the weekend in between", async () => {
     // Tuesday 22 December is published; Wednesday to Friday are not. Monday's run would read Sunday, so Saturday 26 (Friday's filings) is the last to look back.
     expect(await handler({ closed: ["2026-12-23", "2026-12-24", "2026-12-25"] })(ctx("2026-12-26"))).toMatchObject({ filed: "2026-12-22", noIndexFor: "2026-12-25", clusters: 1, signals: 0 });
+  });
+
+  it("also reads a day whose list came too late for its own run", async () => {
+    const read: string[] = [];
+    const days = { index: ["l1"].map(entry), read, unread: ["2026-12-18", "2026-12-21"], closed: ["2026-12-21"] };
+    // The 21st still has no list and stays to be read.
+    expect(await handler(days)(ctx("2026-12-23"))).toMatchObject({ filed: "2026-12-22", alsoRead: ["2026-12-18"], form4s: 2 });
+    expect(daysReadIn([{ filed: "2026-12-22", alsoRead: ["2026-12-18"], read: 2 }, { filed: "2026-12-21", read: 0 }, { filed: "2026-12-20", skipped: "weekend in the US" }, null])).toEqual(new Set(["2026-12-22", "2026-12-18"]));
   });
 
   it("says why it did nothing when SEC has published nothing lately, or at a weekend", async () => {
