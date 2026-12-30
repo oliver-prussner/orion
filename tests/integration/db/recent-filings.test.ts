@@ -53,7 +53,7 @@ describe("list_recent_filings (D-176)", () => {
     ];
     pages = {
       "0000000011-26-000002-index.htm": index("release.htm", "slides.htm"),
-      "release.htm": "<html><body><p>Exhibit 99.1</p><p>FOR IMMEDIATE RELEASE</p><p>Made Up Inc. Reports Third Quarter Results</p></body></html>",
+      "release.htm": "<html><body><p>EX-99.1 2 release.htm</p><p>EX-99.1</p><p>Exhibit 99.1</p><p>FOR IMMEDIATE RELEASE</p><p>Made Up Inc. Reports Third Quarter Results</p></body></html>",
     };
     const r = await call({ securities: ["NASDAQ:MKUP", "LSE:ZZQ"] });
     expect(r).toMatchObject({ ok: true, result: { companies: [{ newestResults: "2026-11-05" }, { problem: expect.stringContaining("Only US filers") }] } });
@@ -82,6 +82,15 @@ describe("list_recent_filings (D-176)", () => {
     expect([filings.length, leftOut, newestResults]).toEqual([42, 20, "2026-11-05"]);
     expect(asked.filter((u) => u.endsWith("-index.htm"))).toHaveLength(12);
     expect(asked.some((u) => u.includes("000060-index"))).toBe(true);
+  });
+
+  it("gives the first words of a 6-K with its news inside, past the form on top", async () => {
+    rows = [["6-K", "2026-12-03", ""]];
+    pages = {
+      "0000000011-26-000000-index.htm": index(),
+      "d0.htm": `<html><body>${["6-K 1 d0.htm", "FORM 6-K", "Made Up Inc.", "Form 20-F ☒ Form 40-F ☐", "________", "Made Up Inc. to buy back 2 million shares"].map((l) => `<p>${l}</p>`).join("")}</body></html>`,
+    };
+    expect((await call({ securities: ["NASDAQ:MKUP"] })).result.companies[0]).toMatchObject({ newestResults: null, filings: [{ form: "6-K", opensWith: "Made Up Inc. to buy back 2 million shares" }] });
   });
 
   it("cuts long openings at a word", () => {

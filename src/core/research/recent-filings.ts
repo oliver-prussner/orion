@@ -42,6 +42,8 @@ export interface RecentFiling {
   readonly about?: readonly string[];
   readonly url: string;
   readonly attachments?: readonly { readonly type: string; readonly url: string; readonly opensWith?: string }[];
+  /** The first words of a 6-K with its news in the filing itself. */
+  readonly opensWith?: string;
   /** Its attachments were not looked up, or could not be. */
   readonly notOpened?: true;
 }
@@ -54,10 +56,18 @@ export interface RecentFilings {
   readonly leftOut?: number;
 }
 
-/** A release starts with labels and contacts, so the first words that say something. */
+/** SEC's own label ("EX-99.1 2 release.htm") and the labels companies put on top. */
+const LABEL = /^((ex-?|exhibit\s*)?\(?99(\.\d+)?\)?|for immediate release:?|(news|press) release|document|(ex-99\S*|6-k(\/a)?)( \d+)? \S+\.html?)$/i;
+/** The last lines of the form printed on top of every 6-K. */
+const FORM_END = /form 40-f|12g3-2\(b\)|regulation s-t rule 101/i;
+const FORM_LINES = 60;
+
+/** The first words that say something. */
 export function openingWords(lines: readonly string[]): string {
+  const form = lines.slice(0, FORM_LINES).findLastIndex((l) => FORM_END.test(l));
   const text = lines
-    .filter((l) => !/^(exhibit\s*)?\(?99(\.\d+)?\)?$|^(ex-?99\S*|exhibit 99\S*|for immediate release:?|(news|press) release|document)$/i.test(l.trim()))
+    .slice(form + 1)
+    .filter((l) => !LABEL.test(l.trim()) && !/^[\W_]*$/.test(l))
     .slice(0, 12)
     .join(" ")
     .replace(/\s+/g, " ")
@@ -88,9 +98,15 @@ async function announcement(filing: SecFiling, open: boolean, { sec, optional }:
   const attachments: NonNullable<RecentFiling["attachments"]>[number][] = [];
   for (const [i, exhibit] of filingExhibits(page, index).slice(0, EXHIBITS_SHOWN).entries()) {
     // The first one tells what the filing is about; the rest are its slides and tables.
-    const html = i === 0 && /\.html?$/i.test(exhibit.url) ? await optional(() => fetchSecDocument(sec, exhibit.url)) : null;
-    const opensWith = html === null ? "" : openingWords(htmlText(html, exhibit.url).lines);
+    const opensWith = i === 0 ? await opening(exhibit.url) : "";
     attachments.push({ ...exhibit, ...(opensWith ? { opensWith } : {}) });
   }
-  return { ...base, ...(attachments.length > 0 ? { attachments } : {}) };
+  if (attachments.length > 0) return { ...base, attachments };
+  const opensWith = filing.form.startsWith("6-K") ? await opening(filing.url) : "";
+  return { ...base, ...(opensWith ? { opensWith } : {}) };
+
+  async function opening(url: string): Promise<string> {
+    const html = /\.html?$/i.test(url) ? await optional(() => fetchSecDocument(sec, url)) : null;
+    return html === null ? "" : openingWords(htmlText(html, url).lines);
+  }
 }
