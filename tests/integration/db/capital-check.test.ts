@@ -12,10 +12,10 @@ const ALICE = "00000000-0000-4000-8000-0000000f7101";
 const NOW = new Date("2027-01-20T01:00:00Z");
 const BALANCE = plainDate("2026-09-30");
 
-type Fact = [tag: string, value: string, unit: "shares" | "USD" | "perShare" | "pure", to: string, more?: { from?: string; members?: string[] }];
+type Fact = [tag: string, value: string, unit: "shares" | "USD" | "EUR" | "perShare" | "pure", to: string, more?: { from?: string; members?: string[] }];
 function instance(facts: readonly Fact[]): string {
   const contexts = facts.map(([, , , to, m], i) => `<context id="c${i}"><entity><identifier scheme="http://www.sec.gov/CIK">1</identifier>${m?.members ? `<segment>${m.members.map((x) => `<xbrldi:explicitMember dimension="us-gaap:SomeAxis">${x}</xbrldi:explicitMember>`).join("")}</segment>` : ""}</entity><period>${m?.from ? `<startDate>${m.from}</startDate><endDate>${to}</endDate>` : `<instant>${to}</instant>`}</period></context>`);
-  const units = '<unit id="shares"><measure>shares</measure></unit><unit id="USD"><measure>iso4217:USD</measure></unit><unit id="pure"><measure>pure</measure></unit><unit id="perShare"><divide><unitNumerator><measure>iso4217:USD</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>';
+  const units = '<unit id="shares"><measure>shares</measure></unit><unit id="USD"><measure>iso4217:USD</measure></unit><unit id="EUR"><measure>iso4217:EUR</measure></unit><unit id="pure"><measure>pure</measure></unit><unit id="perShare"><divide><unitNumerator><measure>iso4217:USD</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>';
   return `<?xml version="1.0"?><xbrl xmlns="http://www.xbrl.org/2003/instance">${contexts.join("")}${units}${facts.map(([tag, value, unit], i) => `<${tag} contextRef="c${i}" decimals="0" id="f${i}" unitRef="${unit}">${value}</${tag}>`).join("")}</xbrl>`;
 }
 
@@ -72,6 +72,44 @@ describe("capital check figures (D-171)", () => {
     expect(numbers(groups.loans)).toEqual(["Long term debt noncurrent: 120439000"]);
     expect(numbers(groups.otherClaims)).toEqual(["Liability related to sale of future royalties noncurrent: 105724000"]);
     expect(numbers(afterBalanceDay)).toEqual(["Stock issued during period shares new issues: 5000000"]);
+  });
+
+  it("sees bills sold to a bank, but not what selling them cost", () => {
+    const sold = parseSecInstance(
+      instance([
+        ["us-gaap:TransferOfFinancialAssetsAccountedForAsSalesAmountDerecognized", "91000000", "USD", "2026-09-30"],
+        ["mkup:ReceivablesSoldDuringPeriod", "40000000", "USD", "2026-09-30", Q3],
+        ["mkup:ReceivablesSoldDuringPeriod", "120000000", "USD", "2026-09-30", YTD],
+        ["mkup:LossOnReceivablesSold", "2000000", "USD", "2026-09-30", Q3],
+      ]),
+    );
+    expect(numbers(capitalFigures(sold, BALANCE).groups.soldReceivables).map((l) => l.split(": ")[1])).toEqual(["91000000", "40000000"]);
+  });
+
+  it("reads a foreign company under international rules, in its own currency", () => {
+    const day = plainDate("2025-12-31");
+    const all = { from: "2025-01-01" };
+    const foreign = parseSecInstance(
+      instance([
+        ["dei:EntityCommonStockSharesOutstanding", "210000000", "shares", "2025-12-31", { members: ["mkup:ClassAMember"] }],
+        ["dei:EntityCommonStockSharesOutstanding", "900000000", "shares", "2025-12-31", { members: ["mkup:ClassBMember"] }],
+        ["ifrs-full:CashAndCashEquivalents", "350000000", "EUR", "2025-12-31"],
+        ["ifrs-full:LeaseLiabilities", "40000000", "EUR", "2025-12-31"],
+        ["ifrs-full:NoncontrollingInterests", "7000000", "EUR", "2025-12-31"],
+        ["ifrs-full:CashFlowsFromUsedInOperatingActivities", "300000000", "EUR", "2025-12-31", all],
+        ["ifrs-full:CashFlowsFromUsedInOperatingActivities", "250000000", "EUR", "2024-12-31", { from: "2024-01-01" }],
+        // Also shown in dollars for readers' convenience.
+        ["ifrs-full:CashFlowsFromUsedInOperatingActivities", "330000000", "USD", "2025-12-31", all],
+        ["ifrs-full:PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities", "180000000", "EUR", "2025-12-31", all],
+        ["ifrs-full:DividendsPaidToNoncontrollingInterestsClassifiedAsFinancingActivities", "3000000", "EUR", "2025-12-31", all],
+      ]),
+    );
+    expect(coverCount(foreign)!.classes.map((c) => c.shares.toString())).toEqual(["210000000", "900000000"]);
+    const { groups: g } = capitalFigures(foreign, day);
+    expect([g.cash, g.leases, g.otherClaims].map((l) => `${l[0]!.value.toString()} ${l[0]!.unit}`)).toEqual(["350000000 EUR", "40000000 EUR", "7000000 EUR"]);
+    const year = trailingYear(foreign, foreign, day)!;
+    // 300m in, less 180m spent on software and licences.
+    expect([year.unit, year.freeCashFlow!.toString(), year.items.paidToOutsideOwners!.toString()]).toEqual(["EUR", "120000000", "3000000"]);
   });
 
   it("adds up share classes on the cover and draws no conclusion from their average", () => {

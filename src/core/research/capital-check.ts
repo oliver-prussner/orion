@@ -21,7 +21,7 @@ export interface CapitalLine {
   readonly from?: PlainDate;
 }
 
-export const CAPITAL_GROUPS = ["warrants", "options", "unvestedShares", "conversionTerms", "preferredShares", "leftOutOfDilutedCount", "cash", "loans", "loanTerms", "leases", "otherClaims"] as const;
+export const CAPITAL_GROUPS = ["warrants", "options", "unvestedShares", "conversionTerms", "preferredShares", "leftOutOfDilutedCount", "cash", "loans", "loanTerms", "leases", "soldReceivables", "otherClaims"] as const;
 export type CapitalGroup = (typeof CAPITAL_GROUPS)[number];
 
 /** "ClassOfWarrantOrRightOutstanding" as words. */
@@ -53,11 +53,22 @@ const LABELS: readonly (readonly [RegExp, string])[] = [
 const labelOf = (concept: string) => LABELS.find(([tag]) => tag.test(concept))?.[1] ?? tagWords(concept);
 
 const SHARES = "shares";
-const PRICE = "USD/shares";
-const MONEY = "USD";
-const isUnit = (f: SecInstanceFact, ...units: string[]) => f.unit !== null && units.includes(f.unit);
+/** Foreign companies report in their own currency, which every line then names. */
+const PRICE = /^[A-Z]{3}\/shares$/;
+const MONEY = /^[A-Z]{3}$/;
+const isUnit = (f: SecInstanceFact, ...units: (string | RegExp)[]) => f.unit !== null && units.some((u) => (typeof u === "string" ? u === f.unit : u.test(f.unit!)));
 
 const LOAN = /^(LongTermDebt|LongTermDebtCurrent|LongTermDebtNoncurrent|LongTermDebtAndCapitalLeaseObligations\w*|DebtCurrent|DebtNoncurrent|DebtLongtermAndShorttermCombinedAmount|DebtInstrumentCarryingAmount|ShortTermBorrowings|OtherShortTermBorrowings|CommercialPaper|(Convertible|Senior|Secured|Unsecured|Subordinated|JuniorSubordinated|Other)?(LongTerm)?(Notes|Loans|Debt)(Payable)?(Current|Noncurrent)?|ConvertibleLongTermNotesPayable|NotesAndLoansPayable\w*|(LongTerm)?LinesOfCredit(Current|Noncurrent)?|LongTermLineOfCredit|LineOfCredit|(Notes|Loans)Payable(RelatedParties|ToBank)\w*)$/;
+/** The same under international accounting rules, which most foreign companies follow. */
+const IFRS: readonly (readonly [RegExp, CapitalGroup])[] = [
+  [/^(CashAndCashEquivalents|OtherCurrentFinancialAssets)$/, "cash"],
+  [/^(Borrowings|LongtermBorrowings|ShorttermBorrowings|(Current|Noncurrent)PortionOfLongtermBorrowings|CurrentBorrowingsAndCurrentPortionOfNoncurrentBorrowings|(Current|Noncurrent)?BondsIssued|BondsIssued|(Current|Noncurrent)?LoansReceived)$/, "loans"],
+  [/^(LeaseLiabilities|CurrentLeaseLiabilities|NoncurrentLeaseLiabilities)$/, "leases"],
+  [/^NoncontrollingInterests$/, "otherClaims"],
+];
+/** Customers' bills sold to a bank: money already counted in operating cash flow that has to be earned again. */
+const SOLD_RECEIVABLES = /^TransferOfFinancialAssetsAccountedForAsSalesAmountDerecognized$|(receivables?|invoices?)\w*(sold|factored|derecogni[sz]ed)|(sold|factored|derecogni[sz]ed)\w*(receivables?|invoices?)|(factoring|receivables?(purchase|securiti[sz]ation|sales?))\w*(facility|program|agreement|maximum|capacity|outstanding)/i;
+const NOT_SOLD_AMOUNT = /(expense|income|gain|loss|cost|fee|discount|proceeds|charge)/i;
 const FUNDING_CLAIM = /royalt|futurerevenue|revenueinterest|sellersfinanc|contingentconsideration/i;
 
 /** Which group a figure belongs to; null for one that says nothing about shares or debts. */
@@ -70,12 +81,17 @@ export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
     if (/^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage|DebtInstrumentBasisSpreadOnVariableRate1|LineOfCreditFacility(MaximumBorrowingCapacity|RemainingBorrowingCapacity|CurrentBorrowingCapacity))$/.test(c)) return "loanTerms";
   }
   if (/warrant/i.test(c) && isUnit(f, SHARES, PRICE) && (f.from === null || isUnit(f, PRICE))) return "warrants";
+  // Bills sold in a quarter are given for the quarter, bills still out at its end for the day.
+  if (isUnit(f, MONEY) && SOLD_RECEIVABLES.test(c) && !NOT_SOLD_AMOUNT.test(c)) return "soldReceivables";
   if (f.from !== null) return null;
+  if (/^NumberOfOutstandingShareOptions$/.test(c)) return "options";
   if (/^ShareBasedCompensationArrangementByShareBasedPaymentAwardOptions(OutstandingNumber|OutstandingWeightedAverageExercisePrice|ExercisableNumber|ExercisableWeightedAverageExercisePrice)$/.test(c)) return "options";
   if (/EquityInstrumentsOtherThanOptionsNonvestedNumber$/.test(c)) return "unvestedShares";
   if (/^(PreferredStockSharesOutstanding|TemporaryEquitySharesOutstanding|ConvertiblePreferredStockSharesIssuedUponConversion)$/.test(c)) return "preferredShares";
   if (!isUnit(f, MONEY)) return null;
   if (/^(CashAndCashEquivalentsAtCarryingValue|CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents|Restricted(Cash|CashAndCashEquivalents)\w*|(Other)?ShortTermInvestments|MarketableSecurities(Current|Noncurrent)?|(DebtSecurities)?AvailableForSaleSecurities(DebtSecurities)?(Current|Noncurrent)|LongTermInvestments|CashCashEquivalentsAndShortTermInvestments|HeldToMaturitySecurities(Current|Noncurrent))$/.test(c)) return "cash";
+  const ifrs = IFRS.find(([tag]) => tag.test(c));
+  if (ifrs) return ifrs[1];
   if (LOAN.test(c)) return "loans";
   if (/^(Operating|Finance)LeaseLiability(Current|Noncurrent)?$/.test(c)) return "leases";
   if (/^(MinorityInterest|RedeemableNoncontrollingInterestEquityCarryingAmount|TemporaryEquityCarryingAmount\w*|PreferredStockValue\w*|TemporaryEquityLiquidationPreference|PreferredStockLiquidationPreferenceValue)$/.test(c)) return "otherClaims";
@@ -160,7 +176,7 @@ export function coverCount(facts: readonly SecInstanceFact[]): CoverCount | null
 
 /** The average count behind earnings a share, in the newest quarter. */
 export function averageBasicCount(facts: readonly SecInstanceFact[], balanceDay: PlainDate): Decimal | null {
-  const of = facts.filter((f) => /^(WeightedAverageNumberOfSharesOutstandingBasic|WeightedAverageNumberOfShareOutstandingBasicAndDiluted)$/.test(f.concept) && f.to === balanceDay && f.from && f.members.length === 0);
+  const of = facts.filter((f) => /^(WeightedAverageNumberOfSharesOutstandingBasic|WeightedAverageNumberOfShareOutstandingBasicAndDiluted|WeightedAverageShares)$/.test(f.concept) && f.to === balanceDay && f.from && f.members.length === 0);
   return newestPeriod(of)[0]?.value ?? null;
 }
 
@@ -175,19 +191,23 @@ export function sharesBeyondCover(cover: CoverCount | null, average: Decimal | n
 }
 
 export const CASH_FLOW_ITEMS = {
-  operatingCashFlow: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
-  equipment: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
-  software: ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"],
-  sharePay: ["ShareBasedCompensation"],
+  operatingCashFlow: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations", "CashFlowsFromUsedInOperatingActivities"],
+  equipment: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets", "PurchaseOfPropertyPlantAndEquipmentClassifiedAsInvestingActivities"],
+  software: ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware", "PurchaseOfIntangibleAssetsClassifiedAsInvestingActivities"],
+  sharePay: ["ShareBasedCompensation", "AdjustmentsForSharebasedPayments"],
   cashIntoReceivables: ["IncreaseDecreaseInAccountsReceivable", "IncreaseDecreaseInReceivables", "IncreaseDecreaseInAccountsAndOtherReceivables"],
   cashIntoInventories: ["IncreaseDecreaseInInventories"],
   cashFromPayables: ["IncreaseDecreaseInAccountsPayable", "IncreaseDecreaseInAccountsPayableAndAccruedLiabilities", "IncreaseDecreaseInAccountsPayableTrade"],
-  buybacks: ["PaymentsForRepurchaseOfCommonStock"],
-  sharesSold: ["ProceedsFromIssuanceOfCommonStock"],
+  buybacks: ["PaymentsForRepurchaseOfCommonStock", "PaymentsToAcquireOrRedeemEntitysShares"],
+  sharesSold: ["ProceedsFromIssuanceOfCommonStock", "ProceedsFromIssuingShares"],
+  dividends: ["PaymentsOfDividends", "PaymentsOfDividendsCommonStock", "PaymentsOfOrdinaryDividends", "DividendsPaidClassifiedAsFinancingActivities", "DividendsPaidToEquityHoldersOfParentClassifiedAsFinancingActivities"],
+  paidToOutsideOwners: ["PaymentsOfDividendsMinorityInterest", "PaymentsToMinorityShareholders", "DividendsPaidToNoncontrollingInterestsClassifiedAsFinancingActivities"],
+  leasePrincipal: ["FinanceLeasePrincipalPayments", "RepaymentsOfLongTermCapitalLeaseObligations", "PaymentsOfLeaseLiabilitiesClassifiedAsFinancingActivities"],
 } as const;
 export type CashFlowItem = keyof typeof CASH_FLOW_ITEMS;
 
 export interface TrailingYear {
+  readonly unit: string;
   readonly from: PlainDate;
   readonly to: PlainDate;
   readonly items: Readonly<Partial<Record<CashFlowItem, Decimal>>>;
@@ -204,7 +224,12 @@ const isYear = (f: SecInstanceFact) => f.from !== null && daysBetween(f.from, f.
  * the same one when `newest` is it. Null when the pieces do not fit together.
  */
 export function trailingYear(newest: readonly SecInstanceFact[], annual: readonly SecInstanceFact[], balanceDay: PlainDate): TrailingYear | null {
-  const whole = (facts: readonly SecInstanceFact[]) => facts.filter((f) => f.from !== null && f.members.length === 0 && isUnit(f, MONEY));
+  // A foreign company may repeat a few figures in dollars: the currency of its cash flow is the one it reports in.
+  const flows: readonly string[] = CASH_FLOW_ITEMS.operatingCashFlow;
+  const counts = new Map<string, number>();
+  for (const f of annual) if (flows.includes(f.concept) && isUnit(f, MONEY)) counts.set(f.unit!, (counts.get(f.unit!) ?? 0) + 1);
+  const unit = [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "USD";
+  const whole = (facts: readonly SecInstanceFact[]) => facts.filter((f) => f.from !== null && f.members.length === 0 && f.unit === unit);
   const [now, year] = [whole(newest), whole(annual)];
   const items: Partial<Record<CashFlowItem, Decimal>> = {};
   let from: PlainDate | null = null;
@@ -230,7 +255,7 @@ export function trailingYear(newest: readonly SecInstanceFact[], annual: readonl
   }
   if (!from) return null;
   const cash = items.operatingCashFlow;
-  return { from, to: balanceDay, items, freeCashFlow: cash ? cash.minus(items.equipment ?? 0).minus(items.software ?? 0) : null };
+  return { unit, from, to: balanceDay, items, freeCashFlow: cash ? cash.minus(items.equipment ?? 0).minus(items.software ?? 0) : null };
 }
 
 /** 8-K items that can change what a share is worth or how many there are, in plain words. */

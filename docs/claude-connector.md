@@ -50,6 +50,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `list_look_again_prices` | Companies on hold by how near the newest price Orion knows is to their look-again price, nearest first (D-170) | No |
 | `check_share_count_and_debt` | A US company's real share count, debts and cash flow from its newest reports, and what it filed since that changes them; up to 5 companies, or 20 in brief, read from SEC when asked (D-171) | No |
 | `get_company_guidance` | What a US company says it will earn, quoted from the press releases and slides with its last two results; up to 3 companies, read from SEC when asked (D-173) | No |
+| `list_recent_filings` | A US company's newest reports and announcements with the addresses of their press releases and slides, newest first; up to 3 companies, read from SEC's own list when asked (D-176) | No |
 | `get_asx_closes` | The newest dated close of up to 60 ASX companies, from Orion's prices or iShares' daily fund lists, whichever is newer (D-175) | No |
 | `check_rough_value` | Stress tests a rough value: Claude gives figures, formulas and tests, Orion does the sums; saves nothing (D-172) | No |
 | `list_coming_dates` | When companies on hold, or any given ones, report next, soonest first, and which have reported since the look (D-168) | No |

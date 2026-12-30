@@ -48,6 +48,7 @@ const GROUP_WORDS: Readonly<Record<CapitalGroup, string>> = {
   loans: "loans",
   loanTerms: "loan amounts and rates",
   leases: "leases",
+  soldReceivables: "bills sold to a bank",
   otherClaims: "outside owners, preferred or royalty claims",
 };
 
@@ -119,7 +120,7 @@ const FULL_ONLY: ReadonlySet<CapitalGroup> = new Set(["loanTerms", "leftOutOfDil
 /** The same for many companies at once: totals, warrants and what was filed since, a line each. */
 export function capitalSheetBrief(sheet: CapitalSheet) {
   const full = capitalSheetView(sheet);
-  const line = (l: CapitalLine) => `${l.what}${l.of ? ` (${l.of})` : ""}: ${l.value.toString()}`;
+  const line = (l: CapitalLine) => `${l.what}${l.of ? ` (${l.of})` : ""}: ${l.value.toString()}${l.unit && /^[A-Z]{3}(\/|$)/.test(l.unit) && !l.unit.startsWith("USD") ? ` ${l.unit}` : ""}`;
   const lines = CAPITAL_GROUPS.filter((g) => !FULL_ONLY.has(g)).flatMap((g) => {
     const all = sheet.figures.groups[g];
     const totals = all.filter((l) => l.of === null);
@@ -132,7 +133,7 @@ export function capitalSheetBrief(sheet: CapitalSheet) {
     shares: Object.fromEntries(Object.entries(full.shares).filter(([k]) => k !== "averageAboveCoverMeans")),
     ...Object.fromEntries(lines),
     ...(sheet.fromAnnual ? { asOldAsTheAnnualReport: `${sheet.fromAnnual.groups.join(", ")}: ${sheet.fromAnnual.balanceDay}` } : {}),
-    ...(sheet.trailing?.freeCashFlow ? { freeCashFlowLastTwelveMonths: sheet.trailing.freeCashFlow.toString() } : {}),
+    ...(sheet.trailing?.freeCashFlow ? { freeCashFlowLastTwelveMonths: `${sheet.trailing.freeCashFlow.toString()}${sheet.trailing.unit === "USD" ? "" : ` ${sheet.trailing.unit}`}` } : {}),
     ...(full.splitWarning ? { splitWarning: full.splitWarning } : {}),
     filedSince: sheet.later.map((f) => `${f.filedOn} ${f.form}: ${f.about.join(", ")}`),
     notFound: sheet.notFound,
@@ -153,7 +154,7 @@ export function capitalSheetView(sheet: CapitalSheet) {
     atBalanceDay: Object.fromEntries(CAPITAL_GROUPS.filter((g) => sheet.figures.groups[g].length > 0).map((g) => [g, sheet.figures.groups[g].map(lineView)])),
     ...(sheet.fromAnnual ? { fromTheLastAnnualReport: sheet.fromAnnual } : {}),
     ...(sheet.figures.afterBalanceDay.length > 0 ? { reportedAsLaterThanTheBalanceDay: sheet.figures.afterBalanceDay.map((l) => ({ ...lineView(l), on: l.on })) } : {}),
-    ...(trailing ? { lastTwelveMonths: { from: trailing.from, to: trailing.to, unit: "USD", ...Object.fromEntries(Object.entries(trailing.items).map(([k, v]) => [k, v.toString()])), ...(trailing.freeCashFlow ? { freeCashFlow: trailing.freeCashFlow.toString() } : {}) } } : {}),
+    ...(trailing ? { lastTwelveMonths: { from: trailing.from, to: trailing.to, unit: trailing.unit, ...Object.fromEntries(Object.entries(trailing.items).map(([k, v]) => [k, v.toString()])), ...(trailing.freeCashFlow ? { freeCashFlow: trailing.freeCashFlow.toString() } : {}) } } : {}),
     quotesFromTheReport: sheet.quotes,
     ...(sheet.later.some((f) => f.split) ? { splitWarning: "A later filing speaks of a share split or consolidation: check that the price, the share count and every exercise price are from the same side of it." } : {}),
     filedSince: sheet.later.map((f) => ({ form: f.form, filedOn: f.filedOn, about: f.about, url: f.url, ...(f.quotes.length > 0 ? { quotes: f.quotes } : {}), ...(f.read ? {} : { notRead: true }) })),
