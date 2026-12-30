@@ -56,8 +56,8 @@ export function evidenceStatus(
   if (s.conflicting) parts.push(`${s.conflicting} conflicting`);
   parts.push(
     s.sourcesChecked === 0
-      ? `${s.sources} ${s.sources === 1 ? "source" : "sources"} not fetched yet`
-      : `${s.sourcesUnreachable} of ${s.sourcesChecked} fetched ${s.sourcesChecked === 1 ? "source" : "sources"} unreachable`,
+      ? `${s.sources} ${s.sources === 1 ? "source" : "sources"} not opened yet`
+      : `${s.sourcesUnreachable} of ${s.sourcesChecked} opened ${s.sourcesChecked === 1 ? "source" : "sources"} could not be reached`,
   );
   if (s.aged) parts.push(`${s.aged} ${s.aged === 1 ? "claim rests" : "claims rest"} on evidence older than ${windowMonths} months`);
   return { ...s, summary: parts.join(" · ") };

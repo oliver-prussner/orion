@@ -20,11 +20,11 @@ describe("evidenceStatus", () => {
       6,
     );
     expect(s).toMatchObject({ claims: 4, checked: 1, outdated: 1, conflicting: 0, sources: 2, sourcesChecked: 2, sourcesUnreachable: 1, aged: 1 });
-    expect(s.summary).toBe("1 of 4 claims checked · 1 outdated · 1 of 2 fetched sources unreachable · 1 claim rests on evidence older than 6 months");
+    expect(s.summary).toBe("1 of 4 claims checked · 1 outdated · 1 of 2 opened sources could not be reached · 1 claim rests on evidence older than 6 months");
   });
 
   it("says when no source has been fetched yet", () => {
-    expect(evidenceStatus([claim("a", "s1")], new Map(), new Map(), plainDate("2026-12-19"), 6).summary).toBe("0 of 1 claims checked · 1 source not fetched yet");
+    expect(evidenceStatus([claim("a", "s1")], new Map(), new Map(), plainDate("2026-12-19"), 6).summary).toBe("0 of 1 claims checked · 1 source not opened yet");
   });
 });
 

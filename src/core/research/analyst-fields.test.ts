@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AnalystFieldsSchema, upcomingCatalysts } from "./analyst-fields";
+import { AnalystFieldsSchema, metricText, upcomingCatalysts } from "./analyst-fields";
 import { exampleResearchFile } from "./fixtures/example-report";
 import { parseResearchFile } from "./report-file";
 
@@ -43,5 +43,23 @@ describe("research file with analyst fields", () => {
     delete file.analyst;
     const r = parseResearchFile(JSON.stringify(file));
     expect(r.ok && r.warnings.map((w) => w.message).some((m) => m.startsWith("No analyst fields"))).toBe(true);
+  });
+});
+
+describe("metricText", () => {
+  it.each([
+    ["84725", "students", "84,725 students"],
+    ["19830671", "shares", "19,830,671 shares"],
+    ["87.98", "%", "87.98%"],
+    ["-4.3", "%", "\u22124.3%"],
+    ["9", "percent, constant dollars", "9%, constant dollars"],
+    ["2100", "US$m", "US$2,100m"],
+    ["20.8", "US$bn", "US$20.8bn"],
+    ["1.7", "US$ billions a year", "US$1.7bn a year"],
+    ["15.1", "A$ millions", "A$15.1m"],
+    ["0.4", "times", "0.4 times"],
+    ["1234.5678", undefined, "1,234.5678"],
+  ])("writes %s %s as %s", (value, unit, shown) => {
+    expect(metricText(value, unit)).toBe(shown);
   });
 });
