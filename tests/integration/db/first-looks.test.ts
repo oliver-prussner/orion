@@ -4,6 +4,7 @@ import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { ideasRepository } from "@/core/db/repositories/ideas";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { loadWeeklyBriefing } from "@/core/briefing/load";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate } from "@/core/finance";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -119,6 +120,10 @@ describe("first looks (D-155)", () => {
     expect(listed).toMatchObject({ ok: true });
     expect(JSON.stringify((listed as { result: { lookAgainNow: unknown } }).result.lookAgainNow)).toMatch(/OTC:CNTR/);
     expect(JSON.stringify((listed as { result: { lookAgainNow: unknown } }).result.lookAgainNow)).not.toMatch(/TWIN/);
+    const briefing = await loadWeeklyBriefing(db, ALICE, plainDate("2027-01-10"));
+    expect(briefing.lookAgain).toContainEqual({ code: "OTC:CNTR", name: "Counter Example Corp", currency: "USD", close: "6", on: "2027-01-09", below: "6.5" });
+    expect(briefing.headlines.find((h) => h.startsWith("Cheap enough for another look"))).toMatch(/OTC:CNTR/);
+    expect((await loadWeeklyBriefing(db, BOB, plainDate("2027-01-10"))).lookAgain).toEqual([]);
   });
 
   it("lists cheap US companies with more cash than loans, without those looked at (D-157)", async () => {

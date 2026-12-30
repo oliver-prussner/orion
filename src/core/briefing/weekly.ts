@@ -97,6 +97,8 @@ export interface WeeklyBriefing {
   readonly picks?: { readonly cutoff: number; readonly items: readonly PickSummary[]; /** With no picks: the best-scored companies' prices to wait for. */ readonly waitFor?: { readonly looked: number; readonly waiting: readonly WaitFor[] } };
   /** Best companies Claude found that ollie does not follow; their draft scores cannot make them picks until ollie accepts (D-096). Set by the loader. */
   readonly newFinds?: readonly NewFind[];
+  /** Companies Claude passed over whose price has since come down to the one worth another look (D-156, D-161). Set by the loader. */
+  readonly lookAgain?: readonly { readonly code: string; readonly name: string; readonly currency: string; readonly close: string; readonly on: PlainDate; readonly below: string }[];
   /** How past picks did after 3, 6 and 12 months (D-052). Set by the loader. */
   readonly picksTrackRecord?: PicksTrackRecordSummary;
 }
@@ -210,4 +212,11 @@ function newSinceHeadline(items: readonly { code: string; total: number }[]): st
   const more = items.length - 5;
   const named = items.slice(0, 5).map((s) => `${s.code} (${s.total})`);
   return `New since you last looked: ${named.join(", ")}${more > 0 ? ` and ${more} more ${more === 1 ? "company" : "companies"}` : ""}.`;
+}
+
+/** Null when none came down. Names the first five. */
+export function lookAgainHeadline(items: readonly { code: string }[]): string | null {
+  if (items.length === 0) return null;
+  const more = items.length - 5;
+  return `Cheap enough for another look: ${items.slice(0, 5).map((i) => i.code).join(", ")}${more > 0 ? ` and ${more} more` : ""}. Claude passed over ${items.length === 1 ? "it" : "them"} at a higher price.`;
 }
