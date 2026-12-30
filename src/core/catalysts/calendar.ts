@@ -167,6 +167,12 @@ const US_RULES: readonly Rule[] = [
 const US_EARNINGS: readonly Rule[] = US_RULES.map((r) => ({ ...r, kind: "earnings", label: "Results" }));
 /** An 8-K this soon after a period's end is an early hint or about the period before, not its results. */
 const TOO_SOON_DAYS = 8;
+/**
+ * Unless the report itself followed within this many days: a company with
+ * 12-week quarters, such as Costco, closes its books weeks before the month's
+ * end its quarter is counted to, and announces days after that.
+ */
+const REPORT_FOLLOWS_DAYS = 7;
 /** 52 weeks: companies keep the weekday, not the date. */
 const YEAR_OF_WEEKS_DAYS = 364;
 
@@ -193,7 +199,13 @@ export function expectedCompanyDates(c: CompanyInput, from: PlainDate, to: Plain
       if (c.past.some(window(p))) continue;
       // The report usually comes with the results or days later: one date to watch, not two.
       if (announced.has(p)) continue;
-      const lastYear = c.past.filter(window(addYears(p, -1))).sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+      const first = (reports: readonly PastReport[]) => [...reports].sort((a, b) => (a.date < b.date ? -1 : 1))[0];
+      let lastYear = first(c.past.filter(window(addYears(p, -1))));
+      if (!lastYear && rule.kind === "earnings") {
+        const end = addYears(p, -1);
+        const report = first(c.past.filter((r) => (r.kind === "annual_filing" || r.kind === "quarterly_filing") && r.date > end && r.date <= addDays(rule.deadline(end), LATE_SLACK_DAYS)));
+        lastYear = report && first(c.past.filter((r) => r.kind === "earnings" && r.date <= report.date && r.date >= addDays(report.date, -REPORT_FOLLOWS_DAYS)));
+      }
       let date = deadline;
       let basis = `Latest date allowed (${rule.why})`;
       if (lastYear) {

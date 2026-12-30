@@ -87,6 +87,15 @@ describe("expectedCompanyDates", () => {
     expect(expectedCompanyDates(us, d("2027-02-01"), d("2027-03-31")).map((e) => [e.kind, e.eventDate])).toEqual([["annual_filing", "2027-02-09"]]);
   });
 
+  it("expects early results of a company whose quarter closes weeks before the month's end", () => {
+    // A 12-week quarter: results on 5 March for a quarter counted to 28 February, the 10-Q six days later.
+    const c = { securityId: "s", ticker: "EARLY", market: "US" as const, yearEnd: { month: 8, day: 31, assumed: false }, quarterlyReporter: false, pillars: [] };
+    const past = [{ kind: "earnings" as const, date: d("2026-03-05") }, { kind: "quarterly_filing" as const, date: d("2026-03-11") }];
+    expect(expectedCompanyDates({ ...c, past }, d("2026-12-30"), d("2027-03-31")).map((e) => [e.kind, e.eventDate])).toContainEqual(["results", "2027-03-04"]);
+    // A hint long before the report is still not the results.
+    expect(expectedCompanyDates({ ...c, past: [past[0]!, { kind: "quarterly_filing", date: d("2026-04-08") }] }, d("2026-12-30"), d("2027-04-20")).filter((e) => e.kind === "results")).toEqual([]);
+  });
+
   it("gives nothing for other markets", () => {
     expect(expectedCompanyDates(asx({ market: "other" }), d("2027-01-01"), d("2027-12-31"))).toEqual([]);
   });
