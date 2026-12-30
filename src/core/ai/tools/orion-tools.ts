@@ -1,4 +1,4 @@
-import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
+import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, ownListing, LISTING_EXCHANGES, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { loadLookDates } from "@/core/catalysts/look-dates";
 import { companyHref } from "@/lib/company-links";
@@ -109,7 +109,7 @@ const today = (ctx: ToolContext) => dateInTimeZone(ctx.now, "Australia/Sydney");
 
 /** Finds one active listing from "CODE" or "EXCHANGE:CODE". */
 export async function resolveSecurity(ctx: ToolContext, ref: string): Promise<SecurityRow & { exchangeCode: string }> {
-  const [first, second] = ref.toUpperCase().split(":");
+  const [first, second] = ownListing(ref).split(":");
   const exchange = second === undefined ? "ASX" : first!;
   const ticker = (second ?? first ?? "").trim();
   if (!Object.hasOwn(LISTING_EXCHANGES, exchange)) throw new ToolInputError(`Unknown exchange "${exchange}". Use one of ${LISTING_EXCHANGE_CODES.join(", ")}.`);
@@ -2036,7 +2036,7 @@ const suggestCompany = defineTool({
   },
 });
 
-const Listing = z.string().trim().toUpperCase().regex(new RegExp(`^(${LISTING_EXCHANGE_CODES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${LISTING_EXCHANGE_CODES.join(", ")}.`);
+const Listing = z.string().overwrite(ownListing).regex(new RegExp(`^(${LISTING_EXCHANGE_CODES.join("|")}):[A-Z0-9][A-Z0-9.-]{0,11}$`), `Give the exchange too: "ASX:WA1", "NASDAQ:MSFT" or "LSE:JZCP". Exchanges: ${LISTING_EXCHANGE_CODES.join(", ")}.`);
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,6})?$/, "A plain amount a share, such as 12.40.");
 const MAX_LOOKS = 40;
 

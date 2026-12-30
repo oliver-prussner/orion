@@ -82,6 +82,14 @@ describe("a full case on an exchange Orion does not follow", () => {
     }
   });
 
+  it("takes the names data sites use for these exchanges", async () => {
+    const look = { name: "Made-up Aim plc", lookedOn: "2026-12-01", price: "1.20", priceDate: "2026-12-01", verdict: "on_hold", reason: "Made-up reason for the test." };
+    expect(await call("save_first_looks", { looks: [{ ...look, security: "aim:MUAIM" }, { ...look, security: "ETR:MUE" }] })).toMatchObject({ ok: true });
+    expect(await call("list_first_looks", { securities: ["AIM:MUAIM", "XETRA:MUE"] })).toMatchObject({ result: { neverLookedAt: [], looks: [{ currency: expect.any(String) }, {}] } });
+    expect(await call("get_valuations", { security: "LON:MUAIM" })).toMatchObject({ ok: true });
+    expect(await call("save_first_looks", { looks: [{ ...look, security: "MOON:MU" }] })).toMatchObject({ ok: false });
+  });
+
   it("tells the writer about pence and prices only where it matters", async () => {
     const text = async (tool: string, exchange: string) => ((await call(tool, { exchange, code: "MUP", name: "Made-up" })) as { result: { instructions: string } }).result.instructions;
     for (const tool of ["get_research_instructions", "get_bear_case_instructions"]) {

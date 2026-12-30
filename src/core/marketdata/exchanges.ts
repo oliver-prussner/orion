@@ -26,6 +26,17 @@ export type ListingExchange = keyof typeof LISTING_EXCHANGES;
 
 export const LISTING_EXCHANGE_CODES = Object.keys(LISTING_EXCHANGES) as [ListingExchange, ...ListingExchange[]];
 
+/** Other names writers use for these exchanges, from data sites and brokers. AIM is London's market for smaller companies. */
+const EXCHANGE_ALIASES: Readonly<Record<string, ListingExchange>> = { AIM: "LSE", LON: "LSE", ETR: "XETRA", EPA: "EURONEXT", AMS: "EURONEXT", EBR: "EURONEXT", ELI: "EURONEXT", NZE: "NZX", HKG: "HKEX", TYO: "TSE", CVE: "TSXV" };
+
+/** "AIM:WJG" as Orion writes it, "LSE:WJG"; anything else comes back in capitals. */
+export function ownListing(security: string): string {
+  const text = security.trim().toUpperCase();
+  const at = text.indexOf(":");
+  const exchange = text.slice(0, Math.max(at, 0));
+  return Object.hasOwn(EXCHANGE_ALIASES, exchange) ? `${EXCHANGE_ALIASES[exchange]}${text.slice(at)}` : text;
+}
+
 export const FOLLOWED_EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
 
 /** Whether Orion collects prices for this exchange by itself. */
