@@ -354,7 +354,7 @@ async function main(): Promise<void> {
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const userAgent = process.env.SEC_USER_AGENT ?? "";
       const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
-      for (const ticker of ["KO", "NFLX", "WMT", "PFE", "GM", "UPS", "T", "HLT", "KHC", "ADBE", "CMCSA", "BA"]) {
+      for (const ticker of ["KO", "NFLX", "WMT", "PFE", "GM", "UPS", "T", "HLT", "KHC", "ADBE", "CMCSA", "BA", "SPOT", "ASML", "NVO", "SAP", "TSM"]) {
         const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
         const started = Date.now();
         const [answer] = await loadGuidance([{ cik, ticker, exchange: "NYSE" }], [`NYSE:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });

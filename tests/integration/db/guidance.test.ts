@@ -65,13 +65,13 @@ describe("get_company_guidance", () => {
   let client: PGlite;
   let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
   const call = (input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === "get_company_guidance")!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, input);
-  const filings: [form: string, filed: string, items: string][] = [
+  let filings: [form: string, filed: string, items: string][] = [
     ["8-K", "2026-12-10", "7.01,9.01"],
     ["8-K", "2026-11-05", "2.02,9.01"],
     ["10-Q", "2026-11-04", ""],
     ["8-K", "2026-08-05", "2.02,9.01"],
   ];
-  const list = { cik: "11", filings: { recent: { accessionNumber: filings.map((_, i) => `0000000011-26-00000${i}`), form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[1]), primaryDocument: filings.map((_, i) => `d${i}.htm`), items: filings.map((f) => f[2]), primaryDocDescription: filings.map(() => "") } } };
+  const listOf = () => ({ cik: "11", filings: { recent: { accessionNumber: filings.map((_, i) => `0000000011-26-00000${i}`), form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[1]), primaryDocument: filings.map((_, i) => `d${i}.htm`), items: filings.map((f) => f[2]), primaryDocDescription: filings.map(() => "") } } });
   const pages: Record<string, string> = {
     "0000000011-26-000000-index.htm": index([["early.htm", "EX-99.1"]]),
     "0000000011-26-000001-index.htm": index([["q3.htm", "EX-99.1"], ["pictures.htm", "EX-99.2"]]),
@@ -90,7 +90,7 @@ describe("get_company_guidance", () => {
   beforeEach(() => {
     vi.stubEnv("SEC_USER_AGENT", "Test test@example.com");
     vi.stubGlobal("fetch", async (url: string) => {
-      if (url.includes("/submissions/")) return new Response(JSON.stringify(list));
+      if (url.includes("/submissions/")) return new Response(JSON.stringify(listOf()));
       const found = pages[url.slice(url.lastIndexOf("/") + 1)];
       return found ? new Response(found) : new Response("", { status: 404 });
     });
@@ -124,5 +124,40 @@ describe("get_company_guidance", () => {
     });
     // The early guide for 2027 is a word on next year.
     expect(r.result.companies[0]!.notFound).toEqual(["a table from profit or operating cash to free cash flow", "one-off costs"]);
+  });
+
+  it("finds a foreign company's results among its other notices by their first words", async () => {
+    filings = [
+      ["6-K", "2026-12-20", ""],
+      ["6-K", "2026-11-05", ""],
+      ["6-K", "2026-11-05", ""],
+      ["6-K", "2026-10-20", ""],
+      ["6-K", "2026-08-05", ""],
+    ];
+    const form = p("Form 20-F ☒ Form 40-F ☐");
+    Object.assign(pages, {
+      "0000000011-26-000000-index.htm": index([]),
+      "0000000011-26-000001-index.htm": index([["q3.htm", "EX-99.1"]]),
+      "0000000011-26-000002-index.htm": index([["update.htm", "EX-99.1"]]),
+      "0000000011-26-000003-index.htm": index([]),
+      "0000000011-26-000004-index.htm": index([]),
+      "d0.htm": page(form, p("Made Up N.V. – share repurchase programme, third quarter")),
+      "q3.htm": page(p("Interim condensed consolidated financial statements"), p("Sales by segment")),
+      "update.htm": page(p("Q3 2026 Update"), p("2026 Outlook"), table(["Sales", "€400 to €410 million"])),
+      "d3.htm": page(form, p("Made Up N.V. to announce third quarter results on 5 November")),
+      "d4.htm": page(form, p("Made Up N.V. reports second quarter results"), p("2026 Outlook"), table(["Sales", "€390 to €400 million"])),
+    });
+    const r = await call({ securities: ["NASDAQ:MKUP"] });
+    expect(r).toMatchObject({
+      result: {
+        companies: [
+          {
+            newest: { filedOn: "2026-11-05", documents: [{ type: "EX-99.1" }, { guide: ["2026 Outlook", "Sales | €400 to €410 million"] }] },
+            before: { filedOn: "2026-08-05", documents: [{ type: "6-K", guide: ["2026 Outlook", "Sales | €390 to €400 million"] }] },
+            since: [],
+          },
+        ],
+      },
+    });
   });
 });

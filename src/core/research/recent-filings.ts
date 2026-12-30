@@ -56,6 +56,12 @@ export interface RecentFilings {
   readonly leftOut?: number;
 }
 
+/** A 6-K carries no label, so its first words must name the period it reports on. */
+const PERIOD_RESULTS = /\b(q[1-4]|[1-3]q|h[12]|(first|second|third|fourth)[- ]quarter|(first|second)[- ]half|half[- ]year(ly)?|interim (report|results|financial|condensed|consolidated)|(three|six|nine|twelve)[- ]months?|full[- ]year)\b/i;
+const NOT_RESULTS = /\b(repurchase|buy-?back|to (announce|report|release|host|hold)|will (announce|report|release|host|hold)|date (of|for)|conference call details|annual general meeting|dividend)\b/i;
+/** True when the first words of a foreign company's 6-K are those of its results. */
+export const looksLikeResults = (words: string): boolean => PERIOD_RESULTS.test(words) && !NOT_RESULTS.test(words.slice(0, 140));
+
 /** SEC's own label ("EX-99.1 2 release.htm") and the labels companies put on top. */
 const LABEL = /^((ex-?|exhibit\s*)?\(?99(\.\d+)?\)?|for immediate release:?|(news|press) release|document|(ex-99\S*|6-k(\/a)?)( \d+)? \S+\.html?)$/i;
 /** The last lines of the form printed on top of every 6-K. */
@@ -90,7 +96,8 @@ export function loadRecentFilings(companies: SecCompanies, securities: readonly 
   });
 }
 
-async function announcement(filing: SecFiling, open: boolean, { sec, optional }: SecReading): Promise<RecentFiling> {
+/** One announcement with its attachments; `open` false only lists it. */
+export async function announcement(filing: SecFiling, open: boolean, { sec, optional }: SecReading): Promise<RecentFiling> {
   const about = filing.items.filter((i) => i !== ATTACHED).map((i) => ITEMS[i] ?? `item ${i}`);
   const base = { form: filing.form, filedOn: filing.filingDate, ...(about.length > 0 ? { about } : {}), url: filing.url };
   if (!open) return { ...base, notOpened: true };

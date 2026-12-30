@@ -2,6 +2,7 @@ import { addDays, type PlainDate } from "@/core/finance";
 import { fetchSecDocument, fetchSecFilings, type SecFiling } from "@/core/marketdata";
 import { htmlText } from "@/core/sources/html-text";
 import { filingExhibits, guidanceLines, type GuidanceLines } from "./guidance";
+import { announcement, looksLikeResults } from "./recent-filings";
 import { readEachUsCompany, type SecCompanies, type SecProblem, type SecReading, type SecReadingOptions } from "./sec-reading";
 
 /** Reads a US company's last two results announcements, and later presentations, for `guidance` (D-173). Nothing is stored. */
@@ -9,7 +10,11 @@ import { readEachUsCompany, type SecCompanies, type SecProblem, type SecReading,
 /** Two results announcements and room for a late one. */
 const PAST_DAYS = 230;
 const EXHIBITS_READ = 4;
+/** A foreign company's announcements opened to find its last two results; one that buys back shares files every week. */
+const FOREIGN_OPENED = 30;
 const LATER_READ = 3;
+/** A results release and the accounts are often two filings of one day. */
+const SAME_DAY_READ = 3;
 /** Less text than this is a set of pictures. */
 const LEAST_TEXT = 400;
 
@@ -34,35 +39,61 @@ const ALL = Object.keys(PARTS) as Part[];
 
 export function loadGuidance(companies: SecCompanies, securities: readonly string[], today: PlainDate, options: SecReadingOptions): Promise<(CompanyGuidance | SecProblem)[]> {
   return readEachUsCompany(companies, securities, options, async (security, cik, reading): Promise<CompanyGuidance | SecProblem> => {
-    const filings = (await reading.paced(() => fetchSecFilings(reading.sec, cik, addDays(today, -PAST_DAYS)))).data.filter((f) => f.form === "8-K");
+    const all = (await reading.paced(() => fetchSecFilings(reading.sec, cik, addDays(today, -PAST_DAYS)))).data;
+    const filings = all.filter((f) => f.form === "8-K");
     const results = filings.filter((f) => f.items.includes("2.02"));
     const [newest, before] = results;
-    if (!newest) return { security, problem: "No results announcement at SEC in the last seven months. Foreign companies announce theirs on form 6-K, which this does not read." };
+    if (!newest) return foreignGuidance(security, all.filter((f) => f.form === "6-K"), reading);
     const later = filings.filter((f) => f.filingDate > newest.filingDate && f.items.some((i) => i === "7.01" || i === "8.01")).slice(0, LATER_READ);
 
     const now = await readSource(newest, ALL, reading);
     const old = before ? await readSource(before, ["guide"], reading) : null;
     const since: GuidanceSource[] = [];
     for (const f of later) since.push(await readSource(f, ["guide", "nextYear"], reading));
-    const yearsOf = (s: GuidanceSource) => s.documents.flatMap((d) => d.guideYear ?? []);
-    // An early guide for next year, given after the results, is a word on next year too.
-    const early = since.some((s) => yearsOf(s).some((y) => y > Math.max(...yearsOf(now)) && yearsOf(now).length > 0));
-    const found = (part: Part) => (part === "nextYear" && early) || [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
-    return {
-      security,
-      newest: now,
-      before: old,
-      since: since.filter((s) => s.documents.length > 0),
-      notFound: [...ALL.filter((p) => !found(p)).map((p) => PARTS[p]), ...(old?.documents.some((d) => d.guide?.length) ? [] : ["the guide before this one"])],
-    };
+    return assemble(security, now, old, since);
   });
+}
+
+/** A foreign company's results, found by their first words; everything it filed on those days is read. */
+async function foreignGuidance(security: string, filings: readonly SecFiling[], reading: SecReading): Promise<CompanyGuidance | SecProblem> {
+  const days: PlainDate[] = [];
+  for (const f of filings.slice(0, FOREIGN_OPENED)) {
+    if (days.length === 2) break;
+    if (days.includes(f.filingDate)) continue;
+    const { opensWith, attachments } = await announcement(f, true, reading);
+    if (looksLikeResults(opensWith ?? attachments?.[0]?.opensWith ?? "")) days.push(f.filingDate);
+  }
+  const [newest, before] = days;
+  if (!newest) return { security, problem: "No results announcement found at SEC in the last seven months. For a foreign company look through list_recent_filings, or its own website." };
+  const readDay = async (day: PlainDate, parts: readonly Part[]): Promise<GuidanceSource> => {
+    const documents: GuidanceSource["documents"][number][] = [];
+    for (const f of filings.filter((x) => x.filingDate === day).slice(0, SAME_DAY_READ)) documents.push(...(await readSource(f, parts, reading)).documents);
+    return { filedOn: day, documents };
+  };
+  return assemble(security, await readDay(newest, ALL), before ? await readDay(before, ["guide"]) : null, []);
+}
+
+function assemble(security: string, now: GuidanceSource, old: GuidanceSource | null, since: readonly GuidanceSource[]): CompanyGuidance {
+  const yearsOf = (s: GuidanceSource) => s.documents.flatMap((d) => d.guideYear ?? []);
+  // An early guide for next year, given after the results, is a word on next year too.
+  const early = since.some((s) => yearsOf(s).some((y) => y > Math.max(...yearsOf(now)) && yearsOf(now).length > 0));
+  const found = (part: Part) => (part === "nextYear" && early) || [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
+  return {
+    security,
+    newest: now,
+    before: old,
+    since: since.filter((s) => s.documents.length > 0),
+    notFound: [...ALL.filter((p) => !found(p)).map((p) => PARTS[p]), ...(old?.documents.some((d) => d.guide?.length) ? [] : ["the guide before this one"])],
+  };
 }
 
 async function readSource(filing: SecFiling, parts: readonly Part[], { sec, optional }: SecReading): Promise<GuidanceSource> {
   const index = `${filing.url.slice(0, filing.url.lastIndexOf("/") + 1)}${filing.accessionNumber}-index.htm`;
   const page = await optional(() => fetchSecDocument(sec, index));
   const documents: GuidanceSource["documents"][number][] = [];
-  for (const exhibit of page === null ? [] : filingExhibits(page, index).slice(0, EXHIBITS_READ)) {
+  const exhibits = page === null ? [] : filingExhibits(page, index).slice(0, EXHIBITS_READ);
+  // A 6-K can hold its news itself.
+  for (const exhibit of exhibits.length === 0 && filing.form === "6-K" ? [{ type: "6-K", url: filing.url }] : exhibits) {
     const html = /\.html?$/i.test(exhibit.url) ? await optional(() => fetchSecDocument(sec, exhibit.url)) : null;
     const lines = html === null ? [] : htmlText(html, exhibit.url).lines;
     if (lines.reduce((n, l) => n + l.length, 0) < LEAST_TEXT) {
