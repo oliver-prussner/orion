@@ -445,4 +445,7 @@ async function main(): Promise<void> {
   if (failed === results.length && part !== "probe") process.exit(1);
 }
 
-await main();
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});
