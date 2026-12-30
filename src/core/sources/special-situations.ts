@@ -50,7 +50,7 @@ export const FILED_SITUATIONS = {
     notItems: ["5.01"],
   },
   unit_closed: { what: "A plan to close or shrink part of the business (8-K item 2.05)", searches: [{ words: '"Item 2.05"', forms: ["8-K"] }], items: ["2.05"] },
-  rights_issue: { what: "Shares offered to existing holders", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }, { words: '"rights offering" "basic subscription"', forms: ["424B1", "424B2", "424B3", "424B4", "424B5"] }], noticeOnly: true, notFunds: true },
+  rights_issue: { what: "Shares offered to existing holders (this one misses many)", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }, { words: '"rights offering" "basic subscription"', forms: ["424B1", "424B2", "424B3", "424B4", "424B5"] }], noticeOnly: true, notFunds: true },
   buyback_offer: { what: "A company offering to buy its own shares at a set price (Schedule TO)", searches: [{ forms: ["SC TO-I"] }], firstOnly: true, notFunds: true },
 } as const satisfies Record<string, Rule>;
 
