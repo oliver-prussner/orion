@@ -28,9 +28,18 @@ export const FOLLOWED_EXCHANGES = ["ASX", "NASDAQ", "NYSE"] as const;
 /** Whether Orion collects prices for this exchange by itself. */
 export const isFollowedExchange = (exchange: string): boolean => (FOLLOWED_EXCHANGES as readonly string[]).includes(exchange);
 
+/** Followed exchanges plus those whose daily closes EODHD's free plan has as well (D-167); the rest have no source yet. */
+export const PRICED_EXCHANGES = [...FOLLOWED_EXCHANGES, "LSE", "TSX", "XETRA"] as const;
+
+/** Exchanges Orion reads prices for without following their companies' news or accounts. */
+export const PRICED_ABROAD: readonly string[] = PRICED_EXCHANGES.filter((e) => !isFollowedExchange(e));
+
 /** What a writer must know about a company on an exchange Orion does not follow; empty for the others. */
 export function listingNote(exchange: ListingExchange): string {
   if (isFollowedExchange(exchange)) return "";
   const pence = exchange === "LSE" ? " London shares are quoted in pence: give every price and value a share in pounds, so 250p is 2.50." : "";
-  return `Orion collects no prices, accounts or announcements for ${exchange} companies. Look up the share price yourself and give its date and source, and read the accounts in the company's own reports.${pence}`;
+  const collects = PRICED_ABROAD.includes(exchange)
+    ? `Orion collects no accounts or announcements for ${exchange} companies, and reads their price only once a valuation or first look has given one to check it against.`
+    : `Orion collects no prices, accounts or announcements for ${exchange} companies.`;
+  return `${collects} Look up the share price yourself and give its date and source, and read the accounts in the company's own reports.${pence}`;
 }

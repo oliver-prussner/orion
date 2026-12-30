@@ -1,3 +1,4 @@
+import { PRICED_EXCHANGES } from "@/core/marketdata/exchanges";
 import { exactPriceText, priceText, rebaseYearlyReturn, toDecimal, worthToHolder, type Decimal, type PlainDate, type SubFactorInput } from "@/core/finance";
 import { adjustedReturn, METHOD_LABELS, type ReturnAdjustment, type ValuationMethod } from "@/core/predictions/track-record";
 import type { PriceOutput } from "@/core/valuation/inputs";
@@ -87,7 +88,7 @@ export interface OpportunityFacts {
 }
 
 /** True for a new company and for one on an exchange without a price feed (D-166). */
-const NO_CLOSES = "No stored price yet. Orion collects prices for ASX, NASDAQ and NYSE only.";
+const NO_CLOSES = `No stored price yet. Orion collects prices for ${PRICED_EXCHANGES.join(", ")} only.`;
 
 const pct = (d: Decimal, places = 1) => `${d.times(100).toFixed(places)}%`;
 const money = (d: Decimal, currency: string) => (d.abs().lessThan(1) ? exactPriceText(d, currency) : priceText(d, currency));

@@ -45,7 +45,7 @@ describe("a full case on an exchange Orion does not follow", () => {
   });
 
   it("does not wait for a price that never comes", async () => {
-    expect(await call("suggest_company", { security: "LSE:MUP", why: "Made-up reason that is long enough.", foundIn: "Made-up list" })).toMatchObject({ ok: true, result: { price: expect.stringContaining("Orion collects no prices") } });
+    expect(await call("suggest_company", { security: "LSE:MUP", why: "Made-up reason that is long enough.", foundIn: "Made-up list" })).toMatchObject({ ok: true, result: { price: expect.stringContaining("reads their price only once") } });
     const list = (await call("list_new_companies", {})) as { result: { companies: { security: string; next: { step: string } }[] } };
     expect(list.result.companies.find((c) => c.security === "LSE:MUP")!.next.step).toBe("quality_score");
   });
@@ -86,8 +86,9 @@ describe("a full case on an exchange Orion does not follow", () => {
     const text = async (tool: string, exchange: string) => ((await call(tool, { exchange, code: "MUP", name: "Made-up" })) as { result: { instructions: string } }).result.instructions;
     for (const tool of ["get_research_instructions", "get_bear_case_instructions"]) {
       expect(await text(tool, "LSE")).toContain("in pounds, so 250p is 2.50");
-      expect(await text(tool, "TSX")).toContain("Orion collects no prices");
-      expect(await text(tool, "ASX")).not.toContain("Orion collects no prices");
+      expect(await text(tool, "TSX")).toContain("Orion collects no accounts or announcements");
+      expect(await text(tool, "NZX")).toContain("Orion collects no prices");
+      expect(await text(tool, "ASX")).not.toContain("Orion collects no");
     }
   });
 });

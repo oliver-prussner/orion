@@ -21,7 +21,10 @@ export const EODHD_PROVIDER_ID = "eodhd";
 const BASE_URL = "https://eodhd.com/api";
 
 /** Trading currency by EODHD exchange suffix. Only exchanges Orion uses are listed. */
-const EXCHANGE_CURRENCY: Record<string, CurrencyCode> = { AU: currency("AUD"), US: currency("USD") };
+const EXCHANGE_CURRENCY: Record<string, CurrencyCode> = { AU: currency("AUD"), US: currency("USD"), LSE: currency("GBP"), TO: currency("CAD"), XETRA: currency("EUR") };
+
+/** London shares that trade in pounds are quoted in pence; those that trade in dollars or euros are not (checked on BP, 30 Dec 2026). */
+const PENCE_SUFFIX = "LSE";
 
 export function eodhdCurrency(symbol: string): CurrencyCode {
   const suffix = /^[A-Z0-9.-]+\.([A-Z]+)$/.exec(symbol)?.[1];
@@ -77,16 +80,19 @@ function inRange(date: PlainDate, range: DateRange): boolean {
   return !isBefore(date, range.from) && !isAfter(date, range.to);
 }
 
-export function parseEodhdPrices(raw: Pick<RawResponse, "body">, symbol: string, range: DateRange): PriceBar[] {
-  const tradingCurrency = eodhdCurrency(symbol);
+export function parseEodhdPrices(raw: Pick<RawResponse, "body">, symbol: string, range: DateRange, traded?: CurrencyCode): PriceBar[] {
+  const usual = eodhdCurrency(symbol);
+  const tradingCurrency = traded ?? usual;
+  const inPence = symbol.endsWith(`.${PENCE_SUFFIX}`) && tradingCurrency === usual;
+  const amount = <T extends Decimal | null>(value: T): T => (inPence && value ? (value.dividedBy(100) as T) : value);
   const bars = parseRows(EodRow, raw, "prices")
     .map((r): PriceBar => ({
       date: plainDate(r.date),
-      open: optionalDecimal(r.open),
-      high: optionalDecimal(r.high),
-      low: optionalDecimal(r.low),
-      close: toDecimal(r.close),
-      adjustedClose: optionalDecimal(r.adjusted_close),
+      open: amount(optionalDecimal(r.open)),
+      high: amount(optionalDecimal(r.high)),
+      low: amount(optionalDecimal(r.low)),
+      close: amount(toDecimal(r.close)),
+      adjustedClose: amount(optionalDecimal(r.adjusted_close)),
       volume: optionalDecimal(r.volume),
       currency: tradingCurrency,
     }))
@@ -204,7 +210,7 @@ export class EodhdProvider implements PriceProvider, CorporateActionsProvider {
   getDailyPrices(symbol: ProviderSymbol, range: DateRange): Promise<ProviderResult<PriceBar[]>> {
     const s = this.symbolOf(symbol);
     if (compareDates(range.from, range.to) > 0) throw new RangeError("range starts after it ends");
-    return this.call(`eod/${s}`, { from: range.from, to: range.to, period: "d" }, (raw) => parseEodhdPrices(raw, s, range));
+    return this.call(`eod/${s}`, { from: range.from, to: range.to, period: "d" }, (raw) => parseEodhdPrices(raw, s, range, symbol.currency));
   }
 
   async getCorporateActions(symbol: ProviderSymbol, range: DateRange): Promise<ProviderResult<CorporateAction[]>> {

@@ -11,7 +11,8 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
  * The newest close Orion holds for companies looked at (D-156), by listing: the
  * stored price of a followed company, else SEC's late one for a US company.
  * An ASX company nobody follows is read when the morning prices leave calls
- * over (D-161). On other exchanges Orion reads none.
+ * over (D-161), and one in London, Toronto or on Xetra about once a week
+ * (D-167). On other exchanges Orion reads none.
  */
 export async function laterCloses(db: Database, looks: readonly FirstLook[]): Promise<Map<string, LaterClose>> {
   const out = new Map<string, LaterClose>();
@@ -28,10 +29,11 @@ export async function laterCloses(db: Database, looks: readonly FirstLook[]): Pr
   for (const exchange of new Set(looks.map((l) => l.exchangeCode))) {
     for (const [ticker, s] of await securityMasterRepository(db).findActive(exchange, [...new Set(looks.filter((l) => l.exchangeCode === exchange).map((l) => l.ticker))])) ids.set(`${exchange}:${ticker}`, s.id);
   }
+  const here = new Map(looks.map((l) => [listingKey(l), l.currency]));
   const stored = await pricesRepository(db).latestCloses([...ids.values()]);
   for (const [key, id] of ids) {
     const s = stored.get(id);
-    if (s && (out.get(key)?.on ?? "") <= s.date) out.set(key, { close: s.close, on: s.date });
+    if (s && here.get(key) === s.currency && (out.get(key)?.on ?? "") <= s.date) out.set(key, { close: s.close, on: s.date });
   }
   return out;
 }

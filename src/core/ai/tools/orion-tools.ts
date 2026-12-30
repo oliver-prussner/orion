@@ -1,4 +1,4 @@
-import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES, type ListingExchange, listingNote } from "@/core/marketdata/exchanges";
+import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
@@ -1182,7 +1182,7 @@ const listResearchToRefresh = defineTool({
   name: "list_research_to_refresh",
   title: "Research that needs redoing",
   description:
-    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more, or whose valuation is over 30 days old on an exchange Orion collects no prices for (trigger no_feed: look up the price and any results yourself). Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more, or whose valuation is over 30 days old on an exchange whose news Orion does not follow (trigger no_feed: look up the price and any results yourself). Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -2004,7 +2004,7 @@ const suggestCompany = defineTool({
   name: "suggest_company",
   title: "Add a company worth researching",
   description:
-    "Puts a company you found on Orion's list of companies to research (list_new_companies), so Orion fetches its accounts and price before anyone writes about it. Call it before researching a company that Orion holds nothing on. A US company's accounts come from SEC, usually within the hour, and are then in get_company_figures; its price comes with the next morning's prices. An ASX company's accounts have no free feed: copy them with get_statements_instructions. A company on another exchange (LSE, TSX and so on) has no price feed either, and is added by saving its research. `why` says in one to three plain sentences what could make it worth far more and what you read; `foundIn` names where. It is a company to look at, never a reason to buy, and it stays on record, so add only ones you mean to research. Refused for a company ollie has marked not for them.",
+    "Puts a company you found on Orion's list of companies to research (list_new_companies), so Orion fetches its accounts and price before anyone writes about it. Call it before researching a company that Orion holds nothing on. A US company's accounts come from SEC, usually within the hour, and are then in get_company_figures; its price comes with the next morning's prices. An ASX company's accounts have no free feed: copy them with get_statements_instructions. A company on another exchange (LSE, TSX and so on) is not followed either, and is added by saving its research. `why` says in one to three plain sentences what could make it worth far more and what you read; `foundIn` names where. It is a company to look at, never a reason to buy, and it stays on record, so add only ones you mean to research. Refused for a company ollie has marked not for them.",
   input: z.object({ security: SecurityRef, why: z.string().trim().min(20).max(800), foundIn: z.string().trim().min(3).max(200) }),
   readOnly: false,
   async run(ctx, { security, why, foundIn }) {
@@ -2062,7 +2062,7 @@ const saveFirstLooks = defineTool({
   name: "save_first_looks",
   title: "Record companies you looked at",
   description:
-    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Companies on other exchanges can be recorded too (OTC, LSE, HKEX, TSX, NZX, SGX, XETRA, EURONEXT, TSE) with their name; Orion notices a fall to the look-again price for OTC only, weeks late, and reads no prices for the rest. Give London prices in pounds, not pence. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
+    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Companies on other exchanges can be recorded too (OTC, LSE, HKEX, TSX, NZX, SGX, XETRA, EURONEXT, TSE) with their name; Orion notices a fall to the look-again price for LSE, TSX and XETRA within about a week, for OTC weeks late, and reads no prices for the rest. Use the exchange the shares mainly trade on. Give London prices in pounds, not pence. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
   input: z.object({
     looks: z
       .array(
@@ -2118,6 +2118,9 @@ const saveFirstLooks = defineTool({
       };
     });
     if (problems.length > 0) throw new ToolInputError(`Nothing was saved. ${problems.join(" ")}`);
+    // The morning price job reads companies Orion holds, so one abroad with a price source is added (D-167).
+    for (const look of parsed.filter((l) => PRICED_ABROAD.includes(l.exchangeCode)))
+      await securityMasterRepository(ctx.db).ensure({ exchangeCode: look.exchangeCode, ticker: look.ticker, name: look.companyName, type: "stock", currency: look.currency }, ctx.userId, "First look saved by Claude");
     const { added, known } = await firstLooksRepository(ctx.db, ctx.userId).add(parsed, "Orion connector");
     return { saved: added, alreadyRecorded: known, seeAt: `${ctx.origin}/research/discover?show=looks` };
   },

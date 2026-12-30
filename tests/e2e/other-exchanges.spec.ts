@@ -44,7 +44,7 @@ test("a London company's case is read, opened and accepted like any other (D-166
     await page.goto(`/research/security/${form.searchParams.get("security")}`);
     const main = page.getByRole("main");
     await expect(main).toContainText("the price it was valued at. Orion has no newer one.");
-    await expect(main).toContainText("Orion collects no news or prices for LSE companies");
+    await expect(main).toContainText("It does not follow the news of LSE companies");
   } finally {
     await client.end();
   }

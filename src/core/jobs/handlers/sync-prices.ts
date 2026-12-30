@@ -1,6 +1,7 @@
-import { addDays, dateParts, isBefore, plainDate, type PlainDate } from "@/core/finance";
+import { addDays, dateParts, daysBetween, isBefore, plainDate, type Decimal, type PlainDate } from "@/core/finance";
 import type { PricesRepository, PriceSyncTarget } from "@/core/db/repositories/prices";
-import { lastTradingDayBefore, ProviderError, type PriceProvider } from "@/core/marketdata";
+import { lastTradingDayBefore, ProviderError, type PriceBar, type PriceProvider } from "@/core/marketdata";
+import { isFollowedExchange, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { SP500_AUD } from "@/core/portfolio";
 import { PermanentJobError, type JobHandler } from "../runner";
 
@@ -18,20 +19,39 @@ export const PRICE_HISTORY_DAYS = 365;
 export const PRICE_OVERLAP_DAYS = 5;
 
 /** EODHD exchange suffix per Orion exchange code. */
-const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "US" };
+const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "US", LSE: "LSE", TSX: "TO", XETRA: "XETRA" };
+
+/**
+ * Calls kept each day for companies abroad that Claude passed over (D-167): each is read about once a week, so its fall to
+ * the price worth another look is noticed. At most a quarter of a short day's calls.
+ */
+export const ABROAD_LOOK_CALLS = 2;
+const ABROAD_LOOK_EVERY_DAYS = 7;
+/** A first close abroad further than this many times from the price someone looked up is another company or another unit. */
+const MISMATCH_TIMES = 3;
+const REFERENCE_WITHIN_DAYS = 10;
 
 /** The provider symbol for a security, or null when Orion does not know it. */
 export function eodhdSymbol(target: Pick<PriceSyncTarget, "symbol" | "ticker" | "exchangeCode">): string | null {
   if (target.symbol) return target.symbol;
   const suffix = EODHD_SUFFIX[target.exchangeCode];
-  // EODHD writes share classes with a dash: BRK.B -> BRK-B.US.
-  return suffix ? `${target.ticker.replace(/\./g, "-")}.${suffix}` : null;
+  // London codes may end in a dot (BP.), which EODHD leaves out. EODHD writes share classes with a dash: BRK.B -> BRK-B.US.
+  return suffix ? `${target.ticker.replace(/\.+$/, "").replace(/\./g, "-")}.${suffix}` : null;
 }
 
 /** True for a Sunday. */
 export function isSunday(day: PlainDate): boolean {
   const { year, month, day: d } = dateParts(day);
   return new Date(Date.UTC(year, month - 1, d)).getUTCDay() === 0;
+}
+
+/** Whether the closes are of the company, and in the unit, that the looked-up price is: the nearest one in time is near it in size. */
+function agrees(bars: readonly PriceBar[], reference: { readonly price: Decimal; readonly on: PlainDate }): boolean {
+  const apart = (b: PriceBar) => Math.abs(daysBetween(b.date, reference.on));
+  const nearest = [...bars].sort((a, b) => apart(a) - apart(b))[0];
+  if (!nearest || apart(nearest) > REFERENCE_WITHIN_DAYS) return false;
+  const times = nearest.close.dividedBy(reference.price);
+  return times.lessThan(MISMATCH_TIMES) && times.times(MISMATCH_TIMES).greaterThan(1);
 }
 
 type Outcome =
@@ -45,6 +65,8 @@ type Outcome =
  * A security that already has its market's newest close costs no call.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.
+ * Shares on other exchanges are stored only once the first close agrees with a
+ * price someone looked up, since a code or a unit can differ there (D-167).
  * Calls left over read ASX companies Claude passed over (D-161).
  * With a second source for US shares (D-151), those use its calls instead, and
  * fall back to the first source when it refuses the key or its limit is reached.
@@ -83,14 +105,27 @@ export function syncPricesHandler(deps: {
     let usStopped = false;
 
     // Calls nobody followed needs show whether a company Claude passed over came down to the price worth another look (D-161).
-    const spare = await deps.prices.lookTargets(deps.providerId, day, budget);
+    const [spare, abroad] = await Promise.all([
+      deps.prices.lookTargets(deps.providerId, day, budget),
+      deps.prices.lookTargets(deps.providerId, day, Math.min(ABROAD_LOOK_CALLS, Math.floor(budget / 4)), { exchanges: PRICED_ABROAD, everyDays: ABROAD_LOOK_EVERY_DAYS }),
+    ]);
     const dueIds = new Set(targets.map((t) => t.securityId));
-    const looks = spare.filter((t) => !dueIds.has(t.securityId) && (t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode))));
+    const wanted = (t: PriceSyncTarget) => !dueIds.has(t.securityId) && (t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode)));
+    const looksAbroad = abroad.filter(wanted);
+    const looks = [...looksAbroad, ...spare.filter(wanted)];
+    const order = [...looksAbroad, ...due, ...looks.slice(looksAbroad.length)];
+    const known = await deps.prices.lookedUpPrices(order.filter((t) => t.latestDate === null && !isFollowedExchange(t.exchangeCode)).map((t) => t.securityId));
+    const unchecked: string[] = [];
 
-    for (const target of [...due, ...looks]) {
+    for (const target of order) {
       const ownSymbol = eodhdSymbol(target);
       if (!ownSymbol) {
         unknown.push(`${target.exchangeCode}:${target.ticker}`);
+        continue;
+      }
+      const reference = known.get(target.securityId) ?? null;
+      if (!reference && target.latestDate === null && !isFollowedExchange(target.exchangeCode)) {
+        unchecked.push(`${target.exchangeCode}:${target.ticker}`);
         continue;
       }
       const viaUs: boolean = us !== null && !usStopped && usCalls < US_PRICE_CALLS_PER_RUN && EODHD_SUFFIX[target.exchangeCode] === "US";
@@ -105,7 +140,8 @@ export function syncPricesHandler(deps: {
       const from = target.latestDate ? addDays(target.latestDate, -PRICE_OVERLAP_DAYS) : addDays(day, -PRICE_HISTORY_DAYS);
       results[symbol] = await ctx.step(target.securityId, async (): Promise<Outcome> => {
         try {
-          const result = await source.getDailyPrices({ provider: source.id, symbol }, { from, to: addDays(day, -1) });
+          const result = await source.getDailyPrices({ provider: source.id, symbol, currency: target.currency }, { from, to: addDays(day, -1) });
+          if (reference && !agrees(result.data, reference)) return { status: "failed", symbol, reason: "price_mismatch" };
           return { status: "stored", symbol, from, written: await deps.prices.upsert(target.securityId, result.data, result) };
         } catch (error) {
           if (!(error instanceof ProviderError)) throw error;
@@ -126,11 +162,13 @@ export function syncPricesHandler(deps: {
       securities: targets.length,
       upToDate: targets.length - due.length,
       fetched: done,
-      waiting: due.length - done - unknown.length,
+      waiting: due.length - done - unknown.length - unchecked.length,
       rateLimited: limited,
       looksRead,
       ...(us ? { usCalls, usStopped } : {}),
       noSymbol: unknown,
+      // Abroad, with no valuation or look that gives a price to check the first close against.
+      unchecked,
       results,
     };
   };

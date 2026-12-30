@@ -40,7 +40,7 @@ describe("stale research", () => {
     const item = staleResearch({ ...input, noFeedAsAt: d("2026-12-01") })!;
     expect(item.stale).toEqual([{ what: "valuation", doneOn: "2026-11-01" }]);
     expect(item.triggers).toMatchObject([{ kind: "no_feed", on: "2026-12-01" }]);
-    expect(item.reason).toBe("valuation done before the last 30 days, which Orion has no prices or news for");
+    expect(item.reason).toBe("valuation done before the last 30 days, whose news Orion does not follow");
     expect(staleResearch({ ...input, noFeedAsAt: d("2026-12-01"), agreedThrough: d("2026-11-20") })).toBeNull();
   });
 

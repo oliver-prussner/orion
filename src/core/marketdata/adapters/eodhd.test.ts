@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { plainDate } from "@/core/finance";
+import { currency, plainDate } from "@/core/finance";
 import { ProviderError } from "../errors";
 import { InMemoryRawResponseStore } from "../raw-store";
 import { eodhdCurrency, EodhdProvider, parseEodhdDividends, parseEodhdPrices, parseEodhdSplits, parseEodhdSymbols } from "./eodhd";
@@ -22,6 +22,17 @@ describe("EODHD parsers", () => {
     expect(bars[0]!.open!.toString()).toBe("56");
     expect(bars[0]!.volume!.toString()).toBe("8938361");
     expect(bars.map((b) => b.date)).not.toContain("2026-12-05"); // Saturday
+  });
+
+  it("turns London pence into pounds, but leaves a London share that trades in dollars alone (D-167)", () => {
+    const [bar] = parseEodhdPrices({ body: eod }, "XYZ.LSE", december);
+    expect(bar).toMatchObject({ currency: "GBP" });
+    expect([bar!.open, bar!.high, bar!.low, bar!.close, bar!.adjustedClose].map(String)).toEqual(["0.56", "0.5605", "0.5535", "0.5565", "0.5565"]);
+    expect(bar!.volume!.toString()).toBe("8938361");
+    const [dollars] = parseEodhdPrices({ body: eod }, "XYZ.LSE", december, currency("USD"));
+    expect(dollars).toMatchObject({ currency: "USD" });
+    expect(dollars!.close.toString()).toBe("55.65");
+    expect(parseEodhdPrices({ body: eod }, "XYZ.TO", december)[0]).toMatchObject({ currency: "CAD" });
   });
 
   it("keeps decimals exactly as written in the JSON", () => {
@@ -50,7 +61,7 @@ describe("EODHD parsers", () => {
   it("rejects an error page or an unknown exchange", () => {
     expect(() => parseEodhdPrices({ body: "Unauthenticated" }, "BHP.AU", december)).toThrow(ProviderError);
     expect(() => parseEodhdPrices({ body: '{"error":"x"}' }, "BHP.AU", december)).toThrow(ProviderError);
-    expect(() => eodhdCurrency("BHP.LSE")).toThrow(ProviderError);
+    expect(() => eodhdCurrency("BHP.XX")).toThrow(ProviderError);
   });
 });
 
