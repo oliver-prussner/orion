@@ -229,13 +229,13 @@ export function universeRepository(db: Database, provider = "sec-edgar") {
       return rows.map((r) => ({ cik: r.cik, name: readableCompanyName(r.name), ticker: r.ticker!, exchange: r.exchange!, close: toDecimal(r.close!), closeOn: plainDate(r.closeOn!) }));
     },
 
-    /** The stored closes of companies on NASDAQ or NYSE, by ticker as Orion writes it (BRK.B). */
-    async closesOf(tickers: readonly string[]): Promise<Map<string, { close: Decimal; on: PlainDate }>> {
+    /** The stored closes of companies on the given exchanges, as SEC names them, by ticker as Orion writes it (BRK.B). */
+    async closesOf(tickers: readonly string[], exchanges: readonly string[] = ["Nasdaq", "NYSE"]): Promise<Map<string, { close: Decimal; on: PlainDate }>> {
       if (tickers.length === 0) return new Map();
       const rows = await db
         .select({ ticker: universeCompanies.ticker, close: universeCompanies.close, on: universeCompanies.closeOn })
         .from(universeCompanies)
-        .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, ["Nasdaq", "NYSE"]), inArray(universeCompanies.ticker, tickers.map((t) => t.replaceAll(".", "-"))), isNotNull(universeCompanies.close), isNotNull(universeCompanies.closeOn)));
+        .where(and(eq(universeCompanies.provider, provider), inArray(universeCompanies.exchange, [...exchanges]), inArray(universeCompanies.ticker, tickers.map((t) => t.replaceAll(".", "-"))), isNotNull(universeCompanies.close), isNotNull(universeCompanies.closeOn)));
       return new Map(rows.map((r) => [r.ticker!.replaceAll("-", "."), { close: toDecimal(r.close!), on: plainDate(r.on!) }]));
     },
 

@@ -45,6 +45,7 @@ type Outcome =
  * A security that already has its market's newest close costs no call.
  * Each security is its own step, so a retry skips those already stored.
  * Hitting the provider's limit ends the run early without failing it.
+ * Calls left over read ASX companies Claude passed over (D-161).
  * With a second source for US shares (D-151), those use its calls instead, and
  * fall back to the first source when it refuses the key or its limit is reached.
  */
@@ -81,7 +82,12 @@ export function syncPricesHandler(deps: {
     let usCalls = 0;
     let usStopped = false;
 
-    for (const target of due) {
+    // Calls nobody followed needs show whether a company Claude passed over came down to the price worth another look (D-161).
+    const spare = await deps.prices.lookTargets(deps.providerId, day, budget);
+    const dueIds = new Set(targets.map((t) => t.securityId));
+    const looks = spare.filter((t) => !dueIds.has(t.securityId) && (t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode))));
+
+    for (const target of [...due, ...looks]) {
       const ownSymbol = eodhdSymbol(target);
       if (!ownSymbol) {
         unknown.push(`${target.exchangeCode}:${target.ticker}`);
@@ -112,7 +118,8 @@ export function syncPricesHandler(deps: {
       else limited ||= outcome.reason === "rate_limited";
     }
 
-    const done = Object.keys(results).length;
+    const looksRead = looks.filter((t) => { const symbol = eodhdSymbol(t); return symbol !== null && symbol in results; }).length;
+    const done = Object.keys(results).length - looksRead;
     return {
       day,
       newestExpected: Object.fromEntries([...new Set(targets.map((t) => t.exchangeCode))].map((code) => [code, newest(code)])),
@@ -121,6 +128,7 @@ export function syncPricesHandler(deps: {
       fetched: done,
       waiting: due.length - done - unknown.length,
       rateLimited: limited,
+      looksRead,
       ...(us ? { usCalls, usStopped } : {}),
       noSymbol: unknown,
       results,

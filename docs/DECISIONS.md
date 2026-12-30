@@ -1115,3 +1115,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Read the number of founder units from SEC (not filed under one tag). Leave such companies out (they are sound companies, only counted wrongly).
 - **Trade-offs:** Book value only estimates who owns what, and redeemable preferred shares are treated as if they shared in the cash.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; refines D-150).
+
+## D-161 Leftover price calls and SEC's files show when a passed-over company got cheap enough
+- **Decision:** ASX companies in Claude's looks (D-155) with a look-again price below the price then are read with the calls the morning price job has left after every followed company, those not read for four weeks first and the nearest to that price first. US over-the-counter companies use SEC's late closes (D-156), matched only to a company SEC lists as over the counter. London, Hong Kong and the other exchanges get no price.
+- **Why:** A look-again price does nothing unless something reads the share price. Followed companies must not wait longer for it, so only spare calls are used.
+- **Alternatives:** Follow every company looked at (more companies than a day's free calls cover). Yahoo or Stooq (their terms or a CAPTCHA rule out automatic reading). A paid plan (no money is spent until Orion is proven).
+- **Trade-offs:** Nothing is spare until US prices come from Tiingo (D-151), and a company is then read about once a month, so a short dip can be missed.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-155 and D-156).

@@ -10,15 +10,19 @@ type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 /**
  * The newest close Orion holds for companies looked at (D-156), by listing: the
  * stored price of a followed company, else SEC's late one for a US company.
- * An ASX company nobody follows has none.
+ * An ASX company nobody follows is read when the morning prices leave calls
+ * over (D-161). On other exchanges Orion reads none.
  */
 export async function laterCloses(db: Database, looks: readonly FirstLook[]): Promise<Map<string, LaterClose>> {
   const out = new Map<string, LaterClose>();
-  const us = looks.filter((l) => l.exchangeCode === "NASDAQ" || l.exchangeCode === "NYSE");
-  const rough = await universeRepository(db).closesOf([...new Set(us.map((l) => l.ticker))]);
-  for (const l of us) {
-    const close = rough.get(l.ticker);
-    if (close) out.set(listingKey(l), close);
+  // SEC's file covers shares traded over the counter too, but a code can mean another company there.
+  for (const [codes, secNames] of [[["NASDAQ", "NYSE"], ["Nasdaq", "NYSE"]], [["OTC"], ["OTC"]]] as const) {
+    const here = looks.filter((l) => (codes as readonly string[]).includes(l.exchangeCode));
+    const rough = await universeRepository(db).closesOf([...new Set(here.map((l) => l.ticker))], secNames);
+    for (const l of here) {
+      const close = rough.get(l.ticker);
+      if (close) out.set(listingKey(l), close);
+    }
   }
   const ids = new Map<string, string>();
   for (const exchange of new Set(looks.map((l) => l.exchangeCode))) {

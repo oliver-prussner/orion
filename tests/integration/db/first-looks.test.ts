@@ -110,6 +110,17 @@ describe("first looks (D-155)", () => {
     expect(await universe.saveCloses(new Map([["FALB", { close: "9", on: "2027-01-05" }]]))).toBe(0);
   });
 
+  it("brings back an over-the-counter company from SEC's prices, never from a listed one with the same code (D-161)", async () => {
+    await universeRepository(db).saveCompanies([{ cik: "33", name: "Counter Example Corp", ticker: "CNTR", exchange: "OTC" }, { cik: "34", name: "Listed Twin Corp", ticker: "TWIN", exchange: "Nasdaq" }], NOW);
+    await universeRepository(db).saveCloses(new Map([["CNTR", { close: "6", on: plainDate("2027-01-09") }], ["TWIN", { close: "6", on: plainDate("2027-01-09") }]]));
+    const counter = { ...look, name: "Counter Example Corp" };
+    expect(await call("save_first_looks", { looks: [{ ...counter, security: "OTC:CNTR" }, { ...counter, security: "OTC:TWIN" }] })).toMatchObject({ ok: true, result: { saved: 2 } });
+    const listed = await call("list_first_looks", { securities: ["OTC:CNTR", "OTC:TWIN"] });
+    expect(listed).toMatchObject({ ok: true });
+    expect(JSON.stringify((listed as { result: { lookAgainNow: unknown } }).result.lookAgainNow)).toMatch(/OTC:CNTR/);
+    expect(JSON.stringify((listed as { result: { lookAgainNow: unknown } }).result.lookAgainNow)).not.toMatch(/TWIN/);
+  });
+
   it("lists cheap US companies with more cash than loans, without those looked at (D-157)", async () => {
     const universe = universeRepository(db);
     const now = new Date("2027-01-10T01:00:00Z");

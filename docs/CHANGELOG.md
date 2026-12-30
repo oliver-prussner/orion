@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-30
+- 2026-12-30 A passed-over ASX company is priced with calls the morning price job has left, and an over-the-counter US one from SEC's files, so its look-again price can fire (D-161). ASX prices start once US prices come from Tiingo.
 - 2026-12-30 Claude can record companies it looked at on other exchanges too, such as London, Hong Kong and US over-the-counter shares, in their own currency (`save_first_looks`).
 - 2026-12-30 How dear a company looks counts only the shareholders' part of its spare cash when founders or others own much of the business, and Claude is told how to count those owners in a valuation (D-160).
 - 2026-12-30 CI also runs every unit and integration test with the clock 45 days ahead, so a date written into a test fails in its own pull request (D-158, `tests/clock-ahead.ts`).

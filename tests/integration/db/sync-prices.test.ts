@@ -9,6 +9,7 @@ import { watchlistsRepository } from "@/core/db/repositories/watchlists";
 import { CORPORATE_ACTION_CALLS_PER_RUN } from "@/core/jobs/handlers/sync-corporate-actions";
 import { PRICE_CALLS_ON_SUNDAY } from "@/core/jobs/handlers/sync-prices";
 import { SYNC_PRICES_JOB, createJobRunner, eodhdSymbol, syncPricesHandler } from "@/core/jobs";
+import { plainDate } from "@/core/finance";
 import { EodhdProvider, TiingoProvider } from "@/core/marketdata";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -124,6 +125,42 @@ describe("sync-prices job", () => {
     expect(await order()).toEqual(["WAT", "HLD", "BRK.B"]);
     await client.query("update jobs set payload = $1 where payload->>'day' = $2", [{ day: day(8) }, day(2)]);
     expect(await order()).toEqual(["HLD", "WAT", "BRK.B"]);
+  });
+
+  it("spends leftover calls on ASX companies passed over, nearest to the price worth another look first (D-161)", async () => {
+    const add = async (ticker: string, below: string | null, more: { verdict?: string; on?: string } = {}) => {
+      await client.query(`insert into securities (exchange_id, ticker, name, type, currency) select id, $1, 'Test ' || $1, 'stock', currency from exchanges where code = 'ASX' on conflict do nothing`, [ticker]);
+      await client.query(
+        `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below) values ($1, 'ASX', $2, 'Test', $3, 'AUD', '10', $3, $4, 'Made-up', $5)`,
+        [ALICE, ticker, more.on ?? "2026-12-01", more.verdict ?? "set_aside", below],
+      );
+    };
+    await add("FAR", "5");
+    await add("NEAR", "9");
+    await add("NOPR", null);
+    await add("FULL", "9.5", { verdict: "full_case" });
+    await add("LATER", "9.5", { on: "2026-11-01" });
+    await add("LATER", null, { on: "2026-12-02" });
+    await add("WAT", "9.9");
+
+    // Three followed companies take their calls first, so four calls leave one.
+    const t = runner(4);
+    const first = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toEqual(["/api/eod/HLD.AU", "/api/eod/BRK-B.US", "/api/eod/WAT.AU", "/api/eod/NEAR.AU"]);
+    expect((await t.jobs.get(first.job.id))?.result).toMatchObject({ fetched: 3, waiting: 0, looksRead: 1 });
+
+    // The one read lately goes behind the one never read.
+    const order = async () => (await pricesRepository(db).lookTargets("eodhd", plainDate("2026-12-14"), 9)).map((l) => l.ticker);
+    expect(await order()).toEqual(["FAR", "WAT", "NEAR"]);
+
+    // With no call to spare, none is made for them.
+    calls = [];
+    const tight = runner(2);
+    await tight.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-15" } });
+    expect(await tight.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toHaveLength(2);
+    expect(calls.join()).not.toMatch(/FAR|NEAR/);
   });
 
   it("stops asking for a company a month after it was taken over", async () => {
