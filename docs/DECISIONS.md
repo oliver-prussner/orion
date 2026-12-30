@@ -1192,3 +1192,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Adding the lines up: they overlap (options also stand under shares left out of the diluted count, totals beside their parts) and companies make up their own tags, so a sum would look exact and be wrong. Storing the sheets: SEC keeps them, and a stored one would be out of date with the next filing.
 - **Trade-offs:** Claude still has to choose which lines count at which price. Press releases attached to an 8-K are not opened. Only companies that file with SEC are covered.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-172 Quick screens use one shared calculator, with the caller's own formulas
+- **Decision:** `check_rough_value` takes figures, written formulas, bear and bull changes and named tests, and does every sum in `src/core/finance` (`formula.ts`, `value-check.ts`). It gives the mean of the methods, each test's effect on each method, the methods a test did not move, the price at which the base case and every test clear the bar, and what each figure must be to clear it. The bar is 43% unless the caller says otherwise. Nothing is saved.
+- **Why:** The research threads wrote a new script for every screen, over thirty so far, each with its own way of testing. Two faults kept coming back: a test that touched only one of two methods while the mean looked tested, and a look-again price taken from the base case alone. Sums belong in tested code (CLAUDE.md, rule 5).
+- **Alternatives:** Fixed models by kind of company: the threads said their methods differ too much. Letting Claude send code to run: a security risk for no gain. A formula library: the small calculator needed is about 200 lines, reads names and numbers only, and cannot reach anything else.
+- **Trade-offs:** It cannot tell whether a formula suits the company, and there are no loops, so a discount rate that depends on the value itself still has to be worked out first. Full cases keep using `save_valuation_draft`.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).

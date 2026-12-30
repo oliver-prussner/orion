@@ -4,7 +4,7 @@ import { loadLookDates } from "@/core/catalysts/look-dates";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { addDays, countsForeignShares, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, checkValue, countsForeignShares, FormulaError, MAX_FORMULA_LENGTH, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -49,7 +49,7 @@ import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { investmentPolicyRepository } from "@/core/db/repositories/investment-policy";
 import { buyBelowFromExpected } from "@/core/research/opportunity-cards";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
-import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
+import { dateInTimeZone, medianOfPasses, NO_INTEREST_COVER, OPPORTUNITY_CURRENT, SCENARIO_NAMES, scoreMovers, toDecimal, ValuationError, type CaseValue, type Decimal, type PlainDate, type ScenarioName, type ScoreResult } from "@/core/finance";
 import { portfolioSnapshot } from "@/core/portfolio";
 import { importResearchFile, ResearchImportError } from "@/core/research/import";
 import { MAX_RESEARCH_FILE_BYTES } from "@/core/research/report-file";
@@ -2254,6 +2254,60 @@ const checkShareCountAndDebt = defineTool({
   },
 });
 
+/** A JSON number, taken as written: 0.1 is exactly 0.1. */
+const FigureNumber = z.number().refine((n) => Math.abs(n) < 1e18, "Too large: give figures in millions.").transform((n) => toDecimal(String(n)));
+const FigureValue = z.union([FigureNumber, z.array(FigureNumber).min(1).max(60)]);
+const FigureChange = z.union([
+  FigureValue.transform((to) => ({ to })),
+  z.string().trim().regex(/^(x|\+|-)\d+(\.\d+)?$/, 'Write a change as "x0.8" (times), "+0.01" or "-0.01"; write a new value as a number.').transform((s) => (s.startsWith("x") ? { times: toDecimal(s.slice(1)) } : { plus: toDecimal(s) })),
+]);
+const FigureChanges = z.record(z.string(), FigureChange);
+const NamedFormula = z.object({ name: z.string().min(1).max(60), formula: z.string().min(1).max(MAX_FORMULA_LENGTH) });
+
+const checkRoughValue = defineTool({
+  name: "check_rough_value",
+  title: "Stress test a rough value",
+  description:
+    `Works out a rough value of one share and tests it, so a quick screen needs no script of its own and every company is tested the same way. You give the figures, your own formulas and what goes wrong in each test; it does every sum exactly. Saves nothing: keep the result with save_first_looks. Figures are numbers or lists of yearly numbers, in one currency and unit (millions for money and shares, so a value comes out per share). steps name results used later, in order. Give two methods that do not lean on the same assumption, such as cash flows and a multiple peers sell at: the value is the mean of the methods. bear, bull and each test change figures: a number or list is a new value, "x0.8" multiplies, "+0.01" or "-0.01" adds. Formulas use + - * / ^, brackets, comparisons and these functions: pv(rate, amounts, years to the first one, 1 if left out), forever(amount, rate, growth) for all years after it, as seen from its year, grow(start, rates), perShare(equity, shares, count, exercise price, ...) which uses warrants and options only where they pay, if(comparison, yes, no), min, max, sum, last. Example: steps flows = grow(cash, growth); firm = pv(r, flows) + forever(last(flows), r, 0.02) / (1 + r)^5; method "cash flows" = perShare(firm - netDebt, shares, 4.5, 5.40). Good tests to include: the discount rate one point higher, sales or margin at the low of the last ten years, the exit multiple at the low end of peers, debts and share count after recent events, and the one thing the case rests on not happening. In the answer: untouched names methods a test did not move, so the test says nothing about them; methodsApart is how far the methods disagree; lookAgainOnWorstTest is the price at which every test still clears the bar; whatMattersMost ranks the figures by what 10% more does, with the value each must reach for the mean to clear the bar. A rough value rests on judged figures: say which are judged when you save it.`,
+  input: z.object({
+    price: FigureNumber,
+    figures: z.record(z.string(), FigureValue).refine((f) => Object.keys(f).length > 0 && Object.keys(f).length <= 60, "Give between 1 and 60 figures."),
+    steps: z.array(NamedFormula).max(30).default([]),
+    methods: z.array(NamedFormula).min(1).max(5),
+    bear: FigureChanges,
+    bull: FigureChanges,
+    tests: z.array(z.object({ name: z.string().min(1).max(120), changes: FigureChanges })).min(1).max(20),
+    bar: z.number().min(0).max(5).default(0.43).describe("The least gain worth a full case, as a fraction."),
+  }),
+  readOnly: true,
+  async run(_ctx, { bar, ...input }) {
+    let check;
+    try {
+      check = checkValue({ ...input, bar: toDecimal(String(bar)) });
+    } catch (error) {
+      if (error instanceof FormulaError) throw new ToolInputError(error.message);
+      throw error;
+    }
+    const names = input.methods.map((m) => m.name);
+    const short = (v: Decimal) => v.toSignificantDigits(5).toString();
+    const share = (v: Decimal) => `${v.times(100).toDecimalPlaces(1).toString()}%`;
+    const view = (c: CaseValue) => ({ value: short(c.mean), againstPrice: share(c.gap), ...(names.length > 1 ? { byMethod: Object.fromEntries(names.map((n, i) => [n, short(c.values[i]!)])) } : {}) });
+    return {
+      price: input.price.toString(),
+      bear: view(check.bear),
+      base: { ...view(check.base), clearsTheBar: check.base.gap.greaterThanOrEqualTo(toDecimal(String(bar))) },
+      bull: view(check.bull),
+      ...(check.methodsApart ? { methodsApart: share(check.methodsApart) } : { note: "There is no second method, or one gives a value at or below zero, so the methods cannot be compared." }),
+      tests: check.tests.map((t) => ({ test: t.name, ...view(t), ...(t.untouched.length > 0 ? { untouched: t.untouched } : {}) })),
+      worstTest: check.worstTest,
+      lookAgainOnBase: short(check.lookAgainOnBase),
+      ...(check.lookAgainOnWorstTest ? { lookAgainOnWorstTest: short(check.lookAgainOnWorstTest) } : {}),
+      whatMattersMost: check.weights.slice(0, 8).map((w) => ({ figure: w.figure, tenPercentMoreChangesTheValueBy: share(w.whenTenPercentHigher), ...(w.clearsTheBarAt ? { clearsTheBarAt: short(w.clearsTheBarAt) } : {}) })),
+      ...(check.unused.length > 0 ? { unusedFigures: check.unused } : {}),
+    };
+  },
+});
+
 const listCheapCompanies = defineTool({
   name: "list_cheap_companies",
   title: "Cheap US companies not looked at yet",
@@ -2547,6 +2601,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listLookAgainPrices,
   listComingDates,
   checkShareCountAndDebt,
+  checkRoughValue,
   listCheapCompanies,
   listSpecialSituations,
   saveSectors,
