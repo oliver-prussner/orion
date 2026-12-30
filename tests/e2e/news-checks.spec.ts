@@ -36,7 +36,7 @@ test("agreeing that small news changes nothing takes the company off the re-rese
 
   await page.setViewportSize({ width: 390, height: 664 });
   await page.goto("/");
-  await expect(page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Approve what Claude prepared/ })).toHaveAttribute("href", "/research/waiting");
+  await expect(page.getByRole("list", { name: "To do" }).getByRole("link", { name: /Accept what Claude prepared/ })).toHaveAttribute("href", "/research/waiting");
   await page.goto("/research/waiting");
   await expect(page.getByRole("list", { name: "News that may change nothing" }).getByRole("listitem").filter({ hasText: "News Test Ltd" }).last()).toContainText("The mine costs about 0.2% of the company.");
   await page.goto("/research");

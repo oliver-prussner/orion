@@ -167,7 +167,7 @@ export function alertItems(digest: Pick<DailyDigest, "actNow" | "reviewToday">):
 /** Everything Claude prepared that waits for a yes, as one row: the Waiting for you screen takes one press for each. */
 export function approvalItems(parts: readonly string[]): AttentionItem[] {
   if (parts.length === 0) return [];
-  return [{ kind: "drafts", tag: "Decide", title: "Approve what Claude prepared", detail: `${sentence(parts)} One press for each.`, href: "/research/waiting" }];
+  return [{ kind: "drafts", tag: "Decide", title: "Accept what Claude prepared", detail: `${sentence(parts)} One press for each.`, href: "/research/waiting" }];
 }
 
 /** How long Today points at a company that has just become a pick. */

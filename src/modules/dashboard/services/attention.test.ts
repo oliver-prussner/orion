@@ -99,7 +99,7 @@ describe("alertItems", () => {
 describe("approvalItems", () => {
   it("asks once for everything Claude prepared, whatever the kinds", () => {
     expect(approvalItems([])).toEqual([]);
-    expect(approvalItems(["1 report", "3 scores"])).toMatchObject([{ tag: "Decide", title: "Approve what Claude prepared", detail: "1 report and 3 scores. One press for each.", href: "/research/waiting" }]);
+    expect(approvalItems(["1 report", "3 scores"])).toMatchObject([{ tag: "Decide", title: "Accept what Claude prepared", detail: "1 report and 3 scores. One press for each.", href: "/research/waiting" }]);
     expect(approvalItems(["1 report", "3 scores", "2 valuations", "1 news note"])[0]!.detail).toBe("1 report, 3 scores, 2 valuations and more. One press for each.");
   });
 });

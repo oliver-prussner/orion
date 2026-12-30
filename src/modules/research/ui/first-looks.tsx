@@ -87,7 +87,7 @@ function Look({ look: l, securityId, today, later, open }: { look: FirstLook; se
         <div className="flex flex-col gap-3 pb-4 text-[0.9375rem] leading-snug">
           {l.values && (
             <dl className="grid grid-cols-3 gap-3">
-              {([["Goes badly", l.values.bear], ["As expected", l.values.base], ["Goes well", l.values.bull]] as const).map(([label, value]) => (
+              {([["If it goes badly", l.values.bear], ["Most likely", l.values.base], ["If it goes well", l.values.bull]] as const).map(([label, value]) => (
                 <div key={label}>
                   <dt className="text-[0.84375rem] text-muted">{label}</dt>
                   <dd className="figure font-semibold">{money(value, l.currency)}</dd>
@@ -160,7 +160,7 @@ export async function FirstLooks({ db, userId, today, query }: { db: Database; u
         </Section>
       ))}
       <SmallPrint>
-        <p>The three values are what a share would be worth if things go badly, as expected, or well, from Claude&apos;s own quick reading of the accounts and news. A company is looked at again after about six months, or sooner when its price or the event named here comes. Orion sees the prices of US companies nobody follows two to six weeks late, and has none for ASX companies nobody follows.</p>
+        <p>The three values are what a share would be worth if things go badly, as Claude expects, or well, from Claude&apos;s own quick reading of the accounts and news. A company is looked at again after about six months, or sooner when its price or the event named here comes. Orion sees the prices of US companies nobody follows two to six weeks late, and has none for ASX companies nobody follows.</p>
       </SmallPrint>
     </div>
   );

@@ -304,7 +304,7 @@ function Picks({ data }: { data: DashboardData }) {
           }
         >
           {data.waitingScores > 0
-            ? `No picks yet. ${data.waitingScores} proposed ${data.waitingScores === 1 ? "score is" : "scores are"} waiting for you, and Orion picks from the ones you save.`
+            ? `No picks yet. ${data.waitingScores} proposed ${data.waitingScores === 1 ? "score is" : "scores are"} waiting for you, and Orion picks from the ones you accept.`
             : "No picks yet. Orion picks the best companies once some have scores."}
         </Empty>
         <NewFinds finds={data.newFinds} />

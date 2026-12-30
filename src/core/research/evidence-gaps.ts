@@ -67,7 +67,7 @@ export interface ScoreEvidenceInput {
 const PREPARED_WHY: Record<Prepared, string> = {
   score: "In Claude's proposed score. Counts once you accept it.",
   accounts: "Fuller accounts are waiting for you. Orion works this out once you import them.",
-  valuation: "A valuation is waiting for you. Orion works this out once you save it.",
+  valuation: "A valuation is waiting for you. Orion works this out once you accept it.",
   research: "The research is waiting for you. Orion counts its checked claims once you accept it.",
 };
 
