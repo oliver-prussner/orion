@@ -1,5 +1,6 @@
 import { addDays, daysBetween, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import type { SecFiling, SecInstanceFact } from "@/core/marketdata";
+import { aroundMatch, sentences } from "./quotes";
 
 /**
  * What a US company's shares and debts really are (D-171): the figures its
@@ -283,18 +284,6 @@ export interface Quote {
   readonly quote: string;
 }
 
-const QUOTE_LENGTH = 340;
-
-/** The words around a match, cut between words. */
-function around(line: string, at: number): string {
-  if (line.length <= QUOTE_LENGTH) return line;
-  let from = Math.max(0, Math.min(at - 120, line.length - QUOTE_LENGTH));
-  if (from > 0) from = line.indexOf(" ", from) + 1;
-  let to = Math.min(line.length, from + QUOTE_LENGTH);
-  if (to < line.length) to = line.lastIndexOf(" ", to);
-  return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
-}
-
 interface Sign {
   readonly about: string;
   readonly sign: RegExp;
@@ -322,15 +311,10 @@ export function reportQuotes(lines: readonly string[]): Quote[] {
       const list = line.includes(" | ") ? rows : prose;
       if (list.size === QUOTES_A_SIGN || line.length < 30) continue;
       const said = sentences(line).find((x) => sign.test(x) && !not?.test(x));
-      if (said) list.add(around(said, sign.exec(said)!.index));
+      if (said) list.add(aroundMatch(said, sign.exec(said)!.index));
     }
     return [...prose, ...rows].slice(0, QUOTES_A_SIGN).map((quote) => ({ about, quote }));
   });
-}
-
-/** Cut after a full stop, but not after "Inc." or "No.". */
-function sentences(line: string): string[] {
-  return line.split(/(?<=[.;])(?<!\b(?:Inc|Corp|Co|Ltd|No|Nos|vs?|al|Mr|Ms|Dr|U\.S|L\.P|N\.V|S\.A)\.)\s+(?=[A-Z“"(])/);
 }
 
 const DEAL = /\b(sold|sell(ing)?|issu(ed?|ance)|sales?|purchased?|repurchased?|repurchases|offer(ing)?|notes?|loans?|credit|dr[ea]w|borrow(ed|ings?)?|warrants?|split|consolidat\w+|acqui\w+|merger|dividends?|tender\w*|redeem\w*|redemption|convert\w*|conversion|prepa(y|id)\w*|receive[ds]?|pa(y|id))\b/i;
@@ -352,13 +336,13 @@ export function dealQuotes(form: string, lines: readonly string[]): string[] {
       const end = lines.findIndex((l, i) => i > start && LAST_ITEM.test(l));
       body = lines.slice(start, end === -1 ? undefined : end);
       const opening = body.find((l) => l.length > 80 && !ITEM.test(l) && !/^The (information|disclosure)\b.*\bincorporated\b/i.test(l));
-      if (opening) out.add(around(opening, 0));
+      if (opening) out.add(aroundMatch(opening, 0));
     }
   }
   for (const said of body.filter((l) => !l.includes(" | ")).flatMap(sentences)) {
     if (out.size === QUOTES_A_FILING) break;
     const m = AMOUNT.exec(said);
-    if (m && said.length >= 40 && DEAL.test(said) && !BOILERPLATE.test(said) && ![...out].some((q) => q.includes(said))) out.add(around(said, m.index));
+    if (m && said.length >= 40 && DEAL.test(said) && !BOILERPLATE.test(said) && ![...out].some((q) => q.includes(said))) out.add(aroundMatch(said, m.index));
   }
   return [...out];
 }

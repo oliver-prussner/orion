@@ -1,15 +1,11 @@
-import { ciksByListing } from "@/core/catalysts/look-dates";
 import { addDays, type Decimal, type PlainDate } from "@/core/finance";
-import { fetchSecDocument, fetchSecFilings, fetchSecInstance, InMemoryRawResponseStore, ProviderError, type SecFiling, type SecInstanceFact } from "@/core/marketdata";
+import { fetchSecDocument, fetchSecFilings, fetchSecInstance, type SecFiling } from "@/core/marketdata";
 import { htmlText } from "@/core/sources/html-text";
 import { averageBasicCount, CAPITAL_GROUPS, capitalFigures, coverCount, dealQuotes, EVENT_ITEMS, laterFilings, reportQuotes, sharesBeyondCover, SPLIT_WORDS, trailingYear, type CapitalFigures, type CapitalGroup, type CapitalLine, type CoverCount, type Quote, type TrailingYear } from "./capital-check";
+import { readEachUsCompany, type SecCompanies, type SecReading, type SecReadingOptions } from "./sec-reading";
 
 /** Reads one US company's newest reports and later filings from SEC for `capital-check` (D-171). Nothing is stored: SEC keeps it all. */
 
-type Companies = Parameters<typeof ciksByListing>[0];
-
-/** SEC allows ten requests a second. */
-const BETWEEN_MS = 120;
 /** Far enough back for last year's annual report. */
 const PAST_DAYS = 480;
 const MOST_READ = 8;
@@ -36,10 +32,7 @@ export interface CapitalSheet {
 
 export type CapitalResult = CapitalSheet | { readonly security: string; readonly problem: string };
 
-export interface CapitalOptions {
-  readonly secUserAgent: string | undefined;
-  readonly fetchImpl?: typeof fetch;
-  readonly wait?: (ms: number) => Promise<void>;
+export interface CapitalOptions extends SecReadingOptions {
   /** Only what a first screen of many companies needs: no quotes, and later filings listed but opened only where a split may be. */
   readonly brief?: boolean;
 }
@@ -58,93 +51,57 @@ const GROUP_WORDS: Readonly<Record<CapitalGroup, string>> = {
   otherClaims: "outside owners, preferred or royalty claims",
 };
 
-export async function loadCapitalSheets(companies: Companies, securities: readonly string[], today: PlainDate, options: CapitalOptions): Promise<CapitalResult[]> {
-  const userAgent = options.secUserAgent;
-  if (!userAgent) return securities.map((security) => ({ security, problem: "SEC could not be asked: its contact setting is missing." }));
-  const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
-  const sec = { userAgent, fetchImpl: options.fetchImpl, store: new InMemoryRawResponseStore() };
-  const paced = async <T>(read: () => Promise<T>): Promise<T> => {
-    const value = await read();
-    await wait(BETWEEN_MS);
-    return value;
+export async function loadCapitalSheets(companies: SecCompanies, securities: readonly string[], today: PlainDate, options: CapitalOptions): Promise<CapitalResult[]> {
+  return readEachUsCompany(companies, securities, options, (security, cik, sec) => readSheet(security, cik, sec, today, options.brief ?? false));
+}
+
+async function readSheet(security: string, cik: string, { sec, paced, optional }: SecReading, today: PlainDate, brief: boolean): Promise<CapitalResult> {
+  const filings = (await paced(() => fetchSecFilings(sec, cik, addDays(today, -PAST_DAYS)))).data;
+  const report = filings.find((f) => REPORT.test(f.form) && f.reportDate !== null);
+  if (!report) return { security, problem: "No annual or quarterly report in the last 16 months." };
+  const balanceDay = report.reportDate!;
+  const facts = await paced(() => fetchSecInstance(sec, report.url));
+  const annual = ANNUAL.test(report.form) ? report : filings.find((f) => ANNUAL.test(f.form) && f.reportDate !== null);
+  // An older annual report only fills blanks, so a sheet stands without it.
+  const annualFacts = annual === report ? facts : annual ? await optional(() => fetchSecInstance(sec, annual.url)) : null;
+
+  const newest = capitalFigures(facts, balanceDay);
+  const older = annual && annual !== report && annualFacts ? capitalFigures(annualFacts, annual.reportDate!) : null;
+  // What a quarterly report may leave out: staff shares, warrants and loan terms in full. A blank for cash or loans stays one.
+  const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms", "leases"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
+  const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };
+
+  const text = brief ? null : await optional(() => fetchSecDocument(sec, report.url));
+  const later = [];
+  let reads = 0;
+  for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
+    const wanted = !brief || about.includes(EVENT_ITEMS["5.03"]!) || about.includes(EVENT_ITEMS["3.03"]!);
+    const lines = wanted && reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
+    if (lines) reads++;
+    later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(filing.form, lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
+  }
+
+  const cover = coverCount(facts);
+  const averageBasic = averageBasicCount(facts, balanceDay);
+  const trailing = annualFacts ? trailingYear(facts, annualFacts, balanceDay) : null;
+  return {
+    security,
+    report: { form: report.form, balanceDay, filedOn: report.filingDate, url: report.url, old: addDays(balanceDay, OLD_REPORT_DAYS) < today },
+    cover,
+    averageBasic,
+    beyondCover: sharesBeyondCover(cover, averageBasic),
+    figures: { ...newest, groups },
+    fromAnnual: filled.length > 0 ? { balanceDay: annual!.reportDate!, url: annual!.url, groups: filled } : null,
+    trailing,
+    quotes: text ? reportQuotes(htmlText(text, report.url).lines) : [],
+    later,
+    notFound: [
+      ...(cover ? [] : ["the share count on the cover"]),
+      ...CAPITAL_GROUPS.filter((g) => groups[g].length === 0).map((g) => GROUP_WORDS[g]),
+      ...(trailing ? [] : ["cash flow over the last twelve months"]),
+      ...(text || brief ? [] : ["the report's own text, so nothing was quoted from it"]),
+    ],
   };
-  const ciks = ciksByListing(companies);
-  const out: CapitalResult[] = [];
-  let refused = false;
-  for (const security of securities) {
-    const cik = ciks.get(security);
-    if (!cik) out.push({ security, problem: "SEC's company list has no company with this ticker on this exchange. Only US filers can be read." });
-    else if (refused) out.push({ security, problem: "SEC asked Orion to slow down. Try again in a few minutes." });
-    else {
-      try {
-        out.push(await readSheet(security, cik));
-      } catch (error) {
-        if (!(error instanceof ProviderError)) throw error;
-        refused ||= error.kind === "rate_limited" || error.kind === "unauthorised";
-        out.push({ security, problem: "SEC's filings of this company could not be read just now." });
-      }
-    }
-  }
-  return out;
-
-  async function readSheet(security: string, cik: string): Promise<CapitalResult> {
-    const filings = (await paced(() => fetchSecFilings(sec, cik, addDays(today, -PAST_DAYS)))).data;
-    const report = filings.find((f) => REPORT.test(f.form) && f.reportDate !== null);
-    if (!report) return { security, problem: "No annual or quarterly report in the last 16 months." };
-    const balanceDay = report.reportDate!;
-    const facts = await paced(() => fetchSecInstance(sec, report.url));
-    const annual = ANNUAL.test(report.form) ? report : filings.find((f) => ANNUAL.test(f.form) && f.reportDate !== null);
-    // An older annual report only fills blanks, so a sheet stands without it.
-    const annualFacts = annual === report ? facts : annual ? await optional(() => fetchSecInstance(sec, annual.url)) : null;
-
-    const newest = capitalFigures(facts, balanceDay);
-    const older = annual && annual !== report && annualFacts ? capitalFigures(annualFacts, annual.reportDate!) : null;
-    // What a quarterly report may leave out: staff shares, warrants and loan terms in full. A blank for cash or loans stays one.
-    const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms", "leases"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
-    const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };
-
-    const text = options.brief ? null : await optional(() => fetchSecDocument(sec, report.url));
-    const later = [];
-    let reads = 0;
-    for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
-      const wanted = !options.brief || about.includes(EVENT_ITEMS["5.03"]!) || about.includes(EVENT_ITEMS["3.03"]!);
-      const lines = wanted && reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
-      if (lines) reads++;
-      later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(filing.form, lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
-    }
-
-    const cover = coverCount(facts);
-    const averageBasic = averageBasicCount(facts, balanceDay);
-    const trailing = annualFacts ? trailingYear(facts, annualFacts, balanceDay) : null;
-    return {
-      security,
-      report: { form: report.form, balanceDay, filedOn: report.filingDate, url: report.url, old: addDays(balanceDay, OLD_REPORT_DAYS) < today },
-      cover,
-      averageBasic,
-      beyondCover: sharesBeyondCover(cover, averageBasic),
-      figures: { ...newest, groups },
-      fromAnnual: filled.length > 0 ? { balanceDay: annual!.reportDate!, url: annual!.url, groups: filled } : null,
-      trailing,
-      quotes: text ? reportQuotes(htmlText(text, report.url).lines) : [],
-      later,
-      notFound: [
-        ...(cover ? [] : ["the share count on the cover"]),
-        ...CAPITAL_GROUPS.filter((g) => groups[g].length === 0).map((g) => GROUP_WORDS[g]),
-        ...(trailing ? [] : ["cash flow over the last twelve months"]),
-        ...(text || options.brief ? [] : ["the report's own text, so nothing was quoted from it"]),
-      ],
-    };
-  }
-
-  /** Null when SEC does not have it or fails on it; a refusal still stops everything. */
-  async function optional<T extends string | SecInstanceFact[]>(read: () => Promise<T>): Promise<T | null> {
-    try {
-      return await paced(read);
-    } catch (error) {
-      if (!(error instanceof ProviderError) || error.kind === "rate_limited" || error.kind === "unauthorised") throw error;
-      return null;
-    }
-  }
 
   async function linesOf(filing: SecFiling): Promise<readonly string[] | null> {
     const html = await optional(() => fetchSecDocument(sec, filing.url));

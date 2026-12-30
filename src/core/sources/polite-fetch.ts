@@ -18,7 +18,7 @@ const SITE_GAP_MS = 1_000;
 const MAX_WAIT_MS = 30_000;
 const AGENT = "Orion report reader (private research tool)";
 /** Sites whose terms forbid automated reading or any re-use. markitdigital.com serves the ASX's announcements. */
-const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com"];
+const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai"];
 /** What reads a page is Claude, so a site that turns Claude away is not read under Orion's name either. */
 const ROBOTS_NAMES = ["orion", "claude-user"];
 
@@ -38,7 +38,7 @@ export function reportUrlProblem(raw: string): string | null {
   const unsafe = unsafeUrlReason(raw);
   if (unsafe) return unsafe;
   const site = FORBIDDEN_SITES.find((s) => under(hostOf(raw), s));
-  return site ? `${site}'s terms forbid automated reading. Look for the same report on the company's own website` : null;
+  return site ? `${site}'s terms forbid automated reading. Use the company's own website, or sec.gov for a US company` : null;
 }
 
 export interface PoliteFetchOptions {

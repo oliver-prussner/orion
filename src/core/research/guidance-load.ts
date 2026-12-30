@@ -1,0 +1,75 @@
+import { addDays, type PlainDate } from "@/core/finance";
+import { fetchSecDocument, fetchSecFilings, type SecFiling } from "@/core/marketdata";
+import { htmlText } from "@/core/sources/html-text";
+import { filingExhibits, guidanceLines, type GuidanceLines } from "./guidance";
+import { readEachUsCompany, type SecCompanies, type SecProblem, type SecReading, type SecReadingOptions } from "./sec-reading";
+
+/** Reads a US company's last two results announcements, and later presentations, for `guidance` (D-173). Nothing is stored. */
+
+/** Two results announcements and room for a late one. */
+const PAST_DAYS = 230;
+const EXHIBITS_READ = 4;
+const LATER_READ = 3;
+/** Less text than this is a set of pictures. */
+const LEAST_TEXT = 400;
+
+export interface GuidanceSource {
+  readonly filedOn: PlainDate;
+  readonly documents: readonly (Partial<GuidanceLines> & { readonly type: string; readonly url: string; readonly unreadable?: true })[];
+}
+
+export interface CompanyGuidance {
+  readonly security: string;
+  readonly newest: GuidanceSource;
+  /** The guide given a quarter before, to set beside the newest. */
+  readonly before: GuidanceSource | null;
+  /** Presentations and notices since the newest results. */
+  readonly since: readonly GuidanceSource[];
+  readonly notFound: readonly string[];
+}
+
+const PARTS = { guide: "a guide", profitToCash: "a table from profit or operating cash to free cash flow", oneOffCosts: "one-off costs", nextYear: "a word on next year" } as const;
+type Part = keyof typeof PARTS;
+const ALL = Object.keys(PARTS) as Part[];
+
+export function loadGuidance(companies: SecCompanies, securities: readonly string[], today: PlainDate, options: SecReadingOptions): Promise<(CompanyGuidance | SecProblem)[]> {
+  return readEachUsCompany(companies, securities, options, async (security, cik, reading): Promise<CompanyGuidance | SecProblem> => {
+    const filings = (await reading.paced(() => fetchSecFilings(reading.sec, cik, addDays(today, -PAST_DAYS)))).data.filter((f) => f.form === "8-K");
+    const results = filings.filter((f) => f.items.includes("2.02"));
+    const [newest, before] = results;
+    if (!newest) return { security, problem: "No results announcement at SEC in the last seven months. Foreign companies announce theirs on form 6-K, which this does not read." };
+    const later = filings.filter((f) => f.filingDate > newest.filingDate && f.items.some((i) => i === "7.01" || i === "8.01")).slice(0, LATER_READ);
+
+    const now = await readSource(newest, ALL, reading);
+    const old = before ? await readSource(before, ["guide"], reading) : null;
+    const since: GuidanceSource[] = [];
+    for (const f of later) since.push(await readSource(f, ["guide", "nextYear"], reading));
+    const found = (part: Part) => [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
+    return {
+      security,
+      newest: now,
+      before: old,
+      since: since.filter((s) => s.documents.length > 0),
+      notFound: [...ALL.filter((p) => !found(p)).map((p) => PARTS[p]), ...(old?.documents.some((d) => d.guide?.length) ? [] : ["the guide before this one"])],
+    };
+  });
+}
+
+async function readSource(filing: SecFiling, parts: readonly Part[], { sec, optional }: SecReading): Promise<GuidanceSource> {
+  const index = `${filing.url.slice(0, filing.url.lastIndexOf("/") + 1)}${filing.accessionNumber}-index.htm`;
+  const page = await optional(() => fetchSecDocument(sec, index));
+  const documents: GuidanceSource["documents"][number][] = [];
+  for (const exhibit of page === null ? [] : filingExhibits(page, index).slice(0, EXHIBITS_READ)) {
+    const html = /\.html?$/i.test(exhibit.url) ? await optional(() => fetchSecDocument(sec, exhibit.url)) : null;
+    const lines = html === null ? [] : htmlText(html, exhibit.url).lines;
+    if (lines.reduce((n, l) => n + l.length, 0) < LEAST_TEXT) {
+      documents.push({ ...exhibit, unreadable: true });
+      continue;
+    }
+    // The year the results are for: announcements in the first months still speak of the year before as this one's base.
+    const found = guidanceLines(lines, Number(filing.filingDate.slice(0, 4)));
+    const kept = Object.fromEntries(parts.filter((p) => found[p].length > 0).map((p) => [p, found[p]]));
+    documents.push({ ...exhibit, ...kept });
+  }
+  return { filedOn: filing.filingDate, documents };
+}

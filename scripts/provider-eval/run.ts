@@ -30,6 +30,7 @@
  *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
+ *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -53,7 +54,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "guidance"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -342,6 +343,21 @@ async function main(): Promise<void> {
         const answer = "problem" in sheet! ? sheet : capitalSheetView(sheet!);
         log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
         results.push(!("problem" in sheet!));
+      }
+      break;
+    }
+    case "guidance": {
+      // Exactly what the connector tool would answer (D-173), one long line a company.
+      const { loadGuidance } = await import("../../src/core/research/guidance-load.ts");
+      const { plainDate } = await import("../../src/core/finance/index.ts");
+      const userAgent = process.env.SEC_USER_AGENT ?? "";
+      const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
+      for (const ticker of ["KO", "NFLX", "WMT", "PFE", "GM", "UPS", "T", "HLT", "KHC", "ADBE"]) {
+        const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
+        const started = Date.now();
+        const [answer] = await loadGuidance([{ cik, ticker, exchange: "NYSE" }], [`NYSE:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });
+        log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
+        results.push(!("problem" in answer!));
       }
       break;
     }

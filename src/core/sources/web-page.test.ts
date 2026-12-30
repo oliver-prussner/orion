@@ -17,6 +17,17 @@ describe("readWebPage", () => {
     });
   });
 
+  it("finds a table row by its cells, however the term writes the lines between them", async () => {
+    const url = address();
+    const fetchImpl = site(html("<table><tr><td>Market cap</td><td>120.5</td></tr><tr><td>Net cash</td><td>40.1</td></tr></table>"));
+    const r = await readWebPage(url, { find: ["Market cap |", "net cash|40.1", "|", "Debt |"], fetchImpl });
+    expect("found" in r && r.found.map((f) => [f.terms, f.line])).toEqual([
+      [["Market cap |"], "Market cap | 120.5"],
+      [["net cash|40.1"], "Net cash | 40.1"],
+    ]);
+    expect(r).toMatchObject({ notFound: ["|", "Debt |"] });
+  });
+
   it("splits a long page into parts, opens it once, and says how many parts there are", async () => {
     const url = address();
     const fetchImpl = site(html(Array.from({ length: 60 }, (_, i) => `<p>${i} ${"x".repeat(998)}</p>`).join("")));
@@ -37,7 +48,7 @@ describe("readWebPage", () => {
       expect(fetchImpl.mock.calls.some(([u]) => u === url)).toBe(false);
     }
     const open = site(html("<p>no</p>"));
-    for (const host of ["www.asx.com.au", "cdn-api.markitdigital.com", "www.fnarena.com"]) await expect(readWebPage(address(host), { fetchImpl: open })).rejects.toThrow("terms forbid");
+    for (const host of ["www.asx.com.au", "cdn-api.markitdigital.com", "www.fnarena.com", "stockanalysis.com", "www.marketindex.com.au", "gloom.sh", "finsee.ai"]) await expect(readWebPage(address(host), { fetchImpl: open })).rejects.toThrow("terms forbid");
     expect(open).not.toHaveBeenCalled();
   });
 
