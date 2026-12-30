@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { LISTING_EXCHANGE_CODES, LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
+import { dateInTimeZone } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
@@ -45,6 +46,14 @@ describe("a full case on an exchange Orion does not follow", () => {
     expect(await call("suggest_company", { security: "LSE:MUP", why: "Made-up reason that is long enough.", foundIn: "Made-up list" })).toMatchObject({ ok: true, result: { price: expect.stringContaining("Orion collects no prices") } });
     const list = (await call("list_new_companies", {})) as { result: { companies: { security: string; next: { step: string } }[] } };
     expect(list.result.companies.find((c) => c.security === "LSE:MUP")!.next.step).toBe("quality_score");
+  });
+
+  it("scores it on the price saved with the valuation", async () => {
+    const price = "7.50";
+    expect(await call("save_valuation_draft", { security: "LSE:MUP", inputs: { ...exampleValuationInputs, currency: "GBP", price, priceDate: dateInTimeZone(new Date(), "Australia/Sydney") } })).toMatchObject({ ok: true });
+    expect(await call("save_score_draft", { security: "LSE:MUP", kind: "opportunity", templateId: "opportunity", judgements: [{ key: "portfolio_fit", score: 7.5, reason: "Made-up." }] })).toMatchObject({ ok: true });
+    const text = JSON.stringify(await call("explain_score", { security: "LSE:MUP", kind: "opportunity" }));
+    expect(text).toMatch(/price [^"]*7\.50 on/);
   });
 
   it("takes the shares' own currency there, but not on an exchange Orion follows", async () => {
