@@ -31,6 +31,7 @@
  *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   capital-check What list_share_count_and_debt answers for well-known US companies (SEC_USER_AGENT)
  *   guidance     What get_company_guidance answers for well-known US companies (SEC_USER_AGENT)
+ *   xbrl-filings Whether filings.xbrl.org lets programs read its list of UK and EU annual reports, and what one holds
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -54,7 +55,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "guidance"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures", "capital-check", "guidance", "xbrl-filings"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -359,6 +360,21 @@ async function main(): Promise<void> {
         log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
         results.push(!("problem" in answer!));
       }
+      break;
+    }
+    case "xbrl-filings": {
+      // robots.txt first: the list is asked for only if the site's rules can be read and allow it.
+      const { robotsAllow } = await import("../../src/core/sources/robots.ts");
+      const site = "https://filings.xbrl.org";
+      const rules = await get(`${site}/robots.txt`, { "User-Agent": "Orion provider check" });
+      const address = "/api/filings?filter%5Bcountry%5D=GB&sort=-period_end&page%5Bsize%5D=3&include=entity";
+      const allowed = rules.status < 500 && ["orion", "claude-user"].every((name) => robotsAllow(rules.status === 200 ? rules.text : "", name, address));
+      log({ provider: "xbrl-filings", robots: rules.status, type: rules.contentType, text: rules.text.slice(0, 600), allowed });
+      if (allowed) {
+        const list = await get(`${site}${address}`, { "User-Agent": "Orion provider check" });
+        log({ provider: "xbrl-filings", status: list.status, text: list.text.slice(0, 5_000) });
+      }
+      results.push(allowed);
       break;
     }
     case "form4-failures": {

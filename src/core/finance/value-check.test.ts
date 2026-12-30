@@ -116,6 +116,43 @@ describe("checkValue", () => {
     expect(r.unused).toEqual(["spare"]);
   });
 
+  describe("a rate that depends on the value itself", () => {
+    // Profit 10 a year for ever, debt 40 at 5%, shares at 12%, ten shares.
+    // rate = (0.12 x 10 x value + 0.05 x 40) / (10 x value + 40), firm = 10 / rate.
+    // Then 10 = 1.2 x value + 2, so value = 6.6667 and rate = 10 / 106.6667 = 0.09375.
+    const wacc = (more: Partial<ValueCheckInput> = {}) =>
+      input({
+        price: d(5),
+        figures: { profit: d(10), debt: d(40), own: d("0.12"), lent: d("0.05"), shares: d(10), book: d(60) },
+        steps: [{ name: "firm", formula: "profit / rate" }],
+        methods: [{ name: "cash", formula: "(firm - debt) / shares" }, { name: "book", formula: "book / shares" }],
+        solved: { name: "rate", start: d("0.1"), formula: "(own * shares * value + lent * debt) / (shares * value + debt)" },
+        bear: { profit: { to: d(8) } },
+        bull: {},
+        tests: [{ name: "book falls", changes: { book: { times: d("0.5") } } }],
+        ...more,
+      });
+
+    it("settles in every case, and says where", () => {
+      const r = checkValue(wacc());
+      expect(r.base.solved!.toDecimalPlaces(8).toString()).toBe("0.09375");
+      expect(r.base.values[0]!.toDecimalPlaces(6).toString()).toBe("6.666667");
+      // 8 = 1.2 x value + 2: value 5, rate 8 / 90.
+      expect(r.bear.values[0]!.toDecimalPlaces(6).toString()).toBe("5");
+      expect(r.bear.solved!.toDecimalPlaces(6).toString()).toBe("0.088889");
+      // Rests on the first method, so a test of the second leaves the first alone.
+      expect(r.tests[0]!.untouched).toEqual(["cash"]);
+      expect(r.unused).toEqual([]);
+      expect(r.weights.map((w) => w.figure)).toContain("own");
+    });
+
+    it("refuses one that never settles, and a name already in use", () => {
+      expect(() => checkValue(wacc({ solved: { name: "rate", start: d("0.1"), formula: "rate + 1" } }))).toThrow("does not settle");
+      expect(() => checkValue(wacc({ solved: { name: "debt", start: d(1), formula: "1" } }))).toThrow("a name of its own");
+      expect(() => checkValue(input({ methods: [{ name: "m", formula: "value" }] }))).toThrow('"m" uses "value"');
+    });
+  });
+
   it("refuses names it does not know instead of guessing", () => {
     expect(() => checkValue(input({ methods: [{ name: "m", formula: "profitt * 2" }] }))).toThrow('"m" uses "profitt"');
     expect(() => checkValue(input({ bear: { sales: { times: d(2) } } }))).toThrow('The bear case changes "sales"');

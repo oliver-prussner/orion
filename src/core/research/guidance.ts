@@ -27,6 +27,8 @@ export function filingExhibits(indexHtml: string, indexUrl: string): Exhibit[] {
 }
 
 export interface GuidanceLines {
+  /** The year the guide is for: the one its sentences name most. */
+  readonly guideYear: number;
   /** The guide itself: its section or slides, then sentences elsewhere that give one. */
   readonly guide: readonly string[];
   readonly profitToCash: readonly string[];
@@ -49,6 +51,8 @@ const PERIOD = /\b(full[- ]year|fiscal|quarter|20\d\d|FY ?\d\d)\b/i;
 const NEXT_SECTION = /^(conference call|webcast|forward[- ]looking|cautionary|about\b|non-gaap|use of non-gaap|contacts?\b|investor|media|condensed|consolidated|segment (results|information)|share repurchase|dividend|quarterly results|\W*key metrics)/i;
 const LEGAL = /forward-looking statements?|without unreasonable effort|\bitem 10\(e\)|risk factors|not a guarantee|undertakes? no obligation|private securities litigation|should not be considered|webcast|dial(ing|-in)|all rights reserved|further clarification/i;
 const ONE_OFF = /\b(restructuring|severance|transaction[- ]related|integration|acquisition[- ]related|legal settlements?|litigation|one-time|non-recurring|impairments?|strategic (review|initiatives?)|exit costs?)\b/i;
+/** Rows that name such a cost only to leave it out, or that hold ordinary costs beside it. */
+const NOT_A_COST = /\bexclud|\bbefore\b|depreciation|^selling\b/i;
 const CASH = /\bfree cash flow\b/i;
 const PROFIT = /\badj(\.|usted)? ebitda\b/i;
 
@@ -76,7 +80,7 @@ function tableFrom(lines: readonly string[], at: number): string[] {
     if (plain === TABLE_ENDS_AFTER || LEGAL.test(l) || l.length > LINE_KEPT) break;
     out.push(l);
   }
-  return out;
+  return out.slice(0, out.findLastIndex(isRow) + 1);
 }
 
 /** The fiscal year the guide is for: the one its sentences name most. */
@@ -126,7 +130,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       if (start !== -1) for (const l of [...before.slice(start), line]) if (isRow(l)) cash.add(clip(l));
     }
     const cells = line.split(" | ");
-    if (isRow(line) && ONE_OFF.test(cells[0]!) && cells[0]!.length < HEADING && digits(line) > 1 && !named.has(cells[0]!)) {
+    if (isRow(line) && ONE_OFF.test(cells[0]!) && !NOT_A_COST.test(cells[0]!) && cells[0]!.length < HEADING && digits(line) > 1 && !named.has(cells[0]!)) {
       named.add(cells[0]!);
       costs.add(clip(line));
     }
@@ -140,6 +144,7 @@ export function guidanceLines(lines: readonly string[], filedIn: number): Guidan
       if (ONE_OFF.test(said) && (EXPECTS.test(said) || PROFIT.test(said))) costs.add(aroundMatch(said, m.index));
     }
   }
-  const first = (set: ReadonlySet<string>, most: number) => [...set].slice(0, most);
-  return { guide: first(guide, MOST.guide), profitToCash: first(cash, MOST.profitToCash), oneOffCosts: first(costs, MOST.oneOffCosts), nextYear: first(next, MOST.nextYear) };
+  // Page numbers and rules between lines say nothing.
+  const first = (set: ReadonlySet<string>, most: number) => [...set].filter((l) => isRow(l) || /[a-z]{2}/i.test(l)).slice(0, most);
+  return { guideYear: year, guide: first(guide, MOST.guide), profitToCash: first(cash, MOST.profitToCash), oneOffCosts: first(costs, MOST.oneOffCosts), nextYear: first(next, MOST.nextYear) };
 }

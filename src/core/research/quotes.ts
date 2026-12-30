@@ -14,5 +14,5 @@ export function aroundMatch(line: string, at: number): string {
 
 /** Cut after a full stop, but not after "Inc." or "No.". */
 export function sentences(line: string): string[] {
-  return line.split(/(?<=[.;])(?<!\b(?:Inc|Corp|Co|Ltd|No|Nos|vs?|al|Mr|Ms|Dr|U\.S|L\.P|N\.V|S\.A)\.)\s+(?=[A-Z“"(])/);
+  return line.split(/(?<=[.;])(?<!\b(?:Adj|Inc|Corp|Co|Ltd|No|Nos|vs?|al|Mr|Ms|Dr|U\.S|L\.P|N\.V|S\.A)\.)\s+(?=[A-Z“"(])/);
 }

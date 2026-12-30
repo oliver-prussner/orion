@@ -44,7 +44,10 @@ export function loadGuidance(companies: SecCompanies, securities: readonly strin
     const old = before ? await readSource(before, ["guide"], reading) : null;
     const since: GuidanceSource[] = [];
     for (const f of later) since.push(await readSource(f, ["guide", "nextYear"], reading));
-    const found = (part: Part) => [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
+    const yearsOf = (s: GuidanceSource) => s.documents.flatMap((d) => d.guideYear ?? []);
+    // An early guide for next year, given after the results, is a word on next year too.
+    const early = since.some((s) => yearsOf(s).some((y) => y > Math.max(...yearsOf(now)) && yearsOf(now).length > 0));
+    const found = (part: Part) => (part === "nextYear" && early) || [now, ...since].some((s) => s.documents.some((d) => (d[part]?.length ?? 0) > 0));
     return {
       security,
       newest: now,
@@ -68,7 +71,7 @@ async function readSource(filing: SecFiling, parts: readonly Part[], { sec, opti
     }
     const found = guidanceLines(lines, Number(filing.filingDate.slice(0, 4)));
     const kept = Object.fromEntries(parts.filter((p) => found[p].length > 0).map((p) => [p, found[p]]));
-    documents.push({ ...exhibit, ...kept });
+    documents.push({ ...exhibit, ...(kept.guide ? { guideYear: found.guideYear } : {}), ...kept });
   }
   return { filedOn: filing.filingDate, documents };
 }

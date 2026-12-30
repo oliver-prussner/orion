@@ -20,6 +20,8 @@ export interface ValueCheckInput {
   readonly steps: readonly { readonly name: string; readonly formula: string }[];
   /** Each gives the value of one share. */
   readonly methods: readonly { readonly name: string; readonly formula: string }[];
+  /** A figure that depends on the value itself, as a discount rate weighted by the market worth of the shares. */
+  readonly solved?: { readonly name: string; readonly start: Decimal; /** May also use "value", what the first method gives. */ readonly formula: string };
   readonly bear: Changes;
   readonly bull: Changes;
   readonly tests: readonly { readonly name: string; readonly changes: Changes }[];
@@ -33,6 +35,8 @@ export interface CaseValue {
   readonly mean: Decimal;
   /** The mean against the price, less one. */
   readonly gap: Decimal;
+  /** Where the solved figure settled. */
+  readonly solved: Decimal | null;
 }
 
 export interface TestResult extends CaseValue {
@@ -73,6 +77,13 @@ const NAME = /^[A-Za-z_]\w{0,39}$/;
 const HALVINGS = 24;
 const SEARCH = [toDecimal("0.2"), toDecimal(5)] as const;
 
+/** Rounds allowed for a figure that depends on the value to settle; most need under ten. */
+const ROUNDS = 60;
+const SETTLED = toDecimal("1e-10");
+/** How much the answer may be taken to move with the guess when the next guess is made. */
+const SLOPES = [toDecimal(-3), toDecimal("0.9")] as const;
+const VALUE = "value";
+
 const isList = (v: FormulaValue): v is readonly Decimal[] => Array.isArray(v);
 const map = (v: FormulaValue, f: (x: Decimal) => Decimal): FormulaValue => (isList(v) ? v.map(f) : f(v));
 const average = (values: readonly Decimal[]) => values.reduce((a, b) => a.plus(b), toDecimal(0)).dividedBy(values.length);
@@ -98,6 +109,12 @@ export function checkValue(input: ValueCheckInput): ValueCheck {
     return { name, formula: parsed };
   };
   for (const name of known) if (!NAME.test(name)) throw new FormulaError(`"${name}" is not a usable name: letters, digits and _ only, up to 40.`);
+  const solvedName = input.solved?.name;
+  if (solvedName !== undefined) {
+    if (!NAME.test(solvedName) || known.has(solvedName) || solvedName === VALUE) throw new FormulaError(`The solved figure "${solvedName}" needs a name of its own, of letters, digits and _.`);
+    if (known.has(VALUE) || input.steps.some((s) => s.name === VALUE)) throw new FormulaError('"value" stands for what the first method gives when a figure is solved. Give your own figure or step another name.');
+    known.add(solvedName);
+  }
   const steps = input.steps.map((s) => {
     if (!NAME.test(s.name) || known.has(s.name)) throw new FormulaError(`The step "${s.name}" needs a name of its own, of letters, digits and _.`);
     const step = parse(s.name, s.formula);
@@ -106,8 +123,31 @@ export function checkValue(input: ValueCheckInput): ValueCheck {
   });
   const methods = input.methods.map((m) => parse(m.name, m.formula));
 
+  known.add(VALUE);
+  const solve = input.solved && { ...input.solved, formula: parse(input.solved.name, input.solved.formula).formula };
+
   const run = (figures: Figures): CaseValue => {
+    if (!solve) return runWith(figures, null).result;
+    let guess = solve.start;
+    let last: { guess: Decimal; miss: Decimal } | null = null;
+    for (let i = 0; i < ROUNDS; i++) {
+      const { result, all } = runWith(figures, guess);
+      const answer = evaluateFormula(solve.formula, all.set(VALUE, result.values[0]!));
+      if (isList(answer)) throw new FormulaError(`"${solve.name}" gives a list. It must give one number.`);
+      const miss = answer.minus(guess);
+      if (miss.abs().lessThanOrEqualTo(SETTLED.times(guess.abs().plus(SETTLED)))) return result;
+      // How far the answer moves with the guess, from the last two; half way at first.
+      const moved = last && !last.guess.equals(guess) ? miss.minus(last.miss).dividedBy(guess.minus(last.guess)).plus(1) : toDecimal(-1);
+      const slope = moved.lessThan(SLOPES[0]) ? SLOPES[0] : moved.greaterThan(SLOPES[1]) ? SLOPES[1] : moved;
+      last = { guess, miss };
+      guess = guess.plus(miss.dividedBy(toDecimal(1).minus(slope)));
+    }
+    throw new FormulaError(`"${solve.name}" does not settle: each new value of the share moves it again. Give it as a figure instead.`);
+  };
+
+  const runWith = (figures: Figures, solved: Decimal | null): { result: CaseValue; all: Map<string, FormulaValue> } => {
     const all = new Map<string, FormulaValue>(Object.entries(figures));
+    if (solve && solved) all.set(solve.name, solved);
     for (const s of steps) all.set(s.name, evaluateFormula(s.formula, all));
     const values = methods.map((m) => {
       const value = evaluateFormula(m.formula, all);
@@ -115,7 +155,7 @@ export function checkValue(input: ValueCheckInput): ValueCheck {
       return value;
     });
     const mean = average(values);
-    return { values, mean, gap: mean.dividedBy(input.price).minus(1) };
+    return { result: { values, mean, gap: mean.dividedBy(input.price).minus(1), solved }, all };
   };
 
   const base = run(input.figures);
@@ -127,7 +167,7 @@ export function checkValue(input: ValueCheckInput): ValueCheck {
   const [low, high] = [base.values.reduce((a, b) => (b.lessThan(a) ? b : a)), base.values.reduce((a, b) => (b.greaterThan(a) ? b : a))];
   const barFactor = input.bar.plus(1);
 
-  const used = new Set([...steps, ...methods].flatMap((x) => [...x.formula.names]));
+  const used = new Set([...steps, ...methods, ...(solve ? [solve] : [])].flatMap((x) => [...x.formula.names]));
   return {
     bear: run(changed(input.figures, input.bear, "The bear case")),
     base,
