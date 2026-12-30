@@ -26,6 +26,12 @@ const SAME_DATE_DAYS = 31;
 /** SEC's name for the exchange of a US share by Orion's code. */
 const SEC_EXCHANGE: Readonly<Record<string, string>> = { NASDAQ: "Nasdaq", NYSE: "NYSE", OTC: "OTC" };
 
+/** SEC's company number by listing as Orion writes it, "NASDAQ:MSFT". */
+export function ciksByListing(companies: readonly { readonly cik: string; readonly ticker: string | null; readonly exchange: string | null }[]): Map<string, string> {
+  const orion = new Map(Object.entries(SEC_EXCHANGE).map(([own, sec]) => [sec, own]));
+  return new Map<string, string>(companies.flatMap((c) => (c.ticker && c.exchange && orion.has(c.exchange) ? [[`${orion.get(c.exchange)}:${orionTicker(c.ticker)}`, c.cik] as const] : [])));
+}
+
 export interface LookDates {
   readonly look: Pick<FirstLook, "exchangeCode" | "ticker"> & Partial<FirstLook>;
   /** Soonest first. */
@@ -78,8 +84,8 @@ export async function loadLookDates(db: Database, userId: string, today: PlainDa
   const ids = new Map<string, string>(active.flatMap((found, i) => [...found].map(([ticker, s]) => [`${exchanges[i]}:${ticker}`, s.id] as const)));
   const stored = Map.groupBy(ids.size > 0 ? await loadCalendar(db, userId, today, today, to, { securityIds: [...ids.values()] }) : [], (e) => e.securityId);
 
-  const ciks = new Map<string, string>(universe.flatMap((c) => (c.ticker ? [[`${c.exchange}:${orionTicker(c.ticker)}`, c.cik] as const] : [])));
-  const cikOf = (l: LookDates["look"]) => ciks.get(`${SEC_EXCHANGE[l.exchangeCode]}:${l.ticker}`);
+  const ciks = ciksByListing(universe);
+  const cikOf = (l: LookDates["look"]) => ciks.get(`${l.exchangeCode}:${l.ticker}`);
   const histories = await readHistories([...new Set(looks.flatMap((l) => cikOf(l) ?? []))], addDays(today, -PAST_DAYS), options);
 
   return looks.map((look): LookDates => {

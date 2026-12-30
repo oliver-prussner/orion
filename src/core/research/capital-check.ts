@@ -1,0 +1,309 @@
+import { addDays, daysBetween, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
+import type { SecFiling, SecInstanceFact } from "@/core/marketdata";
+
+/**
+ * What a US company's shares and debts really are (D-171): the figures its
+ * newest report tags, by share class, warrant and loan, and what it has filed
+ * since that may change them. Lines are given as filed, each with its day.
+ * Nothing is added up where one line can contain another. Pure.
+ */
+
+export interface CapitalLine {
+  readonly what: string;
+  /** The share class, warrant, plan or loan it is about; null for the whole company. */
+  readonly of: string | null;
+  readonly value: Decimal;
+  readonly unit: string | null;
+  /** The day it is true for, or the last day of the period. */
+  readonly on: PlainDate;
+  /** The first day of the period, for a figure over one. */
+  readonly from?: PlainDate;
+}
+
+export const CAPITAL_GROUPS = ["warrants", "options", "unvestedShares", "conversionTerms", "preferredShares", "leftOutOfDilutedCount", "cash", "loans", "loanTerms", "leases", "otherClaims"] as const;
+export type CapitalGroup = (typeof CAPITAL_GROUPS)[number];
+
+/** "ClassOfWarrantOrRightOutstanding" as words. */
+export function tagWords(name: string): string {
+  const words = name
+    .replace(/Member$/, "")
+    .replace(/([a-z\d])([A-Z])/g, "$1 $2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1 $2")
+    .replace(/([a-z])(\d)/g, "$1 $2");
+  return words.charAt(0).toUpperCase() + words.slice(1).replace(/\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
+}
+
+const SHARES = "shares";
+const PRICE = "USD/shares";
+const MONEY = "USD";
+const isUnit = (f: SecInstanceFact, ...units: string[]) => f.unit !== null && units.includes(f.unit);
+
+const LOAN = /^(LongTermDebt|LongTermDebtCurrent|LongTermDebtNoncurrent|LongTermDebtAndCapitalLeaseObligations\w*|DebtCurrent|DebtNoncurrent|DebtLongtermAndShorttermCombinedAmount|DebtInstrumentCarryingAmount|ShortTermBorrowings|OtherShortTermBorrowings|CommercialPaper|(Convertible|Senior|Secured|Unsecured|Subordinated|JuniorSubordinated|Other)?(LongTerm)?(Notes|Loans|Debt)(Payable)?(Current|Noncurrent)?|ConvertibleLongTermNotesPayable|NotesAndLoansPayable\w*|(LongTerm)?LinesOfCredit(Current|Noncurrent)?|LongTermLineOfCredit|LineOfCredit|(Notes|Loans)Payable(RelatedParties|ToBank)\w*)$/;
+const FUNDING_CLAIM = /royalt|futurerevenue|revenueinterest|sellersfinanc|contingentconsideration/i;
+
+/** Which group a figure belongs to; null for one that says nothing about shares or debts. */
+export function capitalGroup(f: SecInstanceFact): CapitalGroup | null {
+  const c = f.concept;
+  if (/^AntidilutiveSecuritiesExcluded/.test(c)) return isUnit(f, SHARES) ? "leftOutOfDilutedCount" : null;
+  if (/warranty/i.test(c)) return null;
+  if (f.from === null || /Price|Ratio|Rate|Percentage/.test(c)) {
+    if (/conversion(price|ratio|rate)/i.test(c) && isUnit(f, PRICE, "pure", SHARES)) return "conversionTerms";
+    if (/^(DebtInstrumentFaceAmount|DebtInstrumentInterestRate(Stated|Effective)Percentage|DebtInstrumentBasisSpreadOnVariableRate1|LineOfCreditFacility(MaximumBorrowingCapacity|RemainingBorrowingCapacity|CurrentBorrowingCapacity))$/.test(c)) return "loanTerms";
+  }
+  if (/warrant/i.test(c) && isUnit(f, SHARES, PRICE) && (f.from === null || isUnit(f, PRICE))) return "warrants";
+  if (f.from !== null) return null;
+  if (/^ShareBasedCompensationArrangementByShareBasedPaymentAwardOptions(OutstandingNumber|OutstandingWeightedAverageExercisePrice|ExercisableNumber|ExercisableWeightedAverageExercisePrice)$/.test(c)) return "options";
+  if (/EquityInstrumentsOtherThanOptionsNonvestedNumber$/.test(c)) return "unvestedShares";
+  if (/^(PreferredStockSharesOutstanding|TemporaryEquitySharesOutstanding|ConvertiblePreferredStockSharesIssuedUponConversion)$/.test(c)) return "preferredShares";
+  if (!isUnit(f, MONEY)) return null;
+  if (/^(CashAndCashEquivalentsAtCarryingValue|CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents|Restricted(Cash|CashAndCashEquivalents)\w*|(Other)?ShortTermInvestments|MarketableSecurities(Current|Noncurrent)?|(DebtSecurities)?AvailableForSaleSecurities(DebtSecurities)?(Current|Noncurrent)|LongTermInvestments|CashCashEquivalentsAndShortTermInvestments|HeldToMaturitySecurities(Current|Noncurrent))$/.test(c)) return "cash";
+  if (LOAN.test(c)) return "loans";
+  if (/^(Operating|Finance)LeaseLiability(Current|Noncurrent)?$/.test(c)) return "leases";
+  if (/^(MinorityInterest|RedeemableNoncontrollingInterestEquityCarryingAmount|TemporaryEquityCarryingAmount\w*|PreferredStockValue\w*|TemporaryEquityLiquidationPreference|PreferredStockLiquidationPreferenceValue)$/.test(c)) return "otherClaims";
+  return f.own && FUNDING_CLAIM.test(c) && !/(expense|income|gain|loss|proceeds|revenueinterestrate)/i.test(c) ? "otherClaims" : null;
+}
+
+const nameOf = (members: readonly string[]) => (members.length === 0 ? null : members.map(tagWords).join(", "));
+
+const asLine = (f: SecInstanceFact): CapitalLine => ({ what: tagWords(f.concept), of: nameOf(f.members), value: f.value, unit: f.unit, on: f.to, ...(f.from ? { from: f.from } : {}) });
+
+/** One of each: a report states the same figure in several places. */
+function distinct(lines: readonly CapitalLine[]): CapitalLine[] {
+  return [...new Map(lines.map((l) => [`${l.what}|${l.of}|${l.value}|${l.unit}|${l.on}`, l])).values()];
+}
+
+/** Of figures over a period, only the newest quarter's: the year to date repeats them. */
+function newestPeriod(facts: readonly SecInstanceFact[]): SecInstanceFact[] {
+  const latest = new Map<string, PlainDate>();
+  const key = (f: SecInstanceFact) => `${f.concept}|${f.members.join()}`;
+  for (const f of facts) if (f.from && f.from > (latest.get(key(f)) ?? "")) latest.set(key(f), f.from);
+  return facts.filter((f) => f.from === null || f.from === latest.get(key(f)));
+}
+
+const isLater = (f: SecInstanceFact) => f.members.includes("SubsequentEventMember");
+/** How a figure is measured, or another way of cutting the same total. */
+const NOISE = /^(FairValue|EstimateOfFairValue|CarryingReportedAmount|MeasurementInput|Minimum|Maximum|Parent(Company)?Member|TrdArr)/;
+
+export interface CapitalFigures {
+  readonly groups: Readonly<Record<CapitalGroup, readonly CapitalLine[]>>;
+  /** What the report says happened after its balance day. */
+  readonly afterBalanceDay: readonly CapitalLine[];
+}
+
+const MOST_LINES = 14;
+
+/** The lines of one report at its balance day. Zero figures say a thing is gone and are left out. */
+export function capitalFigures(facts: readonly SecInstanceFact[], balanceDay: PlainDate): CapitalFigures {
+  const groups = Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, [] as SecInstanceFact[]])) as Record<CapitalGroup, SecInstanceFact[]>;
+  for (const f of facts) {
+    if (f.to !== balanceDay || f.value.isZero() || isLater(f) || f.members.some((m) => NOISE.test(m))) continue;
+    const group = capitalGroup(f);
+    if (group) groups[group].push(f);
+  }
+  const shown = (list: readonly SecInstanceFact[]) =>
+    distinct(newestPeriod(list).map(asLine))
+      .sort((a, b) => Number(a.of !== null) - Number(b.of !== null))
+      .slice(0, MOST_LINES);
+  return {
+    groups: Object.fromEntries(CAPITAL_GROUPS.map((g) => [g, shown(groups[g])])) as unknown as CapitalFigures["groups"],
+    afterBalanceDay: distinct(facts.filter((f) => isLater(f) && isUnit(f, SHARES, PRICE, MONEY, "pure") && !f.value.isZero()).map(asLine)).slice(0, MOST_LINES),
+  };
+}
+
+export interface CoverCount {
+  readonly on: PlainDate;
+  readonly total: Decimal;
+  /** By share class, when there are several. */
+  readonly classes: readonly { readonly name: string; readonly shares: Decimal }[];
+}
+
+/** The share count on a report's cover, which is weeks newer than its balance sheet. */
+export function coverCount(facts: readonly SecInstanceFact[]): CoverCount | null {
+  const all = facts.filter((f) => f.concept === "EntityCommonStockSharesOutstanding" && isUnit(f, SHARES) && f.value.greaterThan(0));
+  const on = all.reduce<PlainDate | null>((a, f) => (a === null || f.to > a ? f.to : a), null);
+  if (!on) return null;
+  const newest = all.filter((f) => f.to === on);
+  const whole = newest.find((f) => f.members.length === 0);
+  if (whole) return { on, total: whole.value, classes: [] };
+  const classes = [...new Map(newest.map((f) => [f.members.join(), { name: nameOf(f.members)!, shares: f.value }])).values()];
+  return { on, total: classes.reduce((a, c) => a.plus(c.shares), toDecimal(0)), classes: classes.length > 1 ? classes : [] };
+}
+
+/** The average count behind earnings a share, in the newest quarter. */
+export function averageBasicCount(facts: readonly SecInstanceFact[], balanceDay: PlainDate): Decimal | null {
+  const of = facts.filter((f) => /^(WeightedAverageNumberOfSharesOutstandingBasic|WeightedAverageNumberOfShareOutstandingBasicAndDiluted)$/.test(f.concept) && f.to === balanceDay && f.from && f.members.length === 0);
+  return newestPeriod(of)[0]?.value ?? null;
+}
+
+/** Above the cover by this much, the average counts shares the cover does not. */
+const COUNTED_BEYOND_COVER = "1.02";
+
+/** Shares counted in the quarter's average and not on the cover: nearly always warrants already paid for, or shares bought back since. */
+export function sharesBeyondCover(cover: CoverCount | null, average: Decimal | null): Decimal | null {
+  // With several classes the average can be of one of them, or count partners' units the other way.
+  if (!cover || cover.classes.length > 0 || !average || average.lessThan(cover.total.times(COUNTED_BEYOND_COVER))) return null;
+  return average.minus(cover.total);
+}
+
+export const CASH_FLOW_ITEMS = {
+  operatingCashFlow: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
+  equipment: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+  software: ["PaymentsToDevelopSoftware", "PaymentsForSoftware", "PaymentsToAcquireSoftware"],
+  sharePay: ["ShareBasedCompensation"],
+  buybacks: ["PaymentsForRepurchaseOfCommonStock"],
+  sharesSold: ["ProceedsFromIssuanceOfCommonStock"],
+} as const;
+export type CashFlowItem = keyof typeof CASH_FLOW_ITEMS;
+
+export interface TrailingYear {
+  readonly from: PlainDate;
+  readonly to: PlainDate;
+  readonly items: Readonly<Partial<Record<CashFlowItem, Decimal>>>;
+  /** Operating cash flow less equipment and software; null when the cash flow is not found. */
+  readonly freeCashFlow: Decimal | null;
+}
+
+const ABOUT_A_YEAR = [350, 380] as const;
+const isYear = (f: SecInstanceFact) => f.from !== null && daysBetween(f.from, f.to) >= ABOUT_A_YEAR[0] && daysBetween(f.from, f.to) <= ABOUT_A_YEAR[1];
+
+/**
+ * Cash flow over the last twelve months: the last full year, plus this year so
+ * far, less the same months of last year. `annual` is the last annual report,
+ * the same one when `newest` is it. Null when the pieces do not fit together.
+ */
+export function trailingYear(newest: readonly SecInstanceFact[], annual: readonly SecInstanceFact[], balanceDay: PlainDate): TrailingYear | null {
+  const whole = (facts: readonly SecInstanceFact[]) => facts.filter((f) => f.from !== null && f.members.length === 0 && isUnit(f, MONEY));
+  const [now, year] = [whole(newest), whole(annual)];
+  const items: Partial<Record<CashFlowItem, Decimal>> = {};
+  let from: PlainDate | null = null;
+  for (const [item, tags] of Object.entries(CASH_FLOW_ITEMS) as [CashFlowItem, readonly string[]][]) {
+    for (const tag of tags) {
+      const own = now.filter((f) => f.concept === tag);
+      const full = own.find((f) => f.to === balanceDay && isYear(f));
+      if (full) {
+        items[item] = full.value;
+        from = full.from;
+        break;
+      }
+      const last = year.filter((f) => f.concept === tag && isYear(f)).sort((a, b) => (a.to < b.to ? 1 : -1))[0];
+      if (!last) continue;
+      // This year so far starts the day after the last full year ends.
+      const soFar = own.find((f) => f.to === balanceDay && Math.abs(daysBetween(last.to, f.from!)) <= 8);
+      const before = soFar && own.find((f) => Math.abs(daysBetween(f.from!, last.from!)) <= 8 && Math.abs(daysBetween(f.to, addDays(balanceDay, -365))) <= 8);
+      if (!soFar || !before) continue;
+      items[item] = last.value.plus(soFar.value).minus(before.value);
+      from = addDays(before.to, 1);
+      break;
+    }
+  }
+  if (!from) return null;
+  const cash = items.operatingCashFlow;
+  return { from, to: balanceDay, items, freeCashFlow: cash ? cash.minus(items.equipment ?? 0).minus(items.software ?? 0) : null };
+}
+
+/** 8-K items that can change what a share is worth or how many there are, in plain words. */
+export const EVENT_ITEMS: Readonly<Record<string, string>> = {
+  "1.01": "signed a material agreement",
+  "1.02": "ended a material agreement",
+  "1.03": "bankruptcy",
+  "1.05": "cybersecurity incident",
+  "2.01": "completed a purchase or sale",
+  "2.03": "took on debt",
+  "2.04": "a debt can be called early",
+  "2.06": "wrote off assets",
+  "3.01": "delisting notice",
+  "3.02": "issued shares privately",
+  "3.03": "changed holders' rights",
+  "4.02": "earlier accounts cannot be relied on",
+  "5.01": "change of control",
+  "5.03": "changed its charter, as for a share split",
+  "8.01": "other news",
+};
+const OFFER_FORMS: readonly (readonly [RegExp, string])[] = [
+  [/^424B/, "prospectus: shares or notes for sale"],
+  [/^S-[13]/, "registered shares or notes for sale"],
+  [/^F-[13]/, "registered shares or notes for sale"],
+  [/^SC TO-I/, "offer to buy back its own shares"],
+  [/^SC TO-T/, "someone's offer for its shares"],
+  [/^SC 14D9/, "answer to an offer for its shares"],
+  [/^(DEFM14A|PREM14A)/, "vote on a merger or sale"],
+  [/^(10-K|10-Q)\/A/, "corrected report"],
+  [/^NT 10/, "report will be late"],
+  [/^15-/, "ends its SEC reporting"],
+  [/^6-K/, "foreign company's news"],
+];
+
+export interface LaterFiling {
+  readonly filing: SecFiling;
+  readonly about: readonly string[];
+}
+
+/** What a company filed after its balance day that may change its shares or debts, newest first. */
+export function laterFilings(filings: readonly SecFiling[], balanceDay: PlainDate, report: string): LaterFiling[] {
+  return filings.flatMap((filing) => {
+    if (filing.filingDate <= balanceDay || filing.accessionNumber === report) return [];
+    const about = /^8-K/.test(filing.form) ? filing.items.flatMap((i) => EVENT_ITEMS[i] ?? []) : OFFER_FORMS.filter(([form]) => form.test(filing.form)).map(([, words]) => words);
+    return about.length > 0 ? [{ filing, about }] : [];
+  });
+}
+
+export interface Quote {
+  readonly about: string;
+  readonly quote: string;
+}
+
+const QUOTE_LENGTH = 340;
+
+/** The words around a match, cut between words. */
+function around(line: string, at: number): string {
+  if (line.length <= QUOTE_LENGTH) return line;
+  let from = Math.max(0, Math.min(at - 120, line.length - QUOTE_LENGTH));
+  if (from > 0) from = line.indexOf(" ", from) + 1;
+  let to = Math.min(line.length, from + QUOTE_LENGTH);
+  if (to < line.length) to = line.lastIndexOf(" ", to);
+  return `${from > 0 ? "…" : ""}${line.slice(from, to)}${to < line.length ? "…" : ""}`;
+}
+
+const REPORT_SIGNS: readonly (readonly [string, RegExp])[] = [
+  ["warrants already paid for", /\bpre-?funded warrants?\b[^.]{0,200}\d|\d[^.]{0,200}\bpre-?funded warrants?\b/i],
+  ["share split or consolidation", /\b(reverse (stock|share) split|share consolidation|\d+-for-\d+ (stock|share) split)\b/i],
+  ["may not last a year", /\bsubstantial doubt\b/i],
+  ["loan terms broken or waived", /\b(not in compliance with|breach(ed)? of|waive[rd]?\b)[^.]{0,80}\bcovenants?\b|\bcovenants?\b[^.]{0,80}\b(waive[rd]?|not in compliance|breach)/i],
+  ["class action", /\b(putative |purported )?class action\b/i],
+  ["shareholder rights plan", /\b(stockholder|shareholder)? ?rights (plan|agreement)\b[^.]{0,120}\b(acquir|beneficial|dividend|preferred)/i],
+  ["receivables sold", /\b(receivables? (purchase|securitization|sales?) (agreement|facility|program)|factoring (agreement|arrangement|facility))\b/i],
+];
+const QUOTES_A_SIGN = 2;
+
+/** Quotes from a report on what its tagged figures leave out. A risk listed as possible is told from one that happened by reading the quote. */
+export function reportQuotes(lines: readonly string[]): Quote[] {
+  return REPORT_SIGNS.flatMap(([about, sign]) => {
+    const found = new Set<string>();
+    for (const line of lines) {
+      const m = sign.exec(line);
+      if (m) found.add(around(line, m.index));
+      if (found.size === QUOTES_A_SIGN) break;
+    }
+    return [...found].map((quote) => ({ about, quote }));
+  });
+}
+
+const DEAL = /\b(sold|sell|issu(ed?|ance)|sale|purchased?|repurchased?|offering|notes?|loans?|credit|borrow(ed|ings?)|warrants?|split|consolidat\w+|acqui\w+|merger|dividends?|tender\w*|redeem\w*|redemption|convert\w*|conversion|prepa(y|id)\w*)\b/i;
+const AMOUNT = /(\$|US\$)\s?\d|\b\d[\d,.]*\s+(million|billion|shares|warrants)\b|\b(\d+|one)-for-\w+/i;
+const BOILERPLATE = /par value|forward-looking|incorporated by reference|emerging growth|check mark|Commission File|exhibit (no|number)/i;
+const QUOTES_A_FILING = 3;
+
+/** The sentences of a later filing that state an amount of shares or money changing hands. */
+export function dealQuotes(lines: readonly string[]): string[] {
+  const out = new Set<string>();
+  for (const line of lines) {
+    const m = AMOUNT.exec(line);
+    if (!m || line.length < 40 || !DEAL.test(line) || BOILERPLATE.test(line)) continue;
+    out.add(around(line, m.index));
+    if (out.size === QUOTES_A_FILING) break;
+  }
+  return [...out];
+}
+
+/** Says a share split or consolidation, so that a price or count from before it is on the old footing. */
+export const SPLIT_WORDS = /\b(reverse (stock|share) split|forward (stock|share) split|share consolidation|(one|\d+)-for-(\w+)( \([^)]*\))? (reverse |forward )?(stock|share)? ?split|1:\d+ (reverse )?split)\b/i;
