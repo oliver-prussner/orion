@@ -370,7 +370,7 @@ async function main(): Promise<void> {
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const userAgent = process.env.SEC_USER_AGENT ?? "";
       const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
-      for (const ticker of ["KO", "GM", "T", "SPOT", "ASML", "NVO"]) {
+      for (const ticker of ["KO", "GM", "T", "XOM", "DIS", "INTC", "CVS", "BA", "SPOT", "NVO"]) {
         const cik = String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str);
         const companies = [{ cik, ticker, exchange: "NYSE" }];
         const started = Date.now();
@@ -378,7 +378,7 @@ async function main(): Promise<void> {
         log({ provider: "sec-edgar", ms: Date.now() - started, chars: JSON.stringify(answer).length, ...answer });
         results.push(!("problem" in answer!));
         const [sheet] = await loadCapitalSheets(companies, [`NYSE:${ticker}`], plainDate(isoDate(today)), { secUserAgent: userAgent });
-        log({ provider: "sec-edgar", ticker, ...("problem" in sheet! ? sheet : { ...capitalSheetView(sheet!), quotesFromTheReport: undefined, filedSince: undefined }) });
+        log({ provider: "sec-edgar", ticker, ...("problem" in sheet! ? sheet : { ...capitalSheetView(sheet!), quotesFromTheReport: undefined, atBalanceDay: undefined }) });
         results.push(!("problem" in sheet!));
       }
       break;
