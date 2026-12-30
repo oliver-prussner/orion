@@ -28,7 +28,7 @@ function word(w: string, first: boolean): string {
 /** Words the rules above, or the lists themselves, get wrong, as their owners write them. Each is changed only when written exactly like the key. */
 const OWN_SPELLING: Readonly<Record<string, string>> = {
   CORP: "Corp", INC: "Inc", LTD: "Ltd", CO: "Co", Etf: "ETF", Etfs: "ETFs", Msci: "MSCI", Eafe: "EAFE", Ai: "AI", Hpa: "HPA", Ivf: "IVF", Edi: "EDI", Saas: "SaaS", Eto: "ETO", Cdi: "CDI", Rqi: "RQI",
-  Ishares: "iShares", Vaneck: "VanEck", Jpmorgan: "JPMorgan", Wisetech: "WiseTech", Nzme: "NZME", Pexa: "PEXA", Naos: "NAOS", Ebos: "EBOS", Pmet: "PMET", Seek: "SEEK", KFW: "KfW",
+  Ishares: "iShares", Vaneck: "VanEck", Jpmorgan: "JPMorgan", Wisetech: "WiseTech", Resmed: "ResMed", Iperionx: "IperionX", Nzme: "NZME", Pexa: "PEXA", Naos: "NAOS", Ebos: "EBOS", Pmet: "PMET", Seek: "SEEK", KFW: "KfW",
   RIO: "Rio", ZIP: "Zip", ROX: "Rox", HOT: "Hot", PAN: "Pan", WAY: "Way", PO: "Po", FAT: "Fat", CUE: "Cue", ELK: "Elk", ORA: "Ora",
 };
 /** SEC marks where some companies are incorporated: "WOLVERINE WORLD WIDE INC /DE/". */

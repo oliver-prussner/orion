@@ -11,7 +11,7 @@ import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { valuationsRepository } from "@/core/db/repositories/valuations";
-import { plainDate, toDecimal } from "@/core/finance";
+import { addDays, dateInTimeZone, toDecimal } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
@@ -23,7 +23,9 @@ import { createTestDatabase, createUser } from "./test-database";
 // Made-up company and figures.
 const ALICE = "00000000-0000-4000-8000-0000000c1e01";
 const BOB = "00000000-0000-4000-8000-0000000c1e02";
-const NOW = new Date("2027-01-10T01:00:00Z");
+/** Days counted from the run: drafts are stamped with the real time, so fixed dates would stop making sense once passed. */
+const day = (n: number) => addDays(dateInTimeZone(new Date(), "Australia/Sydney"), n);
+const NOW = new Date(`${day(10)}T01:00:00Z`);
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 let securityId: string;
 
@@ -39,8 +41,8 @@ beforeAll(async () => {
   await createUser(t.client, ALICE, "alice-case@example.com");
   await createUser(t.client, BOB, "bob-case@example.com");
   securityId = (await securityMasterRepository(db).ensure({ exchangeCode: "ASX", ticker: "EGX", name: "Example Graphite", type: "stock", currency: "AUD" }, ALICE, "test")).id;
-  await ideasRepository(db, ALICE).addStep(securityId, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: plainDate("2027-01-02") });
-  await pricesRepository(db).upsert(securityId, [{ date: plainDate("2027-01-08"), open: null, high: null, low: null, close: toDecimal("7.5"), adjustedClose: null, volume: null, currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
+  await ideasRepository(db, ALICE).addStep(securityId, { stage: "spotted", reason: "Made-up idea.", source: "Made-up list", occurredOn: day(2) });
+  await pricesRepository(db).upsert(securityId, [{ date: day(8), open: null, high: null, low: null, close: toDecimal("7.5"), adjustedClose: null, volume: null, currency: "AUD" as const }], { provider: "test", licence: "personal", retrievedAt: NOW });
   await save("save_research_draft", { file: JSON.stringify(exampleResearchFile()) });
   await save("save_statements", { file: JSON.stringify({ ...exampleStatementsFile(), company: { exchange: "ASX", code: "EGX", name: "Example Graphite" } }) });
   await save("save_valuation_draft", { security: "ASX:EGX", inputs: { ...exampleValuationInputs, currency: "AUD" }, notes: "Made-up." });
@@ -52,10 +54,10 @@ beforeAll(async () => {
 describe("acceptCase", () => {
   it("sends the case back to Claude when results come out before it is accepted (D-113)", async () => {
     const events = eventsRepository(db, ALICE);
-    await events.addManual({ securityIds: [securityId], kind: "announcement", category: "results", occurredOn: plainDate("2027-01-12"), title: "Made-up results", materiality: "material", sourceDescription: "Made-up announcement" });
+    await events.addManual({ securityIds: [securityId], kind: "announcement", category: "results", occurredOn: day(12), title: "Made-up results", materiality: "material", sourceDescription: "Made-up announcement" });
     expect((await only()).next.step).toBe("review_drafts");
-    const [after] = await loadNewCompanies(db, ALICE, new Date("2027-01-13T01:00:00Z"));
-    expect(after!.next).toMatchObject({ step: "valuation", who: "claude", what: expect.stringContaining("2027-01-12: Made-up results") });
+    const [after] = await loadNewCompanies(db, ALICE, new Date(`${day(13)}T01:00:00Z`));
+    expect(after!.next).toMatchObject({ step: "valuation", who: "claude", what: expect.stringContaining(`${day(12)}: Made-up results`) });
   });
 
   it("does nothing for someone else, whatever ids they send", async () => {
@@ -73,10 +75,11 @@ describe("acceptCase", () => {
     expect(await statementDraftsRepository(db, ALICE).pending()).toEqual([]);
     expect((await financialStatementsRepository(db).listForSecurity(securityId)).length).toBeGreaterThan(0);
 
-    const research = (await researchRepository(db, ALICE).statusBySecurity([securityId], "2027-01-10")).get(securityId)!;
-    expect(research).toMatchObject({ status: "published", versionId: before.draftIds.research, reviewDueOn: expect.stringMatching(/^2027-/) });
+    const research = (await researchRepository(db, ALICE).statusBySecurity([securityId], day(10))).get(securityId)!;
+    expect(research).toMatchObject({ status: "published", versionId: before.draftIds.research });
+    expect("reviewDueOn" in research && research.reviewDueOn! > day(10)).toBe(true);
     const [version] = await valuationsRepository(db, ALICE).listVersions(securityId);
-    expect(version).toMatchObject({ versionNumber: 1, notes: "Made-up.", inputs: { price: "7.5", priceDate: "2027-01-08" }, dataSnapshot: { enteredBy: "accepted as proposed" } });
+    expect(version).toMatchObject({ versionNumber: 1, notes: "Made-up.", inputs: { price: "7.5", priceDate: day(8) }, dataSnapshot: { enteredBy: "accepted as proposed" } });
     expect(await valuationDraftsRepository(db, ALICE).pending(securityId)).toEqual([]);
     expect((await bearCasesRepository(db, ALICE).latestPublished(securityId))?.id).toBe(before.draftIds.bearCase);
     const runs = (await scoreRunsRepository(db, ALICE).latestBySecurity([securityId])).get(securityId)!;

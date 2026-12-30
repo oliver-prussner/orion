@@ -3,7 +3,7 @@ import { financialStatementsRepository } from "@/core/db/repositories/financial-
 import { scoreDraftsRepository } from "@/core/db/repositories/score-drafts";
 import { statementDraftsRepository } from "@/core/db/repositories/statement-drafts";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
-import { plainDate } from "@/core/finance";
+import { dateInTimeZone } from "@/core/finance";
 import { loadCompanyEvidence, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { loadProposedScores } from "@/core/research/proposed-scores";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
@@ -13,7 +13,8 @@ import { createTestDatabase, createUser } from "./test-database";
 // Made-up company and proposals.
 const ALICE = "00000000-0000-4000-8000-0000000d0841";
 const BOB = "00000000-0000-4000-8000-0000000d0842";
-const today = plainDate("2026-12-29");
+// The day of the run: imported accounts are dated when they are stored.
+const today = dateInTimeZone(new Date(), "Australia/Sydney");
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 let securityId: string;
 

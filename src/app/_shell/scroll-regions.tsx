@@ -17,6 +17,8 @@ export function markScrollRegions(root: ParentNode = document): void {
   for (const box of root.querySelectorAll<HTMLElement>(CANDIDATES)) {
     // Handles its own keyboard stop.
     if (box.closest(".phone-table")) continue;
+    // A row of links or buttons, such as a tab bar, scrolls as the keyboard moves along it.
+    if (!box.matches("table") && !box.querySelector("table") && box.querySelector("a[href], button")) continue;
     const overflow = getComputedStyle(box).overflowX;
     const scrolls = (overflow === "auto" || overflow === "scroll") && box.scrollWidth > box.clientWidth + 1;
     if (scrolls && !box.hasAttribute("tabindex")) {
