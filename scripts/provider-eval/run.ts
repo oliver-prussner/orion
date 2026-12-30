@@ -364,6 +364,24 @@ async function main(): Promise<void> {
       results.push(await evaluate({ provider: "demirs", what: "recently dead" }, `${slip}/15/query?where=1%3D1&outFields=*&returnGeometry=false&resultRecordCount=3&f=json`, features, ua));
       break;
     }
+    case "rba-macro": {
+      // The RBA republishes the ABS headline figures; a stand-in while the ABS does not answer.
+      for (const table of ["g1", "g4", "h1", "h4", "h5"]) {
+        results.push(
+          await evaluate(
+            { provider: "rba", table },
+            `https://www.rba.gov.au/statistics/tables/csv/${table}-data.csv`,
+            (text) => {
+              const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
+              return { rows: lines.length, head: lines.slice(0, 12), tail: lines.slice(-4) };
+            },
+            { "User-Agent": "Orion provider evaluation" },
+            (t) => t,
+          ),
+        );
+      }
+      break;
+    }
     case "macro": {
       const ua = { "User-Agent": "Orion provider evaluation" };
       const csvLayout = (text: unknown) => {
