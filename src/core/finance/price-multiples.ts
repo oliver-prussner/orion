@@ -2,6 +2,7 @@ import { businessProfit } from "./business-profit";
 import type { CurrencyCode } from "./currency";
 import { freeCashFlow } from "./cash-flow";
 import { toDecimal, type Decimal } from "./decimal";
+import { listedPart } from "./listed-part";
 import type { ReportedPeriod } from "./ratios";
 
 /**
@@ -11,7 +12,7 @@ import type { ReportedPeriod } from "./ratios";
  *
  *   market value = price x diluted shares
  *   P/E          = market value / business profit (null for a loss; business-profit.ts)
- *   cash yield   = free cash flow / market value  (negative when cash was burnt)
+ *   cash yield   = free cash flow x the part shareholders own / market value  (negative when cash was burnt; listed-part.ts)
  *
  * When the accounts are in another currency the price is turned into it first,
  * at `toAccounts`: 1 unit of the price's currency = that many of the accounts'.
@@ -46,6 +47,6 @@ export function priceMultiples(price: { readonly close: Decimal; readonly curren
     pe: profit?.greaterThan(0) ? marketValue.dividedBy(profit) : null,
     ...(reported && profit && !reported.equals(profit) ? { reportedPe: reported.greaterThan(0) ? marketValue.dividedBy(reported) : null } : {}),
     lossMaking: profit ? !profit.greaterThan(0) : false,
-    cashYield: cash ? cash.dividedBy(marketValue) : null,
+    cashYield: cash ? cash.times(listedPart(period.lines)).dividedBy(marketValue) : null,
   };
 }

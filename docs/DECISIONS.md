@@ -1108,3 +1108,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Adjust for splits from a price provider (the free plans do not cover the whole market). Count every kind of share (SEC's whole-market files leave out companies that report shares by kind).
 - **Trade-offs:** A split after the newest quarter is still missed. A loan the quarter does not mention is taken to be still owed, so a company that repaid one can be left out.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; refines D-157).
+
+## D-160 Cash flow is compared with a share price only for the part shareholders own
+- **Decision:** "How dear it is" (P/E and spare cash against the price) multiplies spare cash by equity / (equity + minority interests and redeemable preferred shares) when others hold more than a twentieth (`listedPart`). `get_company_figures` then tells whoever writes a valuation to count exchangeable founder units as shares, or to take the others' share of the business's value, instead of the small book figure of D-150.
+- **Why:** Cash flow in the accounts is the whole business's and the share count only the listed shares'. For a company whose founders hold most of it outside the listed shares, such as TWFG (listed shares own 28% by book value), spare cash looked several times too large for the price, and a valuation could come out several times too high.
+- **Alternatives:** Read the number of founder units from SEC (not filed under one tag). Leave such companies out (they are sound companies, only counted wrongly).
+- **Trade-offs:** Book value only estimates who owns what, and redeemable preferred shares are treated as if they shared in the cash.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; refines D-150).

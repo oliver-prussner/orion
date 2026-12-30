@@ -2,7 +2,7 @@ import { loadCalendar } from "@/core/catalysts/load";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
-import { addDays, countsForeignShares, lastFourQuarters, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
+import { addDays, countsForeignShares, lastFourQuarters, listedPart, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
 import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
@@ -267,6 +267,7 @@ const getCompanyFigures = defineTool({
     const shown = periods.slice(-FIGURE_YEARS);
     const start = startingFigures(periods, ratios);
     const close = closes.get(sec.id);
+    const part = periods.length > 0 ? listedPart(periods.at(-1)!.lines) : null;
     const inMillions = (d: Decimal | null) => d?.dividedBy(MILLIONS).toString() ?? null;
     const base = start && {
       baseRevenue: inMillions(start.revenue),
@@ -329,7 +330,7 @@ const getCompanyFigures = defineTool({
             "weightPasses",
           ],
         },
-      note: periods.length > 0 ? `Account lines are whole currency units as reported; valuationStart is in millions, except shares and price. Shares are the reported year's average diluted count: check for a split, a buyback or an issue since. Debt includes finance leases, not operating leases. otherClaims is what outside owners and preferred holders have, at book value; it can be worth more.${countsForeignShares(chosen, periods.at(-1)!.periodEnd) ? " This is a foreign company: the share count is of ordinary shares, and the share traded in the US may stand for several of them or part of one. Read the ratio on the cover of its 20-F and divide the share count by the ordinary shares each traded share stands for before setting sharesOutstanding." : ""}` : "Orion has no annual accounts stored for this company. US companies load from SEC overnight; for an ASX company use get_statements_instructions.",
+      note: periods.length > 0 ? `Account lines are whole currency units as reported; valuationStart is in millions, except shares and price. Shares are the reported year's average diluted count: check for a split, a buyback or an issue since. Debt includes finance leases, not operating leases. otherClaims is what outside owners and preferred holders have, at book value; it can be worth more.${part?.lessThan(1) ? ` Here others own about ${part.negated().plus(1).times(100).toFixed(0)}% of the business by book value, which matters: the cash flow and debt are the whole business's, while the share count may be the listed shares alone. If these are founders' or partners' units that can be exchanged for listed shares, count them in sharesOutstanding (the 10-K or 10-Q gives the number) and leave them out of otherClaims. Otherwise set otherClaims to their share of what the business is worth, not book value. Redeemable preferred shares stay at what must be repaid.` : ""}${countsForeignShares(chosen, periods.at(-1)!.periodEnd) ? " This is a foreign company: the share count is of ordinary shares, and the share traded in the US may stand for several of them or part of one. Read the ratio on the cover of its 20-F and divide the share count by the ordinary shares each traded share stands for before setting sharesOutstanding." : ""}` : "Orion has no annual accounts stored for this company. US companies load from SEC overnight; for an ASX company use get_statements_instructions.",
       link: `${ctx.origin}/research/security/${sec.id}`,
     };
   },
