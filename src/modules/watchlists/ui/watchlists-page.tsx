@@ -3,7 +3,7 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { Suspense } from "react";
 import { automationsRepository } from "@/core/db/repositories/automations";
-import { eventSourceName, eventsRepository } from "@/core/db/repositories/events";
+import { eventOrigin, eventsRepository, typedIn } from "@/core/db/repositories/events";
 import { journalRepository } from "@/core/db/repositories/journal";
 import { thesisChecksRepository } from "@/core/db/repositories/thesis-checks";
 import { pricesRepository } from "@/core/db/repositories/prices";
@@ -136,7 +136,7 @@ async function WatchlistSection({ list, userId, query, sort }: { list: Watchlist
     }),
   );
   const results = matches.filter((s) => !onList.has(s.id));
-  const { recent: news } = watchlistEvents(found, [...onList], (e) => (e.manual ? "Entered by you" : eventSourceName(e.source, e.details)));
+  const { recent: news } = watchlistEvents(found, [...onList], (e) => (typedIn(e) ? "Entered by you" : eventOrigin(e)));
   const alerting = automations.some((a) => a.kind === "events" && a.watchlistId === list.id && a.enabled);
 
   const ordered = orderRows(rows, sort, new Map([...scores].map(([id, s]) => [id, s.opportunity?.total ?? null])), buyBelow);

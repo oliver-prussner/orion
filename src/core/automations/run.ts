@@ -2,7 +2,7 @@ import type { AlertRow, AutomationRow, AutomationRunRow, AutomationsRepository, 
 import type { CalendarEntry } from "@/core/catalysts/calendar";
 import type { CatalystsRepository } from "@/core/db/repositories/catalysts";
 import { readableTitle } from "@/core/events/routine";
-import { eventSourceName, type EventsRepository, type OrionEvent } from "@/core/db/repositories/events";
+import { eventOrigin, typedIn, type EventsRepository, type OrionEvent } from "@/core/db/repositories/events";
 import type { PricesRepository } from "@/core/db/repositories/prices";
 import {
   addDays,
@@ -174,10 +174,8 @@ function previousStatuses(run: AutomationRunRow | null): Map<string, RuleStatus>
   return out;
 }
 
-/** Who says so. An entry from an email or found by Claude names that itself; any other of ollie's own was typed in. */
 function saidBy(e: Pick<OrionEvent, "manual" | "source" | "sourceDescription" | "details">): string {
-  if (!e.manual) return eventSourceName(e.source, e.details);
-  return e.details.via === "email" || e.details.via === "claude" ? (e.sourceDescription ?? "Not named") : `typed in from ${e.sourceDescription}`;
+  return typedIn(e) ? `typed in from ${e.sourceDescription}` : eventOrigin(e);
 }
 
 function plural(n: number, word: string, many = `${word}s`): string {
