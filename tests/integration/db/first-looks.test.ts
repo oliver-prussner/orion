@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { PGlite } from "@electric-sql/pglite";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
@@ -22,11 +22,16 @@ let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 const call = (name: string, input: unknown, now = NOW, userId = ALICE) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId, origin: "https://orion.example", now }, input);
 const look = { security: "NASDAQ:LOOK", name: "Look Example Inc", lookedOn: "2027-01-09", price: "10", priceDate: "2027-01-08", bear: "4", base: "9", bull: "15", verdict: "set_aside", reason: "Made-up: sales are flat and the price needs growth.", lookAgainBelow: "6.5" };
 
+/** No test here reaches the real iShares lists. */
+const offline = () => vi.stubGlobal("fetch", async () => new Response("", { status: 503 }));
+
 beforeAll(async () => {
+  offline();
   ({ client, db } = await createTestDatabase());
   await createUser(client, ALICE, "alice-looks@example.com");
   await createUser(client, BOB, "bob-looks@example.com");
 }, 60_000);
+afterAll(() => vi.unstubAllGlobals());
 
 describe("first looks (D-155)", () => {
   it("records a look once, keeps a second look beside the first, and lists the newest", async () => {
@@ -161,7 +166,7 @@ describe("first looks (D-155)", () => {
     const feb = new Date("2027-02-02T01:00:00Z");
     expect(await call("save_first_looks", { looks }, feb, CARA)).toMatchObject({ ok: true });
     const all = (await call("list_look_again_prices", {}, feb, CARA)) as { result: { companies: { security: string }[] } };
-    expect(all).toMatchObject({ ok: true, result: { of: 4, withoutPrice: 1 } });
+    expect(all).toMatchObject({ ok: true, result: { of: 4, withoutPrice: 1, unread: [expect.stringContaining("IOZ"), expect.stringContaining("ISO")] } });
     // 6 against 8 is a quarter under; 10 against 8 a quarter over, from the look, since the stored close is older; the split-like one comes last.
     expect(all.result.companies).toMatchObject([
       { security: "NASDAQ:FALLX", price: "6", priceOn: "2027-01-29", readSince: true, above: "-0.250" },
@@ -202,8 +207,14 @@ describe("first looks (D-155)", () => {
         result: { closes: [{ security: "ASX:SMLX", close: "0.4", on: "2027-01-08", rounded: true }, { security: "ASX:BIGX", close: "12.3" }], notFound: ["ASX:TINYX"], credit: expect.stringContaining("BlackRock") },
       });
       expect(await call("get_asx_closes", { securities: ["NYSE:BIGX"] })).toMatchObject({ ok: false });
+      // A passed-over company there is compared at that price too, once the list is newer than the look.
+      const ERIN = "00000000-0000-4000-8000-0000000f5505";
+      await createUser(client, ERIN, "erin-looks@example.com");
+      const held = { ...look, currency: "AUD", verdict: "on_hold", lookedOn: "2027-01-05", priceDate: "2027-01-05", price: "0.50", lookAgainBelow: "0.40" };
+      expect(await call("save_first_looks", { looks: [{ ...held, security: "ASX:SMLX" }, { ...held, security: "ASX:TINYX" }] }, NOW, ERIN)).toMatchObject({ ok: true });
+      expect(await call("list_look_again_prices", {}, NOW, ERIN)).toMatchObject({ result: { companies: [{ security: "ASX:SMLX", price: "0.4", priceOn: "2027-01-08", readSince: true, above: "0.000" }, { security: "ASX:TINYX", price: "0.5", readSince: false }] } });
     } finally {
-      vi.unstubAllGlobals();
+      offline();
     }
   });
 

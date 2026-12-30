@@ -2185,7 +2185,7 @@ const listLookAgainPrices = defineTool({
   name: "list_look_again_prices",
   title: "How near companies on hold are to their look-again price",
   description:
-    "Companies on hold (or set aside) that have a price worth another look, nearest to it first, so only the near ones need today's price. `price` is the newest one Orion knows and `priceOn` its date: a close read since the look (readSince), or else still the price from the look itself. `above` is how far it is over lookAgainBelow: 0.08 is 8% above, zero or less is there. Prices can be days or weeks old, so look up today's price for those within reach, about 15% or more the older the price is, and never value on a price from here. maybeSplit marks a drop so large that a share split is likelier; those come last. Leaves out companies with no look-again price (withoutPrice counts them).",
+    "Companies on hold (or set aside) that have a price worth another look, nearest to it first, so only the near ones need today's price. `price` is the newest one Orion knows and `priceOn` its date: a close read since the look (readSince), or else still the price from the look itself. ASX companies in the ASX 200 or Small Ordinaries get the last trading day's price, rounded to the cent, from iShares' lists (as in get_asx_closes; unread says when a list could not be read). `above` is how far it is over lookAgainBelow: 0.08 is 8% above, zero or less is there. Prices can be days or weeks old, so look up today's price for those within reach, about 15% or more the older the price is, and never value on a price from here. maybeSplit marks a drop so large that a share split is likelier; those come last. Leaves out companies with no look-again price (withoutPrice counts them).",
   input: z.object({
     verdict: z.enum(["on_hold", "set_aside"]).default("on_hold"),
     withinPercent: z.number().min(0).max(1000).optional().describe("Only those at most this far above their look-again price."),
@@ -2196,12 +2196,22 @@ const listLookAgainPrices = defineTool({
   async run(ctx, { verdict, withinPercent, offset, limit }) {
     const day = today(ctx);
     const looks = [...newestLooks(await firstLooksRepository(ctx.db, ctx.userId).all()).values()].filter((l) => l.verdict === verdict);
-    const all = lookAgainPrices(looks, await laterCloses(ctx.db, looks));
+    const closes = await laterCloses(ctx.db, looks);
+    const asx = looks.filter((l) => l.exchangeCode === "ASX" && l.lookAgainBelow !== null);
+    const { lists, unread } = asx.length > 0 ? await readFundLists() : { lists: [], unread: [] };
+    for (const l of asx) {
+      for (const list of lists) {
+        const listed = list.prices.get(l.ticker);
+        if (listed && (closes.get(listingKey(l))?.on ?? "") < list.on) closes.set(listingKey(l), { close: listed.price, on: list.on });
+      }
+    }
+    const all = lookAgainPrices(looks, closes);
     const shown = all.filter((l) => withinPercent === undefined || l.above.times(100).lessThanOrEqualTo(withinPercent));
     return {
       asOf: day,
       of: shown.length,
       withoutPrice: looks.length - all.length,
+      ...(unread.length > 0 ? { unread } : {}),
       companies: shown.slice(offset, offset + limit).map((l) => ({
         security: listingKey(l.look),
         name: l.look.companyName,
