@@ -23,26 +23,26 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await page.goto(`/research/security/${securityId}?show=research`);
   const section = page.getByRole("region", { name: "The case against" });
   await section.getByText("Get a case against").click();
-  await section.getByRole("button", { name: "Make bear case instructions" }).click();
-  await expect(section.getByRole("textbox", { name: "Bear case instructions" })).toHaveValue(new RegExp(`ASX: ${code}`));
+  await section.getByRole("button", { name: "Make the instructions" }).click();
+  await expect(section.getByRole("textbox", { name: "Case against instructions" })).toHaveValue(new RegExp(`ASX: ${code}`));
 
   const today = new Date().toISOString().slice(0, 10);
   const file = exampleBearCaseFile();
   file.security = { exchange: "ASX", code, name: "Bear Test Ltd (made-up)" };
   file.asOf = today;
   file.sources[0]!.retrievedOn = today;
-  file.summary = `Made-up bear case ${Date.now()}.`;
-  await section.getByLabel("Or paste the bear case").fill(JSON.stringify(file));
-  await section.getByRole("button", { name: "Check bear case" }).click();
+  file.summary = `Made-up case against ${Date.now()}.`;
+  await section.getByLabel("Or paste the case against").fill(JSON.stringify(file));
+  await section.getByRole("button", { name: "Check the file" }).click();
   await expect(section.getByRole("status")).toContainText("The file is valid");
-  await section.getByRole("button", { name: "Import bear case as draft" }).click();
+  await section.getByRole("button", { name: "Import as draft" }).click();
 
-  await expect(page.getByRole("heading", { level: 1, name: "Bear case 1" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "The case against, version 1" })).toBeVisible();
   await expect(page.getByText("Moderate case against")).toBeVisible();
   await expect(page.getByRole("heading", { name: /Funding gap means heavy dilution/ })).toBeVisible();
   const axe = await (await axeBuilder(page)).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(axe.violations.map((v) => v.id)).toEqual([]);
-  await page.getByRole("button", { name: "Accept bear case" }).click();
+  await page.getByRole("button", { name: "Accept the case against" }).click();
   await expect(page.getByText(/Accepted \d+ \w+ \d{4}, as of/)).toBeVisible();
 
   // The bear case now counts: a buy is refused only for the missing valuation.
@@ -55,7 +55,7 @@ test("make bear case instructions, import, publish, and see it count for a buy",
   await page.getByRole("button", { name: "Record decision" }).click();
   const refusal = page.getByText(/^Not recorded\./);
   await expect(refusal).toContainText("Value the company first");
-  await expect(refusal).not.toContainText("bear case");
+  await expect(refusal).not.toContainText("case against");
   await expect(refusal).toContainText('say why in "Buy anyway"');
 
   // An override with a reason records the buy, keeps the reason with it and shows it (issue #252).

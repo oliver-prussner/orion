@@ -24,9 +24,9 @@ export interface ScreenField {
 
 /** Fields a screen can use: Orion's own valuation figures, then every standard ratio from stored annual statements. */
 export const SCREEN_FIELDS: readonly ScreenField[] = [
-  { code: "valuation_gap", label: "Gap to base-case value", measure: "ratio", definition: "Base-case value per share in your latest valuation / latest close - 1 (same currency only)." },
+  { code: "valuation_gap", label: "Gap to the most likely value", measure: "ratio", definition: "Most likely value per share in your latest valuation / latest close - 1 (same currency only)." },
   { code: "expected_return_3y", label: "Expected yearly return, 3 years", measure: "ratio", definition: "Probability-weighted expected yearly return over 3 years from your latest valuation." },
-  { code: "downside_to_upside", label: "Downside to upside", measure: "multiple", definition: "Fall to the bear value / rise to the bull value, from your latest valuation." },
+  { code: "downside_to_upside", label: "Downside to upside", measure: "multiple", definition: "Fall to the value if it goes badly / rise to the value if it goes well, from your latest valuation." },
   ...RATIO_DEFINITIONS.map(({ code, label, measure, definition }) => ({ code, label: `${label} (latest year)`, measure, definition })),
 ];
 export const SCREEN_FIELD_CODES: ReadonlySet<string> = new Set(SCREEN_FIELDS.map((f) => f.code));

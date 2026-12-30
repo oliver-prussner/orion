@@ -9,13 +9,13 @@ const recentBearCase = { versionNumber: 1, asOf: plainDate("2026-12-01") };
 describe("buyDecisionProblems", () => {
   it("needs a valuation and a bear case", () => {
     const problems = buyDecisionProblems({ today, latestValuation: null, latestBearCase: null });
-    expect(problems).toEqual([expect.stringMatching(/Value the company first/), expect.stringMatching(/independent bear case first/)]);
+    expect(problems).toEqual([expect.stringMatching(/Value the company first/), expect.stringMatching(/independent case against first/)]);
   });
 
   it("needs probabilities and a risk tier on the latest valuation version", () => {
     const problems = buyDecisionProblems({ today, latestValuation: { versionNumber: 2, hasProbabilities: false, riskTier: null }, latestBearCase: recentBearCase });
     expect(problems).toHaveLength(2);
-    expect(problems[0]).toMatch(/version 2 has no bear, base and bull probabilities/);
+    expect(problems[0]).toMatch(/version 2 has no chances for its three values/);
     expect(problems[1]).toMatch(/no risk tier/);
   });
 

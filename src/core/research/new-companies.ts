@@ -71,13 +71,13 @@ export function nextResearchStep(e: DiscoveryEvidence, drafts: PendingDrafts, sa
   if (!e.valuation && !drafts.valuation) return { step: "valuation", who: "claude", what: "Propose valuation inputs from the stored accounts (get_company_figures) and the research, and save them as a draft." };
   if (!e.valuation && drafts.newsSince)
     return { step: "valuation", who: "claude", what: `News came out after the waiting drafts were written (${drafts.newsSince.on}: ${drafts.newsSince.text}). Read it, correct whatever it changes in the research and the scores, and save the valuation draft again, even if its numbers stay the same.` };
-  if (!e.bearCase && !drafts.bearCase) return { step: "bear_case", who: "claude", what: "Write the independent bear case in a session that has not read Orion's research on this company, and save it as a draft." };
+  if (!e.bearCase && !drafts.bearCase) return { step: "bear_case", who: "claude", what: "Write the independent case against in a session that has not read Orion's research on this company, and save it as a draft." };
   if (!saved.quality && !drafts.qualityScore) return { step: "quality_score", who: "claude", what: "Propose the quality score judgements as a draft." };
   if (!saved.opportunity && !drafts.opportunityScore) return { step: "opportunity_score", who: "claude", what: "Propose the opportunity score judgements as a draft." };
   const waiting = [
     e.research === "draft" && "research",
     !e.valuation && "valuation",
-    !e.bearCase && "bear case",
+    !e.bearCase && "case against",
     !saved.quality && "quality score",
     !saved.opportunity && "opportunity score",
   ].filter((w): w is string => typeof w === "string");

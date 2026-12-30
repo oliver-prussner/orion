@@ -21,7 +21,7 @@ export async function PredictionsSection({ db, userId, securityId }: { db: Db; u
         .
       </p>
       {predictions.length === 0 ? (
-        <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and probabilities for bear, base and bull.</p>
+        <p className="text-sm text-muted">No predictions yet. Save a valuation with a price and chances for its three values.</p>
       ) : (
         <PredictionList label="Predictions" predictions={predictions} corrected={correctedPredictions(predictions)} />
       )}

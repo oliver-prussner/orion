@@ -62,10 +62,10 @@ describe("debate file", () => {
     const file = exampleDebateFile();
     expect(debateMatchProblems(file, { versionNumber: 1, argumentCount: 2 })).toEqual([]);
     expect(debateMatchProblems(file, { versionNumber: 2, argumentCount: 3 })).toEqual([
-      "This debate answers bear case 1, not bear case 2.",
-      "No round for bear case argument 3.",
+      "This debate answers case against 1, not case against 2.",
+      "No round for argument 3.",
     ]);
-    expect(debateMatchProblems(file, { versionNumber: 1, argumentCount: 1 })).toEqual(["The bear case has 1 argument; there is no argument 2."]);
+    expect(debateMatchProblems(file, { versionNumber: 1, argumentCount: 1 })).toEqual(["The case against has 1 argument; there is no argument 2."]);
   });
 
   it("counts outcomes", () => {

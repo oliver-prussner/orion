@@ -58,7 +58,7 @@ export function formToInputs(values: FormValues): ValuationInputs {
 
   const scenarios = Object.fromEntries(
     SCENARIO_NAMES.map((s) => {
-      const name = (field: string) => `${SCENARIO_LABELS[s]} ${field}`;
+      const name = (field: string) => `${SCENARIO_LABELS[s]}, ${field}`;
       const lists = Object.fromEntries(YEARLY_FIELDS.map((f) => [f.field, percentList(values[`${s}.${f.key}`], name(f.label.toLowerCase()), years)]));
       const method = values[`${s}.terminalMethod`] === "exit_multiple" ? "exit_multiple" : "perpetuity_growth";
       const terminal =
@@ -86,7 +86,7 @@ export function formToInputs(values: FormValues): ValuationInputs {
   );
 
   const weightsGiven = SCENARIO_NAMES.some((s) => (values[`weight.${s}`] ?? "").trim() !== "");
-  const weights = weightsGiven ? (Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]} probability %`)])) as Record<(typeof SCENARIO_NAMES)[number], string>) : undefined;
+  const weights = weightsGiven ? (Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]}, chance %`)])) as Record<(typeof SCENARIO_NAMES)[number], string>) : undefined;
   const price = cleanNumber(values.price, "the share price", { optional: true });
   const candidate = {
     format: 1,

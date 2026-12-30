@@ -6,7 +6,7 @@ import { Segments } from "@/lib/ui/segments";
 
 export interface CaseView {
   readonly id: string;
-  /** On the switch: "Bear". */
+  /** On the switch: "Bad". */
   readonly short: string;
   /** Above the big figure: "If it goes badly". */
   readonly label: string;

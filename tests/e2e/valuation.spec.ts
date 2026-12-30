@@ -71,10 +71,10 @@ test("value a security with three scenarios, then save a second version", async 
   const worth = page.getByRole("region", { name: "What a share is worth" });
   await expect(worth.locator('[aria-live="polite"]')).toContainText("$17.31");
   await expect(worth).toContainText("44.2% more than the price of $12.00");
-  await worth.getByRole("button", { name: /^Bear/ }).click();
+  await worth.getByRole("button", { name: /^Bad/ }).click();
   await expect(worth.locator('[aria-live="polite"]')).toContainText("$6.59");
   await expect(worth).toContainText("less than the price");
-  await expect(worth.getByRole("button", { name: /^Bear/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(worth.getByRole("button", { name: /^Bad/ })).toHaveAttribute("aria-pressed", "true");
 
   const price = page.getByRole("list", { name: "Against the price" });
   await expect(price.getByRole("listitem").filter({ hasText: "Margin of safety" })).toContainText("30.7%");
@@ -88,10 +88,10 @@ test("value a security with three scenarios, then save a second version", async 
   await expect(page.getByRole("list", { name: "Yearly return" }).getByRole("listitem").filter({ hasText: "by year 1" })).toContainText("38.6%");
   // Reverse DCF: a price below the base value needs less growth than entered.
   const needs = page.getByRole("list", { name: "What the price needs" }).getByRole("listitem");
-  await expect(needs.filter({ hasText: "Revenue growth" })).toContainText(/Your base case says 10\.0%.*points less/);
-  await expect(needs.filter({ hasText: "EBIT margin" })).toContainText("Your base case says 20.0%");
+  await expect(needs.filter({ hasText: "Revenue growth" })).toContainText(/Your most likely case says 10\.0%.*points less/);
+  await expect(needs.filter({ hasText: "EBIT margin" })).toContainText("Your most likely case says 20.0%");
   // Worked out again at the latest price; no stored statements for this made-up company.
-  await expect(page.getByRole("note", { name: "What today's price assumes" })).toContainText(/the price assumes .* revenue growth a year for \d+ years, against 10\.0% in your base case; no stored history to compare with\./);
+  await expect(page.getByRole("note", { name: "What today's price assumes" })).toContainText(/the price assumes .* revenue growth a year for \d+ years, against 10\.0% in your most likely case; no stored history to compare with\./);
   const tags = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"];
   expect((await (await axeBuilder(page)).withTags(tags).analyze()).violations.map((v) => v.id)).toEqual([]);
 
@@ -336,9 +336,9 @@ test("value an explorer's projects with the risked NAV method (#198)", async ({ 
   await expect(page.getByText(/Version 1, valued/)).toBeVisible();
   await expect(page.getByRole("note", { name: "Forecast track record" })).toBeVisible();
   const worth = page.getByRole("region", { name: "What a share is worth" });
-  await expect(worth.getByRole("button", { name: /^Base/ })).toContainText("$0.400");
-  await expect(worth.getByRole("button", { name: /^Bear/ })).toContainText("$0.067");
-  await expect(worth.getByRole("button", { name: /^Bull/ })).toContainText("$1.07");
+  await expect(worth.getByRole("button", { name: /^Likely/ })).toContainText("$0.400");
+  await expect(worth.getByRole("button", { name: /^Bad/ })).toContainText("$0.067");
+  await expect(worth.getByRole("button", { name: /^Good/ })).toContainText("$1.07");
   await expect(page.getByRole("list", { name: "Yearly return" }).getByRole("listitem").filter({ hasText: "by year 1" })).toContainText("84.4%");
   const axe = await (await axeBuilder(page)).analyze();
   expect(axe.violations).toEqual([]);

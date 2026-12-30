@@ -74,7 +74,7 @@ export function signedPercent(fraction: Decimal): string {
 export function describeAccuracy(s: ForecastAccuracySummary): string | null {
   if (s.compared === 0) return null;
   const parts = [`${s.compared} of ${s.compared + s.notComparable} forecasts compared`, `${s.hitRate!.times(100).toFixed(0)}% within the bear-to-bull range`];
-  if (s.meanAbsolutePercentError) parts.push(`base case missed by ${s.meanAbsolutePercentError.times(100).toFixed(1)}% on average`);
+  if (s.meanAbsolutePercentError) parts.push(`the most likely value missed by ${s.meanAbsolutePercentError.times(100).toFixed(1)}% on average`);
   if (s.bias && !s.bias.isZero()) parts.push(`forecasts were ${s.bias.abs().times(100).toFixed(1)}% too ${s.bias.gt(0) ? "low" : "high"} on average`);
   return `${parts.join(", ")}.`;
 }

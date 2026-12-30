@@ -82,7 +82,7 @@ async function DebateContent({
   return (
     <article className="flex flex-col gap-7">
       <PageTitle
-        back={{ href: `/research/bear-case/${d.bearCaseId}#debates`, label: bearCase ? `Bear case ${bearCase.bearCase.versionNumber}` : "Back" }}
+        back={{ href: `/research/bear-case/${d.bearCaseId}#debates`, label: bearCase ? `The case against, version ${bearCase.bearCase.versionNumber}` : "Back" }}
         title={`Debate ${d.versionNumber}`}
       >
         {d.status === "published" ? `Accepted ${fullDate(savedDay(d.publishedAt!))}` : "Draft, not yet accepted"}, as of {fullDate(d.asOf)}.

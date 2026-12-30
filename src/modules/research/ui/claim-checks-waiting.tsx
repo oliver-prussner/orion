@@ -16,7 +16,7 @@ export function ClaimChecksWaiting({ checks, labels }: { checks: readonly Waitin
   const versions = [...new Set(matching.map((c) => c.versionId))]
     .map((id) => {
       const own = matching.filter((c) => c.versionId === id);
-      return { id, href: claimHomePath(own[0]!), label: `${label(own[0]!.securityId)}${own[0]!.kind === "bear_case" ? " bear case" : ""}`, count: own.length };
+      return { id, href: claimHomePath(own[0]!), label: `${label(own[0]!.securityId)}${own[0]!.kind === "bear_case" ? ", the case against" : ""}`, count: own.length };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
   return (

@@ -57,7 +57,7 @@ export const SIGNAL_EFFECTS: Record<SignalKind, SignalEffect> = {
     caution: "Short positions are often hedges against another holding, and a crowded short can push the price up sharply.",
     source: { label: "Comerton-Forde, Do, Gray and Manton, ASX 200 shares, 2012 to 2014", url: "https://minerva-access.unimelb.edu.au/server/api/core/bitstreams/2acb73ae-2c88-5de3-83c2-a7a9c8cc2fed/content" },
   },
-  price_below_bear_case: none("The market may know something the valuation does not; check the bear case before treating the gap as a bargain."),
+  price_below_bear_case: none("The market may know something the valuation does not; check the value if it goes badly before treating the gap as a bargain."),
   discovery_prescreen: none("The screen reads past figures only and knows nothing about price, so a good company may already be fully priced."),
   discovery_inflection: none("One year of improvement often reverses, and the figures are months old when filed."),
   trial_stopped: none(

@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-30 One name everywhere on screen: the document that argues against a company is "the case against", and the three values are "If it goes badly", "Most likely" and "If it goes well" ("Bad", "Likely", "Good" on the switch). Stored text, file formats and what Claude is told still say bear, base and bull.
 - 2026-12-30 A research report rates risk as Low, Moderate or High and the price as Cheap, Fair or Expensive, instead of "Risk: Weak". Tracked figures read "84,725 students", "87.98%" and "US$2,100m" (`metricText`), and sources no longer each repeat that nobody has opened them. Stored reports are unchanged.
 - 2026-12-30 Today says "Accept what Claude prepared", like the buttons it leads to, and Looked at uses the same three names for its values as the company page.
 - 2026-12-30 Director notices say whose shares changed ("Change in a director's shares: Anna Person" instead of "Appendix 3Y Person"), one with the form name at the end no longer counts as major news, and US filing headings use words instead of "Regulation FD disclosure".

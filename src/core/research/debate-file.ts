@@ -59,7 +59,7 @@ const BaseSchema = z.strictObject({
   asOf: isoDate,
   producedBy: z.strictObject({ tool: text(80), model: text(80) }),
   sources: z.array(ResearchSourceSchema),
-  rounds: z.array(DebateRoundSchema).min(1, "Add one round per bear case argument.").max(12),
+  rounds: z.array(DebateRoundSchema).min(1, "Add one round per argument in the case against.").max(12),
   /** The judge's overall view in a few sentences. */
   judgeSummary: text(3000),
 });
@@ -125,12 +125,12 @@ export function debateWarnings(file: DebateFile): string[] {
  */
 export function debateMatchProblems(file: DebateFile, bearCase: { versionNumber: number; argumentCount: number }): string[] {
   const problems: string[] = [];
-  if (file.bearCaseVersion !== bearCase.versionNumber) problems.push(`This debate answers bear case ${file.bearCaseVersion}, not bear case ${bearCase.versionNumber}.`);
+  if (file.bearCaseVersion !== bearCase.versionNumber) problems.push(`This debate answers case against ${file.bearCaseVersion}, not case against ${bearCase.versionNumber}.`);
   const covered = new Set(file.rounds.map((r) => r.argument));
   const missing = Array.from({ length: bearCase.argumentCount }, (_, i) => i + 1).filter((n) => !covered.has(n));
   const extra = [...covered].filter((n) => n > bearCase.argumentCount).sort((a, b) => a - b);
-  if (missing.length) problems.push(`No round for bear case argument${missing.length === 1 ? "" : "s"} ${missing.join(", ")}.`);
-  if (extra.length) problems.push(`The bear case has ${bearCase.argumentCount} argument${bearCase.argumentCount === 1 ? "" : "s"}; there is no argument ${extra.join(", ")}.`);
+  if (missing.length) problems.push(`No round for argument${missing.length === 1 ? "" : "s"} ${missing.join(", ")}.`);
+  if (extra.length) problems.push(`The case against has ${bearCase.argumentCount} argument${bearCase.argumentCount === 1 ? "" : "s"}; there is no argument ${extra.join(", ")}.`);
   return problems;
 }
 

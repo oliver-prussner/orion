@@ -67,10 +67,10 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
     <>
       <Section title="The forecast">
         <p className="mb-2.5 text-[0.9375rem] text-muted">
-          Base case, in {v.currency} {unitName(v.inputs.unit)}.
+          The most likely case, in {v.currency} {unitName(v.inputs.unit)}.
         </p>
         <PhoneTable
-          label="Base case forecast and discounting"
+          label="Most likely case, forecast and discounting"
           columns={["Year", "Revenue", "EBIT", "Free cash", "Worth today"]}
           rows={base.years.map((y) => ({ id: y.label, cells: [y.label, amount(y.revenue), amount(y.ebit), amount(y.freeCashFlow), amount(y.presentValue)] }))}
         />
@@ -99,7 +99,7 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
         </p>
       </Section>
       <Section title="If the big assumptions are wrong">
-        <p className="mb-2.5 text-[0.9375rem] text-muted">Base value per share, by discount rate (down) and {growth ? "growth after the forecast" : "sale multiple"} (across).</p>
+        <p className="mb-2.5 text-[0.9375rem] text-muted">Most likely value per share, by discount rate (down) and {growth ? "growth after the forecast" : "sale multiple"} (across).</p>
         <PhoneTable
           label={`Value per share by discount rate and ${growth ? "terminal growth" : "exit multiple"}`}
           columns={["Rate", ...o.sensitivity.columns.map((col) => (growth ? percent(col) : `${col}x`))]}
@@ -112,9 +112,9 @@ function DcfWorkings({ version: v }: { version: DcfValuationVersion }) {
             const c = v.inputs.scenarios[s];
             const last = c.years.at(-1);
             return (
-              <Topic key={s} id={`assumes-${s}`} title={`${SCENARIO_LABELS[s]} case`} answer={last ? `By ${last.label}: ${percent(last.revenueGrowth)} growth, ${percent(last.ebitMargin)} EBIT margin` : "No forecast years"}>
+              <Topic key={s} id={`assumes-${s}`} title={SCENARIO_LABELS[s]} answer={last ? `By ${last.label}: ${percent(last.revenueGrowth)} growth, ${percent(last.ebitMargin)} EBIT margin` : "No forecast years"}>
                 <PhoneTable
-                  label={`${SCENARIO_LABELS[s]} case assumptions by year`}
+                  label={`${SCENARIO_LABELS[s]}, assumptions by year`}
                   columns={["Year", "Growth", "EBIT margin", "Tax", "Capex"]}
                   rows={c.years.map((y) => ({ id: y.label, cells: [y.label, percent(y.revenueGrowth), percent(y.ebitMargin), percent(y.taxRate), percent(y.capexToRevenue)] }))}
                 />
@@ -152,7 +152,7 @@ function ExplorerWorkings({ version: v }: { version: ExplorerValuationVersion })
             { label: "Less borrowings", value: amount(toDecimal(i.debt).negated()) },
             { label: "Less head office costs", value: amount(toDecimal(i.corporateCosts).negated()) },
             { label: "What shareholders own", value: amount(base.netAssetValue), total: true },
-            { label: "Per share, base case", value: shareText(base.valuePerShare, v.currency), total: true },
+            { label: "Per share, most likely", value: shareText(base.valuePerShare, v.currency), total: true },
           ]}
         />
         {toDecimal(i.fundingNeeded).greaterThan(0) && (
@@ -183,7 +183,7 @@ function Milestones({ name, milestones: m }: { name: string; milestones: Explore
       <p className="mt-2.5 text-[0.9375rem]">
         Launch in {m.yearsToLaunch} years, worth {amount(m.valueAtLaunch)} then and {amount(v.presentLaunchValue)} today; chance of launch {percent(v.probabilityOfLaunch)}. Value if every phase passes{" "}
         {amount(v.unriskedValue)}; risk-adjusted value (rNPV) {amount(v.riskedValue)}. The chance in the projects table is the rNPV as a share of the value if every phase passes, so the
-        base case equals the rNPV.
+        most likely case equals the rNPV.
       </p>
     </Section>
   );

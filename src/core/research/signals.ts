@@ -92,7 +92,7 @@ export const SIGNAL_LABELS: Record<SignalKind, string> = {
   substantial_holder: "New or larger substantial holder",
   short_interest_falling: "Short interest falling",
   short_interest_rising: "Short interest rising",
-  price_below_bear_case: "Price below the bear case",
+  price_below_bear_case: "Price below the value if it goes badly",
   discovery_prescreen: "Discovery pre-screen",
   discovery_inflection: "Business turning up",
   trial_stopped: "Clinical trial stopped early",

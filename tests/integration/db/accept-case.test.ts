@@ -85,7 +85,7 @@ describe("acceptCase", () => {
     const runs = (await scoreRunsRepository(db, ALICE).latestBySecurity([securityId])).get(securityId)!;
     expect(runs.quality).toBeTruthy();
     // The verdict was worked out with the valuation and bear case in place.
-    expect(runs.opportunity?.verdict?.reasons.join(" ")).not.toMatch(/bear case/i);
+    expect(runs.opportunity?.verdict?.reasons.join(" ")).not.toMatch(/case against/i);
     expect((await only()).next).toMatchObject({ step: "decide", who: "ollie" });
   });
 

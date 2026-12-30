@@ -210,8 +210,8 @@ export function bearCasesRepository(db: Database, userId: string) {
     async publish(id: string, now: Date = new Date()): Promise<BearCaseRow> {
       return db.transaction(async (tx) => {
         const [row] = await tx.select().from(bearCases).where(and(eq(bearCases.userId, userId), eq(bearCases.id, id)));
-        if (!row) throw new BearCasePublishError("That bear case was not found.");
-        if (row.status === "published") throw new BearCasePublishError(`Bear case ${row.versionNumber} is already accepted.`);
+        if (!row) throw new BearCasePublishError("That case against was not found.");
+        if (row.status === "published") throw new BearCasePublishError(`Case against ${row.versionNumber} is already accepted.`);
         const [updated] = await tx.update(bearCases).set({ status: "published", publishedAt: now }).where(eq(bearCases.id, id)).returning();
         await tx.insert(auditLog).values({ userId, actor: "user", action: "update", entityType: "bear_cases", entityId: id, before: snapshot(row), after: snapshot(updated!), context: "publish" });
         return updated!;

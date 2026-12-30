@@ -3,7 +3,7 @@
 import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Segments } from "@/lib/ui/segments";
 
-const SIDES = ["Bull rebuttal", "Bear reply"] as const;
+const SIDES = ["Answer for it", "Reply against it"] as const;
 
 /**
  * The two sides of one point. On a phone they sit next to each other and slide:

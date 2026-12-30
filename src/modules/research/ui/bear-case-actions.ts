@@ -38,7 +38,7 @@ export async function bearCaseTemplateAction(_prev: BearCaseTemplateState, form:
   const security = await securityFor(form.get("securityId"));
   if (!security) return { status: "error", message: "That company was not found." };
   const exchange = EXCHANGES.safeParse(security.exchangeCode);
-  if (!exchange.success) return { status: "error", message: `Bear cases for ${security.exchangeCode} companies are not supported yet.` };
+  if (!exchange.success) return { status: "error", message: `A case against ${security.exchangeCode} companies is not supported yet.` };
   return {
     status: "idle",
     message: "",
@@ -51,11 +51,11 @@ async function readFileText(form: FormData): Promise<string | { error: string }>
   const pasted = form.get("text");
   if (file instanceof File && file.size > 0) {
     if (file.size > MAX_RESEARCH_FILE_BYTES) return { error: "The file is larger than 1 MB." };
-    if (!file.name.toLowerCase().endsWith(".json")) return { error: "Choose the .json bear case file." };
+    if (!file.name.toLowerCase().endsWith(".json")) return { error: "Choose the .json file." };
     return file.text();
   }
   if (typeof pasted === "string" && pasted.trim()) return pasted.trim();
-  return { error: "Choose a bear case file or paste its contents." };
+  return { error: "Choose a file or paste the case against." };
 }
 
 /** Checks a bear case file and, on "import", stores it as a draft and opens it. */
@@ -71,7 +71,7 @@ export async function bearCaseImportAction(_prev: BearCaseImportState, form: For
   try {
     if (form.get("step") !== "import") {
       const { file, warnings } = checkBearCaseFile(text);
-      return { status: "checked", message: `The file is valid: a bear case on ${file.security.name} as of ${fullDate(file.asOf)}, ${file.arguments.length} argument${file.arguments.length === 1 ? "" : "s"}.`, warnings };
+      return { status: "checked", message: `The file is valid: a case against on ${file.security.name} as of ${fullDate(file.asOf)}, ${file.arguments.length} argument${file.arguments.length === 1 ? "" : "s"}.`, warnings };
     }
     const result = await importBearCaseFile({ bearCases: bearCasesRepository(db, user.id), securities: securityMasterRepository(db), aiRuns: aiRunsRepository(db, user.id) }, user.id, text, {
       id: security.id,
@@ -95,7 +95,7 @@ export async function publishBearCaseAction(_prev: BearCasePublishState, form: F
   if (!ctx.ok) return { status: "error", message: ctx.message };
   const { db, user } = ctx;
   const id = z.uuid().safeParse(form.get("bearCaseId"));
-  if (!id.success) return { status: "error", message: "That bear case was not found." };
+  if (!id.success) return { status: "error", message: "That case against was not found." };
   try {
     await bearCasesRepository(db, user.id).publish(id.data);
   } catch (error) {

@@ -69,7 +69,7 @@ export function ThesisForm({
           <option value="4">4</option>
           <option value="5">5, high</option>
         </select>
-        <span className="text-xs text-muted">Raising it without new research, a bear case or a valuation is flagged as a possible bias.</span>
+        <span className="text-xs text-muted">Raising it without new research, a case against or a valuation is flagged as a possible bias.</span>
       </label>
       <div className="divide-y divide-border border-y border-border">
         {pillars.map((p, pi) => (

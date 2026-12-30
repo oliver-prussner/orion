@@ -175,7 +175,7 @@ export async function SecurityView({
             {openDraft
               ? "Filled from the draft above. Check every assumption and its sources before you save; saving makes it your version."
               : method === "risked_nav"
-                ? "For a company whose projects don't earn yet. Each is valued as if developed and weighted by the chance it is; the bear case assumes every project fails and the bull case that every one is built. Cash still to raise is assumed issued at the raise price, which dilutes existing shares."
+                ? "For a company whose projects don't earn yet. Each is valued as if developed and weighted by the chance it is; if it goes badly every project fails, and if it goes well every one is built. Cash still to raise is assumed issued at the raise price, which dilutes existing shares."
                 : startFrom
                   ? `Starts from version ${startFrom.versionNumber}. Change what is different and save.`
                   : prefill

@@ -22,7 +22,7 @@ export function BearCaseInstructionsForm({ securityId }: { securityId: string })
       <form action={action} onSubmit={() => setCopied(false)}>
         <input type="hidden" name="securityId" value={securityId} />
         <button type="submit" disabled={pending} className={button}>
-          {pending ? "Working…" : "Make bear case instructions"}
+          {pending ? "Working…" : "Make the instructions"}
         </button>
       </form>
       {state.status === "error" && (
@@ -45,7 +45,7 @@ export function BearCaseInstructionsForm({ securityId }: { securityId: string })
             </button>
             <span className="text-sm text-muted">Paste them into a new Claude chat (not the one that wrote the research), with web search on.</span>
           </div>
-          <textarea readOnly value={state.prompt} aria-label="Bear case instructions" rows={8} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
+          <textarea readOnly value={state.prompt} aria-label="Case against instructions" rows={8} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
         </div>
       )}
     </div>
@@ -61,22 +61,22 @@ export function BearCaseImportForm({ securityId }: { securityId: string }) {
     startTransition(() => action(data));
   }
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" aria-label="Import a bear case">
+    <form onSubmit={submit} className="mt-4 flex flex-col gap-3" aria-label="Import a case against">
       <input type="hidden" name="securityId" value={securityId} />
       <label className="flex flex-col gap-1 text-sm">
-        Bear case file (.json)
+        File (.json)
         <input name="file" type="file" accept="application/json,.json" className="text-sm" />
       </label>
       <label className="flex flex-col gap-1 text-sm">
-        Or paste the bear case
+        Or paste the case against
         <textarea name="text" rows={3} className="w-full rounded border border-border bg-transparent p-2 font-mono text-xs" />
       </label>
       <div className="flex flex-wrap gap-3">
         <button type="submit" name="step" value="check" disabled={pending} className={button}>
-          {pending ? "Working…" : "Check bear case"}
+          {pending ? "Working…" : "Check the file"}
         </button>
         <button type="submit" name="step" value="import" disabled={pending} className={button}>
-          Import bear case as draft
+          Import as draft
         </button>
       </div>
       {state.message && (
@@ -108,7 +108,7 @@ export function PublishBearCaseForm({ bearCaseId }: { bearCaseId: string }) {
     <form action={action} className="flex items-center gap-3">
       <input type="hidden" name="bearCaseId" value={bearCaseId} />
       <button type="submit" disabled={pending} className="btn-primary">
-        {pending ? "Accepting…" : "Accept bear case"}
+        {pending ? "Accepting…" : "Accept the case against"}
       </button>
       {state.message && (
         <p role="status" className={state.status === "error" ? "text-sm text-negative" : "text-sm"}>

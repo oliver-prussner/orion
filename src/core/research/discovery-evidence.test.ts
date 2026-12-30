@@ -5,12 +5,12 @@ const none = { hasPrice: false, qualityScore: false, research: "none" as const, 
 
 describe("discovery evidence", () => {
   it("lists everything a fresh candidate lacks, in research order", () => {
-    expect(missingDiscoveryEvidence(none)).toEqual(["a stored price", "a full quality score", "accepted research", "a valuation", "an accepted bear case", "an opportunity score"]);
+    expect(missingDiscoveryEvidence(none)).toEqual(["a stored price", "a full quality score", "accepted research", "a valuation", "an accepted case against", "an opportunity score"]);
   });
 
   it("notes a draft and drops what is in", () => {
     expect(discoveryEvidenceLine({ ...none, hasPrice: true, qualityScore: true, research: "draft" })).toBe(
-      "Still missing before a decision: accepted research (a draft exists), a valuation, an accepted bear case, an opportunity score.",
+      "Still missing before a decision: accepted research (a draft exists), a valuation, an accepted case against, an opportunity score.",
     );
   });
 

@@ -93,7 +93,7 @@ export function impliedGrowthReader(inputs: ValuationInputs, history: CompanyHis
     const past = history.revenueGrowth
       ? `; the company grew revenue ${pct(history.revenueGrowth.value)} a year over the last ${yearsWord(history.revenueGrowth.years)} (${history.revenueGrowth.span})`
       : "; no stored history to compare with";
-    const growthSentence = `${at} the price assumes ${pct(growth.implied)} revenue growth a year for ${yearsWord(base.years.length)}, against ${pct(growth.base)} in your base case${past}.`;
+    const growthSentence = `${at} the price assumes ${pct(growth.implied)} revenue growth a year for ${yearsWord(base.years.length)}, against ${pct(growth.base)} in your most likely case${past}.`;
     return { priceDate, growth, growthSentence };
   };
 }
@@ -108,7 +108,7 @@ export function marketImpliedExpectations(inputs: ValuationInputs, price: Decima
   if ("error" in margin) marginSentence = `No EBIT margin fits the price with your growth: ${margin.error}`;
   else {
     const past = history.ebitMargin ? `; it averaged ${pct(history.ebitMargin.value)} over ${yearsWord(history.ebitMargin.years)} (${history.ebitMargin.span})` : "";
-    marginSentence = `Holding your growth, the price assumes an EBIT margin of ${pct(margin.implied)} against ${pct(margin.base)} in your base case${past}.`;
+    marginSentence = `Holding your growth, the price assumes an EBIT margin of ${pct(margin.implied)} against ${pct(margin.base)} in your most likely case${past}.`;
   }
   return { price, priceDate, years, growth, margin, history, sentences: [growthSentence, marginSentence], growthSentence };
 }

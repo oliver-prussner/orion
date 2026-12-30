@@ -16,7 +16,7 @@ function MilestoneFields({ n, values }: { n: number; values: FormValues }) {
       <summary className="flex min-h-11 cursor-pointer items-center font-semibold text-accent">Milestones (drug candidate or other gated project)</summary>
       <p className="text-sm text-muted">
         Each phase costs money and passes with a chance; a phase is only paid for if every earlier one passed. Orion works out the value if every phase passes and the
-        risk-adjusted value (rNPV), which becomes the base case. Amounts are in the unit chosen below, for the company&apos;s share.
+        risk-adjusted value (rNPV), which becomes the most likely case. Amounts are in the unit chosen below, for the company&apos;s share.
       </p>
       <div className="mt-3 grid grid-cols-2 items-end gap-x-3 gap-y-4 md:grid-cols-4">
         <Field name={`${p}.launchValue`} label="Value of sales at launch" values={values} />
@@ -90,7 +90,7 @@ export function ExplorerForm(props: { securityId: string; defaults: FormValues; 
       <Fields title="Return and probabilities">
         <Field name="requiredReturn" label="Required yearly return %" values={values} />
         {SCENARIOS.map((s) => (
-          <Field key={s} name={`weight.${s}`} label={`${SCENARIO_LABELS[s]} probability % (optional)`} values={values} />
+          <Field key={s} name={`weight.${s}`} label={`${SCENARIO_LABELS[s]}, chance % (optional)`} values={values} />
         ))}
       </Fields>
 

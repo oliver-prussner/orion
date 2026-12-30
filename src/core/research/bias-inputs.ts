@@ -84,7 +84,7 @@ export async function biasFlagsFor(
     sells: decisions.filter((d) => d.action === "sell").map((d) => ({ id: d.id, decidedOn: plainDate(d.decidedOn) })),
     information: [
       ...researchVersions.map((v) => ({ kind: "research" as const, date: day(v.publishedAt ?? v.createdAt), label: `research v${v.versionNumber}` })),
-      ...bearCases.map((b) => ({ kind: "bear_case" as const, date: day(b.createdAt), label: `bear case ${b.versionNumber}` })),
+      ...bearCases.map((b) => ({ kind: "bear_case" as const, date: day(b.createdAt), label: `case against ${b.versionNumber}` })),
       ...valuations.map((v) => ({ kind: "valuation" as const, date: day(v.createdAt), label: `valuation v${v.versionNumber}` })),
       ...notes.map((n) => ({ kind: "note" as const, date: day(n.createdAt), label: "note" })),
     ],

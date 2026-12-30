@@ -25,7 +25,7 @@ export function checkDebateFile(raw: string, bearCase: BearCaseView, security: {
     throw new ResearchImportError(`This debate is about ${file.security.exchange}: ${file.security.code}, not ${security.exchangeCode}: ${security.ticker}.`);
   }
   const problems = debateMatchProblems(file, { versionNumber: bearCase.bearCase.versionNumber, argumentCount: bearCase.arguments.length });
-  if (problems.length) throw new ResearchImportError("The debate does not match this bear case.", problems);
+  if (problems.length) throw new ResearchImportError("The debate does not match this case against.", problems);
   return { file, warnings: result.warnings };
 }
 
@@ -35,8 +35,8 @@ export async function importDebateFile(
   bearCase: BearCaseView,
   security: { id: string; ticker: string; exchangeCode: string },
 ): Promise<{ debate: DebateRow; warnings: string[] }> {
-  if (bearCase.bearCase.status !== "published") throw new ResearchImportError("Accept the bear case before importing a debate on it.");
-  if (bearCase.bearCase.securityId !== security.id) throw new ResearchImportError("That bear case is about another company.");
+  if (bearCase.bearCase.status !== "published") throw new ResearchImportError("Accept the case against before importing a debate on it.");
+  if (bearCase.bearCase.securityId !== security.id) throw new ResearchImportError("That case against is about another company.");
   const { file, warnings } = checkDebateFile(raw, bearCase, security);
   const fileSha256 = await sha256Hex(raw);
   const existing = await deps.debates.findByFileHash(fileSha256);

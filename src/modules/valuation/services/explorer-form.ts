@@ -97,7 +97,7 @@ export function formToExplorerInputs(values: FormValues): ExplorerInputs {
     fundingNeeded: cleanNumber(values.fundingNeeded || "0", "funding still needed")!,
     ...(issuePrice ? { issuePrice } : {}),
     requiredReturn: percent(values.requiredReturn, "required yearly return %"),
-    weights: weightsGiven ? Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]} probability %`)])) : undefined,
+    weights: weightsGiven ? Object.fromEntries(SCENARIO_NAMES.map((s) => [s, percent(values[`weight.${s}`], `${SCENARIO_LABELS[s]}, chance %`)])) : undefined,
     price,
     priceDate: price && values.priceDate ? values.priceDate : undefined,
     requiredMarginOfSafety: percent(values.requiredMarginOfSafety || "25", "required margin of safety %"),

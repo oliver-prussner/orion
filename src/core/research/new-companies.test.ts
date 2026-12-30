@@ -18,14 +18,14 @@ describe("nextResearchStep", () => {
     expect(step(priced, { valuation: true, bearCase: true, qualityScore: true, opportunityScore: true })).toEqual({
       step: "review_drafts",
       who: "ollie",
-      what: "Drafts wait for ollie: research, valuation, bear case, quality score, opportunity score.",
+      what: "Drafts wait for ollie: research, valuation, case against, quality score, opportunity score.",
     });
     expect(step({ hasPrice: true, research: "published", valuation: true, bearCase: true, qualityScore: true, opportunityScore: true })).toMatchObject({ step: "decide", who: "ollie" });
   });
 
   it("names only the drafts still waiting", () => {
     const e = { hasPrice: true, research: "published", valuation: true, qualityScore: true, opportunityScore: true } as const;
-    expect(step(e, { bearCase: true }).what).toBe("Drafts wait for ollie: bear case.");
+    expect(step(e, { bearCase: true }).what).toBe("Drafts wait for ollie: case against.");
   });
 });
 

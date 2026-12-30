@@ -184,7 +184,7 @@ async function SecurityContent({ params, searchParams }: PageProps) {
                       key={b.id}
                       href={`/research/bear-case/${b.id}`}
                       title={VERDICT_LABELS[b.verdict]}
-                      detail={`Bear case ${b.versionNumber}, ${b.status === "published" ? `accepted ${shortDate(savedDay(b.publishedAt!), today)}` : "draft, waiting for you"}${
+                      detail={`Version ${b.versionNumber}, ${b.status === "published" ? `accepted ${shortDate(savedDay(b.publishedAt!), today)}` : "draft, waiting for you"}${
                         debates.has(b.id) ? ` · debate: ${debates.get(b.id)!.unansweredCount} unanswered, ${debates.get(b.id)!.partlyAnsweredCount} partly answered` : ""
                       }`}
                     />

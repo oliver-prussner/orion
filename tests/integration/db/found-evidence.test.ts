@@ -30,6 +30,6 @@ describe("loadFoundEvidence", () => {
     });
     const after = (await loadFoundEvidence(db, ALICE, [securityId], today)).get(securityId)!;
     expect(after.hasPrice).toBe(true);
-    expect(discoveryEvidenceLine(after)).toBe("Still missing before a decision: a full quality score, accepted research, a valuation, an accepted bear case, an opportunity score.");
+    expect(discoveryEvidenceLine(after)).toBe("Still missing before a decision: a full quality score, accepted research, a valuation, an accepted case against, an opportunity score.");
   });
 });

@@ -126,7 +126,7 @@ export function investmentPolicyRepository(db: Database, userId: string) {
     async saveVersion(raw: NewPolicyVersion): Promise<PolicyVersion> {
       const input = { ...raw, bearCaseMaxAgeDays: raw.bearCaseMaxAgeDays ?? null, averagingDownFallPercent: raw.averagingDownFallPercent ?? null, marginalTaxRatePercent: raw.marginalTaxRatePercent ?? null };
       if (input.bearCaseMaxAgeDays !== null && !(Number.isInteger(input.bearCaseMaxAgeDays) && input.bearCaseMaxAgeDays >= 7 && input.bearCaseMaxAgeDays <= 1095)) {
-        throw new PolicyVersionError("The bear case age must be a whole number of days from 7 to 1095.");
+        throw new PolicyVersionError("The oldest age for a case against must be a whole number of days from 7 to 1095.");
       }
       const fall = dec(input.averagingDownFallPercent);
       if (fall !== null && !(fall.greaterThan(0) && fall.lessThan(100))) throw new PolicyVersionError("The averaging-down fall must be above 0 and below 100 percent.");

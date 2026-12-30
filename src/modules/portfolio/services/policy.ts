@@ -34,7 +34,7 @@ export const PolicyInput = z.object({
     .string()
     .trim()
     .optional()
-    .refine((v) => !v || (/^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 1095), "Bear case age must be whole days from 7 to 1095, or blank.")
+    .refine((v) => !v || (/^\d+$/.test(v) && Number(v) >= 7 && Number(v) <= 1095), "The oldest age for a case against must be whole days from 7 to 1095, or blank.")
     .transform((v) => (v ? Number(v) : null)),
   averagingDownFallPercent: z
     .string()

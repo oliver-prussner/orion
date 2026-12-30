@@ -97,7 +97,7 @@ export async function acceptCase(db: PortfolioDatabase, userId: string, security
         await repo.publish(ids.bearCase, now);
         saved += 1;
       } catch (error) {
-        if (error instanceof BearCasePublishError) return stop("bear case", error.message);
+        if (error instanceof BearCasePublishError) return stop("case against", error.message);
         throw error;
       }
     }
