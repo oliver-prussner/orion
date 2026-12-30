@@ -18,9 +18,10 @@ import { addDays, plainDate, type PlainDate } from "@/core/finance";
 import { loadPortfolioStress, portfolioSnapshot } from "@/core/portfolio";
 import { cameDown, listingKey, newestLooks } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
+import { lookAgainDue } from "@/core/research/look-again-date";
 import { loadSinceLastLooked } from "@/core/research/timeline-load";
 import { currentThesisStates } from "@/core/theses/current";
-import { BRIEFING_DAYS, lookAgainHeadline, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
+import { BRIEFING_DAYS, dateHasComeHeadline, lookAgainHeadline, weeklyBriefing, type BriefingSecurity, type WeeklyBriefing } from "./weekly";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -51,7 +52,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   const securities = new Map((await followedSecurities(db, userId, today)).map((s) => [s.id, s]));
   const ids = [...securities.keys()];
   const from = addDays(today, -BRIEFING_DAYS);
-  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, lookAgain] = await Promise.all([
+  const [closes, events, theses, research, ideas, upcoming, stress, sinceLastLooked, { cards, picks, cutoff }, record, unfollowed, { lookAgain, dateHasCome }] = await Promise.all([
     ids.length > 0 ? pricesRepository(db).closesBetween(ids, addDays(from, -7), today) : Promise.resolve([]),
     ids.length > 0 ? eventsRepository(db, userId).between(addDays(from, 1), today, ids) : Promise.resolve([]),
     currentThesisStates({ journal: journalRepository(db, userId), checks: thesisChecksRepository(db, userId) }, ids),
@@ -64,7 +65,7 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
     loadWeeklyPicks(db, userId, today),
     loadPicksTrackRecord(db, userId, today),
     loadUnfollowed(db, userId, today, researchRepository(db, userId).listReports()),
-    loadLookAgain(db, userId),
+    loadLookAgain(db, userId, today),
   ]);
   const reviewsDue = new Map<string, PlainDate>();
   for (const [id, status] of research) if (status.status === "review_due") reviewsDue.set(id, plainDate(status.reviewDueOn));
@@ -79,20 +80,27 @@ export async function loadWeeklyBriefing(db: Database, userId: string, today: Pl
   if (newFinds[0]) pickLine.push(`Best new find: ${newFinds[0].name}, draft score ${newFinds[0].draftScore} out of 100, ${newFinds[0].reachesCutoff ? `waiting for you (a pick needs ${newFinds[0].pickNeeds} or more)` : `below the ${newFinds[0].pickNeeds} a pick needs`}.`);
   const again = lookAgainHeadline(lookAgain);
   if (again) pickLine.push(again);
+  const dated = dateHasComeHeadline(dateHasCome);
+  if (dated) pickLine.push(dated);
   const recordLine = trackRecordLine(trackRecord);
   if (recordLine) pickLine.push(recordLine);
-  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, lookAgain, picksTrackRecord: trackRecord };
+  return { ...briefing, headlines: [...briefing.headlines, ...pickLine], picks: { cutoff, items, waitFor }, newFinds, lookAgain, dateHasCome, picksTrackRecord: trackRecord };
 }
 
-/** Companies passed over that have come down to their look-again price, by code. */
-async function loadLookAgain(db: Database, userId: string): Promise<NonNullable<WeeklyBriefing["lookAgain"]>> {
-  const looks = [...newestLooks(await firstLooksRepository(db, userId).all()).values()].filter((l) => l.verdict !== "full_case" && l.lookAgainBelow !== null);
-  if (looks.length === 0) return [];
+/** Companies passed over that have come down to their look-again price, by code, and those whose awaited date went by this week. */
+async function loadLookAgain(db: Database, userId: string, today: PlainDate): Promise<Required<Pick<WeeklyBriefing, "lookAgain" | "dateHasCome">>> {
+  const newest = [...newestLooks(await firstLooksRepository(db, userId).all()).values()];
+  const dateHasCome = lookAgainDue(newest, today)
+    .filter((d) => d.due >= addDays(today, -BRIEFING_DAYS))
+    .map((d) => ({ code: listingKey(d.look), name: d.look.companyName, waitedFor: d.look.lookAgainWhen!, by: d.due }));
+  const looks = newest.filter((l) => l.verdict !== "full_case" && l.lookAgainBelow !== null);
+  if (looks.length === 0) return { lookAgain: [], dateHasCome };
   const closes = await laterCloses(db, looks);
-  return looks
+  const lookAgain = looks
     .flatMap((l) => {
       const later = closes.get(listingKey(l));
       return later && cameDown(l, later) ? [{ code: listingKey(l), name: l.companyName, currency: l.currency, close: later.close.toString(), on: later.on, below: l.lookAgainBelow!.toString() }] : [];
     })
     .sort((a, b) => a.code.localeCompare(b.code));
+  return { lookAgain, dateHasCome };
 }

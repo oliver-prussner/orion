@@ -1122,3 +1122,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Follow every company looked at (more companies than a day's free calls cover). Yahoo or Stooq (their terms or a CAPTCHA rule out automatic reading). A paid plan (no money is spent until Orion is proven).
 - **Trade-offs:** Nothing is spare until US prices come from Tiingo (D-151), and a company is then read about once a month, so a short dip can be missed.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-155 and D-156).
+
+## D-162 A company passed over comes back when the date it waits for has gone by
+- **Decision:** Orion reads the date out of a look's own words ("Its late February 2027 result" is 28 February 2027) and, once it has gone by, lists the company in `list_first_looks` as `dateHasCome` and in that week's briefing. Plain rules read the date, not an LLM. Only a day, month, quarter, half or end of a year counts; a month counts from its last day.
+- **Why:** About a hundred passed-over companies wait for a dated event, most of them results in January to March 2027, and nothing would have brought them back.
+- **Alternatives:** A date field of its own (the looks already saved are never changed, so they would have none). Put each on the research list by itself (a date going by says nothing about whether the news was good, and a hundred at once would bury the new companies).
+- **Trade-offs:** The list says the news should be out, not that it is. A month named in passing ("the July to October fall") can give a needless date.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; extends D-155).

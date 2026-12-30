@@ -99,6 +99,8 @@ export interface WeeklyBriefing {
   readonly newFinds?: readonly NewFind[];
   /** Companies Claude passed over whose price has since come down to the one worth another look (D-156, D-161). Set by the loader. */
   readonly lookAgain?: readonly { readonly code: string; readonly name: string; readonly currency: string; readonly close: string; readonly on: PlainDate; readonly below: string }[];
+  /** Companies Claude passed over whose awaited date, such as a result, went by this week (D-162). Set by the loader. */
+  readonly dateHasCome?: readonly { readonly code: string; readonly name: string; readonly waitedFor: string; readonly by: PlainDate }[];
   /** How past picks did after 3, 6 and 12 months (D-052). Set by the loader. */
   readonly picksTrackRecord?: PicksTrackRecordSummary;
 }
@@ -214,9 +216,19 @@ function newSinceHeadline(items: readonly { code: string; total: number }[]): st
   return `New since you last looked: ${named.join(", ")}${more > 0 ? ` and ${more} more ${more === 1 ? "company" : "companies"}` : ""}.`;
 }
 
-/** Null when none came down. Names the first five. */
+/** The first five codes, and how many more. */
+function firstFive(items: readonly { code: string }[]): string {
+  const more = items.length - 5;
+  return `${items.slice(0, 5).map((i) => i.code).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
+}
+
+/** Null when none had its date this week. */
+export function dateHasComeHeadline(items: readonly { code: string }[]): string | null {
+  return items.length === 0 ? null : `What Claude was waiting for should be out: ${firstFive(items)}. Worth another look.`;
+}
+
+/** Null when none came down. */
 export function lookAgainHeadline(items: readonly { code: string }[]): string | null {
   if (items.length === 0) return null;
-  const more = items.length - 5;
-  return `Cheap enough for another look: ${items.slice(0, 5).map((i) => i.code).join(", ")}${more > 0 ? ` and ${more} more` : ""}. Claude passed over ${items.length === 1 ? "it" : "them"} at a higher price.`;
+  return `Cheap enough for another look: ${firstFive(items)}. Claude passed over ${items.length === 1 ? "it" : "them"} at a higher price.`;
 }

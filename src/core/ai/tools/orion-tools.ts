@@ -68,6 +68,7 @@ import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeC
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
 import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
+import { lookAgainDue } from "@/core/research/look-again-date";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
 import { bearCaseSessionPrompt } from "@/core/research/bear-case-template";
@@ -1965,7 +1966,7 @@ const saveFirstLooks = defineTool({
           verdict: z.enum(FIRST_LOOK_VERDICTS),
           reason: z.string().trim().min(10).max(600),
           lookAgainBelow: Amount.optional().describe("A price at or under which it is worth another look."),
-          lookAgainWhen: z.string().trim().min(3).max(200).optional().describe("What would make it worth another look, such as results in February 2027."),
+          lookAgainWhen: z.string().trim().min(3).max(200).optional().describe("What would make it worth another look, with the month and year of anything dated, such as results in February 2027: Orion brings the company back after it."),
         }),
       )
       .min(1)
@@ -2013,7 +2014,7 @@ const listFirstLooks = defineTool({
   name: "list_first_looks",
   title: "Companies already looked at",
   description:
-    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. `lookAgainNow` names those whose price has since come down to the one worth another look: take these first, find today's price yourself (the later close is up to six weeks old for US companies), and record what you find as a new look. A session writing an independent bear case must not read it.",
+    "Companies Claude valued roughly before, newest first: the price then, the rough values, the verdict, the reason and what would make it worth another look. Check it before picking companies, so nobody looks twice. Give securities to check a list of tickers at once (every look at each), or a verdict; counts covers every company. `lookAgainNow` names those whose price has since come down to the one worth another look: take these first, find today's price yourself (the later close is up to six weeks old for US companies), and record what you find as a new look. `dateHasCome` names those whose awaited date, such as February results, has gone by: read what happened, then record a new look. A session writing an independent bear case must not read it.",
   input: z.object({ securities: z.array(Listing).min(1).max(60).optional(), verdict: z.enum(FIRST_LOOK_VERDICTS).optional(), limit: z.number().int().min(1).max(200).default(50) }),
   readOnly: true,
   async run(ctx, { securities, verdict, limit }) {
@@ -2025,14 +2026,15 @@ const listFirstLooks = defineTool({
       const later = closes.get(listingKey(l));
       return later && cameDown(l, later) ? [{ security: listingKey(l), lookAgainBelow: l.lookAgainBelow!.toString(), laterClose: later.close.toString(), laterCloseOn: later.on }] : [];
     });
+    const dateHasCome = lookAgainDue(newest, today(ctx)).map((d) => ({ security: listingKey(d.look), waitedFor: d.look.lookAgainWhen, by: d.due }));
     if (securities) {
       const wanted = new Set(securities);
       const looks = all.filter((l) => wanted.has(listingKey(l)));
       const seen = new Set(looks.map(listingKey));
-      return { counts, lookAgainNow, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
+      return { counts, lookAgainNow, dateHasCome, neverLookedAt: securities.filter((s) => !seen.has(s)), looks: looks.map(lookView) };
     }
     const shown = newest.filter((l) => !verdict || l.verdict === verdict);
-    return { counts, lookAgainNow, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
+    return { counts, lookAgainNow, dateHasCome, of: shown.length, looks: shown.slice(0, limit).map(lookView) };
   },
 });
 

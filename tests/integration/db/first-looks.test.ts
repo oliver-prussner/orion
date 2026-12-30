@@ -123,6 +123,15 @@ describe("first looks (D-155)", () => {
     const briefing = await loadWeeklyBriefing(db, ALICE, plainDate("2027-01-10"));
     expect(briefing.lookAgain).toContainEqual({ code: "OTC:CNTR", name: "Counter Example Corp", currency: "USD", close: "6", on: "2027-01-09", below: "6.5" });
     expect(briefing.headlines.find((h) => h.startsWith("Cheap enough for another look"))).toMatch(/OTC:CNTR/);
+    expect(briefing.dateHasCome).toEqual([]);
+    await call("save_first_looks", { looks: [{ ...look, security: "OTC:DATE", name: "Dated Example Corp", lookAgainWhen: "Its January 2027 result" }] });
+    const waited = { waitedFor: "Its January 2027 result", by: "2027-01-31" };
+    expect(await call("list_first_looks", { securities: ["OTC:DATE"] })).toMatchObject({ result: { dateHasCome: [] } });
+    expect(await call("list_first_looks", { securities: ["OTC:DATE"] }, new Date("2027-02-02T01:00:00Z"))).toMatchObject({ result: { dateHasCome: [{ security: "OTC:DATE", ...waited }] } });
+    const february = await loadWeeklyBriefing(db, ALICE, plainDate("2027-02-02"));
+    expect(february.dateHasCome).toEqual([{ code: "OTC:DATE", name: "Dated Example Corp", ...waited }]);
+    expect(february.headlines).toContain("What Claude was waiting for should be out: OTC:DATE. Worth another look.");
+    expect((await loadWeeklyBriefing(db, ALICE, plainDate("2027-03-02"))).dateHasCome).toEqual([]);
     expect((await loadWeeklyBriefing(db, BOB, plainDate("2027-01-10"))).lookAgain).toEqual([]);
   });
 
