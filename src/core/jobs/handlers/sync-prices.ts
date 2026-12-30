@@ -113,7 +113,16 @@ export function syncPricesHandler(deps: {
     let usStopped = false;
 
     // Calls nobody followed needs show whether a company Claude passed over came down to the price worth another look (D-161).
-    if (us) await deps.addUsLooks?.();
+    // A company that cannot be listed must not cost everyone else the morning's prices; the result says so.
+    let usLooksError: string | null = null;
+    if (us) {
+      try {
+        await deps.addUsLooks?.();
+      } catch (error) {
+        console.error("Listing US companies on hold failed:", error);
+        usLooksError = "US companies on hold could not be listed for their prices; see the log.";
+      }
+    }
     const [spare, abroad, onHoldUs] = await Promise.all([
       deps.prices.lookTargets(deps.providerId, day, budget),
       deps.prices.lookTargets(deps.providerId, day, Math.min(ABROAD_LOOK_CALLS, Math.floor(budget / 4)), { exchanges: PRICED_ABROAD, everyDays: ABROAD_LOOK_EVERY_DAYS }),
@@ -173,6 +182,7 @@ export function syncPricesHandler(deps: {
     const done = Object.keys(results).length - looksRead;
     return {
       day,
+      ...(usLooksError ? { usLooksError } : {}),
       newestExpected: Object.fromEntries([...new Set(targets.map((t) => t.exchangeCode))].map((code) => [code, newest(code)])),
       securities: targets.length,
       upToDate: targets.length - due.length,

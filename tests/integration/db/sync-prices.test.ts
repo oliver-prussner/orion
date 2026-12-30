@@ -51,7 +51,7 @@ beforeEach(async () => {
   for (const t of ["WAT", "BRK.B", "HLD", "OLD"]) await lists.addItem({ watchlistId: list.id, securityId: ids.get(t)! });
 });
 
-function runner(callsPerRun?: number, tiingo?: { status: number }) {
+function runner(callsPerRun?: number, tiingo?: { status: number }, listUsLooks = () => addUsLooks(db, [ALICE])) {
   const store = providerResponsesRepository(db);
   const handler = syncPricesHandler({
     provider: () =>
@@ -78,7 +78,7 @@ function runner(callsPerRun?: number, tiingo?: { status: number }) {
             },
           })
         : null,
-    addUsLooks: () => addUsLooks(db, [ALICE]),
+    addUsLooks: listUsLooks,
   });
   const jobs = jobsRepository(db);
   return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_PRICES_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
@@ -323,6 +323,14 @@ describe("price sync helpers", () => {
     expect(eodhdSymbol({ symbol: null, ticker: "BP.", exchangeCode: "LSE" })).toBe("BP.LSE");
     expect(eodhdSymbol({ symbol: null, ticker: "REI.UN", exchangeCode: "TSX" })).toBe("REI-UN.TO");
     expect(eodhdSymbol({ symbol: null, ticker: "7203", exchangeCode: "TSE" })).toBeNull();
+  });
+
+  it("still reads the morning's prices when a US company on hold cannot be listed, and says so (D-170)", async () => {
+    const t = runner(undefined, { status: 200 }, () => Promise.reject(new Error("made-up failure")));
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    expect(await t.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls).toContain("/api/eod/HLD.AU");
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ usLooksError: expect.stringContaining("could not be listed") });
   });
 
   it("reads US companies on hold with the US source's spare calls, and never with the first source's (D-170)", async () => {
