@@ -31,6 +31,8 @@ export interface CapitalSheet {
   readonly trailing: TrailingYear | null;
   readonly quotes: readonly Quote[];
   readonly later: readonly { readonly form: string; readonly filedOn: PlainDate; readonly about: readonly string[]; readonly url: string; readonly quotes: readonly string[]; readonly read: boolean; readonly split: boolean }[];
+  /** A foreign company's other notices: unread, without an amount, or repeating a newer one, as buy-back reports do each week. */
+  readonly foreignNotices: number;
   readonly notFound: readonly string[];
 }
 
@@ -77,7 +79,7 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
   const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };
 
   const text = brief ? null : await optional(() => fetchSecDocument(sec, report.url));
-  const later = [];
+  const later: CapitalSheet["later"][number][] = [];
   let reads = 0;
   let shownReads = 0;
   for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
@@ -97,6 +99,8 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
     later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes, read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
   }
 
+  const said = new Set<string>();
+  const shown = later.filter((f) => !f.form.startsWith("6-K") || f.split || f.quotes.filter((q) => !said.has(q) && said.add(q)).length > 0);
   const cover = coverCount(facts);
   const averageBasic = averageBasicCount(facts, balanceDay);
   const trailing = annualFacts ? trailingYear(facts, annualFacts, balanceDay) : null;
@@ -110,7 +114,8 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
     fromAnnual: filled.length > 0 ? { balanceDay: annual!.reportDate!, url: annual!.url, groups: filled } : null,
     trailing,
     quotes: text ? reportQuotes(htmlText(text, report.url).lines) : [],
-    later,
+    later: shown,
+    foreignNotices: later.length - shown.length,
     notFound: [
       ...(cover ? [] : ["the share count on the cover"]),
       ...CAPITAL_GROUPS.filter((g) => groups[g].length === 0).map((g) => GROUP_WORDS[g]),
@@ -160,6 +165,7 @@ export function capitalSheetBrief(sheet: CapitalSheet) {
     ...(sheet.fromAnnual ? { asOldAsTheAnnualReport: `${sheet.fromAnnual.groups.join(", ")}: ${sheet.fromAnnual.balanceDay}` } : {}),
     ...(sheet.trailing?.freeCashFlow ? { freeCashFlowLastTwelveMonths: `${sheet.trailing.freeCashFlow.toString()}${sheet.trailing.unit === "USD" ? "" : ` ${sheet.trailing.unit}`}` } : {}),
     ...(full.splitWarning ? { splitWarning: full.splitWarning } : {}),
+    ...(sheet.foreignNotices > 0 ? { foreignNoticesNotShown: sheet.foreignNotices } : {}),
     filedSince: sheet.later.map((f) => `${f.filedOn} ${f.form}: ${f.about.join(", ")}`),
     notFound: sheet.notFound,
   };
@@ -182,6 +188,7 @@ export function capitalSheetView(sheet: CapitalSheet) {
     ...(trailing ? { lastTwelveMonths: { from: trailing.from, to: trailing.to, unit: trailing.unit, ...Object.fromEntries(Object.entries(trailing.items).map(([k, v]) => [k, v.toString()])), ...(trailing.freeCashFlow ? { freeCashFlow: trailing.freeCashFlow.toString() } : {}) } } : {}),
     quotesFromTheReport: sheet.quotes,
     ...(sheet.later.some((f) => f.split) ? { splitWarning: "A later filing speaks of a share split or consolidation: check that the price, the share count and every exercise price are from the same side of it." } : {}),
+    ...(sheet.foreignNotices > 0 ? { foreignNoticesNotShown: sheet.foreignNotices } : {}),
     filedSince: sheet.later.map((f) => ({ form: f.form, filedOn: f.filedOn, about: f.about, url: f.url, ...(f.quotes.length > 0 ? { quotes: f.quotes } : {}), ...(f.read ? {} : { notRead: true }) })),
     notFound: sheet.notFound,
   };

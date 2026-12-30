@@ -289,6 +289,19 @@ describe("check_share_count_and_debt", () => {
     expect(await call({ securities: ["A", "B", "C", "D", "E", "F"].map((t) => `NASDAQ:${t}`) })).toMatchObject({ ok: false, message: expect.stringContaining("with brief") });
   });
 
+  it("counts a foreign company's repeated and empty notices instead of listing them", async () => {
+    const own = list.filings;
+    const rows: [string, string, string, string][] = [["6-K", "2026-12-20", "2026-12-20", "buy2.htm"], ["6-K", "2026-12-13", "2026-12-13", "buy1.htm"], ["6-K", "2026-12-10", "2026-12-10", "fine.htm"], ["20-F", "2026-11-04", "2026-09-30", "q3.htm"]];
+    list.filings = { recent: { accessionNumber: rows.map((_, i) => `0000000011-26-00001${i}`), form: rows.map((r) => r[0]), filingDate: rows.map((r) => r[1]), reportDate: rows.map((r) => r[2]), primaryDocument: rows.map((r) => r[3]), items: rows.map(() => ""), primaryDocDescription: rows.map(() => "") } };
+    const weekly = "<html><body><p>Made Up N.V. expects to repurchase shares for up to $15 million by February.</p></body></html>";
+    Object.assign(pages, { "buy2.htm": weekly, "buy1.htm": weekly, "fine.htm": "<html><body><p>Made Up N.V. has moved its office to a new street.</p></body></html>" });
+    try {
+      expect(await call({ securities: ["NASDAQ:MKUP"] })).toMatchObject({ result: { companies: [{ foreignNoticesNotShown: 2, filedSince: [{ filedOn: "2026-12-20", quotes: [expect.stringContaining("$15 million")] }] }] } });
+    } finally {
+      list.filings = own;
+    }
+  });
+
   it("says so when SEC refuses or its contact setting is missing", async () => {
     refuse = true;
     expect(await call({ securities: ["NASDAQ:MKUP"] })).toMatchObject({ ok: true, result: { companies: [{ problem: expect.stringContaining("could not be read") }] } });
