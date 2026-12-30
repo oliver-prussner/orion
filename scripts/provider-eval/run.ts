@@ -25,6 +25,7 @@
  *   shorts-scan  How often short positions jump or collapse on the ASX, from ASIC's daily reports: counts only
  *   schedule-13d  Which fields 13D filings carry, from SEC's daily indexes: tag names and counts only (SEC_USER_AGENT)
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
+ *   situations    How SEC's filing search lists spin-offs, stakes, bankruptcies and sold units: counts and field names only (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -48,7 +49,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -273,6 +274,61 @@ async function main(): Promise<void> {
     case "shorts-scan": {
       log({ provider: "asic", what: "short position jumps", ...(await measureShortsScan(today)) });
       results.push(true);
+      break;
+    }
+    case "situations": {
+      const since = isoDate(new Date(today.getTime() - 45 * 86_400_000));
+      const ua = { "User-Agent": process.env.SEC_USER_AGENT ?? "Orion provider evaluation" };
+      const queries: [string, Record<string, string>][] = [
+        ["spin-off registrations", { forms: "10-12B" }],
+        ["spin-off registrations, with words", { q: "distribution", forms: "10-12B" }],
+        ["stakes, new name", { forms: "SCHEDULE 13D" }],
+        ["stakes, old name", { forms: "SC 13D" }],
+        ["buy-back offers", { forms: "SC TO-I" }],
+        ["8-K bankruptcy", { q: '"chapter 11"', forms: "8-K" }],
+        ["8-K emerged", { q: '"emerged from chapter 11"', forms: "8-K" }],
+        ["8-K emerged, plan effective", { q: '"effective date of the plan"', forms: "8-K" }],
+        ["8-K sold unit", { q: '"completed the sale" OR "completed the disposition" OR "completed the divestiture"', forms: "8-K" }],
+        ["8-K split plan", { q: '"intention to separate" OR "plan to separate" OR "tax-free spin-off"', forms: "8-K" }],
+        ["8-K rights offering", { q: '"rights offering"', forms: "8-K" }],
+        ["8-K index", { q: '"removed from the S&P"', forms: "8-K" }],
+        ["8-K item only", { q: '"Item 2.01"', forms: "8-K" }],
+        ["8-K page two", { q: '"Item 2.01"', forms: "8-K", from: "100" }],
+      ];
+      for (const [what, params] of queries) {
+        const url = new URL("https://efts.sec.gov/LATEST/search-index");
+        for (const [k, v] of Object.entries({ ...params, dateRange: "custom", startdt: since, enddt: to })) url.searchParams.set(k, v);
+        results.push(
+          await evaluate(
+            { provider: "sec-search", what },
+            url.toString(),
+            (json) => {
+              const hits = (json as { hits?: { total?: unknown; hits?: { _source: Record<string, unknown> }[] } }).hits;
+              const rows = hits?.hits ?? [];
+              const tally = (of: (s: Record<string, unknown>) => string[]) => {
+                const out: Record<string, number> = {};
+                for (const r of rows) for (const k of of(r._source)) out[k] = (out[k] ?? 0) + 1;
+                return out;
+              };
+              return {
+                total: hits?.total,
+                rows: rows.length,
+                filings: new Set(rows.map((r) => r._source.adsh)).size,
+                fields: Object.keys(rows[0]?._source ?? {}),
+                forms: tally((s) => [String(s.form)]),
+                fileTypes: tally((s) => [String(s.file_type)]),
+                items: tally((s) => (Array.isArray(s.items) ? s.items.map(String) : ["none"])),
+                parties: tally((s) => [String(Array.isArray(s.ciks) ? s.ciks.length : 0)]),
+                newest: rows.map((r) => String(r._source.file_date)).sort().at(-1),
+                oldest: rows.map((r) => String(r._source.file_date)).sort()[0],
+                first: rows[0]?._source,
+              };
+            },
+            ua,
+          ),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      }
       break;
     }
     case "schedule-13d": {
