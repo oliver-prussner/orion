@@ -2,6 +2,10 @@
 
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
+## 2026-12-30
+- 2026-12-30 CI also runs every unit and integration test with the clock 45 days ahead, so a date written into a test fails in its own pull request (D-158, `tests/clock-ahead.ts`).
+- 2026-12-30 The list of cheap US companies takes cash, loans and the share count from the newest quarter, sees share splits, and counts only the listed part of a business that founders or partners own beside it (D-159).
+
 ## 2026-12-29
 - 2026-12-29 The list of cheap US companies reads every figure only of companies that could make it, instead of about 200,000 rows each time, which keeps Orion inside the free database plan (`mayBeCheap` in `src/core/research/cheap-list.ts`).
 - 2026-12-29 Claude can list every cheap US company with more cash than loans that it has not looked at yet, with share pay counted as a cost, three years of spare cash, sales growth and share count beside it (`list_cheap_companies`, D-157). A reading list for first looks, never a signal.

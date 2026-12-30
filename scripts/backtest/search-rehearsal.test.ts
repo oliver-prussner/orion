@@ -45,12 +45,15 @@ describe.skipIf(!process.env.RUN_SEARCH_REHEARSAL)("search rehearsal (SEC data)"
     // Rough prices and the reading list of cheap companies (D-156, D-157): counts and how full each column is.
     console.log(`  ${JSON.stringify(await run(SYNC_ROUGH_PRICES_JOB))}`);
     const started = Date.now();
-    for (const upTo of [10, 14]) {
+    for (const upTo of [10, 14, 20]) {
       const answer = await runTool(ORION_TOOLS.find((t) => t.name === "list_cheap_companies")!, { db, userId: USER, origin: "https://orion.example", now: new Date() }, { upTo, limit: 100 });
       if (!answer.ok) throw new Error(JSON.stringify(answer));
       const { companies, checked, found, leftOut, figuresNotReadYet } = answer.result as { companies: Record<string, unknown>[] } & Record<string, unknown>;
-      const filled = Object.fromEntries(["sharePay", "timesSpareCashThreeYears", "salesGrowth", "newestQuarterSalesGrowth", "shareCountChange", "operatingLeases", "cashIncludesRestricted", "maybeForeign"].map((k) => [k, companies.filter((c) => c[k] !== null && c[k] !== undefined).length]));
+      const filled = Object.fromEntries(["sharePay", "timesSpareCashThreeYears", "salesGrowth", "newestQuarterSalesGrowth", "shareCountChange", "operatingLeases", "cashIncludesRestricted", "listedSharesOwn", "maybeForeign"].map((k) => [k, companies.filter((c) => c[k] !== null && c[k] !== undefined).length]));
       console.log(`  cheap, up to ${upTo} times: ${JSON.stringify({ checked, found, leftOut, figuresNotReadYet, shown: companies.length, filled })}`);
+      // Companies the list once got wrong: a split, two with a second kind of share, and one with a credit line (D-159).
+      for (const c of companies.filter((x) => ["NYSE:MLI", "NASDAQ:RMR", "NASDAQ:SAMG", "NYSE:GCO"].includes(String(x.security)))) console.log(`    ${JSON.stringify(c)}`);
+      console.log(`    balances by day: ${JSON.stringify(companies.reduce<Record<string, number>>((n, c) => ({ ...n, [String(c.cashAndLoansOn)]: (n[String(c.cashAndLoansOn)] ?? 0) + 1 }), {}))}`);
       expect(companies.length).toBeGreaterThan(0);
     }
     console.log(`  both lists in ${((Date.now() - started) / 1000).toFixed(0)} s`);

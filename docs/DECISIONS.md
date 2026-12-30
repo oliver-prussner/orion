@@ -1094,3 +1094,17 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Open them as ideas (D-082 tested rules on price and none picked winners; that stands). A free screener site (a third of the market, and no memory of what was already looked at).
 - **Trade-offs:** "Worth a full case" is Claude's own estimate, not a gain made, so this orders reading and nothing more. Accounts are from the last full year and prices weeks old. Industry and country are guessed from the name. Foreign companies whose US share stands for several ordinary shares can look wrongly cheap or dear, and are marked where the name gives it away. Share counts that cannot be right are left out and counted.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; within D-082).
+
+## D-158 Every test also runs with the clock 45 days ahead
+- **Decision:** CI runs the unit and integration tests twice: today, and with `TEST_DAYS_AHEAD=45`, which moves the clock inside each test file (`tests/clock-ahead.ts`).
+- **Why:** On 30 December two tests with 29 December written into them began failing at midnight UTC. Main went red without any change, and the merge script then refused every merge, the repair included.
+- **Alternatives:** Run it once a week on a schedule (finds it after the merge, when nobody is looking). Ban dates in tests (most fixed dates are fine).
+- **Trade-offs:** About two more minutes for each run. End-to-end tests are not covered, and a date more than 45 days away is found later.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-159 The cheap-company list uses the newest quarter and only the listed part of a business
+- **Decision:** In `list_cheap_companies` (D-157) cash, loans and the share count come from the newest quarter when SEC has it, and from the year end otherwise. Loans also count credit lines. When founders or partners own more than a twentieth of the business beside the listed shares, profit and spare cash count only the listed part, worked out from the profit, or the equity, that belongs to each.
+- **Why:** The first users found Mueller Industries at half its real price after a share split, RMR and Silvercrest looking twice as cheap because only one kind of share was counted against the whole business's cash, and several companies that had spent their cash since the year end.
+- **Alternatives:** Adjust for splits from a price provider (the free plans do not cover the whole market). Count every kind of share (SEC's whole-market files leave out companies that report shares by kind).
+- **Trade-offs:** A split after the newest quarter is still missed. A loan the quarter does not mention is taken to be still owed, so a company that repaid one can be left out.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; refines D-157).

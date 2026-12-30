@@ -385,7 +385,7 @@ export const DAILY_JOBS: readonly DailyJob[] = [
   // Every US filer's key figures from SEC frames (free), first Saturday of the month.
   { type: SYNC_UNIVERSE_JOB, ...MARKETS_CLOSED },
   // And once when Orion learns to read more figures, instead of the next morning. Change the text when that happens again.
-  { type: SYNC_UNIVERSE_JOB, timeZone: "Australia/Sydney", onceFor: "figures for the reading list of cheap companies (D-157)" },
+  { type: SYNC_UNIVERSE_JOB, timeZone: "Australia/Sydney", onceFor: "newest quarter for the reading list of cheap companies (D-159)" },
   // Rough closes of every US company from SEC (D-156), before the search, which passes over companies looked at.
   { type: SYNC_ROUGH_PRICES_JOB, ...MARKETS_CLOSED },
   // Discovery (#203): pre-screen every US filer from those figures and open the best new names as ideas, same day.

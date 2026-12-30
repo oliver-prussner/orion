@@ -20,6 +20,9 @@ const EXTRA = {
   debt_due: ["DebtCurrent", "LongTermDebtCurrent", "ShortTermBorrowings"],
   operating_leases: ["OperatingLeaseLiability"],
 } as const;
+/** Loans under any tag, for the newest quarter: a company files its credit line, or all its loans, under one of these. The largest is used. */
+const QUARTER_LOANS = ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations", "LongTermDebt", "LongTermLineOfCredit", "LineOfCredit"] as const;
+const CASH_TAGS = ["CashAndCashEquivalentsAtCarryingValue"] as const;
 const CASH_FLOW_TAGS = {
   operating_cash_flow: ["NetCashProvidedByUsedInOperatingActivities"],
   capital_expenditure: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
@@ -28,7 +31,7 @@ const CASH_FLOW_TAGS = {
 export interface CheapListRequest {
   readonly metric: string;
   readonly concept: string;
-  readonly unit: "USD";
+  readonly unit: "USD" | "shares";
   readonly period: string;
 }
 
@@ -47,11 +50,14 @@ const quarterPeriods = (today: PlainDate) => {
   return [`CY${year - 1}Q${quarter}`, `CY${year}Q${quarter}`] as const;
 };
 
+const DILUTED = "WeightedAverageNumberOfDilutedSharesOutstanding";
+
 /** SEC frames the list needs that the company search does not read. */
 export function cheapListRequests(today: PlainDate): CheapListRequest[] {
   const year = latestCompleteYear(today);
   const want = (metric: string, concepts: readonly string[], periods: readonly string[]): CheapListRequest[] => periods.flatMap((period) => concepts.map((concept) => ({ metric, concept, unit: "USD", period })));
   const balance = [`CY${year}Q4I`];
+  const newest = [`${quarterPeriods(today)[1]}I`];
   return [
     ...want("share_pay", EXTRA.share_pay, [year - 2, year - 1, year].map((y) => `CY${y}`)),
     ...want("cash_with_restricted", EXTRA.cash_with_restricted, balance),
@@ -61,6 +67,13 @@ export function cheapListRequests(today: PlainDate): CheapListRequest[] {
     ...want("operating_cash_flow", CASH_FLOW_TAGS.operating_cash_flow, [`CY${year - 2}`]),
     ...want("capital_expenditure", CASH_FLOW_TAGS.capital_expenditure, [`CY${year - 2}`]),
     ...want("revenue", SEC_REVENUE_TAGS, quarterPeriods(today)),
+    // What is left of the cash, what is owed and how many shares there are now (D-159).
+    ...want("cash", CASH_TAGS, newest),
+    ...want("cash_with_restricted", EXTRA.cash_with_restricted, newest),
+    ...want("short_investments", EXTRA.short_investments, newest),
+    ...want("long_term_debt", QUARTER_LOANS, newest),
+    ...want("debt_due", EXTRA.debt_due, newest),
+    { metric: "diluted_shares", concept: DILUTED, unit: "shares", period: quarterPeriods(today)[1] },
   ];
 }
 
@@ -80,6 +93,10 @@ export interface CheapCompany {
   readonly close: Decimal;
   readonly closeOn: PlainDate;
   readonly yearEnd: PlainDate;
+  /** The day of the cash and loans: the newest quarter, or the year end when that is all Orion has. */
+  readonly balanceOn: PlainDate;
+  /** The part of the business the listed shares own, when others hold more than a twentieth, such as founders with a second kind of share. Profit and spare cash count only this part. */
+  readonly ownersShare: Decimal | null;
   readonly marketValue: Decimal;
   /** Price against the year's profit: net income, or operating profit less 21% tax when that is lower, so a one-off gain does not make it look cheap. Null for a loss. */
   readonly timesProfit: Decimal | null;
@@ -112,13 +129,17 @@ const TAX = "0.21";
 /** Cheaper than this, or worth a tenth of its own equity, the share count is far likelier wrong (in thousands, or before a split) than the price. */
 const LEAST_TIMES = "1.5";
 const LEAST_TO_EQUITY = "0.1";
+/** A quarter's share count this many times the year's, or the reverse, is a count filed in thousands, not a split. */
+const MOST_SPLIT = 50;
+const ALL_THEIRS = "0.95";
 export const SMALLEST_MARKET_VALUE = "30000000";
 
 const times = (value: Decimal, yearly: Decimal | null) => (yearly?.greaterThan(0) ? value.dividedBy(yearly) : null);
 const change = (from: Decimal | undefined, to: Decimal | undefined) => (from?.greaterThan(0) && to ? to.dividedBy(from).minus(1) : null);
 
-/** The figures `mayBeCheap` needs, of the newest full year. */
+/** The figures `mayBeCheap` needs, of `headlinePeriods`. */
 export const HEADLINE_METRICS = ["net_income", "operating_cash_flow", "diluted_shares"] as const;
+export const headlinePeriods = (today: PlainDate) => [`CY${latestCompleteYear(today)}`, quarterPeriods(today)[1]];
 
 /**
  * Companies worth reading every figure of: a profit and cash from operations,
@@ -129,7 +150,7 @@ export function mayBeCheap(priced: readonly PricedCompany[], headline: readonly 
   const period = `CY${latestCompleteYear(today)}`;
   const byCik = new Map<string, UniverseFigure[]>();
   for (const f of headline) {
-    if (f.period !== period) continue;
+    if (f.period !== period && f.metric !== "diluted_shares") continue;
     const own = byCik.get(f.cik);
     if (own) own.push(f);
     else byCik.set(f.cik, [f]);
@@ -174,18 +195,30 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
     const periods = universeCompanyFigures(p.cik, own, [year - 2, year - 1, year]).periods;
     const of = (y: number) => periods.find((x) => x.fiscalPeriod === `CY${y}`);
     const [latest, prior] = [of(year), of(year - 1)];
-    const shares = latest?.lines.diluted_shares;
+    const yearly = latest?.lines.diluted_shares;
+    const quarterly = at("diluted_shares", DILUTED, quarterNow);
+    // The newest count knows of a share split, buybacks and new shares since the year end.
+    const newer = quarterly && latest && quarterly.periodEnd > latest.periodEnd && yearly?.greaterThan(0) && quarterly.value.lessThan(yearly.times(MOST_SPLIT)) && quarterly.value.times(MOST_SPLIT).greaterThan(yearly);
+    const shares = newer ? quarterly.value : yearly;
     if (!exchange || !latest || !shares?.greaterThan(0) || !latest.lines.net_income) continue;
     const marketValue = shares.times(p.close);
     if (marketValue.lessThan(SMALLEST_MARKET_VALUE)) continue;
 
     const { net_income: income, operating_income: operating } = latest.lines;
-    const taxed = operating?.times(toDecimal(1).minus(TAX));
-    const timesProfit = times(marketValue, taxed?.lessThan(income) ? taxed : income);
+    // Founders or partners can own part of the business beside the listed shares: then only the listed part counts.
+    const whole = at("net_income", "ProfitLoss", `CY${year}`)?.value;
+    const parentEquity = at("shareholders_equity", "StockholdersEquity", `CY${year}Q4I`)?.value;
+    const allEquity = at("shareholders_equity", "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest", `CY${year}Q4I`)?.value;
+    const splitProfit = income.greaterThan(0) && whole?.greaterThan(income);
+    const part = splitProfit ? income.dividedBy(whole!) : parentEquity?.greaterThan(0) && allEquity?.greaterThan(parentEquity) ? parentEquity.dividedBy(allEquity) : toDecimal(1);
+    const listedPart = part.lessThan(ALL_THEIRS) ? part : toDecimal(1);
+    const profit = splitProfit ? income : income.times(listedPart);
+    const taxed = operating?.times(toDecimal(1).minus(TAX)).times(listedPart);
+    const timesProfit = times(marketValue, taxed?.lessThan(profit) ? taxed : profit);
     const sharePayIn = (y: number) => at("share_pay", EXTRA.share_pay[0], `CY${y}`)?.value ?? null;
     const spare = (y: number) => {
       const lines = of(y)?.lines;
-      return (lines && freeCashFlow(lines)?.minus(sharePayIn(y) ?? 0)) ?? null;
+      return (lines && freeCashFlow(lines)?.minus(sharePayIn(y) ?? 0).times(listedPart)) ?? null;
     };
     const years = [spare(year - 2), spare(year - 1), spare(year)];
     const timesCash = times(marketValue, years[2]!);
@@ -203,16 +236,26 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
         .filter((f) => f && Math.abs(Date.parse(f.periodEnd) - Date.parse(latest.periodEnd)) <= BALANCE_TOLERANCE_DAYS * 86_400_000)
         .map((f) => f!.value)
         .reduce<Decimal | null>((a, b) => (a?.greaterThan(b) ? a : b), null);
-    const held = latest.lines.cash ?? largest("cash_with_restricted");
+    // Cash can be spent and loans taken after the year end, so the newest quarter counts when it states its cash (D-159).
+    const recent = (metric: string, tags: readonly string[]) =>
+      tags
+        .map((tag) => at(metric, tag, `${quarterNow}I`))
+        .filter((f) => f !== undefined && f.periodEnd > latest.periodEnd)
+        .reduce<UniverseFigure | null>((a, b) => (a?.value.greaterThan(b!.value) ? a : b!), null);
+    const plainCashNow = recent("cash", CASH_TAGS);
+    const cashNow = plainCashNow ?? recent("cash_with_restricted", EXTRA.cash_with_restricted);
+    const held = cashNow?.value ?? latest.lines.cash ?? largest("cash_with_restricted");
     if (!held) {
       noBalance++;
       continue;
     }
-    const cash = held.plus(largest("short_investments") ?? 0);
-    const dueSoon = largest("debt_due");
+    const cash = held.plus((cashNow ? recent("short_investments", EXTRA.short_investments)?.value : largest("short_investments")) ?? 0);
+    // A loan the quarter does not mention is taken to be still owed.
+    const loansNow = cashNow && recent("long_term_debt", QUARTER_LOANS);
+    const dueSoon = (cashNow && recent("debt_due", EXTRA.debt_due)?.value) ?? largest("debt_due");
     // The tag LongTermDebt holds the part due within a year already.
-    const longTerm = latest.lines.long_term_debt;
-    const wholeDebt = longTerm && at("long_term_debt", "LongTermDebt", `CY${year}Q4I`)?.value.equals(longTerm);
+    const longTerm = loansNow?.value ?? latest.lines.long_term_debt;
+    const wholeDebt = longTerm && at("long_term_debt", "LongTermDebt", loansNow ? `${quarterNow}I` : `CY${year}Q4I`)?.value.equals(longTerm);
     const loans = (longTerm ?? toDecimal(0)).plus(wholeDebt ? 0 : (dueSoon ?? 0)).plus(latest.lines.finance_leases ?? 0);
     if (loans.greaterThan(cash)) continue;
 
@@ -229,18 +272,20 @@ export function cheapList(priced: readonly PricedCompany[], figures: readonly Un
         close: p.close,
         closeOn: p.closeOn,
         yearEnd: latest.periodEnd,
+        balanceOn: cashNow?.periodEnd ?? latest.periodEnd,
+        ownersShare: listedPart.lessThan(1) ? listedPart : null,
         marketValue,
         timesProfit,
         timesCash,
         timesCashThreeYears,
         sharePay: sharePayIn(year),
         cash,
-        cashWithRestricted: !latest.lines.cash,
+        cashWithRestricted: cashNow ? !plainCashNow : !latest.lines.cash,
         loans,
         operatingLeases: largest("operating_leases"),
         salesGrowth: change(prior?.lines.revenue, latest.lines.revenue),
         quarterSalesGrowth: quarterTag ? change(at("revenue", quarterTag, quarterBefore)?.value, at("revenue", quarterTag, quarterNow)?.value) : null,
-        sharesChange: change(prior?.lines.diluted_shares, shares),
+        sharesChange: change(prior?.lines.diluted_shares, yearly),
         financialOrProperty: FINANCIAL.test(p.name) || Boolean(assets?.greaterThan(0) && owed?.greaterThan(assets.times(BANK_LIKE_LIABILITIES))),
         maybeForeign: FOREIGN.test(p.name),
       },
