@@ -22,6 +22,8 @@ interface Rule {
   readonly unlisted?: boolean;
   /** Words count only in the notice or its press release, not in contracts attached to it. */
   readonly noticeOnly?: boolean;
+  /** Leaves out investment funds, which SEC gives no line of business. */
+  readonly notFunds?: boolean;
 }
 
 export const FILED_SITUATIONS = {
@@ -36,18 +38,20 @@ export const FILED_SITUATIONS = {
   left_bankruptcy: {
     what: "Companies that say they left Chapter 11",
     searches: [{ words: '"emergence from chapter 11"', forms: ["8-K"] }, { words: '"emerged from chapter 11"', forms: ["8-K"] }, { words: '"plan became effective" "chapter 11"', forms: ["8-K"] }],
+    // Companies going in say how they expect to come out; only those coming out cancel or issue shares.
+    items: ["3.02", "3.03", "5.01", "5.03"],
     unlisted: true,
     noticeOnly: true,
   },
   unit_sold: {
     what: "A finished sale of a business (8-K item 2.01), leaving out companies that were themselves taken over",
-    searches: [{ words: '"Item 2.01" "completed the sale"', forms: ["8-K"] }, { words: '"Item 2.01" divestiture', forms: ["8-K"] }, { words: '"Item 2.01" "closing of the sale"', forms: ["8-K"] }],
+    searches: [{ words: '"Item 2.01" "completed the sale"', forms: ["8-K"] }, { words: '"Item 2.01" divestiture', forms: ["8-K"] }, { words: '"Item 2.01" "closing of the sale"', forms: ["8-K"] }, { words: '"Item 2.01" "consummated the sale"', forms: ["8-K"] }, { words: '"Item 2.01" "previously announced sale"', forms: ["8-K"] }],
     items: ["2.01"],
     notItems: ["5.01"],
   },
   unit_closed: { what: "A plan to close or shrink part of the business (8-K item 2.05)", searches: [{ words: '"Item 2.05"', forms: ["8-K"] }], items: ["2.05"] },
-  rights_issue: { what: "Shares offered to existing holders", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }], noticeOnly: true },
-  buyback_offer: { what: "A company offering to buy its own shares at a set price (Schedule TO)", searches: [{ forms: ["SC TO-I"] }], firstOnly: true },
+  rights_issue: { what: "Shares offered to existing holders", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }, { words: '"rights offering" "subscription rights"', forms: ["424B1", "424B2", "424B3", "424B4", "424B5"] }], noticeOnly: true },
+  buyback_offer: { what: "A company offering to buy its own shares at a set price (Schedule TO)", searches: [{ forms: ["SC TO-I"] }], firstOnly: true, notFunds: true },
 } as const satisfies Record<string, Rule>;
 
 export type FiledSituation = keyof typeof FILED_SITUATIONS;
@@ -90,18 +94,20 @@ export function party(text: string): { name: string; tickers: string[] } {
 export async function filedSituations(kind: FiledSituation, from: string, to: string, options: FilingSearchOptions = {}): Promise<{ companies: SituationCompany[]; cutShort: boolean }> {
   const rule: Rule = FILED_SITUATIONS[kind];
   const wait = options.wait ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const patient = { tries: 4, ...options };
   const filings = new Map<string, Omit<SituationCompany, "filings">>();
   let cutShort = false;
   for (const search of rule.searches) {
     for (let page = 0; ; page++) {
-      const hits = await filingHits({ ...search, from, to, offset: page * PAGE }, options);
+      const hits = await filingHits({ ...search, from, to, offset: page * PAGE }, patient);
       for (const { _id, _source: s } of hits.hits) {
         const form = s.form ?? "";
         const items = s.items ?? [];
         if (rule.firstOnly && form.endsWith("/A")) continue;
         if (rule.items && !rule.items.some((i) => items.includes(i))) continue;
         if (rule.notItems?.some((i) => items.includes(i))) continue;
-        if (rule.noticeOnly && !/^(8-K|EX-99)/.test(s.file_type ?? "")) continue;
+        if (rule.notFunds && s.sics?.length === 0) continue;
+        if (rule.noticeOnly && /^EX-(?!99)/.test(s.file_type ?? "")) continue;
         // The company comes first, then whoever filed about it.
         const [about, ...others] = s.display_names.map(party);
         if (!about || (!rule.unlisted && about.tickers.length === 0)) continue;

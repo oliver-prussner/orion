@@ -19,12 +19,14 @@ export interface FilingSearchOptions {
   readonly fetchImpl?: FetchLike;
   readonly secUserAgent?: string;
   readonly wait?: (ms: number) => Promise<void>;
+  /** Tries in all when SEC answers with a server error; default 2. */
+  readonly tries?: number;
 }
 
 const NAME = "SEC's filing search";
 
-async function getText(url: string, agent: string, fetchImpl: FetchLike, wait: (ms: number) => Promise<void>): Promise<string> {
-  // It sometimes answers a good search with a server error, so one more try.
+async function getText(url: string, agent: string, fetchImpl: FetchLike, wait: (ms: number) => Promise<void>, tries: number): Promise<string> {
+  // It sometimes answers a good search with a server error, so it is asked again.
   for (let attempt = 1; ; attempt++) {
     let response: Response;
     try {
@@ -35,8 +37,8 @@ async function getText(url: string, agent: string, fetchImpl: FetchLike, wait: (
     if (response.ok) return (await response.text()).slice(0, MAX_CHARS);
     await response.body?.cancel();
     if (response.status === 429 || response.status === 403) throw new ReportReadError(`${NAME} is turning searches away just now. Try again in a few minutes.`);
-    if (response.status < 500 || attempt === 2) throw new ReportReadError(`${NAME} answered HTTP ${response.status}. Use the company's ticker rather than its name, simpler words, or a shorter period.`);
-    await wait(RETRY_MS);
+    if (response.status < 500 || attempt >= tries) throw new ReportReadError(`${NAME} answered HTTP ${response.status}. Use the company's ticker rather than its name, simpler words, or a shorter period.`);
+    await wait(RETRY_MS * attempt);
   }
 }
 
@@ -50,6 +52,7 @@ const SecAnswer = z.object({
           ciks: z.array(z.string()).min(1),
           display_names: z.array(z.string()).default([]),
           form: z.string().optional(),
+          sics: z.array(z.string()).nullish(),
           file_type: z.string().nullish(),
           file_description: z.string().nullish(),
           file_date: z.string(),
@@ -93,7 +96,7 @@ export async function filingHits(search: FilingSearch, options: FilingSearchOpti
     url.searchParams.set("startdt", search.from ?? "2001-01-01");
     url.searchParams.set("enddt", search.to ?? new Date().toISOString().slice(0, 10));
   }
-  const text = await getText(url.toString(), options.secUserAgent ?? AGENT, options.fetchImpl ?? fetch, options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))));
+  const text = await getText(url.toString(), options.secUserAgent ?? AGENT, options.fetchImpl ?? fetch, options.wait ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms))), options.tries ?? 2);
   let json: unknown;
   try {
     json = JSON.parse(text);
