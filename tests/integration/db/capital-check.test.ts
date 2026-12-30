@@ -201,6 +201,27 @@ describe("check_share_count_and_debt", () => {
     expect(abroad).toMatchObject({ security: "ASX:ZZQ", problem: expect.stringContaining("Only US filers") });
   });
 
+  it("gives many companies in brief, opening only a filing that may hold a split", async () => {
+    const r = (await call({ securities: ["NASDAQ:MKUP"], brief: true })) as { result: { companies: Record<string, unknown>[] } };
+    expect(r).toMatchObject({
+      ok: true,
+      result: {
+        companies: [
+          {
+            shares: { onCover: "15900000", averageAboveCover: "27800000" },
+            warrants: ["Warrants outstanding (Pre funded warrants): 27800000", "Warrant exercise price (Pre funded warrants): 0.001"],
+            cash: ["Cash and cash equivalents: 69179000"],
+            freeCashFlowLastTwelveMonths: "-104000000",
+            splitWarning: expect.any(String),
+            filedSince: ["2026-12-21 8-K: changed its charter or bylaws, as for a share split", "2026-12-01 8-K: took on debt"],
+          },
+        ],
+      },
+    });
+    expect(JSON.stringify(r)).not.toContain("quote");
+    expect(await call({ securities: ["A", "B", "C", "D", "E", "F"].map((t) => `NASDAQ:${t}`) })).toMatchObject({ ok: false, message: expect.stringContaining("with brief") });
+  });
+
   it("says so when SEC refuses or its contact setting is missing", async () => {
     refuse = true;
     expect(await call({ securities: ["NASDAQ:MKUP"] })).toMatchObject({ ok: true, result: { companies: [{ problem: expect.stringContaining("could not be read") }] } });

@@ -2,7 +2,7 @@ import { ciksByListing } from "@/core/catalysts/look-dates";
 import { addDays, type Decimal, type PlainDate } from "@/core/finance";
 import { fetchSecDocument, fetchSecFilings, fetchSecInstance, InMemoryRawResponseStore, ProviderError, type SecFiling, type SecInstanceFact } from "@/core/marketdata";
 import { htmlText } from "@/core/sources/html-text";
-import { averageBasicCount, CAPITAL_GROUPS, capitalFigures, coverCount, dealQuotes, laterFilings, reportQuotes, sharesBeyondCover, SPLIT_WORDS, trailingYear, type CapitalFigures, type CapitalGroup, type CapitalLine, type CoverCount, type Quote, type TrailingYear } from "./capital-check";
+import { averageBasicCount, CAPITAL_GROUPS, capitalFigures, coverCount, dealQuotes, EVENT_ITEMS, laterFilings, reportQuotes, sharesBeyondCover, SPLIT_WORDS, trailingYear, type CapitalFigures, type CapitalGroup, type CapitalLine, type CoverCount, type Quote, type TrailingYear } from "./capital-check";
 
 /** Reads one US company's newest reports and later filings from SEC for `capital-check` (D-171). Nothing is stored: SEC keeps it all. */
 
@@ -40,6 +40,8 @@ export interface CapitalOptions {
   readonly secUserAgent: string | undefined;
   readonly fetchImpl?: typeof fetch;
   readonly wait?: (ms: number) => Promise<void>;
+  /** Only what a first screen of many companies needs: no quotes, and later filings listed but opened only where a split may be. */
+  readonly brief?: boolean;
 }
 
 const GROUP_WORDS: Readonly<Record<CapitalGroup, string>> = {
@@ -101,11 +103,12 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
     const filled = older ? (["warrants", "options", "unvestedShares", "conversionTerms", "loanTerms", "leases"] as const).filter((g) => newest.groups[g].length === 0 && older.groups[g].length > 0) : [];
     const groups = { ...newest.groups, ...Object.fromEntries(filled.map((g) => [g, older!.groups[g]])) };
 
-    const text = await optional(() => fetchSecDocument(sec, report.url));
+    const text = options.brief ? null : await optional(() => fetchSecDocument(sec, report.url));
     const later = [];
     let reads = 0;
     for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
-      const lines = reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
+      const wanted = !options.brief || about.includes(EVENT_ITEMS["5.03"]!) || about.includes(EVENT_ITEMS["3.03"]!);
+      const lines = wanted && reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
       if (lines) reads++;
       later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(filing.form, lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
     }
@@ -128,7 +131,7 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
         ...(cover ? [] : ["the share count on the cover"]),
         ...CAPITAL_GROUPS.filter((g) => groups[g].length === 0).map((g) => GROUP_WORDS[g]),
         ...(trailing ? [] : ["cash flow over the last twelve months"]),
-        ...(text ? [] : ["the report's own text, so nothing was quoted from it"]),
+        ...(text || options.brief ? [] : ["the report's own text, so nothing was quoted from it"]),
       ],
     };
   }
@@ -150,6 +153,34 @@ export async function loadCapitalSheets(companies: Companies, securities: readon
 }
 
 const lineView = (l: CapitalLine) => ({ what: l.what, ...(l.of ? { of: l.of } : {}), value: l.value.toString(), ...(l.unit && l.unit !== "pure" ? { unit: l.unit } : {}) });
+
+/** Groups where the parts matter as much as the total: each warrant has its own price. */
+const KEEPS_PARTS: ReadonlySet<CapitalGroup> = new Set(["warrants", "unvestedShares", "conversionTerms"]);
+/** Left to the full sheet. */
+const FULL_ONLY: ReadonlySet<CapitalGroup> = new Set(["loanTerms", "leftOutOfDilutedCount"]);
+
+/** The same for many companies at once: totals, warrants and what was filed since, a line each. */
+export function capitalSheetBrief(sheet: CapitalSheet) {
+  const full = capitalSheetView(sheet);
+  const line = (l: CapitalLine) => `${l.what}${l.of ? ` (${l.of})` : ""}: ${l.value.toString()}`;
+  const lines = CAPITAL_GROUPS.filter((g) => !FULL_ONLY.has(g)).flatMap((g) => {
+    const all = sheet.figures.groups[g];
+    const totals = all.filter((l) => l.of === null);
+    const shown = KEEPS_PARTS.has(g) || totals.length === 0 ? all : totals;
+    return shown.length > 0 ? [[g, shown.map(line)] as const] : [];
+  });
+  return {
+    security: sheet.security,
+    report: `${sheet.report.form}, balance day ${sheet.report.balanceDay}${sheet.report.old ? " (old)" : ""}, ${sheet.report.url}`,
+    shares: Object.fromEntries(Object.entries(full.shares).filter(([k]) => k !== "averageAboveCoverMeans")),
+    ...Object.fromEntries(lines),
+    ...(sheet.fromAnnual ? { asOldAsTheAnnualReport: `${sheet.fromAnnual.groups.join(", ")}: ${sheet.fromAnnual.balanceDay}` } : {}),
+    ...(sheet.trailing?.freeCashFlow ? { freeCashFlowLastTwelveMonths: sheet.trailing.freeCashFlow.toString() } : {}),
+    ...(full.splitWarning ? { splitWarning: full.splitWarning } : {}),
+    filedSince: sheet.later.map((f) => `${f.filedOn} ${f.form}: ${f.about.join(", ")}`),
+    notFound: sheet.notFound,
+  };
+}
 
 /** The sheet as Claude reads it: only what was found, and a list of what was not. */
 export function capitalSheetView(sheet: CapitalSheet) {
