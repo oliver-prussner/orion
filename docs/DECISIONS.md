@@ -1206,3 +1206,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Letting a model pick the lines (a paid call for each company, and it could misquote). Turning guides into numbers: companies word and define them too differently, so a table would look exact and be wrong. Call transcripts: no free source whose terms allow a program was found.
 - **Trade-offs:** Slides that are pictures, and guidance given only on the call or in the annual report, are missed; `notFound` and `unreadable` say so. Some lines picked are noise. Foreign companies on form 6-K are not covered. Screens lose the refused sites and must use company pages and SEC instead.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change).
+
+## D-174 A first look saved by mistake is marked withdrawn, never deleted
+- **Decision:** `withdraw_first_look` takes back one look with a slip in it, such as a placeholder price. The row stays in `first_looks` with the time and the reason (migration 0080), and the audit log records it. No list, count, price watch or screen uses it from then on. It is not for a look whose value proved wrong: that gets a new look beside the old one.
+- **Why:** On 30 December 2026 a look was saved with a placeholder price. The right one was saved after it, but the wrong one would have stayed in the history of calls.
+- **Alternatives:** Deleting the row (the record of calls must show what was taken out and why). Editing the price (a wrong call could then be tidied away without a trace).
+- **Trade-offs:** Nothing but the tool's own words stops Claude from withdrawing a call it regrets; the kept row and the audit log make that visible.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; amends D-155, which said rows are only added).

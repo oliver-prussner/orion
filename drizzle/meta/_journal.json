@@ -561,6 +561,13 @@
       "when": 1798603497996,
       "tag": "0079_listing_exchanges",
       "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1798620118230,
+      "tag": "0080_withdrawn_looks",
+      "breakpoints": true
     }
   ]
 }

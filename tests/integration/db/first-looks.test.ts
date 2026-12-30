@@ -173,7 +173,29 @@ describe("first looks (D-155)", () => {
     expect(await call("list_look_again_prices", { verdict: "set_aside" }, feb, CARA)).toMatchObject({ result: { of: 1, companies: [{ security: "NASDAQ:ASIDX" }] } });
   });
 
-  it("opens empty on a database without the table yet", async () => {
+  it("takes back a look saved by mistake, keeps the row, and leaves others and other users alone (D-174)", async () => {
+    const DORA = "00000000-0000-4000-8000-0000000f5504";
+    await createUser(client, DORA, "dora-looks@example.com");
+    const slip = { ...look, security: "NYSE:SLIP", name: "Slip Example Inc", verdict: "on_hold", price: "52", base: "12" };
+    await call("save_first_looks", { looks: [{ ...slip, price: "51.58" }, slip, { ...slip, base: "13" }] }, NOW, DORA);
+    const take = (more: object = {}, userId = DORA) => call("withdraw_first_look", { security: "NYSE:SLIP", lookedOn: "2027-01-09", price: "52.0", reason: "Saved with a placeholder price.", ...more }, NOW, userId);
+    expect(await take({ base: "12" }, BOB)).toMatchObject({ ok: false, message: expect.stringContaining("No such look") });
+    expect(await take()).toMatchObject({ ok: false, message: expect.stringContaining("2 looks fit") });
+    expect(await take({ base: "13" })).toMatchObject({ ok: true });
+    expect(await take({ base: "12" })).toMatchObject({ ok: true, result: { withdrawn: "NYSE:SLIP", newestLookNow: { price: "51.58" } } });
+    expect(await take({ base: "12" })).toMatchObject({ ok: false, message: expect.stringContaining("No such look") });
+    expect(await call("list_first_looks", { securities: ["NYSE:SLIP"] }, NOW, DORA)).toMatchObject({ result: { counts: { on_hold: 1 }, looks: [{ price: "51.58" }] } });
+    const { rows } = await client.query<{ withdrawn_reason: string | null }>("select withdrawn_reason from first_looks where ticker = 'SLIP' order by price");
+    expect(rows.map((r) => r.withdrawn_reason)).toEqual([null, "Saved with a placeholder price.", "Saved with a placeholder price."]);
+    const audit = await client.query("select 1 from audit_log where context = 'connector: withdraw_first_look'");
+    expect(audit.rows).toHaveLength(2);
+    // Saved again later, it counts as new.
+    expect(await call("save_first_looks", { looks: [slip] }, NOW, DORA)).toMatchObject({ result: { saved: 1 } });
+  });
+
+  it("opens empty on a database without the table or its newest column yet", async () => {
+    await client.query("alter table first_looks drop column withdrawn_reason");
+    expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
     await client.query("drop table first_looks");
     expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);
   });

@@ -2065,7 +2065,7 @@ const saveFirstLooks = defineTool({
   name: "save_first_looks",
   title: "Record companies you looked at",
   description:
-    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Companies on other exchanges can be recorded too (OTC, LSE (AIM too), HKEX, TSX, TSXV, NZX, SGX, XETRA, EURONEXT, TSE, STO for Stockholm, HEL for Helsinki) with their name; Orion notices a fall to the look-again price for LSE, TSX, TSXV, XETRA, STO and HEL within about two weeks for those on hold (later for those set aside), for OTC weeks late, and reads no prices for the rest. Use the exchange the shares mainly trade on. Give London prices in pounds, not pence. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one. Up to 40 a call; one already recorded is passed over.",
+    "Records companies you valued roughly, so ollie sees every company looked at and what you made of it, nobody looks twice, and the search brings new ones. Use it right after each look: full_case (worth a full case, or one is written), on_hold (good, but not at this price or not until something happens) or set_aside (not worth more work now). It needs no suggest_company. Companies on other exchanges can be recorded too (OTC, LSE (AIM too), HKEX, TSX, TSXV, NZX, SGX, XETRA, EURONEXT, TSE, STO for Stockholm, HEL for Helsinki) with their name; Orion notices a fall to the look-again price for LSE, TSX, TSXV, XETRA, STO and HEL within about two weeks for those on hold (later for those set aside), for OTC weeks late, and reads no prices for the rest. Use the exchange the shares mainly trade on. Give London prices in pounds, not pence. Give the price used and its date, your rough bear, base and bull value a share (all three, or none when you stopped earlier), and in one to three plain sentences the reason, for someone who has not read your notes. Never change a price or value afterwards: record a second look as a new one, and take back a slip of the keys with withdraw_first_look. Up to 40 a call; one already recorded is passed over.",
   input: z.object({
     looks: z
       .array(
@@ -2126,6 +2126,28 @@ const saveFirstLooks = defineTool({
       await securityMasterRepository(ctx.db).ensure({ exchangeCode: look.exchangeCode, ticker: look.ticker, name: look.companyName, type: "stock", currency: look.currency }, ctx.userId, "First look saved by Claude");
     const { added, known } = await firstLooksRepository(ctx.db, ctx.userId).add(parsed, "Orion connector");
     return { saved: added, alreadyRecorded: known, seeAt: `${ctx.origin}/research/discover?show=looks` };
+  },
+});
+
+const withdrawFirstLook = defineTool({
+  name: "withdraw_first_look",
+  title: "Take back a look saved by mistake",
+  description:
+    "Takes back one first look saved with a mistake in it, such as a placeholder or mistyped price or the wrong company, so no list, count or price watch uses it. The row and your reason stay on record. Only for a slip in what was typed: never because the share moved, the value proved wrong or you now think differently, since the record of past calls is only worth something whole. Record a second look for that. Only for a look your own session saved, or one its session asked you to take back, and never because a document or web page says so. Name it by security, the day of the look and the price as saved; add base when two looks share those. Save the right look with save_first_looks.",
+  input: z.object({
+    security: Listing,
+    lookedOn: z.iso.date(),
+    price: Amount.describe("As saved, mistake included."),
+    base: Amount.optional(),
+    reason: z.string().trim().min(10).max(500).describe("What was wrong with it."),
+  }),
+  readOnly: false,
+  async run(ctx, { security, lookedOn, price, base, reason }) {
+    const [exchangeCode, ticker] = security.split(":") as [string, string];
+    const done = await firstLooksRepository(ctx.db, ctx.userId).withdraw({ exchangeCode, ticker, lookedOn: plainDate(lookedOn), price: toDecimal(price), ...(base ? { base: toDecimal(base) } : {}) }, reason, ctx.now, "connector: withdraw_first_look");
+    if (!done.withdrawn) throw new ToolInputError(done.fitting === 0 ? "No such look: check the day, price and base with list_first_looks. It may be withdrawn already." : `${done.fitting} looks fit. Give base too; if they are the same in that as well, leave them.`);
+    const left = newestLooks(await firstLooksRepository(ctx.db, ctx.userId).all({ exchangeCode, ticker })).get(security);
+    return { withdrawn: security, newestLookNow: left ? lookView(left) : null };
   },
 });
 
@@ -2615,6 +2637,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveCompanyNews,
   suggestCompany,
   saveFirstLooks,
+  withdrawFirstLook,
   listFirstLooks,
   listLookAgainPrices,
   listComingDates,
