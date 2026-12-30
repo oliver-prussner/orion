@@ -373,7 +373,7 @@ async function main(): Promise<void> {
             `https://www.rba.gov.au/statistics/tables/csv/${table}-data.csv`,
             (text) => {
               const lines = String(text).split(/\r?\n/).filter((l) => l.trim() !== "");
-              return { rows: lines.length, head: lines.slice(0, 12), tail: lines.slice(-4) };
+              return { rows: lines.length, head: lines.slice(0, 12), tail: lines.filter((l) => l.includes(",")).slice(-3) };
             },
             { "User-Agent": "Orion provider evaluation" },
             (t) => t,
