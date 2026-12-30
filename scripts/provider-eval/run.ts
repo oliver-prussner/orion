@@ -13,6 +13,7 @@
  *   fx         Frankfurter (ECB reference rates) AUD/USD, last 12 months (no key)
  *   sec-sample A trimmed Coca-Cola company-facts response, recorded for adapter tests
  *   eodhd-sample Raw EODHD prices, dividends and splits for one symbol each, recorded for adapter tests (3 calls)
+ *   eodhd-abroad Whether the free plan serves London and Toronto closes, and in which unit (2 calls)
  *   eodhd-symbols EODHD's ASX symbol list (1 call): counts by type and the first and last rows, to record its layout
  *   rba        Reserve Bank of Australia F11.1 daily exchange rates, current year (no key)
  *   asic       ASIC daily aggregated short position report (CSV), latest available day (no key)
@@ -49,7 +50,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -212,6 +213,18 @@ async function main(): Promise<void> {
           return { rows: rows.length, types, keys: Object.keys(rows[0] ?? {}), head: rows.slice(0, 3), tail: rows.slice(-2), withIsin: rows.filter((r) => r.Isin).length };
         }),
       );
+      break;
+    }
+    case "eodhd-abroad": {
+      // BP trades near £5 and Royal Bank of Canada in the hundreds of dollars, so the size of a close tells its unit.
+      for (const symbol of ["BP.LSE", "RY.TO"]) {
+        results.push(
+          await evaluate({ provider: "eodhd", symbol, endpoint: "eod" }, eodhdUrl(`eod/${symbol}`, { from, to, period: "d" }), (body) => {
+            const rows = (typeof body === "string" ? JSON.parse(body) : body) as { date: string; close: number; volume: number }[];
+            return { rows: rows.length, first: rows[0]?.date, last: rows.at(-1)?.date, digitsBeforePoint: String(Math.trunc(rows.at(-1)?.close ?? 0)).length, withVolume: rows.filter((r) => r.volume > 0).length };
+          }),
+        );
+      }
       break;
     }
     case "fx": {
