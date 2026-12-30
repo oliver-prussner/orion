@@ -5,7 +5,9 @@ import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
 import { addDays, checkValue, countsForeignShares, FormulaError, MAX_FORMULA_LENGTH, daysBetween, lastFourQuarters, listedPart, SUPPORTED_CURRENCIES, mergeStatements, quarterTrends, plainDate, RATIO_DEFINITIONS } from "@/core/finance";
-import { SEC_PROVIDER_ID, secFrameKey } from "@/core/marketdata";
+import { lastTradingDayBefore, SEC_PROVIDER_ID, secFrameKey, TIINGO_PROVIDER_ID, TiingoProvider } from "@/core/marketdata";
+import { providerResponsesRepository, requestKeysSince } from "@/core/db/repositories/provider-responses";
+import { loadUsCloses, tiingoShareOf } from "@/core/marketdata/us-closes";
 import { newsChecksRepository } from "@/core/db/repositories/news-checks";
 import { DRAFT_INDICATORS, DRAFT_PILLARS, ThesisDraftError, thesisDraftsRepository } from "@/core/db/repositories/thesis-drafts";
 import { THESIS_METRICS } from "@/core/theses/structure";
@@ -73,7 +75,7 @@ import { loadGuidance } from "@/core/research/guidance-load";
 import { loadRecentFilings, NEWS_OPENED } from "@/core/research/recent-filings";
 import { capitalSheetBrief, capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { ISHARES_CREDIT, readFundLists } from "@/core/marketdata/adapters/ishares-holdings";
-import { newestCloses } from "@/core/marketdata/newest-closes";
+import { newestCloses, type KnownClose } from "@/core/marketdata/newest-closes";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
@@ -2324,7 +2326,7 @@ const getAsxCloses = defineTool({
   name: "get_asx_closes",
   title: "Dated closing prices of ASX companies",
   description:
-    `The newest close known for up to ${MAX_CLOSES} ASX companies, each with its day and source: Orion's own stored price, or the price in the list of shares iShares publishes each trading day for its ASX 200 and Small Ordinaries funds, whichever is newer. Together those funds hold about 300 companies, so most of the smallest are not there: notFound names the ones without a price. For those use a dated close on the company's own website, or wait; never open a site whose terms forbid programs. Always give the day with the price. A fund's price is rounded to the cent (rounded), which matters for a share under A$1: 0.40 can be 0.395 to 0.405. A halted share keeps its last price. disagree means the two sources differ by more than 2% for the same day: check before relying on either. The fund lists are for ollie's own research and are not stored: cite source, and do not copy a whole list anywhere.`,
+    `The newest close known for up to ${MAX_CLOSES} ASX companies, each with its day and source: Orion's own stored price, or the price in the list of shares iShares publishes each trading day for its ASX 200 and Small Ordinaries funds, whichever is newer. Together those funds hold about 300 companies, so most of the smallest are not there: notFound names the ones without a price. For US companies use get_us_closes. For the missing ones use a dated close on the company's own website, or wait; never open a site whose terms forbid programs. Always give the day with the price. A fund's price is rounded to the cent (rounded), which matters for a share under A$1: 0.40 can be 0.395 to 0.405. A halted share keeps its last price. disagree means the two sources differ by more than 2% for the same day: check before relying on either. The fund lists are for ollie's own research and are not stored: cite source, and do not copy a whole list anywhere.`,
   input: z.object({ securities: z.array(Listing.refine((l) => l.startsWith("ASX:"), "ASX companies only.")).min(1).max(MAX_CLOSES) }),
   readOnly: true,
   async run(ctx, { securities }) {
@@ -2338,6 +2340,38 @@ const getAsxCloses = defineTool({
       ...(unread.length > 0 ? { unread } : {}),
       ...(closes.some((c) => c.rounded) ? { credit: ISHARES_CREDIT } : {}),
     };
+  },
+});
+
+const MAX_US_CLOSES = 20;
+const US_LISTING = /^(NYSE|NASDAQ|OTC):/;
+
+const getUsCloses = defineTool({
+  name: "get_us_closes",
+  title: "Dated closing prices of US companies",
+  description:
+    `The newest close known for up to ${MAX_US_CLOSES} US companies, small ones included, each with its day and source: Orion's own stored price when it is of the last trading day, or else Tiingo's end-of-day price, asked for now. Prices are in US dollars, as traded and not adjusted for later splits. Always give the day with the price. old marks a close that is not of the last trading day, which can mean trading stopped. notFound gives the reason for each company without one. The free plan allows 50 questions an hour and a limited number of different companies a month, shared with the morning prices, so ask only for companies you are about to value, not for a whole screen. The prices are for ollie's own use: do not copy lists of them elsewhere. For ASX companies use get_asx_closes.`,
+  input: z.object({ securities: z.array(Listing.refine((l) => US_LISTING.test(l), "US companies only: NYSE, NASDAQ or OTC.")).min(1).max(MAX_US_CLOSES) }),
+  readOnly: true,
+  async run(ctx, { securities }) {
+    const wanted = [...new Set(securities)];
+    const stored = new Map<string, KnownClose>();
+    const prices = pricesRepository(ctx.db);
+    for (const [exchange, listings] of Map.groupBy(wanted, (l) => l.split(":")[0]!)) {
+      const known = await securityMasterRepository(ctx.db).findActive(exchange, listings.map((l) => l.slice(l.indexOf(":") + 1)));
+      const closes = await prices.latestCloses([...known.values()].map((s) => s.id), today(ctx));
+      for (const [ticker, s] of known) if (closes.has(s.id)) stored.set(`${exchange}:${ticker}`, { name: s.name, ...closes.get(s.id)! });
+    }
+    const key = process.env.TIINGO_API_KEY;
+    const month = new Date(Date.UTC(ctx.now.getUTCFullYear(), ctx.now.getUTCMonth(), 1));
+    const asked = key ? await requestKeysSince(ctx.db, TIINGO_PROVIDER_ID, month) : [];
+    return loadUsCloses({
+      securities: wanted,
+      stored,
+      newest: lastTradingDayBefore(today(ctx), "NYSE"),
+      provider: key ? new TiingoProvider({ apiKey: key, store: providerResponsesRepository(ctx.db), now: () => ctx.now }) : null,
+      askedThisMonth: new Set(asked.flatMap((k) => tiingoShareOf(k) ?? [])),
+    });
   },
 });
 
@@ -2693,6 +2727,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   getCompanyGuidance,
   listRecentFilings,
   getAsxCloses,
+  getUsCloses,
   checkRoughValue,
   listCheapCompanies,
   listSpecialSituations,

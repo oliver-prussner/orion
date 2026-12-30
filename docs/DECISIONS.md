@@ -1227,3 +1227,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** Retrying the word search (it leaves documents out, so a retry does not help). Company websites (each is built differently, and some refuse programs). Storing the releases (SEC keeps them).
 - **Trade-offs:** SEC does not label a 6-K, so for foreign companies the opening words must tell results from other news. Opening words can start with contact details. A company that lists only abroad is not at SEC.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; builds on D-135, D-171 and D-173).
+
+## D-177 US closes for research are asked from Tiingo one company at a time, inside its free limits
+- **Decision:** `get_us_closes` gives the newest close of up to 20 US companies. A stored close of the last trading day is used as it is; the others are asked from Tiingo and kept only as the raw answer, not in the price store. Orion counts the different shares asked about in the calendar month, the morning job's included, and stops at 450 of the plan's 500. It stops at once when Tiingo refuses or its hourly limit is reached, and says so.
+- **Why:** On 30 December 2026 research sessions said that one dated close for a small US company was their slowest step.
+- **Alternatives:** iShares' US site also publishes fund lists, but BlackRock's US terms forbid any robot, unlike its Australian terms (D-175). SEC's failed-trades files are weeks old (D-156). EODHD's free calls are all used each morning. FMP's terms forbid keeping the data (D-092).
+- **Trade-offs:** Nothing new is served until ollie opens the free Tiingo account and sets `TIINGO_API_KEY`. A screen of hundreds of companies would use up the month, so the tool is for companies about to be valued. The plan is for personal use, so a second user needs a key of their own.
+- **Date:** 2026-12-30. **Status:** Built; waits for the key (extends D-151).
