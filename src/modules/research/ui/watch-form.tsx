@@ -1,16 +1,19 @@
 import type { Db } from "@/core/db/client";
+import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { watchlistsRepository } from "@/core/db/repositories/watchlists";
+import { isFollowedExchange } from "@/core/marketdata/exchanges";
 import { Section } from "@/lib/ui/kit";
 import { ResultForm } from "@/lib/ui/result-form";
 import { watchCompanyAction } from "./watch-actions";
 
 /** Puts a company ollie neither owns nor watches on a watchlist, from its own page. */
 export async function WatchCompany({ db, userId, securityId }: { db: Db; userId: string; securityId: string }) {
-  const lists = await watchlistsRepository(db, userId).listWatchlists();
+  const [lists, found] = await Promise.all([watchlistsRepository(db, userId).listWatchlists(), securityMasterRepository(db).findByIdsWithExchange([securityId])]);
+  const exchange = found.get(securityId)?.exchangeCode;
   return (
     <Section title="Not on your watchlist" id="watch">
       <div className="card p-4">
-        <p className="mb-3 text-[0.9375rem] text-muted">Add it and Orion checks its news and price every day.</p>
+        <p className="mb-3 text-[0.9375rem] text-muted">{exchange && !isFollowedExchange(exchange) ? `Orion collects no news or prices for ${exchange} companies, so a watchlist only keeps it in sight.` : "Add it and Orion checks its news and price every day."}</p>
         <ResultForm action={watchCompanyAction} label="Add to a watchlist" button="Add to watchlist">
           <input type="hidden" name="securityId" value={securityId} />
           {lists.length === 1 && <input type="hidden" name="watchlistId" value={lists[0]!.id} />}
