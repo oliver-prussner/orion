@@ -151,6 +151,28 @@ describe("first looks (D-155)", () => {
     expect(result).toMatchObject({ ok: true, result: { found: 1, leftOut: { alreadyLookedAt: 1 }, companies: [{ security: "NASDAQ:CHPA", marketValue: "133.0", timesProfit: "9.5", timesSpareCash: "7.4", timesSpareCashThreeYears: null, sharePay: null, loansAndFinanceLeases: "0.0", closeOn: "2026-12-14" }] } });
   });
 
+  it("lists companies on hold by how near they are to their look-again price (D-170)", async () => {
+    const CARA = "00000000-0000-4000-8000-0000000f5503";
+    await createUser(client, CARA, "cara-looks@example.com");
+    await universeRepository(db).saveCompanies(["NEARX", "FALLX", "SPLIX"].map((ticker, i) => ({ cik: `88${i}`, name: `${ticker} Example`, ticker, exchange: "Nasdaq" })), NOW);
+    await universeRepository(db).saveCloses(new Map([["FALLX", { close: "6", on: plainDate("2027-01-29") }], ["SPLIX", { close: "2", on: plainDate("2027-01-29") }], ["NEARX", { close: "20", on: plainDate("2026-12-01") }]]));
+    const at = (security: string, more: object = {}) => ({ security, name: "Made-up Example", lookedOn: "2027-01-10", price: "10", priceDate: "2027-01-09", verdict: "on_hold", reason: "Made-up reason for the test.", lookAgainBelow: "8", ...more });
+    const looks = [at("ASX:FARX", { lookAgainBelow: "5" }), at("NASDAQ:NEARX"), at("NASDAQ:FALLX"), at("NASDAQ:SPLIX"), at("NASDAQ:NOPRX", { lookAgainBelow: undefined }), at("NASDAQ:ASIDX", { verdict: "set_aside" })];
+    const feb = new Date("2027-02-02T01:00:00Z");
+    expect(await call("save_first_looks", { looks }, feb, CARA)).toMatchObject({ ok: true });
+    const all = (await call("list_look_again_prices", {}, feb, CARA)) as { result: { companies: { security: string }[] } };
+    expect(all).toMatchObject({ ok: true, result: { of: 4, withoutPrice: 1 } });
+    // 6 against 8 is a quarter under; 10 against 8 a quarter over, from the look, since the stored close is older; the split-like one comes last.
+    expect(all.result.companies).toMatchObject([
+      { security: "NASDAQ:FALLX", price: "6", priceOn: "2027-01-29", readSince: true, above: "-0.250" },
+      { security: "NASDAQ:NEARX", price: "10", priceOn: "2027-01-09", readSince: false, above: "0.250" },
+      { security: "ASX:FARX", above: "1.000" },
+      { security: "NASDAQ:SPLIX", maybeSplit: true },
+    ]);
+    expect(await call("list_look_again_prices", { withinPercent: 25, offset: 1, limit: 1 }, feb, CARA)).toMatchObject({ result: { of: 3, companies: [{ security: "NASDAQ:NEARX" }] } });
+    expect(await call("list_look_again_prices", { verdict: "set_aside" }, feb, CARA)).toMatchObject({ result: { of: 1, companies: [{ security: "NASDAQ:ASIDX" }] } });
+  });
+
   it("opens empty on a database without the table yet", async () => {
     await client.query("drop table first_looks");
     expect(await firstLooksRepository(db, ALICE).all()).toEqual([]);

@@ -72,7 +72,7 @@ import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
-import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
+import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, lookAgainPrices, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
 import { InsiderBuyingRowSchema, type InsiderBuyingRow } from "@/core/research/insider-scan";
 import { lookAgainDue } from "@/core/research/look-again-date";
@@ -2155,6 +2155,45 @@ const listFirstLooks = defineTool({
   },
 });
 
+const listLookAgainPrices = defineTool({
+  name: "list_look_again_prices",
+  title: "How near companies on hold are to their look-again price",
+  description:
+    "Companies on hold (or set aside) that have a price worth another look, nearest to it first, so only the near ones need today's price. `price` is the newest one Orion knows and `priceOn` its date: a close read since the look (readSince), or else still the price from the look itself. `above` is how far it is over lookAgainBelow: 0.08 is 8% above, zero or less is there. Prices can be days or weeks old, so look up today's price for those within reach, about 15% or more the older the price is, and never value on a price from here. maybeSplit marks a drop so large that a share split is likelier; those come last. Leaves out companies with no look-again price (withoutPrice counts them).",
+  input: z.object({
+    verdict: z.enum(["on_hold", "set_aside"]).default("on_hold"),
+    withinPercent: z.number().min(0).max(1000).optional().describe("Only those at most this far above their look-again price."),
+    offset: z.number().int().min(0).max(5000).default(0),
+    limit: z.number().int().min(1).max(200).default(60),
+  }),
+  readOnly: true,
+  async run(ctx, { verdict, withinPercent, offset, limit }) {
+    const day = today(ctx);
+    const looks = [...newestLooks(await firstLooksRepository(ctx.db, ctx.userId).all()).values()].filter((l) => l.verdict === verdict);
+    const all = lookAgainPrices(looks, await laterCloses(ctx.db, looks));
+    const shown = all.filter((l) => withinPercent === undefined || l.above.times(100).lessThanOrEqualTo(withinPercent));
+    return {
+      asOf: day,
+      of: shown.length,
+      withoutPrice: looks.length - all.length,
+      companies: shown.slice(offset, offset + limit).map((l) => ({
+        security: listingKey(l.look),
+        name: l.look.companyName,
+        lookAgainBelow: l.look.lookAgainBelow!.toString(),
+        currency: l.look.currency,
+        price: l.price.toString(),
+        priceOn: l.on,
+        priceDaysOld: daysBetween(l.on, day),
+        readSince: l.readSince,
+        above: l.above.toFixed(3),
+        ...(l.maybeSplit ? { maybeSplit: true } : {}),
+        lookedOn: l.look.lookedOn,
+        ...(l.look.lookAgainWhen ? { lookAgainWhen: l.look.lookAgainWhen } : {}),
+      })),
+    };
+  },
+});
+
 /** Reading one takes about a sixth of a second, so this is half a minute. */
 const MAX_DATED = 180;
 
@@ -2491,6 +2530,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   suggestCompany,
   saveFirstLooks,
   listFirstLooks,
+  listLookAgainPrices,
   listComingDates,
   listCheapCompanies,
   listSpecialSituations,

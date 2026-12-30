@@ -1,9 +1,10 @@
 import type { PgDatabase, PgQueryResultHKT } from "drizzle-orm/pg-core";
+import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
 import { universeRepository } from "@/core/db/repositories/universe";
 import type * as schema from "@/core/db/schema";
-import { listingKey, type FirstLook, type LaterClose } from "./first-looks";
+import { listingKey, newestLooks, type FirstLook, type LaterClose } from "./first-looks";
 
 type Database = PgDatabase<PgQueryResultHKT, typeof schema>;
 
@@ -36,4 +37,17 @@ export async function laterCloses(db: Database, looks: readonly FirstLook[]): Pr
     if (s && here.get(key) === s.currency && (out.get(key)?.on ?? "") <= s.date) out.set(key, { close: s.close, on: s.date });
   }
   return out;
+}
+
+/** Lists the US companies on hold with a look-again price, so the morning price job can read them (D-170). It follows none of them. */
+export async function addUsLooks(db: Database, userIds: readonly string[]): Promise<void> {
+  const master = securityMasterRepository(db);
+  for (const userId of userIds) {
+    const looks = [...newestLooks(await firstLooksRepository(db, userId).all()).values()].filter((l) => l.verdict === "on_hold" && l.lookAgainBelow !== null && (l.exchangeCode === "NASDAQ" || l.exchangeCode === "NYSE"));
+    for (const exchangeCode of new Set(looks.map((l) => l.exchangeCode))) {
+      const here = looks.filter((l) => l.exchangeCode === exchangeCode);
+      const known = await master.findActive(exchangeCode, here.map((l) => l.ticker));
+      for (const l of here) if (!known.has(l.ticker)) await master.ensure({ exchangeCode, ticker: l.ticker, name: l.companyName, type: "stock", currency: l.currency }, userId, "On hold after a first look; listed for its price");
+    }
+  }
 }

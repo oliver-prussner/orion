@@ -72,7 +72,7 @@ import { FIND_FILING_MENTIONS_JOB, findFilingMentionsHandler } from "./handlers/
 import { searchFilings } from "@/core/sources/filing-search";
 import { readWebPage } from "@/core/sources/web-page";
 import { SYNC_ROUGH_PRICES_JOB, syncRoughPricesHandler } from "./handlers/sync-rough-prices";
-import { laterCloses } from "@/core/research/first-looks-load";
+import { addUsLooks, laterCloses } from "@/core/research/first-looks-load";
 import type { JobHandler } from "./runner";
 import type { DailyJob } from "./schedule";
 
@@ -96,6 +96,7 @@ export function createJobHandlers(db: Database): Readonly<Record<string, JobHand
       providerId: EODHD_PROVIDER_ID,
       // US shares come from Tiingo once its free key is set, which leaves EODHD's calls to the ASX (D-151).
       usProvider: () => (process.env.TIINGO_API_KEY ? new TiingoProvider({ apiKey: process.env.TIINGO_API_KEY, store }) : null),
+      addUsLooks: async () => addUsLooks(db, await allUserIds(db)),
     }),
     [SYNC_CORPORATE_ACTIONS_JOB]: syncCorporateActionsHandler({
       provider: () => new EodhdProvider({ apiKey: process.env.EODHD_API_KEY ?? "", store }),

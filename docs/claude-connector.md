@@ -46,6 +46,7 @@ The Orion connector (decision D-031, issue #186) lets Claude, in ollie's own Cla
 | `save_company_news` | Records announcements by those companies that Claude found on the web, with the page it read. Shown as found by Claude; ollie can delete it; changes no figure or score (D-164) | Adds a record |
 | `suggest_company` | Adds a company Claude found to the list of companies to research and has Orion fetch its accounts (any NASDAQ or NYSE company, from SEC, within the hour) and price (next morning). At most ten a day; never one ollie dropped | Adds an idea |
 | `save_first_looks` | Records companies Claude valued roughly: price, bear, base and bull value, verdict (full case, on hold, set aside) and why. Shown on Discover under Looked at. Rows are only added (D-155) | Adds a record |
+| `list_look_again_prices` | Companies on hold by how near the newest price Orion knows is to their look-again price, nearest first (D-170) | No |
 | `list_coming_dates` | When companies on hold, or any given ones, report next, soonest first, and which have reported since the look (D-168) | No |
 | `list_first_looks` | Companies already looked at, or whether given ones were (D-155), and which have come down to the price worth another look (D-156) or whose awaited date has gone by (D-162) | No |
 | `list_cheap_companies` | US companies at most 10 (or up to 20) times last year's profit or spare cash after share pay, with at least as much cash as loans, that nobody looked at in the last 180 days. A reading list, not a signal (D-157) | No |

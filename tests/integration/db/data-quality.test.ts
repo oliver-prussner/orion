@@ -7,7 +7,7 @@ import { jobsRepository } from "@/core/db/repositories/jobs";
 import { pricesRepository } from "@/core/db/repositories/prices";
 import { currency, plainDate, toDecimal as d } from "@/core/finance";
 import { CHECK_DATA_QUALITY_JOB, checkDataQualityHandler, createJobRunner } from "@/core/jobs";
-import { createTestDatabase } from "./test-database";
+import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up securities and figures.
 let client: PGlite;
@@ -85,5 +85,19 @@ describe("check-data-quality job", () => {
     await second.run.runOnce();
     expect((await second.jobs.get(next.job.id))?.result).toMatchObject({ opened: 0, resolved: 1 });
     expect((await dataQualityRepository(db).openIssues()).map((i) => i.ticker)).toEqual(["BAL"]);
+  });
+
+  it("leaves out a company priced only because it was passed over, until someone follows it (D-170)", async () => {
+    const user = "00000000-0000-4000-8000-0000000d9a01";
+    await createUser(client, user, "quality-looks@example.com");
+    await client.query(
+      `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below)
+       values ($1, 'ASX', 'JMP', 'Test JMP', '2026-12-10', 'AUD', '10', '2026-12-10', 'on_hold', 'Made-up reason.', '8')`,
+      [user],
+    );
+    const quality = dataQualityRepository(db);
+    expect([...(await quality.securitiesWithData())].sort()).toEqual([ids.get("SPL")!, ids.get("BAL")!].sort());
+    await client.query("insert into research_reports (user_id, security_id) values ($1, $2)", [user, ids.get("JMP")!]);
+    expect(await quality.securitiesWithData()).toContain(ids.get("JMP")!);
   });
 });

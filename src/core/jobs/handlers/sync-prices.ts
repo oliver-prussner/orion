@@ -27,6 +27,11 @@ const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "U
  */
 export const ABROAD_LOOK_CALLS = 2;
 const ABROAD_LOOK_EVERY_DAYS = 14;
+/**
+ * US companies on hold are read with the US source's spare calls, each about twice a week (D-170). Those set aside are not: the
+ * free plan serves 500 different shares a month.
+ */
+const US_LOOK_EVERY_DAYS = 3;
 /** A first close abroad further than this many times from the price someone looked up is another company or another unit. */
 const MISMATCH_TIMES = 3;
 const REFERENCE_WITHIN_DAYS = 10;
@@ -68,6 +73,7 @@ type Outcome =
  * Shares on other exchanges are stored only once the first close agrees with a
  * price someone looked up, since a code or a unit can differ there (D-167).
  * Calls left over read ASX companies Claude passed over (D-161).
+ * The US source's spare calls read US companies on hold (D-170).
  * With a second source for US shares (D-151), those use its calls instead, and
  * fall back to the first source when it refuses the key or its limit is reached.
  */
@@ -78,6 +84,8 @@ export function syncPricesHandler(deps: {
   callsPerRun?: number;
   /** A source of its own for US shares; null when its key is not set. */
   usProvider?: () => PriceProvider | null;
+  /** Adds the US companies on hold that Orion does not list yet; called only when the US source is there. */
+  addUsLooks?: () => Promise<void>;
 }): JobHandler {
   return async (ctx) => {
     const payload = ctx.job.payload as { day?: unknown } | null;
@@ -105,17 +113,22 @@ export function syncPricesHandler(deps: {
     let usStopped = false;
 
     // Calls nobody followed needs show whether a company Claude passed over came down to the price worth another look (D-161).
-    const [spare, abroad] = await Promise.all([
+    if (us) await deps.addUsLooks?.();
+    const [spare, abroad, onHoldUs] = await Promise.all([
       deps.prices.lookTargets(deps.providerId, day, budget),
       deps.prices.lookTargets(deps.providerId, day, Math.min(ABROAD_LOOK_CALLS, Math.floor(budget / 4)), { exchanges: PRICED_ABROAD, everyDays: ABROAD_LOOK_EVERY_DAYS }),
+      us ? deps.prices.lookTargets(deps.providerId, day, US_PRICE_CALLS_PER_RUN, { exchanges: ["NASDAQ", "NYSE"], everyDays: US_LOOK_EVERY_DAYS, onHoldOnly: true }) : [],
     ]);
     const dueIds = new Set(targets.map((t) => t.securityId));
     const wanted = (t: PriceSyncTarget) => !dueIds.has(t.securityId) && (t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode)));
     const looksAbroad = abroad.filter(wanted);
-    const looks = [...looksAbroad, ...spare.filter(wanted)];
+    const looksUs = onHoldUs.filter(wanted);
+    const onlyViaUs = new Set(looksUs.map((t) => t.securityId));
+    const looks = [...looksAbroad, ...looksUs, ...spare.filter(wanted)];
     const order = [...looksAbroad, ...due, ...looks.slice(looksAbroad.length)];
     const known = await deps.prices.lookedUpPrices(order.filter((t) => t.latestDate === null && !isFollowedExchange(t.exchangeCode)).map((t) => t.securityId));
     const unchecked: string[] = [];
+    const asked = new Set<string>();
 
     for (const target of order) {
       const ownSymbol = eodhdSymbol(target);
@@ -129,12 +142,14 @@ export function syncPricesHandler(deps: {
         continue;
       }
       const viaUs: boolean = us !== null && !usStopped && usCalls < US_PRICE_CALLS_PER_RUN && EODHD_SUFFIX[target.exchangeCode] === "US";
+      if (!viaUs && onlyViaUs.has(target.securityId)) continue;
       if (!viaUs && (calls >= budget || limited)) {
         if (us === null || usStopped) break;
         continue;
       }
       if (viaUs) usCalls++;
       else calls++;
+      asked.add(target.securityId);
       const source: PriceProvider = viaUs ? us! : provider;
       const symbol: string = viaUs ? target.ticker : ownSymbol;
       const from = target.latestDate ? addDays(target.latestDate, -PRICE_OVERLAP_DAYS) : addDays(day, -PRICE_HISTORY_DAYS);
@@ -154,7 +169,7 @@ export function syncPricesHandler(deps: {
       else limited ||= outcome.reason === "rate_limited";
     }
 
-    const looksRead = looks.filter((t) => { const symbol = eodhdSymbol(t); return symbol !== null && symbol in results; }).length;
+    const looksRead = looks.filter((t) => asked.has(t.securityId)).length;
     const done = Object.keys(results).length - looksRead;
     return {
       day,

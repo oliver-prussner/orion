@@ -77,6 +77,7 @@ const SHARED_DATA_WRITERS: Record<string, string> = {
 const CROSS_USER_READERS: Record<string, string> = {
   automationSchedulerRepository: "Server-only scheduler job: lists enabled automations to run each one as its owner.",
   corporateActionsRepository: "Shared dividends and splits; reads which securities are traded, not whose.",
+  dataQualityRepository: "Shared data checks; reads which securities anyone uses, not whose.",
   dataStatusRepository: "System job status for Settings; no user rows.",
   eventSourceName: "Names the shared source of a provider event.",
   eventOrigin: "Pure wording: names who an event already in hand came from; reads no table.",

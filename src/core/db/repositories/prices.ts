@@ -202,9 +202,10 @@ export function pricesRepository(db: Database) {
      * ASX companies Claude passed over with a price worth another look (D-161),
      * for the calls the morning prices leave over, across all users (server job
      * only): those not read for four weeks first, nearest to that price first.
-     * With `everyDays`, only those not read for that long, in turn, companies on hold before those set aside (D-167).
+     * With `everyDays`, only those not read for that long, in turn, companies on hold before those set aside (D-167),
+     * or with `onHoldOnly` those alone.
      */
-    async lookTargets(provider: ProviderId, day: PlainDate, limit: number, { exchanges: codes, everyDays }: { exchanges: readonly string[]; everyDays: number | null } = { exchanges: ["ASX"], everyDays: null }): Promise<PriceSyncTarget[]> {
+    async lookTargets(provider: ProviderId, day: PlainDate, limit: number, { exchanges: codes, everyDays, onHoldOnly = false }: { exchanges: readonly string[]; everyDays: number | null; onHoldOnly?: boolean } = { exchanges: ["ASX"], everyDays: null }): Promise<PriceSyncTarget[]> {
       if (limit <= 0) return [];
       const result = await db.execute<SyncTargetRow>(sql`
         with newest as (
@@ -213,7 +214,7 @@ export function pricesRepository(db: Database) {
           order by user_id, exchange_code, ticker, looked_on desc, created_at desc, id desc
         ), wanted as (
           select exchange_code, ticker, min(price / look_again_below) as above, bool_or(verdict = 'on_hold') as on_hold from newest
-          where verdict <> 'full_case' and look_again_below > 0 and look_again_below < price and looked_on > ${day}::date - ${LOOK_LASTS_DAYS}::int
+          where ${onHoldOnly ? sql`verdict = 'on_hold'` : sql`verdict <> 'full_case'`} and look_again_below > 0 and look_again_below < price and looked_on > ${day}::date - ${LOOK_LASTS_DAYS}::int
           group by 1, 2
         ), tried as (
           select st.step_key as security_id, max(j.payload->>'day')::date as day

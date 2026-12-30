@@ -14,7 +14,7 @@ import { EodhdProvider, TiingoProvider } from "@/core/marketdata";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { valuationDraftsRepository } from "@/core/db/repositories/valuation-drafts";
 import { cameDown, listingKey } from "@/core/research/first-looks";
-import { laterCloses } from "@/core/research/first-looks-load";
+import { addUsLooks, laterCloses } from "@/core/research/first-looks-load";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
 
@@ -78,6 +78,7 @@ function runner(callsPerRun?: number, tiingo?: { status: number }) {
             },
           })
         : null,
+    addUsLooks: () => addUsLooks(db, [ALICE]),
   });
   const jobs = jobsRepository(db);
   return { jobs, run: createJobRunner({ repo: jobs, handlers: { [SYNC_PRICES_JOB]: handler }, worker: "test", now: () => new Date(Date.now() + 1000) }) };
@@ -322,5 +323,37 @@ describe("price sync helpers", () => {
     expect(eodhdSymbol({ symbol: null, ticker: "BP.", exchangeCode: "LSE" })).toBe("BP.LSE");
     expect(eodhdSymbol({ symbol: null, ticker: "REI.UN", exchangeCode: "TSX" })).toBe("REI-UN.TO");
     expect(eodhdSymbol({ symbol: null, ticker: "7203", exchangeCode: "TSE" })).toBeNull();
+  });
+
+  it("reads US companies on hold with the US source's spare calls, and never with the first source's (D-170)", async () => {
+    const look = (ticker: string, verdict: string) =>
+      client.query(
+        `insert into first_looks (user_id, exchange_code, ticker, company_name, looked_on, currency, price, price_date, verdict, reason, look_again_below)
+         values ($1, 'NASDAQ', $2::text, 'Test ' || $2::text, '2026-12-02', 'USD', '15', '2026-12-02', $3, 'Made-up reason.', '12')`,
+        [ALICE, ticker, verdict],
+      );
+    await look("HOLD", "on_hold");
+    await look("ASIDE", "set_aside");
+    // Without the US source nothing is listed or read.
+    const without = runner();
+    await without.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-11" } });
+    await without.run.runOnce();
+    expect((await client.query("select 1 from securities where ticker in ('HOLD', 'ASIDE')")).rows).toEqual([]);
+    calls = [];
+    const refused = runner(undefined, { status: 401 });
+    await refused.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-12" } });
+    await refused.run.runOnce();
+    expect(calls.join()).not.toMatch(/HOLD|ASIDE/);
+    calls = [];
+    const t = runner(undefined, { status: 200 });
+    const { job } = await t.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-13" } });
+    await t.run.runOnce();
+    expect(calls).toContain("/tiingo/daily/HOLD/prices");
+    expect(calls.join()).not.toContain("ASIDE");
+    expect((await t.jobs.get(job.id))?.result).toMatchObject({ looksRead: 1 });
+    // The close is noticed as at or under the look-again price of 12.
+    const looks = await firstLooksRepository(db, ALICE).all();
+    const later = await laterCloses(db, looks);
+    expect(looks.filter((l) => cameDown(l, later.get(listingKey(l)))).map((l) => l.ticker)).toEqual(["HOLD"]);
   });
 });
