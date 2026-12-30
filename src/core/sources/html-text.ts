@@ -14,12 +14,21 @@ const BLOCKS = new Set([
 const NAMED: Readonly<Record<string, string>> = {
   amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ensp: " ", emsp: " ", thinsp: " ", ndash: "–", mdash: "—", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", hellip: "…", bull: "•", middot: "·", shy: "",
   euro: "€", pound: "£", yen: "¥", cent: "¢", copy: "©", reg: "®", trade: "™", times: "×", minus: "−", frac12: "½", frac14: "¼", frac34: "¾", deg: "°", plusmn: "±", sect: "§",
-  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", kappa: "κ", lambda: "λ", mu: "μ", micro: "µ", omega: "ω", le: "≤", ge: "≥", eacute: "é", egrave: "è", ouml: "ö", uuml: "ü", auml: "ä", ccedil: "ç", ntilde: "ñ",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", kappa: "κ", lambda: "λ", mu: "μ", micro: "µ", omega: "ω", le: "≤", ge: "≥", laquo: "«", raquo: "»", sbquo: "‚", bdquo: "„", dagger: "†", permil: "‰", sup1: "¹", sup2: "²", sup3: "³", frasl: "⁄", zwnj: "", zwj: "",
 };
+/** Letters whose case the name carries: &AElig; is Æ and &aelig; is æ. */
+const LETTERS: Readonly<Record<string, string>> = { aelig: "æ", AElig: "Æ", oslash: "ø", Oslash: "Ø", aring: "å", Aring: "Å", szlig: "ß", oelig: "œ", OElig: "Œ", eth: "ð", ETH: "Ð", thorn: "þ", THORN: "Þ" };
+/** The rest are a letter and its accent, such as &Eacute; for É. */
+const ACCENTS: Readonly<Record<string, string>> = { acute: "\u0301", grave: "\u0300", circ: "\u0302", uml: "\u0308", tilde: "\u0303", cedil: "\u0327", caron: "\u030c" };
+
+function namedCharacter(name: string): string | undefined {
+  const accented = /^([a-z])(acute|grave|circ|uml|tilde|cedil|caron)$/i.exec(name);
+  return LETTERS[name] ?? (accented ? `${accented[1]}${ACCENTS[accented[2]!.toLowerCase()]}`.normalize("NFC") : NAMED[name.toLowerCase()]);
+}
 
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8}\d{0,2});/gi, (whole, name: string) => {
-    if (name[0] !== "#") return NAMED[name.toLowerCase()] ?? whole;
+    if (name[0] !== "#") return namedCharacter(name) ?? whole;
     const code = name[1]!.toLowerCase() === "x" ? parseInt(name.slice(2), 16) : Number(name.slice(1));
     return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : " ";
   });
