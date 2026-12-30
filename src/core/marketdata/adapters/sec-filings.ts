@@ -163,3 +163,44 @@ export async function fetchSecIndustry(options: SecEdgarProviderOptions, cik: st
     parse: (raw) => parseSecIndustry(raw),
   });
 }
+
+/** When a company told the market its results and filed its reports, and when its year ends. */
+export interface SecReportHistory {
+  /** "earnings": an 8-K under item 2.02, results of operations. */
+  readonly reports: readonly { readonly kind: "earnings" | "annual_filing" | "quarterly_filing"; readonly date: PlainDate }[];
+  /** As SEC has it on file; null when it has none. */
+  readonly yearEnd: { readonly month: number; readonly day: number } | null;
+  /** Files as a foreign company (20-F, 40-F, 6-K), which SEC sets no quarterly dates for. */
+  readonly foreign: boolean;
+}
+
+const YearEnd = z.object({ fiscalYearEnd: z.string().nullish() });
+
+/** The report dates in a submissions response, from `since` on, newest first. */
+export function parseSecReportHistory(raw: Pick<RawResponse, "body">, since: PlainDate): SecReportHistory {
+  const filings = parseSecSubmissions(raw, since);
+  const written = /^(\d{2})(\d{2})$/.exec(YearEnd.parse(JSON.parse(raw.body)).fiscalYearEnd ?? "");
+  const [month, day] = [Number(written?.[1]), Number(written?.[2])];
+  const reports = filings.flatMap((f): SecReportHistory["reports"] => {
+    if (f.form === "10-K") return [{ kind: "annual_filing", date: f.filingDate }];
+    if (f.form === "10-Q") return [{ kind: "quarterly_filing", date: f.filingDate }];
+    return f.form === "8-K" && f.items.includes("2.02") ? [{ kind: "earnings", date: f.filingDate }] : [];
+  });
+  return {
+    reports,
+    yearEnd: month >= 1 && month <= 12 && day >= 1 && day <= 31 ? { month, day } : null,
+    foreign: !reports.some((r) => r.kind !== "earnings") && filings.some((f) => /^(20-F|40-F|6-K)/.test(f.form)),
+  };
+}
+
+/**
+ * Reads the report dates of a company Orion does not follow. The filing list
+ * stays available at SEC and runs to hundreds of kilobytes, so for a company
+ * nobody follows it is read and not kept.
+ */
+export async function fetchSecReportHistory(options: Pick<SecEdgarProviderOptions, "userAgent" | "fetchImpl">, cik: string, since: PlainDate): Promise<SecReportHistory> {
+  if (!/^\d{1,10}$/.test(cik)) throw new ProviderError(SEC_PROVIDER_ID, "unsupported", `expected a numeric SEC CIK, got ${cik}`);
+  const path = `data.sec.gov/submissions/CIK${paddedCik(cik)}.json`;
+  const raw = await fetchProviderText(SEC_PROVIDER_ID, `https://${path}`, `GET ${path}`, { fetchImpl: options.fetchImpl, headers: { "User-Agent": options.userAgent, Accept: "application/json" } });
+  return parseSecReportHistory(raw, since);
+}

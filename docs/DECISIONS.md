@@ -1164,3 +1164,10 @@ Each entry: decision, reason, alternatives, trade-offs, date, status. Status is 
 - **Alternatives:** FMP and Tiingo free plans (US only). Alpha Vantage (another key, 25 calls a day). The exchanges' own sites, Yahoo and Stooq (terms or a CAPTCHA rule out automatic reading).
 - **Trade-offs:** ASX and US companies nobody holds wait a little longer for their turn. A dip shorter than a week can be missed. HKEX, SGX, NZX and TSE are not on EODHD's list of exchanges, and EURONEXT covers several cities with a code each, so those still have no prices. Xetra is on the list but was not tried. Dividends and splits abroad are not read.
 - **Date:** 2026-12-30. **Status:** Decided (free and easy to change; builds on D-030, D-161 and D-166).
+
+## D-168 Results dates of companies on hold come from SEC when asked for
+- **Decision:** A tool, `list_coming_dates`, gives the next results dates of every company on hold, or of up to 60 given ones. For a US company it reads SEC's filing list at that moment and applies the calendar's own rule (D-137): 52 weeks after last year's announcement, else the last day the rules allow. It also names companies that reported after the look. An ASX company Orion does not follow gets the listing rules' last day, with a June year end assumed and said so. A foreign company filing at SEC, and one on another exchange, gets no results date and the reason why.
+- **Why:** Claude kept these dates in files by hand, and Orion's calendar covers only followed companies. SEC's list is free and public.
+- **Alternatives:** Following every company on hold (adds a hundred companies to the daily jobs and to ollie's screens). A free earnings-calendar site (not looked into, since most such sites forbid automatic reading and SEC is enough). Storing the lists daily (hundreds of kilobytes a company, for dates needed now and then).
+- **Trade-offs:** The lists are not kept, unlike other provider data; they stay available at SEC. Dates are expected ones: a company can move its day. Reading a hundred companies takes under half a minute.
+- **Date:** 2026-12-30. **Status:** Decided (free and easy to change; builds on D-137, D-155 and D-162).

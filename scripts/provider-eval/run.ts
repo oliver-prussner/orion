@@ -27,6 +27,7 @@
  *   schedule-13d  Which fields 13D filings carry, from SEC's daily indexes: tag names and counts only (SEC_USER_AGENT)
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
  *   situations    How SEC's filing search lists spin-offs, stakes, bankruptcies and sold units: counts and field names only (SEC_USER_AGENT)
+ *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -50,7 +51,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -303,6 +304,27 @@ async function main(): Promise<void> {
           results.push(false);
         }
       }
+      break;
+    }
+    case "report-dates": {
+      const { fetchSecReportHistory } = await import("../../src/core/marketdata/index.ts");
+      const { DEFAULT_YEAR_END, expectedCompanyDates } = await import("../../src/core/catalysts/calendar.ts");
+      const { addDays, plainDate } = await import("../../src/core/finance/index.ts");
+      const day = plainDate(isoDate(today));
+      const known = { AAPL: "320193", MSFT: "789019", NVDA: "1045810", COST: "909832", ORCL: "1341439", WMT: "104169", KO: "21344", V: "1403161", JPM: "19617", PEP: "77476", DIS: "1744489", TSM: "1046179", ASML: "937966", GPC: "40987", FLEX: "866374", CPRT: "900075" };
+      const started = Date.now();
+      for (const [ticker, cik] of Object.entries(known)) {
+        try {
+          const h = await fetchSecReportHistory({ userAgent: process.env.SEC_USER_AGENT ?? "" }, cik, addDays(day, -430));
+          const next = expectedCompanyDates({ securityId: ticker, ticker, market: "US", yearEnd: { ...(h.yearEnd ?? DEFAULT_YEAR_END.US), assumed: h.yearEnd === null }, quarterlyReporter: false, past: h.reports, pillars: [] }, day, addDays(day, 120));
+          log({ provider: "sec-edgar", ticker, yearEnd: h.yearEnd, foreign: h.foreign, results: h.reports.filter((r) => r.kind === "earnings").map((r) => r.date), next: next.map((e) => `${e.eventDate} ${e.title} | ${e.sourceDescription}`) });
+          results.push(true);
+        } catch (error) {
+          log({ provider: "sec-edgar", ticker, error: String(error) });
+          results.push(false);
+        }
+      }
+      log({ provider: "sec-edgar", companies: Object.keys(known).length, oneByOneMs: Date.now() - started });
       break;
     }
     case "schedule-13d": {

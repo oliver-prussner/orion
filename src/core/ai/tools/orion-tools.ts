@@ -1,5 +1,6 @@
 import { FOLLOWED_EXCHANGES, isFollowedExchange, LISTING_EXCHANGE_CODES, LISTING_EXCHANGES, type ListingExchange, listingNote, PRICED_ABROAD } from "@/core/marketdata/exchanges";
 import { loadCalendar } from "@/core/catalysts/load";
+import { loadLookDates } from "@/core/catalysts/look-dates";
 import { companyHref } from "@/lib/company-links";
 import { z } from "zod";
 import { companyStatements, figuresFromStatements } from "@/core/statements/figures";
@@ -2154,6 +2155,52 @@ const listFirstLooks = defineTool({
   },
 });
 
+/** Reading one takes about a sixth of a second, so this is half a minute. */
+const MAX_DATED = 180;
+
+const listComingDates = defineTool({
+  name: "list_coming_dates",
+  title: "Coming results dates of companies looked at",
+  description:
+    "When companies Claude looked at report next, soonest first, so nobody keeps those dates by hand. Leave securities out for every company on hold (newest look each), or give up to 60 listings, looked at or not. US dates come from SEC at the moment of asking: last year's announcement day plus 52 weeks, right to the day about half the time and within a week nearly always, or else the last day the rules allow (onlyADeadline: the company usually reports well before it). ASX dates are mostly the last day the listing rules allow, with a June year end assumed when Orion has no accounts. Every date marked expected is Orion's estimate: confirm it on the company's investor page before relying on the day. waitsUntil is the date in the look's own lookAgainWhen words. reportedSince means results came out after the look, so it rests on old figures: look again, and save the new look. withoutDate says why a company has none.",
+  input: z.object({
+    securities: z.array(Listing).min(1).max(60).optional(),
+    days: z.number().int().min(1).max(400).default(120).describe("How far ahead."),
+    offset: z.number().int().min(0).max(1000).default(0),
+    limit: z.number().int().min(1).max(MAX_DATED).default(60),
+  }),
+  readOnly: true,
+  async run(ctx, { securities, days, offset, limit }) {
+    const day = today(ctx);
+    const to = addDays(day, days);
+    const newest = newestLooks(await firstLooksRepository(ctx.db, ctx.userId).all());
+    const wanted = securities
+      ? [...new Set(securities)].map((s) => newest.get(s) ?? { exchangeCode: s.slice(0, s.indexOf(":")), ticker: s.slice(s.indexOf(":") + 1) })
+      : [...newest.values()].filter((l) => l.verdict === "on_hold");
+    const all = await loadLookDates(ctx.db, ctx.userId, day, to, wanted.slice(0, MAX_DATED), { secUserAgent: process.env.SEC_USER_AGENT });
+    const next = (d: (typeof all)[number]) => [d.dates[0]?.eventDate, d.waitsUntil].filter((x) => x !== null && x !== undefined && x >= day && x <= to).sort()[0];
+    const view = (d: (typeof all)[number]) => ({
+      security: listingKey(d.look),
+      ...(d.look.companyName ? { name: d.look.companyName, lookedOn: d.look.lookedOn, verdict: d.look.verdict } : {}),
+      ...(d.look.lookAgainWhen ? { lookAgainWhen: d.look.lookAgainWhen, waitsUntil: d.waitsUntil } : {}),
+      ...(d.reportedSince.length > 0 ? { reportedSince: d.reportedSince } : {}),
+      dates: d.dates.slice(0, 4).map((c) => ({ date: c.eventDate, status: c.confirmed ? "confirmed" : "expected", what: c.title, basis: c.sourceDescription, ...(c.atDeadline ? { onlyADeadline: true } : {}), ...(c.sourceUrl ? { url: c.sourceUrl } : {}) })),
+      ...(d.gap ? { noResultsDate: d.gap } : {}),
+    });
+    const dated = all.filter((d) => next(d) !== undefined).toSorted((a, b) => next(a)!.localeCompare(next(b)!) || listingKey(a.look).localeCompare(listingKey(b.look)));
+    return {
+      from: day,
+      to,
+      asked: wanted.length,
+      ...(wanted.length > MAX_DATED ? { note: `Only the first ${MAX_DATED} were read. Give securities to read the others.` } : {}),
+      reportedSinceTheLook: all.filter((d) => d.reportedSince.length > 0).map((d) => listingKey(d.look)),
+      of: dated.length,
+      companies: dated.slice(offset, offset + limit).map(view),
+      withoutDate: all.filter((d) => next(d) === undefined).map((d) => ({ security: listingKey(d.look), why: d.gap, ...(d.reportedSince.length > 0 ? { reportedSince: d.reportedSince } : {}) })),
+    };
+  },
+});
+
 const listCheapCompanies = defineTool({
   name: "list_cheap_companies",
   title: "Cheap US companies not looked at yet",
@@ -2444,6 +2491,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   suggestCompany,
   saveFirstLooks,
   listFirstLooks,
+  listComingDates,
   listCheapCompanies,
   listSpecialSituations,
   saveSectors,
