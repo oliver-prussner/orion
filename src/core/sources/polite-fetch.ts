@@ -18,7 +18,9 @@ const SITE_GAP_MS = 1_000;
 const MAX_WAIT_MS = 30_000;
 const AGENT = "Orion report reader (private research tool)";
 /** Sites whose terms forbid automated reading or any re-use. markitdigital.com serves the ASX's announcements. */
-const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai", "quartr.com", "itiger.com", "listedcompany.com", "stocktitan.net", "finance.yahoo.com", "247wallst.com", "tradingview.com", "shorted.com.au", "allmind.ai", "dripcalc.com", "fool.com.au", "fool.com", "grafa.com", "stockwirex.com", "earningswhispers.com", "aol.com", "tradingkey.com", "chartmill.com"];
+const FORBIDDEN_SITES = ["asx.com.au", "markitdigital.com", "fnarena.com", "stockanalysis.com", "marketindex.com.au", "gloom.sh", "finsee.ai", "quartr.com", "itiger.com", "listedcompany.com", "stocktitan.net", "finance.yahoo.com", "247wallst.com", "tradingview.com", "shorted.com.au", "allmind.ai", "dripcalc.com", "fool.com.au", "fool.com", "grafa.com", "stockwirex.com", "earningswhispers.com", "aol.com", "tradingkey.com", "chartmill.com", "substack.com"];
+/** Newsletters under their own address that Substack hosts: its robots.txt is the same on all of them. */
+const substackHosted = (robots: string) => ["/session-attribution-frame", "/visited-surface-frame"].every((path) => robots.includes(path));
 /** What reads a page is Claude, so a site that turns Claude away is not read under Orion's name either. */
 const ROBOTS_NAMES = ["orion", "claude-user"];
 
@@ -142,6 +144,7 @@ export async function politeFetch(url: string, options: PoliteFetchOptions): Pro
     if (robots === null || !ROBOTS_NAMES.every((name) => robotsAllow(robots, name, at.pathname + at.search))) {
       throw new ReportReadError("Not opened: the site asks automated readers to stay out (robots.txt), or its rules could not be read.");
     }
+    if (substackHosted(robots)) throw new ReportReadError("Not opened: Substack hosts this site, and its terms forbid automated reading. Use the company's own website, or sec.gov for a US company.");
     await takeTurn(hostOf(current), options, mannersOf(fetchImpl).nextTurn);
     let response: Response;
     try {
