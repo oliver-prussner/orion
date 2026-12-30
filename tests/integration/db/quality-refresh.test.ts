@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { companyStatementsRepository } from "@/core/db/repositories/company-statements";
 import { scoreRunsRepository } from "@/core/db/repositories/score-runs";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
-import { addDays, plainDate, QUALITY_STANDARD_V1 } from "@/core/finance";
+import { addDays, dateInTimeZone, QUALITY_STANDARD_V1 } from "@/core/finance";
 import { refreshScores, SCORE_REFRESH_TRIGGER } from "@/core/research/opportunity-refresh";
 import { refreshQualityScore } from "@/core/research/quality-refresh";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
@@ -15,7 +15,8 @@ import { createTestDatabase, createUser } from "./test-database";
 // Made-up company, accounts and judgements.
 const ALICE = "00000000-0000-4000-8000-0000000d0731";
 const BOB = "00000000-0000-4000-8000-0000000d0732";
-const scoredOn = plainDate("2026-12-19");
+// Counted from the day of the run: imported accounts are dated when they are stored, and a score may not use later evidence.
+const scoredOn = dateInTimeZone(new Date(), "Australia/Sydney");
 let client: PGlite;
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 
