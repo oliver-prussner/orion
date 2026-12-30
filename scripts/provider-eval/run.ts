@@ -28,6 +28,7 @@
  *   insider-scan  How many listed US companies have several insiders buying, from SEC's daily indexes: counts only (SEC_USER_AGENT)
  *   situations    How SEC's filing search lists spin-offs, stakes, bankruptcies and sold units: counts and field names only (SEC_USER_AGENT)
  *   report-dates  When well-known US companies are expected to report next, from SEC's filing lists, and how long the reading takes (SEC_USER_AGENT)
+ *   form4-failures Why Form 4s of the last days could not be read, by reason, and which days have an index (SEC_USER_AGENT)
  *   au-registers Layouts of ACCC product safety recalls (RSS) and WA mining tenements (DEMIRS via SLIP);
  *              holder names that are not companies are redacted
  *
@@ -51,7 +52,7 @@ import { measureSchedule13d } from "./schedule-13d.ts";
 import { measureWording } from "./wording.ts";
 import { EVAL_UNIVERSE, SEC_CONCEPTS, SEC_SAMPLE_CONCEPTS } from "./universe.ts";
 
-const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates"] as const;
+const PARTS = ["prices", "dividends", "splits", "probe", "eodhd-sample", "eodhd-symbols", "eodhd-abroad", "sec", "sec-sample", "fx", "rba", "asic", "macro", "rba-macro", "early-signals", "au-registers", "wording", "insider-scan", "schedule-13d", "shorts-scan", "situations", "report-dates", "form4-failures"] as const;
 type Part = (typeof PARTS)[number];
 
 function isPart(value: string | undefined): value is Part {
@@ -325,6 +326,40 @@ async function main(): Promise<void> {
         }
       }
       log({ provider: "sec-edgar", companies: Object.keys(known).length, oneByOneMs: Date.now() - started });
+      break;
+    }
+    case "form4-failures": {
+      // The scan's own readers and pace. Prints reasons and SEC's public addresses only.
+      const { fetchSecDailyIndex, fetchForm4Submission, ProviderError } = await import("../../src/core/marketdata/index.ts");
+      const { addDays, plainDate } = await import("../../src/core/finance/index.ts");
+      const options = { userAgent: process.env.SEC_USER_AGENT ?? "" };
+      let read = 0;
+      for (let back = 1; back <= 6; back++) {
+        const day = addDays(plainDate(isoDate(today)), -back);
+        const index = await fetchSecDailyIndex(options, day);
+        const form4s = index?.filter((e) => e.form === "4") ?? [];
+        log({ provider: "sec-edgar", day, index: index?.length ?? null, form4s: form4s.length });
+        if (form4s.length === 0 || read >= 1) continue;
+        read++;
+        const reasons = new Map<string, string[]>();
+        const started = Date.now();
+        for (let i = 0; i < form4s.length; i += 4) {
+          await Promise.all([
+            new Promise((r) => setTimeout(r, 500)),
+            ...form4s.slice(i, i + 4).map((e) =>
+              fetchForm4Submission(options, e).then(
+                () => undefined,
+                (error) => {
+                  const why = error instanceof ProviderError ? `${error.kind}: ${error.message.replace(/ for GET.*| GET .*/, "")}${error.cause ? ` (${String((error.cause as { cause?: unknown }).cause ?? error.cause)})` : ""}` : String(error);
+                  reasons.set(why, [...(reasons.get(why) ?? []), e.url]);
+                },
+              ),
+            ),
+          ]);
+        }
+        log({ provider: "sec-edgar", day, seconds: Math.round((Date.now() - started) / 1000), failed: Object.fromEntries([...reasons].map(([k, v]) => [k, { count: v.length, first: v.slice(0, 4) }])) });
+      }
+      results.push(read > 0);
       break;
     }
     case "schedule-13d": {
