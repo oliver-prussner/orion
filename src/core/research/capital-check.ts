@@ -247,7 +247,7 @@ export const EVENT_ITEMS: Readonly<Record<string, string>> = {
   "3.03": "changed holders' rights",
   "4.02": "earlier accounts cannot be relied on",
   "5.01": "change of control",
-  "5.03": "changed its charter, as for a share split",
+  "5.03": "changed its charter or bylaws, as for a share split",
   "8.01": "other news",
 };
 const OFFER_FORMS: readonly (readonly [RegExp, string])[] = [
@@ -335,7 +335,7 @@ function sentences(line: string): string[] {
 
 const DEAL = /\b(sold|sell(ing)?|issu(ed?|ance)|sales?|purchased?|repurchased?|repurchases|offer(ing)?|notes?|loans?|credit|dr[ea]w|borrow(ed|ings?)?|warrants?|split|consolidat\w+|acqui\w+|merger|dividends?|tender\w*|redeem\w*|redemption|convert\w*|conversion|prepa(y|id)\w*|receive[ds]?|pa(y|id))\b/i;
 const AMOUNT = /(\$|€|£|¥)\s?\d|\b\d[\d,.]*\s+(million|billion|shares|warrants)\b|\b(\d+|one)-for-\w+/i;
-const BOILERPLATE = /\bpar value\b.*\bper share$|forward-looking|qualified in (its|their) entirety|emerging growth|check mark|Commission File|exhibit (no|number)|denominations? of|registration fee/i;
+const BOILERPLATE = /\bpar value\b.*\bper share$|forward-looking|qualified in (its|their) entirety|emerging growth|check mark|Commission File|exhibit (no|number)|denominations? (of|thereof)|registration fee/i;
 const QUOTES_A_FILING = 3;
 /** A prospectus says on its first pages what is sold; the rest is terms. */
 const PROSPECTUS_LINES = 150;
@@ -351,15 +351,14 @@ export function dealQuotes(form: string, lines: readonly string[]): string[] {
     if (start !== -1) {
       const end = lines.findIndex((l, i) => i > start && LAST_ITEM.test(l));
       body = lines.slice(start, end === -1 ? undefined : end);
-      const opening = body.find((l) => l.length > 80 && !ITEM.test(l));
+      const opening = body.find((l) => l.length > 80 && !ITEM.test(l) && !/^The (information|disclosure)\b.*\bincorporated\b/i.test(l));
       if (opening) out.add(around(opening, 0));
     }
   }
   for (const said of body.filter((l) => !l.includes(" | ")).flatMap(sentences)) {
     if (out.size === QUOTES_A_FILING) break;
     const m = AMOUNT.exec(said);
-    // The opening is cut at a fixed length, so a sentence may already stand in it.
-    if (m && said.length >= 40 && DEAL.test(said) && !BOILERPLATE.test(said) && ![...out].some((q) => q.includes(said.slice(0, 100)) && q.length < QUOTE_LENGTH)) out.add(around(said, m.index));
+    if (m && said.length >= 40 && DEAL.test(said) && !BOILERPLATE.test(said) && ![...out].some((q) => q.includes(said))) out.add(around(said, m.index));
   }
   return [...out];
 }

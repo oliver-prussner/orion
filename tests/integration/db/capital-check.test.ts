@@ -1,0 +1,210 @@
+import type { PGlite } from "@electric-sql/pglite";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ORION_TOOLS, runTool } from "@/core/ai/tools";
+import { universeRepository } from "@/core/db/repositories/universe";
+import { plainDate } from "@/core/finance";
+import { parseSecInstance } from "@/core/marketdata";
+import { averageBasicCount, capitalFigures, coverCount, dealQuotes, reportQuotes, sharesBeyondCover, SPLIT_WORDS, tagWords, trailingYear } from "@/core/research/capital-check";
+import { createTestDatabase, createUser } from "./test-database";
+
+// Made-up companies, figures and filings only.
+const ALICE = "00000000-0000-4000-8000-0000000f7101";
+const NOW = new Date("2027-01-20T01:00:00Z");
+const BALANCE = plainDate("2026-09-30");
+
+type Fact = [tag: string, value: string, unit: "shares" | "USD" | "perShare" | "pure", to: string, more?: { from?: string; members?: string[] }];
+function instance(facts: readonly Fact[]): string {
+  const contexts = facts.map(([, , , to, m], i) => `<context id="c${i}"><entity><identifier scheme="http://www.sec.gov/CIK">1</identifier>${m?.members ? `<segment>${m.members.map((x) => `<xbrldi:explicitMember dimension="us-gaap:SomeAxis">${x}</xbrldi:explicitMember>`).join("")}</segment>` : ""}</entity><period>${m?.from ? `<startDate>${m.from}</startDate><endDate>${to}</endDate>` : `<instant>${to}</instant>`}</period></context>`);
+  const units = '<unit id="shares"><measure>shares</measure></unit><unit id="USD"><measure>iso4217:USD</measure></unit><unit id="pure"><measure>pure</measure></unit><unit id="perShare"><divide><unitNumerator><measure>iso4217:USD</measure></unitNumerator><unitDenominator><measure>shares</measure></unitDenominator></divide></unit>';
+  return `<?xml version="1.0"?><xbrl xmlns="http://www.xbrl.org/2003/instance">${contexts.join("")}${units}${facts.map(([tag, value, unit], i) => `<${tag} contextRef="c${i}" decimals="0" id="f${i}" unitRef="${unit}">${value}</${tag}>`).join("")}</xbrl>`;
+}
+
+const Q3 = { from: "2026-07-01" };
+const YTD = { from: "2026-01-01" };
+const QUARTER: Fact[] = [
+  ["dei:EntityCommonStockSharesOutstanding", "15900000", "shares", "2026-11-02"],
+  ["us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "43700000", "shares", "2026-09-30", Q3],
+  ["us-gaap:WeightedAverageNumberOfSharesOutstandingBasic", "40000000", "shares", "2026-09-30", YTD],
+  ["us-gaap:ClassOfWarrantOrRightOutstanding", "27800000", "shares", "2026-09-30", { members: ["mkup:PreFundedWarrantsMember"] }],
+  ["us-gaap:ClassOfWarrantOrRightExercisePriceOfWarrantsOrRights1", "0.001", "perShare", "2026-09-30", { members: ["mkup:PreFundedWarrantsMember"] }],
+  ["us-gaap:ClassOfWarrantOrRightOutstanding", "31000000", "shares", "2025-12-31", { members: ["mkup:PreFundedWarrantsMember"] }],
+  ["us-gaap:AntidilutiveSecuritiesExcludedFromComputationOfEarningsPerShareAmount", "2000000", "shares", "2026-09-30", Q3],
+  ["us-gaap:AntidilutiveSecuritiesExcludedFromComputationOfEarningsPerShareAmount", "1900000", "shares", "2026-09-30", YTD],
+  ["us-gaap:CashAndCashEquivalentsAtCarryingValue", "69179000", "USD", "2026-09-30"],
+  ["us-gaap:CashAndCashEquivalentsAtCarryingValue", "69200000", "USD", "2026-09-30"],
+  ["us-gaap:CashAndCashEquivalentsAtCarryingValue", "50000000", "USD", "2026-09-30", { members: ["us-gaap:FairValueInputsLevel1Member"] }],
+  ["us-gaap:LongTermDebtNoncurrent", "120439000", "USD", "2026-09-30"],
+  ["us-gaap:LongTermDebtCurrent", "0", "USD", "2026-09-30"],
+  ["mkup:LiabilityRelatedToSaleOfFutureRoyaltiesNoncurrent", "105724000", "USD", "2026-09-30"],
+  ["us-gaap:StandardProductWarrantyAccrual", "4000000", "USD", "2026-09-30"],
+  ["us-gaap:StockIssuedDuringPeriodSharesNewIssues", "5000000", "shares", "2026-10-15", { from: "2026-10-15", members: ["us-gaap:SubsequentEventMember"] }],
+  ["us-gaap:NetCashProvidedByUsedInOperatingActivities", "-60000000", "USD", "2026-09-30", YTD],
+  ["us-gaap:NetCashProvidedByUsedInOperatingActivities", "-90000000", "USD", "2025-09-30", { from: "2025-01-01" }],
+  ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment", "3000000", "USD", "2026-09-30", YTD],
+  ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment", "1000000", "USD", "2025-09-30", { from: "2025-01-01" }],
+];
+const YEAR: Fact[] = [
+  ["us-gaap:NetCashProvidedByUsedInOperatingActivities", "-130000000", "USD", "2025-12-31", { from: "2025-01-01" }],
+  ["us-gaap:PaymentsToAcquirePropertyPlantAndEquipment", "2000000", "USD", "2025-12-31", { from: "2025-01-01" }],
+  ["us-gaap:ShareBasedCompensationArrangementByShareBasedPaymentAwardOptionsOutstandingNumber", "4000000", "shares", "2025-12-31"],
+  ["us-gaap:ShareBasedCompensationArrangementByShareBasedPaymentAwardOptionsOutstandingWeightedAverageExercisePrice", "2.06", "perShare", "2025-12-31"],
+];
+const numbers = (lines: readonly { what: string; value: { toString(): string } }[]) => lines.map((l) => `${l.what}: ${l.value.toString()}`);
+
+describe("capital check figures (D-171)", () => {
+  const facts = parseSecInstance(instance(QUARTER));
+  const { groups, afterBalanceDay } = capitalFigures(facts, BALANCE);
+
+  it("sees warrants already paid for, by name and by the gap to the cover", () => {
+    expect(groups.warrants.map((l) => [l.what, l.of, l.value.toString()])).toEqual([
+      ["Warrants outstanding", "Pre funded warrants", "27800000"],
+      ["Warrant exercise price", "Pre funded warrants", "0.001"],
+    ]);
+    const cover = coverCount(facts);
+    expect(cover).toMatchObject({ on: "2026-11-02", classes: [] });
+    // 43.7m in the average less 15.9m on the cover.
+    expect(sharesBeyondCover(cover, averageBasicCount(facts, BALANCE))?.toString()).toBe("27800000");
+  });
+
+  it("keeps the exact figure of a rounded pair, the newest quarter of a pair of periods, and no zeros or product warranties", () => {
+    expect(numbers(groups.cash)).toEqual(["Cash and cash equivalents: 69179000"]);
+    expect(numbers(groups.leftOutOfDilutedCount)).toEqual(["Left out of the diluted count: 2000000"]);
+    expect(numbers(groups.loans)).toEqual(["Long term debt noncurrent: 120439000"]);
+    expect(numbers(groups.otherClaims)).toEqual(["Liability related to sale of future royalties noncurrent: 105724000"]);
+    expect(numbers(afterBalanceDay)).toEqual(["Stock issued during period shares new issues: 5000000"]);
+  });
+
+  it("adds up share classes on the cover and draws no conclusion from their average", () => {
+    const cover = coverCount(
+      parseSecInstance(
+        instance([
+          ["dei:EntityCommonStockSharesOutstanding", "700", "shares", "2026-10-26", { members: ["us-gaap:CommonClassAMember"] }],
+          ["dei:EntityCommonStockSharesOutstanding", "300", "shares", "2026-10-26", { members: ["us-gaap:CommonClassBMember"] }],
+        ]),
+      ),
+    )!;
+    expect(cover.total.toString()).toBe("1000");
+    expect(cover.classes.map((c) => c.name)).toEqual(["Common class A", "Common class B"]);
+    expect(sharesBeyondCover(cover, cover.total.times(2))).toBeNull();
+  });
+
+  it("works out the last twelve months, and gives none when a piece is missing", () => {
+    const annual = parseSecInstance(instance(YEAR));
+    // -130 + -60 - -90 = -100; equipment 2 + 3 - 1 = 4.
+    const year = trailingYear(facts, annual, BALANCE)!;
+    expect(year).toMatchObject({ from: "2025-10-01", to: "2026-09-30" });
+    expect([year.items.operatingCashFlow, year.items.equipment, year.freeCashFlow].map(String)).toEqual(["-100000000", "4000000", "-104000000"]);
+    expect(trailingYear(annual, annual, plainDate("2025-12-31"))!.freeCashFlow!.toString()).toBe("-132000000");
+    expect(trailingYear(facts, [], BALANCE)).toBeNull();
+  });
+});
+
+describe("capital check quotes", () => {
+  it("quotes what happened and not what could", () => {
+    const quotes = reportQuotes([
+      "Our failure to comply with these covenants could result in an event of default which, if not cured or waived, could result in the acceleration of our debt.",
+      "As of June 30, 2026 we were not in compliance with the liquidity covenant of our credit agreement. We are in talks with the lender.",
+      "Securities class action litigation has often been filed against companies whose shares fall, and we may be named.",
+      "On May 29, 2026, a holder filed a putative class action against Made Up Inc. in Delaware.",
+      "The shares are subject to the Investor Rights Agreement, which governs the registration of the shares for resale.",
+      "Exercise of pre-funded warrants | 30,370 | 31",
+      "Pre-funded warrants to buy 27,800,000 shares at $0.001 were outstanding on September 30, 2026.",
+    ]);
+    expect(quotes.map((q) => [q.about, q.quote.slice(0, 24)])).toEqual([
+      ["warrants already paid for", "Pre-funded warrants to b"],
+      ["warrants already paid for", "Exercise of pre-funded w"],
+      ["loan terms broken or waived", "As of June 30, 2026 we w"],
+      ["class action", "On May 29, 2026, a holde"],
+    ]);
+  });
+
+  it("takes an 8-K's opening and its amounts, not the form around them", () => {
+    const quotes = dealQuotes("8-K", [
+      "Class A Common Stock, $0.0001 par value per share | MKUP | The Nasdaq Stock Market LLC",
+      "Item 2.03 Creation of a Direct Financial Obligation.",
+      "The information set forth in Item 1.01 of this report under the heading of the new loan is incorporated herein by reference.",
+      "On December 4, 2026, Made Up Inc. drew on its existing loan agreement with the lender named in the last quarterly report of the company.",
+      "Following this draw of $750 million, the amount owed is approximately $2.88 billion. A summary is incorporated by reference.",
+      "Item 9.01 Financial Statements and Exhibits.",
+      "The company sold 5,000,000 shares according to a line that stands among the exhibits.",
+    ]);
+    expect(quotes).toEqual([
+      "On December 4, 2026, Made Up Inc. drew on its existing loan agreement with the lender named in the last quarterly report of the company.",
+      "Following this draw of $750 million, the amount owed is approximately $2.88 billion.",
+    ]);
+  });
+
+  it("knows a consolidation in its usual wordings", () => {
+    for (const words of ["a 1-for-30 reverse stock split", "a one-for-ten (1:10) reverse stock split", "effected a share consolidation"]) expect(SPLIT_WORDS.test(words)).toBe(true);
+    expect(SPLIT_WORDS.test("we split the costs one for one")).toBe(false);
+    expect(tagWords("ClassOfWarrantOrRightOutstanding")).toBe("Class of warrant or right outstanding");
+  });
+});
+
+describe("check_share_count_and_debt", () => {
+  let client: PGlite;
+  let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
+  const call = (input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === "check_share_count_and_debt")!, { db, userId: ALICE, origin: "https://orion.example", now: NOW }, input);
+  const filings: [form: string, filed: string, period: string, document: string, items: string][] = [
+    ["8-K", "2026-12-21", "2026-12-21", "split.htm", "5.03,9.01"],
+    ["8-K", "2026-12-01", "2026-12-01", "gone.htm", "2.03"],
+    ["8-K", "2026-11-05", "2026-11-05", "results.htm", "2.02,9.01"],
+    ["10-Q", "2026-11-04", "2026-09-30", "q3.htm", ""],
+    ["10-K", "2026-03-01", "2025-12-31", "year.htm", ""],
+  ];
+  const list = { cik: "11", filings: { recent: { accessionNumber: filings.map((_, i) => `0000000011-26-00000${i}`), form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[2]), primaryDocument: filings.map((f) => f[3]), items: filings.map((f) => f[4]), primaryDocDescription: filings.map(() => "") } } };
+  const pages: Record<string, string> = {
+    "q3_htm.xml": instance(QUARTER),
+    "year_htm.xml": instance(YEAR),
+    "q3.htm": "<html><body><p>There is substantial doubt about our ability to continue as a going concern.</p></body></html>",
+    "split.htm": "<html><body><p>Item 5.03 Amendments to Articles.</p><p>On December 21, 2026, Made Up Inc. filed an amendment to effect a 1-for-30 reverse stock split of its common stock.</p><p>SIGNATURE</p></body></html>",
+  };
+  let refuse: boolean;
+
+  beforeAll(async () => {
+    ({ client, db } = await createTestDatabase());
+    await createUser(client, ALICE, "alice-capital-check@example.com");
+    await universeRepository(db).saveCompanies([{ cik: "11", name: "Made Up Inc", ticker: "MKUP", exchange: "Nasdaq" }], new Date("2026-12-01T00:00:00Z"));
+  }, 60_000);
+  beforeEach(() => {
+    refuse = false;
+    vi.stubEnv("SEC_USER_AGENT", "Test test@example.com");
+    vi.stubGlobal("fetch", async (url: string) => {
+      if (refuse) return new Response("", { status: 429 });
+      if (url.includes("/submissions/")) return new Response(JSON.stringify(list));
+      const page = pages[url.slice(url.lastIndexOf("/") + 1)];
+      return page ? new Response(page) : new Response("", { status: 404 });
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it("gives the sheet with what was filed since, and says what it could not find", async () => {
+    const r = (await call({ securities: ["NASDAQ:MKUP", "ASX:ZZQ"] })) as { ok: boolean; result: { companies: Record<string, unknown>[] } };
+    expect(r.ok).toBe(true);
+    const [sheet, abroad] = r.result.companies;
+    expect(sheet).toMatchObject({
+      security: "NASDAQ:MKUP",
+      report: { form: "10-Q", balanceDay: "2026-09-30", old: false },
+      shares: { onCover: "15900000", averageAboveCover: "27800000" },
+      atBalanceDay: { options: [{ what: "Options outstanding", value: "4000000", unit: "shares" }, { what: "Options outstanding: average exercise price", value: "2.06" }] },
+      fromTheLastAnnualReport: { balanceDay: "2025-12-31", groups: ["options"] },
+      lastTwelveMonths: { freeCashFlow: "-104000000" },
+      quotesFromTheReport: [{ about: "may not last a year" }],
+      splitWarning: expect.stringContaining("same side"),
+      filedSince: [{ form: "8-K", filedOn: "2026-12-21", quotes: [expect.stringContaining("1-for-30")] }, { filedOn: "2026-12-01", about: ["took on debt"], notRead: true }],
+      notFound: expect.arrayContaining(["leases", "preferred shares"]),
+    });
+    expect((sheet as { notFound: string[] }).notFound).not.toContain("staff options");
+    expect(abroad).toMatchObject({ security: "ASX:ZZQ", problem: expect.stringContaining("Only US filers") });
+  });
+
+  it("says so when SEC refuses or its contact setting is missing", async () => {
+    refuse = true;
+    expect(await call({ securities: ["NASDAQ:MKUP"] })).toMatchObject({ ok: true, result: { companies: [{ problem: expect.stringContaining("could not be read") }] } });
+    vi.stubEnv("SEC_USER_AGENT", "");
+    expect(await call({ securities: ["NASDAQ:MKUP"] })).toMatchObject({ ok: true, result: { companies: [{ problem: expect.stringContaining("contact setting") }] } });
+  });
+});

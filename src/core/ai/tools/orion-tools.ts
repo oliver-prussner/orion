@@ -69,6 +69,7 @@ import { OPPORTUNITY_MEASURED_KEYS } from "@/core/research/opportunity-inputs";
 import { ENOUGH_EVIDENCE, type EvidenceGap, type ScoreEvidence } from "@/core/research/evidence-gaps";
 import { loadCompanyEvidence, loadEvidenceGaps, type CompanyEvidence } from "@/core/research/evidence-gaps-load";
 import { STORED_STATEMENTS_SOURCE } from "@/core/research/statement-metrics";
+import { capitalSheetView, loadCapitalSheets } from "@/core/research/capital-check-load";
 import { firstLooksRepository } from "@/core/db/repositories/first-looks";
 import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeCheap } from "@/core/research/cheap-list";
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
@@ -2240,6 +2241,19 @@ const listComingDates = defineTool({
   },
 });
 
+const checkShareCountAndDebt = defineTool({
+  name: "check_share_count_and_debt",
+  title: "True share count and debts of a US company",
+  description:
+    "Use this before valuing a US company, in place of reading its filings by hand: how many shares there really are, what it owes, and what it has filed since its last balance sheet. Read from SEC at the moment of asking; nothing is stored. For each company: the share count on the newest report's cover with its day, warrants with exercise prices, staff options, unvested shares, conversion prices, preferred shares, cash, loans with rates, leases, outside owners and royalty debts, cash flow over the last twelve months, quotes from the report (warrants already paid for, splits, doubt about lasting a year, waived loan terms, class actions, rights plans, receivables sold), and every later filing that may change any of it (new loans, share sales, purchases, tenders, delisting notices) with its opening words and the amounts it states. How to use it: groups are not added up for you, and lines in a group can contain each other (a total and its parts, options also under leftOutOfDilutedCount), so pick, do not sum. averageAboveCover usually means warrants already paid for, which count as shares. Several share classes can be worth different amounts, or stand for partners' units: read the report. notFound means the report does not tag it, not that it is zero: look in the report before treating it as none, and the same goes for an item missing from lastTwelveMonths. A line under fromTheLastAnnualReport is as old as that report's balance day. Later filings state changes on top of the balance sheet; add them yourself, and count only money already drawn or received. A press release attached to an 8-K is not read. London, Toronto and ASX companies are not covered: their count may be old, so check the newest notice of shares on issue. Foreign companies filing 20-F are covered only once a year.",
+  input: z.object({ securities: z.array(Listing).min(1).max(5) }),
+  readOnly: true,
+  async run(ctx, { securities }) {
+    const sheets = await loadCapitalSheets(await universeRepository(ctx.db).companies(), [...new Set(securities)], today(ctx), { secUserAgent: process.env.SEC_USER_AGENT });
+    return { companies: sheets.map((s) => ("problem" in s ? s : capitalSheetView(s))) };
+  },
+});
+
 const listCheapCompanies = defineTool({
   name: "list_cheap_companies",
   title: "Cheap US companies not looked at yet",
@@ -2532,6 +2546,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   listFirstLooks,
   listLookAgainPrices,
   listComingDates,
+  checkShareCountAndDebt,
   listCheapCompanies,
   listSpecialSituations,
   saveSectors,
