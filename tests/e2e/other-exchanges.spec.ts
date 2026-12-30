@@ -12,7 +12,7 @@ import { securityCode } from "./codes";
 test.skip(!process.env.DATABASE_URL, "No database for end-to-end tests in this environment");
 
 test("a London company's case is read, opened and accepted like any other (D-166)", async ({ page }) => {
-  const code = securityCode("L");
+  const code = securityCode("LN");
   const userId = process.env.ORION_E2E_USER_ID!;
   const name = `London ${code} plc`;
   const ref = { exchange: "LSE", code, name } as const;
