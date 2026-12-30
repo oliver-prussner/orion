@@ -93,7 +93,8 @@ describe("list_recent_filings (D-176)", () => {
     expect((await call({ securities: ["NASDAQ:MKUP"] })).result.companies[0]).toMatchObject({ newestResults: null, filings: [{ form: "6-K", opensWith: "Made Up Inc. to buy back 2 million shares" }] });
   });
 
-  it("cuts long openings at a word", () => {
+  it("drops labels that share a line with the headline, and cuts long openings at a word", () => {
+    expect(openingWords(["EX-99.1 2 release.htm EX-99.1 Made Up Inc. Raises Its Guide"])).toBe("Made Up Inc. Raises Its Guide");
     const words = openingWords(["Exhibit 99.1", "News Release", "word ".repeat(100)]);
     expect(words.endsWith("word …")).toBe(true);
     expect(words.length).toBeLessThan(264);

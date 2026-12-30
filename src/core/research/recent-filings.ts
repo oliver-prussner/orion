@@ -59,7 +59,7 @@ export interface RecentFilings {
 /** SEC's own label ("EX-99.1 2 release.htm") and the labels companies put on top. */
 const LABEL = /^((ex-?|exhibit\s*)?\(?99(\.\d+)?\)?|for immediate release:?|(news|press) release|document|(ex-99\S*|6-k(\/a)?)( \d+)? \S+\.html?)$/i;
 /** The last lines of the form printed on top of every 6-K. */
-const FORM_END = /form 40-f|12g3-2\(b\)|regulation s-t rule 101/i;
+const FORM_END = /form 40-f|12g3-?2\(b\)|12g-32\(b\)|regulation s-t rule 101/i;
 const FORM_LINES = 60;
 
 /** The first words that say something. */
@@ -71,7 +71,9 @@ export function openingWords(lines: readonly string[]): string {
     .slice(0, 12)
     .join(" ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+    // Often on one line with the headline.
+    .replace(/^(EX-99\S* \d+ \S+\.html? )?((EX-|Exhibit )99\S* )?/i, "");
   return text.length > OPENING_CHARS ? `${text.slice(0, OPENING_CHARS).replace(/\s\S*$/, "")} …` : text;
 }
 
