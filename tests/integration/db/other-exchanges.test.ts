@@ -1,10 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { securityMasterRepository } from "@/core/db/repositories/securities";
+import { valuationsRepository } from "@/core/db/repositories/valuations";
 import { LISTING_EXCHANGE_CODES, LISTING_EXCHANGES } from "@/core/marketdata/exchanges";
 import { dateInTimeZone } from "@/core/finance";
 import { exampleBearCaseFile } from "@/core/research/fixtures/example-bear-case";
 import { exampleResearchFile } from "@/core/research/fixtures/example-report";
+import { loadStaleResearch } from "@/core/research/staleness-load";
 import { exampleStatementsFile } from "@/core/statements/fixtures/example-statements";
 import { exampleValuationInputs } from "@/core/valuation/example-inputs";
 import { createTestDatabase, createUser } from "./test-database";
@@ -13,7 +15,7 @@ import { createTestDatabase, createUser } from "./test-database";
 const ALICE = "00000000-0000-4000-8000-0000000c1f01";
 let db: Awaited<ReturnType<typeof createTestDatabase>>["db"];
 
-const call = (name: string, input: unknown) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now: new Date() }, input);
+const call = (name: string, input: unknown, now = new Date()) => runTool(ORION_TOOLS.find((t) => t.name === name)!, { db, userId: ALICE, origin: "https://orion.example", now }, input);
 const research = (security: object) => call("save_research_draft", { file: JSON.stringify({ ...exampleResearchFile(), security }) });
 const held = async (exchange: string, code: string) => (await securityMasterRepository(db).findActive(exchange, [code])).get(code);
 const LONDON = { exchange: "LSE", code: "MUP", name: "Made-up Magazines plc" };
@@ -54,6 +56,17 @@ describe("a full case on an exchange Orion does not follow", () => {
     expect(await call("save_score_draft", { security: "LSE:MUP", kind: "opportunity", templateId: "opportunity", judgements: [{ key: "portfolio_fit", score: 7.5, reason: "Made-up." }] })).toMatchObject({ ok: true });
     const text = JSON.stringify(await call("explain_score", { security: "LSE:MUP", kind: "opportunity" }));
     expect(text).toMatch(/price [^"]*7\.50 on/);
+  });
+
+  it("asks for a look at its valuation after 30 days, and takes a note that nothing changed", async () => {
+    const mup = (await held("LSE", "MUP"))!;
+    const asOf = dateInTimeZone(new Date(), "Australia/Sydney");
+    await valuationsRepository(db, ALICE).saveVersion({ securityId: mup.id, asOf, dataSnapshot: {}, inputs: { ...exampleValuationInputs, currency: "GBP" } });
+    const later = new Date(Date.now() + 40 * 24 * 3600 * 1000);
+    expect((await loadStaleResearch(db, ALICE, asOf)).map((i) => i.code)).not.toContain("MUP");
+    expect((await loadStaleResearch(db, ALICE, dateInTimeZone(later, "Australia/Sydney"))).find((i) => i.code === "MUP")!.triggers.map((t) => t.kind)).toEqual(["no_feed"]);
+    const noted = await call("save_news_check", { security: "LSE:MUP", note: "Made-up: the price barely moved and no results came out.", sourceUrl: "https://example.com/mup" }, later);
+    expect(noted).toMatchObject({ ok: true, result: { covers: [{ text: expect.stringContaining("nobody has looked since") }] } });
   });
 
   it("takes the shares' own currency there, but not on an exchange Orion follows", async () => {

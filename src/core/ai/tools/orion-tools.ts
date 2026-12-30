@@ -1182,7 +1182,7 @@ const listResearchToRefresh = defineTool({
   name: "list_research_to_refresh",
   title: "Research that needs redoing",
   description:
-    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more. Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
+    "The \"Needs re-research\" queue: companies (held, watched, or only researched or scored, since picks rest on that work too) whose published research, latest valuation or latest quality or opportunity score was done before new results or a periodic report, a big announcement (takeover, guidance, capital raise, or anything marked material) or a share price move of 10% or more, or whose valuation is over 30 days old on an exchange Orion collects no prices for (trigger no_feed: look up the price and any results yourself). Each item says which work is out of date, when it was done, and what happened since (newest first, with links). Holdings come first. Use it to choose what to re-research: get_research_instructions then save_research_draft for research, run_dcf and save_valuation_draft for a valuation. Nothing is changed until ollie publishes.",
   input: z.object({}),
   readOnly: true,
   async run(ctx) {
@@ -1858,7 +1858,8 @@ const saveNewsCheck = defineTool({
     if (!item) throw new ToolInputError(`Nothing was saved. ${label(sec)} is not on the re-research queue.`);
     const covered = item.triggers.filter((t) => t.kind !== "results");
     if (covered.length === 0) throw new ToolInputError(`Nothing was saved. ${label(sec)} has new results, which always need the work redone.`);
-    const coversThrough = covered.map((t) => t.on).reduce((a, b) => (a > b ? a : b));
+    // A look by hand covers everything up to today, not just the day it fell due.
+    const coversThrough = covered.map((t) => (t.kind === "no_feed" ? today(ctx) : t.on)).reduce((a, b) => (a > b ? a : b));
     const { replaced } = await newsChecksRepository(ctx.db, ctx.userId).create({ securityId: sec.id, note, sourceUrl, coversThrough }, "Claude via the Orion connector");
     return {
       saved: "draft",
