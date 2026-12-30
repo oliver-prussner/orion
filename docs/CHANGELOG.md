@@ -3,6 +3,7 @@
 What was built, newest first. One line per change, dated, with the issue or PR and the code it touched. New entries go at the top under today's date; merges of this file combine both sides (`.gitattributes` marks it `merge=union`, D-034). The short status page is `PROGRESS.md`; decisions are in `DECISIONS.md`.
 
 ## 2026-12-29
+- 2026-12-30 Director notices say whose shares changed ("Change in a director's shares: Anna Person" instead of "Appendix 3Y Person"), one with the form name at the end no longer counts as major news, and US filing headings use words instead of "Regulation FD disclosure".
 - 2026-12-29 A tab bar that scrolls sideways on a phone is no longer an extra keyboard stop called "Table": only tables and boxes without links of their own are.
 - 2026-12-29 A US filing counts as naming a company with a short name such as CSL only when it writes "CSL Limited" or its ASX code: two of the three stored were a Chinese law and another company on the NYSE. Wrong ones already stored are left out when read. Short selling, unread notices and the odds scorecard are said in plain sentences.
 - 2026-12-29 Looked at (Discover) shows each company as one line with how far its rough value was from the price, and opens to the values, the reason and when to look again. The first five of each verdict show, the rest fold; a search with one or two answers shows them opened.
