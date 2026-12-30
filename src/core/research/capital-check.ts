@@ -295,13 +295,28 @@ export interface LaterFiling {
   readonly about: readonly string[];
 }
 
+/** Said to investors only: a deal can be announced this way, but so are talks and slides. */
+const SHOWN_ITEM = "7.01";
+export const SHOWN = "told investors";
+/** A headline about buying, selling, borrowing or shares. */
+const DEAL_NEWS = /\b(acqui(re|res|red|ring|sition)|merger?|divest\w*|to (sell|buy|purchase)|(agree\w*|completes?|completed|closes?|closing|announces?)\b.{0,40}\b(sale|purchase) of|offering|private placement|senior notes|convertible|credit (facility|agreement)|refinanc\w*|term loan|repurchase|buy-?back|tender offer|special dividend|spin-?off|joint venture|redemption|redeem)\b/i;
+export const isDealNews = (words: string): boolean => DEAL_NEWS.test(words);
+/** States an amount of money or shares. */
+export const hasAmount = (quote: string): boolean => AMOUNT.test(quote);
+
 /** What a company filed after its balance day that may change its shares or debts, newest first. */
 export function laterFilings(filings: readonly SecFiling[], balanceDay: PlainDate, report: string): LaterFiling[] {
   return filings.flatMap((filing) => {
     if (filing.filingDate <= balanceDay || filing.accessionNumber === report) return [];
-    const about = /^8-K/.test(filing.form) ? filing.items.flatMap((i) => EVENT_ITEMS[i] ?? []) : OFFER_FORMS.filter(([form]) => form.test(filing.form)).map(([, words]) => words);
+    const about = /^8-K/.test(filing.form) ? eventsOf(filing.items) : OFFER_FORMS.filter(([form]) => form.test(filing.form)).map(([, words]) => words);
     return about.length > 0 ? [{ filing, about }] : [];
   });
+}
+
+function eventsOf(items: readonly string[]): string[] {
+  const events = items.flatMap((i) => EVENT_ITEMS[i] ?? []);
+  // Results have a tool of their own, so slides shown with them are not news of a deal.
+  return events.length === 0 && items.includes(SHOWN_ITEM) && !items.includes("2.02") ? [SHOWN] : events;
 }
 
 export interface Quote {
@@ -371,6 +386,13 @@ export function dealQuotes(form: string, lines: readonly string[]): string[] {
   }
   return [...out];
 }
+
+/** The amounts in a press release about a deal, after its headline. */
+export function releaseQuotes(headline: string, lines: readonly string[]): string[] {
+  return [headline, ...dealQuotes("EX-99", lines.slice(0, RELEASE_LINES)).filter((q) => !headline.includes(q))].slice(0, QUOTES_A_FILING);
+}
+/** The rest of a release is about the company and its warnings. */
+const RELEASE_LINES = 40;
 
 /** Says a share split or consolidation, so that a price or count from before it is on the old footing. */
 export const SPLIT_WORDS = /\b(reverse (stock|share) split|forward (stock|share) split|share consolidation|(one|\d+)-for-(\w+)( \([^)]*\))? (reverse |forward )?(stock|share)? ?split|1:\d+ (reverse )?split)\b/i;

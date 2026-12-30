@@ -4,7 +4,7 @@ import { ORION_TOOLS, runTool } from "@/core/ai/tools";
 import { universeRepository } from "@/core/db/repositories/universe";
 import { plainDate } from "@/core/finance";
 import { parseSecInstance } from "@/core/marketdata";
-import { averageBasicCount, capitalFigures, coverCount, dealQuotes, reportQuotes, sharesBeyondCover, SPLIT_WORDS, tagWords, trailingYear } from "@/core/research/capital-check";
+import { averageBasicCount, capitalFigures, coverCount, dealQuotes, isDealNews, reportQuotes, sharesBeyondCover, SPLIT_WORDS, tagWords, trailingYear } from "@/core/research/capital-check";
 import { createTestDatabase, createUser } from "./test-database";
 
 // Made-up companies, figures and filings only.
@@ -172,6 +172,20 @@ describe("capital check quotes", () => {
     ]);
   });
 
+  it("gives what is paid when a deal's opening does not", () => {
+    const item = "Item 3.02. Unregistered Sales of Equity Securities.";
+    const opening = "On November 13, 2026, Made Up Inc. (the “Company”) entered into a definitive securities purchase agreement with Seller Midco, LLC, pursuant to which it will acquire all of the interests of Peak Example, LLC (the “Pending Acquisition”).";
+    const paid = "Consideration for the Pending Acquisition consists of approximately $2.15 billion in cash and approximately 15.56 million shares of the Company’s common stock, par value $0.01 per share, subject to customary adjustments.";
+    expect(dealQuotes("8-K", [item, `${opening} ${paid}`, "Item 9.01"]).some((q) => q.includes("$2.15 billion in cash and approximately 15.56 million shares"))).toBe(true);
+    const sale = "The Purchase Agreement provides for a purchase price of $74 million, subject to customary adjustments.";
+    expect(dealQuotes("8-K", ["Item 1.01 Entry into a Material Definitive Agreement.", opening, sale, "Item 9.01"])).toContain(sale);
+  });
+
+  it("tells a deal's headline from other news to investors", () => {
+    for (const deal of ["Made Up Inc. Announces Agreement to Sell Unit for $74 Million", "Made Up Inc. Announces Core Basin Acquisition", "Made Up Inc. Prices $300 Million Senior Notes Offering", "Made Up Inc. Completes Sale of Its Rail Business", "Made Up Inc. to Buy Example Corp for Cash"]) expect(isDealNews(deal), deal).toBe(true);
+    for (const talk of ["Made Up Inc. to Present at a Healthcare Conference", "Made Up Inc. Names New Finance Chief", "Made Up Inc. Reports Third Quarter Results", "Made Up Inc. Receives Approval for Its Drug"]) expect(isDealNews(talk), talk).toBe(false);
+  });
+
   it("knows a consolidation in its usual wordings", () => {
     for (const words of ["a 1-for-30 reverse stock split", "a one-for-ten (1:10) reverse stock split", "effected a share consolidation"]) expect(SPLIT_WORDS.test(words)).toBe(true);
     expect(SPLIT_WORDS.test("we split the costs one for one")).toBe(false);
@@ -189,9 +203,21 @@ describe("check_share_count_and_debt", () => {
     ["8-K", "2026-11-05", "2026-11-05", "results.htm", "2.02,9.01"],
     ["10-Q", "2026-11-04", "2026-09-30", "q3.htm", ""],
     ["10-K", "2026-03-01", "2025-12-31", "year.htm", ""],
+    ["8-K", "2026-12-15", "2026-12-15", "deal.htm", "7.01,9.01"],
+    ["8-K", "2026-12-08", "2026-12-08", "talk.htm", "7.01,9.01"],
+    ["8-K", "2026-11-20", "2026-11-20", "loan.htm", "1.01,9.01"],
   ];
   const list = { cik: "11", filings: { recent: { accessionNumber: filings.map((_, i) => `0000000011-26-00000${i}`), form: filings.map((f) => f[0]), filingDate: filings.map((f) => f[1]), reportDate: filings.map((f) => f[2]), primaryDocument: filings.map((f) => f[3]), items: filings.map((f) => f[4]), primaryDocDescription: filings.map(() => "") } } };
+  const attached = (name: string) => `<html><body><table><tr><td>2</td><td>Release</td><td><a href="/Archives/edgar/data/11/x/${name}">${name}</a></td><td>EX-99.1</td><td>1000</td></tr></table></body></html>`;
+  const release = (...lines: string[]) => `<html><body>${lines.map((l) => `<p>${l}</p>`).join("")}</body></html>`;
   const pages: Record<string, string> = {
+    "0000000011-26-000005-index.htm": attached("deal-release.htm"),
+    "deal-release.htm": release("Made Up Inc. Announces Agreement to Sell Its Rail Unit", "The buyer will pay $74 million in cash for the unit at closing, which is expected in January."),
+    "0000000011-26-000006-index.htm": attached("talk-release.htm"),
+    "talk-release.htm": release("Made Up Inc. to Present at a Conference", "The talk starts at noon and seats cost $20 to those who buy them."),
+    "0000000011-26-000007-index.htm": attached("loan-release.htm"),
+    "loan-release.htm": release("Made Up Inc. Closes New Credit Facility", "The company may borrow up to $90 million under the loan until 2030."),
+    "loan.htm": release("Item 1.01 Entry into a Material Definitive Agreement.", "On November 20, 2026, Made Up Inc. issued the press release attached to this report about its agreement with a bank.", "SIGNATURE"),
     "q3_htm.xml": instance(QUARTER),
     "year_htm.xml": instance(YEAR),
     "q3.htm": "<html><body><p>There is substantial doubt about our ability to continue as a going concern.</p></body></html>",
@@ -232,7 +258,10 @@ describe("check_share_count_and_debt", () => {
       lastTwelveMonths: { freeCashFlow: "-104000000" },
       quotesFromTheReport: [{ about: "may not last a year" }],
       splitWarning: expect.stringContaining("same side"),
-      filedSince: [{ form: "8-K", filedOn: "2026-12-21", quotes: [expect.stringContaining("1-for-30")] }, { filedOn: "2026-12-01", about: ["took on debt"], notRead: true }],
+      filedSince: [{ form: "8-K", filedOn: "2026-12-21", quotes: [expect.stringContaining("1-for-30")] }, { filedOn: "2026-12-15", about: ["told investors"], url: expect.stringContaining("deal-release.htm"), quotes: [expect.stringMatching(/Sell Its Rail Unit.*\$74 million/)] },
+        { filedOn: "2026-12-01", about: ["took on debt"], notRead: true },
+        { filedOn: "2026-11-20", about: ["signed a material agreement"], quotes: [expect.stringContaining("agreement with a bank"), expect.stringMatching(/New Credit Facility.*\$90 million/)] },
+      ],
       notFound: expect.arrayContaining(["leases", "preferred shares"]),
     });
     expect((sheet as { notFound: string[] }).notFound).not.toContain("staff options");
@@ -251,7 +280,7 @@ describe("check_share_count_and_debt", () => {
             cash: ["Cash and cash equivalents: 69179000"],
             freeCashFlowLastTwelveMonths: "-104000000",
             splitWarning: expect.any(String),
-            filedSince: ["2026-12-21 8-K: changed its charter or bylaws, as for a share split", "2026-12-01 8-K: took on debt"],
+            filedSince: ["2026-12-21 8-K: changed its charter or bylaws, as for a share split", "2026-12-01 8-K: took on debt", "2026-11-20 8-K: signed a material agreement"],
           },
         ],
       },

@@ -1,7 +1,9 @@
 import { addDays, type Decimal, type PlainDate } from "@/core/finance";
 import { fetchSecDocument, fetchSecFilings, fetchSecInstance, type SecFiling } from "@/core/marketdata";
 import { htmlText } from "@/core/sources/html-text";
-import { averageBasicCount, CAPITAL_GROUPS, capitalFigures, coverCount, dealQuotes, EVENT_ITEMS, laterFilings, reportQuotes, sharesBeyondCover, SPLIT_WORDS, trailingYear, type CapitalFigures, type CapitalGroup, type CapitalLine, type CoverCount, type Quote, type TrailingYear } from "./capital-check";
+import { averageBasicCount, CAPITAL_GROUPS, capitalFigures, coverCount, dealQuotes, EVENT_ITEMS, hasAmount, isDealNews, laterFilings, releaseQuotes, reportQuotes, sharesBeyondCover, SHOWN, SPLIT_WORDS, trailingYear, type CapitalFigures, type CapitalGroup, type CapitalLine, type CoverCount, type Quote, type TrailingYear } from "./capital-check";
+import { filingExhibits } from "./guidance";
+import { openingWords } from "./recent-filings";
 import { readEachUsCompany, type SecCompanies, type SecReading, type SecReadingOptions } from "./sec-reading";
 
 /** Reads one US company's newest reports and later filings from SEC for `capital-check` (D-171). Nothing is stored: SEC keeps it all. */
@@ -9,6 +11,8 @@ import { readEachUsCompany, type SecCompanies, type SecReading, type SecReadingO
 /** Far enough back for last year's annual report. */
 const PAST_DAYS = 480;
 const MOST_READ = 8;
+/** Notices to investors opened to see whether they announce a deal. */
+const SHOWN_READ = 5;
 /** A company that reports each quarter has a newer report than this. */
 const OLD_REPORT_DAYS = 140;
 
@@ -75,11 +79,22 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
   const text = brief ? null : await optional(() => fetchSecDocument(sec, report.url));
   const later = [];
   let reads = 0;
+  let shownReads = 0;
   for (const { filing, about } of laterFilings(filings, balanceDay, report.accessionNumber)) {
+    if (about.includes(SHOWN)) {
+      // Listed only when its press release is about a deal; a quick look over many companies has no time to find out.
+      const release = brief || shownReads++ >= SHOWN_READ ? null : await releaseOf(filing);
+      if (release && isDealNews(release.headline)) later.push({ form: filing.form, filedOn: filing.filingDate, about, url: release.url, quotes: releaseQuotes(release.headline, release.lines), read: true, split: SPLIT_WORDS.test(release.headline) });
+      continue;
+    }
     const wanted = !brief || about.includes(EVENT_ITEMS["5.03"]!) || about.includes(EVENT_ITEMS["3.03"]!);
     const lines = wanted && reads < MOST_READ && /\.html?$/i.test(filing.url) ? await linesOf(filing) : null;
     if (lines) reads++;
-    later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes: lines ? dealQuotes(filing.form, lines) : [], read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
+    const own = lines ? dealQuotes(filing.form, lines) : [];
+    // Some reports only point to the press release for the amounts.
+    const release = !brief && lines && /^8-K/.test(filing.form) && !own.some(hasAmount) ? await releaseOf(filing) : null;
+    const quotes = release && isDealNews(release.headline) ? [...own, ...releaseQuotes(release.headline, release.lines)] : own;
+    later.push({ form: filing.form, filedOn: filing.filingDate, about, url: filing.url, quotes, read: lines !== null, split: lines?.some((l) => SPLIT_WORDS.test(l)) ?? false });
   }
 
   const cover = coverCount(facts);
@@ -103,6 +118,16 @@ async function readSheet(security: string, cik: string, { sec, paced, optional }
       ...(text || brief ? [] : ["the report's own text, so nothing was quoted from it"]),
     ],
   };
+
+  async function releaseOf(filing: SecFiling): Promise<{ readonly url: string; readonly headline: string; readonly lines: readonly string[] } | null> {
+    const index = `${filing.url.slice(0, filing.url.lastIndexOf("/") + 1)}${filing.accessionNumber}-index.htm`;
+    const page = await optional(() => fetchSecDocument(sec, index));
+    const url = page === null ? undefined : filingExhibits(page, index).find((e) => /\.html?$/i.test(e.url))?.url;
+    const html = url ? await optional(() => fetchSecDocument(sec, url)) : null;
+    if (!url || html === null) return null;
+    const { lines } = htmlText(html, url);
+    return { url, headline: openingWords(lines), lines };
+  }
 
   async function linesOf(filing: SecFiling): Promise<readonly string[] | null> {
     const html = await optional(() => fetchSecDocument(sec, filing.url));
