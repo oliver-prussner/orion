@@ -171,6 +171,20 @@ describe("sync-prices job", () => {
     expect(await tight.run.runOnce()).toMatchObject({ status: "succeeded" });
     expect(calls).toHaveLength(2);
     expect(calls.join()).not.toMatch(/FAR|NEAR/);
+
+    // A company on hold has a call of its own each day, ahead of the rest, once every two weeks (D-175).
+    await add("HELD", "8", { verdict: "on_hold" });
+    calls = [];
+    const full = runner(8);
+    await full.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-16" } });
+    expect(await full.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls[0]).toBe("/api/eod/HELD.AU");
+    expect(calls.filter((c) => c.includes("HELD"))).toHaveLength(1);
+    calls = [];
+    const next = runner(8);
+    await next.jobs.enqueue({ type: SYNC_PRICES_JOB, payload: { day: "2026-12-17" } });
+    expect(await next.run.runOnce()).toMatchObject({ status: "succeeded" });
+    expect(calls[0]).not.toBe("/api/eod/HELD.AU");
   });
 
   it("reads passed-over companies abroad in turn, and stores a price only when it agrees with the one looked up (D-167)", async () => {

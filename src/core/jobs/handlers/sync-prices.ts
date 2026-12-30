@@ -27,6 +27,8 @@ const EODHD_SUFFIX: Record<string, string> = { ASX: "AU", NASDAQ: "US", NYSE: "U
  */
 export const ABROAD_LOOK_CALLS = 2;
 const ABROAD_LOOK_EVERY_DAYS = 14;
+/** One call a day is kept for ASX companies on hold (D-175), each at most every two weeks: most are too small for iShares' lists. Not on a short day. */
+const ASX_ON_HOLD_CALLS = 1;
 /**
  * US companies on hold are read with the US source's spare calls, each about twice a week (D-170). Those set aside are not: the
  * free plan serves 500 different shares a month.
@@ -72,7 +74,7 @@ type Outcome =
  * Hitting the provider's limit ends the run early without failing it.
  * Shares on other exchanges are stored only once the first close agrees with a
  * price someone looked up, since a code or a unit can differ there (D-167).
- * Calls left over read ASX companies Claude passed over (D-161).
+ * One call a day reads an ASX company on hold (D-175); calls left over read those Claude passed over (D-161).
  * The US source's spare calls read US companies on hold (D-170).
  * With a second source for US shares (D-151), those use its calls instead, and
  * fall back to the first source when it refuses the key or its limit is reached.
@@ -123,18 +125,20 @@ export function syncPricesHandler(deps: {
         usLooksError = "US companies on hold could not be listed for their prices; see the log.";
       }
     }
-    const [spare, abroad, onHoldUs] = await Promise.all([
+    const [spare, onHoldAsx, abroad, onHoldUs] = await Promise.all([
       deps.prices.lookTargets(deps.providerId, day, budget),
+      deps.prices.lookTargets(deps.providerId, day, budget >= 8 ? ASX_ON_HOLD_CALLS : 0, { exchanges: ["ASX"], everyDays: ABROAD_LOOK_EVERY_DAYS, onHoldOnly: true }),
       deps.prices.lookTargets(deps.providerId, day, Math.min(ABROAD_LOOK_CALLS, Math.floor(budget / 4)), { exchanges: PRICED_ABROAD, everyDays: ABROAD_LOOK_EVERY_DAYS }),
       us ? deps.prices.lookTargets(deps.providerId, day, US_PRICE_CALLS_PER_RUN, { exchanges: ["NASDAQ", "NYSE"], everyDays: US_LOOK_EVERY_DAYS, onHoldOnly: true }) : [],
     ]);
     const dueIds = new Set(targets.map((t) => t.securityId));
     const wanted = (t: PriceSyncTarget) => !dueIds.has(t.securityId) && (t.latestDate === null || isBefore(t.latestDate, newest(t.exchangeCode)));
-    const looksAbroad = abroad.filter(wanted);
+    const looksFirst = [...onHoldAsx, ...abroad].filter(wanted);
     const looksUs = onHoldUs.filter(wanted);
     const onlyViaUs = new Set(looksUs.map((t) => t.securityId));
-    const looks = [...looksAbroad, ...looksUs, ...spare.filter(wanted)];
-    const order = [...looksAbroad, ...due, ...looks.slice(looksAbroad.length)];
+    const firstIds = new Set(looksFirst.map((t) => t.securityId));
+    const looks = [...looksFirst, ...looksUs, ...spare.filter((t) => wanted(t) && !firstIds.has(t.securityId))];
+    const order = [...looksFirst, ...due, ...looks.slice(looksFirst.length)];
     const known = await deps.prices.lookedUpPrices(order.filter((t) => t.latestDate === null && !isFollowedExchange(t.exchangeCode)).map((t) => t.securityId));
     const unchecked: string[] = [];
     const asked = new Set<string>();
