@@ -4,7 +4,7 @@ import type { SecurityMasterRepository } from "@/core/db/repositories/securities
 import type { UniverseRepository } from "@/core/db/repositories/universe";
 import { addDays, plainDate, type PlainDate } from "@/core/finance";
 import { ProviderError, SEC_PROVIDER_ID, type Form4Summary, type SecFiling, type SecIndexEntry } from "@/core/marketdata";
-import { byStrength, INSIDER_SCAN, insiderCluster, isInsiderPurchase, lateReportNotice, withLateReport, type InsiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
+import { buyingTotals, byStrength, INSIDER_SCAN, insiderCluster, isInsiderPurchase, lateReportNotice, withLateReport, type InsiderBuyingRow, type InsiderCluster, type InsiderPurchaseFiling } from "@/core/research/insider-scan";
 import { insiderBuyingSignal } from "@/core/research/signals";
 import { ensureUniverseSecurity, universeListing } from "@/core/research/universe-listing";
 import { PermanentJobError, type JobHandler } from "../runner";
@@ -114,6 +114,7 @@ export function scanInsiderBuyingHandler(deps: {
 
     // Step 2: those companies' purchases over the last 30 days.
     const clusters: { cik: string; cluster: InsiderCluster; filings: SecFiling[]; summaries: Map<string, Form4Summary>; purchases: InsiderPurchaseFiling[]; late: SecFiling | null }[] = [];
+    const buyingNow: InsiderBuyingRow[] = [];
     const since = addDays(filed, -INSIDER_SCAN.days);
     for (const cik of candidates.slice(0, SCAN_COMPANY_LIMIT)) {
       try {
@@ -123,6 +124,8 @@ export function scanInsiderBuyingHandler(deps: {
         failed += r.failed;
         const purchases = r.read.map(({ item, value }) => ({ accessionNumber: item.accessionNumber, filedOn: item.filingDate, form4: value }));
         const cluster = insiderCluster(purchases, filed);
+        const totals = buyingTotals(purchases, filed);
+        if (totals.total.gte(INSIDER_SCAN.listedFromUsd)) buyingNow.push({ cik, buyers: totals.buyers, totalUsd: totals.total.toFixed(0), onePrice: totals.onePrice, lateReport: lateReportNotice(recent, filed) !== null });
         if (cluster) clusters.push({ cik, cluster, filings: r.read.map((x) => x.item), summaries: new Map(r.read.map((x) => [x.item.accessionNumber, x.value])), purchases, late: lateReportNotice(recent, filed) });
       } catch (error) {
         if (!(error instanceof ProviderError) || error.kind === "rate_limited") throw error;
@@ -155,6 +158,6 @@ export function scanInsiderBuyingHandler(deps: {
       }
       if (isNew) signals += 1;
     }
-    return { status: "read", filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened };
+    return { status: "read", filed, ...(filed === yesterday ? {} : { noIndexFor: yesterday }), form4s: form4s.length, read: toRead.length, failed, companiesBuying: candidates.length, companiesChecked: Math.min(candidates.length, SCAN_COMPANY_LIMIT), clusters: clusters.length, lateFilers: clusters.filter((c) => c.late !== null).length, signals, opened, buying: buyingNow };
   };
 }

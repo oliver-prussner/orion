@@ -22,7 +22,7 @@ interface Rule {
   readonly unlisted?: boolean;
   /** Words count only in the notice or its press release, not in contracts attached to it. */
   readonly noticeOnly?: boolean;
-  /** Leaves out investment funds, which SEC gives no line of business. */
+  /** Leaves out investment funds, which SEC gives no line of business, and shells listed to buy one (6770). */
   readonly notFunds?: boolean;
 }
 
@@ -33,7 +33,7 @@ export const FILED_SITUATIONS = {
     searches: [{ words: '"plan to separate"', forms: ["8-K"] }, { words: '"intention to separate"', forms: ["8-K"] }, { words: '"tax-free spin-off"', forms: ["8-K"] }, { words: '"intends to spin off"', forms: ["8-K"] }],
     noticeOnly: true,
   },
-  activist_stake: { what: "A holder of 5% or more who may want a say, first notice (Schedule 13D)", searches: [{ forms: ["SCHEDULE 13D"] }], firstOnly: true },
+  activist_stake: { what: "A holder of 5% or more who may want a say, first notice (Schedule 13D)", searches: [{ forms: ["SCHEDULE 13D"] }], firstOnly: true, notFunds: true },
   bankruptcy: { what: "Bankruptcy filings and court-approved plans (8-K item 1.03)", searches: [{ words: '"Item 1.03"', forms: ["8-K"] }], items: ["1.03"], unlisted: true },
   left_bankruptcy: {
     what: "Companies that say they left Chapter 11",
@@ -50,7 +50,7 @@ export const FILED_SITUATIONS = {
     notItems: ["5.01"],
   },
   unit_closed: { what: "A plan to close or shrink part of the business (8-K item 2.05)", searches: [{ words: '"Item 2.05"', forms: ["8-K"] }], items: ["2.05"] },
-  rights_issue: { what: "Shares offered to existing holders", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }, { words: '"rights offering" "subscription rights"', forms: ["424B1", "424B2", "424B3", "424B4", "424B5"] }], noticeOnly: true },
+  rights_issue: { what: "Shares offered to existing holders", searches: [{ words: '"rights offering" "subscription price"', forms: ["8-K"] }, { words: '"rights offering" "basic subscription"', forms: ["424B1", "424B2", "424B3", "424B4", "424B5"] }], noticeOnly: true, notFunds: true },
   buyback_offer: { what: "A company offering to buy its own shares at a set price (Schedule TO)", searches: [{ forms: ["SC TO-I"] }], firstOnly: true, notFunds: true },
 } as const satisfies Record<string, Rule>;
 
@@ -106,7 +106,7 @@ export async function filedSituations(kind: FiledSituation, from: string, to: st
         if (rule.firstOnly && form.endsWith("/A")) continue;
         if (rule.items && !rule.items.some((i) => items.includes(i))) continue;
         if (rule.notItems?.some((i) => items.includes(i))) continue;
-        if (rule.notFunds && s.sics?.length === 0) continue;
+        if (rule.notFunds && s.sics && s.sics.every((sic) => sic === "6770" || sic === "0000")) continue;
         if (rule.noticeOnly && /^EX-(?!99)/.test(s.file_type ?? "")) continue;
         // The company comes first, then whoever filed about it.
         const [about, ...others] = s.display_names.map(party);

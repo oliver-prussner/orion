@@ -84,7 +84,7 @@ beforeAll(async () => {
 describe("scan-insider-buying", () => {
   it("opens an idea for a company nobody follows when three insiders bought, with the filings as evidence", async () => {
     const read: string[] = [];
-    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ status: "read", filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, lateFilers: 0, signals: 1, opened: 1 });
+    expect(await handler({ read })(ctx("2026-12-23"))).toEqual({ status: "read", filed: "2026-12-22", form4s: 2, read: 2, failed: 1, companiesBuying: 2, companiesChecked: 2, clusters: 1, lateFilers: 0, signals: 1, opened: 1, buying: [{ cik: "11", buyers: 3, totalUsd: "285000", onePrice: false, lateReport: false }] });
     expect(read.sort()).toEqual(["a1", "b1"]);
     const security = (await securityMasterRepository(db).findActive("NASDAQ", ["CLST"])).get("CLST")!;
     const [signal] = await ideasRepository(db, ALICE).signals(security.id);

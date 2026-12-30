@@ -279,11 +279,11 @@ async function main(): Promise<void> {
     case "situations": {
       // The rules the connector tool uses, on the last 45 days. Everything printed is public at SEC.
       const { FILED_SITUATION_KINDS, filedSituations } = await import("../../src/core/sources/special-situations.ts");
-      for (const kind of FILED_SITUATION_KINDS) {
+      for (const [kind, days] of [...FILED_SITUATION_KINDS.map((k) => [k, 45] as const), ["left_bankruptcy", 240] as const]) {
         const started = Date.now();
         try {
-          const { companies, cutShort } = await filedSituations(kind, isoDate(new Date(today.getTime() - 45 * 86_400_000)), to, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
-          log({ provider: "sec-search", kind, ms: Date.now() - started, companies: companies.length, cutShort, listed: companies.filter((c) => c.tickers.length > 0).length, first: companies.slice(0, 12).map((c) => [c.name, c.tickers.join(","), c.filed, c.form, c.items.join(","), c.by.join("; ").slice(0, 40), c.filings].join(" | ")) });
+          const { companies, cutShort } = await filedSituations(kind, isoDate(new Date(today.getTime() - days * 86_400_000)), to, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
+          log({ provider: "sec-search", kind, days, ms: Date.now() - started, companies: companies.length, cutShort, listed: companies.filter((c) => c.tickers.length > 0).length, first: companies.slice(0, 12).map((c) => [c.name, c.tickers.join(","), c.filed, c.form, c.items.join(","), c.by.join("; ").slice(0, 40), c.filings].join(" | ")) });
           results.push(true);
         } catch (error) {
           log({ provider: "sec-search", kind, ms: Date.now() - started, error: String(error) });

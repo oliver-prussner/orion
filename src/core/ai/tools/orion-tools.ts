@@ -13,6 +13,7 @@ import { loadDailyDigest } from "@/core/automations/digest-load";
 import { loadJobHealth } from "@/core/jobs/health-load";
 import { BIG_NEWS } from "@/core/jobs/handlers/convert-inbox-emails";
 import { SYNC_ASX_ANNOUNCEMENTS_JOB } from "@/core/jobs/handlers/sync-asx-announcements";
+import { SCAN_INSIDER_BUYING_JOB } from "@/core/jobs/handlers/scan-insider-buying";
 import { SYNC_STATEMENTS_JOB } from "@/core/jobs/handlers/sync-statements";
 import { DAILY_JOBS } from "@/core/jobs/registry";
 import { loadWeeklyBriefing } from "@/core/briefing/load";
@@ -71,6 +72,7 @@ import { cheapList, cheapListRequests, HEADLINE_METRICS, headlinePeriods, mayBeC
 import { latestCompleteYear, universeStoredPeriods } from "@/core/research/universe";
 import { cameDown, FIRST_LOOK_VERDICTS, gapToPrice, isPassedOver, listingKey, newestLooks, type FirstLook } from "@/core/research/first-looks";
 import { laterCloses } from "@/core/research/first-looks-load";
+import { InsiderBuyingRowSchema, type InsiderBuyingRow } from "@/core/research/insider-scan";
 import { lookAgainDue } from "@/core/research/look-again-date";
 import { loadNewCompanies } from "@/core/research/new-companies-load";
 import { loadStaleResearch } from "@/core/research/staleness-load";
@@ -83,6 +85,7 @@ import { findInReport, MAX_PAGES_PER_READ, readReportPages, ReportReadError } fr
 import { FINANCIAL_FILINGS_PROVIDER_ID } from "@/core/sources/financial-filings";
 import { reportUrlProblem } from "@/core/sources/polite-fetch";
 import { MAX_FILINGS_FOUND, searchFilings } from "@/core/sources/filing-search";
+import { FILED_SITUATION_KINDS, FILED_SITUATIONS, filedSituations } from "@/core/sources/special-situations";
 import { MAX_FIND_TERMS, readWebPage } from "@/core/sources/web-page";
 import { defineTool, ToolInputError, type OrionTool, type ToolContext } from "./types";
 
@@ -2286,6 +2289,88 @@ const readReport = defineTool({
   },
 });
 
+const MAX_SITUATION_DAYS = 240;
+
+/** What the daily insider scan found since `from`, each company at its newest reading. */
+async function insiderBuyingSince(ctx: ToolContext, from: PlainDate) {
+  const Result = z.object({ filed: z.iso.date(), buying: z.array(InsiderBuyingRowSchema) });
+  const rows = new Map<string, { filed: string; row: InsiderBuyingRow }>();
+  let days = 0;
+  for (const result of await jobsRepository(ctx.db).resultsSince(SCAN_INSIDER_BUYING_JOB, new Date(`${from}T00:00:00Z`))) {
+    const parsed = Result.safeParse(result);
+    if (!parsed.success) continue;
+    days++;
+    for (const row of parsed.data.buying) if (!rows.has(row.cik)) rows.set(row.cik, { filed: parsed.data.filed, row });
+  }
+  return { days, rows };
+}
+
+const listSpecialSituations = defineTool({
+  name: "list_special_situations",
+  title: "US companies something unusual just happened to",
+  description:
+    `A reading list for screens, from US filings, one kind a call, newest first, leaving out companies Claude looked at in the last 180 days. Kinds: ${FILED_SITUATION_KINDS.map((k) => `${k} (${FILED_SITUATIONS[k].what})`).join("; ")}; insider_buying (directors and officers who bought at least US$50,000 together within 30 days, from Orion's own daily scan, most buyers first; onePrice means all bought at one price, which usually is a share offering, not buying on the market). \`security\` is null for a company not on NASDAQ or NYSE, or not split off yet. \`close\` is from SEC and two to six weeks old: find today's price yourself. The kinds are found by form, item number and words, so open the filing with read_web_page before relying on it, and expect some misses. US-registered companies only: for ASX demergers and share issues, and for index removals anywhere, search the web. Being on a list is no reason to buy. Save what you value with save_first_looks.`,
+  input: z.object({
+    kind: z.enum([...FILED_SITUATION_KINDS, "insider_buying"]),
+    days: z.number().int().min(1).max(MAX_SITUATION_DAYS).default(45).describe("How far back; the longer, the slower."),
+    includeLookedAt: z.boolean().default(false),
+    offset: z.number().int().min(0).max(5000).default(0),
+    limit: z.number().int().min(1).max(100).default(50),
+  }),
+  readOnly: true,
+  async run(ctx, { kind, days, includeLookedAt, offset, limit }) {
+    const day = today(ctx);
+    const from = addDays(day, -days);
+    const universe = universeRepository(ctx.db);
+    const [companies, looks] = await Promise.all([universe.companies().then((all) => new Map(all.map((c) => [String(Number(c.cik)), c]))), firstLooksRepository(ctx.db, ctx.userId).all().then(newestLooks)]);
+    const listing = (cik: string) => {
+      const company = companies.get(cik);
+      const l = company && universeListing(company);
+      return l ? { security: `${l.exchangeCode}:${l.ticker}`, ticker: l.ticker } : null;
+    };
+    let found: { cik: string; name: string; [key: string]: unknown }[];
+    let note: string | undefined;
+    if (kind === "insider_buying") {
+      const { days: read, rows } = await insiderBuyingSince(ctx, from);
+      if (read === 0) note = "Orion's daily scan has not kept a list yet. It runs in the Sydney afternoon after each US trading day.";
+      else note = `From ${read} daily scan${read === 1 ? "" : "s"}, which only started keeping this list on 30 December 2026.`;
+      found = [...rows]
+        .toSorted(([, a], [, b]) => b.row.buyers - a.row.buyers || toDecimal(b.row.totalUsd).comparedTo(a.row.totalUsd))
+        .map(([cik, { filed, row }]) => ({ cik, name: companies.get(cik)?.name ?? `SEC number ${cik}`, asOf: filed, buyers: row.buyers, boughtUsd: row.totalUsd, onePrice: row.onePrice, ...(row.lateReport ? { reportedLateThisYear: true } : {}) }));
+    } else {
+      try {
+        const r = await filedSituations(kind, from, day, process.env.SEC_USER_AGENT ? { secUserAgent: process.env.SEC_USER_AGENT } : {});
+        if (r.cutShort) note = "SEC has more than Orion read for this period. Ask for fewer days to see the rest.";
+        found = r.companies.map((c) => ({ cik: c.cik, name: c.name, tickers: c.tickers, filed: c.filed, form: c.form, ...(c.items.length > 0 ? { items: c.items } : {}), ...(c.by.length > 0 ? { by: c.by } : {}), ...(c.filings > 1 ? { filingsInPeriod: c.filings } : {}), url: c.url }));
+      } catch (error) {
+        if (error instanceof ReportReadError) throw new ToolInputError(error.message);
+        throw error;
+      }
+    }
+    const closes = await laterCloses(ctx.db, [...looks.values()]);
+    const seen = (security: string | undefined) => {
+      const look = security ? looks.get(security) : undefined;
+      return look !== undefined && (look.verdict === "full_case" || isPassedOver(look, day, closes.get(security!)));
+    };
+    const fresh = found.filter((c) => includeLookedAt || !seen(listing(c.cik)?.security));
+    const shown = fresh.slice(offset, offset + limit);
+    const prices = await universe.closesOf(shown.flatMap((c) => listing(c.cik)?.ticker ?? []));
+    return {
+      from,
+      to: day,
+      found: fresh.length,
+      leftOutAlreadyLookedAt: found.length - fresh.length,
+      ...(note ? { note } : {}),
+      companies: shown.map(({ cik, name, ...rest }) => {
+        const l = listing(cik);
+        const price = l && prices.get(l.ticker);
+        const look = l && looks.get(l.security);
+        return { security: l?.security ?? null, name, ...rest, ...(price ? { close: price.close.toString(), closeOn: price.on } : {}), ...(look ? { lookedOn: look.lookedOn, verdict: look.verdict } : {}) };
+      }),
+    };
+  },
+});
+
 /** Kinds of draft Claude can take back; the row stays, marked as set aside. A report or case against is replaced by saving a newer one. */
 const WITHDRAWABLE = {
   valuation: (ctx: ToolContext) => valuationDraftsRepository(ctx.db, ctx.userId),
@@ -2361,6 +2446,7 @@ export const ORION_TOOLS: readonly OrionTool[] = [
   saveFirstLooks,
   listFirstLooks,
   listCheapCompanies,
+  listSpecialSituations,
   saveSectors,
   withdrawDraft,
 ] as unknown as readonly OrionTool[];
