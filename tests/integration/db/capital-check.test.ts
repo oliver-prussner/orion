@@ -99,6 +99,7 @@ describe("capital check figures (D-171)", () => {
           ["mkup:SecuredDebtNet", "902128000", "USD", "2026-09-30"],
           ["mkup:SeniorNotesNet", "445323000", "USD", "2026-09-30"],
           ["mkup:TermLoansReceivableNet", "77000000", "USD", "2026-09-30"],
+          ["mkup:LongTermDebtMaturityAfterYearFour", "325000000", "USD", "2026-09-30"],
           ["mkup:SeniorNotesIssuanceCostsNet", "4000000", "USD", "2026-09-30"],
           ["us-gaap:LossContingencyAccrualAtCarryingValue", "57900000", "USD", "2026-09-30"],
           ["us-gaap:LineOfCreditFacilityInterestRateAtPeriodEnd", "0.0544", "pure", "2026-09-30"],

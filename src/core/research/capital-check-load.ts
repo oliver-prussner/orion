@@ -55,7 +55,7 @@ const GROUP_WORDS: Readonly<Record<CapitalGroup, string>> = {
   loanTerms: "loan amounts and rates",
   leases: "leases",
   soldReceivables: "bills sold to a bank",
-  otherClaims: "outside owners, preferred or royalty claims",
+  otherClaims: "outside owners, preferred, royalty, lawsuit or purchase claims",
 };
 
 export async function loadCapitalSheets(companies: SecCompanies, securities: readonly string[], today: PlainDate, options: CapitalOptions): Promise<CapitalResult[]> {
