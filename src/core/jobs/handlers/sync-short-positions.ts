@@ -1,7 +1,8 @@
 import type { ProviderEvent, SharedEventsRepository } from "@/core/db/repositories/events";
 import type { FinancialStatementsRepository } from "@/core/db/repositories/financial-statements";
-import { dateInTimeZone, shortInterestChange, toDecimal, type PlainDate } from "@/core/finance";
+import { dateInTimeZone, shortInterestChange, toDecimal, type Decimal, type PlainDate } from "@/core/finance";
 import { ASIC_SHORTS_CREDIT, ASIC_SHORTS_PROVIDER_ID, ProviderError, type ProviderResult, type ShortPositionReport } from "@/core/marketdata";
+import { monthAgoDay, shareMoves } from "@/core/marketdata/asx-share-counts";
 import type { JobHandler } from "../runner";
 
 export const SYNC_SHORT_POSITIONS_JOB = "sync-short-positions";
@@ -57,6 +58,41 @@ export function shortPositionEvents(
   return out;
 }
 
+const millionShares = (v: Decimal) => `${v.dividedBy(1_000_000).toFixed(1)} million`;
+
+/**
+ * Listed share counts that moved (D-182), from the same file: a share issue, a
+ * large buy-back or a split shows here within days, also while no source of
+ * ASX announcements can be read.
+ */
+export function shareMoveEvents(
+  report: ShortPositionReport,
+  older: ShortPositionReport,
+  targets: readonly { securityId: string; ticker: string }[],
+  told: ReadonlyMap<string, { shares: Decimal; on: PlainDate }>,
+): ProviderEvent[] {
+  const byTicker = new Map(targets.map((t) => [t.ticker.toUpperCase(), t.securityId]));
+  return shareMoves([...byTicker.keys()], report, older, told).map((m) => {
+    const up = m.change.greaterThan(0);
+    const what = m.split ? `a share ${up ? "split" : "consolidation"} by the look of it` : up ? "new shares were issued" : "shares were cancelled, as after a buy-back";
+    return {
+      externalId: `shares:${m.ticker}:${m.shares.toString()}`,
+      kind: "public_record",
+      category: "capital",
+      occurredOn: report.tradeDate,
+      publishedAt: null,
+      title: `Shares on the ASX ${up ? "up" : "down"} ${m.change.abs().times(100).toFixed(1)}% to ${millionShares(m.shares)} since ${shortDay(m.beforeOn)}: ${what}`,
+      materiality: m.large ? "material" : "notable",
+      url: report.url,
+      details: { record: "share_count", code: m.ticker, shares: m.shares.toString(), sharesBefore: m.before.toString(), beforeOn: m.beforeOn, split: m.split, credit: ASIC_SHORTS_CREDIT },
+      securityIds: [byTicker.get(m.ticker)!],
+    };
+  });
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat("en-AU", { day: "numeric", month: "long", timeZone: "UTC" });
+const shortDay = (day: PlainDate) => SHORT_DAY.format(new Date(`${day}T00:00:00Z`));
+
 /**
  * Daily job (issue #199): reads ASIC's newest short position report (one free
  * file, about three business days late) and records changes for ASX
@@ -95,7 +131,26 @@ export function syncShortPositionsHandler(deps: {
       }
       const items = shortPositionEvents(result.data, targets, previous);
       const added = await deps.events.record(ASIC_SHORTS_PROVIDER_ID, items);
-      return { status: "stored", tradeDate: result.data.tradeDate, securities: targets.length, reported: items.length, added };
+      return { status: "stored", tradeDate: result.data.tradeDate, securities: targets.length, reported: items.length, added, shareCounts: await recordShareMoves(result.data, today) };
     });
+
+    async function recordShareMoves(report: ShortPositionReport, today: PlainDate) {
+      let older: ProviderResult<ShortPositionReport> | null;
+      try {
+        older = await deps.fetchLatest(monthAgoDay(today));
+      } catch (error) {
+        if (!(error instanceof ProviderError)) throw error;
+        return { status: "failed", reason: error.kind };
+      }
+      if (!older) return { status: "no-report" };
+      const told = new Map<string, { shares: Decimal; on: PlainDate }>();
+      const last = await deps.events.latestBySecurity(ASIC_SHORTS_PROVIDER_ID, "public_record", targets.map((t) => t.securityId));
+      for (const t of targets) {
+        const row = last.get(t.securityId);
+        if (typeof row?.details.shares === "string") told.set(t.ticker.toUpperCase(), { shares: toDecimal(row.details.shares), on: row.occurredOn });
+      }
+      const moves = shareMoveEvents(report, older.data, targets, told);
+      return { status: "stored", moved: moves.length, added: await deps.events.record(ASIC_SHORTS_PROVIDER_ID, moves) };
+    }
   };
 }

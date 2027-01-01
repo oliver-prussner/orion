@@ -299,6 +299,16 @@ async function main(): Promise<void> {
       const { InMemoryRawResponseStore } = await import("../../src/core/marketdata/index.ts");
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const r = await loadAsxShareChanges({ store: new InMemoryRawResponseStore() }, plainDate(isoDate(today)));
+      // How many companies the daily job would tell of (D-182), if it followed them all.
+      const { monthAgoDay, shareMoves } = await import("../../src/core/marketdata/asx-share-counts.ts");
+      const { latestAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
+      const store = new InMemoryRawResponseStore();
+      const day = plainDate(isoDate(today));
+      const [newest, older] = [await latestAsicShortPositions({ store }, day, 12), await latestAsicShortPositions({ store }, monthAgoDay(day), 12)];
+      if (newest && older) {
+        const moves = shareMoves(newest.data.positions.map((p) => p.code), newest.data, older.data, new Map());
+        log({ provider: "asic", from: older.data.tradeDate, to: newest.data.tradeDate, moved: moves.length, up: moves.filter((m) => m.change.greaterThan(0)).length, large: moves.filter((m) => m.large).length, splits: moves.filter((m) => m.split).length });
+      }
       // A day whose layout Orion cannot read is passed over in silence by the tool, so count how common that is.
       const { fetchAsicShortPositions } = await import("../../src/core/marketdata/index.ts");
       const unread: Record<string, string> = {};
@@ -390,7 +400,7 @@ async function main(): Promise<void> {
       const { plainDate } = await import("../../src/core/finance/index.ts");
       const userAgent = process.env.SEC_USER_AGENT ?? "";
       const listed = JSON.parse((await get("https://www.sec.gov/files/company_tickers.json", { "User-Agent": userAgent })).text) as Record<string, { cik_str: number; ticker: string }>;
-      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "NFLX", "SHOP", "SAP", "TSM", "NVO", "BABA", "SPOT", "GE", "TSLA", "HLT"];
+      const tickers = ["KO", "GOOGL", "MSFT", "F", "GM", "CVNA", "SNAP", "PLUG", "MARA", "NKE", "DIS", "T", "JPM", "BRK-B", "UPS", "COST", "SAP", "TSM", "NVO", "BABA", "SPOT", "GE", "TSLA", "HLT", "WFC", "USB", "O", "SPG", "PLD", "PG"];
       const companies = tickers.map((ticker) => ({ cik: String(Object.values(listed).find((c) => c.ticker === ticker)?.cik_str), ticker, exchange: "NYSE" }));
       const started = Date.now();
       const sheets = await loadFactSheets(companies, companies.map((c) => `NYSE:${c.ticker.replace("-", ".")}`), plainDate(isoDate(today)), { secUserAgent: userAgent });

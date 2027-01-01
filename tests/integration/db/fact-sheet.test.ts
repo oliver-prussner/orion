@@ -113,6 +113,19 @@ describe("twelve months from company facts (D-178)", () => {
     expect(facts.lines.has("current_debt") ? facts.lines.get("current_debt")!.value.dividedBy(M).toString() : facts.shortLoans!.dividedBy(M).toString()).toBe("9");
   });
 
+  it("reads a bank's sales, and a property trust's purchases, by their own lines (made up)", () => {
+    const over = (tag: string, year: number, before: number, now: number): typeof rows => ({ year: [[tag, year, YEAR, "2025-01-01"]], before: [[tag, before, "2025-09-30", "2025-01-01"]], now: [[tag, now, DAY, "2026-01-01"]] });
+    const join = (...parts: (typeof rows)[]) => ({ year: parts.flatMap((p) => p.year), before: parts.flatMap((p) => p.before), now: parts.flatMap((p) => p.now) });
+    const only = (...now: Row[]) => ({ year: [], before: [], now });
+    const bank = parseSecTrailing(companyFacts({ gaap: join(rows, over("InterestIncomeExpenseNet", 100, 70, 80), over("NoninterestIncome", 30, 20, 24), only(["Deposits", 400, DAY], ["PreferredStockValue", 6, DAY], ["MinorityInterest", 2, DAY])) }))!;
+    // 110 kept of the interest and 34 of fees; the tag for sales says 440.
+    expect([bank.deposits, bank.lines.get("revenue")!.value, bank.years[0]!.lines.get("revenue")!.value, bank.otherClaims].map((v) => v!.dividedBy(M).toString())).toEqual(["400", "144", "130", "8"]);
+    expect(bank.years[1]!.lines.has("revenue")).toBe(false);
+    const trust = parseSecTrailing(companyFacts({ gaap: join(rows, over("PaymentsToAcquireCommercialRealEstate", 90, 60, 75), only(["RealEstateInvestmentPropertyNet", 450, DAY])) }))!;
+    expect([trust.deposits, trust.propertyTrust!.bought!.dividedBy(M).toString()]).toEqual([null, "105"]);
+    expect(facts.propertyTrust).toBeNull();
+  });
+
   it("uses the year itself after an annual report, and gives no twelve months without one", () => {
     const year = parseSecTrailing(companyFacts({ gaap: { ...rows, now: [], before: [] } }))!;
     expect([year.from, year.lines.get("revenue")!.value.dividedBy(M).toString(), year.restated]).toEqual(["2025-01-01", "400", false]);
@@ -129,6 +142,8 @@ describe("twelve months from company facts (D-178)", () => {
     const abroad = parseSecTrailing(body({ LongtermBorrowings: eur({ ...on, val: 40 * M }) }))!;
     expect([abroad.currency, abroad.international, abroad.from, ...["revenue", "operating_income", "long_term_debt"].map((c) => abroad.lines.get(c)!.value.dividedBy(M).toString()), abroad.operatingLeases!.dividedBy(M).toString(), abroad.years.length]).toEqual(["EUR", true, "2025-01-01", "500", "50", "40", "12", 1]);
     expect(parseSecTrailing(body({}))!.lines.has("long_term_debt")).toBe(false);
+    const spelled = parseSecTrailing(body({ FinanceCosts: eur({ ...over, val: 26 * M }), CashAndCashEquivalents: eur({ ...on, val: 30 * M }), CurrentInvestments: eur({ ...on, val: 42 * M }), AdjustmentsForDepreciationExpense: eur({ ...over, val: 8 * M }), AdjustmentsForAmortisationExpense: eur({ ...over, val: 2 * M }) }))!;
+    expect([spelled.interestIs, ...["short_term_investments", "depreciation_amortization"].map((c) => spelled.lines.get(c)!.value.dividedBy(M).toString())]).toEqual(["allFinanceCosts", "42", "10"]);
   });
 });
 

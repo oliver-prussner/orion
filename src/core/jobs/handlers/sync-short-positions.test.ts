@@ -3,7 +3,7 @@ import type { ProviderEvent } from "@/core/db/repositories/events";
 import { plainDate, toDecimal } from "@/core/finance";
 import { ProviderError, type ShortPositionReport } from "@/core/marketdata";
 import type { JobContext } from "../runner";
-import { shortPositionEvents, syncShortPositionsHandler } from "./sync-short-positions";
+import { shareMoveEvents, shortPositionEvents, syncShortPositionsHandler } from "./sync-short-positions";
 
 // Made-up report.
 const report: ShortPositionReport = {
@@ -29,6 +29,19 @@ describe("shortPositionEvents", () => {
     expect(events[0]).toMatchObject({ kind: "short_position", category: "ownership", materiality: "material", title: "Short position 10.00% of shares", securityIds: ["id-AAA"] });
     expect(events[1]).toMatchObject({ materiality: "notable", title: "Short position up to 3.10% of shares (from 1.90%)" });
     expect(events[1]!.details).toMatchObject({ percent: "3.1", previousPercent: "1.9", changePoints: "1.2" });
+  });
+});
+
+describe("shareMoveEvents (D-182)", () => {
+  const of = (tradeDate: string, counts: [string, string][]): ShortPositionReport => ({ ...report, tradeDate: plainDate(tradeDate), positions: counts.map(([code, n]) => ({ code, product: `${code} LTD ORDINARY`, reportedShort: toDecimal("1"), inIssue: toDecimal(n), percent: toDecimal("0.1") })) });
+  it("says what changed, and keeps the count for the next day", () => {
+    const events = shareMoveEvents(of("2027-02-03", [["AAA", "112300000"], ["BBB", "97000000"], ["CCC", "1000000000"]]), of("2026-12-31", [["AAA", "100000000"], ["BBB", "100000000"], ["CCC", "100000000"]]), targets, new Map());
+    expect(events.map((e) => [e.title, e.materiality, e.externalId])).toEqual([
+      ["Shares on the ASX up 12.3% to 112.3 million since 31 December: new shares were issued", "material", "shares:AAA:112300000"],
+      ["Shares on the ASX down 3.0% to 97.0 million since 31 December: shares were cancelled, as after a buy-back", "notable", "shares:BBB:97000000"],
+      ["Shares on the ASX up 900.0% to 1000.0 million since 31 December: a share split by the look of it", "material", "shares:CCC:1000000000"],
+    ]);
+    expect(events[0]).toMatchObject({ kind: "public_record", category: "capital", securityIds: ["id-AAA"], details: { shares: "112300000", sharesBefore: "100000000" } });
   });
 });
 
